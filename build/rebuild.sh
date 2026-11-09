@@ -1,5 +1,5 @@
 #!/bin/bash
-# Rebuild the template from the pre-brawl base: brawl -> net -> online minigames. Usage: ./rebuild.sh [--test] [--server URL]
+# Rebuild the template from the pre-brawl base: brawl -> net -> online minigames -> cars, friends -> minigame registry -> newer minigames. Usage: ./rebuild.sh [--test] [--server URL]
 set -e
 cd "$(dirname "$0")"
 cp town_template.before-brawl.html town_template.html
@@ -10,6 +10,8 @@ for f in patch_town_mp_*.py; do [ -e "$f" ] && python3 -I "$f" >/dev/null; done
 python3 -I patch_town_update.py >/dev/null
 python3 -I patch_town_cars.py >/dev/null
 python3 -I patch_town_social.py >/dev/null
+python3 -I patch_town_games.py >/dev/null
+for f in patch_town_game_*.py; do [ -e "$f" ] && python3 -I "$f" >/dev/null; done
 OUT=../.wt-test.html; [ "$1" != "--test" ] && OUT=../wobble-town.html
 THREE_JS=${THREE_JS:-node_modules/three/build/three.min.js}   # npm install (in build/) fetches three.js 0.160
 [ -f "$THREE_JS" ] || { echo "three.js not found: run npm install in build/ first"; exit 1; }

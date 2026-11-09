@@ -24,7 +24,7 @@ import GAME_HTML from '../public/wobble-town.html';   // the newest build of the
 import VERSION from '../public/version.json';
 
 const PROTO = 1;
-const GAMES = ['brawl', 'kart', 'arena', 'soccer'];
+const GAMES = ['brawl', 'kart', 'arena', 'soccer', 'prop', 'camo', 'cards'];
 // 'room' games run their own lobby inside the game: anyone can join any time and messages always flow
 const ROOM_GAMES = ['soccer'];
 const MAX_MSG = 16 * 1024;       // bytes per message
