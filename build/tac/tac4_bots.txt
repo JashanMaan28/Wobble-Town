@@ -1,0 +1,293 @@
+
+// ---------- bots ----------
+function botGun(wid) {
+    const g = new THREE.Group(), w = WEAPONS[wid] || WEAPONS.pip;
+    const dark = new THREE.MeshStandardMaterial({ color: '#2a2c33', roughness: 0.5, metalness: 0.4 }), gl = new THREE.MeshStandardMaterial({ color: w.color, roughness: 0.45, metalness: 0.2 });
+    const len = { side: 0.9, smg: 1.5, shot: 1.9, rifle: 2.2, snip: 2.8, heavy: 2.3, melee: 1.1 }[w.cls] || 1.5;
+    if (w.melee) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, len, 0.3), new THREE.MeshStandardMaterial({ color: '#d9e4ee', metalness: 0.9, roughness: 0.2 })); b.position.y = -2 - len / 2; g.add(b); }
+    else {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(w.cls === 'heavy' ? 0.5 : 0.34, len, 0.42), dark); b.position.set(0, -1.9 - len / 2 + 0.4, 0.15); b.castShadow = true; g.add(b);
+        const s = new THREE.Mesh(new THREE.BoxGeometry(0.36, len * 0.5, 0.1), gl); s.position.set(0, -1.9 - len / 2 + 0.6, 0.38); g.add(s);
+    }
+    g.userData.mats = [dark, gl];
+    return g;
+}
+function tSetGunMesh(ch) {
+    const wid = curWid(ch);
+    if (ch.gunWid === wid && ch.gunMesh && ch.gunMesh.parent) return;
+    if (ch.gunMesh) { if (ch.gunMesh.parent) ch.gunMesh.parent.remove(ch.gunMesh); ch.gunMesh.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
+    ch.gunWid = wid; ch.gunMesh = botGun(wid); ch.av.armR.add(ch.gunMesh);
+}
+function handPos(ch) {
+    const f = new V3(Math.sin(ch.yaw), 0, Math.cos(ch.yaw)), r = new V3(-Math.cos(ch.yaw), 0, Math.sin(ch.yaw));
+    return ch.pos.clone().add(new V3(0, (ch.crouch ? 2.9 : 4.0) - (ch.aimPitch || 0) * 2, 0)).addScaledVector(f, 2.6).addScaledVector(r, 1.2);
+}
+// what a bot buys with its credits (and what it gets for free in the other modes)
+const DM_GUNS = ['reaper', 'reaper', 'halo', 'halo', 'viper', 'verdict', 'sentry', 'pike', 'mule', 'wasp'];
+function tBotBuy(ch) {
+    const M = tMode(), A = AGENTS[ch.agent];
+    if (!M.econ) return;
+    const c = () => ch.credits, spend = (n) => { ch.credits -= n; };
+    const rnd = arena.rd ? arena.rd.n : 1, pistolRound = rnd === 1 || rnd === tHalfRound() + 1;
+    const team = arena.fighters.filter(f => f.team === ch.team), teamBank = team.reduce((s, f) => s + (f.credits || 0), 0) / Math.max(1, team.length);
+    const save = !pistolRound && !ch.lo.primary && teamBank < 2500 && c() < 3900;   // the team saves together
+    const buyAb = (k) => { const a = A.ab[k]; while (ch.ab[k] < a.max && c() >= a.cost) { spend(a.cost); ch.ab[k]++; } };
+    if (pistolRound) {
+        if (Math.random() < 0.5 && c() >= 400) { spend(400); ch.shield = Math.max(ch.shield, 25); }
+        else if (c() >= 800 && Math.random() < 0.5) { spend(800); tGive(ch, 'magnum'); }
+        else if (c() >= 500) { spend(500); tGive(ch, 'hush'); }
+        buyAb('C'); buyAb('Q');
+        return;
+    }
+    if (save) { if (c() >= 1300 && Math.random() < 0.5) buyAb('C'); return; }
+    if (!ch.lo.primary) {
+        const r = Math.random();
+        const want = c() >= 4700 + 1000 && r < 0.12 ? 'longshot' : c() >= 3900 ? (r < 0.5 ? 'reaper' : 'halo') : c() >= 3100 ? (r < 0.4 ? 'reaper' : r < 0.8 ? 'halo' : 'verdict') : c() >= 2300 ? (r < 0.5 ? 'viper' : 'verdict') : c() >= 1600 ? 'viper' : c() >= 950 ? (r < 0.5 ? 'wasp' : 'pike') : null;
+        if (want && c() >= WEAPONS[want].cost) { spend(WEAPONS[want].cost); tGive(ch, want); }
+    }
+    if (ch.shield < 50 && c() >= 1000) { spend(1000 - (ch.shield >= 25 ? 0 : 0)); ch.shield = 50; }
+    else if (ch.shield < 25 && c() >= 400) { spend(400); ch.shield = 25; }
+    buyAb('Q'); buyAb('C');
+    if (ch.lo.secondary === 'pip' && c() >= 1200) { spend(800); tGive(ch, 'magnum', false); }
+}
+function tBotDMLoadout(ch) {
+    tGive(ch, pick(DM_GUNS)); if (Math.random() < 0.4) tGive(ch, pick(['magnum', 'hush', 'buzz']), false);
+    ch.ws.cur = 'primary';
+}
+// where defenders hold and attackers go (grid cells on Ridgepoint)
+const HOLDS = {
+    A: [{ c: [5, 6], w: [5, 10] }, { c: [8, 7], w: [10.5, 8.5] }, { c: [2, 4], w: [5, 10] }],
+    B: [{ c: [26, 6], w: [26.5, 10] }, { c: [23, 7], w: [21, 9] }, { c: [29, 4], w: [26.5, 10] }],
+    M: [{ c: [12, 6], w: [12.5, 11] }, { c: [13, 4], w: [12, 9] }]
+};
+const PLANT = { A: [[4, 4], [6, 3], [3, 6]], B: [[26, 4], [27, 5], [24, 3]] };
+const ENTRY = { A: [[5, 11], [11, 10]], B: [[26, 11], [18, 10]] };
+function cellPos(c, jit = 2.2) { const p = tWorld(c[0], c[1]); p.x += (Math.random() - 0.5) * jit * 2; p.z += (Math.random() - 0.5) * jit * 2; return p; }
+function cellWorld(c) { return new V3(TX + (c[0] - TW / 2 + 0.5) * TCS, 0, TZ + (c[1] - TH / 2 + 0.5) * TCS); }
+// the team plan for a round, decided by whoever runs the bots
+function tRoundPlan() {
+    const site = Math.random() < 0.5 ? 'A' : 'B';
+    arena.plan = { site, lurk: Math.random() < 0.5 };
+    const atk = arena.fighters.filter(f => tSideOf(f) === 'atk'), def = arena.fighters.filter(f => tSideOf(f) === 'def');
+    const holds = [HOLDS.A[0], HOLDS.B[0], HOLDS.M[0], HOLDS.A[1], HOLDS.B[1], HOLDS.A[2], HOLDS.B[2], HOLDS.M[1]];
+    def.forEach((f, i) => { if (f.brain) f.brain.hold = holds[i % holds.length]; });
+    atk.forEach((f, i) => { if (f.brain) f.brain.site = arena.plan.lurk && i === atk.length - 1 && atk.length > 2 ? (site === 'A' ? 'B' : 'A') : site; });
+}
+class TacBot {
+    constructor(ch) { this.ch = ch; ch.brain = this; this.D = DIFF[arena.cfg.diff] || DIFF.normal; this.reset(); }
+    reset() {
+        this.target = null; this.seeT = 0; this.lastSeen = null; this.lastSeenT = -99; this.path = []; this.repathT = 0; this.goal = null; this.goalKey = '';
+        this.strafe = Math.random() < 0.5 ? -1 : 1; this.strafeT = 0; this.thinkT = Math.random() * 0.2; this.burst = 0; this.pauseT = 0; this.stuck = 0; this.lastPos = new V3();
+        this.abT = 1 + Math.random() * 3; this.usedSmoke = false; this.usedScout = false; this.placed = false; this.scanT = 0; this.crouchT = 0;
+        this.entry = null; this.pastEntry = false; this.plantSpot = null; this.guard = null; this.atGoal = false;
+    }
+    hear(p) { if (this.target) return; this.lastSeen = p.clone(); this.lastSeenT = simT; }
+    weaponTick(dt) {
+        const ch = this.ch, ws = ch.ws;
+        ws.cool -= dt; ws.switchT = Math.max(0, ws.switchT - dt); ws.sinceShot += dt;
+        if (ws.reloadT > 0) { ws.reloadT -= dt; if (ws.reloadT <= 0) { ws.reloadT = 0; tFinishReload(ch); } }
+        if (ws.sinceShot > 0.35) ws.shots = Math.max(0, ws.shots - dt * 16);
+        if (ws.swingT > 0) { ws.swingT -= dt; if (!ws.swingHit && ws.swingT < 0.2) { ws.swingHit = true; meleeHit(ch); } }
+        ch.swingT = ws.swingT;
+        // always hold the best gun that has ammo
+        const best = ch.lo.primary && (ch.mag.primary + ch.res.primary > 0) ? 'primary' : (ch.mag.secondary + ch.res.secondary > 0 ? 'secondary' : 'melee');
+        if (ws.cur !== best && ws.reloadT <= 0) { ws.cur = best; ws.switchT = 0.45; ws.shots = 0; tSetGunMesh(ch); }
+    }
+    goTo(p, key) {
+        if (this.goalKey === key && this.path.length && this.repathT > 0) return;
+        this.goal = p; this.goalKey = key; this.repathT = 4;
+        this.path = navPath(nearestNode(this.ch.pos), nearestNode(p));
+    }
+    // steer along the path; returns true when there
+    follow(out, dt) {
+        const ch = this.ch;
+        while (this.path.length) {
+            const n = arena.nav[this.path[0]].p, last = this.path.length === 1, tgt = last && this.goal ? this.goal : n;
+            const dx = tgt.x - ch.pos.x, dz = tgt.z - ch.pos.z, d = Math.hypot(dx, dz);
+            if (d < (last ? 1.5 : 3.2)) { this.path.shift(); continue; }
+            out.wish.set(dx / d, 0, dz / d);
+            if (!this.target) ch.yaw = angLerp(ch.yaw, Math.atan2(dx, dz), Math.min(1, dt * 7));
+            return false;
+        }
+        if (this.goal) { const dx = this.goal.x - ch.pos.x, dz = this.goal.z - ch.pos.z, d = Math.hypot(dx, dz); if (d > 1.5) { out.wish.set(dx / d, 0, dz / d); return false; } }
+        return true;
+    }
+    lookAt(p, dt, k = 5) { const ch = this.ch; ch.yaw = angLerp(ch.yaw, Math.atan2(p.x - ch.pos.x, p.z - ch.pos.z), Math.min(1, dt * k)); }
+    // find someone to shoot: in front of you (a wide cone), in range, not behind smoke
+    scan() {
+        const ch = this.ch, eye = eyeOf(ch);
+        if (ch.blindT > 0) { this.target = null; return; }
+        const range = ch.nearT > 0 ? 24 : 230, fwd = new V3(Math.sin(ch.yaw), 0, Math.cos(ch.yaw));
+        let best = null, bd = 1e9;
+        for (const f of arena.fighters) {
+            if (f.dead || f.gone || !tEnemy(ch, f)) continue;
+            const to = f.pos.clone().sub(ch.pos), d = to.length(); if (d > range) continue;
+            const inCone = (to.x * fwd.x + to.z * fwd.z) / Math.max(0.01, Math.hypot(to.x, to.z)) > -0.2 || d < 9 || f === this.target;
+            if (!inCone) continue;
+            const score = d * (f === this.target ? 0.6 : 1);
+            if (score < bd && (canSee(eye, eyeOf(f)) || canSee(eye, chestOf(f)))) { bd = score; best = f; }
+        }
+        if (best !== this.target) { this.seeT = best && this.target === null && simT - this.lastSeenT < 1.5 ? this.D.react * 0.5 : 0; this.burst = 0; }
+        this.target = best;
+        if (best) { this.lastSeen = best.pos.clone(); this.lastSeenT = simT; for (const b of arena.bots) if (b !== this && b.ch.team === ch.team && !b.ch.dead && b.ch.pos.distanceTo(ch.pos) < 80) b.hear(best.pos); }
+    }
+    think(dt) {
+        const ch = this.ch, D = this.D, ws = ch.ws, out = { wish: new V3(), jump: false };
+        if (ch.dead || arena.over) return out;
+        tStatusStep(ch, dt);
+        this.weaponTick(dt);
+        this.thinkT -= dt; this.strafeT -= dt; this.repathT -= dt; this.abT -= dt;
+        if (this.thinkT <= 0) { this.thinkT = 0.18; this.scan(); }
+        ws.walk = false; ch.crouch = false;
+        if (ch.lockT > 0) return out;
+        const R = arena.rd, C = arena.core, w = WEAPONS[curWid(ch)];
+        // planting/defusing in progress: keep at it unless shot at
+        const t = this.target && !this.target.dead ? this.target : null;
+        let useHeld = false;
+        if (C && R && !t) {
+            if (C.state === 'carried' && C.carrier === ch && R.phase === 'live' && tSiteAt(ch.pos) && this.atGoal) useHeld = true;
+            if (C.state === 'planted' && tSideOf(ch) === 'def' && ch.pos.distanceTo(C.pos) < 5) useHeld = true;
+        }
+        tUseStep(ch, dt, useHeld);
+        if (ws.useT) { if (C && C.pos) this.lookAt(C.pos, dt); return out; }
+        if (t) this.fight(t, dt, out, w);
+        else this.plan(dt, out);
+        if (this.abT <= 0) { this.abT = 0.6 + Math.random() * 0.8; this.useAbilities(t); }
+        // unstick
+        this.stuck += dt;
+        if (this.stuck > 0.9) { if (ch.pos.distanceTo(this.lastPos) < 1.0 && out.wish.lengthSq() > 0.1) { out.jump = true; this.path = []; this.repathT = 0; } this.stuck = 0; this.lastPos.copy(ch.pos); }
+        return out;
+    }
+    fight(t, dt, out, w) {
+        const ch = this.ch, D = this.D, ws = ch.ws, eye = eyeOf(ch);
+        this.seeT += dt;
+        const dx = t.pos.x - ch.pos.x, dz = t.pos.z - ch.pos.z, dist = Math.hypot(dx, dz) || 1, want = Math.atan2(dx, dz);
+        ch.yaw = angLerp(ch.yaw, want, Math.min(1, dt * D.turn * (ch.stunT > 0 ? 0.5 : 1)));
+        ch.aimPitch = -Math.atan2((t.pos.y + 3) - (ch.pos.y + 4), dist);
+        const aligned = Math.abs(Math.atan2(Math.sin(want - ch.yaw), Math.cos(want - ch.yaw))) < 0.12;
+        const fx = dx / dist, fz = dz / dist;
+        // movement: strafe, then stop dead to shoot (bad bots run and gun)
+        if (this.strafeT <= 0) { this.strafeT = 0.35 + Math.random() * 0.6; this.strafe = -this.strafe; this.pauseT = D === DIFF.easy ? 0 : 0.35 + Math.random() * 0.4; }
+        if (this.pauseT > 0) this.pauseT -= dt;
+        const close = w.pellets || w.melee, sniper = w.scope;
+        const radial = close ? (dist > 10 ? 1 : 0) : dist < 12 ? -0.6 : 0;
+        const moving = this.pauseT <= 0 && !sniper;
+        out.wish.set((moving ? -fz * this.strafe : 0) + fx * radial, 0, (moving ? fx * this.strafe : 0) + fz * radial);
+        if (D === DIFF.hard && !moving && dist > 25) { this.crouchT -= dt; if (this.crouchT < 0) this.crouchT = Math.random() < 0.3 ? 1 : 0.5; ch.crouch = this.crouchT > 0.5; }
+        ws.ads = sniper && this.seeT > D.react * 0.7 ? 1 : 0;
+        if (this.seeT > D.react && aligned && ch.blindT <= 0) {
+            if (w.melee) { if (dist < 6.5) tTryFire(ch, eye, null, null); }
+            else if (ch.mag[ws.cur] <= 0) startReload(ch);
+            else if (!moving || D === DIFF.easy || close) {
+                if (this.burst >= D.spray + (w.auto ? 0 : 99) && w.auto) { this.burst = 0; this.pauseT = 0; this.strafeT = 0.3; }
+                const aimAt = t.pos.clone().add(new V3(0, Math.random() < D.head ? (t.crouch ? 3.5 : 4.68) : (t.crouch ? 2.2 : 3.1), 0));
+                const tv = Math.hypot(t.vel.x, t.vel.z), err = D.err * (tv > 6 ? 1.4 : 1) * (t.revealT > 0 ? 1 : 1) * (dist > 90 ? 1.2 : 1);
+                const dir = spreadDir(aimAt.sub(eye).normalize(), err);
+                if (tTryFire(ch, eye, dir, handPos(ch))) this.burst++;
+            }
+        }
+    }
+    // no one in sight: follow the round plan
+    plan(dt, out) {
+        const ch = this.ch, R = arena.rd, C = arena.core, side = tSideOf(ch);
+        ch.aimPitch = lerp(ch.aimPitch || 0, 0, Math.min(1, dt * 4));
+        this.atGoal = false;
+        // recently heard/saw someone: go check
+        const fresh = this.lastSeen && simT - this.lastSeenT < 5;
+        if (!R || arena.map !== 'ridge') {
+            // deathmatch-style hunting
+            if (!this.path.length || this.repathT <= 0) { const goal = fresh ? this.lastSeen : pick(arena.nav.filter(n => n.ok)).p; this.goTo(goal, 'hunt' + simT); }
+            if (this.follow(out, dt)) this.path = [];
+            if (fresh) this.lookAt(this.lastSeen, dt, 3);
+            this.reloadIdle();
+            return;
+        }
+        if (R.phase === 'buy') { this.reloadIdle(); return; }
+        let goal = null, key = '', watch = null;
+        if (C.state === 'planted') {
+            if (side === 'def') { goal = C.pos; key = 'core'; }
+            else { if (!this.guard) this.guard = C.pos.clone().add(new V3((Math.random() - 0.5) * 30, 0, (Math.random() - 0.5) * 30)); goal = this.guard; key = 'guard'; watch = C.pos; }
+        } else if (side === 'atk') {
+            if (C.state === 'dropped') { goal = C.pos; key = 'pick'; }
+            else {
+                const site = this.site || 'A', carrier = C.carrier === ch;
+                // walk (quietly) the last stretch; the carrier waits until a teammate is ahead
+                if (!this.entry) this.entry = cellWorld(pick(ENTRY[site]));
+                const atEntry = ch.pos.distanceTo(this.entry) < 12 || this.pastEntry;
+                if (atEntry) this.pastEntry = true;
+                if (!this.pastEntry) { goal = this.entry; key = 'entry'; }
+                else { if (!this.plantSpot) this.plantSpot = cellPos(pick(PLANT[site]), 1.5); goal = carrier ? this.plantSpot : this.plantSpot.clone().add(new V3(0, 0, 10)); key = 'site'; watch = cellWorld(site === 'A' ? [8, 4] : [23, 4]); }
+            }
+        } else {
+            // defenders: hold an angle; rotate toward noise
+            const h = this.hold || HOLDS.M[0];
+            if (fresh && ch.pos.distanceTo(this.lastSeen) < 60) { goal = this.lastSeen; key = 'check'; }
+            else { goal = cellWorld(h.c); key = 'hold'; watch = cellWorld(h.w); }
+        }
+        if (fresh && !watch) watch = this.lastSeen;
+        if (goal) {
+            this.goTo(goal, key);
+            const there = this.follow(out, dt);
+            this.atGoal = there;
+            if (key === 'check' && there) this.lastSeen = null;
+            if (there && watch) { this.scanT += dt; const off = Math.sin(this.scanT * 0.8) * 0.35; this.lookAt(watch, dt, 4); ch.yaw += off * dt; }
+            ch.ws.walk = !there && (key === 'site' || key === 'check') && this.D !== DIFF.easy && ch.pos.distanceTo(goal) < 45;
+        }
+        this.reloadIdle();
+    }
+    reloadIdle() { const ch = this.ch, w = WEAPONS[curWid(ch)]; if (!w.melee && ch.mag[ch.ws.cur] < w.mag * 0.6 && ch.ws.reloadT <= 0) startReload(ch); }
+    // abilities by simple rules
+    useAbilities(t) {
+        const ch = this.ch, A = AGENTS[ch.agent], R = arena.rd, C = arena.core, eye = eyeOf(ch);
+        if (!tMode().abil || !A || ch.blindT > 0) return;
+        const cast = (key, at, loft) => {
+            if (!tAbilReady(ch, key)) return false;
+            const d = at ? at.clone().sub(eye) : new V3(Math.sin(ch.yaw), 0, Math.cos(ch.yaw));
+            if (loft) d.y += Math.hypot(d.x, d.z) * loft;
+            return tCast(ch, key, eye, d.normalize());
+        };
+        const live = !R || R.phase === 'live' || R.phase === 'planted', side = tSideOf(ch), site = this.site || (arena.plan && arena.plan.site) || 'A';
+        const siteC = R ? cellWorld(site === 'A' ? [5, 5] : [26, 5]) : null;
+        const nearSite = siteC && ch.pos.distanceTo(siteC) < 75;
+        const fresh = this.lastSeen && simT - this.lastSeenT < 4 ? this.lastSeen : null;
+        // ultimates: when there's a fight to be had
+        if (ch.ult >= A.ab.X.pts && (t || (nearSite && side === 'atk') || (C && C.state === 'planted'))) {
+            if (ch.agent === 'nyx' || ch.agent === 'hawk' || ch.agent === 'jolt') cast('X');
+            else if (ch.agent === 'mira' && (t || ch.hp < 70)) cast('X');
+            else if (ch.agent === 'grit' && (t || fresh)) cast('X', (t || { pos: fresh }).pos);
+            else if (ch.agent === 'ember' && (t || fresh)) cast('X', (t ? t.pos : fresh), 0.18);
+        }
+        if (ch.agent === 'mira' && ch.hp < 55 && !t) cast('E');
+        if (t) {
+            const d = t.pos.distanceTo(ch.pos);
+            if (ch.agent === 'jolt' && Math.random() < 0.3) cast(Math.random() < 0.5 ? 'E' : 'C');
+            if (d > 14 && d < 60 && Math.random() < 0.45) {
+                if (ch.agent === 'nyx') cast('Q', t.pos, 0.25); if (ch.agent === 'ember') cast('Q', t.pos, 0.25);
+                if (ch.agent === 'grit') cast('C', t.pos, 0.25); if (ch.agent === 'hawk') cast('C', t.pos, 0.2);
+            }
+            return;
+        }
+        if (!live) return;
+        // attackers: scout, smoke and flash the site on the way in
+        if (side === 'atk' && nearSite) {
+            if (ch.agent === 'hawk' && !this.usedScout && cast('E', siteC.clone().add(new V3(0, 6, 0)), 0.12)) this.usedScout = true;
+            if ((ch.agent === 'nyx' || ch.agent === 'ember') && !this.usedSmoke) { const sp = cellWorld(site === 'A' ? [8, 4] : [23, 4]); if (cast('E', sp.add(new V3(0, 3, 0)), ch.agent === 'ember' ? 0.2 : 0)) this.usedSmoke = true; }
+            if ((ch.agent === 'jolt' || ch.agent === 'hawk') && Math.random() < 0.35) cast('Q', siteC.clone().add(new V3(0, 8, 0)));
+        }
+        // defenders: put gadgets down near the spot they hold, slow a push they hear
+        if (side === 'def' && this.hold && R && R.phase === 'live' && !this.placed && this.atGoal) {
+            const w = cellWorld(this.hold.w), mid = ch.pos.clone().lerp(w, 0.55);
+            if (ch.agent === 'grit') { cast('E', mid.clone().lerp(ch.pos, 0.5)); cast('Q', mid); }
+            if (ch.agent === 'mira') cast('Q', mid);
+            this.placed = true;
+        }
+        if (side === 'def' && fresh && ch.pos.distanceTo(fresh) < 60) {
+            if (ch.agent === 'mira') cast('C', ch.pos.clone().lerp(fresh, 0.3));
+            if (ch.agent === 'nyx' && Math.random() < 0.5) cast('C', fresh, 0.25);
+            if (ch.agent === 'nyx' && Math.random() < 0.3) cast('E', fresh.clone().lerp(ch.pos, 0.4).add(new V3(0, 3, 0)));
+        }
+        // after the plant: burn whoever is defusing
+        if (C && C.state === 'planted' && side === 'atk' && C.defusing && ch.pos.distanceTo(C.pos) < 70) { cast('Q', C.pos, 0.25); if (ch.agent === 'ember') cast('X', C.pos, 0.2); }
+        if (!R && Math.random() < 0.08) cast(pick(['C', 'Q', 'E']), fresh || undefined, 0.2);
+    }
+}

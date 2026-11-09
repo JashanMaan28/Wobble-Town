@@ -1,0 +1,2571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Wobble Clash</title>
+    <style>
+        :root {
+            --bg-dark: #121214;
+            --neon-blue: #00d2ff;
+            --neon-red: #ff3838;
+            --gold: #f1c40f;
+            --card-bg: rgba(255, 255, 255, 0.07);
+        }
+        * {
+            box-sizing: border-box; margin: 0; padding: 0;
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+        }
+        html, body { height: 100%; }
+        body {
+            background: radial-gradient(circle at 50% 30%, #1d1d24, var(--bg-dark) 70%);
+            height: 100vh; height: 100dvh;
+            display: flex; justify-content: center; align-items: center; overflow: hidden;
+        }
+        button { font: inherit; border: none; cursor: pointer; outline: none; }
+        #game-container {
+            position: relative; flex: none; width: 1024px; height: 576px; border-radius: 12px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5); background: #1e272e;
+            transform-origin: center center; touch-action: none; overflow: hidden;
+        }
+        #gameCanvas { display: block; width: 1024px; height: 576px; border-radius: 12px; }
+
+        .overlay {
+            position: absolute; inset: 0; background: rgba(12, 16, 20, 0.86);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 10; border-radius: 12px; transition: opacity 0.25s ease;
+        }
+        .overlay.hidden { opacity: 0; pointer-events: none; }
+        .game-title {
+            font-size: 2.6rem; font-weight: 900; color: #fff; text-transform: uppercase;
+            letter-spacing: 3px; line-height: 1; text-shadow: 0 4px 0 rgba(0, 0, 0, 0.4);
+        }
+        .game-title span { color: var(--gold); }
+        .subtitle { color: #8a98a5; font-size: 0.85rem; margin: 0.3rem 0 0.6rem; }
+        .card { background: var(--card-bg); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; }
+
+        #slots { display: flex; gap: 10px; margin-bottom: 10px; }
+        .slot { width: 232px; padding: 8px 10px 8px; display: flex; flex-direction: column; align-items: center; gap: 5px; border-bottom: 4px solid; }
+        .slot.off { opacity: 0.55; }
+        .slot-tag { font-size: 0.78rem; font-weight: 900; letter-spacing: 2px; padding: 1px 9px; border-radius: 6px; color: #000; }
+        .slot .preview { width: 140px; height: 118px; }
+        .fdesc { color: #a4b0be; font-size: 0.7rem; text-align: center; min-height: 2.4em; line-height: 1.2em; margin-bottom: 2px; }
+
+        .picker { display: flex; align-items: center; gap: 5px; width: 100%; }
+        .pick-kind { font-size: 0.64rem; color: #8a98a5; text-transform: uppercase; letter-spacing: 1px; width: 48px; }
+        .pick-label { flex: 1; text-align: center; color: #fff; font-weight: 700; font-size: 0.84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .pick-label.big { font-size: 0.98rem; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; }
+        .arrow {
+            width: 26px; height: 26px; border-radius: 8px; flex: none;
+            background: rgba(255, 255, 255, 0.1); color: #fff; font-size: 0.7rem; transition: background 0.15s;
+        }
+        .arrow:hover { background: rgba(255, 255, 255, 0.22); }
+
+        .rules { width: 958px; padding: 8px 14px; display: flex; gap: 22px; align-items: center; border-bottom: 4px solid var(--gold); margin-bottom: 10px; }
+        .rules label { display: block; font-size: 0.64rem; color: #8a98a5; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+        .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+        .chip {
+            padding: 5px 11px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: #dfe6e9;
+            font-weight: 600; font-size: 0.78rem; transition: background 0.15s;
+        }
+        .chip:hover { background: rgba(255, 255, 255, 0.16); }
+        .chip.active { background: var(--gold); color: #000; }
+
+        .big-btn {
+            padding: 0.6rem 3rem; font-size: 1.25rem; font-weight: 800; text-transform: uppercase;
+            background: var(--gold); color: #000; border-radius: 50px; box-shadow: 0 10px 25px rgba(241, 196, 15, 0.35);
+            transition: transform 0.1s;
+        }
+        .big-btn:hover { transform: translateY(-2px); }
+        .big-btn.ghost { background: rgba(255, 255, 255, 0.1); color: #fff; box-shadow: none; }
+        .btn-row { display: flex; gap: 14px; }
+        .hint { color: #6c7a86; font-size: 0.68rem; margin-top: 0.55rem; text-align: center; line-height: 1.5; }
+        .hint b {
+            display: inline-block; background: #fff; color: #000; border-radius: 4px; padding: 0 4px;
+            font-size: 0.64rem; line-height: 1.35; box-shadow: 0 2px 0 #bdc3c7;
+        }
+
+        .ctl-wrap { display: flex; gap: 14px; margin-bottom: 8px; }
+        .ctl { width: 330px; padding: 10px 14px; border-bottom: 4px solid; }
+        .ctl h3 { color: #fff; font-size: 0.95rem; letter-spacing: 2px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+        .ctl-row { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+        .ctl-row span { flex: 1; color: #a4b0be; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+        .keybtn {
+            width: 86px; padding: 4px 0; border-radius: 8px; background: rgba(255,255,255,0.1); color: #fff;
+            font-weight: 800; font-size: 0.8rem; transition: background 0.15s;
+        }
+        .keybtn:hover { background: rgba(255,255,255,0.2); }
+        .keybtn.empty { color: #57606f; }
+        .keybtn.listening { background: var(--gold); color: #000; }
+        .pause-title { font-size: 3rem; font-weight: 900; color: #fff; margin-bottom: 1.5rem; letter-spacing: 3px; }
+        #results { background: rgba(10, 12, 16, 0.72); }
+        .ft-label { color: #8a98a5; letter-spacing: 4px; font-weight: 800; font-size: 0.9rem; margin-bottom: 0.4rem; }
+        #winner-text { font-size: 3.2rem; font-weight: 900; color: #fff; text-shadow: 0 4px 0 rgba(0,0,0,0.4); margin-bottom: 0.8rem; }
+        #stats { display: flex; gap: 10px; margin-bottom: 1.4rem; }
+        .stat { width: 180px; padding: 10px 12px; text-align: center; border-bottom: 4px solid; }
+        .stat h4 { color: #fff; font-size: 0.95rem; letter-spacing: 1px; margin-bottom: 6px; }
+        .stat p { color: #a4b0be; font-size: 0.8rem; line-height: 1.6; }
+        .stat p b { color: #fff; }
+        .stat .place { font-size: 1.6rem; font-weight: 900; }
+
+        .icon-btn {
+            position: absolute; top: 14px; z-index: 6; width: 38px; height: 38px; border-radius: 12px;
+            background: rgba(0, 0, 0, 0.5); color: #fff; font-size: 0.9rem;
+        }
+        #pause-btn { right: 14px; }
+        #mute-btn { right: 60px; }
+        #music-btn { right: 106px; }
+        #music-btn.off { opacity: 0.45; }
+
+        #rotate-hint {
+            display: none; position: fixed; inset: 0; z-index: 100; background: var(--bg-dark); color: #fff;
+            flex-direction: column; align-items: center; justify-content: center; gap: 12px; font-size: 1.1rem; text-align: center; padding: 2rem;
+        }
+        #rotate-hint .big { font-size: 3rem; }
+        @media (orientation: portrait) and (pointer: coarse) { #rotate-hint { display: flex; } }
+    </style>
+</head>
+<body>
+    <div id="rotate-hint"><div class="big">📱↻</div>Rotate your phone to landscape to play.</div>
+
+    <div id="game-container">
+        <div id="menu-screen" class="overlay">
+            <h1 class="game-title">Wobble <span>Clash</span></h1>
+            <p class="subtitle">Rack up damage, then knock them off the screen · last wobble standing wins</p>
+            <div id="slots"></div>
+            <div class="card rules">
+                <div><label>Stage</label><div class="chips" id="stage-chips"></div></div>
+                <div><label>Rules</label><div class="chips" id="rule-chips"></div></div>
+                <div><label>Music</label><div class="chips" id="music-chips"></div></div>
+            </div>
+            <div class="btn-row">
+                <button id="start-btn" class="big-btn">Fight!</button>
+                <button id="controls-btn" class="big-btn ghost">Controls</button>
+            </div>
+            <p class="hint" id="hint"></p>
+        </div>
+
+        <div id="controls-screen" class="overlay hidden" style="background:rgba(12,16,20,0.98)">
+            <h2 class="pause-title" style="font-size:2rem;margin-bottom:0.8rem">CONTROLS</h2>
+            <div class="ctl-wrap"><div class="card ctl" id="ctl-keys1"></div><div class="card ctl" id="ctl-keys2"></div></div>
+            <p class="hint" style="margin:0 0 0.8rem">Click a key, then press the new one · Esc cancels · Backspace clears it · each action can have two keys</p>
+            <div class="btn-row">
+                <button id="ctl-done" class="big-btn">Done</button>
+                <button id="ctl-reset" class="big-btn ghost">Reset to default</button>
+            </div>
+        </div>
+
+        <div id="pause-screen" class="overlay hidden">
+            <h2 class="pause-title">PAUSED</h2>
+            <div class="btn-row">
+                <button id="resume-btn" class="big-btn">Resume</button>
+                <button id="restart-btn" class="big-btn ghost">Restart</button>
+                <button id="pause-menu-btn" class="big-btn ghost">Menu</button>
+            </div>
+        </div>
+
+        <div id="results" class="overlay hidden">
+            <div class="ft-label">GAME!</div>
+            <h2 id="winner-text">Player 1 Wins!</h2>
+            <div id="stats"></div>
+            <div class="btn-row">
+                <button id="rematch-btn" class="big-btn">Rematch</button>
+                <button id="menu-btn" class="big-btn ghost">Fighter Select</button>
+            </div>
+        </div>
+
+        <button id="music-btn" class="icon-btn" title="Music (N)">♪</button>
+        <button id="mute-btn" class="icon-btn" title="Mute (M)">🔊</button>
+        <button id="pause-btn" class="icon-btn" title="Pause (P)">❚❚</button>
+        <canvas id="gameCanvas" width="1024" height="576"></canvas>
+    </div>
+
+
+    <script>
+    (() => {
+        'use strict';
+
+        // =====================================================================
+        //  DOM
+        // =====================================================================
+        const $ = (id) => document.getElementById(id);
+        const canvas = $('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = $('game-container');
+        const W = 1024, H = 576;
+
+        // =====================================================================
+        //  CORE TUNING
+        //  Knockback follows the platform-fighter formula: the more damage you have, the
+        //  further you fly. Launch speed then bleeds off every frame; hitstun scales with it.
+        // =====================================================================
+        const PCOL = ['#00d2ff', '#ff3838', '#f1c40f', '#2ecc71'];
+        const PNAME = ['P1', 'P2', 'P3', 'P4'];
+        const LAUNCH_K = 0.115;        // px/frame of launch speed per point of knockback
+        const LAUNCH_DECAY = 0.25;    // launch speed lost per frame
+        const HITSTUN_K = 0.4;        // frames of hitstun per point of knockback
+        const TUMBLE_KB = 80;         // knockback above this sends you tumbling
+        const DI_MAX = 15 * Math.PI / 180;
+        const JUMPSQUAT = 3;
+        const MAX_CHARGE = 60;        // smash attacks charge up to 1 second (x1.4 damage)
+        const SHIELD_MAX = 50, SHIELD_DECAY = 0.13, SHIELD_REGEN = 0.08;
+        const LEDGE_INVULN = 40, LEDGE_MAX = 300;
+        const RESPAWN_DELAY = 70, RESPAWN_INVULN = 120, RESPAWN_WAIT = 180;
+        const BUFFER = 7;             // inputs pressed up to 7 frames early still come out
+        const SMASH_WIN = 6;          // a direction tapped this many frames before attack makes a smash
+
+        // =====================================================================
+        //  FIGHTERS
+        //  Stats are in pixels and frames (60 per second). Moves are built from one template and
+        //  scaled per fighter (power, reach, speed); every fighter has four specials of its own.
+        // =====================================================================
+        const FIGHTERS = {
+            bumper: { name: 'Bumper', desc: 'All-rounder. Pop shots, a shoulder rush and a rocket recovery.', r: 22, weight: 100,
+                      dash: 6.4, run: 5.6, traction: 0.5, air: 4.4, airAccel: 0.34, airFric: 0.04, gravity: 0.42, fall: 7, ff: 10.5,
+                      jump: 11.2, hop: 7.1, dj: 10.6, jumps: 1, pow: 1, reach: 1, speed: 1, rec: 250 },
+            brick:  { name: 'Brick',  desc: 'Heavyweight. Slow, hard to launch, hits like a truck.', r: 27, weight: 126,
+                      dash: 5.2, run: 4.4, traction: 0.6, air: 3.6, airAccel: 0.28, airFric: 0.05, gravity: 0.5, fall: 8, ff: 12,
+                      jump: 10.8, hop: 7, dj: 9.8, jumps: 1, pow: 1.22, reach: 1.15, speed: 1.15, rec: 180 },
+            zip:    { name: 'Zip',    desc: 'Speedster. Light and quick, two double jumps, zaps and a counter.', r: 19, weight: 80,
+                      dash: 8.2, run: 7.4, traction: 0.55, air: 5.1, airAccel: 0.4, airFric: 0.03, gravity: 0.52, fall: 8.6, ff: 13,
+                      jump: 12.2, hop: 7.8, dj: 11.4, jumps: 2, pow: 0.86, reach: 0.95, speed: 0.85, rec: 200 },
+            drift:  { name: 'Drift',  desc: 'Floaty. Four mid-air jumps, drifts forever, sticky bubbles.', r: 23, weight: 72,
+                      dash: 5.4, run: 4.6, traction: 0.45, air: 5.2, airAccel: 0.5, airFric: 0.02, gravity: 0.26, fall: 4.8, ff: 7.2,
+                      jump: 9, hop: 5.6, dj: 8, jumps: 4, pow: 0.95, reach: 1.05, speed: 1, rec: 260 }
+        };
+        const FIGHTER_ORDER = ['bumper', 'brick', 'zip', 'drift'];
+
+        // Hitbox: s..e active frames, x/y offset and radius in units of the fighter's radius
+        // (+x = in front), d damage, a launch angle in degrees (0 = away, 90 = up, 270 = down),
+        // b base knockback, g knockback growth. A move hits each fighter once unless `group` differs.
+        const T = {
+            jab:    { limb: 'punch', f: 17, iasa: 9, pose: 'fwd', hits: [{ s: 3, e: 4, x: 1.3, y: 0.1, r: 0.55, d: 3, a: 40, b: 14, g: 40 }] },
+            ftilt:  { limb: 'kick', f: 26, pose: 'fwd', hits: [{ s: 6, e: 9, x: 1.55, y: 0.1, r: 0.65, d: 8, a: 36, b: 28, g: 92 }] },
+            utilt:  { limb: 'punch', f: 26, pose: 'up', hits: [{ s: 5, e: 10, x: 0.35, y: -1.55, r: 0.8, d: 7, a: 88, b: 32, g: 85 }] },
+            dtilt:  { limb: 'kick', f: 20, pose: 'low', hits: [{ s: 5, e: 7, x: 1.45, y: 0.95, r: 0.6, d: 6, a: 75, b: 38, g: 55 }] },
+            dash:   { limb: 'kick', f: 34, pose: 'fwd', hits: [{ s: 6, e: 13, x: 1.2, y: 0.2, r: 0.75, d: 9, a: 55, b: 45, g: 72 }], slide: true },
+            fsmash: { limb: 'punch', f: 46, charge: 6, pose: 'fwd', hits: [{ s: 15, e: 18, x: 1.8, y: 0, r: 0.85, d: 15, a: 38, b: 32, g: 108 }] },
+            usmash: { limb: 'both', f: 44, charge: 5, pose: 'up', hits: [{ s: 12, e: 17, x: 0, y: -1.75, r: 0.95, d: 14, a: 90, b: 34, g: 104 }] },
+            dsmash: { limb: 'split', f: 46, charge: 4, pose: 'low', hits: [{ s: 11, e: 14, x: 1.5, y: 0.95, r: 0.7, d: 13, a: 28, b: 34, g: 100 }, { s: 11, e: 14, x: -1.5, y: 0.95, r: 0.7, d: 13, a: 28, b: 34, g: 100 }] },
+            nair:   { limb: 'star', f: 34, lag: 8, air: true, pose: 'spin', hits: [{ s: 4, e: 7, x: 0, y: 0.2, r: 1.4, d: 9, a: 45, b: 25, g: 85 }, { s: 8, e: 20, x: 0, y: 0.2, r: 1.3, d: 6, a: 45, b: 20, g: 70 }] },
+            fair:   { limb: 'both', f: 38, lag: 12, air: true, pose: 'fwd', hits: [{ s: 10, e: 13, x: 1.45, y: 0.15, r: 0.85, d: 13, a: 42, b: 30, g: 100 }] },
+            bair:   { limb: 'kickB', f: 32, lag: 10, air: true, pose: 'back', hits: [{ s: 7, e: 10, x: -1.5, y: 0.1, r: 0.8, d: 12, a: 40, b: 30, g: 102 }] },
+            uair:   { limb: 'kick', f: 30, lag: 8, air: true, pose: 'up', hits: [{ s: 5, e: 9, x: 0, y: -1.55, r: 0.9, d: 9, a: 85, b: 28, g: 88 }] },
+            dair:   { limb: 'stomp', f: 40, lag: 15, air: true, pose: 'low', hits: [{ s: 12, e: 15, x: 0, y: 1.65, r: 0.75, d: 12, a: 270, b: 22, g: 85 }] },
+            grab:   { limb: 'both', f: 30, pose: 'fwd', hits: [{ s: 6, e: 8, x: 1.25, y: 0, r: 0.6, grab: true }] },
+            ledgeatk: { limb: 'kick', f: 30, pose: 'fwd', hits: [{ s: 8, e: 11, x: 1.4, y: 0.2, r: 0.8, d: 7, a: 40, b: 50, g: 40 }] },
+            getup:  { limb: 'star', f: 30, pose: 'spin', hits: [{ s: 8, e: 11, x: 0, y: 0.6, r: 1.5, d: 6, a: 40, b: 50, g: 40 }] }
+        };
+        const THROWS = {
+            f: { d: 8, a: 40, b: 60, g: 60 },
+            b: { d: 10, a: 40, b: 60, g: 70, back: true },
+            u: { d: 7, a: 90, b: 65, g: 55 },
+            d: { d: 6, a: 80, b: 55, g: 38 }
+        };
+        // Per-fighter copy of the template: damage x pow, reach x reach, frames x speed
+        function buildMoves(F) {
+            const out = {};
+            const fr = (n) => Math.max(1, Math.round(n * F.speed));
+            for (const k in T) {
+                const m = T[k];
+                out[k] = {
+                    ...m, id: k, f: fr(m.f), iasa: m.iasa ? fr(m.iasa) : 0, charge: m.charge ? fr(m.charge) : 0, lag: m.lag ? fr(m.lag) : 0,
+                    hits: m.hits.map(h => ({ ...h, s: fr(h.s), e: fr(h.e), x: h.x * F.reach, r: h.r * F.reach, d: h.d ? Math.round(h.d * F.pow) : 0 }))
+                };
+            }
+            return out;
+        }
+
+        // ---------- Specials (neutral, side, up, down) ----------
+        // tick(f, t) runs every frame of the move; it can move the fighter, spawn projectiles, etc.
+        const SPECIALS = {
+            bumper: {
+                n: { limb: 'point', act: [7, 14], name: 'Pop Shot', f: 30, pose: 'fwd', tick(f, t) { if (t === 10) shoot(f, { vx: 9.5, r: 7, life: 55, d: 5, a: 40, b: 26, g: 40, color: '#ffe66d' }); } },
+                s: { limb: 'shoulder', name: 'Shoulder Rush', f: 36, pose: 'fwd', once: true,
+                     hits: [{ s: 7, e: 20, x: 1, y: 0, r: 0.9, d: 10, a: 42, b: 42, g: 76 }],
+                     tick(f, t) { if (t < 6) { f.vx *= 0.8; f.vy = Math.min(f.vy, 1); } else if (t <= 20) { f.vx = 8.5 * f.face; f.vy = 0; } else f.vx *= 0.85; } },
+                u: { limb: 'up', name: 'Wobble Rocket', f: 40, pose: 'up', helpless: true,
+                     hits: [{ s: 9, e: 20, x: 0, y: -0.4, r: 1.1, d: 7, a: 85, b: 42, g: 60 }],
+                     tick(f, t) {
+                         if (t < 8) { f.vx *= 0.8; f.vy = Math.min(f.vy, 0.5); f.squish = 0.35; }
+                         if (t === 8) { const dx = (f.in.right ? 1 : 0) - (f.in.left ? 1 : 0); f.vy = -15.5; f.vx = dx * 4; if (dx) f.face = dx; Sound.rocket(); emitBurst(f.x, f.y + f.foot, 16, ['#ffb703', '#fb5607', '#fff'], 4); }
+                         if (t > 8 && t < 22 && tick % 2 === 0) emit(f.x, f.y + f.foot, 2, { color: ['#ffb703', '#fb5607'], speed: 2, angle: Math.PI / 2, spread: 0.6, life: 16, size: 3, gravity: -0.05 });
+                     } },
+                d: { limb: 'stomp', name: 'Ground Pound', f: 999, pose: 'low', pound: { d: 11, a: 270, b: 30, g: 70, wave: { d: 7, a: 60, b: 40, g: 50 } } }
+            },
+            brick: {
+                n: { limb: 'point', act: [11, 18], name: 'Boing Lob', f: 38, pose: 'fwd', tick(f, t) { if (t === 14) shoot(f, { vx: 6, vy: -7, grav: 0.35, r: 10, life: 120, bounce: 1, blast: { radius: 70, d: 12, a: 55, b: 45, g: 80 }, color: '#ff6b6b' }); } },
+                s: { limb: 'punch', name: 'Brick Bash', f: 48, pose: 'fwd', armor: [4, 18], once: true,
+                     hits: [{ s: 16, e: 19, x: 1.35, y: 0, r: 0.95, d: 17, a: 40, b: 40, g: 100 }],
+                     tick(f, t) { if (t < 15) { f.vx *= 0.85; if (!f.grounded) f.vy = Math.min(f.vy, 1.2); } else if (t <= 20) f.vx = 5 * f.face; else f.vx *= 0.8; } },
+                u: { limb: 'star', name: 'Spin Lift', f: 46, pose: 'spin', helpless: true,
+                     hits: [{ s: 4, e: 6, x: 0, y: -0.2, r: 1.25, d: 3, a: 90, b: 30, g: 15, group: 1 }, { s: 10, e: 12, x: 0, y: -0.2, r: 1.25, d: 3, a: 90, b: 30, g: 15, group: 2 },
+                            { s: 16, e: 18, x: 0, y: -0.2, r: 1.25, d: 3, a: 90, b: 30, g: 15, group: 3 }, { s: 24, e: 27, x: 0, y: -0.4, r: 1.35, d: 6, a: 80, b: 52, g: 82, group: 4 }],
+                     tick(f, t) { if (t >= 3 && t <= 30 && tick % 3 === 0) emit(f.x, f.y + f.foot * 0.6, 3, { color: ['#ffffff', '#dfe6e9', '#ffd23f'], speed: 3.5, angle: Math.PI / 2, spread: 2.2, life: 16, size: 3, gravity: -0.05 }); if (t >= 3 && t <= 30) { f.vy = -6.7; const dx = (f.in.right ? 1 : 0) - (f.in.left ? 1 : 0); f.vx += (dx * 3.2 - f.vx) * 0.2; } } },
+                d: { limb: 'stomp', name: 'Quake Stomp', f: 999, pose: 'low', pound: { d: 9, a: 270, b: 30, g: 60, wave: { d: 12, a: 80, b: 52, g: 72 } } }
+            },
+            zip: {
+                n: { limb: 'point', act: [3, 8], name: 'Zap', f: 18, pose: 'fwd', tick(f, t) { if (t === 5) shoot(f, { vx: 16, r: 5, life: 32, d: 3, a: 30, b: 10, g: 20, color: '#7df9ff' }); } },
+                s: { limb: 'kick', name: 'Dive Kick', f: 32, pose: 'fwd', once: true,
+                     hits: [{ s: 4, e: 20, x: 0.9, y: 0.6, r: 0.75, d: 8, a: 45, b: 36, g: 70 }],
+                     tick(f, t) { if (t >= 4 && t <= 20) { f.vx = 9 * f.face; f.vy = f.grounded ? 0 : 3.5; } else f.vx *= 0.85; } },
+                u: { limb: 'tuck', name: 'Zip Dash', f: 34, pose: 'up', helpless: true,
+                     tick(f, t) {
+                         if (t < 10) { f.vx *= 0.7; f.vy = 0; f.noGrav = true; }
+                         if (t === 10) {
+                             let dx = (f.in.right ? 1 : 0) - (f.in.left ? 1 : 0), dy = (f.in.down ? 1 : 0) - (f.in.up ? 1 : 0);
+                             if (!dx && !dy) dy = -1;
+                             const n = Math.hypot(dx, dy);
+                             f.zipV = { x: dx / n * 21, y: dy / n * 21 };
+                             if (dx) f.face = dx;
+                             Sound.zip(); emitBurst(f.x, f.y, 14, ['#7df9ff', '#ffffff'], 3);
+                         }
+                         if (t >= 10 && t < 20) { f.vx = f.zipV.x; f.vy = f.zipV.y; f.intang = Math.max(f.intang, 2); }
+                         if (t === 20) { f.vx *= 0.35; f.vy *= 0.35; f.noGrav = false; }
+                     } },
+                d: { limb: 'guard', name: 'Counter', f: 40, pose: 'guard', counter: [4, 26] }
+            },
+            drift: {
+                n: { limb: 'cast', act: [9, 16], name: 'Bubble', f: 32, pose: 'fwd', tick(f, t) { if (t === 12) shoot(f, { vx: 3.6, r: 13, life: 130, wobble: true, d: 7, a: 60, b: 40, g: 52, color: '#a29bfe' }); } },
+                s: { limb: 'cast', name: 'Gust', f: 38, pose: 'fwd',
+                     hits: [{ s: 8, e: 24, x: 1.9, y: 0, r: 1.5, wind: 1.6 }],
+                     tick(f, t) { if (!f.grounded) f.vy = Math.min(f.vy, 1.5); if (t > 6 && t < 24 && tick % 2 === 0) emit(f.x + f.face * f.r * 1.4, f.y, 2, { color: 'rgba(255,255,255,0.7)', speed: 6, angle: f.face > 0 ? 0 : Math.PI, spread: 0.5, life: 14, size: 2.5, gravity: 0 }); } },
+                u: { limb: 'up', name: 'Big Bounce', f: 26, pose: 'up', oncePerAir: true,
+                     hits: [{ s: 4, e: 10, x: 0, y: -0.6, r: 1.1, d: 5, a: 80, b: 40, g: 50 }],
+                     tick(f, t) { if (t === 3) { f.vy = -12.5; Sound.jump(1); } } },
+                d: { limb: 'star', name: 'Balloon', f: 52, pose: 'puff', armor: [10, 28],
+                     hits: [{ s: 15, e: 24, x: 0, y: 0, r: 1.7, d: 10, a: 60, b: 55, g: 72 }],
+                     tick(f, t) { if (!f.grounded) f.vy = Math.min(f.vy, 1); f.puff = t > 8 && t < 30 ? Math.min(1, (t - 8) / 8) : Math.max(0, (f.puff || 0) - 0.15); } }
+            }
+        };
+
+        // =====================================================================
+        //  STAGES
+        //  Each stage: a solid main platform with grabbable ledges, soft platforms you can drop
+        //  through, and a blast zone on every side. Fly past it and you lose a stock.
+        // =====================================================================
+        const STAGES = {
+            skyline: { name: 'Skyline Clash', sky: 'night', style: 'roof',
+                       main: { x0: -330, x1: 330, y: 0, depth: 150 },
+                       soft: [{ x0: -270, x1: -125, y: -118 }, { x0: 125, x1: 270, y: -118 }, { x0: -75, x1: 75, y: -232 }] },
+            pitch:   { name: 'Pitch Point', sky: 'day', style: 'grass',
+                       main: { x0: -380, x1: 380, y: 0, depth: 120 },
+                       soft: [{ x0: -382, x1: -298, y: -104, goal: -1 }, { x0: 298, x1: 382, y: -104, goal: 1 }, { x0: -110, x1: 110, y: -176 }] },
+            beach:   { name: 'Beach Bash', sky: 'sunset', style: 'sand',
+                       main: { x0: -300, x1: 300, y: 0, depth: 110 },
+                       soft: [{ x0: -16, x1: 16, y: -96, net: true }, { x0: -262, x1: -150, y: -152, umbrella: true }, { x0: 150, x1: 262, y: -152, umbrella: true }] },
+            crane:   { name: 'Crane Yard', sky: 'storm', style: 'roof',
+                       main: { x0: -290, x1: 290, y: 0, depth: 150 },
+                       soft: [{ x0: -80, x1: 80, y: -170, beam: true, move: { ax: 230, period: 560 } }] },
+            flat:    { name: 'Flat Out', sky: 'void', style: 'metal',
+                       main: { x0: -340, x1: 340, y: 0, depth: 90 },
+                       soft: [] }
+        };
+        const STAGE_ORDER = ['skyline', 'pitch', 'beach', 'crane', 'flat'];
+        for (const id in STAGES) {
+            const S = STAGES[id];
+            S.blast = { l: S.main.x0 - 470, r: S.main.x1 + 470, t: -640, b: 420 };
+        }
+
+        // =====================================================================
+        //  SETTINGS (persisted)
+        // =====================================================================
+        const WHO = [
+            { id: 'keys1', name: 'Keys 1' }, { id: 'keys2', name: 'Keys 2' },
+            { id: 'pad0', name: 'Gamepad 1' }, { id: 'pad1', name: 'Gamepad 2' }, { id: 'pad2', name: 'Gamepad 3' }, { id: 'pad3', name: 'Gamepad 4' },
+            { id: 'easy', name: 'CPU Easy' }, { id: 'normal', name: 'CPU Normal' }, { id: 'hard', name: 'CPU Hard' }, { id: 'off', name: 'Off' }
+        ];
+        const RULES = [
+            { id: 's3', name: '3 Stocks', stocks: 3 }, { id: 's1', name: '1 Stock', stocks: 1 }, { id: 's5', name: '5 Stocks', stocks: 5 },
+            { id: 't2', name: '2 Minutes', time: 120 }, { id: 't3', name: '3 Minutes', time: 180 }
+        ];
+        const STORAGE_KEY = 'wobbleClash.settings.v2';
+        const ACTIONS = [['up', 'Up'], ['down', 'Down'], ['left', 'Left'], ['right', 'Right'], ['jump', 'Jump'], ['attack', 'Attack'], ['special', 'Special'], ['shield', 'Shield / dodge'], ['grab', 'Grab']];
+        const DEFAULT_KEYS = {
+            keys1: { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], jump: ['Space'], attack: ['KeyF'], special: ['KeyE'], shield: ['ShiftLeft'], grab: ['KeyQ'] },
+            keys2: { up: ['KeyI', 'ArrowUp'], down: ['KeyK', 'ArrowDown'], left: ['KeyJ', 'ArrowLeft'], right: ['KeyL', 'ArrowRight'], jump: ['Numpad0'], attack: ['KeyH', 'Numpad1'], special: ['KeyU', 'Numpad2'], shield: ['Semicolon', 'Numpad3'], grab: ['KeyO', 'Numpad5'] }
+        };
+        const DEFAULTS = {
+            slots: [
+                { who: 'keys1', fighter: 'bumper', alt: 0 },
+                { who: 'normal', fighter: 'brick', alt: 0 },
+                { who: 'off', fighter: 'zip', alt: 0 },
+                { who: 'off', fighter: 'drift', alt: 0 }
+            ],
+            stage: 'skyline', rule: 's3', muted: false, music: true,
+            keys: DEFAULT_KEYS, tapJump: { keys1: true, keys2: true }
+        };
+        const settings = JSON.parse(JSON.stringify(DEFAULTS));
+        (() => {
+            try {
+                const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+                if (saved && typeof saved === 'object') {
+                    if (Array.isArray(saved.slots)) saved.slots.slice(0, 4).forEach((s, i) => Object.assign(settings.slots[i], s));
+                    for (const k of ['stage', 'rule', 'muted', 'music']) if (k in saved) settings[k] = saved[k];
+                    for (const id of ['keys1', 'keys2']) {
+                        const km = saved.keys && saved.keys[id];
+                        if (km) for (const [a] of ACTIONS) if (Array.isArray(km[a])) settings.keys[id][a] = km[a].filter(c => typeof c === 'string').slice(0, 2);
+                        if (saved.tapJump && id in saved.tapJump) settings.tapJump[id] = !!saved.tapJump[id];
+                    }
+                }
+            } catch (e) { /* storage unavailable */ }
+        })();
+        for (const s of settings.slots) {
+            if (!WHO.some(w => w.id === s.who)) s.who = 'off';
+            if (!FIGHTERS[s.fighter]) s.fighter = 'bumper';
+            s.alt = Math.max(0, Math.min(3, s.alt | 0));
+            delete s.skin; delete s.hat;
+        }
+        if (!STAGES[settings.stage] && settings.stage !== 'random') settings.stage = 'skyline';
+        if (!RULES.some(r => r.id === settings.rule)) settings.rule = 's3';
+        settings.muted = !!settings.muted; settings.music = settings.music !== false;
+        function saveSettings() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch (e) { /* ignore */ } }
+
+        // =====================================================================
+        //  SOUND (WebAudio synth, no assets)
+        // =====================================================================
+        const Sound = {
+            ac: null, master: null, nbuf: null,
+            init() {
+                try {
+                    if (!this.ac) {
+                        const AC = window.AudioContext || window.webkitAudioContext;
+                        if (!AC) return;
+                        this.ac = new AC();
+                        this.master = this.ac.createGain();
+                        this.master.gain.value = 0.55;
+                        this.master.connect(this.ac.destination);
+                    }
+                    if (this.ac.state === 'suspended') this.ac.resume();
+                } catch (e) { this.ac = null; }
+            },
+            ok() { return this.ac && !settings.muted; },
+            tone(f, dur, type = 'sine', vol = 0.15, f2 = null, delay = 0) {
+                if (!this.ok()) return;
+                const t = this.ac.currentTime + delay;
+                const o = this.ac.createOscillator(), g = this.ac.createGain();
+                o.type = type;
+                o.frequency.setValueAtTime(f, t);
+                if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+                g.gain.setValueAtTime(0.0001, t);
+                g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+                o.connect(g); g.connect(this.master);
+                o.start(t); o.stop(t + dur + 0.03);
+            },
+            noise(dur, vol = 0.2, freq = 1000, q = 1, delay = 0) {
+                if (!this.ok()) return;
+                if (!this.nbuf) {
+                    const len = this.ac.sampleRate * 2;
+                    this.nbuf = this.ac.createBuffer(1, len, this.ac.sampleRate);
+                    const d = this.nbuf.getChannelData(0);
+                    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+                }
+                const t = this.ac.currentTime + delay;
+                const s = this.ac.createBufferSource(); s.buffer = this.nbuf;
+                const fl = this.ac.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = freq; fl.Q.value = q;
+                const g = this.ac.createGain();
+                g.gain.setValueAtTime(vol, t);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+                s.connect(fl); fl.connect(g); g.connect(this.master);
+                s.start(t); s.stop(t + dur + 0.03);
+            },
+            swing(k = 1) { this.noise(0.09, 0.05 * k, 1800, 1.2); },
+            hit(kb)   { const p = Math.min(1, kb / 140); this.tone(220 - p * 120, 0.12 + p * 0.1, 'sine', 0.2 + p * 0.25, 50); this.noise(0.08 + p * 0.12, 0.12 + p * 0.25, 1400 - p * 700, 0.7); },
+            smash()   { this.noise(0.5, 0.4, 500, 0.5); this.tone(90, 0.5, 'sawtooth', 0.12, 30); this.tone(1600, 0.25, 'square', 0.05, 300); },
+            shield()  { this.tone(900, 0.08, 'triangle', 0.06, 600); },
+            shieldBreak() { this.noise(0.5, 0.3, 3000, 1.5); [1200, 900, 600].forEach((f, i) => this.tone(f, 0.15, 'square', 0.05, null, i * 0.08)); },
+            jump(dbl) { this.tone(dbl ? 420 : 300, 0.12, 'triangle', 0.07, dbl ? 900 : 650); },
+            land()    { this.tone(110, 0.06, 'sine', 0.08, 60); },
+            ledge()   { this.tone(500, 0.05, 'square', 0.035); },
+            grab()    { this.noise(0.08, 0.12, 900, 1); },
+            dodge()   { this.noise(0.12, 0.06, 2600, 1.6); },
+            ko()      { this.noise(1.2, 0.35, 300, 0.4); this.tone(160, 0.9, 'sawtooth', 0.12, 40); [1046, 784, 523].forEach((f, i) => this.tone(f, 0.18, 'square', 0.05, null, 0.1 + i * 0.07)); },
+            rocket()  { this.noise(0.4, 0.2, 700, 0.6); this.tone(200, 0.35, 'sawtooth', 0.06, 700); },
+            zip()     { this.tone(1800, 0.12, 'sine', 0.06, 400); },
+            shot()    { this.tone(900, 0.06, 'square', 0.04, 300); },
+            boom()    { this.noise(0.6, 0.35, 380, 0.5); this.tone(110, 0.45, 'sine', 0.3, 30); },
+            counter() { this.tone(1500, 0.08, 'square', 0.06); this.tone(2200, 0.12, 'square', 0.05, null, 0.05); },
+            charge(k) { this.tone(300 + k * 500, 0.05, 'sawtooth', 0.025); },
+            beep(hi)  { this.tone(hi ? 1046 : 523, 0.16, 'square', 0.06); },
+            go()      { this.tone(784, 0.1, 'square', 0.07); this.tone(1175, 0.3, 'square', 0.07, null, 0.1); },
+            click()   { this.tone(660, 0.05, 'square', 0.035); },
+            fanfare() { [523, 659, 784, 1046, 784, 1046].forEach((f, i) => this.tone(f, 0.32, 'triangle', 0.12, null, i * 0.13)); this.noise(2.2, 0.16, 1000, 0.5); }
+        };
+        let musicIntense = false;
+        const Music = {
+            timer: 0, next: 0, step: 0,
+            start() {
+                if (this.timer || !settings.music) return;
+                Sound.init();
+                if (!Sound.ac) return;
+                this.next = Sound.ac.currentTime + 0.1; this.step = 0;
+                this.timer = setInterval(() => this.pump(), 40);
+            },
+            stop() { clearInterval(this.timer); this.timer = 0; },
+            pump() {
+                if (!Sound.ac) return;
+                const spb = 60 / (musicIntense ? 148 : 128) / 4;
+                if (this.next < Sound.ac.currentTime) this.next = Sound.ac.currentTime + 0.02;
+                while (this.next < Sound.ac.currentTime + 0.12) { this.note(this.step, this.next - Sound.ac.currentTime); this.step = (this.step + 1) % 64; this.next += spb; }
+            },
+            note(st, d) {
+                if (settings.muted || !settings.music) return;
+                const i = st & 15, r = [98, 116.54, 87.31, 130.81][(st >> 4) & 3];   // G, Bb, F, C
+                if (i % 4 === 0) Sound.tone(150, 0.12, 'sine', 0.11, 45, d);
+                if (i % 2 === 1) Sound.noise(0.03, 0.02, 7500, 1, d);
+                if (i === 4 || i === 12) Sound.noise(0.1, 0.05, 1800, 0.8, d);
+                if ([0, 2, 3, 6, 8, 10, 11, 14].includes(i)) Sound.tone(r, 0.12, 'square', 0.035, null, d);
+                if (musicIntense && i % 2 === 0) Sound.tone(r * [4, 6, 8, 6][(i >> 1) & 3], 0.08, 'triangle', 0.025, null, d);
+            }
+        };
+
+        // =====================================================================
+        //  INPUT: keyboard sets, gamepads and CPUs all produce the same buttons
+        // =====================================================================
+        const keys = {};
+        const boundCodes = () => { const out = new Set(); for (const id of ['keys1', 'keys2']) for (const [a] of ACTIONS) for (const c of settings.keys[id][a]) out.add(c); return out; };
+        window.addEventListener('keydown', (e) => {
+            if (rebinding) { e.preventDefault(); onRebindKey(e.code); return; }
+            if (!e.ctrlKey && !e.metaKey && (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) || boundCodes().has(e.code))) e.preventDefault();
+            keys[e.code] = true;
+            if (e.repeat) return;
+            if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
+            else if (e.code === 'KeyM') toggleMute();
+            else if (e.code === 'KeyN') { Sound.init(); toggleMusic(); }
+            else if (e.code === 'Enter' && (state === 'MENU' || state === 'RESULTS') && $('controls-screen').classList.contains('hidden')) startMatch();
+        });
+        window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+        window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (state === 'PLAY' || state === 'COUNTDOWN') togglePause(); });
+        const anyKey = (list) => list.some(k => keys[k]);
+        // With "tap jump" on, Up also jumps (tapOnly marks a jump that came from Up rather than the jump key)
+        function readKeys(id) {
+            const m = settings.keys[id], up = anyKey(m.up), jb = anyKey(m.jump), tj = settings.tapJump[id] && up;
+            return { left: anyKey(m.left), right: anyKey(m.right), up, down: anyKey(m.down), jump: jb || tj, tapOnly: !jb && tj, attack: anyKey(m.attack), special: anyKey(m.special), shield: anyKey(m.shield), grab: anyKey(m.grab), cx: 0, cy: 0 };
+        }
+        function readPad(index) {
+            const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+            const gp = pads && pads[index];
+            const z = { left: false, right: false, up: false, down: false, jump: false, attack: false, special: false, shield: false, grab: false, cx: 0, cy: 0 };
+            if (!gp) return z;
+            const b = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.4));
+            const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+            z.left = ax < -0.4 || b(14); z.right = ax > 0.4 || b(15); z.up = ay < -0.55 || b(12); z.down = ay > 0.55 || b(13);
+            z.soft = Math.hypot(ax, ay) < 0.8 && !b(12) && !b(13) && !b(14) && !b(15);
+            z.jump = b(2) || b(3) || ay < -0.75; z.tapOnly = !(b(2) || b(3)) && ay < -0.75; z.attack = b(0); z.special = b(1); z.shield = b(4) || b(6) || b(7); z.grab = b(5);
+            const rx = gp.axes[2] || 0, ry = gp.axes[3] || 0;
+            if (Math.hypot(rx, ry) > 0.6) { if (Math.abs(rx) > Math.abs(ry)) z.cx = Math.sign(rx); else z.cy = Math.sign(ry); }
+            if (b(9)) z.start = true;
+            return z;
+        }
+
+        // =====================================================================
+        //  GAME STATE
+        // =====================================================================
+        let state = 'MENU';   // MENU, COUNTDOWN, PLAY, GAMEOVER (the GAME! moment), RESULTS, PAUSED
+        let prevState = null;
+        let fighters = [], projectiles = [], particles = [], rings = [], koBeams = [], sparks = [];
+        let stage = STAGES.skyline, stageId = 'skyline', rule = RULES[0];
+        let tick = 0, matchFrames = 0, timeLeft = 0, countdown = 0, overTimer = 0, sudden = false;
+        let banner = null, shake = 0, flash = 0, freeze = 0, koZoom = null;
+        let platClock = 0;
+
+        // =====================================================================
+        //  FIGHTER
+        // =====================================================================
+        function makeFighter(slot, i) {
+            const F = FIGHTERS[slot.fighter];
+            return {
+                i, slot, F, id: slot.fighter, alt: slot.alt | 0, runPhase: 0, moves: buildMoves(F), sp: SPECIALS[slot.fighter],
+                r: F.r, foot: F.r * 1.62, head: F.r * 1.31, hw: F.r * 0.95,
+                x: 0, y: 0, vx: 0, vy: 0, lvx: 0, lvy: 0, face: 1, grounded: true, plat: null,
+                state: 'idle', timer: 0, move: null, mt: 0, hitIds: new Set(), charge: 0, charging: false,
+                jumpsLeft: F.jumps, airDodged: false, sideUsed: false, upUsed: false, fastfall: false, noGrav: false, dropT: 0,
+                percent: 0, stocks: rule.stocks || 0, hitstun: 0, tumble: false, hitlag: 0, intang: 0, armor: false,
+                shieldHP: SHIELD_MAX, shieldStun: 0, ledge: null, ledgeCD: 0, ledgeGrabs: 0, holding: null, heldBy: null,
+                angle: 0, av: 0, squish: 0, spin: 0, puff: 0, shakeT: 0, flashT: 0, dmgShake: 0,
+                in: {}, prevIn: {}, buf: { jump: 0, attack: 0, special: 0, shield: 0 }, tapX: 99, tapY: 99, tapDir: 0, tapUpDown: 0,
+                bot: null, eliminated: false, place: 0, ko: 0, falls: 0, dealt: 0, selfDestruct: 0, lastHitBy: null, lastHitT: -999,
+                respawnT: 0
+            };
+        }
+        const alive = () => fighters.filter(f => !f.eliminated);
+        const GROUND_ONLY = ['idle', 'run', 'crouch', 'land', 'shield', 'shielddrop', 'roll', 'spotdodge', 'knockdown', 'dizzy'];
+        const actionable = (f) => ['idle', 'run', 'crouch', 'air', 'land'].includes(f.state) || (f.state === 'land' && f.timer <= 0);
+        const isAir = (f) => !f.grounded;
+
+        // ---------- Stage geometry ----------
+        const softPlat = (p) => ({ x0: p.x0 + (p.ox || 0), x1: p.x1 + (p.ox || 0), y: p.y });
+        function updatePlatforms() {
+            platClock++;
+            for (const p of stage.soft) {
+                if (!p.move) continue;
+                const nx = p.move.ax * Math.sin(platClock / p.move.period * Math.PI * 2);
+                p.mvx = nx - (p.ox || 0); p.ox = nx;
+            }
+        }
+        function resetPlatforms() { platClock = 0; for (const p of stage.soft) { p.ox = 0; p.mvx = 0; } }
+
+        // Move a fighter and resolve collisions with the main platform (solid, with ledges) and soft platforms
+        function moveFighter(f) {
+            const M = stage.main;
+            const prevBottom = f.y + f.foot, prevTop = f.y - f.head;
+            if (f.grounded && f.plat && f.plat.move) f.x += f.plat.mvx;
+            f.x += f.vx + f.lvx;
+            // sides of the main platform
+            if (f.y + f.foot > M.y + 1 && f.y - f.head < M.y + M.depth) {
+                if (f.x + f.hw > M.x0 && f.x - f.hw < M.x1) {
+                    if (f.x < (M.x0 + M.x1) / 2 && f.x < M.x0 + 2) { f.x = M.x0 - f.hw; if (f.lvx > 0) f.lvx *= -0.5; f.vx = Math.min(f.vx, 0); }
+                    else if (f.x > M.x1 - 2) { f.x = M.x1 + f.hw; if (f.lvx < 0) f.lvx *= -0.5; f.vx = Math.max(f.vx, 0); }
+                }
+            }
+            f.y += f.vy + f.lvy;
+            const wasGrounded = f.grounded;
+            f.grounded = false; f.plat = null;
+            const dyTotal = f.vy + f.lvy;
+            // main platform top
+            if (f.x >= M.x0 - 2 && f.x <= M.x1 + 2) {
+                if (dyTotal >= 0 && prevBottom <= M.y + 1 + (wasGrounded ? 8 : 0) && f.y + f.foot >= M.y - (wasGrounded ? 8 : 0)) { land(f, M, dyTotal); }
+                else if (dyTotal < 0 && prevTop >= M.y + M.depth - 1 && f.y - f.head <= M.y + M.depth) { f.y = M.y + M.depth + f.head; f.vy = 0; if (f.lvy < 0) f.lvy *= -0.4; }
+            }
+            // soft platforms: land on them falling, unless dropping through
+            if (!f.grounded && dyTotal >= 0 && f.dropT <= 0) {
+                for (const p of stage.soft) {
+                    const s = softPlat(p);
+                    if (f.x < s.x0 || f.x > s.x1) continue;
+                    if (prevBottom <= s.y + 1 + (wasGrounded ? 6 : 0) && f.y + f.foot >= s.y) { land(f, p, dyTotal, s.y); break; }
+                }
+            }
+            if (f.dropT > 0) f.dropT--;
+        }
+        function land(f, plat, impact, topY) {
+            const y = topY ?? plat.y;
+            f.y = y - f.foot;
+            f.grounded = true; f.plat = plat;
+            // A hard tumbling landing bounces (no tech): ground bounce
+            if (f.state === 'hitstun' && f.tumble && impact > 7) { f.grounded = false; f.vy = 0; f.lvy = -Math.abs(f.lvy) * 0.6 - 2; f.y -= 2; emitBurst(f.x, y, 10, ['#ffffff', '#b2bec3'], 3); return; }
+            f.vy = 0; if (f.lvy > 0) f.lvy = 0;
+            if (!wasLanded(f)) onLand(f, impact);
+        }
+        function wasLanded(f) { return f._landedLast; }
+
+        // =====================================================================
+        //  CONTROL: one frame of a fighter's decisions
+        // =====================================================================
+        function readInput(f) {
+            const who = f.slot.who;
+            let inp;
+            if (who === 'keys1' || who === 'keys2') inp = readKeys(who);
+            else if (who.startsWith('pad')) inp = readPad(+who.slice(3));
+            else inp = f.bot ? f.bot.think() : {};
+            f.prevIn = f.in;
+            f.in = inp;
+            const p = f.prevIn, n = inp;
+            for (const k of ['jump', 'attack', 'special', 'shield']) {
+                if (n[k] && !p[k]) f.buf[k] = BUFFER; else if (f.buf[k] > 0) f.buf[k]--;
+            }
+            if (n.jump && !p.jump) f.jumpViaTap = !!n.tapOnly;
+            if (n.grab && !p.grab) f.grabBtn = BUFFER; else if (f.grabBtn > 0) f.grabBtn--;
+            // Flick detection for smash attacks: frames since a direction was freshly pressed
+            const dx = (n.right ? 1 : 0) - (n.left ? 1 : 0), pdx = (p.right ? 1 : 0) - (p.left ? 1 : 0);
+            const dy = (n.down ? 1 : 0) - (n.up ? 1 : 0), pdy = (p.down ? 1 : 0) - (p.up ? 1 : 0);
+            if (dx && dx !== pdx) { f.tapX = 0; f.tapDir = dx; } else f.tapX++;
+            if (dy && dy !== pdy) { f.tapY = 0; f.tapUpDown = dy; } else f.tapY++;
+            // Right stick = instant smash (or aerial) in that direction
+            if ((n.cx || n.cy) && !(p.cx || p.cy)) f.cstick = { x: n.cx, y: n.cy }; else f.cstick = null;
+        }
+        const dirX = (f) => (f.in.right ? 1 : 0) - (f.in.left ? 1 : 0);
+        const dirY = (f) => (f.in.down ? 1 : 0) - (f.in.up ? 1 : 0);
+
+        function startMove(f, m) {
+            f.move = m; f.mt = 0; f.hitIds = new Set(); f.charge = 0; f.charging = false;
+            f.state = 'move';
+            if (m.onStart) m.onStart(f);
+            if (m.hits && m.hits.some(h => !h.grab && !h.wind)) Sound.swing(m.id && m.id.includes('smash') ? 1.6 : 1);
+        }
+        function groundAttack(f) {
+            const M = f.moves;
+            const dx = dirX(f), dy = dirY(f);
+            if (f.cstick) {
+                if (f.cstick.y < 0) return startMove(f, M.usmash);
+                if (f.cstick.y > 0) return startMove(f, M.dsmash);
+                f.face = f.cstick.x; return startMove(f, M.fsmash);
+            }
+            // Smash: direction freshly tapped together with the attack
+            const hard = !f.in.soft;
+            if (hard && f.tapY <= SMASH_WIN && f.tapUpDown < 0 && f.in.up) return startMove(f, M.usmash);
+            if (hard && f.tapY <= SMASH_WIN && f.tapUpDown > 0 && f.in.down) return startMove(f, M.dsmash);
+            if (hard && f.tapX <= SMASH_WIN && dx) { f.face = dx; return startMove(f, M.fsmash); }
+            if (f.state === 'run' && (f.runT || 0) >= 10 && Math.abs(f.vx) > f.F.run * 0.6) return startMove(f, M.dash);
+            if (dy < 0) return startMove(f, M.utilt);
+            if (dy > 0) return startMove(f, M.dtilt);
+            if (dx) { f.face = dx; return startMove(f, M.ftilt); }
+            return startMove(f, M.jab);
+        }
+        function airAttack(f) {
+            const M = f.moves;
+            let dx = dirX(f), dy = dirY(f);
+            if (f.cstick) { dx = f.cstick.x; dy = f.cstick.y; }
+            if (dy < 0 && Math.abs(dy) >= Math.abs(dx)) return startMove(f, M.uair);
+            if (dy > 0 && Math.abs(dy) >= Math.abs(dx)) return startMove(f, M.dair);
+            if (dx === f.face) return startMove(f, M.fair);
+            if (dx === -f.face) return startMove(f, M.bair);
+            return startMove(f, M.nair);
+        }
+        function special(f) {
+            const S = f.sp, dx = dirX(f), dy = dirY(f);
+            let m, key;
+            if (dy < 0) { if (f.upUsed && !f.grounded) return false; m = S.u; key = 'u'; if (!f.grounded) { f.upUsed = true; f.upUsedT = tick; } }
+            else if (dy > 0) { m = S.d; key = 'd'; }
+            else if (dx) { if (f.sideUsed && !f.grounded) return false; f.face = dx; m = S.s; key = 's'; if (!f.grounded) f.sideUsed = true; }
+            else { m = S.n; key = 'n'; }
+            if (m.oncePerAir && !f.grounded) { if (f.upUsed2) return false; f.upUsed2 = true; }
+            startMove(f, specialInstance(f, m, key));
+            return true;
+        }
+        // Specials scale like normals: frames x speed, damage x pow
+        function specialInstance(f, m, key) {
+            if (!m._built) {
+                m._built = { ...m, id: 'special', slot: key, hits: (m.hits || []).map(h => ({ ...h, d: h.d ? Math.round(h.d * f.F.pow) : 0 })) };
+            }
+            return m._built;
+        }
+
+        function tryJump(f) {
+            if (f.buf.jump <= 0) return false;
+            if (f.grounded) { f.buf.jump = 0; f.state = 'jumpsquat'; f.timer = JUMPSQUAT; f.squish = 0.25; return true; }
+            if (f.jumpsLeft > 0) {
+                f.buf.jump = 0;
+                f.jumpsLeft--;
+                f.vy = -f.F.dj; f.lvy = Math.min(f.lvy, 0) * 0.3;
+                const dx = dirX(f);
+                f.vx = dx * f.F.air * 0.85;
+                if (dx) f.face = dx;
+                f.fastfall = false;
+                f.state = 'air';
+                f.spin = 1;
+                Sound.jump(true);
+                emit(f.x, f.y + f.foot, 6, { color: ['#ffffff', PCOL[f.i]], speed: 2, angle: Math.PI / 2, spread: 1.4, life: 16, size: 3, gravity: 0 });
+                return true;
+            }
+            return false;
+        }
+
+        function control(f) {
+            const F = f.F, dx = dirX(f), dy = dirY(f);
+            if (f.shieldStun > 0) f.shieldStun--;
+            if (f.ledgeCD > 0) f.ledgeCD--;
+            if (f.intang > 0) f.intang--;
+
+            switch (f.state) {
+                case 'respawn': {
+                    f.vx = f.vy = f.lvx = f.lvy = 0;
+                    f.timer--;
+                    if (f.timer <= 0 || dx || f.buf.jump || f.buf.attack || f.buf.special || dy > 0) { f.state = 'air'; f.grounded = false; f.respawnPlat = null; }
+                    return;
+                }
+                case 'jumpsquat': {
+                    // Up smash / up special straight out of the jump
+                    if (f.buf.attack && f.in.up && f.jumpViaTap) { f.buf.attack = 0; return startMove(f, f.moves.usmash); }
+                    if (f.buf.special && f.in.up) { f.buf.special = 0; special(f); return; }
+                    if (f.grabBtn) { f.grabBtn = 0; return startMove(f, f.moves.grab); }
+                    if (f.buf.attack) { f.buf.attack = 0; f.hopAerial = true; }   // jump + attack together = short hop aerial
+                    if (--f.timer <= 0) {
+                        const full = f.in.jump && !f.hopAerial;
+                        f.vy = -(full ? F.jump : F.hop);
+                        f.vx = Math.max(-F.air, Math.min(F.air, f.vx * 0.85 + dx * 1.2));
+                        f.grounded = false; f.state = 'air'; f.y -= 1;
+                        Sound.jump(false);
+                        emit(f.x, f.y + f.foot, 6, { color: ['#dfe6e9', '#b2bec3'], speed: 2, angle: -Math.PI / 2, spread: 1.6, life: 14, size: 3 });
+                        if (f.hopAerial) { f.hopAerial = false; airAttack(f); }
+                    }
+                    return;
+                }
+                case 'land': {
+                    f.vx = approach(f.vx, 0, F.traction);
+                    if (--f.timer <= 0) f.state = 'idle';
+                    return;
+                }
+                case 'shield': {
+                    f.vx = approach(f.vx, 0, F.traction);
+                    f.shieldHP -= SHIELD_DECAY;
+                    if (f.shieldHP <= 0) return shieldBreak(f);
+                    if (f.shieldStun > 0) return;
+                    if (f.buf.attack || f.grabBtn) { f.buf.attack = 0; f.buf.shield = 0; f.grabBtn = 0; return startMove(f, f.moves.grab); }
+                    if (f.buf.jump) { f.state = 'idle'; return tryJump(f); }
+                    if (f.tapX <= 5 && dx) { f.state = 'roll'; f.timer = 26; f.rollDir = dx; f.face = -dx; Sound.dodge(); return; }
+                    if (f.tapY <= 5 && dy > 0) { f.state = 'spotdodge'; f.timer = 22; Sound.dodge(); return; }
+                    if (!f.in.shield) { f.state = 'shielddrop'; f.timer = 7; }
+                    return;
+                }
+                case 'shielddrop': { f.vx = approach(f.vx, 0, F.traction); if (--f.timer <= 0) f.state = 'idle'; return; }
+                case 'roll': {
+                    const t = 26 - f.timer;
+                    f.intang = t >= 4 && t <= 17 ? 2 : 0;
+                    f.vx = t < 20 ? f.rollDir * 5.6 : f.rollDir * 1.2;
+                    if (--f.timer <= 0) { f.state = 'idle'; f.vx = 0; }
+                    return;
+                }
+                case 'spotdodge': {
+                    const t = 22 - f.timer;
+                    f.intang = t >= 3 && t <= 16 ? 2 : 0;
+                    f.vx = approach(f.vx, 0, F.traction);
+                    if (--f.timer <= 0) f.state = 'idle';
+                    return;
+                }
+                case 'airdodge': {
+                    const t = 32 - f.timer;
+                    f.intang = t >= 3 && t <= 24 ? 2 : 0;
+                    if (f.adV) { const k = Math.max(0, 1 - t / 18); f.vx = f.adV.x * k; f.vy = f.adV.y * k; f.noGrav = t < 18; }
+                    if (--f.timer <= 0) { f.state = 'air'; f.noGrav = false; }
+                    return;
+                }
+                case 'dizzy': { f.vx = approach(f.vx, 0, F.traction); if (--f.timer <= 0) f.state = 'idle'; return; }
+                case 'knockdown': {
+                    f.vx = approach(f.vx, 0, F.traction);
+                    if (--f.timer <= 0) { f.state = 'idle'; f.intang = 10; }
+                    else if (f.timer < 30 && (f.buf.attack || f.buf.jump || dx)) {
+                        if (f.buf.attack) { f.buf.attack = 0; f.intang = 10; return startMove(f, f.moves.getup); }
+                        f.state = dx ? 'roll' : 'idle'; f.timer = 26; f.rollDir = dx || f.face; f.intang = 12;
+                    }
+                    return;
+                }
+                case 'hitstun': {
+                    // DI already applied at the hit. Tumbling fighters can act once hitstun ends.
+                    if (--f.hitstun > 0) { if (f.grounded && !f.tumble) f.vx = approach(f.vx, 0, F.traction); return; }
+                    f.state = f.grounded ? 'idle' : 'air';
+                    if (f.grounded && f.tumble) { f.state = 'knockdown'; f.timer = 40; }
+                    return;
+                }
+                case 'ledge': return ledgeControl(f);
+                case 'ledgeclimb': {
+                    if (--f.timer <= 0) { f.state = 'idle'; f.grounded = true; f.x = f.ledge.side < 0 ? stage.main.x0 + f.hw + 6 : stage.main.x1 - f.hw - 6; f.y = stage.main.y - f.foot; f.ledge = null; }
+                    return;
+                }
+                case 'holding': return holdControl(f);
+                case 'grabbed': return;
+                case 'helpless': {
+                    airDrift(f, 0.7);
+                    if (f.buf.attack || f.buf.special) { f.buf.attack = 0; f.buf.special = 0; }
+                    return;
+                }
+                case 'move': return moveControl(f);
+            }
+
+            // ----- Actionable: idle / run / crouch / air -----
+            if (f.grounded) {
+                // shield
+                if (f.grabBtn) { f.grabBtn = 0; f.buf.attack = 0; return startMove(f, f.moves.grab); }
+                if (f.in.shield && f.shieldHP > 5) {
+                    if (f.buf.attack) { f.buf.attack = 0; return startMove(f, f.moves.grab); }
+                    f.state = 'shield'; f.buf.shield = 0; return control(f);
+                }
+                // jump button + attack together = short-hop aerial
+                if (f.buf.attack && f.buf.jump && !f.jumpViaTap) { f.buf.attack = 0; tryJump(f); f.hopAerial = true; return; }
+                if (f.buf.attack) { f.buf.attack = 0; return groundAttack(f); }
+                if (f.cstick) return groundAttack(f);
+                if (f.buf.special) { f.buf.special = 0; return void special(f); }
+                if (tryJump(f)) return;
+                // drop through soft platforms
+                if (dy > 0 && f.tapY === 3 && f.plat && f.plat !== stage.main && !f.buf.attack && !f.buf.special) { f.grounded = false; f.dropT = 12; f.y += 2; f.state = 'air'; return; }
+                if (dy > 0) { f.state = 'crouch'; f.vx = approach(f.vx, 0, F.traction * 1.5); return; }
+                if (dx) {
+                    if (f.in.soft) {
+                        // half-tilted stick: walk
+                        f.state = 'run'; f.runT = 0; f.dashT = 0; f.vx = approach(f.vx, dx * F.run * 0.45, 0.5);
+                    } else if (f.state !== 'run' || Math.sign(f.vx) !== dx) {
+                        // dash: instant burst of speed (turnarounds are instant too, so you can dash-dance)
+                        f.vx = dx * F.dash; f.face = dx; f.state = 'run'; f.dashT = 9; f.runT = 0;
+                        emit(f.x - dx * f.r * 0.6, f.y + f.foot, 3, { color: ['#dfe6e9', '#b2bec3'], speed: 1.5, angle: dx > 0 ? Math.PI : 0, spread: 0.8, life: 12, size: 2.5 });
+                    } else {
+                        f.runT++;
+                        if (f.dashT > 0) { f.dashT--; f.vx = dx * F.dash; }
+                        else f.vx = approach(f.vx, dx * F.run, 0.6);
+                    }
+                    f.face = dx;
+                } else {
+                    f.state = 'idle'; f.runT = 0;
+                    f.vx = approach(f.vx, 0, F.traction);
+                }
+                return;
+            }
+            // In the air
+            f.state = 'air';
+            if (f.buf.shield && !f.airDodged) {
+                f.buf.shield = 0; f.airDodged = true; f.state = 'airdodge'; f.timer = 32; f.fastfall = false;
+                const ddx = dx, ddy = dy;
+                if (ddx || ddy) { const n = Math.hypot(ddx, ddy); f.adV = { x: ddx / n * 9, y: ddy / n * 9 }; } else f.adV = null;
+                f.lvx *= 0.3; f.lvy *= 0.3;
+                Sound.dodge();
+                return;
+            }
+            if (f.buf.attack || f.cstick || f.grabBtn) { f.buf.attack = 0; f.grabBtn = 0; if (f.jumpViaTap) f.buf.jump = 0; return airAttack(f); }
+            if (f.buf.special) { f.buf.special = 0; if (f.jumpViaTap) f.buf.jump = 0; if (special(f)) return; }
+            if (!(f.jumpViaTap && f.buf.jump > BUFFER - 2) && tryJump(f)) return;
+            airDrift(f, 1);
+            // fast fall: press down at (or past) the top of a jump
+            if (dy > 0 && f.tapY <= 3 && f.vy > -1.5 && !f.fastfall) { f.fastfall = true; f.vy = F.ff; emit(f.x, f.y - f.head, 3, { color: '#ffffff', speed: 2, angle: -Math.PI / 2, spread: 0.5, life: 10, size: 2 }); }
+        }
+        function airDrift(f, k) {
+            const F = f.F, dx = dirX(f);
+            if (dx) { f.vx += dx * F.airAccel * k; if (Math.abs(f.vx) > F.air) f.vx = approach(f.vx, Math.sign(f.vx) * F.air, F.airAccel * 1.5); }
+            else f.vx = approach(f.vx, 0, F.airFric);
+        }
+        const approach = (v, target, step) => (v < target ? Math.min(target, v + step) : Math.max(target, v - step));
+
+        // ---------- Moves in progress ----------
+        const TILTS = ['jab', 'ftilt', 'utilt', 'dtilt'];
+        function moveControl(f) {
+            const m = f.move, F = f.F;
+            // Smash charge: hold attack at the charge frame
+            if (m.charge && f.mt === m.charge && f.in.attack && f.charge < MAX_CHARGE && !f.cstick) {
+                f.charging = true; f.charge++;
+                if (f.charge % 8 === 0) Sound.charge(f.charge / MAX_CHARGE);
+                if (f.grounded) f.vx = approach(f.vx, 0, F.traction);
+                return;
+            }
+            f.charging = false;
+            // Pressed attack a hair before the direction? Upgrade the jab/tilt to a smash.
+            if (f.grounded && f.mt <= 3 && TILTS.includes(m.id) && !f.in.soft) {
+                const dx = dirX(f), dy = dirY(f);
+                if (f.tapY === 0 && dy < 0) return startMove(f, f.moves.usmash);
+                if (f.tapY === 0 && dy > 0) return startMove(f, f.moves.dsmash);
+                if (f.tapX === 0 && dx && m.id !== 'ftilt') { f.face = dx; return startMove(f, f.moves.fsmash); }
+            }
+            // Same for specials: neutral special becomes the directional one
+            if (m.slot === 'n' && f.mt <= 3 && ((f.tapX === 0 && dirX(f)) || (f.tapY === 0 && dirY(f)))) {
+                f.move = null; f.state = f.grounded ? 'idle' : 'air';
+                if (special(f)) return;
+                f.state = 'move'; f.move = m;
+            }
+            f.mt++;
+            const t = f.mt;
+            if (m.tick) m.tick(f, t);
+            if (m.armor) f.armor = t >= m.armor[0] && t <= m.armor[1];
+            if (m.pound) return poundControl(f, m, t);
+            if (f.grounded) {
+                if (m.slide) f.vx = approach(f.vx, 0, 0.25);
+                else if (!m.tick) f.vx = approach(f.vx, 0, F.traction);
+            } else if (!m.tick || m.air) {
+                airDrift(f, 0.85);
+            }
+            // fast fall during aerials
+            if (!f.grounded && m.air && dirY(f) > 0 && f.tapY <= 3 && f.vy > -1.5 && !f.fastfall) { f.fastfall = true; f.vy = F.ff; }
+            // Jab again
+            if (m.iasa && t >= m.iasa && f.buf.attack && f.grounded) { f.buf.attack = 0; return startMove(f, m); }
+            if (t >= m.f) endMove(f);
+        }
+        function endMove(f) {
+            const m = f.move;
+            f.move = null; f.armor = false; f.noGrav = false; f.puff = 0;
+            if (m && m.helpless && !f.grounded) { f.state = 'helpless'; return; }
+            f.state = f.grounded ? 'idle' : 'air';
+        }
+        // Ground Pound / Quake Stomp: hover, then plummet; a shockwave when it lands
+        function poundControl(f, m, t) {
+            const P = m.pound;
+            if (f.grounded && t < 3) { f.vy = -7; f.grounded = false; f.y -= 2; }
+            if (t < 10) { f.vx *= 0.8; f.vy = t < 3 && f.vy < 0 ? f.vy : 0; f.noGrav = true; f.spinT = t; return; }
+            f.noGrav = false;
+            f.vx = approach(f.vx, 0, 0.5);
+            f.vy = 14;
+            f.poundHB = { s: 10, e: 999, x: 0, y: 0.8, r: 0.9, d: Math.round(P.d * f.F.pow), a: P.a, b: P.b, g: P.g };
+            if (f.grounded) {
+                // shockwave both sides
+                const wave = { d: Math.round(P.wave.d * f.F.pow), a: P.wave.a, b: P.wave.b, g: P.wave.g };
+                for (const o of fighters) {
+                    if (o === f || o.eliminated || !o.grounded || o.plat !== f.plat) continue;
+                    if (Math.abs(o.x - f.x) < f.r * 3.4) hitFighter(f, o, wave, { x: f.x + Math.sign(o.x - f.x) * f.r, y: f.y + f.foot, dir: Math.sign(o.x - f.x) || 1 }, 'wave');
+                }
+                shake = Math.max(shake, 7);
+                Sound.boom();
+                emitBurst(f.x, f.y + f.foot, 24, ['#dfe6e9', '#b2bec3', '#f1c40f'], 5);
+                rings.push({ x: f.x, y: f.y + f.foot, r: 10, max: f.r * 3.4, t: 0, color: PCOL[f.i] });
+                f.poundHB = null; f.move = null; f.state = 'land'; f.timer = 16;
+                return;
+            }
+            if (t > 120) { f.poundHB = null; endMove(f); }
+        }
+
+        // ---------- Ledges ----------
+        function checkLedge(f) {
+            if (f.grounded || f.ledgeCD > 0 || f.dirDown || !['air', 'helpless'].includes(f.state) && !(f.state === 'move' && f.move && f.move.air)) return;
+            if (dirY(f) > 0) return;
+            if (f.vy + f.lvy < -2 && f.state !== 'helpless') return;
+            const M = stage.main;
+            for (const side of [-1, 1]) {
+                const lx = side < 0 ? M.x0 : M.x1;
+                if (fighters.some(o => o !== f && o.state === 'ledge' && o.ledge && o.ledge.side === side)) continue;
+                const outward = (f.x - lx) * side;   // how far past the edge (outwards)
+                if (outward < -6 || outward > f.hw + 34) continue;
+                const top = f.y - f.head;
+                if (top < M.y - 40 || top > M.y + 30) continue;
+                grabLedge(f, side);
+                return;
+            }
+        }
+        function grabLedge(f, side) {
+            const M = stage.main, lx = side < 0 ? M.x0 : M.x1;
+            f.state = 'ledge'; f.timer = 0; f.ledge = { side };
+            f.move = null; f.armor = false; f.noGrav = false; f.poundHB = null;
+            f.vx = f.vy = f.lvx = f.lvy = 0; f.fastfall = false;
+            f.face = -side;
+            f.x = lx + side * (f.hw * 0.75); f.y = M.y + f.head * 0.65;
+            f.ledgeGrabs++;
+            if (f.ledgeGrabs <= 2) f.intang = LEDGE_INVULN;
+            f.jumpsLeft = f.F.jumps; f.upUsed = false; f.upRefreshed = false; f.sideUsed = false; f.airDodged = false; f.upUsed2 = false;
+            Sound.ledge();
+        }
+        function ledgeControl(f) {
+            const side = f.ledge.side, dx = dirX(f), dy = dirY(f);
+            f.timer++;
+            if (f.timer > LEDGE_MAX) return dropLedge(f);
+            if (f.timer < 8) return;
+            if (f.buf.jump) { f.buf.jump = 0; f.state = 'air'; f.ledge = null; f.vy = -f.F.jump * 0.95; f.vx = -side * 1.5; f.y -= 6; f.ledgeCD = 20; Sound.jump(false); return; }
+            if (f.buf.attack) { f.buf.attack = 0; climb(f); startMove(f, f.moves.ledgeatk); f.intang = 12; return; }
+            if (f.buf.shield) { f.buf.shield = 0; climb(f); f.state = 'roll'; f.timer = 26; f.rollDir = -side; f.face = side; f.intang = 20; return; }
+            if (dy < 0 || dx === -side) { f.state = 'ledgeclimb'; f.timer = 18; f.intang = 18; return; }
+            if (dy > 0 || dx === side) return dropLedge(f);
+        }
+        function climb(f) { f.grounded = true; f.x = f.ledge.side < 0 ? stage.main.x0 + f.hw + 6 : stage.main.x1 - f.hw - 6; f.y = stage.main.y - f.foot; f.ledge = null; }
+        function dropLedge(f) { const side = f.ledge ? f.ledge.side : -f.face; f.state = 'air'; f.ledge = null; f.ledgeCD = 30; f.x += side * 4; f.vy = 1; }
+
+        // ---------- Grabs and throws ----------
+        function startGrab(att, tgt) {
+            att.move = null; att.state = 'holding'; att.timer = 0; att.holding = tgt;
+            tgt.state = 'grabbed'; tgt.heldBy = att; tgt.move = null; tgt.vx = tgt.vy = tgt.lvx = tgt.lvy = 0; tgt.armor = false;
+            Sound.grab();
+        }
+        function holdControl(f) {
+            const t = f.holding;
+            if (!t || t.state !== 'grabbed') { f.state = 'idle'; f.holding = null; return; }
+            f.timer++;
+            t.x = f.x + f.face * (f.r + t.r) * 0.95; t.y = f.y + f.foot - t.foot; t.face = -f.face;
+            const dx = dirX(f), dy = dirY(f);
+            let dir = null;
+            if (f.timer > 6) {
+                if (dy < 0) dir = 'u'; else if (dy > 0) dir = 'd'; else if (dx === f.face) dir = 'f'; else if (dx === -f.face) dir = 'b';
+                else if (f.buf.attack) { f.buf.attack = 0; dir = 'f'; }
+            }
+            if (f.timer > 80) {   // they wriggle free
+                t.state = 'air'; t.heldBy = null; t.vx = t.face * -3; t.vy = -4; t.grounded = false;
+                f.state = 'idle'; f.holding = null; f.vx = -f.face * 2;
+                return;
+            }
+            if (!dir) return;
+            const th = THROWS[dir];
+            const hb = { d: Math.round(th.d * f.F.pow), a: th.a, b: th.b, g: th.g };
+            if (th.back) f.face = -f.face;
+            t.state = 'hitstun'; t.heldBy = null; f.holding = null;
+            f.state = 'move'; f.move = { f: 16, id: 'throw', pose: dir === 'u' ? 'up' : dir === 'd' ? 'low' : 'fwd' }; f.mt = 0;
+            hitFighter(f, t, hb, { x: t.x, y: t.y, dir: f.face }, 'throw');
+        }
+
+        function shieldBreak(f) {
+            f.state = 'air'; f.grounded = false; f.vy = -10; f.y -= 2;
+            f.breakPending = true;
+            f.shieldHP = 30;
+            Sound.shieldBreak();
+            emitBurst(f.x, f.y, 30, [PCOL[f.i], '#ffffff'], 5);
+            shake = Math.max(shake, 6);
+            popText(f.x, f.y - 70, 'SHIELD BREAK!', '#f1c40f');
+        }
+
+        // =====================================================================
+        //  HITS
+        // =====================================================================
+        // Where a hitbox is in the world this frame
+        function hitboxWorld(f, h) {
+            return { x: f.x + h.x * f.r * f.face, y: f.y + h.y * f.r, r: h.r * f.r };
+        }
+        // A fighter's hurtbox is a capsule from head to feet
+        function hurtDist(o, x, y) {
+            const top = o.y - o.head + o.r * 0.8, bot = o.y + o.foot - o.r * 0.8;
+            const cy = Math.max(top, Math.min(bot, y));
+            return Math.hypot(x - o.x, y - cy) - o.r * (1 + (o.puff || 0) * 0.5);
+        }
+        function activeHitboxes(f) {
+            const out = [];
+            if (f.state === 'move' && f.move && f.move.hits && !f.charging) for (const h of f.move.hits) if (f.mt >= h.s && f.mt <= h.e) out.push(h);
+            if (f.poundHB) out.push(f.poundHB);
+            return out;
+        }
+        function resolveHits() {
+            for (const f of fighters) {
+                if (f.eliminated || f.hitlag > 0) continue;
+                const hbs = activeHitboxes(f);
+                if (!hbs.length) continue;
+                for (const h of hbs) {
+                    const w = hitboxWorld(f, h);
+                    for (const o of fighters) {
+                        if (o === f || o.eliminated || ['dead', 'respawn', 'grabbed'].includes(o.state)) continue;
+                        const key = `${o.i}:${h.group || 0}`;
+                        if (f.hitIds.has(key) && !h.wind) continue;
+                        if (hurtDist(o, w.x, w.y) > w.r) continue;
+                        if (h.wind) { if (o.intang <= 0) { const dir = Math.sign(o.x - f.x) || f.face; o.vx += dir * h.wind * 0.6; o.lvx += dir * h.wind * 0.4; } continue; }
+                        if (h.grab) {
+                            if (o.intang > 0 || o.state === 'holding' || o.state === 'ledge') continue;
+                            f.hitIds.add(key);
+                            startGrab(f, o);
+                            return;
+                        }
+                        const dir = Math.sign(h.x || 0) * f.face || f.face;
+                        if (hitFighter(f, o, h, { x: w.x, y: w.y, dir }, 'melee')) f.hitIds.add(key);
+                    }
+                }
+            }
+        }
+
+        // Apply one hit: shield, counter, armor, then damage and knockback
+        function hitFighter(att, o, h, at, kind) {
+            if (o.intang > 0 || o.state === 'dead' || o.state === 'respawn') return false;
+            const chargeMul = att.move && att.move.charge ? 1 + (att.charge / MAX_CHARGE) * 0.4 : 1;
+            const dmg = (h.d || 0) * chargeMul;
+            // Counter
+            if (o.state === 'move' && o.move && o.move.counter && o.mt >= o.move.counter[0] && o.mt <= o.move.counter[1] && kind !== 'throw') {
+                o.move = { f: 24, id: 'counterhit', pose: 'fwd' }; o.mt = 0; o.intang = 20;
+                o.face = Math.sign(att.x - o.x) || o.face;
+                Sound.counter(); flash = Math.max(flash, 0.2);
+                popText(o.x, o.y - 70, 'COUNTER!', '#7df9ff');
+                hitFighter(o, att, { d: Math.round(dmg * 1.3 + 4), a: 40, b: 50, g: 92 }, { x: att.x, y: att.y, dir: o.face }, 'counter');
+                return true;
+            }
+            // Shield
+            if (o.state === 'shield' && kind !== 'throw') {
+                o.shieldHP -= dmg * 1.15;
+                o.shieldStun = Math.round(dmg * 0.8 + 2);
+                o.vx = at.dir * (dmg * 0.18 + 0.6);
+                const hl = Math.round(dmg * 0.3 + 3);
+                if (kind === 'melee') att.hitlag = hl;
+                o.hitlag = hl;
+                Sound.shield();
+                emitBurst(at.x, at.y, 6, [PCOL[o.i], '#ffffff'], 2.5);
+                sparks.push({ x: at.x, y: at.y, s: 10, t: 0, ang: Math.random() * 6, shield: true });
+                if (o.shieldHP <= 0) shieldBreak(o);
+                return true;
+            }
+            // Armor: absorbs the hit (takes damage, doesn't flinch)
+            if (o.armor && dmg < 20) {
+                o.percent = Math.min(999, o.percent + dmg);
+                o.hitlag = Math.round(dmg * 0.4 + 4); if (kind === 'melee') att.hitlag = o.hitlag;
+                o.flashT = 8; Sound.hit(20);
+                return true;
+            }
+            o.percent = Math.min(999, o.percent + dmg);
+            att.dealt += dmg;
+            o.dmgShake = 14;
+            const p = o.percent, w = o.F.weight;
+            let kb = ((((p / 10) + (p * dmg) / 20) * (200 / (w + 100)) * 1.4) + 18) * (h.g / 100) + h.b;
+            if (o.state === 'crouch') kb *= 0.85;
+            if (sudden) kb *= 1.1;
+            // Launch direction in math coordinates (y up): a = 0 sends away, 90 up, 270 down
+            const a = h.a * Math.PI / 180;
+            let lx = Math.cos(a) * (at.dir || 1), ly = Math.sin(a);
+            // A spike on a grounded fighter pops them up instead
+            if (ly < -0.3 && o.grounded) ly = 0.6;
+            let theta = Math.atan2(ly, lx);
+            // DI: hold a direction to bend your launch (up to 15 degrees)
+            const ix = dirX(o), iy = -dirY(o);
+            if (ix || iy) { const phi = Math.atan2(iy, ix); theta += DI_MAX * Math.sin(phi - theta); }
+            const speed = kb * LAUNCH_K;
+            o.lvx = Math.cos(theta) * speed; o.lvy = -Math.sin(theta) * speed;
+            o.vx = 0; o.vy = 0;
+            if (o.lvy < 0 && o.grounded) { o.grounded = false; o.y -= 2; }
+            o.hitstun = Math.max(1, Math.floor(kb * HITSTUN_K));
+            o.tumble = kb > TUMBLE_KB;
+            o.state = 'hitstun'; o.move = null; o.armor = false; o.charging = false; o.fastfall = false; o.noGrav = false; o.poundHB = null;
+            if (o.holding) { const t = o.holding; t.state = 'air'; t.heldBy = null; o.holding = null; }
+            o.lastHitBy = att; o.lastHitT = tick;
+            if (!o.upRefreshed && o.upUsed && tick - (o.upUsedT || 0) > 90) { o.upUsed = false; o.upRefreshed = true; } o.sideUsed = false; o.upUsed2 = false; o.airDodged = false;
+            o.spin = o.tumble ? 1 : 0;
+            const hl = Math.min(20, Math.floor(dmg * 0.45 + 4));
+            o.hitlag = hl; if (kind === 'melee') att.hitlag = hl;
+            // Effects
+            Sound.hit(kb);
+            emitBurst(at.x, at.y, Math.min(26, 6 + kb / 8), ['#ffffff', '#f1c40f', PCOL[att.i]], 2.5 + kb / 40);
+            sparks.push({ x: at.x, y: at.y, s: 12 + Math.min(40, kb / 3.2), t: 0, ang: Math.random() * 6, big: kb > 90 });
+            if (kb > 95) popText(at.x + (Math.random() - 0.5) * 30, at.y - 40, COMIC[(Math.random() * COMIC.length) | 0], '#ffd23f', true);
+            shake = Math.max(shake, Math.min(14, kb * 0.06));
+            // Will this hit KO? Freeze-frame and zoom in on it
+            if (kb > 60 && willKO(o)) {
+                o.hitlag = att.hitlag = 28;
+                koZoom = { x: o.x, y: o.y, t: 28 };
+                flash = Math.max(flash, 0.35);
+                Sound.smash();
+            }
+            return true;
+        }
+        function willKO(o) {
+            const B = stage.blast, F = o.F;
+            let x = o.x, y = o.y, lvx = o.lvx, lvy = o.lvy, vy = 0;
+            for (let i = 0; i < 160; i++) {
+                const sp = Math.hypot(lvx, lvy), ns = Math.max(0, sp - LAUNCH_DECAY);
+                if (sp > 0) { lvx *= ns / sp; lvy *= ns / sp; }
+                vy = Math.min(vy + F.gravity, F.fall);
+                x += lvx; y += lvy + vy;
+                if (x < B.l || x > B.r || y > B.b || y < B.t) return true;
+                if (ns < 1.5 && i > 20) return false;
+            }
+            return false;
+        }
+
+        // ---------- Projectiles ----------
+        function shoot(f, o) {
+            const p = {
+                owner: f, x: f.x + f.face * f.r * 1.4, y: f.y - f.r * 0.1, vx: (o.vx || 0) * f.face, vy: o.vy || 0, grav: o.grav || 0,
+                r: o.r, life: o.life, bounce: o.bounce || 0, blast: o.blast || null, wobble: o.wobble, color: o.color, t: 0,
+                hb: { d: Math.round((o.d || 0) * f.F.pow), a: o.a || 40, b: o.b || 20, g: o.g || 40 }
+            };
+            projectiles.push(p);
+            Sound.shot();
+        }
+        function updateProjectiles() {
+            let w = 0;
+            for (const p of projectiles) {
+                p.t++; p.life--;
+                p.vy += p.grav;
+                p.x += p.vx; p.y += p.vy + (p.wobble ? Math.sin(p.t * 0.12) * 0.8 : 0);
+                let dead = p.life <= 0;
+                // stage
+                const M = stage.main;
+                if (!dead && p.x > M.x0 && p.x < M.x1 && p.y + p.r > M.y && p.y < M.y + M.depth) {
+                    if (p.bounce > 0 && p.vy > 0) { p.bounce--; p.y = M.y - p.r; p.vy = -p.vy * 0.6; p.vx *= 0.8; Sound.land(); }
+                    else dead = true;
+                }
+                // fighters
+                if (!dead) for (const o of fighters) {
+                    if (o === p.owner || o.eliminated || ['dead', 'respawn', 'grabbed'].includes(o.state)) continue;
+                    if (hurtDist(o, p.x, p.y) > p.r) continue;
+                    if (p.blast) { dead = true; break; }
+                    if (hitFighter(p.owner, o, p.hb, { x: p.x, y: p.y, dir: Math.sign(p.vx) || 1 }, 'proj')) { dead = true; break; }
+                }
+                if (dead && p.blast) explodeAt(p);
+                else if (dead) emitBurst(p.x, p.y, 6, [p.color, '#ffffff'], 2);
+                const B = stage.blast;
+                if (p.x < B.l || p.x > B.r || p.y > B.b) dead = true;
+                if (!dead) projectiles[w++] = p;
+            }
+            projectiles.length = w;
+        }
+        function explodeAt(p) {
+            const B = p.blast;
+            Sound.boom(); shake = Math.max(shake, 8);
+            emitBurst(p.x, p.y, 34, ['#ffb703', '#fb5607', '#ffd166', '#ffffff'], 6);
+            rings.push({ x: p.x, y: p.y, r: 10, max: B.radius * 1.2, t: 0, color: '#ffb703' });
+            for (const o of fighters) {
+                if (o.eliminated || ['dead', 'respawn'].includes(o.state)) continue;
+                const d = Math.hypot(o.x - p.x, o.y - p.y);
+                if (d > B.radius + o.r) continue;
+                hitFighter(p.owner, o, { d: Math.round(B.d * p.owner.F.pow), a: B.a, b: B.b, g: B.g }, { x: p.x, y: p.y, dir: Math.sign(o.x - p.x) || 1 }, 'blast');
+            }
+        }
+
+        // =====================================================================
+        //  CPU
+        //  Reads the situation every few frames (faster on harder levels): recovers to the
+        //  ledge, shields or dodges when an attack is coming, picks attacks by range and the
+        //  target's damage, short-hops into aerials, edge-guards, and DIs to survive.
+        // =====================================================================
+        const AI = {
+            easy:   { react: 22, shield: 0.15, aggro: 0.35, smashAt: 160, mistake: 0.25, hop: 0.12, edgeguard: 0.1 },
+            normal: { react: 11, shield: 0.4,  aggro: 0.6,  smashAt: 110, mistake: 0.08, hop: 0.3,  edgeguard: 0.35 },
+            hard:   { react: 4,  shield: 0.7,  aggro: 0.85, smashAt: 85,  mistake: 0.02, hop: 0.45, edgeguard: 0.7 }
+        };
+        class Bot {
+            constructor(f, level) { this.f = f; this.L = AI[level] || AI.normal; this.out = {}; this.hold = {}; this.taps = {}; this.wait = 0; this.plan = null; this.planT = 0; }
+            tap(k, frames = 1) { this.taps[k] = frames; }
+            think() {
+                const f = this.f, L = this.L, M = stage.main;
+                const out = { left: false, right: false, up: false, down: false, jump: false, attack: false, special: false, shield: false, grab: false, cx: 0, cy: 0 };
+                // DI: when launched, hold up and back toward the stage
+                if (f.state === 'hitstun') { this.plan = null; this.taps = {}; if (Math.random() > L.mistake) { out.up = true; if (f.x > 0) out.left = true; else out.right = true; } return out; }
+                // Current plan (a short sequence of held inputs)
+                if (this.plan && this.planT > 0) {
+                    this.planT--;
+                    Object.assign(out, this.plan(this.planT) || {});
+                    for (const k in this.taps) if (this.taps[k]-- > 0) out[k] = true;
+                    return out;
+                }
+                this.plan = null;
+                for (const k in this.taps) if (this.taps[k]-- > 0) out[k] = true;
+                const target = this.pickTarget();
+                const offstage = f.x < M.x0 - 4 || f.x > M.x1 + 4 || f.y + f.foot > M.y + 4;
+                // ---- Recovery ----
+                if (!f.grounded && offstage && f.state !== 'ledge') {
+                    this.plan = null; this.taps = {};
+                    const side = f.x < 0 ? -1 : 1, lx = side < 0 ? M.x0 : M.x1;
+                    const hd = (f.x - lx) * side;            // how far out past the ledge
+                    const vd = f.y - M.y;                     // how far below the stage top (negative = above)
+                    if (hd > -20) out[side < 0 ? 'right' : 'left'] = true;
+                    if (f.state === 'helpless') return out;
+                    const falling = f.vy + f.lvy > -1.5;
+                    const rec = f.F.rec;
+                    // Hold the up-special direction steadily so a buffered press can't turn into a side special
+                    if (f.jumpsLeft === 0 || vd > rec * 0.45) out.up = vd > -40 || hd > 140;
+                    if (falling && (vd > -30 || hd > 160)) {
+                        if (f.jumpsLeft > 0 && (vd > 0 || hd > 120)) { out.jump = !this.prevJump; }
+                        else if (!f.upUsed && f.jumpsLeft === 0 && (vd > -rec * 0.2 || hd > rec * 0.8)) {
+                            out.up = true; out.special = !this.prevSpecial;
+                            // Zip Dash and friends: aim straight at the ledge
+                            if (vd < -10 && hd < 60) out.up = false;
+                        }
+                    }
+                    this.prevJump = out.jump; this.prevSpecial = out.special;
+                    return out;
+                }
+                this.prevJump = false; this.prevSpecial = false;
+                // ---- On the ledge ----
+                if (f.state === 'ledge') {
+                    if (f.timer > 10 + Math.random() * 40) { const r = Math.random(); if (r < 0.4) out.up = true; else if (r < 0.7) out.jump = true; else if (r < 0.85) out.attack = true; else out.shield = true; }
+                    return out;
+                }
+                if (!target) return out;
+                if (!this.ready(L.react)) { this.keepHolding(out); return out; }
+                const dx = target.x - f.x, adx = Math.abs(dx), dy = target.y - f.y;
+                const face = Math.sign(dx) || 1;
+                const reach = f.r * 2.2 + target.r;
+                // ---- Defend: an attack is about to land ----
+                const threat = target.state === 'move' && target.move && target.move.hits && adx < reach + 50 && Math.abs(dy) < 90
+                    && target.move.hits.some(h => target.mt < h.e) && Math.sign(f.x - target.x) === target.face;
+                if (threat && f.grounded && Math.random() < L.shield) {
+                    const r = Math.random();
+                    if (r < 0.6) { this.setPlan(12 + (Math.random() * 10 | 0), () => ({ shield: true })); this.after = 'grab'; }
+                    else if (r < 0.8) this.setPlan(2, () => ({ shield: true, down: true }));
+                    else this.setPlan(2, () => ({ shield: true, [face > 0 ? 'left' : 'right']: true }));
+                    return Object.assign(out, { shield: true });
+                }
+                if (this.after === 'grab' && f.state === 'shield' && adx < reach + 10) { this.after = null; out.shield = true; out.attack = true; return out; }
+                this.after = null;
+                // ---- Edge-guard: they're off stage ----
+                const targetOff = target.x < M.x0 || target.x > M.x1 || target.y > M.y + 10;
+                if (targetOff && f.grounded && Math.random() < L.edgeguard) {
+                    const lx = target.x < 0 ? M.x0 + f.hw + 10 : M.x1 - f.hw - 10;
+                    if (Math.abs(f.x - lx) > 20) { if (lx > f.x) out.right = true; else out.left = true; return out; }
+                    if (target.state === 'ledge' || Math.abs(target.x - f.x) < reach + 30) { this.tap('attack'); out.down = true; this.tap('down', 2); return out; }
+                    return out;
+                }
+                // ---- Attack ----
+                if (Math.random() < L.mistake) { this.setPlan(10, () => ({ [Math.random() < 0.5 ? 'left' : 'right']: true })); return out; }
+                if (f.grounded && adx < reach && Math.abs(dy) < 60 && Math.random() < L.aggro + 0.2) {
+                    // turn first if needed
+                    if (f.face !== face) { out[face > 0 ? 'right' : 'left'] = true; return out; }
+                    if (target.state === 'shield') { out.grab = true; return out; }
+                    if (target.percent >= L.smashAt && Math.random() < 0.6) { const d = face > 0 ? 'right' : 'left'; this.setPlan(3, () => ({ [d]: true, attack: true })); return out; }
+                    const r = Math.random();
+                    if (r < 0.35) out.attack = true;
+                    else if (r < 0.65) { out[face > 0 ? 'right' : 'left'] = true; this.tap('attack', 1); this.holdDelay = 6; }
+                    else if (r < 0.8) { out.down = true; this.setPlan(2, () => ({ down: true, attack: true })); }
+                    else { out.attack = true; out.shield = true; }
+                    return out;
+                }
+                // Target above: up attacks
+                if (f.grounded && adx < reach && dy < -50 && dy > -200) { this.setPlan(2, () => ({ up: true, attack: true })); out.up = true; return out; }
+                // Short hop into an aerial
+                if (f.grounded && adx < reach + 110 && adx > reach * 0.5 && Math.abs(dy) < 80 && Math.random() < L.hop) {
+                    const d = face > 0 ? 'right' : 'left';
+                    this.setPlan(14, (t) => (t > 11 ? { jump: true, [d]: true } : t === 8 || t === 7 ? { [d]: true, attack: true } : { [d]: true }));
+                    return out;
+                }
+                // Projectile from range
+                if (f.grounded && adx > 260 && Math.random() < 0.05) { if (f.face !== face) out[face > 0 ? 'right' : 'left'] = true; else out.special = true; return out; }
+                // Approach, but don't run off the stage
+                const nextX = f.x + face * 40;
+                if (nextX < M.x0 + 20 || nextX > M.x1 - 20) return out;
+                out[face > 0 ? 'right' : 'left'] = true;
+                // jump up to platforms toward the target
+                if (dy < -80 && adx < 150 && f.grounded && Math.random() < 0.08) out.jump = true;
+                if (dy > 60 && f.plat && f.plat !== M && Math.random() < 0.05) { out.down = true; this.tap('down', 1); }
+                this.lastOut = out;
+                return out;
+            }
+            keepHolding(out) {
+                if (this.lastOut) { out.left = this.lastOut.left; out.right = this.lastOut.right; }
+            }
+            ready(n) { if (--this.wait > 0) return false; this.wait = n; return true; }
+            setPlan(frames, fn) { this.plan = fn; this.planT = frames; }
+            pickTarget() {
+                let best = null, bd = Infinity;
+                for (const o of fighters) {
+                    if (o === this.f || o.eliminated || ['dead', 'respawn'].includes(o.state)) continue;
+                    const d = Math.hypot(o.x - this.f.x, o.y - this.f.y);
+                    if (d < bd) { bd = d; best = o; }
+                }
+                return best;
+            }
+        }
+
+        // =====================================================================
+        //  EFFECTS
+        // =====================================================================
+        function emit(x, y, n, o = {}) {
+            for (let i = 0; i < n; i++) {
+                if (particles.length > 900) particles.shift();
+                const a = (o.angle ?? -Math.PI / 2) + (Math.random() - 0.5) * (o.spread ?? Math.PI * 2);
+                const sp = (o.speed ?? 3) * (0.4 + Math.random() * 0.8);
+                const life = (o.life ?? 30) * (0.6 + Math.random() * 0.6);
+                const color = Array.isArray(o.color) ? o.color[(Math.random() * o.color.length) | 0] : (o.color || '#fff');
+                particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life, max: life, size: (o.size ?? 3) * (0.6 + Math.random() * 0.8), color, g: o.gravity ?? 0.15, drag: o.drag ?? 0.95, confetti: !!o.confetti, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4, streak: o.streak });
+            }
+        }
+        const emitBurst = (x, y, n, color, speed) => emit(x, y, n, { color, speed: speed * 2, life: 20, size: 3, gravity: 0.08, drag: 0.88 });
+        function updateEffects() {
+            let w = 0;
+            for (const p of particles) { p.vy += p.g; p.vx *= p.drag; p.vy *= p.drag; p.x += p.vx; p.y += p.vy; p.rot += p.vr; if (--p.life > 0) particles[w++] = p; }
+            particles.length = w;
+            w = 0;
+            for (const r of rings) { r.t++; r.r += (r.max - r.r) * 0.25; if (r.t < 16) rings[w++] = r; }
+            rings.length = w;
+            w = 0;
+            for (const b of koBeams) { if (++b.t < 50) koBeams[w++] = b; }
+            koBeams.length = w;
+            w = 0;
+            for (const t of popTexts) { t.t++; t.y -= t.comic ? 0.3 : 0.8; if (t.t < 50) popTexts[w++] = t; }
+            popTexts.length = w;
+            w = 0;
+            for (const sp of sparks) { if (++sp.t < 11) sparks[w++] = sp; }
+            sparks.length = w;
+        }
+        const popTexts = [];
+        const COMIC = ['POW!', 'BAM!', 'WHAM!', 'KRAK!', 'BONK!', 'SMASH!', 'THWACK!'];
+        function popText(x, y, text, color, comic = false) { popTexts.push({ x, y, text, color, t: 0, comic, rot: (Math.random() - 0.5) * 0.4 }); }
+        function onLand(f, impact) {
+            f.fastfall = false; f.airDodged = false; f.upUsed = false; f.upRefreshed = false; f.sideUsed = false; f.upUsed2 = false; f.jumpsLeft = f.F.jumps; f.ledgeGrabs = 0;
+            if (f.breakPending) { f.breakPending = false; f.state = 'dizzy'; f.timer = 170; return; }
+            if (f.state === 'move' && f.move && f.move.air) {
+                f.state = 'land'; f.timer = f.move.lag || 4; f.move = null; f.squish = 0.3;
+            } else if (f.state === 'helpless' || f.state === 'airdodge') {
+                f.state = 'land'; f.timer = f.state === 'helpless' ? 14 : 10; f.squish = 0.35; f.noGrav = false;
+            } else if (f.state === 'air') {
+                f.state = 'land'; f.timer = 3; f.squish = 0.25;
+            } else if (f.state === 'hitstun') {
+                if (f.tumble && f.hitstun > 0) { f.state = 'knockdown'; f.timer = 40; f.lvx *= 0.5; }
+            }
+            if (impact > 4) { Sound.land(); emit(f.x, f.y + f.foot, Math.min(10, impact | 0), { color: ['#dfe6e9', '#b2bec3'], speed: 2, angle: -Math.PI / 2, spread: 2.6, life: 14, size: 2.5, gravity: 0.1 }); }
+        }
+        function showBanner(text, sub, color, dur, small = false) { banner = { text, sub, color, dur, t: 0, small }; }
+
+        // =====================================================================
+        //  FLOW
+        // =====================================================================
+        function startMatch() {
+            const active = settings.slots.map((s, i) => ({ s, i })).filter(x => x.s.who !== 'off');
+            if (active.length < 2) { flashMenu('Turn on at least two fighters.'); return; }
+            Sound.init();
+            stageId = settings.stage === 'random' ? STAGE_ORDER[(Math.random() * STAGE_ORDER.length) | 0] : settings.stage;
+            stage = STAGES[stageId];
+            rule = RULES.find(r => r.id === settings.rule) || RULES[0];
+            resetPlatforms();
+            fighters = active.map(({ s, i }) => makeFighter(s, i));
+            fighters.forEach((f, k) => { while (fighters.slice(0, k).some(o => o.id === f.id && o.alt === f.alt)) f.alt = (f.alt + 1) % 4; });
+            const M = stage.main, n = fighters.length;
+            fighters.forEach((f, k) => {
+                f.x = M.x0 + (M.x1 - M.x0) * (0.22 + 0.56 * (n === 1 ? 0.5 : k / (n - 1)));
+                f.y = M.y - f.foot; f.face = f.x < 0 ? 1 : -1;
+                if (['easy', 'normal', 'hard'].includes(s(f).who)) f.bot = new Bot(f, s(f).who);
+                f.stocks = rule.stocks || 0;
+            });
+            projectiles = []; particles = []; rings = []; koBeams = []; sparks = []; popTexts.length = 0;
+            matchFrames = 0; timeLeft = (rule.time || 0) * 60; sudden = false; musicIntense = false;
+            banner = null; shake = 0; flash = 0; freeze = 0; koZoom = null;
+            buildBackground();
+            state = 'COUNTDOWN'; countdown = 200;
+            $('menu-screen').classList.add('hidden');
+            $('results').classList.add('hidden');
+            $('pause-screen').classList.add('hidden');
+            updateCamera(true);
+            Music.start();
+        }
+        const s = (f) => f.slot;
+        function goMenu() {
+            state = 'MENU'; Music.stop();
+            $('pause-screen').classList.add('hidden'); $('results').classList.add('hidden'); $('menu-screen').classList.remove('hidden');
+            refreshMenu();
+        }
+        function togglePause() {
+            if (state === 'PAUSED') { state = prevState; $('pause-screen').classList.add('hidden'); Music.start(); }
+            else if (state === 'PLAY' || state === 'COUNTDOWN') { prevState = state; state = 'PAUSED'; $('pause-screen').classList.remove('hidden'); Music.stop(); }
+        }
+        function toggleMute() { settings.muted = !settings.muted; $('mute-btn').textContent = settings.muted ? '🔇' : '🔊'; saveSettings(); }
+        function toggleMusic() {
+            settings.music = !settings.music;
+            $('music-btn').classList.toggle('off', !settings.music);
+            if (!settings.music) Music.stop(); else if (state === 'PLAY' || state === 'COUNTDOWN') Music.start();
+            saveSettings(); refreshMenu();
+        }
+
+        // Out of the blast zone: lose a stock (or a point in timed matches)
+        function checkBlast(f) {
+            const B = stage.blast;
+            if (!(f.x < B.l || f.x > B.r || f.y > B.b || f.y < B.t)) return;
+            // KO beam from the edge they flew out of
+            const ex = Math.max(B.l, Math.min(B.r, f.x)), ey = Math.max(B.t, Math.min(B.b, f.y));
+            koBeams.push({ x: ex, y: ey, ang: Math.atan2(-(ey - (stage.main.y - 150)), -(ex - 0)), color: PCOL[f.i], t: 0 });
+            Sound.ko(); shake = Math.max(shake, 16); flash = Math.max(flash, 0.25);
+            const killer = f.lastHitBy && tick - f.lastHitT < 300 ? f.lastHitBy : null;
+            if (killer) killer.ko++; else f.selfDestruct++;
+            f.falls++;
+            if (rule.time) { if (killer) killer.score = (killer.score || 0) + 1; f.score = (f.score || 0) - 1; }
+            else f.stocks--;
+            f.state = 'dead'; f.timer = RESPAWN_DELAY; f.x = 0; f.y = -2000; f.vx = f.vy = f.lvx = f.lvy = 0; f.move = null; f.holding = null;
+            if (f.heldBy) { f.heldBy.state = 'idle'; f.heldBy.holding = null; f.heldBy = null; }
+            if (!rule.time && f.stocks <= 0) { f.eliminated = true; f.place = alive().length + 1; checkGameOver(); }
+        }
+        function respawn(f) {
+            const n = fighters.indexOf(f), M = stage.main;
+            f.x = (n % 2 ? 1 : -1) * Math.min(160, (M.x1 - M.x0) * 0.2) * (n < 2 ? 1 : 0.4);
+            f.y = -230 - f.foot; f.state = 'respawn'; f.timer = RESPAWN_WAIT; f.intang = RESPAWN_INVULN;
+            f.percent = sudden ? 300 : 0; f.vx = f.vy = f.lvx = f.lvy = 0; f.grounded = false; f.jumpsLeft = f.F.jumps;
+            f.upUsed = f.sideUsed = f.airDodged = false; f.hitstun = 0; f.shieldHP = SHIELD_MAX; f.face = f.x < 0 ? 1 : -1;
+            f.respawnPlat = true;
+        }
+        function checkGameOver() {
+            const left = alive();
+            if (left.length <= 1) endGame(left[0] || null);
+        }
+        function endGame(winner) {
+            if (state !== 'PLAY') return;
+            state = 'GAMEOVER'; overTimer = 150;
+            if (winner) winner.place = 1;
+            showBanner('GAME!', '', '#ffffff', 140);
+            Sound.whistle?.(); Sound.ko();
+            Music.stop();
+            freeze = 40;
+        }
+        function showResults() {
+            state = 'RESULTS';
+            // Places: stock matches by elimination; timed by score then damage
+            if (rule.time) {
+                const order = [...fighters].sort((a, b) => (b.score || 0) - (a.score || 0) || a.percent - b.percent);
+                order.forEach((f, k) => f.place = k + 1);
+            } else {
+                for (const f of fighters) if (!f.place) f.place = 1;
+            }
+            const win = fighters.find(f => f.place === 1);
+            $('winner-text').textContent = win ? `${PNAME[win.i]} · ${win.F.name} Wins!` : 'No contest';
+            $('winner-text').style.color = win ? PCOL[win.i] : '#fff';
+            const st = $('stats'); st.innerHTML = '';
+            for (const f of [...fighters].sort((a, b) => a.place - b.place)) {
+                const d = document.createElement('div');
+                d.className = 'card stat';
+                d.style.borderColor = PCOL[f.i];
+                d.innerHTML = `<div class="place" style="color:${PCOL[f.i]}">#${f.place}</div><h4>${PNAME[f.i]} · ${f.F.name}</h4>`
+                    + `<p>KOs <b>${f.ko}</b> · Falls <b>${f.falls}</b><br>Damage dealt <b>${Math.round(f.dealt)}%</b>${f.selfDestruct ? `<br>Self-destructs <b>${f.selfDestruct}</b>` : ''}${rule.time ? `<br>Score <b>${f.score || 0}</b>` : ''}</p>`;
+                st.appendChild(d);
+            }
+            $('results').classList.remove('hidden');
+            Sound.fanfare();
+        }
+
+        // =====================================================================
+        //  SIMULATION (fixed 60Hz step)
+        // =====================================================================
+        function stepFighter(f) {
+            if (f.eliminated) return;
+            if (f.state === 'dead') { if (--f.timer <= 0) respawn(f); return; }
+            if (f.hitlag > 0) { f.hitlag--; f.shakeT = f.hitlag; return; }
+            if (f.dmgShake > 0) f.dmgShake--;
+            if (f.flashT > 0) f.flashT--;
+            f._landedLast = f.grounded;
+            control(f);
+            if (['dead', 'grabbed', 'ledge', 'ledgeclimb', 'respawn'].includes(f.state)) { if (f.state === 'respawn') f.y = -230 - f.foot; return; }
+            // launch speed bleeds off
+            if (f.lvx || f.lvy) {
+                const sp = Math.hypot(f.lvx, f.lvy), ns = Math.max(0, sp - LAUNCH_DECAY);
+                if (ns <= 0) { f.lvx = 0; f.lvy = 0; } else { f.lvx *= ns / sp; f.lvy *= ns / sp; }
+                if (f.grounded) f.lvx *= 0.88;
+                if (sp > 9 && tick % 2 === 0) emit(f.x, f.y, 1, { color: 'rgba(255,255,255,0.8)', speed: 0, life: 14, size: 4, gravity: 0, streak: true });
+            }
+            if (!f.grounded && !f.noGrav) {
+                const maxFall = f.fastfall ? f.F.ff : f.F.fall;
+                if (f.vy < maxFall) f.vy = Math.min(maxFall, f.vy + f.F.gravity);
+                else if (!f.fastfall) f.vy = Math.max(maxFall, f.vy - f.F.gravity);
+            }
+            const wasG = f.grounded;
+            moveFighter(f);
+            // walked off an edge
+            if (wasG && !f.grounded && f.state === 'idle') f.state = 'air';
+            if (wasG && !f.grounded) {
+                // stay on stage while standing / attacking / shielding (teeter); running carries you off
+                const M = stage.main;
+                const keep = ['shield', 'crouch', 'land', 'dizzy', 'shielddrop', 'spotdodge', 'knockdown', 'roll'].includes(f.state) || (f.state === 'move' && f.move && !f.move.air && !f.move.slide && !f.move.tick && !f.move.pound);
+                if (keep && f.plat === null && f.y + f.foot >= M.y - 1 && f.vy >= 0 && f.lvy >= 0) {
+                    f.x = Math.max(M.x0 + 1, Math.min(M.x1 - 1, f.x)); f.grounded = true; f.plat = M; f.vy = 0; f.y = M.y - f.foot;
+                }
+            }
+            if (!f.grounded && GROUND_ONLY.includes(f.state)) { f.state = 'air'; f.timer = 0; }
+            checkLedge(f);
+            // body wobble
+            const lean = f.state === 'run' ? f.face * 0.06 : f.state === 'crouch' ? 0 : !f.grounded ? Math.max(-0.4, Math.min(0.4, (f.vx + f.lvx) * 0.04)) : Math.sin(tick * 0.08 + f.i) * 0.05;
+            let target = lean;
+            if (f.state === 'move' && f.move) target += poseLean(f);
+            f.av += (target - f.angle) * 0.18; f.av *= 0.75; f.angle += f.av;
+            if (f.state === 'run') f.runPhase += Math.abs(f.vx) * 0.075 + 0.02;
+            if (f.spin > 0) { f.spin = Math.max(0, f.spin - 0.06); }
+            if (f.squish > 0) f.squish = Math.max(0, f.squish - 0.04);
+            checkBlast(f);
+        }
+        function poseLean(f) {
+            const p = f.move.pose, k = Math.min(1, f.mt / 6);
+            if (p === 'fwd') return f.face * 0.12 * k;
+            if (p === 'back') return -f.face * 0.12 * k;
+            if (p === 'low') return f.face * 0.15 * k;
+            return 0;
+        }
+
+        function tickGame() {
+            tick++;
+            if (state === 'MENU' || state === 'PAUSED' || state === 'RESULTS') return;
+            updateEffects();
+            if (shake > 0) { shake *= 0.87; if (shake < 0.3) shake = 0; }
+            if (flash > 0) { flash -= 0.025; if (flash < 0) flash = 0; }
+            if (banner && ++banner.t >= banner.dur) banner = null;
+            if (koZoom && --koZoom.t <= 0) koZoom = null;
+            if (state === 'COUNTDOWN') {
+                countdown--;
+                const sec = Math.ceil((countdown - 20) / 60);
+                if (countdown > 20 && sec > 0 && (countdown - 20) % 60 === 59) { Sound.beep(false); showBanner(String(sec), '', '#ffffff', 55); }
+                if (countdown === 20) { Sound.go(); showBanner('GO!', '', '#f1c40f', 45); }
+                if (countdown <= 20) state = 'PLAY';
+                for (const f of fighters) f.angle = Math.sin(tick * 0.08 + f.i) * 0.05;
+                return;
+            }
+            if (freeze > 0) { freeze--; if (state !== 'GAMEOVER') return; }
+            if (state === 'GAMEOVER') {
+                if (tick % 2) return;   // slow motion
+                if (--overTimer <= 0) { showResults(); return; }
+            }
+            updatePlatforms();
+            for (const f of fighters) if (!f.eliminated && f.state !== 'dead') readInput(f);
+            for (const f of fighters) stepFighter(f);
+            resolveHits();
+            updateProjectiles();
+            if (state === 'PLAY') {
+                matchFrames++;
+                if (rule.time) {
+                    timeLeft--;
+                    if (timeLeft === 600) Sound.beep(true);
+                    if (timeLeft <= 0) timeUp();
+                }
+                const lastStock = !rule.time && alive().some(f => f.stocks === 1);
+                musicIntense = sudden || lastStock || (rule.time && timeLeft < 30 * 60);
+            }
+        }
+        function timeUp() {
+            const best = Math.max(...fighters.map(f => f.score || 0));
+            const top = fighters.filter(f => (f.score || 0) === best);
+            if (top.length === 1 || sudden) { endGame(top[0]); return; }
+            // Sudden death: the tied fighters, 300% each, one stock
+            sudden = true;
+            for (const f of fighters) {
+                if (!top.includes(f)) { f.eliminated = true; f.place = 3; continue; }
+                f.stocks = 1; respawn(f); f.percent = 300;
+            }
+            rule = { ...rule, time: 0, stocks: 1 };
+            showBanner('SUDDEN DEATH', 'Everyone at 300%', '#ff6b6b', 120, true);
+        }
+
+        // =====================================================================
+        //  CAMERA: frame every fighter, zoom in when they're close, never past the blast zones
+        // =====================================================================
+        const cam = { x: 0, y: -80, z: 1 };
+        const CAM_SY = H * 0.52;
+        function updateCamera(snap) {
+            let tx = 0, ty = -80, tz = 0.9;
+            const pts = fighters.filter(f => !f.eliminated && f.state !== 'dead').map(f => ({ x: f.x, y: f.y }));
+            if (pts.length) {
+                let x0 = Math.min(...pts.map(p => p.x)), x1 = Math.max(...pts.map(p => p.x));
+                let y0 = Math.min(...pts.map(p => p.y)), y1 = Math.max(...pts.map(p => p.y));
+                x0 = Math.min(x0, stage.main.x0 + 60); x1 = Math.max(x1, stage.main.x1 - 60);
+                y1 = Math.max(y1, stage.main.y + 40); y0 = Math.min(y0, stage.main.y - 160);
+                const w = x1 - x0 + 320, h = y1 - y0 + 260;
+                tz = Math.max(0.42, Math.min(1.25, Math.min(W / w, H / h)));
+                tx = (x0 + x1) / 2; ty = (y0 + y1) / 2;
+            }
+            if (koZoom) { tz = Math.min(1.9, tz * 1.6); tx = koZoom.x; ty = koZoom.y; }
+            const B = stage.blast;
+            const halfW = W / 2 / tz, halfH = H / 2 / tz;
+            tx = Math.max(B.l + halfW * 0.6, Math.min(B.r - halfW * 0.6, tx));
+            ty = Math.max(B.t + halfH * 0.6, Math.min(B.b - halfH * 0.5, ty));
+            if (snap) { cam.x = tx; cam.y = ty; cam.z = tz; }
+            else { const k = koZoom ? 0.25 : 0.08; cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k; cam.z += (tz - cam.z) * (koZoom ? 0.25 : 0.05); }
+        }
+        const toScreen = (x, y) => ({ x: (x - cam.x) * cam.z + W / 2, y: (y - cam.y) * cam.z + CAM_SY });
+
+        // =====================================================================
+        //  RENDERING
+        // =====================================================================
+        function mulberry32(a) {
+            return function () {
+                a |= 0; a = (a + 0x6D2B79F5) | 0;
+                let t = Math.imul(a ^ (a >>> 15), 1 | a);
+                t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+        }
+        let renderScale = 1;
+        const skyCanvas = document.createElement('canvas');
+        const SKIES = {
+            night:  { sky: ['#0b1026', '#1d2350', '#3a3a6b'], far: '#171a38', near: '#10122a', lit: 0.35, stars: true, moon: true },
+            day:    { sky: ['#4aa8e8', '#8fd0f7', '#cdeefd'], far: '#8fb4cf', near: '#6b8fae', lit: 0, clouds: true },
+            sunset: { sky: ['#ff9a5a', '#ffb877', '#ffe0a3'], far: '#c06a59', near: '#8a4a4f', lit: 0.08, sun: '#fff1c4', sea: true },
+            storm:  { sky: ['#14171f', '#262c3a', '#3b4252'], far: '#1f2430', near: '#161a23', lit: 0.18, rain: true },
+            void:   { sky: ['#07011a', '#1a0638', '#3a0a5c'], far: '#2a0b4a', near: '#16052b', lit: 0, stars: true, nebula: true }
+        };
+        // The sky and a city skyline far behind the stage (drawn in screen space, with a little parallax)
+        function buildBackground() {
+            const SW = W * 1.4;
+            skyCanvas.width = Math.round(SW * renderScale); skyCanvas.height = Math.round(H * renderScale);
+            const g = skyCanvas.getContext('2d');
+            g.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+            const S = SKIES[stage.sky], rnd = mulberry32(99 + STAGE_ORDER.indexOf(stageId) * 17);
+            const gr = g.createLinearGradient(0, 0, 0, H);
+            S.sky.forEach((c, i, a) => gr.addColorStop(i / (a.length - 1), c));
+            g.fillStyle = gr; g.fillRect(0, 0, SW, H);
+            if (S.stars) for (let i = 0; i < 180; i++) { g.fillStyle = `rgba(255,255,255,${0.1 + rnd() * 0.6})`; g.fillRect(rnd() * SW, rnd() * H * 0.8, 1.6, 1.6); }
+            if (S.nebula) for (let i = 0; i < 6; i++) { const x = rnd() * SW, y = rnd() * H * 0.7, rr = 80 + rnd() * 160; const n = g.createRadialGradient(x, y, 0, x, y, rr); n.addColorStop(0, `rgba(${rnd() < 0.5 ? '255,43,214' : '0,240,255'},0.18)`); n.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = n; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }
+            if (S.moon) { g.fillStyle = '#fff6dd'; g.beginPath(); g.arc(SW * 0.72, 90, 34, 0, Math.PI * 2); g.fill(); }
+            if (S.sun) { const sg = g.createRadialGradient(SW / 2, 330, 10, SW / 2, 330, 220); sg.addColorStop(0, S.sun); sg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = sg; g.fillRect(SW / 2 - 220, 110, 440, 440); }
+            if (S.clouds) { g.fillStyle = 'rgba(255,255,255,0.85)'; for (let i = 0; i < 8; i++) { const cx = rnd() * SW, cy = 40 + rnd() * 160; for (let k = 0; k < 4; k++) { g.beginPath(); g.ellipse(cx + k * 24, cy + (k % 2) * 6, 32, 16, 0, 0, Math.PI * 2); g.fill(); } } }
+            if (S.sea) { const sea = g.createLinearGradient(0, 380, 0, H); sea.addColorStop(0, '#1e88e5'); sea.addColorStop(1, '#0d47a1'); g.fillStyle = sea; g.fillRect(0, 380, SW, H - 380); g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2; for (let y = 392; y < H; y += 18) { g.beginPath(); for (let x = 0; x <= SW; x += 10) g.lineTo(x, y + Math.sin(x * 0.04 + y) * 2); g.stroke(); } }
+            else if (!S.nebula) for (const [col, base, hMin, hMax] of [[S.far, 380, 80, 220], [S.near, 450, 60, 180]]) {
+                for (let x = -20; x < SW; ) {
+                    const w = 50 + rnd() * 80, h = hMin + rnd() * (hMax - hMin);
+                    g.fillStyle = col; g.fillRect(x, base - h, w, H);
+                    g.strokeStyle = 'rgba(10,10,20,0.45)'; g.lineWidth = 2; g.strokeRect(x, base - h, w, H);
+                    if (S.lit) for (let wy = base - h + 10; wy < H; wy += 16) for (let wx = x + 7; wx < x + w - 8; wx += 13) if (rnd() < S.lit) { g.fillStyle = `rgba(255,${200 + (rnd() * 40) | 0},120,${0.2 + rnd() * 0.5})`; g.fillRect(wx, wy, 5, 8); }
+                    x += w + 3 + rnd() * 10;
+                }
+            }
+            halftone(g, SW);
+        }
+        // Comic-book halftone dots over the whole background
+        function halftone(g, SW) {
+            for (let y = 4, row = 0; y < H; y += 10, row++) {
+                const rad = 0.5 + (y / H) * 2.3;
+                g.fillStyle = 'rgba(0,0,0,0.09)';
+                g.beginPath();
+                for (let x = (row % 2) * 5; x < SW; x += 10) { g.moveTo(x + rad, y); g.arc(x, y, rad, 0, Math.PI * 2); }
+                g.fill();
+            }
+        }
+        // The main platform: a floating chunk of its world, plus its soft platforms
+        function drawStage(g, t) {
+            const M = stage.main, st = stage.style;
+            const x0 = M.x0, x1 = M.x1, y = M.y, d = M.depth;
+            // body
+            g.beginPath();
+            g.moveTo(x0, y); g.lineTo(x1, y); g.lineTo(x1, y + d * 0.45); g.lineTo(x1 - 50, y + d * 0.8); g.lineTo(x1 * 0.35, y + d); g.lineTo(x0 * 0.35, y + d); g.lineTo(x0 + 50, y + d * 0.8); g.lineTo(x0, y + d * 0.45); g.closePath();
+            const body = g.createLinearGradient(0, y, 0, y + d);
+            const cols = { roof: ['#4b5263', '#2f3542'], grass: ['#8d6e4a', '#5d4430'], sand: ['#c9a66b', '#8d6e4a'], metal: ['#3d3d5c', '#1b1b2f'] }[st];
+            body.addColorStop(0, cols[0]); body.addColorStop(1, cols[1]);
+            g.fillStyle = body; g.fill();
+            g.strokeStyle = INK; g.lineWidth = 5; g.lineJoin = 'round'; g.stroke();
+            g.save(); g.clip();
+            if (st === 'roof') { for (let wy = y + 26; wy < y + d; wy += 26) for (let wx = x0 + 16; wx < x1 - 16; wx += 30) { g.fillStyle = ((wx * 7 + wy * 3) | 0) % 5 < 2 ? 'rgba(255,214,140,0.7)' : 'rgba(20,24,34,0.7)'; g.fillRect(wx, wy, 14, 14); } }
+            if (st === 'grass' || st === 'sand') { g.fillStyle = 'rgba(0,0,0,0.15)'; for (let i = 0; i < 40; i++) { const rx = x0 + ((i * 97) % (x1 - x0)), ry = y + 20 + ((i * 53) % (d - 20)); g.beginPath(); g.ellipse(rx, ry, 8, 5, 0, 0, Math.PI * 2); g.fill(); } }
+            if (st === 'metal') { g.strokeStyle = 'rgba(255,43,214,0.35)'; g.lineWidth = 2; for (let k = 1; k < 5; k++) { g.beginPath(); g.moveTo(x0, y + k * 18); g.lineTo(x1, y + k * 18); g.stroke(); } }
+            g.restore();
+            // top surface
+            const top = { roof: '#6c7a89', grass: '#27ae60', sand: '#f2d49b', metal: '#ff2bd6' }[st];
+            g.fillStyle = top; g.fillRect(x0, y, x1 - x0, st === 'grass' ? 12 : 8);
+            if (st === 'grass') { g.fillStyle = '#229954'; for (let x = x0; x < x1; x += 40) g.fillRect(x, y, 20, 12); g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, y + 2); g.lineTo(0, y + 10); g.stroke(); }
+            if (st === 'metal') { g.shadowBlur = 14; g.shadowColor = '#ff2bd6'; g.fillRect(x0, y, x1 - x0, 3); g.shadowBlur = 0; }
+            g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(x0, y, x1 - x0, 2);
+            g.strokeStyle = INK; g.lineWidth = 4; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke();
+            // ledge corners
+            g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(x0, y, 6, 4); g.fillRect(x1 - 6, y, 6, 4);
+            // soft platforms
+            for (const p of stage.soft) {
+                const s = softPlat(p);
+                if (p.goal) {   // soccer goal: the crossbar is the platform
+                    const gx = p.goal < 0 ? s.x0 : s.x1, inner = p.goal < 0 ? s.x1 : s.x0;
+                    g.fillStyle = 'rgba(0,0,0,0.2)'; g.fillRect(Math.min(gx, inner), s.y, Math.abs(inner - gx), y - s.y);
+                    g.strokeStyle = 'rgba(255,255,255,0.25)'; g.lineWidth = 1;
+                    for (let yy = s.y; yy < y; yy += 10) { g.beginPath(); g.moveTo(s.x0, yy); g.lineTo(s.x1, yy); g.stroke(); }
+                    g.strokeStyle = '#ecf0f1'; g.lineWidth = 6; g.lineCap = 'round';
+                    g.beginPath(); g.moveTo(inner, y); g.lineTo(inner, s.y); g.lineTo(gx, s.y); g.stroke(); g.lineCap = 'butt';
+                    continue;
+                }
+                if (p.net) {
+                    g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.beginPath(); g.moveTo(0, y); g.lineTo(0, s.y); g.stroke();
+                    g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(-10, s.y, 20, 60);
+                    g.fillStyle = '#ffffff'; g.fillRect(s.x0, s.y - 3, s.x1 - s.x0, 6);
+                    continue;
+                }
+                if (p.umbrella) {
+                    const cx = (s.x0 + s.x1) / 2;
+                    g.fillStyle = '#d6d6d6'; g.fillRect(cx - 2, s.y, 4, y - s.y);
+                    const colsU = ['#ff5252', '#ffffff', '#40c4ff', '#ffffff', '#ffd740', '#ffffff'];
+                    const ur = (s.x1 - s.x0) / 2 + 6; g.save(); g.translate(cx, s.y + 24); g.scale(1, 24 / ur); for (let i = 0; i < 6; i++) { g.fillStyle = colsU[i]; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, ur, Math.PI + i * Math.PI / 6, Math.PI + (i + 1) * Math.PI / 6); g.closePath(); g.fill(); } g.strokeStyle = INK; g.lineWidth = 3 * ur / 24; g.beginPath(); g.arc(0, 0, ur, Math.PI, 0); g.closePath(); g.stroke(); g.restore();
+                    continue;
+                }
+                if (p.beam) {
+                    const cx = (s.x0 + s.x1) / 2;
+                    g.strokeStyle = '#2d3436'; g.lineWidth = 2;
+                    g.beginPath(); g.moveTo(cx, -700); g.lineTo(cx, s.y - 40); g.lineTo(s.x0 + 10, s.y); g.moveTo(cx, s.y - 40); g.lineTo(s.x1 - 10, s.y); g.stroke();
+                    g.fillStyle = '#f1c40f'; g.fillRect(s.x0, s.y, s.x1 - s.x0, 12); g.strokeStyle = INK; g.lineWidth = 3; g.strokeRect(s.x0, s.y, s.x1 - s.x0, 12);
+                    g.fillStyle = 'rgba(0,0,0,0.35)'; for (let x = s.x0 + 10; x < s.x1 - 6; x += 18) { g.beginPath(); g.arc(x, s.y + 6, 3, 0, Math.PI * 2); g.fill(); }
+                    continue;
+                }
+                g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(s.x0 + 6, s.y + 10, s.x1 - s.x0 - 12, 6);
+                g.fillStyle = { roof: '#95a5a6', grass: '#27ae60', sand: '#f2d49b', metal: '#00f0ff' }[st];
+                g.fillRect(s.x0, s.y, s.x1 - s.x0, 10);
+                g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(s.x0, s.y, s.x1 - s.x0, 2);
+                g.strokeStyle = INK; g.lineWidth = 3; g.strokeRect(s.x0, s.y, s.x1 - s.x0, 10);
+            }
+        }
+
+        // ---------- Fighters: comic-book brawlers on a little skeleton ----------
+        // Every fighter is a head, a torso and two-part arms and legs, drawn with thick ink outlines.
+        // Poses come from the fighter's state; attacks swing the right limb toward the hitbox.
+        const INK = '#15151c';
+        const LOOKS = {   // sizes in units of the fighter's radius; alts are [name, main, second, skin, hair]
+            bumper: { head: 0.56, torso: 0.86, thigh: 0.66, shin: 0.62, upper: 0.54, fore: 0.5, limb: 0.27, hand: 0.25, boot: 0.27, style: 'bumper',
+                      alts: [['Red', '#e63946', '#1d3557', '#ffd2a1', '#3b2416'], ['Blue', '#1e88e5', '#263238', '#f1c27d', '#f9a825'], ['Green', '#2e9e4f', '#4e342e', '#8d5524', '#111111'], ['Pink', '#ec407a', '#4a148c', '#ffe0bd', '#ffffff']] },
+            brick:  { head: 0.47, torso: 1.22, thigh: 0.6, shin: 0.56, upper: 0.62, fore: 0.56, limb: 0.37, hand: 0.38, boot: 0.36, style: 'brick', square: true,
+                      alts: [['Orange', '#ef6c00', '#37474f', '#e0ac69', '#3e2723'], ['Steel', '#607d8b', '#212121', '#c68642', '#bdbdbd'], ['Lime', '#7cb342', '#33691e', '#ffcc80', '#5d4037'], ['Crimson', '#b71c1c', '#ffb300', '#8d5524', '#111111']] },
+            zip:    { head: 0.5, torso: 0.62, thigh: 0.78, shin: 0.74, upper: 0.5, fore: 0.48, limb: 0.22, hand: 0.2, boot: 0.24, style: 'zip',
+                      alts: [['Volt', '#fdd835', '#00838f', '#ffd2a1', '#00bcd4'], ['Mint', '#26c6da', '#ff7043', '#f1c27d', '#ff7043'], ['Shadow', '#455a64', '#e53935', '#c68642', '#e53935'], ['Bubblegum', '#f48fb1', '#7e57c2', '#ffe0bd', '#7e57c2']] },
+            drift:  { head: 0.57, torso: 1.05, thigh: 0.5, shin: 0.48, upper: 0.5, fore: 0.46, limb: 0.25, hand: 0.24, boot: 0.26, style: 'drift', robe: true,
+                      alts: [['Violet', '#7e57c2', '#ffd54f', '#ffe0bd', '#ede7f6'], ['Sea', '#00897b', '#80deea', '#f1c27d', '#e0f2f1'], ['Ember', '#d84315', '#ffcc80', '#c68642', '#fff3e0'], ['Midnight', '#283593', '#90caf9', '#8d5524', '#e8eaf6']] }
+        };
+        const shadeHex = (hex, k) => { const n = parseInt(hex.slice(1), 16); return `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map(v => Math.max(0, Math.min(255, Math.round(v * k)))).join(',')})`; };
+        const lerp = (a, b, k) => a + (b - a) * k;
+        const ease = (k) => k * k * (3 - 2 * k);
+        function rigOf(f) {
+            const L = LOOKS[f.id], r = f.r;
+            const legLen = (L.thigh + L.shin) * r, headR = L.head * r, headY = -f.head + headR;
+            return { L, headR, headY, shY: headY + headR * 0.92, hipY: f.foot - legLen * 0.96,
+                     thigh: L.thigh * r, shin: L.shin * r, upper: L.upper * r, fore: L.fore * r };
+        }
+        // Two-bone IK. Angles are measured from straight down, positive toward the front.
+        // bend +1 = elbow (joint swings back), -1 = knee (joint swings forward).
+        function ik(rx, ry, tx, ty, L1, L2, bend) {
+            let dx = tx - rx, dy = ty - ry, d = Math.hypot(dx, dy);
+            const max = (L1 + L2) * 0.995;
+            if (d > max) { dx *= max / d; dy *= max / d; d = max; }
+            d = Math.max(d, Math.abs(L1 - L2) + 0.5);
+            const base = Math.atan2(dx, dy);
+            const alpha = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d))));
+            const beta = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2))));
+            return [base - bend * alpha, bend * (Math.PI - beta)];
+        }
+        const mixA = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
+
+        function poseOf(f, c) {
+            const R = rigOf(f), r = f.r, st = f.state;
+            const P = { lean: 0, hipDY: 0, head: 0, aF: [0.95, 1.55], aB: [0.55, 1.65], lF: [0.15, -0.2], lB: [-0.1, -0.15], eyes: 'open', brow: 0, mouth: 'smile', tuck: 0 };
+            const hipY = () => R.hipY + P.hipDY;
+            const plant = (fx, bx) => { P.lF = ik(0, hipY(), fx * r, f.foot, R.thigh, R.shin, -1); P.lB = ik(0, hipY(), bx * r, f.foot, R.thigh, R.shin, -1); };
+            const shoulder = () => { const Lt = R.hipY - R.shY; return { x: Math.sin(P.lean) * Lt, y: hipY() - Math.cos(P.lean) * Lt }; };
+            const vy = (f.vy || 0) + (f.lvy || 0), vx = (f.vx || 0) + (f.lvx || 0);
+            const grounded = f.grounded !== false;
+            const stand = () => { P.hipDY = Math.sin(c * 0.07 + (f.i || 0)) * 0.025 * r; plant(0.3, -0.26); P.aF = [0.95 + Math.sin(c * 0.07) * 0.06, 1.55]; P.aB = [0.55, 1.65]; };
+            const airPose = () => {
+                if (f.fastfall) { P.aF = [2.95, 0.1]; P.aB = [2.8, 0.15]; P.lF = [0.08, -0.05]; P.lB = [-0.08, -0.05]; }
+                else if (vy < -1) { P.lF = [1.35, -1.95]; P.lB = [0.55, -1.35]; P.aF = [2.3, 0.6]; P.aB = [-0.5, 0.9]; }
+                else { P.lF = [0.5, -0.75]; P.lB = [-0.15, -0.5]; P.aF = [2.25, 0.55]; P.aB = [1.9, 0.6]; }
+            };
+            switch (st) {
+                case 'run': {
+                    const k = Math.min(1, Math.abs(vx) / (f.F ? f.F.run : 5)), ph = f.runPhase || 0, stride = 0.5 * k;
+                    P.lean = 0.24 * k; P.hipDY = (0.05 - Math.abs(Math.cos(ph)) * 0.07 * k) * r;
+                    P.lF = ik(0, hipY(), Math.sin(ph) * stride * r, f.foot - Math.max(0, Math.cos(ph)) * 0.4 * k * r, R.thigh, R.shin, -1);
+                    P.lB = ik(0, hipY(), -Math.sin(ph) * stride * r, f.foot - Math.max(0, -Math.cos(ph)) * 0.4 * k * r, R.thigh, R.shin, -1);
+                    P.aF = [0.35 - Math.sin(ph) * 1.0 * k, 1.5]; P.aB = [0.35 + Math.sin(ph) * 1.0 * k, 1.5];
+                    break;
+                }
+                case 'crouch': P.hipDY = 0.42 * r; plant(0.4, -0.34); P.aF = [1.15, 1.35]; P.aB = [0.75, 1.5]; P.lean = 0.15; break;
+                case 'jumpsquat': case 'land': case 'shielddrop': case 'ledgeclimb':
+                    P.hipDY = 0.3 * r; plant(0.32, -0.28); P.aF = [-0.4, 0.5]; P.aB = [-0.6, 0.5]; P.lean = 0.12; break;
+                case 'shield': P.hipDY = 0.15 * r; plant(0.32, -0.3); P.aF = [1.45, 1.95]; P.aB = [1.25, 2.05]; P.brow = 1; P.mouth = 'flat'; break;
+                case 'dizzy': plant(0.2, -0.2); P.aF = [0.15, 0.35]; P.aB = [-0.1, 0.3]; P.head = Math.sin(c * 0.2) * 0.3; P.lean = Math.sin(c * 0.1) * 0.15; P.eyes = 'dizzy'; P.mouth = 'o'; break;
+                case 'knockdown': P.aF = [0.4, 0.4]; P.aB = [0.2, 0.3]; P.eyes = 'hurt'; P.mouth = 'o'; break;
+                case 'roll': case 'spotdodge': case 'airdodge':
+                    P.lF = [1.75, -2.5]; P.lB = [1.45, -2.4]; P.aF = [1.3, 1.8]; P.aB = [1.1, 1.9]; P.eyes = 'closed'; P.mouth = 'flat'; P.tuck = 1;
+                    if (st === 'spotdodge') { P.hipDY = 0.35 * r; plant(0.35, -0.35); P.tuck = 0; }
+                    break;
+                case 'hitstun': case 'grabbed':
+                    P.aF = [2.6 + Math.sin(c * 0.5) * 0.25, 0.5]; P.aB = [2.0, 0.9]; P.lF = [0.85, -0.4]; P.lB = [-0.65, -0.3]; P.eyes = 'hurt'; P.mouth = 'o'; break;
+                case 'helpless': P.aF = [2.9, 0.2]; P.aB = [2.7, 0.3]; P.lF = [0.25, -0.3]; P.lB = [0.05, -0.2]; P.eyes = 'tired'; P.mouth = 'o'; break;
+                case 'ledge': {
+                    const sh = shoulder(), tx = (f.hw || r) * 0.75, ty = -f.head * 0.65;
+                    P.aF = ik(sh.x, sh.y, tx, ty, R.upper, R.fore, 1); P.aB = ik(sh.x, sh.y, tx - r * 0.25, ty, R.upper, R.fore, 1);
+                    P.lF = [0.2, -0.35]; P.lB = [-0.15, -0.25]; P.mouth = 'flat'; break;
+                }
+                case 'holding': {
+                    plant(0.3, -0.3); const sh = shoulder(), reach = (r + (f.holding ? f.holding.r : r)) * 0.8;
+                    P.aF = ik(sh.x, sh.y, reach, -0.1 * r, R.upper, R.fore, 1); P.aB = ik(sh.x, sh.y, reach - r * 0.2, 0.1 * r, R.upper, R.fore, 1);
+                    P.brow = 1; P.mouth = 'grit'; break;
+                }
+                case 'air': airPose(); break;
+                case 'move': if (grounded) stand(); else airPose(); attackPose(f, P, R, shoulder); break;
+                default: if (grounded) stand(); else airPose();
+            }
+            return P;
+        }
+        // Wind up, strike toward the hitbox, then ease back
+        function attackPose(f, P, R, shoulder) {
+            const m = f.move, r = f.r, t = f.mt, limb = m.limb || 'punch';
+            if (!m._se) {
+                const hs = (m.hits || []).filter(h => !h.wind || true);
+                m._se = hs.length ? [Math.min(...hs.map(h => h.s)), Math.max(...hs.map(h => h.e))] : (m.act || [4, Math.max(6, Math.round(m.f * 0.5))]);
+                if (m.pound) m._se = [10, 999];
+            }
+            const [s, e] = m._se;
+            let wind = 0, act = 0;
+            if (f.charging) wind = 1;
+            else if (t < s) wind = ease(Math.min(1, t / Math.max(1, s - 1)));
+            else if (t <= e) act = 1;
+            else act = 1 - ease(Math.min(1, (t - e) / Math.max(1, m.f - e)));
+            if (t > e) wind = 0;
+            const k = Math.max(wind, act);
+            const hits = m.hits || [], h = hits.find(q => t <= q.e) || hits[hits.length - 1];
+            const tgt = h ? { x: h.x * r, y: h.y * r } : { x: 1.6 * r, y: -0.1 * r };
+            const sh = shoulder(), hipY = R.hipY + P.hipDY;
+            const armTo = (x, y) => ik(sh.x, sh.y, x, y, R.upper, R.fore, 1);
+            const legTo = (x, y) => ik(0, hipY, x, y, R.thigh, R.shin, -1);
+            P.brow = 1; P.mouth = act > 0.5 ? 'yell' : 'grit';
+            if (m.pound) { if (t < 10) { P.lF = [1.75, -2.5]; P.lB = [1.45, -2.4]; P.aF = [2.6, 0.4]; P.aB = [2.4, 0.5]; } else { P.lF = [0.15, -0.05]; P.lB = [-0.15, -0.05]; P.aF = [2.9, 0.2]; P.aB = [2.7, 0.2]; } return; }
+            switch (limb) {
+                case 'punch': P.aF = mixA(mixA(P.aF, [-0.8, 2.2], wind), armTo(tgt.x, tgt.y), act); P.aB = mixA(P.aB, [1.4, 1.9], k); P.lean += 0.25 * act - 0.1 * wind; break;
+                case 'point': P.aF = mixA(mixA(P.aF, [0.2, 2.0], wind), armTo(1.8 * r, -0.15 * r), act); P.lean += 0.1 * act; break;
+                case 'cast': { const a = armTo(1.7 * r, -0.1 * r); P.aF = mixA(mixA(P.aF, [-0.3, 1.9], wind), a, act); P.aB = mixA(mixA(P.aB, [-0.5, 1.9], wind), [a[0] - 0.15, a[1]], act); break; }
+                case 'both': { const a = armTo(tgt.x, tgt.y); P.aF = mixA(mixA(P.aF, [-0.4, 2.0], wind), a, act); P.aB = mixA(mixA(P.aB, [-0.6, 2.0], wind), [a[0] - 0.2, a[1] + 0.1], act); P.lean += (tgt.y < -r ? -0.15 : 0.2) * act; break; }
+                case 'kick': P.lF = mixA(mixA(P.lF, [1.4, -2.3], wind), legTo(tgt.x, tgt.y), act); P.aF = mixA(P.aF, [2.2, 0.6], k); P.aB = mixA(P.aB, [-0.9, 0.8], k); P.lean -= 0.25 * act; break;
+                case 'kickB': P.lB = mixA(mixA(P.lB, [1.2, -2.3], wind), legTo(tgt.x, tgt.y), act); P.aF = mixA(P.aF, [1.6, 1.2], k); P.lean += 0.3 * act; break;
+                case 'split': P.lF = mixA(P.lF, legTo(hits[0].x * r, hits[0].y * r), act); P.lB = mixA(P.lB, legTo(hits[1].x * r, hits[1].y * r), act); P.hipDY += 0.3 * r * k; P.aF = mixA(P.aF, [1.7, 0.3], act); P.aB = mixA(P.aB, [-1.7, -0.3], act); break;
+                case 'stomp': P.lF = mixA(mixA(P.lF, [1.7, -2.4], wind), [0.15, -0.05], act); P.lB = mixA(mixA(P.lB, [1.4, -2.3], wind), [-0.15, -0.05], act); P.aF = mixA(P.aF, [2.6, 0.3], k); P.aB = mixA(P.aB, [2.4, 0.4], k); break;
+                case 'star': P.aF = mixA(P.aF, [1.9, 0.15], k); P.aB = mixA(P.aB, [-1.9, -0.15], k); P.lF = mixA(P.lF, [0.9, -0.2], k); P.lB = mixA(P.lB, [-0.9, -0.2], k); break;
+                case 'up': P.aF = mixA(P.aF, [2.95, 0.05], k); P.aB = mixA(P.aB, [2.8, 0.1], k); P.lF = mixA(P.lF, [0.1, -0.1], act); P.lB = mixA(P.lB, [-0.15, -0.3], act); break;
+                case 'guard': P.aF = mixA(P.aF, [1.5, 2.25], k); P.aB = mixA(P.aB, [1.3, 2.35], k); break;
+                case 'tuck': P.lF = mixA(P.lF, [1.75, -2.5], k); P.lB = mixA(P.lB, [1.45, -2.4], k); P.aF = mixA(P.aF, [2.0, 0.3], k); P.aB = mixA(P.aB, [1.7, 0.4], k); P.tuck = k; break;
+                case 'shoulder': P.lean += 0.55 * k; P.aF = mixA(P.aF, [0.4, 2.3], k); P.aB = mixA(P.aB, [-0.6, 1.7], k); break;
+            }
+        }
+
+        // Draw one two-part limb: outline pass, then colour; ends in a glove or a boot
+        function drawLimb(g, x, y, a, L1, L2, w, c1, c2, endR, endC, foot, ow) {
+            const kx = x + Math.sin(a[0]) * L1, ky = y + Math.cos(a[0]) * L1, a2 = a[0] + a[1];
+            const ex = kx + Math.sin(a2) * L2, ey = ky + Math.cos(a2) * L2;
+            g.lineCap = 'round'; g.lineJoin = 'round';
+            g.strokeStyle = INK; g.lineWidth = w + ow * 2;
+            g.beginPath(); g.moveTo(x, y); g.lineTo(kx, ky); g.lineTo(ex, ey); g.stroke();
+            g.strokeStyle = c1; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(kx, ky); g.stroke();
+            g.strokeStyle = c2; g.lineWidth = w * 0.92; g.beginPath(); g.moveTo(kx, ky); g.lineTo(ex, ey); g.stroke();
+            g.fillStyle = endC; g.strokeStyle = INK; g.lineWidth = ow;
+            g.beginPath();
+            if (foot) { const px = Math.cos(a2), py = -Math.sin(a2); g.ellipse(ex + px * endR * 0.45, ey + py * endR * 0.45, endR * 1.15, endR * 0.72, -a2, 0, Math.PI * 2); }
+            else g.arc(ex, ey, endR, 0, Math.PI * 2);
+            g.fill(); g.stroke();
+        }
+        // Scarves, headbands, capes and ponytails trail behind with the wind of movement
+        function trail(f, c, len) {
+            const vx = ((f.vx || 0) + (f.lvx || 0)) * (f.face || 1), vy = (f.vy || 0) + (f.lvy || 0);
+            const dx = -0.6 - Math.max(-1, Math.min(2.2, vx * 0.25)), dy = 0.55 - Math.max(-2, Math.min(2, vy * 0.18));
+            const n = Math.hypot(dx, dy) || 1, pts = [];
+            for (let i = 0; i <= 4; i++) { const w = Math.sin(c * 0.3 - i * 1.1) * len * 0.07 * i; pts.push([dx / n * len * i / 4 - dy / n * w, dy / n * len * i / 4 + dx / n * w]); }
+            return pts;
+        }
+        function strokeTrail(g, x, y, pts, w, col, ow) {
+            for (const pass of [0, 1]) {
+                g.strokeStyle = pass ? col : INK; g.lineWidth = pass ? w : w + ow * 2; g.lineCap = 'round'; g.lineJoin = 'round';
+                g.beginPath(); g.moveTo(x, y); for (const [px, py] of pts) g.lineTo(x + px, y + py); g.stroke();
+            }
+        }
+
+        function drawFighter(g, f, c, opt = {}) {
+            const L = LOOKS[f.id], R = rigOf(f), r = f.r;
+            const [, main, second, skin, hair] = L.alts[f.alt || 0];
+            const P = poseOf(f, c), ow = Math.max(1.5, r * 0.09);
+            g.save();
+            let sx = f.shakeT > 0 ? (Math.random() - 0.5) * 6 : 0;
+            if (f.charging) sx += (Math.random() - 0.5) * 3;
+            g.translate((f.x || 0) + sx, f.y || 0);
+            let rot = f.angle || 0;
+            if (f.state === 'hitstun' && f.tumble) rot += tick * 0.3 * ((f.lvx || 0) >= 0 ? 1 : -1);
+            if (f.state === 'move' && f.move && f.move.limb === 'star' && !f.grounded) rot += f.mt * 0.35 * f.face;
+            if (f.spin > 0 && f.state === 'air') rot += (1 - f.spin) * Math.PI * 2 * f.face;
+            if (f.state === 'roll') rot += (26 - f.timer) * 0.25 * f.rollDir;
+            if (f.state === 'airdodge') rot += (32 - f.timer) * 0.2 * f.face;
+            if (f.state === 'knockdown') { g.translate(0, f.foot - r * 0.55); rot -= Math.PI / 2 * f.face; }
+            if (P.tuck) g.translate(0, -r * 0.3 * P.tuck);
+            g.rotate(rot);
+            let kx = 1, ky = 1;
+            if (f.squish) { kx += f.squish * 0.35; ky -= f.squish * 0.35; }
+            if (f.puff) { kx *= 1 + f.puff * 0.45; ky *= 1 + f.puff * 0.45; }
+            g.scale(kx * (f.face || 1), ky);
+            const flicker = (f.intang > 0 && f.state !== 'ledge' && Math.floor(tick / 3) % 2) || opt.ghost;
+            if (flicker) g.globalAlpha = 0.5;
+            if (f.state === 'helpless') g.globalAlpha = 0.8;
+            const ink = f.flashT > 0 ? '#ffffff' : f.charging && Math.floor(tick / 4) % 2 ? '#ffd23f' : INK;
+            const old = INK_NOW; INK_NOW = ink;
+            // skeleton positions
+            const hip = { x: 0, y: R.hipY + P.hipDY }, Lt = R.hipY - R.shY;
+            const sh = { x: hip.x + Math.sin(P.lean) * Lt, y: hip.y - Math.cos(P.lean) * Lt };
+            const hd = { x: sh.x + Math.sin(P.lean + P.head) * R.headR * 0.92, y: sh.y - Math.cos(P.lean + P.head) * R.headR * 0.92 };
+            const hr = R.headR, lw = L.limb * r, tw = L.torso * r;
+            const back = (col) => shadeHex(col, 0.72);
+            const boot = shadeHex(second, 0.55);
+            // things that trail behind
+            if (L.style === 'drift') {   // cape
+                const vx = ((f.vx || 0) + (f.lvx || 0)) * (f.face || 1), vy = (f.vy || 0) + (f.lvy || 0);
+                const blow = Math.max(-0.3, Math.min(1.4, vx * 0.16 + Math.max(0, -vy) * 0.08)) + 0.15, lift = Math.max(-0.4, Math.min(0.8, -vy * 0.08));
+                const fl = Math.sin(c * 0.25) * 0.12 * r;
+                const bx = hip.x - r * (0.35 + blow * 0.9), by = hip.y + r * (0.95 - lift - blow * 0.25);
+                g.fillStyle = shadeHex(second, 0.8); g.strokeStyle = ink; g.lineWidth = ow; g.lineJoin = 'round';
+                g.beginPath(); g.moveTo(sh.x + r * 0.15, sh.y - r * 0.05); g.lineTo(sh.x - r * 0.35, sh.y);
+                g.quadraticCurveTo(bx - r * 0.3, (sh.y + by) / 2 + fl, bx - r * 0.1, by + fl);
+                g.quadraticCurveTo(bx + r * 0.35, by + r * 0.15 - fl, hip.x + r * 0.25, hip.y + r * 0.75);
+                g.closePath(); g.fill(); g.stroke();
+            }
+            if (L.style === 'zip') strokeTrail(g, sh.x, sh.y - r * 0.05, trail(f, c, r * 1.6), r * 0.22, main, ow);         // scarf
+            if (L.style === 'zip') strokeTrail(g, hd.x - hr * 0.7, hd.y - hr * 0.45, trail(f, c + 7, r * 0.9), r * 0.2, hair, ow); // ponytail
+            if (L.style === 'bumper') {    // headband tails
+                const pts = trail(f, c, r * 0.9);
+                strokeTrail(g, hd.x - hr * 0.85, hd.y - hr * 0.3, pts, r * 0.13, main, ow * 0.8);
+                strokeTrail(g, hd.x - hr * 0.85, hd.y - hr * 0.3, pts.map(([x, y], i) => [x * 0.8, y * 0.8 + i * r * 0.06]), r * 0.11, main, ow * 0.8);
+            }
+            // back limbs
+            drawLimb(g, hip.x - r * 0.08, hip.y, P.lB, R.thigh, R.shin, lw * 1.05, back(second), back(second), r * L.boot, back(boot), true, ow);
+            if (L.robe) drawLimb(g, hip.x + r * 0.08, hip.y, P.lF, R.thigh, R.shin, lw * 1.05, second, second, r * L.boot, boot, true, ow);
+            drawLimb(g, sh.x - r * 0.1, sh.y + r * 0.08, P.aB, R.upper, R.fore, lw, back(main), back(skin), r * L.hand, back(second), false, ow);
+            // torso
+            g.lineCap = 'round';
+            if (L.robe) {
+                g.save(); g.translate((sh.x + hip.x) / 2, (sh.y + hip.y) / 2 + r * 0.12); g.rotate(P.lean);
+                g.beginPath(); g.moveTo(-tw * 0.32, -Lt * 0.62); g.quadraticCurveTo(-tw * 0.62, Lt * 0.2, -tw * 0.58, Lt * 0.62); g.lineTo(tw * 0.58, Lt * 0.62); g.quadraticCurveTo(tw * 0.62, Lt * 0.2, tw * 0.32, -Lt * 0.62); g.closePath();
+                g.fillStyle = main; g.fill(); g.strokeStyle = ink; g.lineWidth = ow; g.stroke();
+                g.fillStyle = second; g.fillRect(-tw * 0.58, Lt * 0.42, tw * 1.16, Lt * 0.2); g.strokeRect(-tw * 0.58, Lt * 0.42, tw * 1.16, Lt * 0.2);
+                g.restore();
+            } else {
+                g.strokeStyle = ink; g.lineWidth = tw + ow * 2; g.beginPath(); g.moveTo(sh.x, sh.y); g.lineTo(hip.x, hip.y); g.stroke();
+                g.strokeStyle = main; g.lineWidth = tw; g.beginPath(); g.moveTo(sh.x, sh.y); g.lineTo(hip.x, hip.y); g.stroke();
+                // belt
+                const bx = lerp(hip.x, sh.x, 0.12), by = lerp(hip.y, sh.y, 0.12);
+                g.strokeStyle = second; g.lineWidth = tw * 0.98; g.beginPath(); g.moveTo(hip.x, hip.y + tw * 0.05); g.lineTo(bx, by); g.stroke();
+                if (L.style === 'bumper') { g.fillStyle = '#ffffff'; g.strokeStyle = ink; g.lineWidth = ow * 0.8; star(g, lerp(hip.x, sh.x, 0.62) + tw * 0.12, lerp(hip.y, sh.y, 0.62), r * 0.2, 5); }
+                if (L.style === 'brick') { g.strokeStyle = shadeHex(main, 0.75); g.lineWidth = ow; g.beginPath(); g.moveTo(sh.x - tw * 0.15, sh.y + r * 0.05); g.lineTo(lerp(hip.x, sh.x, 0.35), lerp(hip.y, sh.y, 0.35)); g.stroke(); }
+                if (L.style === 'zip') { g.strokeStyle = second; g.lineWidth = r * 0.12; g.beginPath(); g.moveTo(sh.x + tw * 0.25, sh.y); g.lineTo(lerp(hip.x, sh.x, 0.45) - tw * 0.2, lerp(hip.y, sh.y, 0.45)); g.stroke(); }
+            }
+            if (!L.robe) drawLimb(g, hip.x + r * 0.08, hip.y, P.lF, R.thigh, R.shin, lw * 1.05, second, second, r * L.boot, boot, true, ow);
+            // head
+            drawHead(g, f, L, hd, hr, main, second, skin, hair, P, ow, c, ink);
+            // front arm on top
+            drawLimb(g, sh.x + r * 0.1, sh.y + r * 0.08, P.aF, R.upper, R.fore, lw, main, skin, r * L.hand, second, false, ow);
+            INK_NOW = old;
+            g.globalAlpha = 1;
+            g.restore();
+            if (opt.portrait) return;
+            if (f.move && f.move.name === 'Spin Lift' && f.mt >= 3 && f.mt <= 30 && f.state === 'move') {
+                // whirlwind around Brick: stacked spinning ellipses
+                g.save(); g.translate(f.x, f.y); g.lineCap = 'round';
+                for (let k = 0; k < 4; k++) {
+                    const yy = -f.head * 0.6 + k * r * 0.75, rx = r * (1.1 + k * 0.18), ph = f.mt * 0.6 + k * 1.3;
+                    for (const pass of [0, 1]) {
+                        g.strokeStyle = pass ? 'rgba(255,255,255,0.9)' : 'rgba(21,21,28,0.6)'; g.lineWidth = pass ? 3 : 5.5;
+                        g.beginPath(); g.ellipse(0, yy, rx, rx * 0.28, 0, ph, ph + 2.4); g.stroke();
+                    }
+                }
+                g.restore();
+            }
+            if (f.state === 'respawn') {
+                g.fillStyle = PCOL[f.i]; g.strokeStyle = INK; g.lineWidth = 2;
+                g.beginPath(); g.ellipse(f.x, f.y + f.foot + 5, r * 1.6, 7, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+            }
+            if (f.state === 'shield') {
+                const k = Math.max(0.25, f.shieldHP / SHIELD_MAX);
+                g.fillStyle = hexA(PCOL[f.i], 0.32 + (f.shieldStun > 0 ? 0.25 : 0));
+                g.strokeStyle = INK; g.lineWidth = 2.5;
+                g.beginPath(); g.arc(f.x, f.y + r * 0.1, r * 1.75 * k + r * 0.3, 0, Math.PI * 2); g.fill(); g.stroke();
+                g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 2; g.beginPath(); g.arc(f.x, f.y + r * 0.1, (r * 1.75 * k + r * 0.3) * 0.75, -2.4, -1.6); g.stroke();
+            }
+            if (f.state === 'dizzy') for (let k = 0; k < 3; k++) { const a = tick * 0.12 + k * 2.1; g.fillStyle = '#ffd23f'; g.strokeStyle = INK; g.lineWidth = 1.5; star(g, f.x + Math.cos(a) * r, f.y - f.head - 10 + Math.sin(a) * 5, 6, 5); }
+            if (f.charging && tick % 3 === 0) emit(f.x + (Math.random() - 0.5) * r * 2, f.y + (Math.random() - 0.5) * r * 2, 1, { color: '#ffd23f', speed: 1, life: 12, size: 2.5, gravity: -0.05 });
+        }
+        let INK_NOW = INK;
+        function star(g, x, y, rad, n, inner = 0.45, rot = -Math.PI / 2) {
+            g.beginPath();
+            for (let i = 0; i < n * 2; i++) { const a = rot + i * Math.PI / n, rr = i % 2 ? rad * inner : rad; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+            g.closePath(); g.fill(); g.stroke();
+        }
+        function drawHead(g, f, L, hd, hr, main, second, skin, hair, P, ow, c, ink) {
+            const st = L.style;
+            g.lineWidth = ow * 1.1; g.strokeStyle = ink;
+            // hair behind the head
+            if (st === 'bumper') {
+                g.fillStyle = hair; g.beginPath();
+                const spikes = [[-0.2, 1.3], [-0.75, 1.5], [-1.35, 1.5], [-1.95, 1.45], [-2.55, 1.3]];
+                g.moveTo(hd.x + Math.cos(0.1) * hr, hd.y + Math.sin(0.1) * hr * 0.2 - hr * 0.2);
+                for (const [a, len] of spikes) { const aa = a - Math.PI * 0.1; g.lineTo(hd.x + Math.cos(aa - 0.25) * hr * 0.95, hd.y + Math.sin(aa - 0.25) * hr * 0.95); g.lineTo(hd.x + Math.cos(aa - 0.55) * hr * len, hd.y + Math.sin(aa - 0.55) * hr * len); }
+                g.lineTo(hd.x - hr * 0.95, hd.y + hr * 0.3); g.closePath(); g.fill(); g.stroke();
+            }
+            // head shape
+            g.fillStyle = skin; g.beginPath();
+            if (L.square) { if (g.roundRect) g.roundRect(hd.x - hr, hd.y - hr * 1.02, hr * 2, hr * 2.08, hr * 0.5); else g.rect(hd.x - hr, hd.y - hr, hr * 2, hr * 2); }
+            else g.arc(hd.x, hd.y, hr, 0, Math.PI * 2);
+            g.fill(); g.stroke();
+            // hair / headgear on top
+            g.save(); g.beginPath();
+            if (L.square) { if (g.roundRect) g.roundRect(hd.x - hr, hd.y - hr * 1.02, hr * 2, hr * 2.08, hr * 0.5); else g.rect(hd.x - hr, hd.y - hr, hr * 2, hr * 2); } else g.arc(hd.x, hd.y, hr, 0, Math.PI * 2);
+            g.clip();
+            if (st === 'bumper') { g.fillStyle = hair; g.beginPath(); g.ellipse(hd.x - hr * 0.35, hd.y - hr * 0.75, hr * 1.05, hr * 0.55, -0.25, 0, Math.PI * 2); g.fill(); g.fillStyle = main; g.fillRect(hd.x - hr * 1.2, hd.y - hr * 0.48, hr * 2.4, hr * 0.32); }
+            if (st === 'brick') { g.fillStyle = hair; g.fillRect(hd.x - hr * 1.2, hd.y - hr * 1.3, hr * 2.4, hr * 0.62); g.beginPath(); g.ellipse(hd.x + hr * 0.25, hd.y + hr * 0.75, hr * 0.85, hr * 0.6, 0, 0, Math.PI * 2); g.fill(); }
+            if (st === 'zip') { g.fillStyle = hair; g.beginPath(); g.ellipse(hd.x - hr * 0.25, hd.y - hr * 0.7, hr * 1.15, hr * 0.62, -0.2, 0, Math.PI * 2); g.fill(); g.fillStyle = second; g.fillRect(hd.x - hr * 1.2, hd.y - hr * 0.84, hr * 2.4, hr * 0.22); }
+            if (st === 'drift') { g.fillStyle = hair; g.beginPath(); g.ellipse(hd.x + hr * 0.2, hd.y + hr * 0.95, hr * 0.75, hr * 0.55, 0, 0, Math.PI * 2); g.fill(); }
+            g.restore();
+            // redraw the outline over the clipped hair
+            g.beginPath();
+            if (L.square) { if (g.roundRect) g.roundRect(hd.x - hr, hd.y - hr * 1.02, hr * 2, hr * 2.08, hr * 0.5); else g.rect(hd.x - hr, hd.y - hr, hr * 2, hr * 2); } else g.arc(hd.x, hd.y, hr, 0, Math.PI * 2);
+            g.stroke();
+            // face (3/4 view: near eye forward, far eye smaller)
+            const ex = hd.x + hr * 0.42, ey = hd.y - hr * 0.02, ex2 = hd.x + hr * 0.02;
+            const eye = (x, sc) => {
+                const rx = hr * 0.22 * sc, ry = hr * 0.29 * sc;
+                if (P.eyes === 'hurt') { g.strokeStyle = ink; g.lineWidth = ow; g.beginPath(); g.moveTo(x - rx, ey - ry * 0.7); g.lineTo(x + rx, ey + ry * 0.7); g.moveTo(x + rx, ey - ry * 0.7); g.lineTo(x - rx, ey + ry * 0.7); g.stroke(); return; }
+                if (P.eyes === 'closed') { g.strokeStyle = ink; g.lineWidth = ow; g.beginPath(); g.moveTo(x - rx, ey); g.lineTo(x + rx, ey); g.stroke(); return; }
+                g.fillStyle = '#ffffff'; g.strokeStyle = ink; g.lineWidth = ow * 0.8;
+                g.beginPath(); g.ellipse(x, ey, rx, ry, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+                if (P.eyes === 'dizzy') { g.beginPath(); g.arc(x, ey, rx * 0.55, c * 0.3, c * 0.3 + 4.5); g.stroke(); return; }
+                g.fillStyle = ink; g.beginPath(); g.arc(x + rx * 0.35, ey + ry * 0.1, rx * 0.55, 0, Math.PI * 2); g.fill();
+                g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x + rx * 0.5, ey - ry * 0.15, rx * 0.18, 0, Math.PI * 2); g.fill();
+                if (P.eyes === 'tired') { g.fillStyle = skin; g.fillRect(x - rx * 1.2, ey - ry * 1.2, rx * 2.4, ry * 0.9); g.strokeStyle = ink; g.beginPath(); g.moveTo(x - rx, ey - ry * 0.3); g.lineTo(x + rx, ey - ry * 0.3); g.stroke(); }
+            };
+            eye(ex2, 0.82); eye(ex, 1);
+            // brows: angry when attacking
+            g.strokeStyle = ink; g.lineWidth = ow * 1.2; g.lineCap = 'round';
+            const bt = P.brow ? 0.16 : -0.04;
+            for (const [x, sc] of [[ex2, 0.82], [ex, 1]]) { g.beginPath(); g.moveTo(x - hr * 0.2 * sc, ey - hr * (0.38 + bt * 0.2) - (P.brow ? 0 : hr * 0.04)); g.lineTo(x + hr * 0.2 * sc, ey - hr * (0.38 - bt)); g.stroke(); }
+            // mouth
+            const mx = hd.x + hr * 0.4, my = hd.y + hr * 0.48;
+            if (st !== 'brick' || P.mouth === 'yell' || P.mouth === 'o') {
+                g.lineWidth = ow; g.strokeStyle = ink;
+                if (P.mouth === 'o') { g.fillStyle = '#5d1a1a'; g.beginPath(); g.ellipse(mx, my, hr * 0.12, hr * 0.15, 0, 0, Math.PI * 2); g.fill(); g.stroke(); }
+                else if (P.mouth === 'yell') { g.fillStyle = '#5d1a1a'; g.beginPath(); g.moveTo(mx - hr * 0.22, my - hr * 0.08); g.lineTo(mx + hr * 0.2, my - hr * 0.1); g.lineTo(mx + hr * 0.05, my + hr * 0.18); g.closePath(); g.fill(); g.stroke(); }
+                else if (P.mouth === 'grit') { g.fillStyle = '#ffffff'; g.fillRect(mx - hr * 0.2, my - hr * 0.07, hr * 0.38, hr * 0.14); g.strokeRect(mx - hr * 0.2, my - hr * 0.07, hr * 0.38, hr * 0.14); }
+                else if (P.mouth === 'flat') { g.beginPath(); g.moveTo(mx - hr * 0.15, my); g.lineTo(mx + hr * 0.15, my); g.stroke(); }
+                else { g.beginPath(); g.arc(mx, my - hr * 0.12, hr * 0.17, 0.4, Math.PI - 0.4); g.stroke(); }
+            }
+            // headgear in front
+            if (st === 'zip') {   // goggles pushed up on the forehead
+                g.fillStyle = '#b3e5fc'; g.strokeStyle = ink; g.lineWidth = ow;
+                g.beginPath(); g.arc(hd.x + hr * 0.42, hd.y - hr * 0.72, hr * 0.2, 0, Math.PI * 2); g.fill(); g.stroke();
+                g.beginPath(); g.arc(hd.x + hr * 0.02, hd.y - hr * 0.76, hr * 0.17, 0, Math.PI * 2); g.fill(); g.stroke();
+            }
+            if (st === 'drift') {   // floppy wizard hood
+                const sway = Math.max(-0.5, Math.min(0.5, -(((f.vx || 0) + (f.lvx || 0)) * (f.face || 1)) * 0.06 - ((f.vy || 0) + (f.lvy || 0)) * 0.03)) + Math.sin(c * 0.08) * 0.08;
+                g.fillStyle = main; g.strokeStyle = ink; g.lineWidth = ow;
+                g.beginPath();
+                g.moveTo(hd.x - hr * 1.1, hd.y - hr * 0.25);
+                g.quadraticCurveTo(hd.x - hr * 0.6, hd.y - hr * 1.6, hd.x - hr * (0.9 + sway * 1.2), hd.y - hr * (2.1 - Math.abs(sway) * 0.4));
+                g.quadraticCurveTo(hd.x + hr * 0.4, hd.y - hr * 1.5, hd.x + hr * 1.08, hd.y - hr * 0.3);
+                g.closePath(); g.fill(); g.stroke();
+                g.fillStyle = second; g.beginPath(); g.ellipse(hd.x, hd.y - hr * 0.32, hr * 1.2, hr * 0.24, -0.05, 0, Math.PI * 2); g.fill(); g.stroke();
+                g.fillStyle = second; star(g, hd.x - hr * 0.35, hd.y - hr * 1.0, hr * 0.2, 5);
+            }
+        }
+        // A fighter-shaped stand-in for menus and the HUD
+        function dummyFighter(id, alt, r, i) {
+            return { id, alt, i, r, foot: r * 1.62, head: r * 1.31, hw: r * 0.95, x: 0, y: 0, face: 1, angle: 0, state: 'idle', grounded: true, F: FIGHTERS[id], vx: 0, vy: 0, lvx: 0, lvy: 0 };
+        }
+        // Swooshes for active hitboxes, so every attack reads clearly
+        function drawAttack(g, f) {
+            for (const h of activeHitboxes(f)) {
+                if (h.grab) continue;
+                const w = hitboxWorld(f, h);
+                if (h.wind) { g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(w.x - f.face * 10 * k, w.y, w.r * (0.5 + k * 0.2), -0.6, 0.6); g.stroke(); } continue; }
+                const ang = Math.atan2(w.y - f.y, w.x - f.x), dist = Math.hypot(w.x - f.x, w.y - f.y);
+                g.lineCap = 'round';
+                if (dist > 4) {
+                    for (const pass of [0, 1]) {
+                        g.strokeStyle = pass ? 'rgba(255,255,255,0.85)' : 'rgba(21,21,28,0.55)'; g.lineWidth = w.r * (pass ? 0.55 : 0.75);
+                        g.beginPath(); g.arc(f.x, f.y, dist, ang - 1.0 * f.face, ang, f.face < 0); g.stroke();
+                    }
+                } else {
+                    g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 4;
+                    g.beginPath(); g.arc(w.x, w.y, w.r * 0.9, 0, Math.PI * 2); g.stroke();
+                }
+                g.lineCap = 'butt';
+            }
+        }
+        function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
+
+        function drawProjectiles(g) {
+            for (const p of projectiles) {
+                g.fillStyle = p.color; g.strokeStyle = INK; g.lineWidth = 3;
+                if (p.wobble) { g.globalAlpha = 0.75; g.beginPath(); g.arc(p.x, p.y, p.r, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; g.strokeStyle = 'rgba(255,255,255,0.8)'; g.stroke(); continue; }
+                g.beginPath(); g.arc(p.x, p.y, p.r, 0, Math.PI * 2); g.fill(); g.stroke();
+                if (p.blast && Math.floor(p.t / 5) % 2) { g.fillStyle = '#ffffff'; g.beginPath(); g.arc(p.x, p.y, p.r * 0.4, 0, Math.PI * 2); g.fill(); }
+            }
+        }
+        function drawParticles(g) {
+            for (const p of particles) {
+                g.globalAlpha = Math.max(0, p.life / p.max);
+                g.fillStyle = p.color;
+                if (p.streak) { g.beginPath(); g.arc(p.x, p.y, p.size * (p.life / p.max), 0, Math.PI * 2); g.fill(); }
+                else if (p.confetti) { g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.fillRect(-p.size, -p.size * 0.4, p.size * 2, p.size * 0.8); g.restore(); }
+                else { g.beginPath(); g.arc(p.x, p.y, p.size, 0, Math.PI * 2); g.fill(); }
+            }
+            g.globalAlpha = 1;
+            for (const r of rings) { g.strokeStyle = r.color; g.globalAlpha = 1 - r.t / 16; g.lineWidth = 3; g.beginPath(); g.arc(r.x, r.y, r.r, 0, Math.PI * 2); g.stroke(); }
+            g.globalAlpha = 1;
+        }
+        function drawSparks(g) {
+            for (const sp of sparks) {
+                const k = sp.t / 10, size = sp.s * (0.55 + k * 0.7);
+                g.globalAlpha = 1 - k * k;
+                g.fillStyle = sp.shield ? '#bde7ff' : sp.big ? '#ffd23f' : '#ffffff'; g.strokeStyle = INK; g.lineWidth = 3; g.lineJoin = 'miter';
+                star(g, sp.x, sp.y, size, sp.big ? 12 : 8, 0.42, sp.ang);
+                if (sp.big) { g.fillStyle = '#ffffff'; star(g, sp.x, sp.y, size * 0.5, 8, 0.45, sp.ang + 0.3); }
+            }
+            g.globalAlpha = 1; g.lineJoin = 'round';
+        }
+        function drawKOBeams(g) {
+            for (const b of koBeams) {
+                const k = 1 - b.t / 50, len = 900;
+                g.save(); g.translate(b.x, b.y); g.rotate(b.ang);
+                const gr = g.createLinearGradient(0, 0, len, 0);
+                gr.addColorStop(0, hexA(b.color, 0.9 * k)); gr.addColorStop(1, hexA(b.color, 0));
+                g.fillStyle = gr;
+                g.beginPath(); g.moveTo(0, 0); g.lineTo(len, -120 * (1 - k * 0.5)); g.lineTo(len, 120 * (1 - k * 0.5)); g.closePath(); g.fill();
+                g.fillStyle = `rgba(255,255,255,${0.8 * k})`;
+                g.beginPath(); g.moveTo(0, 0); g.lineTo(len, -30); g.lineTo(len, 30); g.closePath(); g.fill();
+                g.restore();
+            }
+        }
+        function drawTags(g) {
+            for (const f of fighters) {
+                if (f.eliminated || f.state === 'dead') continue;
+                const y = f.y - f.head - f.r * (f.id === 'drift' ? 1.5 : 0.75);
+                g.fillStyle = PCOL[f.i];
+                g.beginPath(); g.moveTo(f.x - 7, y - 8); g.lineTo(f.x + 7, y - 8); g.lineTo(f.x, y); g.closePath(); g.fill();
+                g.font = '900 13px Segoe UI, Roboto, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+                g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.55)';
+                const label = f.bot ? 'CPU' : PNAME[f.i];
+                g.strokeText(label, f.x, y - 12); g.fillText(label, f.x, y - 12);
+            }
+            g.textAlign = 'center'; g.textBaseline = 'middle';
+            for (const t of popTexts) {
+                g.globalAlpha = t.t > 35 ? (50 - t.t) / 15 : 1;
+                g.save(); g.translate(t.x, t.y); g.rotate(t.rot);
+                const pop = t.t < 8 ? 0.6 + 0.4 * easeOutBack(t.t / 8) : 1;
+                g.scale(pop, pop);
+                g.font = `italic 900 ${t.comic ? 34 : 22}px Impact, 'Arial Black', 'Segoe UI', sans-serif`; g.lineJoin = 'round';
+                if (t.comic) { g.fillStyle = '#e63946'; g.fillText(t.text, 3, 3); }
+                g.lineWidth = t.comic ? 7 : 5; g.strokeStyle = INK;
+                g.strokeText(t.text, 0, 0); g.fillStyle = t.color; g.fillText(t.text, 0, 0);
+                g.restore();
+            }
+            g.globalAlpha = 1;
+        }
+        // Off-screen fighters show in a bubble at the edge
+        function drawOffscreen() {
+            for (const f of fighters) {
+                if (f.eliminated || f.state === 'dead') continue;
+                const sp = toScreen(f.x, f.y);
+                if (sp.x > -10 && sp.x < W + 10 && sp.y > -10 && sp.y < H + 10) continue;
+                const bx = Math.max(40, Math.min(W - 40, sp.x)), by = Math.max(40, Math.min(H - 120, sp.y));
+                ctx.save();
+                ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.strokeStyle = PCOL[f.i]; ctx.lineWidth = 3;
+                ctx.beginPath(); ctx.arc(bx, by, 30, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                ctx.beginPath(); ctx.arc(bx, by, 28, 0, Math.PI * 2); ctx.clip();
+                ctx.translate(bx, by); ctx.scale(0.55, 0.55); ctx.translate(-f.x, -f.y);
+                drawFighter(ctx, f, tick, { portrait: true });
+                ctx.restore();
+            }
+        }
+        // Damage meters along the bottom
+        function drawHUD() {
+            const list = fighters, n = list.length, cw = 190, gap = 12;
+            const x0 = W / 2 - (n * cw + (n - 1) * gap) / 2, y = H - 74;
+            list.forEach((f, k) => {
+                const x = x0 + k * (cw + gap);
+                ctx.save();
+                ctx.globalAlpha = f.eliminated ? 0.45 : 1;
+                ctx.fillStyle = 'rgba(0,0,0,0.55)';
+                roundRect(ctx, x, y, cw, 62, 14); ctx.fill();
+                ctx.fillStyle = PCOL[f.i]; roundRect(ctx, x, y + 58, cw, 4, 2); ctx.fill();
+                // portrait
+                ctx.save();
+                ctx.beginPath(); ctx.arc(x + 32, y + 31, 24, 0, Math.PI * 2); ctx.fillStyle = hexA(PCOL[f.i], 0.25); ctx.fill(); ctx.clip();
+                if (!f.portrait) f.portrait = dummyFighter(f.id, f.alt, 20, f.i);
+                const pr = f.portrait, pR = rigOf(pr);
+                pr.state = f.state === 'hitstun' || f.eliminated ? 'hitstun' : 'idle';
+                ctx.translate(x + 32, y + 33); ctx.scale(1.15, 1.15); ctx.translate(-pR.headR * 0.15, -pR.headY + pR.headR * 0.25);
+                drawFighter(ctx, pr, tick, { portrait: true });
+                ctx.restore();
+                // name
+                ctx.font = '800 11px Segoe UI, Roboto, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+                ctx.fillStyle = PCOL[f.i];
+                ctx.fillText(`${f.bot ? 'CPU' : PNAME[f.i]} · ${f.F.name.toUpperCase()}`, x + 62, y + 16);
+                // percent
+                const pc = Math.round(f.percent);
+                const sh = f.dmgShake > 0 ? (Math.random() - 0.5) * f.dmgShake * 0.4 : 0;
+                ctx.font = '900 30px Segoe UI, Roboto, sans-serif';
+                ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+                const txt = f.eliminated ? 'OUT' : `${pc}%`;
+                ctx.strokeText(txt, x + 62 + sh, y + 48 + sh);
+                ctx.fillStyle = f.eliminated ? '#8a98a5' : damageColor(pc);
+                ctx.fillText(txt, x + 62 + sh, y + 48 + sh);
+                // stocks / score
+                if (rule.time && !sudden) {
+                    ctx.font = '800 14px Segoe UI, Roboto, sans-serif'; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'right';
+                    const sc = f.score || 0; ctx.fillText((sc > 0 ? '+' : '') + sc, x + cw - 12, y + 48);
+                } else {
+                    for (let st = 0; st < Math.max(0, f.stocks); st++) {
+                        ctx.fillStyle = PCOL[f.i]; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
+                        ctx.beginPath(); ctx.arc(x + cw - 16 - st * 14, y + 16, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                    }
+                }
+                ctx.restore();
+            });
+            // Timer
+            if (rule.time && state !== 'COUNTDOWN') {
+                const sec = Math.max(0, Math.ceil(timeLeft / 60));
+                ctx.font = '900 26px Segoe UI, Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+                ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+                const tt = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+                ctx.strokeText(tt, W / 2, 40); ctx.fillStyle = sec <= 10 ? '#ff6b6b' : '#ffffff'; ctx.fillText(tt, W / 2, 40);
+            }
+        }
+        function damageColor(p) {
+            const stops = [[0, [255, 255, 255]], [50, [255, 236, 130]], [100, [255, 150, 60]], [150, [255, 60, 60]], [250, [150, 20, 30]]];
+            for (let i = 1; i < stops.length; i++) {
+                if (p <= stops[i][0]) {
+                    const [a, ca] = stops[i - 1], [b, cb] = stops[i], k = (p - a) / (b - a);
+                    return `rgb(${ca.map((v, j) => Math.round(v + (cb[j] - v) * k)).join(',')})`;
+                }
+            }
+            return 'rgb(150,20,30)';
+        }
+        function roundRect(g, x, y, w, h, r) { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); }
+        function easeOutBack(x) { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); }
+        function drawBanner() {
+            if (!banner) return;
+            const p = banner.t / banner.dur;
+            const pop = banner.t < 12 ? 0.5 + 0.5 * easeOutBack(banner.t / 12) : 1;
+            ctx.save();
+            ctx.globalAlpha = p > 0.75 ? Math.max(0, (1 - p) / 0.25) : 1;
+            ctx.translate(W / 2, H / 2 - 60); ctx.scale(pop, pop);
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.font = `900 ${banner.small ? 64 : 110}px Segoe UI, Roboto, sans-serif`;
+            ctx.lineWidth = 12; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+            ctx.strokeText(banner.text, 0, 0); ctx.fillStyle = banner.color; ctx.fillText(banner.text, 0, 0);
+            if (banner.sub) { ctx.font = '800 26px Segoe UI, Roboto, sans-serif'; ctx.lineWidth = 7; ctx.strokeText(banner.sub, 0, 66); ctx.fillStyle = '#fff'; ctx.fillText(banner.sub, 0, 66); }
+            ctx.restore();
+        }
+        function drawRain(t) {
+            if (stage.sky !== 'storm') return;
+            ctx.strokeStyle = 'rgba(174,194,224,0.4)'; ctx.lineWidth = 1.2; ctx.beginPath();
+            for (let i = 0; i < 90; i++) { const x = ((i * 137.5 + t * 0.35) % (W + 60)) - 30, y = ((i * 71.3 + t * 0.9) % (H + 40)) - 20; ctx.moveTo(x, y); ctx.lineTo(x - 6, y + 16); }
+            ctx.stroke();
+        }
+
+        function render(t) {
+            ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+            ctx.clearRect(0, 0, W, H);
+            ctx.save();
+            if (shake > 0.3 && state !== 'PAUSED') ctx.translate((Math.random() - 0.5) * shake * 2, (Math.random() - 0.5) * shake * 2);
+            const par = Math.max(-W * 0.2, Math.min(W * 0.2, -cam.x * 0.08));
+            ctx.drawImage(skyCanvas, 0, 0, skyCanvas.width, skyCanvas.height, -W * 0.2 + par, 0, W * 1.4, H);
+            ctx.save();
+            ctx.translate(W / 2, CAM_SY); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x, -cam.y);
+            drawStage(ctx, t);
+            if (state !== 'MENU') {
+                drawKOBeams(ctx);
+                for (const f of fighters) if (!f.eliminated && f.state !== 'dead') drawFighter(ctx, f, tick);
+                for (const f of fighters) if (!f.eliminated && f.state !== 'dead') drawAttack(ctx, f);
+                drawProjectiles(ctx);
+                drawParticles(ctx);
+                drawSparks(ctx);
+                drawTags(ctx);
+            }
+            ctx.restore();
+            drawRain(t);
+            if (state !== 'MENU') drawOffscreen();
+            ctx.restore();
+            if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash})`; ctx.fillRect(0, 0, W, H); }
+            if (state !== 'MENU' && state !== 'RESULTS') { drawHUD(); drawBanner(); }
+        }
+
+        // =====================================================================
+        //  MENU: four fighter slots, stage, rules
+        // =====================================================================
+        const slotEls = [];
+        function buildSlots() {
+            const box = $('slots');
+            settings.slots.forEach((sl, i) => {
+                const d = document.createElement('div');
+                d.className = 'card slot';
+                d.style.borderColor = PCOL[i];
+                d.innerHTML = `
+                    <div class="picker"><button class="arrow" data-k="who" data-d="-1">◀</button><span class="pick-label"><span class="slot-tag" style="background:${PCOL[i]}">${PNAME[i]}</span> <span class="who"></span></span><button class="arrow" data-k="who" data-d="1">▶</button></div>
+                    <canvas class="preview" width="280" height="236"></canvas>
+                    <div class="picker"><button class="arrow" data-k="fighter" data-d="-1">◀</button><span class="pick-label big fname"></span><button class="arrow" data-k="fighter" data-d="1">▶</button></div>
+                    <p class="fdesc"></p>
+                    <div class="picker"><span class="pick-kind">Colour</span><button class="arrow" data-k="alt" data-d="-1">◀</button><span class="pick-label alt"></span><button class="arrow" data-k="alt" data-d="1">▶</button></div>`;
+                d.querySelectorAll('.arrow').forEach(a => a.addEventListener('click', () => {
+                    Sound.init(); Sound.click();
+                    const k = a.dataset.k, dir = +a.dataset.d;
+                    if (k === 'who') { const idx = WHO.findIndex(w => w.id === sl.who); sl.who = WHO[(idx + dir + WHO.length) % WHO.length].id; }
+                    if (k === 'fighter') { const idx = FIGHTER_ORDER.indexOf(sl.fighter); sl.fighter = FIGHTER_ORDER[(idx + dir + FIGHTER_ORDER.length) % FIGHTER_ORDER.length]; }
+                    if (k === 'alt') sl.alt = (sl.alt + dir + 4) % 4;
+                    refreshMenu(); a.blur();
+                }));
+                box.appendChild(d);
+                slotEls.push({ el: d, g: d.querySelector('canvas').getContext('2d') });
+            });
+        }
+        function buildChips(el, items, isActive, onPick) {
+            el.innerHTML = '';
+            for (const it of items) {
+                const b = document.createElement('button');
+                b.className = 'chip' + (isActive(it) ? ' active' : '');
+                b.textContent = it.name;
+                b.addEventListener('click', () => { Sound.init(); Sound.click(); onPick(it); refreshMenu(); b.blur(); });
+                el.appendChild(b);
+            }
+        }
+        const keyName = (c) => !c ? '—' : ({ Space: 'Space', ShiftLeft: 'L-Shift', ShiftRight: 'R-Shift', ControlLeft: 'L-Ctrl', ControlRight: 'R-Ctrl', AltLeft: 'L-Alt', AltRight: 'R-Alt',
+            ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', BracketLeft: '[', BracketRight: ']',
+            Minus: '-', Equal: '=', Backquote: '`', Enter: 'Enter', Tab: 'Tab', CapsLock: 'Caps', Backspace: 'Bksp' })[c]
+            || c.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'Num ');
+        const keysOf = (id, a) => settings.keys[id][a].map(keyName).join('/');
+        function updateHint() {
+            const line = (id, label) => {
+                const k = (a) => `<b>${keysOf(id, a) || '—'}</b>`;
+                const mv = ['up', 'left', 'down', 'right'].map(a => settings.keys[id][a][0]).map(keyName).join('');
+                return `<b>${label}</b> ${mv.length <= 4 ? `<b>${mv}</b>` : 'move'} · ${k('jump')}${settings.tapJump[id] ? ' or up' : ''} jump · ${k('attack')} attack · ${k('special')} special · ${k('shield')} shield · ${k('grab')} grab`;
+            };
+            $('hint').innerHTML = `${line('keys1', 'Keys 1')} &nbsp;&nbsp; ${line('keys2', 'Keys 2')}<br>`
+                + 'Tap a direction + attack to smash (hold to charge) · jump + attack = short-hop aerial · down in the air fast-falls · shield + direction rolls · shield in the air air-dodges · gamepads work too';
+        }
+        // ---------- Controls screen (remap keys) ----------
+        let rebinding = null;
+        function buildControls() {
+            for (const id of ['keys1', 'keys2']) {
+                const box = $('ctl-' + id), col = id === 'keys1' ? PCOL[0] : PCOL[1];
+                box.style.borderColor = col;
+                box.innerHTML = `<h3><span style="color:${col}">${id === 'keys1' ? 'KEYS 1' : 'KEYS 2'}</span><button class="chip ${settings.tapJump[id] ? 'active' : ''}" data-tj="${id}">Up also jumps: ${settings.tapJump[id] ? 'On' : 'Off'}</button></h3>`
+                    + ACTIONS.map(([a, label]) => `<div class="ctl-row"><span>${label}</span>${[0, 1].map(k => {
+                        const c = settings.keys[id][a][k], listen = rebinding && rebinding.id === id && rebinding.a === a && rebinding.k === k;
+                        return `<button class="keybtn ${c ? '' : 'empty'} ${listen ? 'listening' : ''}" data-id="${id}" data-a="${a}" data-k="${k}">${listen ? 'press a key…' : (c ? keyName(c) : 'add')}</button>`;
+                    }).join('')}</div>`).join('');
+            }
+            document.querySelectorAll('.keybtn').forEach(b => b.addEventListener('click', () => {
+                Sound.init(); Sound.click();
+                rebinding = { id: b.dataset.id, a: b.dataset.a, k: +b.dataset.k };
+                buildControls();
+            }));
+            document.querySelectorAll('[data-tj]').forEach(b => b.addEventListener('click', () => {
+                Sound.init(); Sound.click(); settings.tapJump[b.dataset.tj] = !settings.tapJump[b.dataset.tj]; saveSettings(); buildControls(); updateHint();
+            }));
+        }
+        function onRebindKey(code) {
+            const { id, a, k } = rebinding;
+            rebinding = null;
+            if (code === 'Escape') { buildControls(); return; }
+            const list = settings.keys[id][a];
+            if (code === 'Backspace') list.splice(k, 1);
+            else {
+                // one key does one thing: take it off any other action first
+                for (const sid of ['keys1', 'keys2']) for (const [b] of ACTIONS) settings.keys[sid][b] = settings.keys[sid][b].filter(c => c !== code);
+                const l2 = settings.keys[id][a];
+                if (k < l2.length) l2[k] = code; else l2.push(code);
+            }
+            Sound.click(); saveSettings(); buildControls(); updateHint();
+        }
+        $('controls-btn').addEventListener('click', (e) => { Sound.init(); Sound.click(); e.currentTarget.blur(); rebinding = null; buildControls(); $('controls-screen').classList.remove('hidden'); });
+        $('ctl-done').addEventListener('click', (e) => { e.currentTarget.blur(); rebinding = null; $('controls-screen').classList.add('hidden'); });
+        $('ctl-reset').addEventListener('click', (e) => {
+            e.currentTarget.blur(); rebinding = null;
+            settings.keys = JSON.parse(JSON.stringify(DEFAULT_KEYS)); settings.tapJump = { keys1: true, keys2: true };
+            saveSettings(); buildControls(); updateHint();
+        });
+        let menuMsgT = 0;
+        function flashMenu(msg) { $('start-btn').textContent = msg; clearTimeout(menuMsgT); menuMsgT = setTimeout(() => { $('start-btn').textContent = 'Fight!'; }, 1600); }
+        function refreshMenu() {
+            settings.slots.forEach((sl, i) => {
+                const e = slotEls[i].el;
+                e.classList.toggle('off', sl.who === 'off');
+                e.querySelector('.who').textContent = WHO.find(w => w.id === sl.who).name;
+                e.querySelector('.fname').textContent = FIGHTERS[sl.fighter].name;
+                e.querySelector('.fdesc').textContent = FIGHTERS[sl.fighter].desc;
+                const al = LOOKS[sl.fighter].alts[sl.alt];
+                e.querySelector('.alt').innerHTML = `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${al[1]};border:2px solid #000;vertical-align:-1px"></span> ${al[0]}`;
+            });
+            buildChips($('stage-chips'), [...STAGE_ORDER.map(id => ({ id, name: STAGES[id].name })), { id: 'random', name: 'Random' }], it => it.id === settings.stage, it => { settings.stage = it.id; if (it.id !== 'random') { stage = STAGES[it.id]; stageId = it.id; buildBackground(); } });
+            buildChips($('rule-chips'), RULES, it => it.id === settings.rule, it => { settings.rule = it.id; });
+            buildChips($('music-chips'), [{ id: true, name: 'On' }, { id: false, name: 'Off' }], it => it.id === settings.music, it => { if (it.id !== settings.music) toggleMusic(); });
+            $('mute-btn').textContent = settings.muted ? '🔇' : '🔊';
+            $('music-btn').classList.toggle('off', !settings.music);
+            saveSettings();
+        }
+        const previewF = settings.slots.map((sl, i) => dummyFighter(sl.fighter, sl.alt, 24, i));
+        function drawPreviews(t) {
+            settings.slots.forEach((sl, i) => {
+                const g = slotEls[i].g;
+                const r = FIGHTERS[sl.fighter].r * 1.0;
+                let P = previewF[i];
+                if (P.id !== sl.fighter || P.r !== r) P = previewF[i] = dummyFighter(sl.fighter, sl.alt, r, i);
+                P.alt = sl.alt; P.x = 70; P.y = 112 - P.foot; P.face = i % 2 ? -1 : 1;
+                g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 140, 118);
+                g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.ellipse(70, 113, r * 1.1, 4, 0, 0, Math.PI * 2); g.fill();
+                drawFighter(g, P, t / 16.7, { portrait: true });
+            });
+        }
+        $('start-btn').addEventListener('click', startMatch);
+        $('rematch-btn').addEventListener('click', startMatch);
+        $('menu-btn').addEventListener('click', goMenu);
+        $('resume-btn').addEventListener('click', togglePause);
+        $('restart-btn').addEventListener('click', startMatch);
+        $('pause-menu-btn').addEventListener('click', goMenu);
+        $('pause-btn').addEventListener('click', (e) => { togglePause(); e.currentTarget.blur(); });
+        $('mute-btn').addEventListener('click', (e) => { Sound.init(); toggleMute(); e.currentTarget.blur(); });
+        $('music-btn').addEventListener('click', (e) => { Sound.init(); toggleMusic(); e.currentTarget.blur(); });
+        Sound.whistle = () => { Sound.tone(2350, 0.14, 'sine', 0.12); Sound.tone(2350, 0.4, 'sine', 0.12, 2200, 0.17); };
+
+        // =====================================================================
+        //  SCALING + MAIN LOOP (fixed 60Hz step)
+        // =====================================================================
+        function fit() {
+            const sc = Math.min(window.innerWidth / W, window.innerHeight / H) * 0.98;
+            container.style.transform = `scale(${sc})`;
+            const k = Math.min(3, Math.max(1, sc * (window.devicePixelRatio || 1)));
+            if (Math.abs(k - renderScale) > 0.01 || canvas.width !== Math.round(W * k)) {
+                renderScale = k; canvas.width = Math.round(W * k); canvas.height = Math.round(H * k); buildBackground();
+            }
+        }
+        window.addEventListener('resize', fit);
+        window.addEventListener('orientationchange', fit);
+        let padStartPrev = false;
+        const STEP = 1000 / 60;
+        let last = performance.now(), acc = 0;
+        function frame(now) {
+            acc += Math.min(250, now - last); last = now;
+            let steps = 0;
+            while (acc >= STEP && steps < 8) { tickGame(); acc -= STEP; steps++; }
+            if (steps === 8) acc = 0;
+            // gamepad Start pauses
+            const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+            const startNow = [...(pads || [])].some(p => p && p.buttons[9] && p.buttons[9].pressed);
+            if (startNow && !padStartPrev) { if (state === 'MENU' || state === 'RESULTS') startMatch(); else togglePause(); }
+            padStartPrev = startNow;
+            if (state !== 'PAUSED') updateCamera(state === 'MENU');
+            render(now);
+            if (state === 'MENU') drawPreviews(now);
+            requestAnimationFrame(frame);
+        }
+
+        /*TEST_HOOK*/
+        buildSlots();
+        updateHint();
+        fit();
+        buildBackground();
+        refreshMenu();
+        requestAnimationFrame(frame);
+    })();
+    </script>
+</body>
+</html>

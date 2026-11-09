@@ -1,0 +1,56 @@
+# Beau Games
+
+Browser games. Each game is a single HTML file: download it and open it, or play the hosted copy.
+
+## The games
+
+| File | What it is |
+|---|---|
+| `wobble-town.html` | **Wobble Town**: a blocky town to explore, with minigames: Wobble Brawl (platform fighter), Wobble Kart (racing), Wobble Strike (tactical team shooter) and Wobbly Soccer in the arcade. Online multiplayer through the server in `server/`. |
+| `wobbly-soccer.html` | Wobbly Soccer |
+| `wobbly-volleyball.html` | Wobbly Volleyball |
+| `wobbly-rooftops.html` | Wobbly Rooftops |
+| `wobble-clash.html` | Wobble Clash |
+| `wobble-world-3d.html` | Wobble World 3D |
+| `wobbly-hub.html` | Wobbly Hub: a shared world in front of the games (uses Supabase Realtime, see `supabase/`) |
+
+**Play online:** https://wobble-town-server.beaurossyan7.workers.dev/ always has the newest Wobble Town. Downloaded copies update themselves.
+
+## Folders
+
+- **`server/`:** the Cloudflare Worker + Durable Object for Wobble Town multiplayer. It also hosts the game and its update info. See [`server/README.md`](server/README.md) for deploying.
+- **`build/`:** the sources and scripts that produce the HTML files. Wobble Town is built by patching a base template (`town_template.before-brawl.html`) with each feature's patch script; the Wobble Strike code is in `build/tac/`.
+- **`supabase/`:** database policies for the Wobbly Hub.
+- **`WOBBLY_STYLE.md`:** the shared look-and-feel guide for the games.
+
+## Building Wobble Town
+
+You need Python 3 and Node.js 18+.
+
+```bash
+cd build && npm install
+```
+
+Test build (writes `.wt-test.html`, with a test hook for automated checks):
+
+```bash
+cd build && ./rebuild.sh --test
+```
+
+Release build (writes `wobble-town.html`):
+
+```bash
+cd build && ./rebuild.sh --server wss://wobble-town-server.beaurossyan7.workers.dev
+```
+
+## Publishing an update
+
+```bash
+cd build && ./publish.sh "what changed"
+```
+
+```bash
+cd server && npx wrangler deploy
+```
+
+`publish.sh` builds with a new build number, copies the game into `server/public/` and writes `version.json`. Deploying the server makes every copy of the game offer the update.

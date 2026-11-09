@@ -1,0 +1,179 @@
+// =====================================================================
+//  MULTIPLAYER: an optional connection to the Wobble Town server (a Cloudflare Worker).
+//  The game still works fully offline; when a server address is set, real players show up in town
+//  and the minigame lobbies become online lobbies.
+// =====================================================================
+const MP_DEFAULT = '/*MP_SERVER*/';   // build_town.py --server wss://... bakes your server in here
+const MPKEY = 'wobbleTown.mp.v1';
+const MP = { url: MP_DEFAULT.startsWith('/*') ? '' : MP_DEFAULT, on: true };
+try { Object.assign(MP, JSON.parse(localStorage.getItem(MPKEY) || '{}')); } catch (e) { /* ignore */ }
+if (!MP.url && !MP_DEFAULT.startsWith('/*')) MP.url = MP_DEFAULT;
+const saveMP = () => { try { localStorage.setItem(MPKEY, JSON.stringify(MP)); } catch (e) { /* ignore */ } };
+function mpWsUrl(u) {
+    u = String(u || '').trim(); if (!u) return '';
+    const local = /^(https?:\/\/|wss?:\/\/)?(localhost|127\.|192\.168\.|10\.)/i.test(u);
+    u = u.replace(/^https:\/\//i, 'wss://').replace(/^http:\/\//i, 'ws://');
+    if (!/^wss?:\/\//i.test(u)) u = (local ? 'ws://' : 'wss://') + u;
+    u = u.replace(/\/+$/, '');
+    if (!/\/ws$/.test(u)) u += '/ws';
+    return u;
+}
+const Net = {
+    ws: null, id: null, status: 'off', remotes: new Map(), matches: {}, h: { match: {}, mstart: {}, g: {}, mleft: {}, mend: {} },
+    lost: [], retry: 0, retryT: null, ping: 0, pingSent: 0, sendT: 0, lastSt: '', lastStT: 0, err: '',
+    get on() { return this.status === 'on'; },
+    connect() {
+        this.disconnect(true);
+        const url = mpWsUrl(MP.url);
+        if (!url || !MP.on) { this.setStatus('off'); return; }
+        this.setStatus('connecting');
+        let ws; try { ws = new WebSocket(url); } catch (e) { this.err = 'bad address'; this.setStatus('error'); return; }
+        this.ws = ws;
+        ws.onopen = () => { this.send({ t: 'hello', name: myAvatar.name, user: myAvatar.user, av: myAvatar }); };
+        ws.onmessage = (e) => { if (e.data === 'pong') { this.ping = performance.now() - this.pingSent; return; } let m; try { m = JSON.parse(e.data); } catch (er) { return; } this.handle(m); };
+        ws.onclose = () => { if (this.ws !== ws) return; const was = this.status === 'on'; this.ws = null; this.dropAll(); this.matches = {}; this.setStatus(MP.on && MP.url ? 'retry' : 'off'); if (was) { systemMsg('Lost the connection to the multiplayer server · retrying'); for (const f of this.lost) { try { f(); } catch (e) { console.error(e); } } } this.scheduleRetry(); };
+        ws.onerror = () => { this.err = 'can\'t reach server'; };
+    },
+    disconnect(quiet) {
+        clearTimeout(this.retryT); this.retryT = null;
+        if (this.ws) { const w = this.ws; this.ws = null; try { w.close(); } catch (e) { /* ignore */ } }
+        this.dropAll(); this.id = null;
+        if (!quiet) this.setStatus('off');
+    },
+    scheduleRetry() {
+        clearTimeout(this.retryT);
+        if (!MP.on || !MP.url) return;
+        const wait = Math.min(30000, 2000 * Math.pow(2, this.retry++));
+        this.retryT = setTimeout(() => { if (gameActive) this.connect(); }, wait);
+    },
+    send(o) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); },
+    setStatus(s) { this.status = s; updateNetChip(); },
+    handle(m) {
+        switch (m.t) {
+            case 'welcome':
+                this.id = m.id; this.retry = 0; this.err = '';
+                for (const p of m.players) this.addRemote(p);
+                this.matches = m.matches || {};
+                this.setStatus('on'); this.lastSt = '';
+                systemMsg(`Connected to the multiplayer server · ${this.remotes.size + 1} online`);
+                for (const g in this.matches) this.fire('match', g, this.matches[g]);
+                break;
+            case 'join': this.addRemote(m.p); systemMsg(`${m.p.name} joined the game`); updateNetChip(); break;
+            case 'leave': { const r = this.remotes.get(m.id); if (r) { systemMsg(`${r.name} left the game`); this.removeRemote(m.id); } updateNetChip(); break; }
+            case 'st': { const r = this.remotes.get(m.id); if (r) remoteState(r, m.s, m.z); break; }
+            case 'chat': { const r = this.remotes.get(m.id); if (r && r.ch && !r.ch.blocked) { if (r.zone === 'town') r.ch.say(m.text); chatMsg(r.ch, m.text); } break; }
+            case 'av': { const r = this.remotes.get(m.id); if (r) { r.av = fixAvatar(m.av); r.name = r.av.name; r.user = m.user || r.av.user; if (r.ch) { r.ch.cfg = r.av; r.ch.user = r.user; r.ch.rebuild(); } renderPlayerList(); } break; }
+            case 'match': this.matches[m.g] = m.m; this.fire('match', m.g, m.m); updateNetChip(); break;
+            case 'mstart': this.fire('mstart', m.g, m); break;
+            case 'g': this.fire('g', m.g, m.d, m.f); break;
+            case 'mleft': this.fire('mleft', m.g, m.id); break;
+            case 'mend': this.fire('mend', m.g, m.res); break;
+        }
+    },
+    fire(kind, g, ...a) { const f = this.h[kind][g]; if (f) { try { f(...a); } catch (e) { console.error('net', kind, g, e); } } },
+    // minigame helpers
+    mjoin(g, pick) { this.send({ t: 'mjoin', g, pick }); },
+    mleave(g) { this.send({ t: 'mleave', g }); },
+    mcfg(g, cfg) { this.send({ t: 'mcfg', g, cfg }); },
+    mpick(g, pick) { this.send({ t: 'mpick', g, pick }); },
+    mstart(g, roster, cfg) { this.send({ t: 'mstart', g, roster, cfg }); },
+    gsend(g, d, to) { this.send(to ? { t: 'g', g, d, to } : { t: 'g', g, d }); },
+    mend(g, res) { this.send({ t: 'mend', g, res }); },
+    match(g) { return this.matches[g] || null; },
+    isHost(g) { const m = this.matches[g]; return !!m && m.host === this.id; },
+    inLobby(g) { const m = this.matches[g]; return !!m && (m.members.includes(this.id) || m.waiting.includes(this.id)); },
+    nameOf(id) { if (id === this.id) return myAvatar.name; const r = this.remotes.get(id); return r ? r.name : 'Player'; },
+    avOf(id) { if (id === this.id) return myAvatar; const r = this.remotes.get(id); return r ? r.av : randomAvatar('Player'); },
+    // remote players in town
+    addRemote(p) {
+        if (this.remotes.has(p.id)) return;
+        const av = fixAvatar(p.av ? JSON.parse(JSON.stringify(p.av)) : randomAvatar(p.name)); av.name = p.name; av.user = p.user;
+        const r = { id: p.id, name: p.name, user: p.user, av, buf: [], zone: p.zone || 'town', ch: null, car: null };
+        r.ch = new Character(av, { user: p.user }); r.ch.isRemote = true; r.ch.netId = p.id;
+        r.ch.pos.set(0, -500, 0); r.ch.netHidden = true;
+        this.remotes.set(p.id, r);
+        if (p.st) remoteState(r, p.st, p.zone);
+        renderPlayerList();
+    },
+    removeRemote(id) {
+        const r = this.remotes.get(id); if (!r) return;
+        if (r.car) { r.car.driver = null; r.car.net = null; r.ch.car = null; }
+        if (r.ch) { scene.remove(r.ch.av.root); disposeAvatar(r.ch.av); const i = people.indexOf(r.ch); if (i >= 0) people.splice(i, 1); }
+        this.remotes.delete(id); renderPlayerList();
+    },
+    dropAll() { for (const id of [...this.remotes.keys()]) this.removeRemote(id); }
+};
+function onAvatarSaved() { try { if (Net.on) Net.send({ t: 'av', av: myAvatar }); } catch (e) { /* not ready yet */ } }
+// my state in town, ~10 times a second (only when something changed, plus a heartbeat)
+function myZone() { return brawl.active ? 'brawl' : kart.active ? 'kart' : arena.active ? 'arena' : 'town'; }
+function netTick(dt) {
+    if (!Net.ws) return;
+    const now = performance.now();
+    if (now - Net.pingSent > 4000 && Net.ws.readyState === 1) { Net.pingSent = now; Net.ws.send('ping'); }
+    if (!Net.on || !me || now - Net.sendT < 100) return;
+    Net.sendT = now;
+    const c = me.car, src = c || me, r2 = (v) => Math.round(v * 100) / 100;
+    const st = me.dead ? 'dead' : me.state || 'idle';
+    const s = [r2(src.pos.x), r2(c ? c.pos.y : me.pos.y), r2(src.pos.z), Math.round(src.yaw * 1000) / 1000, st, c ? cars.indexOf(c) : -1, c ? Math.round(c.speed) : 0];
+    const key = JSON.stringify(s) + myZone();
+    if (key === Net.lastSt && now - Net.lastStT < 1000) return;
+    Net.lastSt = key; Net.lastStT = now;
+    Net.send({ t: 'st', s, z: myZone() });
+}
+function remoteState(r, s, zone) {
+    if (!Array.isArray(s)) return;
+    const [x, y, z, yaw, st, ci, cs] = s;
+    r.zone = zone || r.zone; r.st = st;
+    r.buf.push({ t: performance.now(), x, y, z, yaw, st, ci, cs });
+    if (r.buf.length > 30) r.buf.shift();
+}
+// draw remote players ~120ms in the past so their movement is smooth between updates
+function netRender(dt) {
+    const now = performance.now() - 120;
+    for (const r of Net.remotes.values()) {
+        const ch = r.ch; if (!ch) continue;
+        ch.netHidden = r.zone !== 'town' || !r.buf.length || r.st === 'dead';
+        if (!r.buf.length) continue;
+        let a = r.buf[0], b = r.buf[r.buf.length - 1];
+        for (let i = 0; i < r.buf.length - 1; i++) if (r.buf[i].t <= now && r.buf[i + 1].t >= now) { a = r.buf[i]; b = r.buf[i + 1]; break; }
+        const k = b.t > a.t ? clamp((now - a.t) / (b.t - a.t), 0, 1) : 1;
+        const x = lerp(a.x, b.x, k), y = lerp(a.y, b.y, k), z = lerp(a.z, b.z, k), yaw = a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * k;
+        const st = k < 0.5 ? a.st : b.st, cur = k < 0.5 ? a : b;
+        // cars: whoever drives a car moves it for everyone
+        const car = cur.ci >= 0 ? cars[cur.ci] : null;
+        if (r.car && r.car !== car) { if (r.car.driver === ch) r.car.driver = null; r.car.net = null; ch.car = null; r.car = null; }
+        if (car && r.zone === 'town') {
+            if (car.driver && car.driver !== ch && car.driver !== me) car.driver = null;
+            if (car.driver === me) { /* we both grabbed it: they keep it on their screen, we keep it on ours */ }
+            else { r.car = car; car.driver = ch; car.net = r; ch.car = car; car.pos.set(x, y, z); car.yaw = yaw; car.speed = cur.cs || 0; car.sync(); for (const wh of car.wheels) wh.w.rotation.x += car.speed * dt / 1.15; ch.pos.copy(car.seatPos()).add(new V3(0, -1.6, 0)); ch.yaw = yaw; ch.vel.set(0, 0, 0); continue; }
+        }
+        const px = ch.pos.x, pz = ch.pos.z;
+        ch.pos.set(x, y, z); ch.yaw = yaw;
+        const hv = dt > 0 ? Math.hypot(x - px, z - pz) / dt : 0;
+        ch.vel.set(0, 0, 0); if (st === 'walk') { ch.vel.x = Math.min(hv, WALK * 1.6); }
+        ch.grounded = !(st === 'jump' || st === 'fall'); if (!ch.grounded) ch.vel.y = st === 'jump' ? 10 : -10;
+        ch.seat = st === 'sit' ? (ch.seat || { remote: true }) : null;
+        ch.emote = EMOTES.includes(st) ? st : null;
+    }
+}
+// status chip in the top bar
+function updateNetChip() {
+    const el = $('netChip'); if (!el) return;
+    const n = Net.remotes.size + 1;
+    el.className = 'net-' + Net.status;
+    el.innerHTML = Net.status === 'on' ? `<i></i>${n} online` : Net.status === 'connecting' ? '<i></i>connecting…' : Net.status === 'retry' ? '<i></i>reconnecting…' : Net.status === 'error' ? '<i></i>offline' : (MP.url ? '<i></i>offline' : '<i></i>single player');
+    el.title = Net.status === 'on' ? `Multiplayer server · ping ${Math.round(Net.ping)} ms` : MP.url ? `Server: ${MP.url}${Net.err ? ' · ' + Net.err : ''}` : 'Add a multiplayer server in Settings';
+    if (!$('menu').classList.contains('hidden') && $('pane-settings') && !$('pane-settings').classList.contains('hidden')) { const s = $('mpState'); if (s) s.textContent = el.textContent + (Net.status === 'on' ? ` · ${Math.round(Net.ping)} ms` : Net.err ? ` · ${Net.err}` : ''); }
+}
+$('netChip').addEventListener('click', () => { if (!gameActive) return; toggleMenu(true); showTab('settings'); });
+function mpSettingsHtml() {
+    return `<div class="setrow"><div>Multiplayer server<small>Your Cloudflare Worker address, e.g. wobble-town-server.you.workers.dev · <span id="mpState"></span></small></div><div style="display:flex;gap:8px;align-items:center"><input id="mpUrl" class="namein" style="width:300px;padding:7px 10px" placeholder="your-server.workers.dev" value="${esc(MP.url)}"><button class="obtn solid" id="mpGo" style="flex:none;padding:8px 14px">${Net.on ? 'Reconnect' : 'Connect'}</button></div></div>
+        <div class="setrow"><div>Play online<small>Off = single player only</small></div><div class="seg"><button data-mp="1" class="${MP.on ? 'on' : ''}">On</button><button data-mp="0" class="${MP.on ? '' : 'on'}">Off</button></div></div>`;
+}
+function mpSettingsBind() {
+    const inp = $('mpUrl'); if (!inp) return;
+    inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') $('mpGo').click(); });
+    $('mpGo').addEventListener('click', () => { MP.url = inp.value.trim(); MP.on = true; saveMP(); Net.retry = 0; Net.connect(); Sound.click(); renderSettings(); });
+    document.querySelectorAll('[data-mp]').forEach(b => b.addEventListener('click', () => { MP.on = b.dataset.mp === '1'; saveMP(); if (MP.on) Net.connect(); else Net.disconnect(); Sound.click(); renderSettings(); }));
+    updateNetChip();
+}

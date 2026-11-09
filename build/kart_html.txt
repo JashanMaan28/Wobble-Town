@@ -1,0 +1,36 @@
+<!-- Wobble Kart HUD -->
+<div id="kartHud" class="hidden">
+    <div id="kLines"></div>
+    <div id="kItemBox"></div><div id="kItemKey">SHIFT · use item</div>
+    <div id="kPos"><b>1</b><span>st</span></div>
+    <div id="kLap">LAP 1/3</div>
+    <div id="kTimes"></div>
+    <canvas id="kMap" width="420" height="420"></canvas>
+    <div id="kSpeed"><b>0</b><small>MPH</small><div id="kDrift"><div id="kDriftFill"></div></div></div>
+    <div id="kLights" class="hidden"><i></i><i></i><i></i></div>
+    <div id="kMsg"></div>
+    <div id="kWrong" class="hidden">↺ WRONG WAY</div>
+    <div id="kHint"><kbd>W</kbd>/<kbd>↑</kbd> gas · <kbd>S</kbd>/<kbd>↓</kbd> brake · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> steer · hold <kbd>Space</kbd> to drift · <kbd>Shift</kbd> item · <kbd>Q</kbd> look back · <kbd>R</kbd> reset</div>
+    <div id="kTouch"><button id="kItemBtn">ITEM</button><button id="kBrakeBtn">BRAKE</button></div>
+</div>
+<div id="kartLobby" class="overlay hidden">
+    <div class="lobby">
+        <h2>WOBBLE <span style="color:#ffd23f">KART</span></h2>
+        <p>Race the town around Sunset Circuit · drift for turbo boosts · grab item boxes · keyboard only</p>
+        <div class="setrow"><div>Racers</div><div class="seg" id="kbRacers"></div></div>
+        <div class="setrow"><div>Difficulty</div><div class="seg" id="kbDiff"></div></div>
+        <div class="setrow"><div>Laps</div><div class="seg" id="kbLaps"></div></div>
+        <div class="setrow"><div>Kart color</div><div class="kcolors" id="kbColor"></div></div>
+        <div class="setrow"><div>Auto-gas<small>The kart accelerates by itself; you just steer</small></div><div class="seg" id="kbGas"></div></div>
+        <p style="margin:10px 0 14px">Hold <kbd>Space</kbd> while turning to drift; keep drifting until the sparks turn blue → orange → purple, then let go for a boost · hold gas when the second light turns on for a rocket start</p>
+        <div class="edfoot"><button class="obtn" id="kbBack">Back <small style="color:var(--sub)">Esc</small></button><button class="obtn solid" id="kbStart">Start Race <small>Enter</small></button></div>
+    </div>
+</div>
+<div id="kartResults" class="overlay hidden">
+    <div class="lobby kres">
+        <h2 id="krTitle">1st PLACE!</h2>
+        <p id="krSub"></p>
+        <div id="krTable"></div>
+        <div class="edfoot"><button class="obtn" id="krTown">Back to Town <small style="color:var(--sub)">Esc</small></button><button class="obtn solid" id="krAgain">Race Again <small>Enter</small></button></div>
+    </div>
+</div>

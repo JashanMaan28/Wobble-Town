@@ -1,0 +1,122 @@
+# Wobble Town multiplayer server
+
+This is the online backend for `wobble-town.html`. It runs as one Cloudflare Worker plus one Durable Object, which is the shared world everyone joins. The game itself stays a single HTML file that you can download and open. It connects to this server over a WebSocket.
+
+When you're connected:
+
+- **Town:** you see other real players walking around, with their avatars, names, emotes and chat bubbles. Cars are shared, so whoever is driving a car moves it for everyone.
+- **Wobble Brawl, Wobble Kart and Wobble Strike:** each one gets an online lobby. The first person in the lobby is the host. The host picks the settings and starts the match, and bots fill the empty spots. Everyone else picks their own champion, kart colour or agent.
+- **Offline:** if the server can't be reached, the game keeps working fully offline.
+
+## Deploy it (about 5 minutes)
+
+You need [Node.js](https://nodejs.org) 18 or newer and a free [Cloudflare account](https://dash.cloudflare.com/sign-up).
+
+1. Install the tools. Open a terminal in this `server` folder and run:
+
+   ```bash
+   npm install
+   ```
+
+2. Log in to Cloudflare. A browser window opens for you to sign in:
+
+   ```bash
+   npx wrangler login
+   ```
+
+3. Deploy:
+
+   ```bash
+   npx wrangler deploy
+   ```
+
+   At the end, Wrangler prints your server's address, something like `https://wobble-town-server.YOUR-NAME.workers.dev`.
+
+4. Check that it's up by opening `/status` on that address (for example `https://wobble-town-server.YOUR-NAME.workers.dev/status`). You should see something like `{"ok":true,"server":"wobble-town","online":0,...}`.
+
+## Connect the game
+
+There are two ways to connect:
+
+- **Each player sets it once:** open `wobble-town.html`, press `Esc`, go to **Settings**, paste the address into **Multiplayer server**, and click **Connect**. The game remembers it in that browser. The chip at the top left shows `● 3 online` when it's working.
+- **Bake it into the file so friends don't have to do anything:** open `wobble-town.html` in a text editor and search for:
+
+  ```js
+  const MP_DEFAULT = '/*MP_SERVER*/';
+  ```
+
+  Replace it with your address and save:
+
+  ```js
+  const MP_DEFAULT = 'wss://wobble-town-server.YOUR-NAME.workers.dev';
+  ```
+
+  Share that copy of the file. Anyone who opens it connects automatically. They can still change it, or turn **Play online** off, in Settings.
+
+`https://`, `wss://` and a bare `name.workers.dev` all work in either place.
+
+## Try it locally first (optional)
+
+```bash
+npx wrangler dev
+```
+
+This runs the server on your own computer at `http://localhost:8787`. Put `localhost:8787` in the game's **Multiplayer server** setting, and open the HTML file in two browser windows to play against yourself.
+
+## Costs
+
+This fits Cloudflare's **free plan**. SQLite-backed Durable Objects are included, with 100,000 requests a day. Incoming WebSocket messages are billed at 20 messages to 1 request.
+
+- **In town:** a player sends about 10 updates a second, and only while moving. That's about 1,800 requests an hour.
+- **In a minigame:** a player sends about 35 updates a second, roughly 6,300 requests an hour.
+
+A small group of friends playing for a few hours a day stays well inside the limit. If you go over, new messages are refused until the daily reset (00:00 UTC). The game then shows "reconnecting…" and keeps working offline.
+
+To change anything, edit `src/index.js` and run `npx wrangler deploy` again.
+
+## How it works
+
+- **Server (`src/index.js`):**
+  - **World:** one `World` Durable Object holds everyone's connection using the WebSocket Hibernation API, so an idle world costs nothing.
+  - **Players:** it tracks who's online and where they are in town.
+  - **Lobbies:** it runs one lobby per minigame: members, host, settings, picks, and start and end.
+  - **Relay:** it passes in-match messages between the players in that match.
+  - **Rules it enforces:** only the host can change settings or start, and it limits message sizes and rates.
+  - **Host handover:** if the host leaves, the next player in the lobby takes over, including the bots.
+- **Clients:** each player's game simulates their own character and sends its state about 20 times a second. The host's game also runs the bots.
+  - **Brawl and Wobble Strike:** a hit on another player is sent to that player's game, which applies the damage (and knockback, or shields), so it feels right for the person being hit.
+  - **Wobble Strike rounds:** the host's game decides the rounds, the Core (plant, defuse, explosion) and the score, and tells everyone. Each player's game handles their own credits and buying. Abilities are cast by their owner and rebuilt on every screen.
+  - **Kart:** other karts are predicted forward from their last speed, so they don't lag behind at 150 mph.
+
+**Trust:** the server trusts the players' games, which is fine for friends but not cheat-proof. Server-side checks would be the next step if you open it to strangers.
+
+## Limits
+
+- **Players:** up to 40 can be online at once (change `MAX_PLAYERS` in `src/index.js`).
+- **Matches:** Brawl takes up to 6 humans, Kart up to 8, and Wobble Strike up to 10 (5 v 5). Extra players in a lobby join the next match.
+- **One match at a time:** each minigame runs one match at a time. If one is in progress, people who open that lobby wait for the next round.
+
+## Updates
+
+The server also hosts the game, so every copy updates itself:
+
+- **Play in a browser:** open `https://wobble-town-server.YOUR-NAME.workers.dev/`. You always get the newest version.
+- **`/version.json`:** says which build is newest, and `/wobble-town` is that build.
+- **Downloaded copies:**
+  - A downloaded `wobble-town.html` checks `/version.json` a few seconds after starting, and again every 20 minutes.
+  - When there's a newer build, it downloads it in the background, saves it in the browser, and shows **🆕 update ready · Restart now · Save new file**.
+  - After that, the old file always starts the saved newer build, even offline.
+  - **Save new file** replaces the file on disk, if you want the actual file updated too.
+- **Settings → Version:** shows which build you're running and has a **Check for updates** button.
+- **Escape hatch:** open the file with `?noupdate` at the end of its address to run exactly that file and skip any saved update.
+
+### Publishing a new version
+
+```bash
+cd build && ./publish.sh "what changed"
+```
+```bash
+cd server && npx wrangler deploy
+```
+
+`publish.sh` builds the game with a new build number (the date and time) and puts it in `server/public/`, together with `version.json`. The note you give becomes the text on the update banner. `wrangler deploy` uploads the server with the game bundled inside it.

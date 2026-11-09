@@ -1,0 +1,128 @@
+// =====================================================================
+//  WOBBLE KART ONLINE
+//  Everyone drives their own kart (the host also drives the bots) and sends ~20 updates a second.
+//  Other karts are predicted forward from their last speed so they don't lag behind at 150 mph.
+//  Oil, orbs and item boxes are announced so every screen has the same hazards; finishes are shared.
+// =====================================================================
+const K_SHARED = ['track', 'speed', 'racers', 'diff', 'laps'];
+const kShared = () => Object.fromEntries(K_SHARED.map(k => [k, kart.cfg[k]]));
+const kOnline = () => Net.on && Net.inLobby('kart');
+function kNetSend(d, to) { if (kart.net) Net.gsend('kart', d, to); }
+let kHzN = 0;
+const kHzId = () => (Net.id || 'x') + ':' + (++kHzN);
+
+// ---------- lobby ----------
+function kRenderOnline() {
+    const el = $('kbOnline'), sb = $('kbStart'); if (!el) return;
+    const m = Net.on ? Net.match('kart') : null, inL = !!m && (m.members.includes(Net.id) || m.waiting.includes(Net.id));
+    $('kartLobby').classList.toggle('mp-guest', inL && m.host !== Net.id);
+    if (!inL) { el.classList.add('hidden'); sb.disabled = false; sb.innerHTML = 'Start Race <small>Enter</small>'; return; }
+    el.classList.remove('hidden');
+    const host = m.host === Net.id, playing = m.state === 'playing';
+    const chip = (id, wait) => { const pk = m.picks[id] || {}, col = (KART_COLORS[pk.color] || KART_COLORS[0])[1]; return `<div class="mpchip${id === Net.id ? ' me' : ''}${wait ? ' wait' : ''}"><img src="${bThumb(id)}" alt="">${id === m.host ? '👑 ' : ''}${esc(Net.nameOf(id))}${id === Net.id ? ' (you)' : ''} <span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${col}"></span>${wait ? ' <i>waiting</i>' : ''}</div>`; };
+    const humans = m.members.length;
+    el.innerHTML = `<div class="mph">🌐 Online race · ${humans} player${humans === 1 ? '' : 's'}${playing ? ' · race in progress' : ` · ${Math.max(0, Math.min(8, Math.max(kart.cfg.racers, humans)) - humans)} bots fill the grid`}</div>
+        <div class="mpl">${m.members.map(id => chip(id)).join('')}${m.waiting.map(id => chip(id, 1)).join('')}</div>
+        <div class="mpn">${playing ? (m.waiting.includes(Net.id) ? 'A race is on right now. You\'ll be in the next one.' : '') : host ? 'You\'re the host: pick the track and settings, then start.' : `Waiting for <b>${esc(Net.nameOf(m.host))}</b> to start · the host picks the track, you pick your kart colour`}</div>`;
+    sb.disabled = !host || playing;
+    sb.innerHTML = playing ? 'Race in progress…' : host ? 'Start online race <small>Enter</small>' : 'Waiting for the host…';
+}
+function kLobbyClose() { $('kartLobby').classList.add('hidden'); recalcUi(); if (Net.inLobby('kart')) Net.mleave('kart'); }
+function kLobbyStart() {
+    if (!$('kartResults').classList.contains('hidden') && kart.net) { leaveKart(true); return; }
+    if (kOnline()) { const m = Net.match('kart'); if (m.host === Net.id && m.state === 'lobby') kOnlineStart(); return; }
+    startKart();
+}
+function kOnlineStart() {
+    const m = Net.match('kart'), cf = kart.cfg, humans = m.members.slice(0, 8), n = Math.min(8, Math.max(cf.racers, humans.length));
+    const D = KDIFF[cf.diff] || KDIFF.normal;
+    const names = [...BOT_NAMES, ...ARENA_NAMES].filter(([nm]) => !humans.some(id => Net.nameOf(id) === nm)).sort(() => Math.random() - 0.5);
+    const used = humans.map(id => (m.picks[id] || {}).color | 0), colors = KART_COLORS.map(c => c[1]).filter((c, i) => !used.includes(i)).sort(() => Math.random() - 0.5);
+    const first = Math.max(0, Math.min(4, n - humans.length));   // humans start mid-pack, like single player
+    const roster = [];
+    for (let s = 0, b = 0; s < n; s++) {
+        const h = s - first;
+        if (h >= 0 && h < humans.length) { const id = humans[h]; roster.push({ id, human: 1, name: Net.nameOf(id), user: Net.avOf(id).user, av: id === Net.id ? myAvatar : Net.avOf(id), color: KART_COLORS[(m.picks[id] || {}).color | 0][1] }); }
+        else { const [name, user] = names.pop() || ['Bot', 'bot']; roster.push({ bot: 1, name, user, av: randomAvatar(name), color: colors[b++ % colors.length] || '#888', skill: nr2(D.skill[0] + Math.random() * (D.skill[1] - D.skill[0])), charge: nr2(D.charge * (0.8 + Math.random() * 0.4)), items: D.items }); }
+    }
+    Net.mstart('kart', roster, kShared());
+}
+
+// ---------- sending ----------
+function kNetTick(dt) {
+    const N = kart.net, now = performance.now(); N.sendT += dt;
+    if (N.sendT >= 0.05 && now - (N.realT || 0) >= 45) {
+        N.sendT = 0; N.realT = now; const a = [];
+        for (const k of kart.racers) if (k.local) a.push([k.ridx, nr2(k.pos.x), nr2(k.pos.y), nr2(k.pos.z), nr3(k.h), nr2(k.speed), nr2(k.vel.x), nr2(k.vel.z), nr2(k.air ? k.vy : 0),
+            (k.air ? 1 : 0) | (k.drifting ? 2 : 0) | (k.boostT > 0 ? 4 : 0) | (k.spin > 0 ? 8 : 0) | (k.shieldT > 0 ? 16 : 0) | (k.finished ? 32 : 0), k.driftDir || 0, k.tier || 0, Math.round(k.progress * 10) / 10, k.lap, k.idx]);
+        if (a.length) kNetSend({ k: 'ks', a });
+    }
+    // the host closes the online race once every human has finished (or 45s after the first one did)
+    if (Net.isHost('kart') && !N.ended && kart.phase !== 'countdown') {
+        const hum = kart.racers.filter(k => k.human && !k.left), done = hum.filter(k => k.finished);
+        if (!N.firstT && done.length) N.firstT = kart.raceT;
+        if ((hum.length && done.length === hum.length) || (N.firstT && kart.raceT - N.firstT > 45)) { N.ended = true; Net.mend('kart', {}); }
+    }
+}
+// ---------- receiving ----------
+function kRemoteStep(k, dt) {
+    const S = k.snap; if (!S) return;
+    const age = Math.min(0.25, (performance.now() - k.snapT) / 1000), fl = S[9];
+    const px = S[1] + S[6] * age, pz = S[3] + S[7] * age, py = fl & 1 ? S[2] + S[8] * age - 29 * age * age : S[2];
+    const far = Math.hypot(px - k.pos.x, pz - k.pos.z) > 18, kk = far ? 1 : Math.min(1, dt * 14);
+    k.pos.set(lerp(k.pos.x, px, kk), lerp(k.pos.y, py, kk), lerp(k.pos.z, pz, kk));
+    k.h = angLerp(k.h, S[4], far ? 1 : Math.min(1, dt * 14));
+    k.speed = S[5]; k.vel.set(S[6], 0, S[7]);
+    k.air = !!(fl & 1); k.drifting = !!(fl & 2); k.boostT = fl & 4 ? 0.2 : 0; k.spin = fl & 8 ? 0.5 : 0; k.shieldT = fl & 16 ? 1 : 0;
+    k.driftDir = S[10]; k.tier = S[11]; k.progress = S[12]; k.lap = S[13]; k.prevIdx = k.idx; k.idx = kNearest(k.pos, S[14] | 0);
+    const p = KT.p[k.idx], r = KT.r[k.idx]; k.lat = (k.pos.x - p.x) * r.x + (k.pos.z - p.z) * r.z;
+}
+function kSpawnHazard(d) {
+    if (d.k === 'oil') {
+        const m = new THREE.Mesh(new THREE.CircleGeometry(2.8, 20), new THREE.MeshStandardMaterial({ color: '#141418', roughness: 0.1, metalness: 0.6 }));
+        m.rotation.x = -Math.PI / 2; const p = new V3(...d.p); m.position.copy(p); scene.add(m);
+        kart.oils.push({ m, p, idx: d.idx, life: 30, id: d.id });
+    } else {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), new THREE.MeshStandardMaterial({ color: '#3bb2ff', emissive: '#1e88ff', emissiveIntensity: 1.2, roughness: 0.2 }));
+        const p = new V3(...d.p); m.position.copy(p); scene.add(m);
+        kart.orbs.push({ m, p, v: new V3(...d.v), idx: d.idx, life: 5, owner: kart.racers[d.o] || null, age: 0, id: d.id });
+        if (kart.player && p.distanceTo(kart.player.pos) < 80) Sound.kShoot();
+    }
+}
+function kNetGot(d) {
+    if (!kart.active || !kart.net || !d) return;
+    const R = kart.racers;
+    switch (d.k) {
+        case 'ks': for (const s of d.a || []) { const k = R[s[0]]; if (!k || k.local) continue; if (!k.snap) { k.pos.set(s[1], s[2], s[3]); k.h = s[4]; } k.snap = s; k.snapT = performance.now(); } break;
+        case 'oil': case 'orb': kSpawnHazard(d); break;
+        case 'hz': for (const list of [kart.oils, kart.orbs]) { const i = list.findIndex(o => o.id === d.id); if (i >= 0) { const o = list[i]; scene.remove(o.m); o.m.geometry.dispose(); o.m.material.dispose(); list.splice(i, 1); } } break;
+        case 'box': { const b = KT.boxes[d.b]; if (b && b.active) { b.active = false; b.t = 2.5; b.m.visible = false; } break; }
+        case 'fin': { const k = R[d.i]; if (!k || k.local || k.finished) break; k.finished = true; k.finishT = d.t; k.finishOrder = ++kart.finishCount; if (!$('kartResults').classList.contains('hidden')) kShowResults(); break; }
+    }
+}
+function kPlayerLeft(id) {
+    if (!kart.active || !kart.net) return;
+    for (const k of kart.racers) if (k.human && k.owner === id && !k.left) { k.left = true; k.m.root.visible = false; if (!k.finished) { k.finished = true; k.finishT = 9999; k.finishOrder = 99; } kMsg('', `${esc(k.name)} left the race`, 1.6); }
+}
+function kHostChange(host) {
+    const N = kart.net; if (!N || !host || host === N.host) return;
+    const old = N.host; N.host = host;
+    for (const k of kart.racers) if (!k.human && k.owner === old) { k.owner = host; if (host === Net.id && !k.local) { k.local = true; k.snap = null; k.half = k.idx > KN * 0.4; k.gasHeldFrom = null; } }
+}
+Net.h.match.kart = (m) => {
+    const lob = !$('kartLobby').classList.contains('hidden');
+    if (m && lob && Net.inLobby('kart')) {
+        if (m.host !== Net.id && m.cfg) for (const k of K_SHARED) if (m.cfg[k] !== undefined) kart.cfg[k] = m.cfg[k];
+        if (m.host === Net.id && m.state === 'lobby' && JSON.stringify(m.cfg) !== JSON.stringify(kShared())) Net.mcfg('kart', kShared());
+        openKartLobby(true);
+    }
+    if (kart.active && kart.net && m && m.host) kHostChange(m.host);
+};
+Net.h.mstart.kart = (m) => {
+    if (!m.roster.some(r => r.human && r.id === Net.id)) { toast('That race is full: you\'ll be in the next one'); return; }
+    if (kart.active) leaveKart(true);
+    startKart({ roster: m.roster, cfg: m.cfg, host: m.host });
+};
+Net.h.g.kart = (d) => kNetGot(d);
+Net.h.mleft.kart = (id) => kPlayerLeft(id);
+Net.lost.push(() => { if (kart.active && kart.net) { leaveKart(); toast('Lost the connection to the server'); } else if (!$('kartLobby').classList.contains('hidden')) kRenderOnline(); });

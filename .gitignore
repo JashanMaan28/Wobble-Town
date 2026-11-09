@@ -1,0 +1,15 @@
+# dependencies
+node_modules/
+
+# build outputs that are regenerated on every build
+build/town_template.html
+build/soccer_town.html
+.wt-test.html
+.wc-test.html
+.w3-test.html
+
+# tooling
+__pycache__/
+.wrangler/
+.DS_Store
+.dev.vars

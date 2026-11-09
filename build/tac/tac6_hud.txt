@@ -1,0 +1,169 @@
+
+// ---------- HUD ----------
+const tMini = { bg: {}, seenT: 0, seen: new Set() };
+function tMiniBg(id) {
+    if (tMini.bg[id]) return tMini.bg[id];
+    const M = TMAPS[id], W = 180, H = Math.round(180 * (M.z1 - M.z0) / (M.x1 - M.x0)), c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'), sx = W / (M.x1 - M.x0), sz = H / (M.z1 - M.z0);
+    g.fillStyle = 'rgba(20,22,26,0.82)'; g.fillRect(0, 0, W, H);
+    if (id === 'ridge') {
+        for (let cy = 0; cy < TH; cy++) for (let cx = 0; cx < TW; cx++) {
+            const ch = TMAP[cy][cx]; if (ch === '#') continue;
+            g.fillStyle = ch === 'A' ? '#8a5a35' : ch === 'B' ? '#355a7a' : ch === 'a' ? '#6b3a3a' : ch === 'd' ? '#2f4a6b' : ch === 'c' || ch === 'k' ? '#5a5e66' : '#9a968e';
+            g.fillRect(cx * TCS * sx, cy * TCS * sz, TCS * sx + 0.5, TCS * sz + 0.5);
+        }
+        g.fillStyle = '#fff'; g.font = '900 16px Segoe UI, Arial'; g.textAlign = 'center';
+        g.fillText('A', 5 * TCS * sx, 5.6 * TCS * sz); g.fillText('B', 26.5 * TCS * sx, 5.6 * TCS * sz);
+    } else {
+        g.fillStyle = '#b89a6a'; g.fillRect(6 * sx, 6 * sz, W - 12 * sx, H - 12 * sz);
+        g.fillStyle = '#5c4630';
+        for (const s of solids) if (s.max.y > 3 && s.min.y < 3 && s.max.x > M.x0 && s.min.x < M.x1 && s.max.z > M.z0 && s.min.z < M.z1 && (s.max.x - s.min.x) < 170) g.fillRect((s.min.x - M.x0) * sx, (s.min.z - M.z0) * sz, (s.max.x - s.min.x) * sx, (s.max.z - s.min.z) * sz);
+    }
+    return tMini.bg[id] = c;
+}
+function tDrawMini(dt) {
+    const cv = $('tMini'), M = arena.M, bg = tMiniBg(arena.map);
+    if (cv.height !== bg.height) cv.height = bg.height;
+    const g = cv.getContext('2d'), sx = cv.width / (M.x1 - M.x0), sz = cv.height / (M.z1 - M.z0);
+    g.drawImage(bg, 0, 0);
+    const P = (p) => [(p.x - M.x0) * sx, (p.z - M.z0) * sz];
+    // who you can see right now (checked a few times a second)
+    tMini.seenT -= dt;
+    if (tMini.seenT <= 0) {
+        tMini.seenT = 0.2; tMini.seen.clear();
+        const eye = camera.position;
+        for (const f of arena.fighters) if (!f.dead && tEnemy(me, f) && !me.dead && canSee(eye, chestOf(f))) tMini.seen.add(f);
+        for (const b of arena.bots) if (b.ch.team === me.team && b.target) tMini.seen.add(b.target);
+    }
+    for (const e of arena.ents) if (e.smoke && !e.dead) { const [x, y] = P(e.p); g.fillStyle = 'rgba(200,200,220,0.55)'; g.beginPath(); g.arc(x, y, e.smoke * sx * Math.min(1, e.grow || 1), 0, 7); g.fill(); }
+    for (const f of arena.fighters) {
+        if (f.dead || f.gone || f === me) continue;
+        const ally = !tEnemy(me, f);
+        if (!ally && !tMini.seen.has(f) && !(f.revealT > 0 && f.revealTeam === me.team)) continue;
+        const [x, y] = P(f.pos);
+        g.fillStyle = ally ? '#4fc3f7' : '#ff4b4b'; g.beginPath(); g.arc(x, y, 3.6, 0, 7); g.fill();
+        if (!ally && f.revealT > 0) { g.strokeStyle = '#ffd23f'; g.lineWidth = 1.5; g.stroke(); }
+    }
+    const C = arena.core;
+    if (C && C.pos && (C.state === 'planted' || (C.state === 'dropped' && tSideOf(me) === 'atk'))) { const [x, y] = P(C.pos); g.fillStyle = '#ff3bd4'; g.save(); g.translate(x, y); g.rotate(Math.PI / 4); g.fillRect(-4, -4, 8, 8); g.restore(); }
+    if (C && C.state === 'carried' && C.carrier && !C.carrier.dead && tSideOf(me) === 'atk' && C.carrier !== me) { const [x, y] = P(C.carrier.pos); g.strokeStyle = '#ff3bd4'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 6, 0, 7); g.stroke(); }
+    // you: an arrow
+    const [mx, my] = P(me.pos);
+    g.save(); g.translate(mx, my); g.rotate(-cam.yaw + Math.PI);
+    g.fillStyle = '#ffd23f'; g.beginPath(); g.moveTo(0, 6); g.lineTo(4.5, -4); g.lineTo(-4.5, -4); g.closePath(); g.fill();
+    g.restore();
+}
+function tAbilHtml() {
+    const A = AGENTS[me.agent]; if (!tMode().abil) return '';
+    return AB_KEYS.map(k => {
+        const a = A.ab[k], X = k === 'X', n = X ? me.ult : me.ab[k], max = X ? a.pts : (k === 'E' ? a.free : a.max), ready = X ? me.ult >= a.pts : me.ab[k] > 0;
+        const pips = X ? `<em>${me.ult}/${a.pts}</em>` : `<em>${'●'.repeat(Math.max(0, n))}${'○'.repeat(Math.max(0, max - n))}</em>`;
+        const cd = k === 'E' && me.ab.E < a.free ? `<u style="height:${Math.round((1 - (me.eCharge || 0)) * 100)}%"></u>` : '';
+        return `<div class="tab ${ready ? 'on' : ''} ${X && ready ? 'ult' : ''}" style="--c:${A.color}">${cd}<kbd>${k}</kbd><i>${a.icon}</i>${pips}</div>`;
+    }).join('');
+}
+function updateArenaHud(dt) {
+    const M = tMode(), pw = arena.pw, wid = curWid(me), w = WEAPONS[wid], R = arena.rd, C = arena.core;
+    $('arenaHud').classList.toggle('isdead', me.dead && M.rounds);
+    // health + shield
+    const hp = Math.ceil(me.hp), sh = Math.ceil(me.shield || 0);
+    $('hpNum').textContent = hp; $('shNum').textContent = sh ? sh : '';
+    const fill = $('hpFill'); fill.style.width = hp + '%';
+    fill.style.background = hp > 60 ? 'linear-gradient(90deg,#e8f1f8,#ffffff)' : hp > 30 ? 'linear-gradient(90deg,#f39c12,#ffd166)' : 'linear-gradient(90deg,#e74c3c,#ff7b7b)';
+    $('shFill').style.width = (sh * 2) + '%';
+    $('nades').innerHTML = M.econ ? `<span class="cr">◈ ${me.credits | 0}</span>` : '';
+    // ammo
+    $('wName').textContent = w.name;
+    const an = $('ammoNum');
+    if (w.melee) { an.innerHTML = '<b>—</b>'; an.classList.remove('low'); }
+    else { an.innerHTML = `<b>${me.mag[pw.cur]}</b> / ${me.res[pw.cur]}`; an.classList.toggle('low', me.mag[pw.cur] <= Math.ceil(w.mag * 0.25)); }
+    const sk = SLOTS.map((s, i) => { const id = s === 'melee' ? 'knife' : me.lo[s]; return id ? `<span class="${s === pw.cur ? 'on' : ''}" style="--c:${WEAPONS[id].color}">${i + 1} ${WEAPONS[id].name}</span>` : ''; }).join('');
+    if (sk !== tMini.slotKey) { tMini.slotKey = sk; $('slots').innerHTML = sk; }
+    const ab = tAbilHtml(); if (ab !== tMini.abKey) { tMini.abKey = ab; $('tAbil').innerHTML = ab; }
+    $('aReload').textContent = pw.reloadT > 0 ? 'Reloading…' : (!w.melee && me.mag[pw.cur] === 0 ? (me.res[pw.cur] > 0 ? 'Press R to reload' : 'Out of ammo') : '');
+    // crosshair
+    const spread = w.melee ? 0.005 : tSpread(me, w, pw);
+    const px = 2 + spread * innerHeight / (2 * Math.tan(camera.fov * Math.PI / 360));
+    const xh = $('xhair'); xh.style.display = me.dead || (w.scope && pw.ads > 0.6) ? 'none' : '';
+    const [t, b, l, r] = xh.querySelectorAll('i'); t.style.top = (-px - 7) + 'px'; b.style.top = px + 'px'; l.style.left = (-px - 7) + 'px'; r.style.left = px + 'px';
+    $('scope').style.display = w.scope && pw.ads > 0.82 && !me.dead ? 'block' : 'none';
+    arena.hitT -= dt; const hm = $('hitmark'); hm.style.opacity = arena.hitT > 0 ? 1 : 0; hm.classList.toggle('kill', arena.hitKill); hm.classList.toggle('head', arena.hitHead && !arena.hitKill);
+    arena.hurtT = Math.max(0, arena.hurtT - dt * 0.9); $('aVignette').style.opacity = Math.max(arena.hurtT, me.hp < 30 && !me.dead ? 0.35 + Math.sin(simT * 6) * 0.1 : 0);
+    $('tFlash').style.opacity = arena.flashT > 0 ? Math.min(1, arena.flashT / Math.max(0.3, arena.flashMax * 0.55)) : 0;
+    $('tDark').style.opacity = me.nearT > 0 ? Math.min(0.92, me.nearT * 2) : 0;
+    $('tStun').style.opacity = me.stunT > 0 || me.lockT > 0 ? 0.55 : 0;
+    // top bar: score, clock, phase, who's alive
+    const mine = me.team, timeS = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+    let L, Rt, clock, phase;
+    if (M.rounds) {
+        L = arena.score[mine]; Rt = arena.score[1 - mine];
+        clock = !R ? '' : R.phase === 'planted' ? '<span class="corei">◆</span>' : R.phase === 'end' ? '' : timeS(R.t);
+        phase = !R ? 'GET READY' : R.phase === 'buy' ? 'BUY PHASE' : R.phase === 'planted' ? 'CORE PLANTED' : R.phase === 'end' ? (R.win === mine ? 'ROUND WON' : 'ROUND LOST') : `ROUND ${R.n} · ${tSideOf(me) === 'atk' ? 'ATTACK' : 'DEFEND'}`;
+    } else if (M.teams) { L = tTeamKills(mine); Rt = tTeamKills(1 - mine); clock = timeS(arena.timeLeft); phase = `FIRST TO ${M.goal}`; }
+    else { const top = [...arena.fighters].sort((a, b) => b.akills - a.akills)[0]; L = me.akills; Rt = top ? top.akills : 0; clock = timeS(arena.timeLeft); phase = `YOU · LEADER · FIRST TO ${M.goal}`; }
+    const topKey = [L, Rt, clock, phase, arena.fighters.map(f => (f.dead ? 1 : 0) + (f.gone ? 2 : 0)).join('')].join('|');
+    if (topKey !== arena.boardKey) {
+        arena.boardKey = topKey;
+        $('tScA').textContent = L; $('tScB').textContent = Rt; $('tTime').innerHTML = clock; $('tPhase').textContent = phase;
+        const port = (f) => `<div class="tp ${f.dead || f.gone ? 'dead' : ''}" title="${esc(f.cfg.name)}"><img src="${tThumb(f)}" alt=""><b style="background:${AGENTS[f.agent].color}">${AGENTS[f.agent].icon}</b></div>`;
+        if (M.teams) { $('tTeamL').innerHTML = arena.fighters.filter(f => f.team === mine).map(port).join(''); $('tTeamR').innerHTML = arena.fighters.filter(f => f.team !== mine).map(port).join(''); }
+        else { $('tTeamL').innerHTML = ''; $('tTeamR').innerHTML = ''; }
+    }
+    // kill feed: your team in blue, enemies in red
+    const feed = arena.feed.filter(f => simT - f.t < 6);
+    const nm = (n, t) => `<span style="color:${t === mine ? '#6ad7ff' : '#ff6b6b'}">${esc(n)}</span>`;
+    const fk = feed.map(f => `<div class="${f.mine ? 'mine' : ''}">${f.k ? nm(f.k, f.kt) : ''}<span class="w">${esc(f.w || '')}${f.head ? ' 🎯' : ''}</span>${nm(f.v, f.vt)}</div>`).join('');
+    if (fk !== tMini.feedKey) { tMini.feedKey = fk; $('aFeed').innerHTML = fk; }
+    // planting / defusing / Core hints
+    const use = pw.useT && !me.dead ? pw.useAct : null, bar = $('tUseBar');
+    bar.classList.toggle('hidden', !use);
+    if (use) { const tot = use === 'plant' ? 4 : 7; bar.querySelector('.lbl').textContent = use === 'plant' ? 'PLANTING THE CORE' : 'DEFUSING'; bar.querySelector('i').style.width = Math.min(100, pw.useT / tot * 100) + '%'; }
+    let hint = '';
+    if (C && R && !me.dead && !use) {
+        if (C.state === 'carried' && C.carrier === me) hint = tSiteAt(me.pos) && R.phase === 'live' ? '◆ Hold <kbd>F</kbd> to plant the Core' : R.phase === 'buy' ? '◆ You carry the Core' : '◆ You carry the Core: take it to site A or B';
+        else if (C.state === 'planted' && tSideOf(me) === 'def') hint = me.pos.distanceTo(C.pos) < 5.5 ? '◆ Hold <kbd>F</kbd> to defuse' : `◆ Core planted on ${C.site}: defuse it`;
+        else if (C.state === 'dropped' && tSideOf(me) === 'atk') hint = '◆ The Core was dropped: walk over it to pick it up';
+    }
+    if (R && R.phase === 'buy' && M.econ && !hint) hint = 'Buy phase · <kbd>B</kbd> buy menu';
+    if (hint !== tMini.hint) { tMini.hint = hint; $('tHint').innerHTML = hint; }
+    // planted Core: pulse
+    if (C && C.g && C.g.visible) { const u = C.g.userData; u.core.rotation.y += dt * 2; u.ring.scale.setScalar(1 + Math.sin(simT * (C.state === 'planted' && R && R.t < 10 ? 18 : 6)) * 0.08); u.light.intensity = C.state === 'planted' ? 3 + Math.sin(simT * 8) * 2 : 1; }
+    // center message
+    arena.centerT -= dt; if (arena.centerT <= 0 && $('aCenter').innerHTML) $('aCenter').innerHTML = '';
+    if (me.dead && !M.rounds && arena.centerT > 0 && arena.center) { const left = Math.max(0, 3 - me.deadT); $('aCenter').innerHTML = arena.center.replace('Respawning…', `Respawning in ${left.toFixed(1)}`); }
+    $('aClick').classList.toggle('hidden', isTouch || !!document.pointerLockElement || uiOpen || arena.over);
+    // scoreboard while Tab is held
+    const tb = $('aTable'), showT = !!keys.Tab && !uiOpen;
+    tb.classList.toggle('hidden', !showT);
+    if (showT) { const k = tScoreTable(false); if (k !== tMini.tableKey) { tMini.tableKey = k; tb.innerHTML = k; } }
+    tDrawMini(dt);
+    tMarkers();
+    tSpectate();
+    // zoom
+    const fov = w.melee || !(w.zoom || w.scope) ? 70 : lerp(70, 70 / (w.zoom || 1), pw.ads);
+    if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+}
+// revealed enemies get a red marker you can see through walls
+function tMarkers() {
+    for (const f of arena.fighters) {
+        const show = !f.dead && !f.gone && tEnemy(me, f) && f.revealT > 0 && f.revealTeam === me.team;
+        if (show && !f.mark) { f.mark = new THREE.Sprite(new THREE.SpriteMaterial({ color: '#ff3b3b', depthTest: false, transparent: true, opacity: 0.9 })); f.mark.scale.set(1.6, 1.6, 1); f.mark.renderOrder = 9; scene.add(f.mark); }
+        if (f.mark) { f.mark.visible = show; if (show) { f.mark.position.copy(f.pos).add(new V3(0, 7, 0)); f.mark.material.rotation = simT * 2; } }
+    }
+}
+// dead in a round: watch a teammate (click to switch)
+function tSpectate() {
+    if (!me.dead || !tMode().rounds) { arena.spec = null; return; }
+    const alive = arena.fighters.filter(f => f !== me && !f.dead && !f.gone && f.team === me.team);
+    if (!alive.length) return;
+    if (!arena.spec || arena.spec.dead || !alive.includes(arena.spec) || arena.specNext) {
+        const i = arena.spec ? alive.indexOf(arena.spec) : -1; arena.spec = alive[(i + 1) % alive.length]; arena.specNext = false;
+    }
+    if (me.deadT < 2) return;   // see yourself fall apart first
+    const s = arena.spec, eye = eyeOf(s), p = -(s.aimPitch || 0) * 0.6;
+    const dir = new V3(Math.sin(s.yaw) * Math.cos(p), -Math.sin(p), Math.cos(s.yaw) * Math.cos(p));
+    camera.position.copy(eye).addScaledVector(dir, -0.4); camera.lookAt(eye.clone().add(dir));
+    s.av.root.visible = false;
+    sky.position.copy(camera.position);
+    if (!arena.center || arena.centerT <= 0) centerMsg('', `Watching ${esc(s.cfg.name)} · click to switch`, 0.5);
+}

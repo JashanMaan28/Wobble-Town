@@ -1,0 +1,1133 @@
+// =====================================================================
+//  WOBBLE BRAWL: a 3D platform fighter. Rack up damage %, then launch people off the floating stage.
+//  Every champion has a punch combo, 4 powers and an ultimate. 3 lives each. Solo, 2v2 or 3v3 with bots.
+// =====================================================================
+const BX = 0, BY = 120, BZ = -1600;
+const BG = 95, BFALL = 100;
+const TEAM_COL = ['#3b8cff', '#ff4b4b'], TEAM_NAME = ['Blue', 'Red'];
+const FFA_COL = ['#ffd23f', '#3b8cff', '#ff4b4b', '#3bd97a', '#c86bff', '#ff9a3c'];
+const BEL = { fire: '#ff6a2b', ice: '#6fd8ff', volt: '#ffe24a', wind: '#7dffb5', shadow: '#b56cff', earth: '#d9a066' };
+const BKEY = 'wt_brawl_cfg';
+const brawl = { active: false, phase: 'idle', cfg: { champ: 'blaze', mode: 'solo', count: 4, stage: 'temple', diff: 'normal', size: 'small' }, lock: null, fighters: [], player: null, proj: [], fx: [], timers: [], hitstop: 0, cd: 0, t: 0, msgT: 0, overT: 0, q: {}, m1Held: false, blockMouse: false, stages: {}, S: null, slow: 1, shake: 0, spec: null };
+try { Object.assign(brawl.cfg, JSON.parse(localStorage.getItem(BKEY) || '{}')); } catch (e) { /* ignore */ }
+const saveBrawlCfg = () => { try { localStorage.setItem(BKEY, JSON.stringify(brawl.cfg)); } catch (e) { /* ignore */ } };
+// Energy: one bar that pays for sprinting, dashing, jumping and blocking. It refills on the ground (slowly in the air).
+const EN = { regen: 32, airRegen: 6, delay: 0.55, jump: 5, airJump: 14, airJumpUp: 6, dash: 20, airDashUp: 6, sprint: 16, block: 12, blockHit: 2.6, jumpGap: 0.35, dashGap: 0.5 };
+function bSpend(f, n) { if (f.en < n) { f.enFail = 0.35; return false; } f.en -= n; f.enT = 0; return true; }
+const BSIZE = { small: 1, big: 1.55 };
+const BDIFF = { easy: { skill: [0.3, 0.45] }, normal: { skill: [0.55, 0.72] }, hard: { skill: [0.85, 1] } };
+
+// ---------- shared bits ----------
+let BGEO = null;
+function bgeo() {
+    if (BGEO) return BGEO;
+    BGEO = { fist: new THREE.SphereGeometry(0.45, 12, 8), ring: new THREE.RingGeometry(1.7, 2.25, 40), fxRing: new THREE.RingGeometry(0.86, 1, 56), sph: new THREE.SphereGeometry(1, 20, 14), ico: new THREE.IcosahedronGeometry(1, 0), box: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(1, 1, 1, 16, 1, true), cone: new THREE.ConeGeometry(1, 1, 18, 1, true), shard: new THREE.ConeGeometry(0.45, 2.6, 6), crescent: new THREE.TorusGeometry(2.4, 0.38, 6, 22, Math.PI), disc: new THREE.CircleGeometry(1, 32), rock: new THREE.DodecahedronGeometry(1, 0) };
+    BGEO.shard.rotateX(Math.PI / 2);
+    return BGEO;
+}
+const hdr = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
+const addMat = (col, op = 1) => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+const fwdOf = (yaw) => new V3(Math.sin(yaw), 0, Math.cos(yaw));
+const chest = (f, y = 3) => f.pos.clone().add(new V3(0, y, 0));
+const flat = (v) => { const o = new V3(v.x, 0, v.z); return o.lengthSq() < 1e-6 ? new V3(0, 0, 1) : o.normalize(); };
+const faceAim = (f, A) => { if (A.flat) f.yaw = Math.atan2(A.flat.x, A.flat.z); };
+
+// ---------- glowing particles (additive, so the bloom makes them pop) ----------
+const BFX = { mesh: null, list: [], max: 1500 };
+function bfxInit() {
+    if (BFX.mesh) return;
+    BFX.mesh = new THREE.InstancedMesh(bgeo().ico, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), BFX.max);
+    BFX.mesh.frustumCulled = false; BFX.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const z = new THREE.Matrix4().makeScale(0, 0, 0), c = new THREE.Color();
+    for (let i = 0; i < BFX.max; i++) { BFX.mesh.setMatrixAt(i, z); BFX.mesh.setColorAt(i, c); }
+    scene.add(BFX.mesh);
+}
+function bfx(p, v, life, size, col, grav = 0, drag = 0) {
+    if (BFX.list.length >= BFX.max) BFX.list.shift();
+    BFX.list.push({ p: p.clone(), v, life, max: life, size, c: col, grav, drag, rot: Math.random() * 3 });
+}
+function bburst(p, hex, n, spd, size = 0.6, life = 0.5, grav = 0, k = 2.2) {
+    const col = hdr(hex, k);
+    for (let i = 0; i < n; i++) { const v = new V3(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize().multiplyScalar(spd * (0.4 + Math.random() * 0.8)); bfx(p, v, life * (0.6 + Math.random() * 0.6), size * (0.6 + Math.random() * 0.8), col, grav, 2); }
+}
+const _bm = new THREE.Object3D(), _bz = new THREE.Matrix4().makeScale(0, 0, 0), _bc = new THREE.Color();
+function bfxUpdate(dt) {
+    if (!BFX.mesh) return;
+    let w = 0;
+    for (const q of BFX.list) { q.life -= dt; if (q.life > 0) { q.v.y -= q.grav * dt; if (q.drag) q.v.multiplyScalar(Math.exp(-q.drag * dt)); q.p.addScaledVector(q.v, dt); q.rot += dt * 5; BFX.list[w++] = q; } }
+    BFX.list.length = w;
+    for (let i = 0; i < BFX.max; i++) {
+        const q = BFX.list[i];
+        if (!q) { BFX.mesh.setMatrixAt(i, _bz); continue; }
+        const k = q.life / q.max;
+        _bm.position.copy(q.p); _bm.rotation.set(q.rot, q.rot * 0.7, 0); _bm.scale.setScalar(q.size * (0.35 + 0.65 * k)); _bm.updateMatrix();
+        BFX.mesh.setMatrixAt(i, _bm.matrix); BFX.mesh.setColorAt(i, _bc.copy(q.c).multiplyScalar(k));
+    }
+    BFX.mesh.instanceMatrix.needsUpdate = true; if (BFX.mesh.instanceColor) BFX.mesh.instanceColor.needsUpdate = true;
+}
+// one-off effect meshes: rings, blasts, bolts, pillars
+function bAddFx(m, life, upd) { scene.add(m); brawl.fx.push({ m, t: 0, life, upd }); return m; }
+function bRing(pos, hex, r1, dur = 0.45, k = 2.2) {
+    const m = new THREE.Mesh(bgeo().fxRing, addMat(hdr(hex, k))); m.position.copy(pos); m.position.y += 0.3; m.rotation.x = -Math.PI / 2;
+    return bAddFx(m, dur, (m, t) => { const e = 1 - Math.pow(1 - t, 3); m.scale.setScalar(Math.max(0.01, r1 * e)); m.material.opacity = 1 - t; });
+}
+function bBlast(pos, hex, r1, dur = 0.4, k = 1.6) {
+    const m = new THREE.Mesh(bgeo().sph, addMat(hdr(hex, k), 0.8)); m.position.copy(pos);
+    return bAddFx(m, dur, (m, t) => { m.scale.setScalar(Math.max(0.01, r1 * (1 - Math.pow(1 - t, 2.5)))); m.material.opacity = 0.8 * (1 - t); });
+}
+function bPillar(pos, hex, h, r, dur = 0.6, k = 1.8) {
+    const m = new THREE.Mesh(bgeo().cyl, addMat(hdr(hex, k), 0.8)); m.position.copy(pos); m.position.y += h / 2;
+    return bAddFx(m, dur, (m, t) => { m.scale.set(r * (1 - t * 0.6), h * Math.min(1, t * 6), r * (1 - t * 0.6)); m.material.opacity = 0.85 * (1 - t); });
+}
+function bBolt(a, b, hex, dur = 0.25, w = 0.35) {
+    const g = new THREE.Group(), mat = addMat(hdr(hex, 3.5)), n = 7, pts = [a.clone()];
+    const d = b.clone().sub(a), side = new V3(-d.z, 0, d.x).normalize();
+    for (let i = 1; i < n; i++) pts.push(a.clone().addScaledVector(d, i / n).addScaledVector(side, (Math.random() - 0.5) * 2.4).add(new V3(0, (Math.random() - 0.5) * 2.4, 0)));
+    pts.push(b.clone());
+    for (let i = 0; i < n; i++) { const p0 = pts[i], p1 = pts[i + 1], s = new THREE.Mesh(bgeo().box, mat); s.position.copy(p0).lerp(p1, 0.5); s.scale.set(w, w, p0.distanceTo(p1) + 0.2); s.lookAt(p1); g.add(s); }
+    g.userData.mats = [mat];
+    return bAddFx(g, dur, (g, t) => { mat.opacity = Math.random() < 0.3 ? 0.3 : 1 - t; });
+}
+function bfxStep(dt) {
+    let w = 0;
+    for (const e of brawl.fx) {
+        e.t += dt; const t = Math.min(1, e.t / e.life);
+        if (e.upd) e.upd(e.m, t, dt);
+        if (e.t < e.life) brawl.fx[w++] = e; else bDisposeFx(e.m);
+    }
+    brawl.fx.length = w;
+}
+function bDisposeFx(m) {
+    scene.remove(m);
+    const mats = m.userData.mats || []; m.traverse(o => { if (o.material && !mats.includes(o.material)) mats.push(o.material); });
+    mats.forEach(x => x.dispose());
+}
+
+// ---------- sound ----------
+function bsnd(kind, pos) {
+    if (!Sound.ac) return;
+    const d = pos ? camera.position.distanceTo(pos) : 0, v = clamp(1.3 - d / 90, 0.2, 1), S = Sound;
+    switch (kind) {
+        case 'hit': S.noise(0.07, 0.15 * v, 2200, 1.2); S.tone(300, 0.08, 'square', 0.035 * v, 150); break;
+        case 'heavy': S.noise(0.24, 0.28 * v, 500, 0.7); S.tone(160, 0.26, 'square', 0.07 * v, 45); break;
+        case 'block': S.tone(1300, 0.08, 'triangle', 0.05 * v, 900); S.noise(0.05, 0.08 * v, 5000, 2); break;
+        case 'swing': S.noise(0.08, 0.05 * v, 3200, 0.8); break;
+        case 'ko': S.noise(1.0, 0.32 * v, 240, 0.5); S.tone(900, 0.75, 'sawtooth', 0.06 * v, 70); break;
+        case 'fire': S.noise(0.35, 0.13 * v, 700, 0.6); break;
+        case 'ice': S.tone(1700, 0.25, 'sine', 0.06 * v, 2600); S.noise(0.15, 0.06 * v, 6000, 3); break;
+        case 'volt': S.noise(0.14, 0.15 * v, 4200, 1.5); S.tone(80, 0.18, 'sawtooth', 0.05 * v, 60); break;
+        case 'wind': S.noise(0.45, 0.13 * v, 1300, 0.35); break;
+        case 'shadow': S.tone(240, 0.35, 'sine', 0.08 * v, 70); S.noise(0.2, 0.05 * v, 400, 1); break;
+        case 'earth': S.noise(0.35, 0.24 * v, 160, 0.6); S.tone(70, 0.3, 'sine', 0.1 * v, 40); break;
+        case 'jump': S.tone(330, 0.12, 'triangle', 0.035 * v, 620); break;
+        case 'dash': S.noise(0.13, 0.09 * v, 1800, 0.7); break;
+        case 'ult': S.tone(180, 1.0, 'sawtooth', 0.06 * v, 900); S.noise(1.0, 0.16 * v, 900, 0.4); break;
+        case 'beep': S.tone(660, 0.12, 'square', 0.05); break;
+        case 'go': S.tone(990, 0.35, 'square', 0.06); break;
+    }
+}
+
+// ---------- timers + actions ----------
+function bAfter(f, t, fn, keep = false) { brawl.timers.push({ f, t, fn, keep }); }
+function bCancel(f) { brawl.timers = brawl.timers.filter(x => x.f !== f || x.keep); }
+function bAct(f, dur, anim, mv = 0.25, extra = {}) { f.act = { t: 0, dur, anim, mv, ...extra }; return f.act; }
+function bEnemies(f) { return brawl.fighters.filter(o => o !== f && !o.dead && (brawl.cfg.mode === 'solo' || o.team !== f.team)); }
+
+// ---------- hits ----------
+function bCapsuleDist(c, t) { const y = clamp(c.y, t.pos.y + 1, t.pos.y + 4.6); return Math.hypot(c.x - t.pos.x, c.y - y, c.z - t.pos.z); }
+function bHitSphere(f, c, r, s, set) {
+    let n = 0;
+    for (const t of bEnemies(f)) { if (set && set.has(t)) continue; if (bCapsuleDist(c, t) < r + 1.3 && bApplyHit(f, t, s, s.from || f.pos)) { n++; if (set) set.add(t); } }
+    return n;
+}
+// everything in a disc around c (radial knockback)
+function bHitAround(f, c, r, s, set, hUp = 9, hDown = 4) {
+    let n = 0;
+    for (const t of bEnemies(f)) { if (set && set.has(t)) continue; const d = Math.hypot(t.pos.x - c.x, t.pos.z - c.z), dy = t.pos.y - c.y; if (d < r + 1.3 && dy < hUp && dy > -hDown - 5 && bApplyHit(f, t, s, c)) { n++; if (set) set.add(t); } }
+    return n;
+}
+// set (or add to) a target's velocity; across computers it becomes a message to the target's game
+function bPush(a, t, v, stun = 0, add = false) {
+    if (brawl.net) {
+        if (!a.local) return;
+        if (!t.local) { const now = performance.now(); if (now - (t._pushT || 0) < 80) return; t._pushT = now; bNetSend({ k: 'push', ti: t.idx, v: [v.x, v.y, v.z], st: stun, add: add ? 1 : 0 }, t.owner); return; }
+    }
+    if (t.dead || t.inv > 0 || t.fadeT > 0) return;
+    if (add) t.vel.add(v); else { t.vel.copy(v); t.ground = false; }
+    if (stun) t.stun = Math.max(t.stun, stun);
+}
+function bGuardBreak(t) {
+    t.en = 0; t.block = false; t.gbreak = 1.3; t.stun = 1.2; bCancel(t); t.act = null;
+    bburst(chest(t, 3), '#ffffff', 22, 22, 0.6, 0.6); bsnd('heavy', t.pos); if (t.isPlayer) brawlMsg('GUARD BREAK', 'out of energy', 1);
+}
+function bApplyHit(a, t, s, from) {
+    if (brawl.net) {
+        if (!a.local) return false;                       // someone else's attack: their game decides what it hits
+        if (!t.local) return bSendHit(a, t, s, from);     // we hit a fighter that runs on another computer
+    }
+    return bHit(a, t, s, from);
+}
+function bHit(a, t, s, from) {
+    if (t.dead || t.inv > 0 || t.fadeT > 0 || brawl.phase !== 'fight') return false;
+    const dir = s.dir ? flat(s.dir) : (Math.hypot(t.pos.x - from.x, t.pos.z - from.z) < 0.05 ? fwdOf(a.yaw) : flat(new V3(t.pos.x - from.x, 0, t.pos.z - from.z)));
+    const hp = chest(t, 3);
+    // blocking (facing the hit) soaks most of it, but every blocked hit costs energy
+    if (t.block && !s.unblock && fwdOf(t.yaw).dot(dir) < -0.1) {
+        t.en -= s.dmg * EN.blockHit; t.enT = 0; t.pct += s.dmg * 0.15; t.vel.addScaledVector(dir, 6 + (s.kb || 0) * 0.15);
+        bburst(hp.addScaledVector(dir, -1.4), '#7fd4ff', 8, 14, 0.4, 0.3); bsnd('block', t.pos);
+        if (t.en <= 0) bGuardBreak(t);
+        return true;
+    }
+    const dmg = s.dmg * (t.armorT > 0 ? 0.6 : 1);
+    t.pct = Math.min(999, t.pct + dmg); a.dealt += dmg;
+    if (!(brawl.t < a.ultLock)) a.ult = Math.min(100, a.ult + dmg * 1.0);   // an ultimate's own hits don't refill the meter
+    t.ult = Math.min(100, t.ult + dmg * 0.5);
+    t.lastHit = a; t.lastHitT = brawl.t;
+    let kb = ((s.kb || 0) + t.pct * (s.g || 0)) / t.C.weight;
+    if (t.armorT > 0) kb *= 0.25;
+    const ang = s.ang ?? 0.45;
+    if (kb > 0.5) {
+        t.vel.copy(dir).multiplyScalar(Math.cos(ang) * kb); t.vel.y = Math.sin(ang) * kb;
+        if (t.ground && t.vel.y < 9 && kb > 16) t.vel.y = 9;
+        if (t.vel.y > 0) t.ground = false;
+    }
+    const stun = t.armorT > 0 ? 0 : (s.stun ?? clamp(0.16 + kb * 0.0068, 0.2, 1.3));
+    if (stun > 0) { t.stun = Math.max(t.stun, stun); bCancel(t); if (t.act && t.act.onCancel) t.act.onCancel(t); t.act = null; t.dashT = 0; t.block = false; }
+    if (kb > 42) t.tumble = 1;
+    if (s.freeze) { t.freezeT = Math.max(t.freezeT, s.freeze); t.stun = Math.max(t.stun, s.freeze); }
+    if (s.slow) t.slowT = Math.max(t.slowT, s.slow);
+    const el = BEL[a.C.el], big = kb > 40;
+    bburst(hp, el, big ? 26 : 10, big ? 30 : 16, big ? 0.85 : 0.5, 0.35);
+    bburst(hp, '#ffffff', big ? 8 : 3, big ? 24 : 12, 0.35, 0.2);
+    if (big) { bBlast(hp, el, 3.2, 0.22); brawl.hitstop = Math.max(brawl.hitstop, Math.min(0.11, 0.035 + kb * 0.0007)); }
+    bsnd(big ? 'heavy' : 'hit', t.pos);
+    if (t.isPlayer || a.isPlayer) brawl.shake = Math.max(brawl.shake, big ? 0.9 : 0.28);
+    if (t.isPlayer) $('bDmg').style.opacity = big ? 0.85 : 0.4;
+    t.hitT = 0.15;
+    if (s.pull) { const v = chest(a, 2).sub(t.pos); t.vel.copy(v.multiplyScalar(s.pull)); t.vel.y = Math.max(t.vel.y, 12); t.ground = false; }
+    if (s.onHit) s.onHit(t);
+    return true;
+}
+
+// ---------- projectiles ----------
+function bShoot(f, A, s) {
+    const g = bgeo(), o = chest(f, 3.3).addScaledVector(fwdOf(f.yaw), 1.8);
+    const dir = (s.dir || A.dir).clone().normalize();
+    let m;
+    if (s.kind === 'boulder') { m = new THREE.Mesh(g.rock, new THREE.MeshStandardMaterial({ color: '#8a6a4a', roughness: 0.9, flatShading: true, emissive: '#ff7a2a', emissiveIntensity: 0.25 })); m.castShadow = true; }
+    else if (s.kind === 'shard') m = new THREE.Mesh(g.shard, new THREE.MeshBasicMaterial({ color: hdr(s.color, 2.6) }));
+    else if (s.kind === 'crescent') m = new THREE.Mesh(g.crescent, addMat(hdr(s.color, 2.4), 0.95));
+    else m = new THREE.Mesh(g.sph, new THREE.MeshBasicMaterial({ color: hdr(s.color, 3) }));
+    m.scale.setScalar(s.size || 1); m.position.copy(o); scene.add(m);
+    const p = { f, m, pos: o, vel: dir.multiplyScalar(s.speed), t: 0, hit: new Set(), ...s };
+    brawl.proj.push(p); return p;
+}
+function bProjStep(dt) {
+    let w = 0;
+    for (const p of brawl.proj) {
+        p.t += dt; let end = p.t >= p.life;
+        if (p.home && p.tgt && !p.tgt.dead) { const want = chest(p.tgt, 3).sub(p.pos).normalize().multiplyScalar(p.speed); p.vel.lerp(want, 1 - Math.exp(-p.home * dt)); }
+        p.vel.y -= (p.grav || 0) * dt;
+        p.pos.addScaledVector(p.vel, dt); p.m.position.copy(p.pos);
+        if (p.kind === 'boulder') { p.m.rotation.x += dt * 8; p.m.rotation.z += dt * 5; }
+        else if (p.kind === 'crescent') { p.m.lookAt(p.pos.clone().add(p.vel)); p.m.rotateX(Math.PI / 2); }
+        else if (p.kind === 'shard') p.m.lookAt(p.pos.clone().add(p.vel));
+        if (p.trail && Math.random() < 0.9) bfx(p.pos, new V3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3), 0.35, (p.size || 1) * 0.7, hdr(p.trail, 2), 0, 1);
+        if (p.custom) end = p.custom(p, dt) || end;
+        else if (!end) {
+            for (const t of bEnemies(p.f)) {
+                if (p.hit.has(t) || bCapsuleDist(p.pos, t) > p.r + 1.3) continue;
+                p.hit.add(t);
+                if (p.aoe) { end = true; break; }
+                bApplyHit(p.f, t, { ...p, dir: p.vel, from: p.pos }, p.pos);
+                if (!p.pierce) { end = true; break; }
+            }
+            if (!end) for (const P of brawl.S.plats) if (!P.thin && bInPlat(P, p.pos.x, p.pos.z, 0) && p.pos.y < P.top - 0.2 && p.pos.y > P.bot) { end = true; break; }
+            if (!end && p.pos.y < BY - 80) end = true;
+        }
+        if (end) {
+            if (p.aoe) { bHitAround(p.f, p.pos, p.aoe, { ...p, dir: null }, null, 6, 6); bBlast(p.pos, p.color, p.aoe * 0.9, 0.35); bburst(p.pos, p.color, 18, 22, 0.7, 0.45); bsnd(p.f.C.el, p.pos); }
+            else bburst(p.pos, p.color, 6, 10, 0.4, 0.3);
+            if (p.onEnd) p.onEnd(p);
+            scene.remove(p.m); p.m.material.dispose();
+        } else brawl.proj[w++] = p;
+    }
+    brawl.proj.length = w;
+}
+
+// ---------- the champions ----------
+// aim A = { dir: 3D unit vector, flat: horizontal unit vector, tgt: fighter or null, point: ground point }
+function bLand(f, a, fn) { if (f.ground && a.t > 0.12) { fn(); f.act = null; } }
+const CHAMPS = {
+    blaze: {
+        name: 'Blaze', el: 'fire', icon: '🔥', role: 'Fire · all-rounder', speed: 23, weight: 1, rec: 1,
+        moves: [
+            { name: 'Fireball', icon: '☄️', cd: 2.2, ai: [8, 55], desc: 'Throw a fireball that explodes on contact.',
+                run(f, A) { faceAim(f, A); bAct(f, 0.26, 'cast', 0.5); bAfter(f, 0.1, () => { bsnd('fire', f.pos); bShoot(f, A, { kind: 'orb', size: 1.15, color: '#ff6a2b', trail: '#ff8a3b', speed: 85, r: 1.4, life: 1.3, aoe: 4.5, dmg: 9, kb: 12, g: 0.34, ang: 0.45 }); }); } },
+            { name: 'Flame Dash', mob: true, icon: '💨', cd: 5, ai: [4, 22], desc: 'Rocket forward wrapped in fire, popping enemies up. Works in the air.',
+                run(f, A) { faceAim(f, A); const dir = A.flat.clone(), set = new Set(); bsnd('fire', f.pos); if (!f.ground) f.vel.y = Math.max(f.vel.y, 14);
+                    bAct(f, 0.3, 'dash', 0, { lockVel: true, lockYaw: true, tick(f) { f.vel.x = dir.x * 75; f.vel.z = dir.z * 75; bfx(chest(f, 2.5), new V3((Math.random() - 0.5) * 6, 3, (Math.random() - 0.5) * 6), 0.5, 1, hdr('#ff6a2b', 2.4), -4, 1); bHitSphere(f, chest(f), 2.8, { dmg: 8, kb: 14, g: 0.32, ang: 0.8, dir }, set); }, onEnd() { f.vel.x *= 0.3; f.vel.z *= 0.3; } }); } },
+            { name: 'Eruption', icon: '🌋', cd: 7, ai: [0, 9], desc: 'Slam the ground and blast everyone nearby straight up.',
+                run(f) { bAct(f, 0.55, 'raise', 0.1); bAfter(f, 0.28, () => { const c = f.pos.clone(); bHitAround(f, c, 9, { dmg: 13, kb: 18, g: 0.5, ang: 1.15 }); bRing(c, '#ff6a2b', 11); bPillar(c, '#ff8a3b', 16, 5, 0.5); bburst(c.clone().add(new V3(0, 2, 0)), '#ffb347', 30, 26, 0.8, 0.6, -10); bsnd('fire', c); brawl.shake = Math.max(brawl.shake, f.isPlayer ? 0.5 : 0.2); }); } },
+            { name: 'Meteor Kick', mob: true, icon: '☄️', cd: 8, ai: [10, 34], desc: 'Leap up and crash down on a spot, exploding on landing.',
+                run(f, A) { faceAim(f, A); const tp = (A.tgt ? A.tgt.pos : A.point).clone(), h = flat(tp.clone().sub(f.pos)), dist = Math.min(34, Math.hypot(tp.x - f.pos.x, tp.z - f.pos.z)); let dd = dist; tp.copy(f.pos).addScaledVector(h, dd); while (dd > 0 && !bPlatUnder(tp.clone().setY(f.pos.y + 30))) { dd -= 2; tp.copy(f.pos).addScaledVector(h, Math.max(0, dd)); } const pu = bPlatUnder(tp.clone().setY(f.pos.y + 30)); tp.y = A.tgt ? A.tgt.pos.y : pu ? pu.top : f.pos.y - 40; const dist2 = Math.max(0, dd);
+                    bAct(f, 1.3, 'kick', 0, { lockVel: true, noGrav: true, lockYaw: true, tick(f, dt, a) {
+                        if (a.t < 0.32) { f.vel.set(h.x * dist2 * 0.9, 34, h.z * dist2 * 0.9); return; }
+                        const d = tp.clone().add(new V3(0, -2, 0)).sub(f.pos); f.vel.copy(d.normalize().multiplyScalar(95)); bfx(chest(f, 1), new V3(0, 6, 0), 0.4, 1.2, hdr('#ff6a2b', 2.5), 0, 1);
+                        bLand(f, a, () => { const c = f.pos.clone(); bHitAround(f, c, 7.5, { dmg: 12, kb: 17, g: 0.47, ang: 0.75 }); bRing(c, '#ff6a2b', 9); bBlast(c, '#ff8a3b', 6); bburst(c, '#ffb347', 24, 24, 0.7, 0.5); bsnd('earth', c); bsnd('fire', c); f.vel.set(0, 0, 0); });
+                    } }); bsnd('jump', f.pos); } }
+        ],
+        ult: { name: 'Inferno', icon: '🔥', ai: [0, 13], desc: 'Charge up, then detonate a huge firestorm around you.',
+            run(f) { bAct(f, 1.0, 'raise', 0, { armor: true }); f.armorT = Math.max(f.armorT, 0.7); bsnd('ult', f.pos); for (let i = 0; i < 3; i++) bAfter(f, i * 0.18, () => bRing(f.pos, '#ff6a2b', 6 - i, 0.35), true);
+                bAfter(f, 0.6, () => { const c = f.pos.clone(); bHitAround(f, c, 18, { dmg: 28, kb: 30, g: 0.75, ang: 0.7, unblock: true }, null, 14, 8); bBlast(c.clone().add(new V3(0, 2, 0)), '#ff6a2b', 19, 0.7, 1.4); bRing(c, '#ffb347', 22, 0.6); bPillar(c, '#ff4b2b', 30, 8, 0.8); bburst(c.clone().add(new V3(0, 3, 0)), '#ffb347', 70, 45, 1.1, 0.9, -8); bsnd('ko', c); brawl.shake = Math.max(brawl.shake, 1.2); }, true); } }
+    },
+    frost: {
+        name: 'Frost', el: 'ice', icon: '❄️', role: 'Ice · control', speed: 22, weight: 0.95, rec: 3,
+        moves: [
+            { name: 'Ice Shards', icon: '🧊', cd: 2.8, ai: [6, 50], desc: 'Fire three shards that slow whoever they hit.',
+                run(f, A) { faceAim(f, A); bAct(f, 0.25, 'cast', 0.5); bAfter(f, 0.08, () => { bsnd('ice', f.pos); for (const s of [-0.13, 0, 0.13]) { const d = A.dir.clone().applyAxisAngle(new V3(0, 1, 0), s); bShoot(f, A, { kind: 'shard', dir: d, color: '#9fe8ff', trail: '#6fd8ff', size: 1, speed: 100, r: 1.2, life: 0.9, dmg: 5, kb: 7, g: 0.15, ang: 0.35, slow: 1.6, stun: 0.25 }); } }); } },
+            { name: 'Glacier Spike', icon: '🗻', cd: 6, ai: [3, 24], desc: 'A line of ice spikes bursts out of the ground ahead, launching enemies.',
+                run(f, A) { faceAim(f, A); const dir = A.flat.clone(), o = f.pos.clone(), set = new Set(); bAct(f, 0.4, 'slam', 0.1); bsnd('ice', f.pos);
+                    for (let i = 0; i < 6; i++) bAfter(f, 0.12 + i * 0.06, () => { const c = o.clone().addScaledVector(dir, 4 + i * 4); const sp = new THREE.Mesh(bgeo().shard, new THREE.MeshBasicMaterial({ color: hdr('#bff3ff', 1.6) })); sp.position.copy(c); sp.rotation.x = -Math.PI / 2; bAddFx(sp, 0.6, (m, t) => { const e = t < 0.2 ? t / 0.2 : 1 - (t - 0.2) / 0.8; m.scale.set(2.2, 2.2, 2.6 * Math.max(0.05, e)); m.position.y = c.y + 3 * Math.max(0.05, e); });
+                        bHitAround(f, c, 3.4, { dmg: 11, kb: 18, g: 0.52, ang: 1.25 }, set, 6, 3); bburst(c, '#bff3ff', 6, 12, 0.5, 0.4); }); } },
+            { name: 'Frost Nova', icon: '💠', cd: 8, ai: [0, 9], desc: 'Freeze everyone around you solid for a moment.',
+                run(f) { bAct(f, 0.4, 'raise', 0); bAfter(f, 0.18, () => { const c = f.pos.clone(); bHitAround(f, c, 10, { dmg: 7, kb: 5, g: 0.05, ang: 0.4, freeze: 1.15 }); bRing(c, '#9fe8ff', 12, 0.5); bBlast(c.clone().add(new V3(0, 2, 0)), '#6fd8ff', 9, 0.4); bburst(c.clone().add(new V3(0, 2, 0)), '#ffffff', 30, 28, 0.5, 0.6); bsnd('ice', c); }); } },
+            { name: 'Ice Slide', mob: true, icon: '⛸️', cd: 4.5, ai: [5, 20], desc: 'Slide forward on a sheet of ice and bowl people over. Gives a lift in the air.',
+                run(f, A) { faceAim(f, A); const dir = A.flat.clone(), set = new Set(); if (!f.ground) f.vel.y = Math.max(f.vel.y, 22); bsnd('ice', f.pos);
+                    bAct(f, 0.45, 'dash', 0, { lockVel: true, lockYaw: true, tick(f) { f.vel.x = dir.x * 60; f.vel.z = dir.z * 60; bfx(f.pos.clone().add(new V3(0, 0.4, 0)), new V3((Math.random() - 0.5) * 4, 2, (Math.random() - 0.5) * 4), 0.5, 0.7, hdr('#bff3ff', 1.8), 0, 1); bHitSphere(f, chest(f, 2), 2.6, { dmg: 8, kb: 14, g: 0.38, ang: 0.55, dir, slow: 1.2 }, set); }, onEnd() { f.vel.x *= 0.35; f.vel.z *= 0.35; } }); } }
+        ],
+        ult: { name: 'Blizzard', icon: '🌨️', ai: [0, 15], desc: 'Summon a blizzard around you that freezes, drags and finally blows enemies away.',
+            run(f) { bAct(f, 0.5, 'raise', 0); bsnd('ult', f.pos); const storm = new THREE.Mesh(bgeo().cyl, addMat(hdr('#9fe8ff', 0.5), 0.25)); bAddFx(storm, 3.6, (m, t) => { m.position.copy(f.pos); m.position.y += 6; m.scale.set(16, 12, 16); m.rotation.y += 0.2; m.material.opacity = 0.22 * (1 - Math.pow(t, 4)); });
+                for (let i = 0; i < 11; i++) bAfter(f, 0.3 + i * 0.3, () => { const c = f.pos.clone(); for (let k = 0; k < 14; k++) { const a = Math.random() * 7, r = Math.random() * 16; bfx(c.clone().add(new V3(Math.cos(a) * r, 2 + Math.random() * 9, Math.sin(a) * r)), new V3(-Math.sin(a) * 18, -6, Math.cos(a) * 18), 0.6, 0.45, hdr('#ffffff', 2), 0, 0); }
+                    for (const t of bEnemies(f)) { const d = Math.hypot(t.pos.x - c.x, t.pos.z - c.z); if (d < 16 && Math.abs(t.pos.y - c.y) < 12) { bApplyHit(f, t, { dmg: 3, kb: 0, stun: 0.35, slow: 0.6 }, c); bPush(f, t, new V3((c.x - t.pos.x) / d * 10, 0, (c.z - t.pos.z) / d * 10), 0, true); } } }, true);
+                bAfter(f, 3.6, () => { const c = f.pos.clone(); bHitAround(f, c, 17, { dmg: 12, kb: 28, g: 0.72, ang: 0.9, unblock: true }, null, 14, 8); bBlast(c.clone().add(new V3(0, 3, 0)), '#9fe8ff', 18, 0.6); bRing(c, '#ffffff', 20); bsnd('ice', c); brawl.shake = Math.max(brawl.shake, 0.8); }, true); } }
+    },
+    volt: {
+        name: 'Volt', el: 'volt', icon: '⚡', role: 'Lightning · speedster', speed: 27, weight: 0.88, rec: 3, m1Speed: 1.2,
+        moves: [
+            { name: 'Spark Bolt', icon: '⚡', cd: 1.8, ai: [6, 60], desc: 'A super fast lightning bolt.',
+                run(f, A) { faceAim(f, A); bAct(f, 0.18, 'cast', 0.6); bsnd('volt', f.pos); bShoot(f, A, { kind: 'orb', size: 0.7, color: '#ffe24a', trail: '#fff59a', speed: 165, r: 1.2, life: 0.5, dmg: 6, kb: 9, g: 0.22, ang: 0.35 }); } },
+            { name: 'Blink', mob: true, icon: '✨', cd: 4, ai: [14, 40], desc: 'Teleport where you aim and zap everyone around where you land.',
+                run(f, A) { const d = A.dir.clone(); d.y = clamp(d.y, -0.4, 0.55); d.normalize(); const from = f.pos.clone(); let dist = 26; if (A.tgt) dist = Math.min(26, Math.max(4, f.pos.distanceTo(A.tgt.pos) - 3));
+                    f.pos.addScaledVector(d, dist); bUnstick(f); f.vel.set(0, Math.max(0, f.vel.y), 0); bBolt(chest({ pos: from }, 3), chest(f, 3), '#ffe24a', 0.3, 0.5); bburst(chest({ pos: from }, 3), '#ffe24a', 14, 18, 0.5, 0.4); bsnd('volt', f.pos);
+                    bHitAround(f, f.pos, 5, { dmg: 7, kb: 12, g: 0.3, ang: 0.6 }, null, 6, 4); bburst(chest(f, 3), '#fff59a', 18, 20, 0.5, 0.4); f.inv = Math.max(f.inv, 0.12); if (A.tgt) f.yaw = Math.atan2(A.tgt.pos.x - f.pos.x, A.tgt.pos.z - f.pos.z); } },
+            { name: 'Chain Shock', icon: '🔗', cd: 7, ai: [0, 26], desc: 'Lightning jumps to the nearest enemy, then chains to two more.',
+                run(f, A) { let cur = A.tgt && f.pos.distanceTo(A.tgt.pos) < 30 ? A.tgt : null; if (!cur) { let best = 22; for (const t of bEnemies(f)) { const d = f.pos.distanceTo(t.pos); if (d < best) { best = d; cur = t; } } }
+                    if (!cur) { f.cds[2] = 1; bburst(chest(f, 3.5), '#ffe24a', 6, 8, 0.4, 0.3); return; }
+                    bAct(f, 0.3, 'cast', 0.3); faceAim(f, { flat: flat(cur.pos.clone().sub(f.pos)) }); bsnd('volt', f.pos);
+                    const hit = new Set(); let from = chest(f, 3.4);
+                    for (let i = 0; i < 3 && cur; i++) { const c = cur, a = from.clone(); bAfter(f, i * 0.12, () => { bBolt(a, chest(c, 3), '#ffe24a', 0.3); bApplyHit(f, c, { dmg: 8, kb: 11, g: 0.28, ang: 0.5, stun: 0.55 }, a); }, true); hit.add(c); from = chest(c, 3);
+                        let nx = null, nd = 18; for (const t of bEnemies(f)) { if (hit.has(t)) continue; const d = c.pos.distanceTo(t.pos); if (d < nd) { nd = d; nx = t; } } cur = nx; } } },
+            { name: 'Thunder Uppercut', icon: '🌩️', cd: 6, ai: [0, 6], desc: 'A rising uppercut that launches straight up. Great for getting back to the stage.',
+                run(f, A) { faceAim(f, A); const set = new Set(); bsnd('volt', f.pos); f.vel.y = 40; f.vel.addScaledVector(fwdOf(f.yaw), 8); f.ground = false; f.jumps = 1;
+                    bAct(f, 0.45, 'uppercut', 0.3, { tick(f) { bHitSphere(f, chest(f, 3.6).addScaledVector(fwdOf(f.yaw), 1.8), 3.2, { dmg: 11, kb: 19, g: 0.5, ang: 1.35 }, set); bfx(chest(f, 3), new V3((Math.random() - 0.5) * 8, -4, (Math.random() - 0.5) * 8), 0.3, 0.6, hdr('#ffe24a', 2.6), 0, 1); } }); } }
+        ],
+        ult: { name: 'Storm Call', icon: '🌩️', ai: [0, 60], desc: 'Call lightning down on every enemy on the stage at once.',
+            run(f) { bAct(f, 0.9, 'raise', 0); bsnd('ult', f.pos); const ts = bEnemies(f);
+                for (const t of ts) { const mark = new THREE.Mesh(bgeo().fxRing, addMat(hdr('#ffe24a', 2.5))); mark.rotation.x = -Math.PI / 2; bAddFx(mark, 0.8, (m, k) => { m.position.copy(t.pos); m.position.y += 0.3; m.scale.setScalar(5 * (1 - k) + 1); m.material.opacity = 0.5 + 0.5 * Math.sin(k * 40); }); }
+                bAfter(f, 0.8, () => { for (const t of ts) { if (t.dead) continue; const top = t.pos.clone().add(new V3(0, 60, 0)); bBolt(top, t.pos.clone(), '#fff59a', 0.45, 1.1); bBolt(top.clone().add(new V3(2, 0, 1)), t.pos.clone(), '#ffe24a', 0.35, 0.6); bBlast(chest(t, 2), '#ffe24a', 6, 0.35); bApplyHit(f, t, { dmg: 18, kb: 22, g: 0.6, ang: 1.2, unblock: true }, t.pos.clone().add(new V3(Math.random() - 0.5, 0, Math.random() - 0.5))); } bsnd('ko', f.pos); brawl.shake = Math.max(brawl.shake, 0.9); }, true); } }
+    },
+    gale: {
+        name: 'Gale', el: 'wind', icon: '🌪️', role: 'Wind · edge guarder', speed: 24, weight: 0.9, rec: 2,
+        moves: [
+            { name: 'Gust', icon: '🍃', cd: 3, ai: [0, 15], desc: 'A blast of wind that shoves everyone in front of you far away.',
+                run(f, A) { faceAim(f, A); bAct(f, 0.3, 'cast', 0.2); bsnd('wind', f.pos); const fw = A.flat.clone();
+                    for (let k = 0; k < 26; k++) { const d = fw.clone().applyAxisAngle(new V3(0, 1, 0), (Math.random() - 0.5) * 0.9); bfx(chest(f, 2.5 + Math.random() * 2), d.multiplyScalar(50 + Math.random() * 30), 0.35, 0.5, hdr('#c8ffe2', 1.6), 0, 2); }
+                    for (const t of bEnemies(f)) { const v = t.pos.clone().sub(f.pos); const d = Math.hypot(v.x, v.z); if (d < 16 && Math.abs(v.y) < 6 && flat(v).dot(fw) > 0.6) bApplyHit(f, t, { dmg: 4, kb: 18, g: 0.2, ang: 0.25, dir: fw }, f.pos); } } },
+            { name: 'Tornado', icon: '🌪️', cd: 7, ai: [6, 30], desc: 'Send a tornado along the ground that sucks people in and flings them.',
+                run(f, A) { faceAim(f, A); bAct(f, 0.3, 'cast', 0.3); bsnd('wind', f.pos);
+                    const g = new THREE.Group(), mats = []; for (let i = 0; i < 3; i++) { const mm = addMat(hdr('#b8ffd8', 1 - i * 0.2), 0.35); mats.push(mm); const c = new THREE.Mesh(bgeo().cone, mm); c.scale.set(3.4 - i * 0.6, 9, 3.4 - i * 0.6); c.position.y = 4.5; c.rotation.x = Math.PI; g.add(c); } g.userData.mats = mats;
+                    const carried = new Set(), dir = A.flat.clone();
+                    const p = bShoot(f, A, { kind: 'orb', size: 0.01, color: '#7dffb5', speed: 26, dir, r: 0, life: 2.4, custom(p, dt) {
+                        const pl = bPlatUnder(new V3(p.pos.x, p.pos.y + 1, p.pos.z)); if (pl) p.pos.y = pl.top; else p.pos.y -= 30 * dt; g.position.copy(p.pos); g.rotation.y += dt * 14; p.tick = (p.tick || 0) - dt;
+                        for (const t of bEnemies(f)) { const d = Math.hypot(t.pos.x - p.pos.x, t.pos.z - p.pos.z); if (d < 5 && t.pos.y - p.pos.y < 12 && t.pos.y - p.pos.y > -3 && t.inv <= 0 && t.fadeT <= 0) { carried.add(t); bPush(f, t, new V3((p.pos.x - t.pos.x) * 8 + p.vel.x, 9, (p.pos.z - t.pos.z) * 8 + p.vel.z), 0.25); if (p.tick <= 0) bApplyHit(f, t, { dmg: 2, kb: 0, stun: 0.3 }, p.pos); } }
+                        if (p.tick <= 0) p.tick = 0.22;
+                        if (p.t >= p.life) for (const t of carried) if (!t.dead) bApplyHit(f, t, { dmg: 4, kb: 18, g: 0.45, ang: 1.05, dir }, p.pos);
+                        return false; }, onEnd() { bDisposeFx(g); } });
+                    scene.add(g); } },
+            { name: 'Updraft', icon: '🪁', cd: 6, ai: [0, 7], desc: 'Launch yourself sky high with a whirlwind, knocking nearby enemies up. Best recovery in the game.',
+                run(f) { const c = f.pos.clone(); f.vel.y = 46; f.ground = false; f.jumps = 0; bsnd('wind', c); bAct(f, 0.35, 'hover', 0.8); bHitAround(f, c, 7, { dmg: 8, kb: 14, g: 0.38, ang: 1.4 }, null, 8, 3); bRing(c, '#7dffb5', 9); bPillar(c, '#b8ffd8', 14, 3, 0.45, 1.2); } },
+            { name: 'Air Slice', icon: '🌙', cd: 2.6, ai: [6, 45], desc: 'Fling a crescent of wind that cuts through everyone in its path.',
+                run(f, A) { faceAim(f, A); bAct(f, 0.24, 'punchR', 0.5); bAfter(f, 0.07, () => { bsnd('wind', f.pos); bShoot(f, A, { kind: 'crescent', color: '#7dffb5', trail: '#c8ffe2', size: 1, speed: 100, r: 2, life: 0.7, pierce: true, dmg: 7, kb: 11, g: 0.3, ang: 0.4 }); }); } }
+        ],
+        ult: { name: 'Hurricane', icon: '🌀', ai: [0, 26], desc: 'Suck in every enemy close by, then blow them all away at once.',
+            run(f) { bAct(f, 1.3, 'hover', 0, { noGrav: true, lockVel: true, tick(f) { f.vel.set(0, 2, 0); } }); f.inv = Math.max(f.inv, 1.3); bsnd('ult', f.pos);
+                const g = new THREE.Group(), mats = []; for (let i = 0; i < 3; i++) { const mm = addMat(hdr('#b8ffd8', 0.9), 0.3); mats.push(mm); const r = new THREE.Mesh(bgeo().fxRing, mm); r.rotation.x = -Math.PI / 2; g.add(r); } g.userData.mats = mats;
+                bAddFx(g, 1.3, (g, t) => { g.position.copy(f.pos); g.children.forEach((r, i) => { r.scale.setScalar(30 * (1 - ((t * 2 + i / 3) % 1))); r.position.y = 1 + i * 3; }); });
+                for (let i = 0; i < 9; i++) bAfter(f, i * 0.12, () => { for (const t of bEnemies(f)) { const v = f.pos.clone().sub(t.pos), d = v.length(); if (d < 30 && d > 3 && t.inv <= 0) { const pv = v.normalize().multiplyScalar(28); pv.y += 4; bPush(f, t, pv, 0.3); } } }, true);
+                bAfter(f, 1.2, () => { const c = f.pos.clone(); bHitAround(f, c, 13, { dmg: 20, kb: 30, g: 0.72, ang: 0.6, unblock: true }, null, 12, 10); bBlast(c, '#7dffb5', 15, 0.5); bRing(c, '#ffffff', 22); bburst(c, '#c8ffe2', 60, 50, 0.7, 0.7); bsnd('wind', c); brawl.shake = Math.max(brawl.shake, 1); }, true); } }
+    },
+    shade: {
+        name: 'Shade', el: 'shadow', icon: '🌑', role: 'Shadow · assassin', speed: 25, weight: 0.92, rec: 1,
+        moves: [
+            { name: 'Shadow Bolt', icon: '🟣', cd: 2.2, ai: [8, 50], desc: 'A dark orb that curves toward its target.',
+                run(f, A) { faceAim(f, A); bAct(f, 0.25, 'cast', 0.5); bAfter(f, 0.08, () => { bsnd('shadow', f.pos); bShoot(f, A, { kind: 'orb', size: 1, color: '#b56cff', trail: '#7a3cff', speed: 70, r: 1.4, life: 1.4, home: 3, tgt: A.tgt, dmg: 9, kb: 12, g: 0.34, ang: 0.45 }); }); } },
+            { name: 'Shadow Step', mob: true, icon: '👣', cd: 6, ai: [6, 32], desc: 'Vanish and reappear behind your target with a strike. Without a target you blink forward.',
+                run(f, A) { const from = chest(f, 3); bburst(from, '#b56cff', 20, 14, 0.7, 0.5); bsnd('shadow', f.pos);
+                    const t = A.tgt && f.pos.distanceTo(A.tgt.pos) < 34 ? A.tgt : null;
+                    if (t) { const back = fwdOf(t.yaw).multiplyScalar(-3.2); f.pos.copy(t.pos).add(back); f.pos.y = t.pos.y + 0.3; bUnstick(f); f.vel.set(0, 0, 0); f.yaw = Math.atan2(t.pos.x - f.pos.x, t.pos.z - f.pos.z); bAct(f, 0.3, 'punchR', 0.2); bAfter(f, 0.08, () => bHitSphere(f, chest(f, 3).addScaledVector(fwdOf(f.yaw), 2.4), 2.8, { dmg: 11, kb: 18, g: 0.5, ang: 0.6 })); }
+                    else { const d = A.dir.clone(); d.y = clamp(d.y, -0.3, 0.6); f.pos.addScaledVector(d.normalize(), 16); bUnstick(f); f.vel.set(0, Math.max(0, f.vel.y), 0); }
+                    bburst(chest(f, 3), '#7a3cff', 20, 14, 0.7, 0.5); f.inv = Math.max(f.inv, 0.15); } },
+            { name: 'Void Grab', icon: '🪝', cd: 7, ai: [6, 30], desc: 'Shoot a shadow chain that yanks the first enemy it hits right to you.',
+                run(f, A) { faceAim(f, A); bAct(f, 0.3, 'cast', 0.2); bsnd('shadow', f.pos);
+                    const line = new THREE.Mesh(bgeo().box, addMat(hdr('#b56cff', 2.2), 0.9));
+                    const p = bShoot(f, A, { kind: 'orb', size: 0.6, color: '#b56cff', speed: 110, r: 1.3, life: 0.32, dmg: 5, kb: 0, stun: 0.7, pull: 2.6 });
+                    bAddFx(line, 0.36, (m) => { const a = chest(f, 3.2), b = p.pos; m.position.copy(a).lerp(b, 0.5); m.scale.set(0.25, 0.25, a.distanceTo(b)); m.lookAt(b); }); } },
+            { name: 'Fade', icon: '👻', cd: 10, ai: [0, 12], desc: 'Turn into a shadow for 1.4s: nothing can hit you and you move faster.',
+                run(f) { f.fadeT = 1.4; bsnd('shadow', f.pos); bburst(chest(f, 3), '#b56cff', 26, 12, 0.7, 0.6); } }
+        ],
+        ult: { name: 'Eclipse', icon: '🌘', ai: [0, 13], desc: 'A dome of darkness that drains everyone caught inside, then bursts.',
+            run(f) { bAct(f, 0.6, 'raise', 0); bsnd('ult', f.pos); const c = f.pos.clone();
+                const dome = new THREE.Mesh(bgeo().sph, new THREE.MeshBasicMaterial({ color: '#120024', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })); dome.position.copy(c);
+                const rim = new THREE.Mesh(bgeo().fxRing, addMat(hdr('#b56cff', 2.4))); rim.rotation.x = -Math.PI / 2; rim.position.copy(c); rim.position.y += 0.3; dome.add(rim); rim.position.set(0, 0.02, 0); rim.scale.setScalar(1); dome.userData.mats = [dome.material, rim.material];
+                bAddFx(dome, 3, (m, t) => { const s = 14 * Math.min(1, t * 8); m.scale.set(s, s * 0.7, s); m.material.opacity = 0.5 * (t > 0.9 ? (1 - t) * 10 : 1); });
+                for (let i = 0; i < 10; i++) bAfter(f, 0.3 + i * 0.25, () => { for (const t of bEnemies(f)) { if (t.pos.distanceTo(c) < 14) { bApplyHit(f, t, { dmg: 2.5, kb: 0, stun: 0.3, slow: 0.5 }, c); bfx(chest(t, 3), new V3(0, 6, 0), 0.5, 0.6, hdr('#b56cff', 2.4), 0, 1); } } }, true);
+                bAfter(f, 2.8, () => { bHitAround(f, c, 15, { dmg: 10, kb: 27, g: 0.72, ang: 0.8, unblock: true }, null, 14, 8); bBlast(c, '#b56cff', 16, 0.5); bRing(c, '#7a3cff', 20); bsnd('shadow', c); brawl.shake = Math.max(brawl.shake, 0.9); }, true); } }
+    },
+    titan: {
+        name: 'Titan', el: 'earth', icon: '🪨', role: 'Earth · heavyweight', speed: 19, weight: 1.32, rec: 1, m1Dmg: 1.3, m1Speed: 0.85, jump: 0.94,
+        moves: [
+            { name: 'Boulder Toss', icon: '🪨', cd: 4, ai: [10, 45], desc: 'Lob a huge boulder that smashes on impact.',
+                run(f, A) { faceAim(f, A); bAct(f, 0.45, 'raise', 0.2); bAfter(f, 0.25, () => { bsnd('earth', f.pos); const d = A.dir.clone(); d.y += 0.22; bShoot(f, A, { kind: 'boulder', dir: d, color: '#d9a066', size: 2, speed: 62, grav: 42, r: 2.2, life: 2.2, aoe: 5.5, dmg: 13, kb: 18, g: 0.5, ang: 0.6 }); }); } },
+            { name: 'Shoulder Charge', mob: true, icon: '🐂', cd: 6, ai: [4, 24], desc: 'Charge forward like a bull. Nothing can stagger you while charging.',
+                run(f, A) { faceAim(f, A); const dir = A.flat.clone(), set = new Set(); if (!f.ground) f.vel.y = Math.max(f.vel.y, 18); bsnd('earth', f.pos); f.armorT = Math.max(f.armorT, 0.55);
+                    bAct(f, 0.5, 'dash', 0, { lockVel: true, lockYaw: true, tick(f) { f.vel.x = dir.x * 54; f.vel.z = dir.z * 54; if (Math.random() < 0.6) bfx(f.pos.clone().add(new V3(0, 0.5, 0)), new V3((Math.random() - 0.5) * 5, 3, (Math.random() - 0.5) * 5), 0.5, 0.9, hdr('#d9a066', 1.2), 6, 1); bHitSphere(f, chest(f, 3).addScaledVector(dir, 1.5), 2.8, { dmg: 11, kb: 20, g: 0.48, ang: 0.45, dir }, set); }, onEnd() { f.vel.x *= 0.25; f.vel.z *= 0.25; } }); } },
+            { name: 'Ground Slam', icon: '💥', cd: 7, ai: [0, 11], desc: 'Hop up and slam down, sending a shockwave across the ground.',
+                run(f) { f.vel.y = 24; f.ground = false; bsnd('jump', f.pos); bAct(f, 1.2, 'slam', 0.2, { tick(f, dt, a) { if (a.t > 0.25) f.vel.y = Math.min(f.vel.y, -70); bLand(f, a, () => { const c = f.pos.clone(); bHitAround(f, c, 12, { dmg: 12, kb: 17, g: 0.45, ang: 1.0 }, null, 6, 3); bRing(c, '#d9a066', 14, 0.5, 1.6); bRing(c, '#ffffff', 9, 0.35, 1.2); for (let k = 0; k < 16; k++) { const ang = k / 16 * 6.28; bfx(c.clone().add(new V3(0, 0.6, 0)), new V3(Math.cos(ang) * 26, 8, Math.sin(ang) * 26), 0.6, 1.1, hdr('#c08a5a', 1), 30, 0.5); } bsnd('earth', c); brawl.shake = Math.max(brawl.shake, f.isPlayer ? 0.7 : 0.3); }); } }); } },
+            { name: 'Stone Skin', icon: '🛡️', cd: 12, ai: [0, 20], desc: 'Harden into stone for 4s: you take less damage and can\'t be flinched.',
+                run(f) { f.armorT = 4; bsnd('earth', f.pos); bRing(f.pos, '#d9a066', 6); bburst(chest(f, 3), '#d9a066', 20, 10, 0.6, 0.5); } }
+        ],
+        ult: { name: 'Earthquake', icon: '🌋', ai: [0, 30], desc: 'Three massive shockwaves roll out across the whole stage.',
+            run(f) { bAct(f, 1.4, 'slam', 0, { armor: true }); f.armorT = Math.max(f.armorT, 1.4); bsnd('ult', f.pos);
+                [[14, 14, 0.4], [22, 18, 0.5], [32, 26, 0.7]].forEach(([r, kb, g], i) => bAfter(f, 0.35 + i * 0.4, () => { const c = f.pos.clone(); bHitAround(f, c, r, { dmg: 8, kb, g, ang: 1.15, unblock: true }, null, 5, 4); bRing(c, '#d9a066', r + 2, 0.6, 2); bRing(c, '#ffffff', r, 0.4, 1); bsnd('earth', c); brawl.shake = Math.max(brawl.shake, 1.1); for (let k = 0; k < 24; k++) { const a = k / 24 * 6.28; bfx(c.clone().add(new V3(Math.cos(a) * r * 0.7, 0.5, Math.sin(a) * r * 0.7)), new V3(0, 14 + Math.random() * 10, 0), 0.7, 1.4, hdr('#a8754a', 1), 40, 0); } }, true)); } }
+    }
+};
+const CHAMP_ORDER = ['blaze', 'frost', 'volt', 'gale', 'shade', 'titan'];
+
+// ---------- fighters ----------
+function makeFighter(o) {
+    const g = bgeo(), C = CHAMPS[o.champ], el = BEL[C.el];
+    const av = buildAvatar(o.cfg); scene.add(av.root);
+    const fistM = new THREE.MeshBasicMaterial({ color: hdr(el, 2.4) });
+    for (const arm of [av.armL, av.armR]) { const s = new THREE.Mesh(g.fist, fistM); s.position.y = -2.1; arm.add(s); }
+    const ringM = addMat(hdr(o.color, 1.8), 0.9), ring = new THREE.Mesh(g.ring, ringM); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15; av.root.add(ring);
+    const auraM = addMat(hdr(el, 0.6), 0.25), aura = new THREE.Mesh(g.sph, auraM); aura.scale.set(2.6, 3.5, 2.6); aura.position.y = 2.8; aura.visible = false; av.root.add(aura);
+    const shieldM = addMat(hdr('#7fd4ff', 1.6), 0.4), shield = new THREE.Mesh(g.disc, shieldM); shield.position.set(0, 3, 1.7); shield.scale.setScalar(2.5); shield.visible = false; av.root.add(shield);
+    const iceM = new THREE.MeshStandardMaterial({ color: '#c8f2ff', transparent: true, opacity: 0.55, roughness: 0.08, metalness: 0.1, emissive: '#3fb8ff', emissiveIntensity: 0.5 });
+    const ice = new THREE.Mesh(g.box, iceM); ice.scale.set(3.8, 6.4, 3.8); ice.position.y = 3; ice.visible = false; av.root.add(ice);
+    const olM = o.outline ? bOutline(av, o.outline) : null;
+    let tag = null;
+    if (!o.isPlayer) { tag = document.createElement('div'); tag.className = 'btag ' + (o.ally ? 'ally' : 'enemy'); tag.innerHTML = `<span>${o.ally ? '🛡 ' : ''}${esc(o.name)}</span><b>0%</b>`; $('bTags').appendChild(tag); }
+    return { local: true, owner: null, idx: o.id, ...o, C, el, av, fistM, ringM, auraM, aura, shieldM, shield, iceM, ice, olM, tag, pos: new V3(), vel: new V3(), yaw: 0, ground: false, jumps: 0, airDashes: 0, en: 100, enT: 9, enFail: 0, jumpCD: 0, sprinting: false,
+        pct: 0, stocks: 3, cds: [0, 0, 0, 0], ult: 0, act: null, stun: 0, inv: 0, block: false, gbreak: 0, dashCD: 0, dashT: 0, dashDir: new V3(), m1CD: 0,
+        slowT: 0, freezeT: 0, armorT: 0, fadeT: 0, faded: false, dead: false, out: false, outAt: 0, respawnT: 0, kos: 0, falls: 0, dealt: 0, lastHit: null, lastHitT: -99,
+        combo: 0, comboT: 0, tumble: 0, walkPh: 0, hitT: 0, shownPct: -1, ai: { t: 0, tgt: null, strafe: 1, blockT: 0, wander: Math.random() * 6 } };
+}
+// cartoon outline: a slightly bigger back-faced copy of every body part (red = enemy, blue = teammate)
+function bOutline(av, col) {
+    const m = new THREE.MeshBasicMaterial({ color: hdr(col, 1.4), side: THREE.BackSide }), sz = new V3(), c = new V3(), T = 0.17;
+    for (const p of av.parts) {
+        const ms = Array.isArray(p.material) ? p.material : [p.material];
+        if (!p.geometry || ms.some(x => x.transparent)) continue;
+        const g = p.geometry; if (!g.boundingBox) g.computeBoundingBox(); g.boundingBox.getSize(sz); g.boundingBox.getCenter(c);
+        const o = new THREE.Mesh(g, m), k = (v, s) => 1 + 2 * T / Math.max(0.05, v * Math.abs(s));
+        o.scale.set(k(sz.x, p.scale.x), k(sz.y, p.scale.y), k(sz.z, p.scale.z));
+        o.position.set(c.x * (1 - o.scale.x), c.y * (1 - o.scale.y), c.z * (1 - o.scale.z));
+        p.add(o);
+    }
+    return m;
+}
+function disposeFighter(f) {
+    scene.remove(f.av.root); disposeAvatar(f.av);
+    [f.fistM, f.ringM, f.auraM, f.shieldM, f.iceM, f.olM].forEach(m => m && m.dispose());
+    if (f.tag) f.tag.remove();
+}
+// air jumps get pricier each time (14, 20, 26...) so recovering is possible but not endless
+const bAirJumpCost = (f) => EN.airJump + EN.airJumpUp * f.jumps;
+const bAirDashCost = (f) => EN.dash + (f.ground ? 0 : EN.airDashUp * f.airDashes);
+function bJump(f) {
+    if (f.jumpCD > 0) return;
+    if (f.ground) { if (!bSpend(f, EN.jump)) return; f.vel.y = 40 * (f.C.jump || 1); f.ground = false; f.jumpCD = 0.2; bsnd('jump', f.pos); }
+    else { if (!bSpend(f, bAirJumpCost(f))) return; f.jumps++; f.jumpCD = EN.jumpGap; f.vel.y = Math.max(f.vel.y, 37 * (f.C.jump || 1) * Math.max(0.72, 1 - 0.07 * (f.jumps - 1))); bRing(f.pos, '#ffffff', 4, 0.3, 1.4); bsnd('jump', f.pos); if (brawl.net && f.local) bNetSend({ k: 'fx', i: f.idx, e: 'dj' }); }
+}
+function bDash(f, wish) {
+    if (f.dashCD > 0 || f.act) return;
+    if (!bSpend(f, bAirDashCost(f))) return;
+    const d = wish.lengthSq() > 0.01 ? flat(wish) : fwdOf(f.yaw);
+    f.dashDir.copy(d); f.dashT = 0.17; f.dashCD = EN.dashGap; f.inv = Math.max(f.inv, 0.17); if (!f.ground) { f.airDashes++; f.vel.y = Math.max(f.vel.y, 4); }
+    bburst(chest(f, 2.5), BEL[f.C.el], 10, 10, 0.45, 0.35); bsnd('dash', f.pos);
+    if (brawl.net && f.local) bNetSend({ k: 'fx', i: f.idx, e: 'dash' });
+}
+function bM1(f, A) {
+    if (f.m1CD > 0) return;
+    if (f.act && !(f.act.m1 && f.act.t > f.act.dur * 0.62)) return;
+    f.combo = (f.comboT > 0 ? f.combo % 4 : 0) + 1; f.comboT = 0.8;
+    if (brawl.net && f.local) bNetAb(f, 5, A);
+    const fin = f.combo === 4, sp = f.C.m1Speed || 1, k = f.C.m1Dmg || 1, dur = (fin ? 0.38 : 0.26) / sp;
+    faceAim(f, A);
+    bAct(f, dur, fin ? 'kick' : (f.combo % 2 ? 'punchR' : 'punchL'), 0.35, { m1: true });
+    f.vel.addScaledVector(fwdOf(f.yaw), fin ? 9 : 5);
+    bsnd('swing', f.pos);
+    bAfter(f, dur * 0.42, () => {
+        const c = chest(f, 2.9).addScaledVector(fwdOf(f.yaw), 2.7);
+        bHitSphere(f, c, 2.5, fin ? { dmg: 6 * k, kb: 18, g: 0.4, ang: 0.6 } : { dmg: 3 * k, kb: 4, g: 0.02, ang: 0.2, stun: 0.36 });
+        if (Math.random() < 0.7) bfx(c, fwdOf(f.yaw).multiplyScalar(10), 0.15, fin ? 1.2 : 0.7, hdr(f.el, 2.2), 0, 3);
+    });
+    if (fin) { f.m1CD = 0.5; f.combo = 0; f.comboT = 0; }
+}
+function bUse(f, i, A) {
+    if (f.cds[i] > 0 || f.act) return;
+    const m = f.C.moves[i]; f.cds[i] = m.cd; if (f.isPlayer) brawl.buf = null; m.run(f, A);
+    if (brawl.net && f.local) bNetAb(f, i, A);
+}
+function bUlt(f, A) {
+    if (f.ult < 100 || f.act) return;
+    f.ult = 0; f.ultLock = brawl.t + 4.5; if (f.isPlayer) brawl.buf = null; f.C.ult.run(f, A);
+    if (brawl.net && f.local) bNetAb(f, 4, A);
+    bBlast(chest(f, 3), f.el, 5, 0.4); bRing(f.pos, f.el, 10, 0.5);
+    feed(`<b style="color:${f.el}">${esc(f.name)}</b> used ${f.C.ult.icon} ${f.C.ult.name}!`);
+    if (f.isPlayer) brawl.shake = Math.max(brawl.shake, 0.4);
+}
+
+// ---------- platforms ----------
+function bUnstick(f) { for (const P of brawl.S.plats) if (!P.thin && bInPlat(P, f.pos.x, f.pos.z, 0) && f.pos.y < P.top && f.pos.y > P.bot - 5) f.pos.y = P.top; }
+const bInPlat = (P, x, z, pad) => P.cyl ? Math.hypot(x - P.x, z - P.z) <= P.r + pad : (x >= P.x0 - pad && x <= P.x1 + pad && z >= P.z0 - pad && z <= P.z1 + pad);
+function bPlatUnder(p) { let best = null; for (const P of brawl.S.plats) if (bInPlat(P, p.x, p.z, 0) && P.top <= p.y + 2 && (!best || P.top > best.top)) best = P; return best; }
+function bCollide(f, prevY) {
+    const R = 1.3, H = 5.4; let ground = false;
+    for (const P of brawl.S.plats) {
+        const inside = bInPlat(P, f.pos.x, f.pos.z, 0);
+        if (inside && f.vel.y <= 0 && prevY >= P.top - 0.7 && f.pos.y <= P.top + 0.05) {
+            if (f.stun > 0 && f.vel.y < -60) { f.vel.y = -f.vel.y * 0.35; f.pos.y = P.top + 0.05; bburst(f.pos, '#ffffff', 8, 10, 0.5, 0.4); continue; }
+            f.pos.y = P.top; f.vel.y = 0; ground = true; continue;
+        }
+        if (P.thin || f.pos.y >= P.top - 0.7 || f.pos.y + H <= P.bot) continue;
+        // ledge snap: if you're just under the edge and not tumbling, pull yourself up
+        const ledge = f.pos.y > P.top - 3.8 && f.stun <= 0 && f.vel.y < 30 && !(f.act && f.act.lockVel);
+        if (P.cyl) {
+            const dx = f.pos.x - P.x, dz = f.pos.z - P.z, d = Math.hypot(dx, dz);
+            if (d >= P.r + R || d < 0.001) continue;
+            const nx = dx / d, nz = dz / d;
+            if (ledge) { f.pos.set(P.x + nx * (P.r - 1.2), P.top, P.z + nz * (P.r - 1.2)); f.vel.set(0, 0, 0); ground = true; bburst(f.pos, '#ffffff', 6, 6, 0.35, 0.3); continue; }
+            f.pos.x = P.x + nx * (P.r + R); f.pos.z = P.z + nz * (P.r + R);
+            const vn = f.vel.x * nx + f.vel.z * nz; if (vn < 0) { f.vel.x -= vn * nx; f.vel.z -= vn * nz; }
+        } else {
+            const ex0 = P.x0 - R, ex1 = P.x1 + R, ez0 = P.z0 - R, ez1 = P.z1 + R;
+            if (f.pos.x <= ex0 || f.pos.x >= ex1 || f.pos.z <= ez0 || f.pos.z >= ez1) continue;
+            if (ledge) { f.pos.x = clamp(f.pos.x, P.x0 + 1.2, P.x1 - 1.2); f.pos.z = clamp(f.pos.z, P.z0 + 1.2, P.z1 - 1.2); f.pos.y = P.top; f.vel.set(0, 0, 0); ground = true; continue; }
+            const pens = [[f.pos.x - ex0, -1, 0], [ex1 - f.pos.x, 1, 0], [f.pos.z - ez0, 0, -1], [ez1 - f.pos.z, 0, 1]].sort((a, b) => a[0] - b[0]);
+            const [pen, nx, nz] = pens[0];
+            f.pos.x += nx * pen; f.pos.z += nz * pen;
+            const vn = f.vel.x * nx + f.vel.z * nz; if (vn < 0) { f.vel.x -= vn * nx; f.vel.z -= vn * nz; }
+        }
+    }
+    if (ground && !f.ground) { f.jumps = 0; f.airDashes = 0; f.tumble = 0; if (prevY - f.pos.y > 0.3 || f.vel.y < -30) bburst(f.pos, '#ffffff', 4, 6, 0.4, 0.3); }
+    f.ground = ground;
+}
+
+// ---------- one fighter, one tick ----------
+function bStepFighter(f, I, dt) {
+    if (f.dead) { if (!f.out) { f.respawnT -= dt; if (f.respawnT <= 0) bRespawn(f); } return; }
+    for (let i = 0; i < 4; i++) f.cds[i] = Math.max(0, f.cds[i] - dt);
+    f.stun = Math.max(0, f.stun - dt); f.inv = Math.max(0, f.inv - dt); f.dashCD = Math.max(0, f.dashCD - dt); f.m1CD = Math.max(0, f.m1CD - dt);
+    f.slowT = Math.max(0, f.slowT - dt); f.freezeT = Math.max(0, f.freezeT - dt); f.armorT = Math.max(0, f.armorT - dt); f.fadeT = Math.max(0, f.fadeT - dt);
+    f.gbreak = Math.max(0, f.gbreak - dt); f.comboT = Math.max(0, f.comboT - dt); f.hitT = Math.max(0, f.hitT - dt); f.jumpCD = Math.max(0, f.jumpCD - dt); f.enFail = Math.max(0, f.enFail - dt);
+    if (f.act) { f.act.t += dt; if (f.act.tick) f.act.tick(f, dt, f.act); if (f.act && f.act.t >= f.act.dur) { const e = f.act.onEnd; f.act = null; if (e) e(); } }
+    const free = f.stun <= 0 && f.freezeT <= 0 && brawl.phase === 'fight';
+    f.block = free && I.block && !f.act && f.gbreak <= 0 && f.en > 0 && f.dashT <= 0 && f.ground;
+    f.sprinting = free && !!I.sprint && I.wish.lengthSq() > 0.01 && !f.block && !f.act && f.en > 0;
+    if (f.block) { f.en -= EN.block * dt; f.enT = 0; if (f.en <= 0) bGuardBreak(f); }
+    else if (f.sprinting) { f.en = Math.max(0, f.en - EN.sprint * dt); f.enT = 0; if (f.ground && Math.random() < 0.35) bfx(f.pos.clone().add(new V3(0, 0.4, 0)), new V3((Math.random() - 0.5) * 4, 3, (Math.random() - 0.5) * 4), 0.35, 0.5, hdr('#ffffff', 0.6), 0, 1); }
+    f.enT += dt; if (f.enT > EN.delay && !f.block && !f.sprinting) f.en = Math.min(100, f.en + dt * (f.ground ? EN.regen : EN.airRegen));
+    if (free) {
+        if (I.jump) bJump(f);
+        if (I.dash) bDash(f, I.wish);
+        if (I.ult && f.ult >= 100 && !f.act) bUlt(f, I.aim());
+        else if (I.ab >= 0 && f.cds[I.ab] <= 0 && !f.act) bUse(f, I.ab, I.aim());
+        else if (I.m1) bM1(f, I.aim());
+    }
+    const spd = f.C.speed * (f.slowT > 0 ? 0.55 : 1) * (f.fadeT > 0 ? 1.35 : 1) * (f.block ? 0.25 : 1) * (f.act ? f.act.mv : 1) * (f.sprinting ? 1.45 : 1);
+    if (f.dashT > 0) {
+        f.dashT -= dt; f.vel.x = f.dashDir.x * 80; f.vel.z = f.dashDir.z * 80; f.vel.y = Math.max(f.vel.y, f.ground ? 0 : -2);
+        if (Math.random() < 0.8) bfx(chest(f, 2.6), new V3(0, 0, 0), 0.25, 0.8, hdr(f.el, 1.4), 0, 0);
+        if (f.dashT <= 0) { f.vel.x *= 0.3; f.vel.z *= 0.3; }
+    } else if (f.act && f.act.lockVel) { /* the move steers */ }
+    else if (free) {
+        const wx = I.wish.x * spd, wz = I.wish.z * spd;
+        if (f.ground) { const k = 1 - Math.exp(-14 * dt); f.vel.x += (wx - f.vel.x) * k; f.vel.z += (wz - f.vel.z) * k; }
+        else if (I.wish.lengthSq() > 0.01) { const dx = wx - f.vel.x, dz = wz - f.vel.z, dl = Math.hypot(dx, dz), m = Math.min(1, 60 * dt / Math.max(dl, 1e-4)); f.vel.x += dx * m; f.vel.z += dz * m; }
+        else { const k = Math.exp(-1.5 * dt); f.vel.x *= k; f.vel.z *= k; }
+    } else { const k = f.ground ? Math.exp(-7 * dt) : Math.exp(-0.35 * dt); f.vel.x *= k; f.vel.z *= k; }
+    if (!(f.act && f.act.noGrav)) f.vel.y = Math.max(-BFALL, f.vel.y - BG * dt);
+    const prevY = f.pos.y;
+    f.pos.addScaledVector(f.vel, dt);
+    bCollide(f, prevY);
+    // facing: the player faces the camera (shift-lock style); bots face whoever they're fighting
+    if (!(f.act && f.act.lockYaw)) {
+        if (f.isPlayer && !brawl.auto) f.yaw = cam.yaw + Math.PI;
+        else if (f.ai.face) f.yaw = angLerp(f.yaw, Math.atan2(f.ai.face.x, f.ai.face.z), Math.min(1, dt * 12));
+    }
+    if (f.tumble && !f.ground && Math.hypot(f.vel.x, f.vel.y, f.vel.z) > 45 && Math.random() < 0.7) bfx(chest(f, 2.5), new V3(0, 0, 0), 0.6, 1.1, hdr('#ffffff', 0.7), 0, 0);
+    // blast zones
+    const rx = f.pos.x - BX, rz = f.pos.z - BZ, ry = f.pos.y - BY;
+    if (ry < -70 || ry > 150 || Math.hypot(rx, rz) > brawl.S.R + 150) bKO(f);
+}
+function bRespawn(f) {
+    const sp = brawl.S.spawns[(Math.random() * brawl.S.spawns.length) | 0];
+    f.pos.set(BX + sp[0], BY + 24, BZ + sp[1]); f.vel.set(0, -8, 0); if (f.isPlayer && brawl.lock === null) brawl.lockWas = null;
+    f.dead = false; f.av.root.visible = true; f.pct = 0; f.inv = 2.4; f.stun = 0; f.freezeT = 0; f.slowT = 0; f.en = 100; f.enT = 9; f.tumble = 0; f.ground = false; f.jumps = 1; f.act = null; f.fadeT = 0; f.armorT = 0;
+    bPillar(f.pos.clone().add(new V3(0, -24, 0)), f.color, 40, 2.5, 0.8, 1.4); bsnd('beep', f.pos);
+    if (brawl.net && f.local) bNetSend({ k: 'rs', i: f.idx });
+}
+function bKO(f, net) {
+    if (f.dead && !net) return;
+    const p = f.pos.clone(), c = new V3(BX, BY, BZ);
+    const toC = c.clone().sub(p).normalize();
+    p.y = Math.max(p.y, BY - 40);
+    bBlast(p, f.el, 16, 0.7, 2); bBlast(p, '#ffffff', 8, 0.35, 2.5); bburst(p, f.el, 60, 55, 1.2, 0.9); bburst(p, '#ffffff', 30, 40, 0.8, 0.6);
+    const beam = new THREE.Mesh(bgeo().box, addMat(hdr(f.color, 2.5), 0.9)); beam.position.copy(p).addScaledVector(toC, 30); beam.scale.set(3, 3, 60); beam.lookAt(c);
+    bAddFx(beam, 0.6, (m, t) => { m.material.opacity = 0.9 * (1 - t); m.scale.x = m.scale.y = 3 * (1 - t) + 0.2; });
+    bsnd('ko', camera.position);
+    brawl.shake = Math.max(brawl.shake, 1.1);
+    f.dead = true; f.av.root.visible = false; f.stocks = net ? net.st : f.stocks - 1; f.falls++; bCancel(f); f.act = null; f.vel.set(0, 0, 0);
+    if (f.faded) bSetFade(f, false);
+    const killer = net ? (net.by >= 0 ? brawl.fighters[net.by] : null) : f.lastHit && f.lastHit !== f && brawl.t - f.lastHitT < 8 ? f.lastHit : null;
+    if (brawl.net && !net) bNetSend({ k: 'ko', i: f.idx, by: killer ? killer.idx : -1, st: f.stocks });
+    if (killer) killer.kos++;
+    const nm = (x) => `<b style="color:${x.color}">${esc(x.name)}</b>`;
+    feed(killer ? `${nm(killer)} 💥 ${nm(f)}` : `${nm(f)} fell off`);
+    if (f.stocks <= 0) { f.out = true; f.outAt = brawl.t; feed(`${nm(f)} is out!`); } else f.respawnT = 2.2;
+    if (f.isPlayer) brawlMsg(f.stocks > 0 ? 'KO!' : 'ELIMINATED', f.stocks > 0 ? `${f.stocks} ${f.stocks === 1 ? 'life' : 'lives'} left` : 'Spectating…', 1.8);
+    else if (killer && killer.isPlayer) brawlMsg('KO!', `You launched ${esc(f.name)}`, 1.2);
+    bCheckEnd();
+}
+function bCheckEnd() {
+    if (brawl.phase !== 'fight') return;
+    if (brawl.net && !Net.isHost('brawl')) return;
+    const alive = brawl.fighters.filter(f => !f.out), solo = brawl.cfg.mode === 'solo';
+    const sides = new Set(alive.map(f => solo ? f.id : f.team));
+    if (sides.size > 1) return;
+    brawl.phase = 'over'; brawl.overT = 0;
+    brawl.winner = alive[0] || null; brawl.winTeam = alive[0] ? alive[0].team : -1;
+    brawlMsg('GAME!', '', 2.6);
+    if (brawl.net) bNetSend({ k: 'end', w: brawl.winner ? brawl.winner.idx : -1, wt: brawl.winTeam });
+}
+function feed(html) {
+    const el = document.createElement('div'); el.innerHTML = html; $('bFeed').prepend(el);
+    while ($('bFeed').children.length > 5) $('bFeed').lastChild.remove();
+    setTimeout(() => el.remove(), 4500);
+}
+function brawlMsg(text, sub, dur = 1.5) { const el = $('bMsg'); el.innerHTML = text ? `${text}${sub ? `<small>${sub}</small>` : ''}` : ''; el.classList.remove('pop'); void el.offsetWidth; if (text) el.classList.add('pop'); brawl.msgT = dur; }
+
+// ---------- aiming ----------
+function bAim(f, T, err = 0) {
+    const from = chest(f, 3.2);
+    if (T) {
+        const to = chest(T, 2.8).addScaledVector(T.vel, Math.min(0.25, from.distanceTo(T.pos) / 120));
+        const dir = to.sub(from).normalize();
+        if (err) dir.applyAxisAngle(new V3(0, 1, 0), (Math.random() - 0.5) * err).normalize();
+        return { dir, flat: flat(dir), tgt: T, point: T.pos.clone() };
+    }
+    const fw = fwdOf(f.yaw); return { dir: fw.clone(), flat: fw, tgt: null, point: f.pos.clone().addScaledVector(fw, 20) };
+}
+function bPlayerAim(f) {
+    if (brawl.lock && !brawl.lock.dead) return bAim(f, brawl.lock);
+    const cf = new V3(); camera.getWorldDirection(cf); const cp = camera.position;
+    let best = null, ba = document.pointerLockElement === canvas ? 0.2 : 0.9;
+    for (const t of bEnemies(f)) { if (t.fadeT > 0) continue; const v = chest(t, 3).sub(cp); if (v.length() > 90) continue; const a = v.angleTo(cf); if (a < ba) { ba = a; best = t; } }
+    if (best) return bAim(f, best);
+    let tHit = 60; if (cf.y < -0.02) tHit = clamp((BY - cp.y) / cf.y, 8, 90);
+    const point = cp.clone().addScaledVector(cf, tHit), from = chest(f, 3.2);
+    const dir = point.clone().sub(from); if (dir.lengthSq() < 1) dir.copy(cf); dir.normalize();
+    return { dir, flat: flat(cf), tgt: null, point };
+}
+
+// ---------- inputs ----------
+function bPlayerInput(f) {
+    const k = keys, on = !uiOpen;
+    const x = on ? (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0) : 0, y = on ? (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0) : 0;
+    const fwd = new V3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)), right = new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
+    const wish = fwd.multiplyScalar(y).add(right.multiplyScalar(x)); if (wish.lengthSq() > 1) wish.normalize();
+    const q = brawl.q; brawl.q = {};
+    if (q.ab !== undefined) { brawl.buf = { ab: q.ab, ult: false, t: 0.35 }; } else if (q.ult) brawl.buf = { ab: -1, ult: true, t: 0.35 };
+    const B = brawl.buf; if (B) { B.t -= STEPDT; if (B.t <= 0) brawl.buf = null; }
+    if (!on) return { wish, jump: false, dash: false, m1: false, ab: -1, ult: false, block: false, sprint: false, aim: () => bPlayerAim(f) };
+    return { wish, jump: !!q.jump, dash: !!q.dash, m1: !!q.m1 || brawl.m1Held || !!k.KeyJ, ab: B && brawl.buf ? B.ab : -1, ult: !!(B && brawl.buf && B.ult), block: !!(k.KeyF || k.KeyK || brawl.blockMouse), sprint: !!(k.ShiftLeft || k.ShiftRight), aim: () => bPlayerAim(f) };
+}
+// where's solid ground for a bot to aim for
+function bHome(p) {
+    let best = null, bs = 1e9;
+    for (const P of brawl.S.plats) {
+        const cx = P.cyl ? P.x : (P.x0 + P.x1) / 2, cz = P.cyl ? P.z : (P.z0 + P.z1) / 2;
+        let hd; if (P.cyl) hd = Math.max(0, Math.hypot(p.x - P.x, p.z - P.z) - P.r); else hd = Math.hypot(Math.max(P.x0 - p.x, 0, p.x - P.x1), Math.max(P.z0 - p.z, 0, p.z - P.z1));
+        const s = hd + Math.max(0, P.top - p.y) * 2.2 + (P.thin ? 8 : 0);
+        if (s < bs) { bs = s; best = { P, cx, cz, hd }; }
+    }
+    return best;
+}
+function bEdgeDist(P, x, z) { return P.cyl ? P.r - Math.hypot(x - P.x, z - P.z) : Math.min(x - P.x0, P.x1 - x, z - P.z0, P.z1 - z); }
+function bBotInput(f, dt) {
+    const A = f.ai, I = { wish: new V3(), jump: false, dash: false, m1: false, ab: -1, ult: false, block: false, sprint: false, aim: null };
+    I.aim = () => bAim(f, A.tgt, (1 - f.skill) * 0.5);
+    if (brawl.phase !== 'fight' || f.stun > 0 || f.freezeT > 0) return I;
+    A.t -= dt; A.blockT -= dt; A.wander -= dt;
+    const en = bEnemies(f);
+    if (A.t <= 0 || !A.tgt || A.tgt.dead) {
+        A.t = 0.8 + Math.random() * 1.2; let bs = 1e9; A.tgt = null;
+        for (const o of en) { const s = o.pos.distanceTo(f.pos) - o.pct * 0.06 * f.skill + (o === A.tgt ? -8 : 0) + (o.isPlayer ? -2 : 0) + Math.random() * 6; if (s < bs) { bs = s; A.tgt = o; } }
+        A.strafe = Math.random() < 0.5 ? -1 : 1;
+    }
+    // off the stage: get back!
+    const H = bHome(f.pos), onStage = H && H.hd < 0.5 && f.pos.y > H.P.top - 1;
+    if (!onStage && H) {
+        const to = new V3(H.cx - f.pos.x, 0, H.cz - f.pos.z).normalize(); I.wish.copy(to); A.face = to;
+        const below = f.pos.y < H.P.top + 4;
+        if (f.vel.y < 6 && below) {
+            if (!f.ground && f.jumpCD <= 0 && f.en >= bAirJumpCost(f) && (f.jumps < 2 || f.pos.y < H.P.top - 2)) I.jump = true;
+            else if (f.cds[f.C.rec] <= 0 && Math.random() < 0.5 + f.skill * 0.5) { I.ab = f.C.rec; const tgtP = new V3(H.cx, H.P.top + 8, H.cz); I.aim = () => { const from = chest(f, 3), d = tgtP.clone().sub(from).normalize(); return { dir: d, flat: flat(d), tgt: null, point: new V3(H.cx, H.P.top, H.cz) }; }; }
+            else if (f.dashCD <= 0 && f.en >= bAirDashCost(f) + 10 && Math.hypot(H.cx - f.pos.x, H.cz - f.pos.z) > 20) I.dash = true;
+        }
+        return I;
+    }
+    const T = A.tgt;
+    if (!T) { const a = A.wander; I.wish.set(Math.cos(a), 0, Math.sin(a)).multiplyScalar(0.4); return I; }
+    const v = T.pos.clone().sub(f.pos), d = Math.hypot(v.x, v.z), dy = T.pos.y - f.pos.y, dirT = flat(v);
+    A.face = dirT;
+    // keep fighting distance and circle a bit
+    const want = f.C.speed > 24 || T.pct > 80 ? 2.6 : 3.2;
+    if (d > want) I.wish.copy(dirT); else if (d < want - 1.2) I.wish.copy(dirT).negate().multiplyScalar(0.5);
+    I.wish.add(new V3(-dirT.z, 0, dirT.x).multiplyScalar(A.strafe * (d < 10 ? 0.45 : 0.2)));
+    // don't walk off the edge
+    if (H) { const ed = bEdgeDist(H.P, f.pos.x, f.pos.z); if (ed < 7) { const inward = new V3(H.cx - f.pos.x, 0, H.cz - f.pos.z).normalize(); if (I.wish.dot(inward) < 0.2) I.wish.addScaledVector(inward, 1.2 * (1 - ed / 7)); } }
+    if (I.wish.lengthSq() > 1) I.wish.normalize();
+    // attack
+    if (d < 4.6 && Math.abs(dy) < 4.5 && Math.random() < dt * 10 * f.skill) I.m1 = true;
+    const tOn = T.ground || !!bPlatUnder(T.pos);   // never rush after someone who's already off the stage
+    for (let i = 0; i < 4; i++) { const m = f.C.moves[i]; if (m.mob && !tOn) continue; if (f.cds[i] <= 0 && d >= m.ai[0] && d <= m.ai[1] && Math.abs(dy) < 14 && Math.random() < dt * 1.0 * f.skill) { I.ab = i; break; } }
+    if (f.ult >= 100 && d <= f.C.ult.ai[1] && Math.random() < dt * 2) I.ult = true;
+    // block when someone close is winding up
+    if (A.blockT <= 0 && Math.random() < dt * 4 * f.skill) { const thr = en.find(o => o.act && !o.act.m1 && o.pos.distanceTo(f.pos) < 10); if (thr && Math.random() < 0.45 * f.skill) A.blockT = 0.35 + Math.random() * 0.35; else if (T.act && T.act.m1 && d < 5 && Math.random() < 0.18 * f.skill) A.blockT = 0.3; }
+    I.block = A.blockT > 0 && f.en > 25;
+    if (I.block) { I.m1 = false; I.ab = -1; }
+    // jumping: reach targets above, dodge, follow up into the air
+    if (f.ground && ((dy > 4 && d < 16) || Math.random() < dt * 0.35)) I.jump = true;
+    else if (!f.ground && f.vel.y < 0 && dy > 2 && f.jumps < 1 && f.en > 40 && Math.random() < dt * 4) I.jump = true;
+    if (d > 18 && d < 40 && f.ground && tOn && f.en > 50 && Math.random() < dt * 0.6 * f.skill) I.dash = true;
+    I.sprint = d > 14 && f.en > 45 && f.ground;
+    if (T.tumble && d < 30 && !T.ground && tOn && Math.random() < dt * 2 * f.skill) { I.wish.copy(dirT); }   // chase launched enemies (but not off the edge)
+    return I;
+}
+
+// ---------- the match ----------
+function brawlStep(dt) {
+    if (!brawl.active) return;
+    if (brawl.phase === 'over') {
+        brawl.overT += dt; brawl.slow = brawl.overT < 1.2 ? 0.3 : 1;
+        if (brawl.overT > 3 && $('brawlResults').classList.contains('hidden')) bShowResults();
+    } else brawl.slow = 1;
+    if (brawl.hitstop > 0) { brawl.hitstop -= dt; return; }
+    const sdt = dt * brawl.slow;
+    brawl.t += sdt;
+    if (brawl.phase === 'countdown') {
+        const prev = Math.ceil(brawl.cd); brawl.cd -= dt; const n = Math.ceil(brawl.cd);
+        if (n !== prev && n > 0 && n <= 3) { brawlMsg(String(n), '', 0.9); bsnd('beep'); }
+        if (brawl.cd <= 0) { brawl.phase = 'fight'; brawlMsg('FIGHT!', 'Knock them off the stage', 1.2); bsnd('go'); }
+    }
+    const inputs = brawl.fighters.map(f => !f.local ? null : f.isPlayer && !brawl.auto ? bPlayerInput(f) : bBotInput(f, sdt));
+    brawl.fighters.forEach((f, i) => f.local ? bStepFighter(f, inputs[i], sdt) : bRemoteStep(f, sdt));
+    // timers
+    for (const t of brawl.timers) t.t -= sdt;
+    const due = brawl.timers.filter(t => t.t <= 0); brawl.timers = brawl.timers.filter(t => t.t > 0);
+    for (const t of due) if (!t.f || !t.f.dead || t.keep) t.fn();
+    bProjStep(sdt);
+    // fighters don't stand inside each other
+    const F = brawl.fighters;
+    for (let i = 0; i < F.length; i++) for (let j = i + 1; j < F.length; j++) {
+        const a = F[i], b = F[j]; if (a.dead || b.dead || a.fadeT > 0 || b.fadeT > 0) continue;
+        const dx = a.pos.x - b.pos.x, dz = a.pos.z - b.pos.z, d = Math.hypot(dx, dz);
+        if (d < 2.4 && d > 0.001 && Math.abs(a.pos.y - b.pos.y) < 4.5) { const k = (2.4 - d) * (a.local && b.local ? 0.5 : 1) / d; if (a.local) { a.pos.x += dx * k; a.pos.z += dz * k; } if (b.local) { b.pos.x -= dx * k; b.pos.z -= dz * k; } }
+    }
+    if (brawl.net) bNetTick(sdt);
+}
+function bSetFade(f, on) {
+    f.faded = on;
+    if (!f.matT) f.matT = f.av.mats.map(m => m.transparent);
+    f.av.mats.forEach((m, i) => { m.transparent = on || f.matT[i]; m.opacity = on ? 0.22 : 1; m.needsUpdate = true; });
+    if (f.olM) f.olM.visible = !on;
+}
+function bAnimFighter(f, dt) {
+    const av = f.av;
+    if (f.dead) return;
+    av.root.position.copy(f.pos); av.root.rotation.y = f.yaw;
+    av.root.visible = !(f.inv > 0.2 && brawl.phase === 'fight' && Math.floor(simT * 16) % 2 === 0 && f.dashT <= 0);
+    if (f.fadeT > 0 !== f.faded) bSetFade(f, f.fadeT > 0);
+    f.ice.visible = f.freezeT > 0;
+    f.shield.visible = f.block; f.shieldM.opacity = 0.15 + 0.4 * f.en / 100;
+    f.aura.visible = f.armorT > 0 || f.fadeT > 0;
+    if (f.armorT > 0) f.auraM.color.copy(hdr('#d9a066', 0.7)); else if (f.fadeT > 0) f.auraM.color.copy(hdr('#b56cff', 0.8));
+    f.fistM.color.copy(hdr(f.el, 2 + Math.sin(simT * 6) * 0.5 + (f.act ? 1.5 : 0)));
+    if (f.freezeT > 0) return;
+    const hs = Math.hypot(f.vel.x, f.vel.z);
+    let st = 'idle'; if (!f.ground) st = f.vel.y > 0 ? 'jump' : 'fall'; else if (hs > 2) st = 'walk';
+    f.walkPh += dt * hs * (f.sprinting ? 0.48 : 0.55);
+    animateAvatar(av, st, dt, f.walkPh, hs * 0.75, simT);
+    const a = f.act ? f.act.anim : (f.block ? 'block' : f.stun > 0 ? 'hurt' : null), k = 0.5;
+    const R = (o, ax, v) => { o.rotation[ax] = lerp(o.rotation[ax], v, k); };
+    switch (a) {
+        case 'cast': R(av.armL, 'x', -1.55); R(av.armR, 'x', -1.55); R(av.armL, 'z', -0.15); R(av.armR, 'z', 0.15); break;
+        case 'punchR': R(av.armR, 'x', -1.65); R(av.armL, 'x', 0.35); av.body.rotation.y = lerp(av.body.rotation.y, -0.4, k); break;
+        case 'punchL': R(av.armL, 'x', -1.65); R(av.armR, 'x', 0.35); av.body.rotation.y = lerp(av.body.rotation.y, 0.4, k); break;
+        case 'kick': R(av.legR, 'x', -1.6); R(av.armL, 'x', 0.6); R(av.armR, 'x', 0.6); break;
+        case 'raise': R(av.armL, 'x', -3.0); R(av.armR, 'x', -3.0); break;
+        case 'slam': R(av.armL, 'x', -2.8); R(av.armR, 'x', -2.8); R(av.legL, 'x', -0.6); R(av.legR, 'x', -0.6); break;
+        case 'uppercut': R(av.armR, 'x', -3.0); R(av.armL, 'x', 0.4); break;
+        case 'dash': R(av.armL, 'x', 1.1); R(av.armR, 'x', 1.1); break;
+        case 'hover': R(av.armL, 'z', 1.4); R(av.armR, 'z', -1.4); R(av.legL, 'x', 0.3); R(av.legR, 'x', -0.3); break;
+        case 'block': R(av.armL, 'x', -1.45); R(av.armR, 'x', -1.45); R(av.armL, 'z', -0.6); R(av.armR, 'z', 0.6); break;
+        case 'hurt': R(av.armL, 'z', 0.9); R(av.armR, 'z', -0.9); R(av.headPivot, 'x', 0.4); break;
+    }
+    // tumbling through the air after a big hit (spin around the waist)
+    const spin = f.tumble && !f.ground && f.stun > 0;
+    const rx = spin ? av.body.rotation.x + dt * 13 : lerp(av.body.rotation.x, a === 'dash' ? 0.5 : 0, 0.3);
+    av.body.rotation.x = spin ? rx % (Math.PI * 2) : rx;
+    if (Math.abs(av.body.rotation.x) > 0.01) { av.body.position.y = 3 - 3 * Math.cos(av.body.rotation.x); av.body.position.z = -3 * Math.sin(av.body.rotation.x); } else av.body.position.z = 0;
+}
+
+// ---------- camera ----------
+// lock-on (R): the camera keeps your target in front of you and every attack aims at them
+function bLockNext(prev) {
+    const P = brawl.player; if (!P) return;
+    const en = bEnemies(P).filter(t => !t.dead).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos));
+    if (!en.length) { brawl.lock = null; return; }
+    const i = prev ? en.indexOf(prev) : -1;
+    brawl.lock = en[(i + 1) % en.length];
+}
+function bToggleLock() {
+    const P = brawl.player; if (!P || P.dead) return;
+    if (brawl.lock) { brawl.lock = null; Sound.click(); return; }
+    const cf = new V3(); camera.getWorldDirection(cf);
+    let best = null, bs = 1e9;
+    for (const t of bEnemies(P)) { if (t.dead) continue; const v = t.pos.clone().sub(P.pos), s = v.length() * (1.6 - flat(v).dot(flat(cf))); if (s < bs) { bs = s; best = t; } }
+    brawl.lock = best; if (best) Sound.pop();
+}
+function updateBrawlCamera(dt) {
+    const P = brawl.player; if (!P) return;
+    let focus;
+    if (!P.dead) focus = chest(P, 4.4);
+    else {
+        if (P.out) { if (!brawl.spec || brawl.spec.dead) brawl.spec = brawl.fighters.find(f => !f.dead && f !== P) || null; }
+        focus = brawl.spec && P.out ? chest(brawl.spec, 4.4) : new V3(BX, BY + 6, BZ);
+    }
+    cam.target.lerp(focus, 1 - Math.pow(1e-6, dt));
+    if (!uiOpen) {
+        const ks = 2.4 * Math.min(2, settings.sens);
+        if (keys.ArrowUp) cam.pitch = clamp(cam.pitch - dt * ks * 0.55, -0.75, 1.25);
+        if (keys.ArrowDown) cam.pitch = clamp(cam.pitch + dt * ks * 0.55, -0.75, 1.25);
+        if (brawl.lock && (brawl.lock.dead || P.dead)) { const was = brawl.lock; brawl.lock = null; if (!P.dead) bLockNext(was); }
+        if (brawl.lock) { const T = brawl.lock, want = Math.atan2(P.pos.x - T.pos.x, P.pos.z - T.pos.z); cam.yaw = angLerp(cam.yaw, want, 1 - Math.pow(0.004, dt)); if (cam.pitch < 0.15) cam.pitch = lerp(cam.pitch, 0.2, dt * 3); }
+        else { if (keys.ArrowLeft) cam.yaw += dt * ks; if (keys.ArrowRight) cam.yaw -= dt * ks; }
+    }
+    const off = new V3(Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch));
+    const tgt = cam.target.clone().add(new V3(Math.cos(cam.yaw) * 2.2, 0, -Math.sin(cam.yaw) * 2.2));
+    camera.position.copy(tgt).addScaledVector(off, 20);
+    for (const Q of brawl.S.plats) if (!Q.thin && bInPlat(Q, camera.position.x, camera.position.z, 0) && camera.position.y < Q.top + 1.5 && camera.position.y > Q.bot) camera.position.y = Q.top + 1.5;
+    camera.lookAt(tgt);
+    if (brawl.shake > 0) { camera.position.x += (Math.random() - 0.5) * brawl.shake; camera.position.y += (Math.random() - 0.5) * brawl.shake; brawl.shake = Math.max(0, brawl.shake - dt * 2.5); }
+    camera.fov = lerp(camera.fov, 72, Math.min(1, dt * 5)); camera.updateProjectionMatrix();
+    sky.position.copy(camera.position);
+    if (uiOpen && document.pointerLockElement === canvas) document.exitPointerLock();
+}
+
+// ---------- HUD ----------
+const pctCol = (p) => p < 1 ? '#ffffff' : p >= 110 ? '#ff1a1a' : `hsl(${Math.max(0, 58 - p * 0.55)}, 100%, ${lerp(92, 52, Math.min(1, p / 110))}%)`;
+function buildBrawlHud() {
+    const solo = brawl.cfg.mode === 'solo';
+    const card = (f) => `<div class="bcard ${f.isPlayer ? 'me' : ''} ${solo ? '' : f.ally || f.isPlayer ? 'ally' : 'enemy'}" id="bc${brawl.fighters.indexOf(f)}" style="--c:${f.color}"><img src="${thumbnail(f.cfg, 'head')}" alt=""><div class="el" style="color:${f.el}">${f.C.icon}</div><div class="tg">${f.isPlayer ? 'YOU' : solo ? '' : f.ally ? 'ALLY' : 'ENEMY'}</div><div class="nm">${esc(f.name)}</div><div class="pc">0<small>%</small></div><div class="st"></div></div>`;
+    const mine = brawl.fighters.filter(f => f.isPlayer || f.ally), others = brawl.fighters.filter(f => !(f.isPlayer || f.ally));
+    $('bCards').innerHTML = solo ? brawl.fighters.map(card).join('') : `<div class="bside ally"><div class="bsl">YOUR TEAM</div>${mine.map(card).join('')}</div><div class="bvs">VS</div><div class="bside enemy"><div class="bsl">ENEMY TEAM</div>${others.map(card).join('')}</div>`;
+    const P = brawl.player, C = P.C, el = BEL[C.el];
+    $('bAbil').innerHTML = C.moves.map((m, i) => `<div class="bab" id="bab${i}" style="--c:${el}"><kbd>${i + 1}</kbd>${m.icon}<div class="cd"></div><div class="cdn"></div><div class="nm">${m.name}</div></div>`).join('') +
+        `<div class="bab ult" id="babU" style="--c:${el}"><div class="fill"></div><kbd>G</kbd>${C.ult.icon}<div class="nm">${C.ult.name}</div></div>`;
+    $('bTop').textContent = solo ? `${BSTAGES[brawl.cfg.stage].name} · Free for all · last one standing wins` : `${BSTAGES[brawl.cfg.stage].name} · ${brawl.cfg.mode} · last team standing wins`;
+}
+const _bp = new V3();
+function updateBrawlHud(dt) {
+    brawl.fighters.forEach((f, i) => {
+        const el = $('bc' + i); if (!el) return;
+        const p = Math.round(f.pct);
+        if (p !== f.shownPct) { const pc = el.querySelector('.pc'); pc.innerHTML = `${p}<small>%</small>`; pc.style.color = pctCol(p); if (p > f.shownPct && f.shownPct >= 0) { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); } f.shownPct = p; }
+        const st = el.querySelector('.st'); if (st.childElementCount !== f.stocks) st.innerHTML = '<i></i>'.repeat(Math.max(0, f.stocks));
+        el.classList.toggle('out', f.out);
+        if (f.tag) {
+            const show = !f.dead && brawl.phase !== 'idle';
+            if (show) { _bp.copy(f.pos); _bp.y += 7.2; _bp.project(camera); }
+            if (!show || _bp.z > 1) f.tag.style.display = 'none';
+            else {
+                f.tag.style.display = ''; f.tag.style.left = ((_bp.x + 1) / 2 * innerWidth) + 'px'; f.tag.style.top = ((1 - _bp.y) / 2 * innerHeight) + 'px';
+                const dist = camera.position.distanceTo(f.pos); f.tag.style.setProperty('--s', clamp(1.35 - dist / 110, 0.7, 1.15).toFixed(2));
+                const b = f.tag.querySelector('b'); if (b.dataset.p !== String(p)) { const up = p > +(b.dataset.p || 0); b.dataset.p = p; b.textContent = p + '%'; b.style.color = pctCol(p); b.classList.toggle('hot', p >= 110); if (up) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); } }
+                f.tag.classList.toggle('locked', brawl.lock === f);
+            }
+        }
+    });
+    const P = brawl.player; if (!P) return;
+    P.C.moves.forEach((m, i) => { const el = $('bab' + i); if (!el) return; const r = P.cds[i] / m.cd; el.querySelector('.cd').style.setProperty('--p', (r * 100).toFixed(1) + '%'); el.querySelector('.cdn').textContent = P.cds[i] > 0 ? Math.ceil(P.cds[i]) : ''; });
+    const u = $('babU'); if (u) { u.querySelector('.fill').style.height = P.ult + '%'; u.classList.toggle('ready', P.ult >= 100); }
+    $('bEn').style.width = P.en + '%'; $('bEnN').textContent = Math.floor(P.en);
+    const eb = $('bEnBar'); eb.classList.toggle('low', P.en < 25); eb.classList.toggle('fail', P.enFail > 0); eb.classList.toggle('use', P.enT < 0.3);
+    const lk = $('bLockR'), L = brawl.lock;
+    if (L && !L.dead) { _bp.copy(L.pos); _bp.y += 3; _bp.project(camera); if (_bp.z < 1) { lk.style.display = 'block'; lk.style.left = ((_bp.x + 1) / 2 * innerWidth) + 'px'; lk.style.top = ((1 - _bp.y) / 2 * innerHeight) + 'px'; } else lk.style.display = 'none'; } else lk.style.display = 'none';
+    brawl.msgT -= dt; if (brawl.msgT <= 0 && $('bMsg').innerHTML) $('bMsg').innerHTML = '';
+    const d = $('bDmg'); const o = parseFloat(d.style.opacity || 0); if (o > 0) d.style.opacity = Math.max(0, o - dt * 2.5);
+    $('bClick').classList.toggle('hidden', document.pointerLockElement === canvas || uiOpen || brawl.phase === 'over' || isTouch || brawl.kbUsed);
+    $('bCross').style.display = P.dead ? 'none' : '';
+}
+function brawlVisual(dt) {
+    for (const f of brawl.fighters) bAnimFighter(f, dt);
+    bfxStep(dt); bfxUpdate(dt);
+    for (const S of Object.values(brawl.stages)) if (S.anim) S.anim(dt);
+}
+
+// ---------- stages ----------
+function bStageMats() {
+    return {
+        grass: new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#6fbf5a'; g.fillRect(0, 0, w, h); for (let i = 0; i < 1500; i++) { g.fillStyle = pick(['#79c964', '#65b350', '#83d06c', '#5ea84a']); g.fillRect(Math.random() * w, Math.random() * h, 4, 4); } }), roughness: 0.9 }),
+        stone: new THREE.MeshStandardMaterial({ map: canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#a39c90'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(0,0,0,0.2)'; g.lineWidth = 3; for (let y = 0; y < h; y += 32) { for (let x = (y / 32 % 2) * 32; x < w; x += 64) g.strokeRect(x, y, 64, 32); } }), roughness: 0.85 }),
+        rock: new THREE.MeshStandardMaterial({ color: '#7a6e62', roughness: 0.95, flatShading: true })
+    };
+}
+function bTopDisc(r, y, tex, g) {
+    const m = new THREE.Mesh(new THREE.CircleGeometry(r, 64), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2 })); m.rotation.x = -Math.PI / 2; m.position.set(BX, y + 0.02, BZ); m.receiveShadow = true; g.add(m); return m;
+}
+function bClouds(g, col = '#f2f6ff', y = BY - 70) {
+    const n = 120, cl = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshStandardMaterial({ color: col, roughness: 1, emissive: col, emissiveIntensity: 0.04 }), n * 3), dm = new THREE.Object3D();
+    for (let i = 0; i < n; i++) { const a = Math.random() * 7, r = 70 + Math.random() * 650, cx = BX + Math.cos(a) * r, cz = BZ + Math.sin(a) * r, cy = y + (Math.random() - 0.5) * 30, s = 14 + Math.random() * 26;
+        for (let k = 0; k < 3; k++) { dm.position.set(cx + (k - 1) * s * 0.9, cy + (k === 1 ? s * 0.25 : 0), cz + (Math.random() - 0.5) * s); dm.scale.set(s * (k === 1 ? 1.2 : 0.85), s * 0.55, s * 0.9); dm.updateMatrix(); cl.setMatrixAt(i * 3 + k, dm.matrix); } }
+    g.add(cl); return cl;
+}
+function bFloatRocks(g, mat, n = 14) {
+    const ir = new THREE.InstancedMesh(bgeo().rock, mat, n), dm = new THREE.Object3D(), list = [];
+    for (let i = 0; i < n; i++) { const a = i / n * 7 + Math.random(), r = 70 + Math.random() * 120; list.push({ x: BX + Math.cos(a) * r, y: BY - 20 + Math.random() * 60, z: BZ + Math.sin(a) * r, s: 3 + Math.random() * 8, ph: Math.random() * 6 }); }
+    g.add(ir);
+    return (dt) => { list.forEach((q, i) => { dm.position.set(q.x, q.y + Math.sin(simT * 0.6 + q.ph) * 2, q.z); dm.rotation.set(q.ph, simT * 0.1 + q.ph, 0); dm.scale.setScalar(q.s); dm.updateMatrix(); ir.setMatrixAt(i, dm.matrix); }); ir.instanceMatrix.needsUpdate = true; };
+}
+function buildTemple(g) {
+    const M2 = bStageMats();
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(36, 33, 8, 64), [M2.stone, M2.grass, M2.rock]); top.position.set(BX, BY - 4, BZ); top.receiveShadow = true; top.castShadow = true; g.add(top);
+    const under = new THREE.Mesh(new THREE.ConeGeometry(33, 46, 9), M2.rock); under.rotation.x = Math.PI; under.position.set(BX, BY - 31, BZ); g.add(under);
+    bTopDisc(31, BY, canvasTex(512, 512, (c, w, h) => { c.fillStyle = '#ada597'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(0,0,0,0.18)'; c.lineWidth = 3; for (let r = 40; r < 256; r += 44) { c.beginPath(); c.arc(256, 256, r, 0, 7); c.stroke(); } for (let a = 0; a < 16; a++) { c.beginPath(); c.moveTo(256, 256); c.lineTo(256 + Math.cos(a / 16 * 6.283) * 256, 256 + Math.sin(a / 16 * 6.283) * 256); c.stroke(); } c.fillStyle = '#b56cff'; c.globalAlpha = 0.6; c.beginPath(); c.arc(256, 256, 34, 0, 7); c.fill(); }, false), g);
+    const gold = new THREE.MeshStandardMaterial({ color: '#f1c75b', metalness: 0.7, roughness: 0.3 }), crystal = new THREE.MeshBasicMaterial({ color: hdr('#b56cff', 2.4) });
+    const plats = [{ cyl: true, x: BX, z: BZ, r: 36, top: BY, bot: BY - 8 }];
+    for (const [x, z, w, d, y] of [[-21, 0, 13, 10, 12], [21, 0, 13, 10, 12], [0, 0, 12, 8, 21]]) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, d), [M2.stone, M2.stone, M2.grass, M2.rock, M2.stone, M2.stone]); p.position.set(BX + x, BY + y - 0.7, BZ + z); p.castShadow = true; p.receiveShadow = true; g.add(p);
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.3, d + 0.3), gold); trim.position.set(BX + x, BY + y - 1.45, BZ + z); g.add(trim);
+        const c = new THREE.Mesh(bgeo().ico, crystal); c.scale.set(1.2, 2.4, 1.2); c.position.set(BX + x, BY + y - 3.5, BZ + z); g.add(c);
+        plats.push({ x0: BX + x - w / 2, x1: BX + x + w / 2, z0: BZ + z - d / 2, z1: BZ + z + d / 2, top: BY + y, bot: BY + y - 1.4, thin: true });
+    }
+    // broken columns hanging off the rim + banners
+    for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283 + 0.3, h = 5 + (i % 3) * 3; const col = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.8, h, 10), M2.stone); col.position.set(BX + Math.cos(a) * 38.5, BY - 6 + h / 2 - (i % 2) * 3, BZ + Math.sin(a) * 38.5); col.castShadow = true; g.add(col); }
+    bClouds(g);
+    const anim = bFloatRocks(g, M2.rock);
+    return { plats, spawns: [[-16, 0], [16, 0], [0, -16], [0, 16], [-11, 11], [11, -11]], anim, center: [0, 0], R: 36 };
+}
+function buildTwin(g) {
+    const M2 = bStageMats(), plats = [];
+    for (const sx of [-1, 1]) {
+        const x0 = sx < 0 ? -46 : 10, x1 = sx < 0 ? -10 : 46;
+        const b = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 8, 36), [M2.stone, M2.stone, M2.grass, M2.rock, M2.stone, M2.stone]); b.position.set(BX + (x0 + x1) / 2, BY - 4, BZ); b.castShadow = true; b.receiveShadow = true; g.add(b);
+        const u = new THREE.Mesh(new THREE.ConeGeometry(22, 40, 4), M2.rock); u.rotation.set(Math.PI, Math.PI / 4, 0); u.position.set(BX + (x0 + x1) / 2, BY - 28, BZ); g.add(u);
+        plats.push({ x0: BX + x0, x1: BX + x1, z0: BZ - 18, z1: BZ + 18, top: BY, bot: BY - 8 });
+        // a couple of trees in the back corners
+        for (const z of [-13, 13]) { const tx = BX + (sx < 0 ? x0 + 4 : x1 - 4), tz = BZ + z; const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.8, 7, 8), new THREE.MeshStandardMaterial({ color: '#7a5233' })); tr.position.set(tx, BY + 3.5, tz); g.add(tr); const lv = new THREE.Mesh(new THREE.IcosahedronGeometry(4, 0), new THREE.MeshStandardMaterial({ color: '#3f9a4a', flatShading: true })); lv.position.set(tx, BY + 9, tz); lv.castShadow = true; g.add(lv); }
+    }
+    const br = new THREE.Mesh(new THREE.BoxGeometry(20, 2, 8), new THREE.MeshStandardMaterial({ color: '#8a5a33', roughness: 0.9, map: canvasTex(128, 64, (c, w, h) => { c.fillStyle = '#8a5a33'; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(0,0,0,0.25)'; for (let x = 0; x < w; x += 16) c.fillRect(x, 0, 2, h); }) })); br.position.set(BX, BY - 1, BZ); br.castShadow = true; br.receiveShadow = true; g.add(br);
+    plats.push({ x0: BX - 10, x1: BX + 10, z0: BZ - 4, z1: BZ + 4, top: BY, bot: BY - 2 });
+    for (const sz of [-1, 1]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(20, 0.3, 0.3), new THREE.MeshStandardMaterial({ color: '#5a3a20' })); rail.position.set(BX, BY + 2, BZ + sz * 3.9); g.add(rail); }
+    const hp = new THREE.Mesh(new THREE.BoxGeometry(14, 1.4, 10), [M2.stone, M2.stone, M2.grass, M2.rock, M2.stone, M2.stone]); hp.position.set(BX, BY + 13.3, BZ); hp.castShadow = true; g.add(hp);
+    plats.push({ x0: BX - 7, x1: BX + 7, z0: BZ - 5, z1: BZ + 5, top: BY + 14, bot: BY + 12.6, thin: true });
+    bClouds(g, '#ffe2c8');
+    const anim = bFloatRocks(g, M2.rock, 10);
+    return { plats, spawns: [[-36, -8], [36, 8], [-24, 8], [24, -8], [-36, 10], [36, -10]], anim, center: [0, 0], R: 46 };
+}
+function buildRoof(g) {
+    const plats = [];
+    const winTex = canvasTex(64, 128, (c, w, h) => { c.fillStyle = '#0d0d18'; c.fillRect(0, 0, w, h); for (let y = 4; y < h; y += 10) for (let x = 4; x < w; x += 10) if (Math.random() < 0.55) { c.fillStyle = pick(['#ffd56b', '#7df9ff', '#ff6bd5', '#ffffff']); c.fillRect(x, y, 5, 6); } });
+    winTex.repeat.set(4, 12);
+    const bm = new THREE.MeshStandardMaterial({ map: winTex, emissive: '#ffffff', emissiveMap: winTex, emissiveIntensity: 0.9, roughness: 0.6 });
+    const farTex = winTex.clone(); farTex.repeat.set(1, 3); farTex.needsUpdate = true;
+    const bmFar = new THREE.MeshStandardMaterial({ map: farTex, emissive: '#ffffff', emissiveMap: farTex, emissiveIntensity: 0.8, roughness: 0.7 });
+    const roofTex = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#4a4d5c'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(120,230,255,0.35)'; c.lineWidth = 2; for (let x = 0; x < w; x += 32) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); c.beginPath(); c.moveTo(0, x); c.lineTo(w, x); c.stroke(); } }); roofTex.repeat.set(3, 3);
+    const roofM = new THREE.MeshStandardMaterial({ color: '#ffffff', map: roofTex, roughness: 0.55, metalness: 0.2, emissive: '#ffffff', emissiveMap: roofTex, emissiveIntensity: 0.25 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(72, 220, 56), [bm, bm, roofM, bm, bm, bm]); body.position.set(BX, BY - 110, BZ); body.receiveShadow = true; g.add(body);
+    plats.push({ x0: BX - 36, x1: BX + 36, z0: BZ - 28, z1: BZ + 28, top: BY, bot: BY - 220 });
+    const edgeM = new THREE.MeshBasicMaterial({ color: hdr('#ff2bd6', 2.4) }), edgeC = new THREE.MeshBasicMaterial({ color: hdr('#00e5ff', 2.4) });
+    for (const [x, z, w, d, m] of [[0, -28, 72.4, 0.5, edgeM], [0, 28, 72.4, 0.5, edgeM], [-36, 0, 0.5, 56.4, edgeC], [36, 0, 0.5, 56.4, edgeC]]) { const e = new THREE.Mesh(bgeo().box, m); e.scale.set(w, 0.5, d); e.position.set(BX + x, BY + 0.25, BZ + z); g.add(e); }
+    const acM = new THREE.MeshStandardMaterial({ color: '#9aa0ab', metalness: 0.6, roughness: 0.4 });
+    for (const [x, z] of [[-20, -15], [22, 14]]) { const ac = new THREE.Mesh(new THREE.BoxGeometry(7, 4, 5), acM); ac.position.set(BX + x, BY + 2, BZ + z); ac.castShadow = true; ac.receiveShadow = true; g.add(ac); const fan = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 0.3, 16), new THREE.MeshStandardMaterial({ color: '#222' })); fan.position.set(BX + x, BY + 4.1, BZ + z); g.add(fan); plats.push({ x0: BX + x - 3.5, x1: BX + x + 3.5, z0: BZ + z - 2.5, z1: BZ + z + 2.5, top: BY + 4, bot: BY }); }
+    // helipad on stilts
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 0.8, 40), new THREE.MeshStandardMaterial({ color: '#2b2d36', roughness: 0.6, map: canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#2b2d36'; c.fillRect(0, 0, w, h); c.strokeStyle = '#ffd23f'; c.lineWidth = 10; c.beginPath(); c.arc(128, 128, 100, 0, 7); c.stroke(); c.fillStyle = '#ffd23f'; c.font = '900 120px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('H', 128, 136); }) }));
+    pad.position.set(BX + 22, BY + 9.6, BZ - 15); pad.castShadow = true; g.add(pad);
+    for (let i = 0; i < 4; i++) { const a = i / 4 * 6.283 + 0.78; const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 9.5, 6), acM); leg.position.set(BX + 22 + Math.cos(a) * 7, BY + 4.75, BZ - 15 + Math.sin(a) * 7); g.add(leg); }
+    const padRing = new THREE.Mesh(new THREE.TorusGeometry(9, 0.25, 6, 48), new THREE.MeshBasicMaterial({ color: hdr('#ffd23f', 2.2) })); padRing.rotation.x = Math.PI / 2; padRing.position.set(BX + 22, BY + 10, BZ - 15); g.add(padRing);
+    plats.push({ cyl: true, x: BX + 22, z: BZ - 15, r: 9, top: BY + 10, bot: BY + 9.2, thin: true });
+    // big neon sign behind the roof
+    const sign = canvasTex(512, 128, (c, w, h) => { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.font = '900 92px "Segoe UI", Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = '#ff2bd6'; c.shadowBlur = 18; c.fillStyle = '#ff7be6'; c.fillText('BRAWL', w / 2, h / 2 + 6); }, false);
+    const sm = new THREE.Mesh(new THREE.PlaneGeometry(40, 10), new THREE.MeshBasicMaterial({ map: sign, color: hdr('#ffffff', 2.2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); sm.position.set(BX - 8, BY + 9, BZ - 33); g.add(sm);
+    for (const x of [-22, 6]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 14, 6), acM); p.position.set(BX + x, BY + 3, BZ - 33.5); g.add(p); }
+    // city all around and below
+    const dm = new THREE.Object3D(), n = 120, city = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), bmFar, n), bands = new THREE.InstancedMesh(bgeo().box, new THREE.MeshBasicMaterial({ color: '#ffffff' }), n), cc = new THREE.Color();
+    const cols = ['#ff2bd6', '#00e5ff', '#ffb347', '#8a5cff', '#3bffb0'];
+    for (let i = 0; i < n; i++) { const a = Math.random() * 7, r = 75 + Math.random() * 520, h = 120 + Math.random() * 200 * (r < 200 ? 0.6 : 1), w = 20 + Math.random() * 30; const x = BX + Math.cos(a) * r, z = BZ + Math.sin(a) * r, y0 = BY - 230; const top = Math.min(y0 + h + (r > 250 ? 60 : 0), BY - 8 + r * 0.25);
+        dm.position.set(x, (y0 + top) / 2, z); dm.rotation.set(0, Math.random() * 3, 0); dm.scale.set(w, top - y0, w); dm.updateMatrix(); city.setMatrixAt(i, dm.matrix);
+        dm.position.y = top - 6 - Math.random() * 30; dm.scale.set(w + 0.6, 0.8, w + 0.6); dm.updateMatrix(); bands.setMatrixAt(i, dm.matrix); bands.setColorAt(i, cc.set(cols[i % cols.length]).multiplyScalar(3)); }
+    g.add(city); g.add(bands);
+    return { plats, spawns: [[-22, 4], [22, -2], [0, -14], [0, 14], [-10, 20], [10, -20]], center: [0, 0], R: 36 };
+}
+const BSTAGES = {
+    temple: { name: 'Sky Temple', light: 'b_day', build: buildTemple },
+    twin: { name: 'Twin Isles', light: 'b_sunset', build: buildTwin },
+    roof: { name: 'Neon Rooftop', light: 'b_night', build: buildRoof }
+};
+function bUseStage(id, size) {
+    const key = id + ':' + size, k = BSIZE[size] || 1;
+    for (const [n, S] of Object.entries(brawl.stages)) S.group.visible = n === key;
+    if (!brawl.stages[key]) {
+        // outer group sits on the stage center and stretches x/z; the inner one undoes the offset
+        const outer = new THREE.Group(), g = new THREE.Group(); outer.position.set(BX, 0, BZ); outer.scale.set(k, 1, k); g.position.set(-BX, 0, -BZ); outer.add(g); scene.add(outer);
+        const S = BSTAGES[id].build(g), tx = (x) => BX + (x - BX) * k, tz = (z) => BZ + (z - BZ) * k;
+        S.plats = S.plats.map(P => P.cyl ? { ...P, x: tx(P.x), z: tz(P.z), r: P.r * k } : { ...P, x0: tx(P.x0), x1: tx(P.x1), z0: tz(P.z0), z1: tz(P.z1) });
+        S.spawns = S.spawns.map(([x, z]) => [x * k, z * k]); S.R *= k; S.k = k; S.group = outer;
+        brawl.stages[key] = S;
+    }
+    brawl.S = brawl.stages[key]; brawl.S.group.visible = true;
+}
+
+// ---------- lobby / start / end ----------
+function bSeg(el, key, opts, after) {
+    el.innerHTML = opts.map(([v, l]) => `<button data-v="${v}" class="${String(brawl.cfg[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('');
+    el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { if (bOnline() && !Net.isHost('brawl')) return; const v = b.dataset.v; brawl.cfg[key] = isNaN(+v) ? v : +v; Sound.click(); saveBrawlCfg(); if (bOnline()) Net.mcfg('brawl', bShared()); renderBrawlLobby(); }));
+}
+function renderBrawlLobby() {
+    const cf = brawl.cfg;
+    $('bcGrid').innerHTML = CHAMP_ORDER.map(id => { const C = CHAMPS[id]; return `<button data-c="${id}" class="${cf.champ === id ? 'on' : ''}" style="--c:${BEL[C.el]}"><b>${C.icon} ${C.name}</b><small>${C.role}</small></button>`; }).join('');
+    $('bcGrid').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { cf.champ = b.dataset.c; saveBrawlCfg(); Sound.click(); if (bOnline()) Net.mpick('brawl', { champ: cf.champ }); renderBrawlLobby(); }));
+    const C = CHAMPS[cf.champ];
+    $('bcInfo').innerHTML = `<b style="color:${BEL[C.el]}">${C.icon} ${C.name}</b> · ${C.role} · weight ${C.weight >= 1.2 ? 'heavy' : C.weight < 0.95 ? 'light' : 'medium'} · speed ${C.speed >= 25 ? 'fast' : C.speed <= 20 ? 'slow' : 'medium'}<br><kbd>Click</kbd>/<kbd>J</kbd> <b>Combo</b>: 4 hits, the last one launches<br>` +
+        C.moves.map((m, i) => `<kbd>${i + 1}</kbd> <b>${m.icon} ${m.name}</b> · ${m.desc}`).join('<br>') + `<br><kbd>G</kbd> <b>${C.ult.icon} ${C.ult.name}</b> (ultimate) · ${C.ult.desc}`;
+    bSeg($('bbMode'), 'mode', [['solo', 'Solo'], ['2v2', '2v2'], ['3v3', '3v3']]);
+    bSeg($('bbCount'), 'count', [[2, '2'], [3, '3'], [4, '4'], [6, '6']]);
+    bSeg($('bbStage'), 'stage', Object.entries(BSTAGES).map(([k, s]) => [k, s.name]));
+    bSeg($('bbDiff'), 'diff', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
+    bSeg($('bbSize'), 'size', [['small', 'Small'], ['big', 'Big']]);
+    $('bbFfaRow').style.display = cf.mode === 'solo' ? '' : 'none';
+    bRenderOnline();
+}
+function openBrawlLobby() {
+    if (document.pointerLockElement) document.exitPointerLock();
+    renderBrawlLobby();
+    $('brawlLobby').classList.remove('hidden'); recalcUi(); Sound.pop();
+    if (Net.on) Net.mjoin('brawl', { champ: brawl.cfg.champ });
+}
+function clearBrawl() {
+    brawl.fighters.forEach(disposeFighter); brawl.fighters = []; brawl.player = null; brawl.spec = null;
+    for (const p of brawl.proj) { scene.remove(p.m); p.m.material.dispose(); if (p.onEnd) p.onEnd(p); } brawl.proj = [];
+    for (const e of brawl.fx) bDisposeFx(e.m); brawl.fx = [];
+    brawl.timers = []; BFX.list.length = 0; brawl.q = {}; brawl.buf = null; brawl.lock = null; brawl.m1Held = false; brawl.blockMouse = false; brawl.hitstop = 0; brawl.shake = 0;
+    $('bTags').innerHTML = ''; $('bFeed').innerHTML = ''; $('bMsg').innerHTML = '';
+}
+function startBrawl(net) {
+    if (!net || !net.roster) net = null;   // (click handlers pass an event)
+    $('brawlLobby').classList.add('hidden'); $('brawlResults').classList.add('hidden');
+    Sound.init();
+    if (me.car) me.car.exit(); if (me.seat) standUp(me);
+    clearBrawl();
+    const cf = brawl.cfg;
+    if (net && net.cfg) for (const k of ['mode', 'count', 'stage', 'size', 'diff']) if (net.cfg[k] !== undefined) cf[k] = net.cfg[k];
+    bUseStage(cf.stage, cf.size); bfxInit();
+    setTrackEnv(BSTAGES[cf.stage].light);
+    const D = BDIFF[cf.diff] || BDIFF.normal, S = brawl.S, solo = cf.mode === 'solo';
+    let entries;
+    if (net) {
+        // online: the host's roster says who's who; humans run their own fighter, the host runs the bots
+        entries = net.roster.map(r => { const mine = !!r.human && r.id === Net.id; return { isPlayer: mine, human: !!r.human, champ: CHAMPS[r.champ] ? r.champ : 'blaze', team: r.team | 0, name: String(r.name || 'Player').slice(0, 24), user: String(r.user || r.name || '').slice(0, 24), cfg: mine ? myAvatar : fixAvatar(JSON.parse(JSON.stringify(r.av || randomAvatar(r.name)))), skill: +r.skill || 0.6, owner: r.human ? r.id : net.host }; });
+    } else {
+        const teams = cf.mode === '2v2' ? [0, 0, 1, 1] : cf.mode === '3v3' ? [0, 0, 0, 1, 1, 1] : Array.from({ length: cf.count }, (_, i) => i);
+        const names = [...BOT_NAMES, ...ARENA_NAMES].sort(() => Math.random() - 0.5);
+        const pool = CHAMP_ORDER.filter(c => c !== cf.champ).sort(() => Math.random() - 0.5);
+        entries = teams.map((team, i) => { const isPlayer = i === 0, [disp, user] = isPlayer ? [myAvatar.name, myAvatar.user] : names.pop();
+            return { isPlayer, human: isPlayer, champ: isPlayer ? cf.champ : (pool[(i - 1) % pool.length] || pick(CHAMP_ORDER)), team, name: disp, user, cfg: isPlayer ? myAvatar : randomAvatar(disp), skill: D.skill[0] + Math.random() * (D.skill[1] - D.skill[0]), owner: null }; });
+    }
+    const myTeam = (entries.find(e => e.isPlayer) || entries[0]).team;
+    const order = net ? [...S.spawns] : [...S.spawns].sort(() => Math.random() - 0.5);
+    entries.forEach((e, i) => {
+        const ally = !e.isPlayer && !solo && e.team === myTeam;
+        const f = makeFighter({ id: i, cfg: e.cfg, champ: e.champ, team: e.team, isPlayer: e.isPlayer, human: e.human, ally, outline: e.isPlayer ? null : ally ? '#3b8cff' : '#ff2b2b', name: e.name, user: e.user, skill: e.skill, color: solo ? FFA_COL[i % FFA_COL.length] : TEAM_COL[e.team === myTeam ? 0 : 1] });
+        f.owner = e.owner; f.local = !net || e.owner === Net.id; f.nbuf = [];
+        let sp = order[i % order.length];
+        if (!solo) { const side = e.team === 0 ? -1 : 1, k = entries.slice(0, i).filter(x => x.team === e.team).length; sp = cf.stage === 'twin' ? [side * (24 + k * 6) * S.k, (k - 1) * 9 * S.k] : [side * (14 + (k % 2) * 6) * S.k, (k - 1) * 10 * S.k]; }
+        f.pos.set(BX + sp[0], BY, BZ + sp[1]); f.yaw = Math.atan2(BX - f.pos.x, BZ - f.pos.z); f.ground = true;
+        brawl.fighters.push(f); if (e.isPlayer) brawl.player = f;
+    });
+    brawl.net = net ? { host: net.host, members: net.members || [], sendT: 0 } : null;
+    const P = brawl.player || brawl.fighters[0]; cam.yaw = P.yaw + Math.PI; cam.pitch = 0.3; cam.target.copy(chest(P, 4.4));
+    brawl.active = true; brawl.phase = 'countdown'; brawl.cd = 3.4; brawl.t = 0; brawl.slow = 1; brawl.overT = 0;
+    document.body.classList.add('inBrawl'); $('brawlHud').classList.remove('hidden');
+    buildBrawlHud();
+    brawl.lock = null; brawl.kbUsed = false;
+    const who = net ? ` · ${entries.filter(e => e.human).length} players online` : '';
+    brawlMsg('GET READY', solo ? `${P.C.icon} ${P.C.name} · everyone outlined in red is an enemy${who}` : `${P.C.icon} ${P.C.name} · you're on <span style="color:#6aa8ff">BLUE</span> · enemies are outlined <span style="color:#ff4b4b">RED</span>${who}`, 1.8);
+    recalcUi();
+    if (!isTouch) lockPointer();
+}
+function leaveBrawl(keepLobby) {
+    if (!brawl.active) return;
+    const wasNet = brawl.net; brawl.net = null;
+    if (wasNet && keepLobby !== true) Net.mleave('brawl');
+    brawl.active = false; brawl.phase = 'idle';
+    clearBrawl();
+    $('brawlResults').classList.add('hidden'); $('brawlLobby').classList.add('hidden'); $('brawlHud').classList.add('hidden');
+    document.body.classList.remove('inBrawl');
+    for (const S of Object.values(brawl.stages)) S.group.visible = false;
+    clearTrackEnv();
+    if (document.pointerLockElement) document.exitPointerLock();
+    me.pos.set(176, 0, 72); me.vel.set(0, 0, 0); me.yaw = -Math.PI / 2;
+    cam.first = false; cam.distT = cam.dist = 16; cam.pitch = 0.3; cam.yaw = Math.PI / 2; cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
+    camera.fov = 70; camera.updateProjectionMatrix();
+    recalcUi();
+    if (keepLobby === true) { openBrawlLobby(); return; }
+    toast('Back in Wobble Town');
+}
+function bShowResults() {
+    const P = brawl.player, solo = brawl.cfg.mode === 'solo';
+    const won = solo ? brawl.winner === P : brawl.winTeam === P.team;
+    const rows = [...brawl.fighters].sort((a, b) => (solo ? (b === brawl.winner) - (a === brawl.winner) : (b.team === brawl.winTeam) - (a.team === brawl.winTeam)) || (a.out - b.out) || (b.outAt - a.outAt) || (b.kos - a.kos) || (b.dealt - a.dealt));
+    $('brTitle').innerHTML = won ? '🏆 VICTORY!' : 'DEFEAT';
+    $('brSub').textContent = solo ? (brawl.winner ? `${brawl.winner.name} wins as ${brawl.winner.C.name}` : 'Nobody survived!') : won ? 'Your team wins!' : 'The other team wins';
+    if (brawl.net && Net.isHost('brawl')) Net.mend('brawl', { w: brawl.winner ? brawl.winner.name : null });
+    $('brAgain').innerHTML = brawl.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
+    $('brTable').innerHTML = `<div class="atrow h"><span>#</span><span></span><span>Fighter</span><span>Champion</span><span>KOs</span><span>Falls</span><span>Damage</span></div>` +
+        rows.map((f, i) => `<div class="atrow ${f.isPlayer ? 'me' : ''} ${solo ? '' : 't' + (f.team === P.team ? 0 : 1)}"><b>${i + 1}</b><img src="${thumbnail(f.cfg, 'head')}" alt=""><span>${esc(f.name)}</span><span style="color:${f.el}">${f.C.icon} ${f.C.name}</span><span>${f.kos}</span><span>${f.falls}</span><span>${Math.round(f.dealt)}%</span></div>`).join('');
+    $('brawlResults').classList.remove('hidden'); recalcUi();
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (won) Sound.win(); else Sound.die();
+}
+function brawlKey(e) {
+    const c = e.code, q = brawl.q;
+    if (c !== 'Space' && document.pointerLockElement !== canvas) brawl.kbUsed = true;
+    if (c === 'Space') q.jump = true;
+    else if (c === 'KeyQ' || c === 'KeyL') q.dash = true;
+    else if (c === 'KeyR') bToggleLock();
+    else if (c === 'Tab') { if (brawl.lock) bLockNext(brawl.lock); else bToggleLock(); }
+    else if (c === 'Digit1' || c === 'Digit2' || c === 'Digit3' || c === 'Digit4') q.ab = +c.slice(5) - 1;
+    else if (c === 'KeyG') q.ult = true;
+}
+$('bbStart').addEventListener('click', () => bLobbyStart());
+$('bbBack').addEventListener('click', () => bLobbyClose());
+$('brAgain').addEventListener('click', () => bLobbyStart());
+$('brTown').addEventListener('click', leaveBrawl);
+$('bClick').addEventListener('click', () => lockPointer());
+function brawlLobbyKey(e) {
+    if (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight') return false;
+    const i = CHAMP_ORDER.indexOf(brawl.cfg.champ), n = CHAMP_ORDER.length;
+    brawl.cfg.champ = CHAMP_ORDER[(i + (e.code === 'ArrowRight' ? 1 : n - 1)) % n]; saveBrawlCfg(); Sound.click(); if (bOnline()) Net.mpick('brawl', { champ: brawl.cfg.champ }); renderBrawlLobby(); return true;
+}

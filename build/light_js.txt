@@ -1,0 +1,104 @@
+// =====================================================================
+//  LIGHTING: per-track looks, image-based lighting (reflections + ambient), and a bloom pass for glow
+// =====================================================================
+const TRACK_LIGHT = {
+    sunset: { top: '#3c5ea8', bot: '#ffb27a', gnd: '#5a4232', fog: '#f0b58a', near: 260, far: 1700, sun: '#ffcf9a', sunInt: 2.8, elev: 0.3, az: 0.9, hemiSky: '#ffd9b8', hemiGnd: '#6b5040', hemi: 0.5, env: 0.8, exposure: 1.05, bloom: [0.4, 1.0], stars: 0, disc: 'sun' },
+    coast:  { top: '#2a86e2', bot: '#d4efff', gnd: '#6a6048', fog: '#cde7f7', near: 320, far: 2000, sun: '#fff6e6', sunInt: 3.0, elev: 0.85, az: 2.2, hemiSky: '#e3f3ff', hemiGnd: '#8a7a5a', hemi: 0.55, env: 0.85, exposure: 1.0, bloom: [0.3, 1.15], stars: 0, disc: 'sun' },
+    canyon: { top: '#3a78cf', bot: '#ffd7a4', gnd: '#6a3420', fog: '#efc392', near: 260, far: 1600, sun: '#ffd6a0', sunInt: 2.9, elev: 0.5, az: -0.6, hemiSky: '#ffe3c4', hemiGnd: '#7a3b22', hemi: 0.5, env: 0.8, exposure: 1.05, bloom: [0.35, 1.1], stars: 0, disc: 'sun' },
+    neon:   { top: '#05030f', bot: '#43126b', gnd: '#12081f', fog: '#22103f', near: 180, far: 1400, sun: '#a9b8ff', sunInt: 1.3, elev: 0.9, az: 1.4, hemiSky: '#6a5cff', hemiGnd: '#ff3fc8', hemi: 0.95, env: 1.1, exposure: 1.25, bloom: [1.1, 0.6], stars: 0.9, disc: 'moon' }
+};
+const skyVS = 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }';
+function applyTrackLight() {
+    const L = TRACK_LIGHT[TRACKS[KT.id].theme], P = kart.player;
+    skyU.top.value.set(L.top); skyU.bottom.value.set(L.bot);
+    scene.fog.color.set(L.fog); scene.fog.near = L.near; scene.fog.far = L.far;
+    const e = L.elev, sd = new V3(Math.cos(L.az) * Math.cos(e), Math.sin(e), Math.sin(L.az) * Math.cos(e)).normalize();
+    const focus = P ? P.pos : new V3(KX, 0, KZ);
+    sun.position.copy(focus).addScaledVector(sd, 200); sun.target.position.copy(focus);
+    sun.color.set(L.sun); sun.intensity = L.sunInt;
+    hemi.color.set(L.hemiSky); hemi.groundColor.set(L.hemiGnd); hemi.intensity = L.hemi;
+    sunDisc.position.copy(sd).multiplyScalar(1300); sunDisc.lookAt(0, 0, 0); sunDisc.material.opacity = L.disc === 'sun' ? 1 : 0; sunDisc.material.color.set(L.sun).multiplyScalar(3);
+    moonDisc.position.copy(sd).multiplyScalar(1300); moonDisc.lookAt(0, 0, 0); moonDisc.material.opacity = L.disc === 'moon' ? 1 : 0;
+    starPts.material.opacity = L.stars;
+    renderer.toneMappingExposure = L.exposure;
+    dayK = L.disc === 'sun' ? 1 : 0;
+}
+// A tiny scene (sky gradient + sun, or a ring of neon blobs) baked into an environment map
+let trackEnvRT = null;
+function makeTrackEnv(theme) {
+    const L = TRACK_LIGHT[theme], es = new THREE.Scene();
+    const skyM = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false,
+        uniforms: { top: { value: new THREE.Color(L.top).multiplyScalar(L.env) }, bot: { value: new THREE.Color(L.bot).multiplyScalar(L.env) }, gnd: { value: new THREE.Color(L.gnd).multiplyScalar(L.env) } },
+        vertexShader: skyVS,
+        fragmentShader: 'uniform vec3 top; uniform vec3 bot; uniform vec3 gnd; varying vec3 vP; void main(){ float h = clamp(vP.y * 1.5 + 0.12, 0.0, 1.0); vec3 c = mix(bot, top, pow(h, 0.75)); if (vP.y < -0.02) c = mix(bot * 0.6, gnd, clamp(-vP.y * 4.0, 0.0, 1.0)); gl_FragColor = vec4(c, 1.0); }' });
+    const parts = [new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), skyM)];
+    if (theme === 'neon') {
+        const cols = ['#ff2bd6', '#00e5ff', '#ffb347', '#8a5cff', '#ff4b6b', '#3bffb0'];
+        for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2, c = new THREE.Color(cols[i % cols.length]).multiplyScalar(5 * L.env); const m = new THREE.Mesh(new THREE.SphereGeometry(3 + (i % 3), 12, 8), new THREE.MeshBasicMaterial({ color: c })); m.position.set(Math.cos(a) * 38, 2 + (i % 4) * 4, Math.sin(a) * 38); parts.push(m); }
+    } else {
+        const e = L.elev, sd = new V3(Math.cos(L.az) * Math.cos(e), Math.sin(e), Math.sin(L.az) * Math.cos(e));
+        const s = new THREE.Mesh(new THREE.SphereGeometry(3.5, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(L.sun).multiplyScalar(30 * L.env) })); s.position.copy(sd).multiplyScalar(40); parts.push(s);
+    }
+    parts.forEach(p => es.add(p));
+    const pm = new THREE.PMREMGenerator(renderer); const rt = pm.fromScene(es, 0.035); pm.dispose();
+    parts.forEach(p => { p.geometry.dispose(); p.material.dispose(); });
+    return rt;
+}
+function setTrackEnv(theme) {
+    if (trackEnvRT) { trackEnvRT.dispose(); trackEnvRT = null; }
+    trackEnvRT = makeTrackEnv(theme);
+    scene.environment = trackEnvRT.texture;
+}
+function clearTrackEnv() { scene.environment = null; if (trackEnvRT) { trackEnvRT.dispose(); trackEnvRT = null; } }
+
+// ---------- bloom: render to an HDR target, keep the bright parts, blur them, add them back ----------
+const Bloom = { rt: null, w: 0, h: 0 };
+function bloomSetup() {
+    if (Bloom.rt) return;
+    Bloom.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+    const lo = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+    Bloom.a = lo(); Bloom.b = lo(); Bloom.c = lo(); Bloom.d = lo();
+    Bloom.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); Bloom.scene = new THREE.Scene();
+    Bloom.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); Bloom.quad.frustumCulled = false; Bloom.scene.add(Bloom.quad);
+    const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+    const mk = (fs, uniforms, tm = false) => new THREE.ShaderMaterial({ uniforms, vertexShader: vs, fragmentShader: fs, depthTest: false, depthWrite: false, toneMapped: tm });
+    Bloom.thresh = mk('uniform sampler2D tex; uniform float th; varying vec2 vUv; void main(){ vec3 c = texture2D(tex, vUv).rgb; float b = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(th, th + 0.6, b), 1.0); }', { tex: { value: null }, th: { value: 0.8 } });
+    Bloom.blur = mk('uniform sampler2D tex; uniform vec2 dir; varying vec2 vUv; void main(){ vec3 s = texture2D(tex, vUv).rgb * 0.2270; s += (texture2D(tex, vUv + dir * 1.3846).rgb + texture2D(tex, vUv - dir * 1.3846).rgb) * 0.3162; s += (texture2D(tex, vUv + dir * 3.2308).rgb + texture2D(tex, vUv - dir * 3.2308).rgb) * 0.0703; gl_FragColor = vec4(s, 1.0); }', { tex: { value: null }, dir: { value: new THREE.Vector2() } });
+    Bloom.comp = mk(['uniform sampler2D tScene; uniform sampler2D tB1; uniform sampler2D tB2; uniform float strength; varying vec2 vUv;',
+        'void main(){ vec3 c = texture2D(tScene, vUv).rgb + (texture2D(tB1, vUv).rgb * 0.8 + texture2D(tB2, vUv).rgb * 1.3) * strength; gl_FragColor = vec4(c, 1.0);',
+        '#include <tonemapping_fragment>', '#include <colorspace_fragment>', '}'].join('\n'), { tScene: { value: null }, tB1: { value: null }, tB2: { value: null }, strength: { value: 0.5 } }, true);
+}
+const _bsz = new THREE.Vector2();
+function bloomPass(mat, target) { Bloom.quad.material = mat; renderer.setRenderTarget(target); renderer.render(Bloom.scene, Bloom.cam); }
+function renderBloom(strength, th) {
+    bloomSetup();
+    renderer.getDrawingBufferSize(_bsz);
+    const w = Math.max(4, _bsz.x | 0), h = Math.max(4, _bsz.y | 0);
+    if (w !== Bloom.w || h !== Bloom.h) {
+        Bloom.w = w; Bloom.h = h; Bloom.rt.setSize(w, h);
+        Bloom.a.setSize(w >> 2, h >> 2); Bloom.b.setSize(w >> 2, h >> 2); Bloom.c.setSize(w >> 3, h >> 3); Bloom.d.setSize(w >> 3, h >> 3);
+    }
+    renderer.setRenderTarget(Bloom.rt); renderer.clear(); renderer.render(scene, camera);
+    const B = Bloom.blur.uniforms, qw = 1 / (w >> 2), qh = 1 / (h >> 2), ew = 1 / (w >> 3), eh = 1 / (h >> 3);
+    Bloom.thresh.uniforms.tex.value = Bloom.rt.texture; Bloom.thresh.uniforms.th.value = th; bloomPass(Bloom.thresh, Bloom.a);
+    B.tex.value = Bloom.a.texture; B.dir.value.set(qw, 0); bloomPass(Bloom.blur, Bloom.b);
+    B.tex.value = Bloom.b.texture; B.dir.value.set(0, qh); bloomPass(Bloom.blur, Bloom.a);
+    B.tex.value = Bloom.a.texture; B.dir.value.set(ew, 0); bloomPass(Bloom.blur, Bloom.d);
+    B.tex.value = Bloom.d.texture; B.dir.value.set(0, eh); bloomPass(Bloom.blur, Bloom.c);
+    B.tex.value = Bloom.c.texture; B.dir.value.set(ew * 2, 0); bloomPass(Bloom.blur, Bloom.d);
+    B.tex.value = Bloom.d.texture; B.dir.value.set(0, eh * 2); bloomPass(Bloom.blur, Bloom.c);
+    const C = Bloom.comp.uniforms; C.tScene.value = Bloom.rt.texture; C.tB1.value = Bloom.a.texture; C.tB2.value = Bloom.c.texture; C.strength.value = strength;
+    bloomPass(Bloom.comp, null);
+}
+// which glow to use right now (null = render normally)
+let _bloomOK = null;
+function bloomOK() {
+    if (_bloomOK === null) { const c = renderer.capabilities, e = renderer.extensions; _bloomOK = !!(c.isWebGL2 && (e.has('EXT_color_buffer_float') || e.has('EXT_color_buffer_half_float'))); }
+    return _bloomOK;
+}
+function bloomParams() {
+    if (settings.quality === 'low' || !bloomOK()) return null;
+    if (kart.active && KT.id) return TRACK_LIGHT[TRACKS[KT.id].theme].bloom;
+    const n = 1 - dayK;   // town: a soft sun glow by day, glowing windows and lamps at night
+    return [0.22 + 0.65 * n, lerp(1.25, 0.7, n)];
+}

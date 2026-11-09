@@ -1,0 +1,74 @@
+// =====================================================================
+//  WOBBLY SOCCER on the arcade cabinet: the real Wobbly Soccer game in a full-screen window.
+//  "Play online" puts everyone who joins into one shared room on the multiplayer server; the
+//  game's own channels are relayed through our connection (it never talks to Supabase here).
+// =====================================================================
+const SOCCER_SRC = /*SOCCER_SRC*/'';
+const soc = { active: false, online: false, want: false, members: [] };
+function socPost(topic, data) { const w = $('socFrame').contentWindow; if (w) w.postMessage({ wtsoc: 1, topic, data }, '*'); }
+function socOpenLobby() {
+    if (document.pointerLockElement) document.exitPointerLock();
+    socRenderLobby();
+    $('socLobby').classList.remove('hidden'); recalcUi(); Sound.pop();
+}
+function socRenderLobby() {
+    const m = Net.on ? Net.match('soccer') : null, n = m ? m.members.length : 0;
+    $('scOnline').disabled = !Net.on;
+    $('scOnline').innerHTML = Net.on ? `Play online <small>${n ? `${n} in the room` : 'start the room'}</small>` : 'Play online <small>not connected</small>';
+    $('scNote').innerHTML = Net.on
+        ? (n ? `${m.members.map(id => esc(Net.nameOf(id))).join(', ')} ${n === 1 ? 'is' : 'are'} in the soccer room right now.` : 'Nobody is in the soccer room yet. Start it and your friends can jump in.')
+        : 'Connect to the multiplayer server (Settings → Multiplayer server) to play people online.';
+}
+function socLaunch(online) {
+    const wt = { town: '1', id: Net.id || 'local', name: String(myAvatar.name || 'Player').slice(0, 12) };
+    if (online) { wt.hub = '1'; wt.host = Net.isHost('soccer') ? '1' : '0'; }
+    const boot = `<script>window.__WT__=${JSON.stringify(wt).replace(/</g, '\\u003c')};<\/script>`;
+    const f = $('socFrame');
+    f.srcdoc = SOCCER_SRC.replace('<head>', '<head>' + boot);
+    f.onload = () => { try { f.contentWindow.focus(); } catch (e) { /* ignore */ } };
+    soc.active = true; soc.online = online;
+    $('socLobby').classList.add('hidden'); $('socOverlay').classList.remove('hidden');
+    $('socTitle').textContent = online ? '🌐 Wobbly Soccer · online room' : 'Wobbly Soccer';
+    if (document.pointerLockElement) document.exitPointerLock();
+    recalcUi();
+}
+function socPlayOnline() {
+    if (!Net.on) { toast('Not connected to the multiplayer server'); return; }
+    Sound.click();
+    if (Net.inLobby('soccer')) { socLaunch(true); return; }
+    soc.want = true; Net.mjoin('soccer', {});
+}
+function socClose(msg) {
+    const wasOnline = soc.online;
+    soc.active = false; soc.online = false; soc.want = false;
+    $('socFrame').srcdoc = ''; $('socOverlay').classList.add('hidden');
+    if (wasOnline && Net.inLobby('soccer')) Net.mleave('soccer');
+    recalcUi(); canvas.focus();
+    if (msg) toast(msg);
+}
+window.addEventListener('message', (e) => {
+    const f = $('socFrame'); if (!soc.active || e.source !== f.contentWindow) return;
+    const d = e.data; if (!d || typeof d !== 'object') return;
+    if (d.wtsoc) { if (soc.online && Net.on) Net.gsend('soccer', { t: String(d.topic).slice(0, 80), d: d.data }); return; }
+    if (!d.wobbly) return;
+    if (d.type === 'wantOnline') { socClose(); socPlayOnline(); }
+    else if (d.type === 'left') {
+        // the host left: someone else now runs the room, so rejoin with our new role
+        if (soc.online && /host left|not answering/i.test(d.msg || '') && Net.inLobby('soccer')) setTimeout(() => { if (soc.active) socLaunch(true); }, 900);
+        else socClose(d.msg && soc.online ? d.msg : '');
+    }
+});
+Net.h.match.soccer = (m) => {
+    const before = soc.members; soc.members = m ? m.members.slice() : [];
+    if (soc.want && m && m.members.includes(Net.id)) { soc.want = false; socLaunch(true); }
+    // tell the game who left, so its room notices right away
+    if (soc.active && soc.online) for (const id of before) if (!soc.members.includes(id)) socPost('*', { k: 'leave', id });
+    if (!$('socLobby').classList.contains('hidden')) socRenderLobby();
+};
+Net.h.g.soccer = (d) => { if (soc.active && soc.online && d && typeof d.t === 'string') socPost(d.t, d.d); };
+Net.h.mleft.soccer = (id) => { if (soc.active && soc.online) socPost('*', { k: 'leave', id }); };
+Net.lost.push(() => { if (soc.active && soc.online) socClose('Lost the connection to the server'); else if (!$('socLobby').classList.contains('hidden')) socRenderLobby(); });
+$('scOnline').addEventListener('click', () => socPlayOnline());
+$('scLocal').addEventListener('click', () => { Sound.click(); socLaunch(false); });
+$('scBack').addEventListener('click', () => { $('socLobby').classList.add('hidden'); recalcUi(); });
+$('socClose').addEventListener('click', () => socClose());

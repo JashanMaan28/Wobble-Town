@@ -1,0 +1,303 @@
+
+// ---------- the viewmodel (your arms + gun, drawn on top in its own scene) ----------
+const vmScene = new THREE.Scene(), vmCam = new THREE.PerspectiveCamera(72, 1, 0.01, 30);
+vmScene.add(new THREE.HemisphereLight('#ffffff', '#6a5a4a', 1.25));
+const vmSun = new THREE.DirectionalLight('#fff1d8', 1.9); vmSun.position.set(-1.5, 3, 2); vmScene.add(vmSun);
+const vmRoot = new THREE.Group(); vmScene.add(vmRoot);
+const vmFlash = new THREE.PointLight('#ffd27a', 0, 4); vmScene.add(vmFlash);
+const vm = { guns: {}, t: 0, bobT: 0, swayX: 0, swayY: 0, kick: 0, flash: 0, land: 0, built: '' };
+function vmBox(parent, w, h, d, m, x, y, z, rx = 0, ry = 0, rz = 0) {
+    const o = new THREE.Mesh(roundedBox(w, h, d, Math.min(w, h, d) * 0.2, 2), m);
+    o.position.set(x, y, z); o.rotation.set(rx, ry, rz); parent.add(o); return o;
+}
+function vmCyl(parent, r, len, m, x, y, z) { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 12), m); o.rotation.x = Math.PI / 2; o.position.set(x, y, z); parent.add(o); return o; }
+function buildViewmodels(cfg) {
+    const key = JSON.stringify([cfg.skin, cfg.shirt]);
+    if (vm.built === key) return;
+    vm.built = key;
+    vmRoot.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    vmRoot.clear(); vm.guns = {};
+    const dark = new THREE.MeshStandardMaterial({ color: '#33363d', roughness: 0.5, metalness: 0.35 });
+    const mid = new THREE.MeshStandardMaterial({ color: '#61666f', roughness: 0.5, metalness: 0.3 });
+    const wood = new THREE.MeshStandardMaterial({ color: '#7a5232', roughness: 0.7 });
+    const sleeve = new THREE.MeshStandardMaterial({ color: cfg.shirt.style === 'tank' ? cfg.skin : cfg.shirt.color, roughness: 0.65 });
+    const skin = new THREE.MeshStandardMaterial({ color: cfg.skin, roughness: 0.6 });
+    const paint = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, metalness: 0.2 });
+    const arm = (g, x, y, z, left) => {
+        const hand = new V3(x, y, z), sh = hand.clone().add(left ? new V3(-0.5, -0.62, 0.42) : new V3(0.38, -0.66, 0.4));
+        const len = hand.distanceTo(sh) + 0.5, m0 = hand.clone().lerp(sh, 0.5).add(sh.clone().sub(hand).normalize().multiplyScalar(0.25));
+        const m = new THREE.Mesh(roundedBox(0.34, 0.34, len, 0.07, 2), sleeve); m.position.copy(m0); g.add(m); m.lookAt(sh); m.updateMatrix();
+        vmBox(g, 0.3, 0.3, 0.32, skin, x, y, z + 0.02);
+    };
+    const make = (id, hip, adsP, build) => {
+        const g = new THREE.Group(), mz = new THREE.Object3D();
+        g.userData = { hip: new V3(...hip), ads: new V3(...adsP), muzzle: mz };
+        build(g, mz, paint(WEAPONS[id].color));
+        const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+        mz.add(fl); g.userData.flash = fl; g.add(mz);
+        g.visible = false; vmRoot.add(g); vm.guns[id] = g;
+    };
+    const pistol = (id, big, stub) => make(id, [0.3, -0.29, -0.62], [0, -0.15, -0.5], (g, mz, ac) => {
+        const L = big ? 0.62 : 0.5;
+        vmBox(g, 0.13, 0.15, L, dark, 0, 0.06, -0.2 - (L - 0.5) / 2); vmBox(g, 0.12, 0.08, 0.4, mid, 0, -0.03, -0.17);
+        vmBox(g, 0.11, 0.27, 0.14, ac, 0, -0.17, 0.01, 0.3); vmBox(g, 0.136, 0.03, 0.3, ac, 0, 0.14, -0.2);
+        if (stub) { vmCyl(g, 0.045, 0.3, mid, -0.04, 0.06, -0.55); vmCyl(g, 0.045, 0.3, mid, 0.04, 0.06, -0.55); }
+        if (big) vmCyl(g, 0.05, 0.36, mid, 0, 0.06, -0.64);
+        if (WEAPONS[id].silent) vmCyl(g, 0.05, 0.3, dark, 0, 0.06, -0.6);
+        vmBox(g, 0.03, 0.04, 0.04, mid, 0, 0.16, -0.42); vmBox(g, 0.06, 0.04, 0.03, mid, 0, 0.155, -0.02);
+        mz.position.set(0, 0.06, big || WEAPONS[id].silent || stub ? -0.78 : -0.48); arm(g, 0, -0.18, 0.02, false); arm(g, -0.07, -0.2, 0.06, true);
+    });
+    pistol('pip'); pistol('stub', false, true); pistol('buzz'); pistol('hush'); pistol('magnum', true);
+    const smg = (id) => make(id, [0.3, -0.3, -0.6], [0, -0.19, -0.48], (g, mz, ac) => {
+        vmBox(g, 0.14, 0.19, 0.6, dark, 0, 0, -0.22); vmBox(g, 0.07, 0.07, 0.3, mid, 0, 0.03, -0.66); vmBox(g, 0.1, 0.32, 0.12, ac, 0, -0.22, -0.32, -0.15);
+        vmBox(g, 0.1, 0.22, 0.12, dark, 0, -0.16, -0.01, 0.3); vmBox(g, 0.06, 0.12, 0.3, mid, 0, -0.02, 0.22); vmBox(g, 0.146, 0.03, 0.34, ac, 0, 0.1, -0.24);
+        if (WEAPONS[id].silent) vmCyl(g, 0.055, 0.34, dark, 0, 0.03, -0.9);
+        mz.position.set(0, 0.03, WEAPONS[id].silent ? -1.08 : -0.82); arm(g, 0, -0.16, 0, false); arm(g, 0, -0.12, -0.5, true);
+    });
+    smg('wasp'); smg('viper');
+    const shotty = (id, drum) => make(id, [0.3, -0.31, -0.6], [0, -0.17, -0.46], (g, mz, ac) => {
+        vmBox(g, 0.18, 0.2, 0.62, dark, 0, 0, -0.2); vmCyl(g, 0.055, 0.66, mid, 0, 0.07, -0.74);
+        vmBox(g, 0.17, 0.12, 0.3, drum ? ac : wood, 0, -0.06, -0.72); vmBox(g, 0.14, 0.18, 0.36, drum ? dark : wood, 0, -0.03, 0.28); vmBox(g, 0.11, 0.22, 0.12, dark, 0, -0.15, 0.0, 0.3);
+        if (drum) vmCyl(g, 0.16, 0.14, ac, 0, -0.17, -0.28); else vmBox(g, 0.19, 0.03, 0.46, ac, 0, 0.11, -0.24);
+        mz.position.set(0, 0.07, -1.08); arm(g, 0, -0.16, 0.0, false); arm(g, 0, -0.1, -0.72, true);
+    });
+    shotty('mule'); shotty('hound', true);
+    const rifle = (id, len, sil) => make(id, [0.3, -0.3, -0.6], [0, -0.2, -0.5], (g, mz, ac) => {
+        vmBox(g, 0.14, 0.2, 0.82, dark, 0, 0, -0.3); vmBox(g, 0.08, 0.08, len, mid, 0, 0.03, -0.69 - len / 2); vmBox(g, 0.12, 0.18, 0.38, dark, 0, -0.03, 0.29);
+        vmBox(g, 0.1, 0.3, 0.14, ac, 0, -0.22, -0.3, -0.2); vmBox(g, 0.1, 0.22, 0.12, dark, 0, -0.16, -0.01, 0.3); vmBox(g, 0.05, 0.09, 0.26, mid, 0, 0.145, -0.25);
+        vmBox(g, 0.146, 0.04, 0.5, ac, 0, 0.06, -0.32); vmBox(g, 0.12, 0.12, 0.22, mid, 0, 0.02, -0.75);
+        if (sil) vmCyl(g, 0.06, 0.42, dark, 0, 0.03, -0.69 - len - 0.2);
+        mz.position.set(0, 0.03, -0.69 - len - (sil ? 0.42 : 0)); arm(g, 0, -0.16, 0, false); arm(g, 0, -0.1, -0.62, true);
+    });
+    rifle('verdict', 0.34); rifle('sentry', 0.56); rifle('halo', 0.36, true); rifle('reaper', 0.46);
+    const sniper = (id, big) => make(id, [0.3, -0.3, -0.6], [0, -0.2, -0.42], (g, mz, ac) => {
+        vmBox(g, 0.13, 0.18, 0.92, dark, 0, 0, -0.3); vmBox(g, 0.07, 0.07, big ? 1.1 : 0.9, mid, 0, 0.02, big ? -1.26 : -1.15); vmBox(g, 0.12, 0.2, 0.42, ac, 0, -0.04, 0.32);
+        vmCyl(g, big ? 0.075 : 0.06, 0.5, dark, 0, 0.17, -0.3); vmCyl(g, 0.05, 0.02, ac, 0, 0.17, -0.56); vmBox(g, 0.04, 0.07, 0.06, mid, 0, 0.1, -0.3);
+        vmBox(g, 0.1, 0.22, 0.12, dark, 0, -0.15, -0.02, 0.3); vmBox(g, 0.09, 0.2, 0.12, mid, 0, -0.18, -0.36, -0.2);
+        mz.position.set(0, 0.02, big ? -1.82 : -1.6); arm(g, 0, -0.15, 0, false); arm(g, 0, -0.1, -0.72, true);
+    });
+    sniper('pike'); sniper('longshot', true);
+    make('brute', [0.32, -0.34, -0.62], [0.05, -0.26, -0.56], (g, mz, ac) => {
+        vmBox(g, 0.24, 0.26, 0.9, dark, 0, 0, -0.3); for (const [x, y] of [[-0.05, 0.08], [0.05, 0.08], [0, -0.01]]) vmCyl(g, 0.035, 0.6, mid, x, y, -1.0);
+        vmBox(g, 0.22, 0.26, 0.3, ac, 0, -0.22, -0.3); vmBox(g, 0.12, 0.24, 0.13, dark, 0, -0.18, 0.05, 0.3); vmBox(g, 0.05, 0.12, 0.4, mid, 0, 0.17, -0.3);
+        mz.position.set(0, 0.04, -1.32); arm(g, 0, -0.16, 0.04, false); arm(g, 0, -0.12, -0.66, true);
+    });
+    make('knife', [0.34, -0.36, -0.62], [0.34, -0.36, -0.62], (g, mz, ac) => {
+        const hilt = new THREE.Group(); hilt.rotation.set(-0.95, 0.15, 0.55); g.add(hilt);
+        const h = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.32, 10), dark); h.position.y = -0.05; hilt.add(h);
+        vmBox(hilt, 0.2, 0.05, 0.09, mid, 0, 0.12, 0);
+        const bl = new THREE.MeshStandardMaterial({ color: '#d9e4ee', roughness: 0.2, metalness: 0.9 });
+        vmBox(hilt, 0.04, 0.55, 0.12, bl, 0, 0.42, 0); vmBox(hilt, 0.03, 0.12, 0.08, bl, 0, 0.74, -0.02, 0, 0, 0);
+        mz.position.set(0, 0.6, 0); hilt.add(mz);
+        arm(g, 0, -0.17, 0.03, false);
+    });
+}
+const curWid = (f) => f.ws.cur === 'melee' ? 'knife' : f.lo[f.ws.cur] || 'knife';
+function updateVM(dt) {
+    const pw = arena.pw, wid = curWid(me), w = WEAPONS[wid];
+    vmCam.aspect = camera.aspect; vmCam.updateProjectionMatrix();
+    vm.t += dt;
+    const sp = Math.hypot(me.vel.x, me.vel.z), moving = me.grounded && sp > 1.5;
+    if (moving) vm.bobT += dt * sp * 0.5;
+    vm.swayX = lerp(vm.swayX, 0, Math.min(1, dt * 9)); vm.swayY = lerp(vm.swayY, 0, Math.min(1, dt * 9));
+    vm.kick = lerp(vm.kick, 0, Math.min(1, dt * 16));
+    vm.land = lerp(vm.land, 0, Math.min(1, dt * 8));
+    vm.flash -= dt;
+    for (const id in vm.guns) {
+        const g = vm.guns[id];
+        g.visible = id === wid && !me.dead && !(w.scope && pw.ads > 0.82) && !pw.useT;
+        if (!g.visible) continue;
+        const u = g.userData, k = 1 - pw.ads * 0.85, runK = clamp(sp / RUN, 0, 1);
+        const bx = moving ? Math.sin(vm.bobT) * 0.016 * k * runK : Math.sin(vm.t * 1.4) * 0.003;
+        const by = moving ? -Math.abs(Math.cos(vm.bobT)) * 0.016 * k * runK : Math.sin(vm.t * 2) * 0.003;
+        const dip = pw.reloadT > 0 ? Math.sin((1 - pw.reloadT / (w.reload * tReloadMul(me))) * Math.PI) : 0;
+        const drop = pw.switchT / 0.5;
+        const swing = pw.swingT > 0 ? Math.sin((1 - pw.swingT / 0.32) * Math.PI) : 0;
+        g.position.set(lerp(u.hip.x, u.ads.x, pw.ads) + bx + vm.swayX - swing * 0.3,
+            lerp(u.hip.y, u.ads.y, pw.ads) + by + vm.swayY - dip * 0.16 - drop * 0.5 - vm.land * 0.06 + swing * 0.1,
+            lerp(u.hip.z, u.ads.z, pw.ads) + vm.kick * 0.07);
+        g.rotation.set(vm.kick * 0.18 - dip * 0.75 + swing * -1.0, vm.swayX * 2 + swing * 0.7, dip * 0.45 + swing * 1.1);
+        u.flash.material.opacity = vm.flash > 0 && !w.silent ? 0.95 : 0; u.flash.scale.setScalar(0.5 + Math.random() * 0.5); u.flash.rotation.z = Math.random() * 3;
+    }
+    vmFlash.intensity = vm.flash > 0 && !w.silent ? 5 : 0;
+    if (vm.flash > 0 && vm.guns[wid]) vm.guns[wid].userData.muzzle.getWorldPosition(vmFlash.position);
+}
+// where your tracers start in the world: the gun muzzle, mapped from viewmodel space
+function muzzleWorld() {
+    const g = vm.guns[curWid(me)]; if (!g) return camera.position.clone();
+    vmRoot.updateMatrixWorld(true);
+    const p = new V3(); g.userData.muzzle.getWorldPosition(p);
+    return camera.localToWorld(p.multiplyScalar(1.2));
+}
+
+// ---------- loadouts (shared by you, bots and other players) ----------
+function newWS() { return { cur: 'secondary', last: 'melee', reloadT: 0, cool: 0, switchT: 0, ads: 0, adsHeld: false, firing: false, clicked: 0, shots: 0, rp: 0, ry: 0, sinceShot: 9, swingT: 0, swingHit: true, spin: 0, useT: 0, rseed: Math.random() * 6 }; }
+function tInitFighter(f, team, agent) {
+    Object.assign(f, { team, agent: AGENTS[agent] ? agent : 'jolt', shield: 0, credits: 800, lo: { primary: null, secondary: 'pip' }, mag: { primary: 0, secondary: 12 }, res: { primary: 0, secondary: 36 },
+        ab: { C: 0, Q: 0, E: 0 }, ult: 0, eCharge: 1, buffT: 0, slowT: 0, stunT: 0, blindT: 0, nearT: 0, revealT: 0, tagT: 0, lockT: 0, dashT: 0, healT: 0,
+        akills: 0, adeaths: 0, aassists: 0, dmgBy: {}, armed: true, crouch: false, ff: 0, gone: false });
+    f.ws = newWS();
+}
+function tGive(f, wid, equip = true) {
+    const w = WEAPONS[wid]; if (!w || w.melee) return;
+    f.lo[w.slot] = wid; f.mag[w.slot] = w.mag; f.res[w.slot] = w.res;
+    if (equip) { f.ws.cur = w.slot; f.ws.reloadT = 0; f.ws.switchT = 0.4; f.ws.shots = 0; }
+    if (f.onGun) f.onGun();
+}
+function tStripGuns(f) { f.lo.primary = null; f.lo.secondary = 'pip'; f.mag.secondary = 12; f.res.secondary = 36; f.mag.primary = 0; f.res.primary = 0; f.ws.cur = 'secondary'; if (f.onGun) f.onGun(); }
+function tAddCredits(f, n) { if (tMode().econ) f.credits = clamp((f.credits || 0) + n, 0, 9000); }
+function tAddUlt(f, n) { if (!tMode().abil) return; const a = AGENTS[f.agent].ab.X; f.ult = Math.min(a.pts, (f.ult || 0) + n); }
+const tReloadMul = (f) => f.buffT > 0 ? 0.7 : 1;
+function switchWeapon(slot) {
+    const pw = arena.pw;
+    if (!pw || me.dead || slot === pw.cur) return;
+    if (slot !== 'melee' && !me.lo[slot]) return;
+    pw.last = pw.cur; pw.cur = slot; pw.reloadT = 0; pw.switchT = slot === 'melee' ? 0.25 : 0.45; pw.swingT = 0; pw.shots = 0;
+    Sound.click(); if (me.onGun) me.onGun();
+}
+function startReload(f = me) {
+    const ws = f.ws, slot = ws.cur, w = WEAPONS[curWid(f)];
+    if (w.melee || ws.reloadT > 0 || f.mag[slot] >= w.mag || f.res[slot] <= 0) return;
+    ws.reloadT = w.reload * tReloadMul(f); if (f === me) Sound.reloadSnd();
+}
+function tFinishReload(f) {
+    const slot = f.ws.cur, w = WEAPONS[curWid(f)], take = Math.min(w.mag - f.mag[slot], f.res[slot]);
+    f.mag[slot] += take; f.res[slot] -= take;
+}
+const camDir = () => new V3(-Math.sin(cam.yaw) * Math.cos(cam.pitch), -Math.sin(cam.pitch), -Math.cos(cam.yaw) * Math.cos(cam.pitch));
+// how far off a shot can go right now: first shots are precise when standing still, running/jumping ruins it
+function tSpread(f, w, ws) {
+    const sp = Math.hypot(f.vel.x, f.vel.z), mv = Math.pow(clamp((sp - 5) / 13, 0, 1), 1.5), air = f.grounded ? 0 : 0.11;
+    if (w.pellets) return w.spread + w.run * mv + air * 0.4;
+    let s = w.scope ? (ws.ads > 0.9 ? w.scoped : w.spread) : w.spread * (ws.ads > 0.5 ? 0.8 : 1);
+    s += w.run * mv + air + (w.bloom || 0) * Math.min(ws.shots, w.cap || 1);
+    if (f.crouch) s *= 0.85;
+    if (f.stunT > 0) s += 0.07;
+    return s;
+}
+// how fast you move: run, walk (quiet), crouch; aiming and heavy guns slow you; getting shot slows you
+function tMoveSpeed(f, ws) {
+    if (f.lockT > 0 || ws.useT) return 0;
+    const w = WEAPONS[curWid(f)];
+    let s = f.crouch ? CROUCHSPD : ws.walk ? WALKSPD : RUN;
+    if (ws.ads > 0.5) s *= w.scope ? 0.6 : 0.76;
+    if (w.slow) s *= w.slow; if (w.melee) s *= 1.08;
+    if (f.tagT > 0) s *= 0.6;
+    if (f.slowT > 0) s *= 0.5;
+    if (f.stunT > 0) s *= 0.55;
+    if (f.buffT > 0) s *= 1.15;
+    if (arena.rd && arena.rd.phase === 'end' && tLocal(f) && !f.isPlayer) s *= 0.6;
+    return s;
+}
+// fire rate (the Brute spins up while you hold the trigger; Overdrive speeds everything up)
+function tFireGap(f, w, ws) {
+    let r = w.rate;
+    if (w.spin) r = lerp(w.rate, w.spin, clamp(ws.spin / 1.2, 0, 1));
+    if (f.buffT > 0) r *= 1.15;
+    return 1 / r;
+}
+// one shot from a fighter's current gun; returns false if it can't shoot right now
+function tTryFire(f, eye, dir, from, spreadOverride) {
+    const ws = f.ws, slot = ws.cur, wid = curWid(f), w = WEAPONS[wid];
+    if (ws.cool > 0 || ws.switchT > 0 || ws.reloadT > 0 || ws.useT) return false;
+    if (w.melee) { ws.swingT = 0.32; ws.swingHit = false; ws.cool = 1 / w.rate; if (f === me) Sound.swing(); else Sound.swing(distVol(f.pos)); return true; }
+    if (f.mag[slot] <= 0) { if (f === me) Sound.empty(); ws.cool = 0.25; startReload(f); return false; }
+    f.mag[slot]--; ws.cool = tFireGap(f, w, ws);
+    const spread = spreadOverride !== undefined ? spreadOverride : tSpread(f, w, ws);
+    fireShot(f, wid, eye, dir, spread, from);
+    ws.shots++; ws.sinceShot = 0;
+    if (f.mag[slot] <= 0 && f.res[slot] > 0) setTimeout(() => { if (arena.active && f.ws === ws && f.mag[slot] <= 0) startReload(f); }, 220);
+    return true;
+}
+// you: movement, aim, recoil, shooting
+function playerStep(dt, inp) {
+    const pw = arena.pw;
+    if (me.dead) { tDeadStep(me, dt); pw.ads = 0; pw.useT = 0; return; }
+    tStatusStep(me, dt);
+    me.crouch = !!keys.KeyZ && me.grounded && !me.dashT;
+    pw.walk = !!(keys.ShiftLeft || keys.ShiftRight);
+    const fwd = new V3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)), right = new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
+    const wish = fwd.multiplyScalar(inp.y).add(right.multiplyScalar(inp.x));
+    if (wish.lengthSq() > 1) wish.normalize();
+    tUseStep(me, dt, !!keys.KeyF);
+    const wasG = me.grounded;
+    if (me.dashT > 0) { me.dashT -= dt; me.physics(dt, me.dashDir, false, 70); }
+    else me.physics(dt, wish, inp.jump && !arena.over && !me.lockT && !pw.useT, tMoveSpeed(me, pw));
+    if (!wasG && me.grounded) vm.land = 1;
+    me.yaw = Math.atan2(-Math.sin(cam.yaw), -Math.cos(cam.yaw));
+    tFootsteps(me, dt);
+    // weapon
+    const wid = curWid(me), w = WEAPONS[wid];
+    pw.cool -= dt; pw.switchT = Math.max(0, pw.switchT - dt); pw.sinceShot += dt;
+    if (pw.reloadT > 0) { pw.reloadT -= dt; if (pw.reloadT <= 0) { pw.reloadT = 0; tFinishReload(me); } }
+    const canAds = pw.adsHeld && !w.melee && pw.reloadT <= 0 && pw.switchT <= 0 && !pw.useT && (w.zoom || w.scope);
+    pw.ads = clamp(pw.ads + (canAds ? 1 : -1) * dt * (w.scope ? 6 : 9), 0, 1);
+    if (w.spin) pw.spin = pw.firing ? pw.spin + dt : Math.max(0, pw.spin - dt * 2);
+    const want = (w.auto ? pw.firing : pw.clicked > 0) && !arena.over && !arena.buyOpen && me.lockT <= 0;
+    if (pw.clicked > 0) pw.clicked--;
+    if (want && pw.cool <= 0) {
+        const fired = tTryFire(me, camera.position.clone(), camDir(), muzzleWorld());
+        if (fired && !w.melee) {
+            tRecoil(me, w, pw); vm.kick = Math.min(1.4, (w.kick || 1) * 0.5); vm.flash = 0.05;
+            if (w.scope) pw.ads = 0, pw.adsHeld = false;   // bolt snipers come out of the scope after each shot
+        }
+        if (fired) pw.clicked = 0;
+    }
+    // recoil settles back when you stop shooting
+    if (pw.sinceShot > (w.rate ? 1 / w.rate : 0.2) + 0.06) {
+        const rec = Math.min(pw.rp, dt * (0.12 + pw.rp * 5)); cam.pitch += rec; pw.rp -= rec;
+        const ry = pw.ry * Math.min(1, dt * 5); cam.yaw -= ry; pw.ry -= ry;
+        pw.shots = Math.max(0, pw.shots - dt * 16);
+    }
+    if (pw.swingT > 0) { pw.swingT -= dt; if (!pw.swingHit && pw.swingT < 0.2) { pw.swingHit = true; meleeHit(me); } }
+}
+function tRecoil(f, w, ws) {
+    const s = ws.shots - 1, k = (w.kick || 1) * (ws.ads > 0.5 ? 0.85 : 1) * (f.crouch ? 0.85 : 1);
+    let v, h;
+    if (!w.auto || w.pellets) { v = k * 0.012; h = (Math.random() - 0.5) * k * 0.004; }
+    else { v = k * (s < 2 ? 0.003 : s < 9 ? 0.0105 : 0.0035); h = s >= 7 ? k * 0.0075 * Math.sin(s * 0.55 + ws.rseed) : (Math.random() - 0.5) * k * 0.0016; }
+    cam.pitch = clamp(cam.pitch - v, -1.45, 1.45); cam.yaw += h; ws.rp += v; ws.ry += h;
+}
+// someone else running near you makes noise (walking and crouching are silent)
+function tFootsteps(f, dt) {
+    const sp = Math.hypot(f.vel.x, f.vel.z);
+    if (!f.grounded || sp < 12.5) { f.stepT = 0; return; }
+    f.stepT = (f.stepT || 0) + dt * sp / 18;
+    if (f.stepT < 0.33) return; f.stepT = 0;
+    if (f === me) Sound.step(); else { const d = f.pos.distanceTo(me.pos); if (d < 110) Sound.fstep(clamp(1 - d / 110, 0.05, 1) * (tEnemy(f, me) ? 1 : 0.5)); }
+}
+// timers on a fighter: slows, stuns, blinds, buffs, heals, ability recharges
+function tStatusStep(f, dt) {
+    for (const k of ['tagT', 'slowT', 'stunT', 'blindT', 'nearT', 'revealT', 'lockT', 'buffT']) if (f[k] > 0) f[k] = Math.max(0, f[k] - dt);
+    if (f.ff > 0) f.ff -= dt;
+    if (f.healT > 0) { const h = Math.min(f.healT, dt); f.healT -= h; f.hp = Math.min(100, f.hp + h * 20); }
+    if (f.healZ) { f.hp = Math.min(100, f.hp + 25 * dt); f.shield = Math.min(50, (f.shield || 0) + 12 * dt); f.healZ = false; }
+    // abilities come back over time outside of round modes (and the signature one recharges anyway)
+    const A = AGENTS[f.agent];
+    if (tMode().abil && A) {
+        const E = A.ab.E;
+        if (f.ab.E < E.free) { f.eCharge = (f.eCharge || 0) + dt / E.cd; if (f.eCharge >= 1) { f.eCharge = 0; f.ab.E++; } }
+        if (!tMode().econ && !tMode().rounds) for (const key of ['C', 'Q']) { if (f.ab[key] < A.ab[key].max) { f['cT' + key] = (f['cT' + key] || 0) + dt; if (f['cT' + key] > 35) { f['cT' + key] = 0; f.ab[key]++; } } }
+        if (!tMode().rounds) { f.ultT = (f.ultT || 0) + dt; if (f.ultT > 25) { f.ultT = 0; tAddUlt(f, 1); } }
+    }
+}
+// dead: fall apart; in round modes you stay down until the next round
+function tDeadStep(f, dt) {
+    if (tMode().rounds && f.deadT > 2.4) f.deadT = 2.4;
+    f.updateDead(dt);
+}
+// hold F: plant the Core (attacker, on a site) or defuse it (defender, next to it)
+function tUseStep(f, dt, held) {
+    const ws = f.ws, C = arena.core;
+    let act = null;
+    if (held && C && arena.rd && !f.dead && f.grounded) {
+        if (C.state === 'carried' && C.carrier === f && arena.rd.phase === 'live' && tSiteAt(f.pos)) act = 'plant';
+        else if (C.state === 'planted' && tSideOf(f) === 'def' && f.pos.distanceTo(C.pos) < 5.5) act = 'defuse';
+    }
+    if (!act) { if (ws.useAct === 'defuse') { if (C && C.defusing === f) C.defusing = null; tNetSend({ k: 'defx', i: f.tidx }); } ws.useT = 0; ws.useAct = null; return; }
+    if (ws.useAct !== act) { ws.useAct = act; ws.useT = 0; if (act === 'defuse') { ws.useT = C.half && C.half.team === f.team ? 3.5 : 0; C.defusing = f; tNetSend({ k: 'defs', i: f.tidx }); } }
+    ws.useT += dt; f.vel.x *= 0.5; f.vel.z *= 0.5;
+    if (act === 'defuse' && ws.useT >= 3.5 && !(C.half && C.half.team === f.team)) C.half = { team: f.team };
+    if (act === 'plant' && ws.useT >= 4) { ws.useT = 0; ws.useAct = null; tRequestPlant(f); }
+    if (act === 'defuse' && ws.useT >= 7) { ws.useT = 0; ws.useAct = null; tRequestDefuse(f); }
+}
