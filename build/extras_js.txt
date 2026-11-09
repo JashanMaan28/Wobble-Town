@@ -162,3 +162,37 @@ addEventListener('keydown', (e) => { if (e.code === 'KeyG' && !e.repeat && gameA
 // overlay-only registry entries: Esc closes them and they count as "a menu is open"
 mgRegister({ id: '_games', overlays: ['gmPanel'], closeLobby: () => xGamesClose() });
 mgRegister({ id: '_boot', overlays: ['xBoot'], closeLobby: () => { $('xBoot').classList.add('hidden'); recalcUi(); } });
+
+// =====================================================================
+//  WATCHING a match that's on (any player can, from the Games menu or the People list)
+//  Protocol (server/src/index.js):
+//    Net.mwatch(g)            ask to watch game g. Reply: Net.h.mwatch[g](m) with m = { g, roster, cfg, host, members, at, seed }
+//                             (or a toast if nothing is on). While watching you get every in-match message that isn't
+//                             addressed to one player: Net.h.g[g](data, fromId), Net.h.mleft[g](id), Net.h.mend[g](res).
+//                             Watchers can't send in-match messages. Net.watching(g) says whether you're watching.
+//    Net.h.mwatcher[g](id)    (host only) someone started watching: send them a full picture with Net.gsend(g, data, id).
+//    Net.munwatch(g)          stop watching.
+//    A game that supports it registers a handler: mgRegister({ ..., watch(m) {...} }) or Net.h.mwatch[g] = (m) => {...}.
+// =====================================================================
+Net.mwatch = (g) => Net.send({ t: 'mwatch', g });
+Net.munwatch = (g) => Net.send({ t: 'munwatch', g });
+Net.mready = (g, on) => Net.send({ t: 'mready', g, on: !!on });
+Net.watching = (g) => { const m = Net.matches[g]; return !!m && (m.watchers || []).includes(Net.id); };
+const xCanWatch = (g) => !!((MG.list[g] && MG.list[g].watch) || Net.h.mwatch[g] || g === 'cards');
+function xWatch(g) {
+    if (!Net.on) { toast('Watching needs the multiplayer server'); return; }
+    if (mgBusy()) { toast('Leave your game first (Esc → Leave)', 2200); return; }
+    if (g === 'cards') { const S = xGameSpot(XG.find(x => x.id === 'cards')); xGamesClose(); mgFreeMe(); me.pos.set(S.pos.x, 0.2, S.pos.z); me.vel.set(0, 0, 0); cam.target.copy(me.pos).add(new V3(0, 4.6, 0)); toast('🃏 Watching from the café', 1600); return; }
+    if (!xCanWatch(g)) { toast('Watching isn\'t available for that game yet'); return; }
+    xGamesClose(); X.watchReq = g; Net.mwatch(g);
+}
+function xWatchGot(m) {
+    if (!m.ok) { toast(m.e || 'Nothing to watch right now', 2400); X.watchReq = null; return; }
+    X.watchReq = null;
+    if (mgBusy()) { Net.munwatch(m.g); return; }
+    mgFreeMe(); closePops();
+    const d = MG.list[m.g];
+    if (d && d.watch) { try { d.watch(m); } catch (e) { console.error('watch', m.g, e); Net.munwatch(m.g); } }
+    else if (Net.h.mwatch[m.g]) Net.fire('mwatch', m.g, m);
+    else { Net.munwatch(m.g); toast('Watching isn\'t available for that game yet'); }
+}

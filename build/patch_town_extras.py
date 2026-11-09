@@ -56,6 +56,10 @@ sub("            if (taken) { msg.style.color = '#ff7b7b'; msg.textContent = 'Th
 sub("                socOnWelcome();\n", "                socOnWelcome(); xOnWelcome(m);\n")
 sub("            case 'dm': case 'party': case 'pinv': case 'pdecline': case 'perr': case 'pfollow': socHandle(m); break;",
     "            case 'dm': case 'party': case 'pinv': case 'pdecline': case 'perr': case 'pfollow': socHandle(m); break;\n            case 'pchat': case 'announce': case 'clearchat': case 'sys': case 'rename': case 'tp': case 'kicked': case 'banned': case 'admin': xHandle(m); break;")
+# watching, ready-up, AFK (the protocol: see extras_js.txt "WATCHING")
+sub("h: { match: {}, mstart: {}, g: {}, mleft: {}, mend: {} },", "h: { match: {}, mstart: {}, g: {}, mleft: {}, mend: {}, mwatch: {}, mwatcher: {} },")
+sub("            case 'pchat': case 'announce':", "            case 'mwatch': xWatchGot(m); break;\n            case 'mwatcher': this.fire('mwatcher', m.g, m.id); break;\n            case 'afk': case 'afkout': xHandle(m); break;\n            case 'pchat': case 'announce':")
+sub("        const r = { id: p.id, pid: typeof p.pid === 'string' ? p.pid : null, name: p.name,", "        const r = { id: p.id, afk: !!p.afk, pid: typeof p.pid === 'string' ? p.pid : null, name: p.name,")
 sub("        if (!MP.on || !MP.url) return;\n        const wait", "        if (!MP.on || !MP.url || this.blocked) return;\n        const wait")
 sub("this.setStatus(MP.on && MP.url ? 'retry' : 'off');", "this.setStatus(MP.on && MP.url && !this.blocked ? 'retry' : 'off');")
 
