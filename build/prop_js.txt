@@ -9,14 +9,14 @@ const PHX = -1200, PHZ = 3000;
 const PH_KEY = 'wobbleTown.prop.v1';
 const PH_DMG = 12, PH_MISS = 6, PH_HEAL = 3, PH_RANGE = 90, PH_FIRE = 0.3, PH_TAUNT_CD = 12, PH_CHANGE_CD = 1.2, PH_REACH = 22;
 const PH = {
-    active: false, over: false, net: null, cfg: { rounds: 3, n: 8, hide: 30, hunt: 180, diff: 'normal' },
+    active: false, over: false, net: null, cfg: { rounds: 3, n: 8, hide: 30, hunt: 180, diff: 'normal', auto: 30, lock: 1, found: 'seek' },
     ents: [], me: null, phase: 'idle', t: 0, round: 0, hTotal: 0, props: [], types: [], tIdx: {}, group: null, mat: null, solids: [], nav: null,
     feed: [], marks: [], zoom: 1, fireHeld: false, syncT: 0, sendT: 0, dirty: false, survT: 0, vm: null, vmKick: 0, sel: null, aim: -1, saved: null,
-    hitT: 0, hurtT: 0, hudKey: '', shutter: null, shutterMesh: null, shutterOpen: false, results: null, floorTypes: null, poi: []
+    hitT: 0, hurtT: 0, hudKey: '', lock: null, specI: -1, specFree: false, specPos: null, shutter: null, shutterMesh: null, shutterOpen: false, results: null, floorTypes: null, poi: []
 };
 try { Object.assign(PH.cfg, JSON.parse(localStorage.getItem(PH_KEY) || '{}')); } catch (e) { /* ignore */ }
 const phSaveCfg = () => { try { localStorage.setItem(PH_KEY, JSON.stringify(PH.cfg)); } catch (e) { /* ignore */ } };
-const PH_SHARED = ['rounds', 'n', 'hide', 'hunt', 'diff'];
+const PH_SHARED = ['rounds', 'n', 'hide', 'hunt', 'diff', 'auto', 'lock', 'found'];
 const phShared = () => Object.fromEntries(PH_SHARED.map(k => [k, PH.cfg[k]]));
 const phHost = () => !PH.net || PH.net.host === Net.id;
 const PH_DIFF = {
@@ -539,7 +539,7 @@ function phLocalRoster() {
 function phMakeEnt(r, i, net) {
     const mine = net ? (r.human && r.id === Net.id) : !!r.me;
     const e = { i, id: r.human ? r.id : null, human: !!(r.human || r.me), name: String(r.name || 'Player').slice(0, 24), side: r.side === undefined ? 1 : r.side,
-        role: 'hider', caught: false, prop: -1, pyaw: 0, locked: false, hp: 100, stunT: 0, score: 0, finds: 0, surv: 0, taunts: 0, seekN: 0, rk: 0,
+        role: 'hider', caught: false, autoT: 0, prop: -1, pyaw: 0, locked: false, hp: 100, stunT: 0, score: 0, finds: 0, surv: 0, taunts: 0, seekN: 0, rk: 0,
         mesh: null, gun: null, tag: null, moveT: 9, lp: new V3(), fireCd: 0, tauntCd: 0, changeCd: 0, gone: false, local: false, peer: null, brain: null, mine, thumb: null };
     if (mine) { e.ch = me; e.local = true; e.cfg = myAvatar; PH.me = e; }
     else {
@@ -662,9 +662,28 @@ function phFire(e, o, d) {
     const res = phTrace(o, d, e), from = phMuzzle(e);
     phShotFx(e, from, res.p, res.kind, res.idx);
     if (PH.net) Net.gsend('prop', { k: 'sh', i: e.i, f: [from.x, from.y, from.z].map(v => Math.round(v * 100) / 100), e: [res.p.x, res.p.y, res.p.z].map(v => Math.round(v * 100) / 100), r: res.kind, x: res.idx });
+    if (e === PH.me && res.kind === 2 && PH.cfg.lock) phLockOn(res.idx);
     if (phHost()) phHostShot(e, res.kind, res.idx);
     else if (e === PH.me && res.kind === 1) e.hp = Math.max(0, e.hp - PH_MISS);   // shown right away; the host has the final say
     return res;
+}
+// aim lock: hitting a hider locks your aim onto it for a few seconds (each hit renews it; a hard flick of the mouse breaks it)
+const PH_LOCK_T = 2.5;
+function phLockOn(i) {
+    const fresh = !PH.lock || PH.lock.i !== i;
+    PH.lock = { i, t: PH_LOCK_T, lost: 0, pull: fresh ? 0 : PH.lock.pull };
+    if (fresh) phSnd.tone(1500, 0.07, 'square', 0.035, 1900, 0.03);
+}
+function phLockStep(dt) {
+    const L = PH.lock, e = PH.me; if (!L) return;
+    const t = PH.ents[L.i];
+    L.t -= dt; L.pull *= Math.pow(0.15, dt);
+    if (!t || t.gone || t.role !== 'hider' || !e || e.role !== 'seeker' || e.stunT > 0 || PH.phase !== 'hunt' || PH.over || L.t <= 0 || L.pull > 420) { PH.lock = null; return; }
+    const T = t.prop >= 0 ? PH.types[t.prop] : null, c = t.ch.pos.clone().add(new V3(0, T ? T.h / 2 : 3, 0)), eye = me.pos.clone().add(new V3(0, 4.6, 0)), to = c.clone().sub(eye), dist = to.length();
+    if (dist > PH_RANGE || dist < 0.5 || !losClear(eye, c)) { L.lost += dt; if (L.lost > 0.5) PH.lock = null; return; }
+    L.lost = 0;
+    const wy = Math.atan2(-to.x, -to.z), wp = -Math.asin(clamp(to.y / dist, -1, 1)), k = 1 - Math.pow(0.00002, dt);
+    cam.yaw += phWrap(wy - cam.yaw) * k; cam.pitch = clamp(cam.pitch + (wp - cam.pitch) * k, -1.45, 1.45);
 }
 function phShotFx(e, from, to, kind, idx) {
     beam(from, to, '#ff9a3c', 0.07);
@@ -697,7 +716,7 @@ function phApplyStun(i) {
 function phHostFound(t, by) {
     t.role = 'seeker'; t.caught = true; t.hp = 100;
     by.score += 20; by.finds++; PH.dirty = true;
-    const d = { k: 'fd', t: t.i, by: by.i }; phSend(d); phApplyFound(d);
+    const d = { k: 'fd', t: t.i, by: by.i, v: PH.cfg.found === 'spec' ? 1 : 0 }; phSend(d); phApplyFound(d);
     phHostCheck();
 }
 function phApplyFound(d) {
@@ -707,28 +726,65 @@ function phApplyFound(d) {
     sparks(at, '#ffffff', 22, 22); sparks(at, '#ffd23f', 14, 16);
     const [v, o] = phSnd.at(t === PH.me ? null : at); [660, 880, 1320].forEach((f, k) => phSnd.tone(f, 0.16, 'triangle', 0.06 * v, null, k * 0.07, o));
     phFeed(`🎯 <b>${esc(by ? by.name : '?')}</b> found <b>${esc(t.name)}</b>${t.prop >= 0 ? ' (' + PH.types[t.prop].icon + ')' : ''}`);
-    if (t.local) { phSetProp(t, -1); t.locked = false; t.stunT = 2.5; if (t.brain) t.brain = phBrain(t); }
-    if (t === PH.me) { phBanner('FOUND!', 'You\'re a seeker now · help find the others', 3); Sound.die(); }
+    if (PH.lock && PH.lock.i === t.i) PH.lock = null;
+    if (d.v) { phMakeSpec(t, d.by); if (t === PH.me) { phBanner('FOUND!', 'You\'re spectating · <kbd>Click</kbd> / <kbd>←</kbd> <kbd>→</kbd> switch player · <kbd>F</kbd> free camera', 3.5); Sound.die(); } }
+    else {
+        if (t.local) { phSetProp(t, -1); t.locked = false; t.stunT = 2.5; if (t.brain) t.brain = phBrain(t); }
+        if (t === PH.me) { phBanner('FOUND!', 'You\'re a seeker now · help find the others · <kbd>V</kbd> spectate instead', 3.5); Sound.die(); }
+    }
     if (by === PH.me) { phBanner('🎯 FOUND ONE!', `+20 · ${esc(t.name)} joins the seekers`, 2); Sound.killDing(); }
 }
 const phSend = (d, to) => { if (PH.net) Net.gsend('prop', d, to); };
 
-// ---------- taunts: a silly noise, +3 points; everyone can hear where it came from ----------
-const PH_TAUNTS = ['Boing!', 'Quack!', 'Whistle', 'Honk!', 'Giggle'];
-function phTaunt(e, s) {
-    if (e.role !== 'hider' || e.tauntCd > 0 || e.gone || PH.phase === 'post') return false;
-    e.tauntCd = PH_TAUNT_CD; s = s === undefined ? (Math.random() * PH_TAUNTS.length) | 0 : s;
-    phSend({ k: 'ta', i: e.i, s });
-    phTauntFx(e, s);
-    if (phHost()) phHostTaunt(e);
+// ---------- spectating: found players can watch the others (follow anyone, or fly a free camera) ----------
+function phMakeSpec(e, by) {
+    e.role = 'spec'; e.caught = true; e.hp = 100; e.stunT = 0;
+    if (e.local) { phSetProp(e, -1); e.locked = false; e.ch.vel.set(0, 0, 0); }
+    phSetGun(e, false);
+    if (e !== PH.me) { e.ch.netHidden = true; return; }
+    PH.lock = null; PH.fireHeld = false; PH.specFree = false; PH.specI = by >= 0 ? by : -1;
+    PH.specPos = camera.position.clone(); cam.pitch = 0.3;
+    if (!phSpecValid(PH.ents[PH.specI])) phSpecNext(1);
+    phBanner('👻 SPECTATING', '<kbd>Click</kbd> / <kbd>←</kbd> <kbd>→</kbd> switch player · <kbd>F</kbd> free camera', 2.5);
+}
+const phSpecValid = (o) => !!o && !o.gone && o !== PH.me && (o.role === 'hider' || o.role === 'seeker');
+function phSpecNext(dir) {
+    const L = PH.ents.filter(phSpecValid); if (!L.length) { PH.specI = -1; return; }
+    const k = L.findIndex(o => o.i === PH.specI);
+    PH.specI = L[((k < 0 ? (dir < 0 ? 0 : -1) : k) + dir + L.length) % L.length].i;
+    PH.specFree = false;
+}
+const phSpecTarget = () => { const o = PH.ents[PH.specI]; if (phSpecValid(o)) return o; phSpecNext(1); return PH.ents[PH.specI] || null; };
+// a found seeker asks to spectate instead (the host decides, so roles stay the same everywhere)
+function phAskSpec() {
+    const e = PH.me; if (!e || e.role !== 'seeker' || !e.caught || PH.phase !== 'hunt') return false;
+    if (phHost()) phHostSpec(e); else phSend({ k: 'sp', i: e.i }, PH.net.host);
     return true;
 }
-function phHostTaunt(e) { if (PH.phase === 'hunt' && e.role === 'hider') { e.score += 3; e.taunts++; PH.dirty = true; } }
-function phTauntFx(e, s) {
+function phHostSpec(e) {
+    if (!e || e.gone || e.role !== 'seeker' || !e.caught || PH.phase !== 'hunt') return;
+    phMakeSpec(e, -1); PH.dirty = true; PH.syncT = 0;
+    phFeed(`👻 <b>${esc(e.name)}</b> is spectating`);
+    phHostCheck();
+}
+
+// ---------- taunts: a silly noise, +3 points; everyone can hear where it came from ----------
+const PH_TAUNTS = ['Boing!', 'Quack!', 'Whistle', 'Honk!', 'Giggle'];
+// auto taunt (a setting): a hider who stays quiet too long taunts on their own (no points for those)
+function phTaunt(e, s, auto) {
+    if (e.role !== 'hider' || (e.tauntCd > 0 && !auto) || e.gone || PH.phase === 'post') return false;
+    e.tauntCd = PH_TAUNT_CD; e.autoT = PH.cfg.auto || 0; s = s === undefined ? (Math.random() * PH_TAUNTS.length) | 0 : s;
+    phSend({ k: 'ta', i: e.i, s, a: auto ? 1 : 0 });
+    phTauntFx(e, s, auto);
+    if (phHost()) phHostTaunt(e, auto);
+    return true;
+}
+function phHostTaunt(e, auto) { if (PH.phase === 'hunt' && e.role === 'hider' && !auto) { e.score += 3; e.taunts++; PH.dirty = true; } }
+function phTauntFx(e, s, auto) {
     const p = e.ch.pos.clone().add(new V3(0, e.prop >= 0 ? PH.types[e.prop].h + 0.5 : 6, 0));
     phSnd.taunt(s, e === PH.me ? null : p);
-    if (PH.me && PH.me.role === 'seeker' && e !== PH.me) PH.marks.push({ p, t: 3, txt: PH_TAUNTS[s] || '!' });
-    if (e === PH.me) phFloat(PH.phase === 'hunt' ? '+3 ★' : '♪', '#ffd23f');
+    if (PH.me && PH.me.role === 'seeker' && e !== PH.me) PH.marks.push({ p, t: auto ? 4 : 3, txt: (PH_TAUNTS[s] || '!') + (auto ? ' <i>auto</i>' : '') });
+    if (e === PH.me) phFloat(auto ? '🔊 auto taunt!' : PH.phase === 'hunt' ? '+3 ★' : '♪', auto ? '#ff9a3c' : '#ffd23f');
     for (const o of PH.ents) if (o.local && o.brain && o.role === 'seeker' && o.ch.pos.distanceTo(p) < 90) o.brain.heard = { p: p.clone(), t: 8 };
 }
 const phSnd = {
@@ -776,7 +832,7 @@ function phHostStartRound(n) {
     phSend(d); phApplyRound(d);
 }
 function phApplyRound(d) {
-    PH.round = d.n; PH.phase = 'hide'; PH.t = d.t; PH.survT = 0; PH.marks = [];
+    PH.round = d.n; PH.phase = 'hide'; PH.t = d.t; PH.survT = 0; PH.marks = []; PH.lock = null; PH.specFree = false; PH.specI = -1;
     PH.ents.forEach((e, i) => {
         if (d.ro[i] === 'x' && !e.gone) phGone(e);
         if (e.gone) return;
@@ -794,7 +850,8 @@ function phApplyRound(d) {
 function phHostHunt() { const d = { k: 'hu', t: PH.cfg.hunt }; phSend(d); phApplyHunt(d); }
 function phApplyHunt(d) {
     if (PH.phase === 'hunt') { PH.t = d.t; return; }
-    PH.phase = 'hunt'; PH.t = d.t; PH.survT = 0;
+    PH.phase = 'hunt'; PH.t = d.t; PH.survT = 0; PH.lock = null;
+    for (const e of PH.ents) e.autoT = PH.cfg.auto ? PH.cfg.auto * (0.45 + Math.random() * 0.55) : 0;
     phShutter(true);
     // anyone who didn't pick a prop becomes the nearest one
     for (const e of PH.ents) if (e.local && !e.gone && e.role === 'hider' && e.prop < 0) {
@@ -846,7 +903,7 @@ function phHostStep(dt) {
     if (PH.net && (PH.syncT <= 0 || (PH.dirty && PH.syncT < 0.38))) {
         PH.syncT = 0.5; PH.dirty = false;
         Net.gsend('prop', { k: 'sy', ph: PH.phase, t: Math.round(PH.t * 10) / 10, n: PH.round, hp: PH.ents.map(e => Math.round(e.hp)), st: PH.ents.map(e => Math.round(Math.max(0, e.stunT) * 10) / 10),
-            ro: PH.ents.map(e => e.gone ? 'x' : e.role === 'hider' ? 'h' : e.caught ? 'c' : 's').join(''), sc: PH.ents.map(e => e.score), fd: PH.ents.map(e => e.finds), sv: PH.ents.map(e => e.surv), ta: PH.ents.map(e => e.taunts) });
+            ro: PH.ents.map(e => e.gone ? 'x' : e.role === 'hider' ? 'h' : e.role === 'spec' ? 'v' : e.caught ? 'c' : 's').join(''), sc: PH.ents.map(e => e.score), fd: PH.ents.map(e => e.finds), sv: PH.ents.map(e => e.surv), ta: PH.ents.map(e => e.taunts) });
     }
 }
 function phApplySync(d) {
@@ -857,9 +914,10 @@ function phApplySync(d) {
         if (d.ro[i] === 'x') { if (!e.gone) phGone(e); return; }
         e.hp = d.hp[i]; if (d.st[i] > 0 || e.stunT > 0) e.stunT = d.st[i];
         e.score = d.sc[i]; e.finds = d.fd[i]; e.surv = d.sv[i]; e.taunts = d.ta[i];
-        const role = d.ro[i] === 'h' ? 'hider' : 'seeker';
-        if (role === 'seeker' && e.role === 'hider') phApplyFound({ t: i, by: -1 });   // missed the found message
-        e.role = role; e.caught = d.ro[i] === 'c';
+        const role = d.ro[i] === 'h' ? 'hider' : d.ro[i] === 'v' ? 'spec' : 'seeker';
+        if (role !== 'hider' && e.role === 'hider') phApplyFound({ t: i, by: -1, v: role === 'spec' ? 1 : 0 });   // missed the found message
+        else if (role === 'spec' && e.role !== 'spec') phMakeSpec(e, -1);
+        e.role = role; e.caught = d.ro[i] === 'c' || role === 'spec';
     });
 }
 function phResRows() { return PH.ents.map(e => ({ i: e.i, name: e.name, sc: e.score, fd: e.finds, sv: e.surv, ta: e.taunts, gone: e.gone ? 1 : 0 })); }
@@ -1063,6 +1121,16 @@ function phSeekerThink(e, dt) {
 const phCamDir = () => new V3(0, 0, -1).applyQuaternion(camera.quaternion);
 function phStepMe(dt, inp) {
     const e = PH.me; if (!e || e.gone) return;
+    if (e.role === 'spec') {
+        me.vel.set(0, 0, 0); cam.first = false;
+        if (PH.specFree && !PH.over && PH.specPos) {
+            const cp = Math.cos(cam.pitch), f = new V3(-Math.sin(cam.yaw) * cp, -Math.sin(cam.pitch), -Math.cos(cam.yaw) * cp), r = new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
+            const up = (inp.jump ? 1 : 0) - (keys.ShiftLeft || keys.KeyC ? 1 : 0), sp = keys.ShiftRight ? 60 : 28;
+            PH.specPos.addScaledVector(f, inp.y * sp * dt).addScaledVector(r, inp.x * sp * dt); PH.specPos.y += up * sp * dt;
+            PH.specPos.set(clamp(PH.specPos.x, PHX - 340, PHX + 340), clamp(PH.specPos.y, 1, 70), clamp(PH.specPos.z, PHZ - 340, PHZ + 340));
+        }
+        return;
+    }
     const frozen = PH.over || (e.role === 'seeker' && PH.phase === 'hide') || e.stunT > 0;
     const i2 = frozen ? { x: 0, y: 0, jump: false } : inp;
     if (e.role === 'seeker' || e.prop < 0) {
@@ -1095,9 +1163,14 @@ function phAimProp() {
 function phKey(e) {
     const P = PH.me; if (!P || PH.over) return false;
     const c = e.code;
+    if (P.role === 'spec') {
+        if (c === 'ArrowRight' || c === 'ArrowLeft') { phSpecNext(c === 'ArrowRight' ? 1 : -1); Sound.click(); return true; }
+        if (c === 'KeyF') { PH.specFree = !PH.specFree; if (PH.specFree) PH.specPos = camera.position.clone(); else phSpecTarget(); Sound.click(); return true; }
+    }
     if (c === 'KeyE' || c === 'KeyF') { if (P.role === 'hider' && PH.aim >= 0) { const p = PH.props[PH.aim]; if (phBecome(P, p.t, p.yaw)) Sound.pop(); } else if (P.role === 'hider') toast('Aim at a prop nearby to copy it', 1200); return true; }
     if (c === 'KeyR') { if (P.role === 'hider' && P.prop >= 0) { P.locked = !P.locked; toast(P.locked ? '🔒 Rotation locked' : '🔓 Rotation follows the camera', 1100); Sound.click(); } return true; }
     if (c === 'KeyT' || c === 'KeyQ') { if (P.role === 'hider') { if (!phTaunt(P)) toast(`Taunt again in ${Math.ceil(P.tauntCd)} s`, 900); } return true; }
+    if (c === 'KeyV') { if (P.role === 'seeker' && P.caught) { if (!phAskSpec()) toast('You can spectate once the hunt is on', 1200); } return true; }
     return c === 'Tab';
 }
 
@@ -1106,19 +1179,22 @@ function phStep(dt, inp) {
     if (!PH.active) return;
     if (PH.over) { me.vel.set(0, 0, 0); return; }
     PH.t = Math.max(-1, PH.t - dt);
-    for (const e of PH.ents) { if (e.stunT > 0) e.stunT -= dt; e.fireCd -= dt; e.tauntCd -= dt; e.changeCd -= dt; }
+    for (const e of PH.ents) {
+        if (e.stunT > 0) e.stunT -= dt; e.fireCd -= dt; e.tauntCd -= dt; e.changeCd -= dt;
+        if (PH.cfg.auto && PH.phase === 'hunt' && e.local && !e.gone && e.role === 'hider' && e.prop >= 0) { e.autoT -= dt; if (e.autoT <= 0) phTaunt(e, undefined, true); }
+    }
     phStepMe(dt, inp);
     for (const e of PH.ents) {
-        if (!e.local || e === PH.me || e.gone || !e.brain) continue;
+        if (!e.local || e === PH.me || e.gone || !e.brain || e.role === 'spec') continue;
         const m = e.role === 'seeker' ? phSeekerThink(e, dt) : phHiderThink(e, dt);
         phBotMove(e, dt, m.wish, m.jump);
     }
     // don't stand inside each other (props have a body too)
     for (const e of PH.ents) {
-        if (!e.local || e.gone) continue;
+        if (!e.local || e.gone || e.role === 'spec') continue;
         const rE = e.prop >= 0 ? Math.max(...phExt(PH.types[e.prop], e.pyaw)) * 0.85 : 1.0, hE = e.prop >= 0 ? PH.types[e.prop].h : HGT;
         for (const o of PH.ents) {
-            if (o === e || o.gone) continue;
+            if (o === e || o.gone || o.role === 'spec') continue;
             const rO = o.prop >= 0 ? Math.max(...phExt(PH.types[o.prop], o.pyaw)) * 0.85 : 1.0, hO = o.prop >= 0 ? PH.types[o.prop].h : HGT;
             if (e.ch.pos.y > o.ch.pos.y + hO - 0.2 || o.ch.pos.y > e.ch.pos.y + hE - 0.2) continue;
             const dx = e.ch.pos.x - o.ch.pos.x, dz = e.ch.pos.z - o.ch.pos.z, d = Math.hypot(dx, dz), m = rE + rO;
@@ -1132,7 +1208,7 @@ function phAnimate(dt) {
     if (!PH.active) return;
     for (const e of PH.ents) {
         if (e.gone) continue;
-        if (e !== PH.me) e.ch.netHidden = e.prop >= 0;
+        if (e !== PH.me) e.ch.netHidden = e.prop >= 0 || e.role === 'spec';
         if (e.peer) {
             mgPeerStep(e.peer, dt);
             const L = e.peer.last;
@@ -1154,8 +1230,26 @@ function phAnimate(dt) {
 function phCamera(dt) {
     const e = PH.me; if (!e) return;
     cam.dist = lerp(cam.dist, cam.distT, 1 - Math.pow(0.0001, dt));
-    if (e.role === 'seeker' && !PH.over) {
+    if (e.role === 'spec' && !PH.over) {
+        cam.first = false;
+        const tg = PH.specFree ? null : phSpecTarget();
+        if (!tg) {
+            if (!PH.specPos) PH.specPos = camera.position.clone();
+            camera.position.copy(PH.specPos);
+            camera.lookAt(camera.position.clone().add(new V3(-Math.sin(cam.yaw) * Math.cos(cam.pitch), -Math.sin(cam.pitch), -Math.cos(cam.yaw) * Math.cos(cam.pitch))));
+        } else {
+            const T = tg.prop >= 0 ? PH.types[tg.prop] : null, focus = tg.ch.pos.clone().add(new V3(0, T ? Math.max(1.4, T.h * 0.7) : 4.4, 0));
+            cam.target.lerp(focus, 1 - Math.pow(0.00001, dt));
+            const off = new V3(Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch));
+            let d = PH.zoom * (T ? clamp(8 + Math.max(T.w, T.h, T.d) * 1.5, 10, 20) : 15);
+            const hit = rayCast(cam.target, off, d + 0.6); if (hit < d + 0.6) d = Math.max(0.6, hit - 0.6);
+            camera.position.copy(cam.target).addScaledVector(off, d); if (camera.position.y < 0.4) camera.position.y = 0.4;
+            camera.lookAt(cam.target);
+            PH.specPos = camera.position.clone();
+        }
+    } else if (e.role === 'seeker' && !PH.over) {
         cam.first = true;
+        phLockStep(dt);
         camera.position.copy(me.pos).add(new V3(0, 4.6, 0));
         let yaw = cam.yaw, pitch = cam.pitch;
         if (e.stunT > 0) { yaw += Math.sin(simT * 3) * 0.15; pitch += Math.cos(simT * 2.3) * 0.1; }
@@ -1204,23 +1298,27 @@ function phHud(dt) {
     const phName = ph === 'hide' ? 'HIDING' : ph === 'hunt' ? 'HUNT' : ph === 'post' ? 'ROUND OVER' : ph === 'over' ? 'GAME OVER' : 'GET READY';
     const top = `<div class="ph-pill">ROUND ${Math.max(1, PH.round)}/${PH.cfg.rounds}</div><div class="ph-pill ph-time ${ph}">${phName} ${ph === 'hide' || ph === 'hunt' ? phFmt(PH.t) : ''}</div><div class="ph-pill">🙈 ${left}/${PH.hTotal || left} hiding</div>`;
     if (top !== PH.topKey) { $('phTop').innerHTML = top; PH.topKey = top; }
-    const role = e.role === 'hider' ? `<span class="ph-role hider">🙈 HIDER</span>${T ? `<span class="ph-as">${T.icon} ${T.name}${e.locked ? ' 🔒' : ''}</span>` : '<span class="ph-as warn">not a prop yet!</span>'}` : `<span class="ph-role seeker">🎯 SEEKER</span>${e.caught ? '<span class="ph-as">found · now seeking</span>' : ''}${e.stunT > 0 ? '<span class="ph-as warn">💫 dizzy</span>' : ''}`;
-    const mx = phMaxHp(e), hpk = clamp(e.hp / mx, 0, 1);
-    const rk = role + Math.round(e.hp) + '/' + mx + e.score;
+    const sTg = e.role === 'spec' && !PH.specFree ? phSpecTarget() : null, sT = sTg && sTg.prop >= 0 ? PH.types[sTg.prop] : null;
+    const role = e.role === 'spec' ? `<span class="ph-role spec">👻 SPECTATING</span><span class="ph-as">${sTg ? `${sTg.role === 'hider' ? '🙈' : '🎯'} ${esc(sTg.name)}${sT ? ' · ' + sT.icon + ' ' + sT.name : ''}` : 'free camera'}</span>` : e.role === 'hider' ? `<span class="ph-role hider">🙈 HIDER</span>${T ? `<span class="ph-as">${T.icon} ${T.name}${e.locked ? ' 🔒' : ''}</span>` : '<span class="ph-as warn">not a prop yet!</span>'}` : `<span class="ph-role seeker">🎯 SEEKER</span>${e.caught ? '<span class="ph-as">found · now seeking</span>' : ''}${e.stunT > 0 ? '<span class="ph-as warn">💫 dizzy</span>' : ''}`;
+    const hpE = sTg || e, mx = phMaxHp(hpE), hpk = clamp(hpE.hp / mx, 0, 1);
+    const rk = role + Math.round(hpE.hp) + '/' + mx + e.score;
     if (rk !== PH.roleKey) {
         PH.roleKey = rk;
         $('phRole').innerHTML = role;
         $('phHp').style.width = (hpk * 100) + '%'; $('phHp').className = hpk < 0.3 ? 'low' : '';
-        $('phHpN').innerHTML = `${e.role === 'hider' ? '' : '❤ '}${Math.max(0, Math.round(e.hp))}<small>/${mx}</small> <span class="ph-sc">★ ${e.score}</span>`;
+        $('phHpN').innerHTML = `${hpE.role === 'hider' ? '' : '❤ '}${Math.max(0, Math.round(hpE.hp))}<small>/${mx}</small> <span class="ph-sc">★ ${e.score}</span>`;
     }
-    const hint = PH.over ? '' : e.role === 'hider'
-        ? (T ? `<kbd>E</kbd> copy another prop · <kbd>R</kbd> ${e.locked ? 'unlock' : 'lock'} rotation · <kbd>T</kbd> taunt (+3)${e.tauntCd > 0 ? ` <i>${Math.ceil(e.tauntCd)}s</i>` : ''} · <kbd>Space</kbd> jump · <kbd>Wheel</kbd> zoom`
+    const autoIn = PH.cfg.auto && PH.phase === 'hunt' && e.role === 'hider' && T ? Math.max(0, Math.ceil(e.autoT)) : -1;
+    const hint = PH.over ? '' : e.role === 'spec'
+        ? (PH.specFree ? `<kbd>WASD</kbd> fly · <kbd>Space</kbd> up · <kbd>Shift</kbd> down · <kbd>F</kbd> follow a player · <kbd>Tab</kbd> scores` : `<kbd>Click</kbd> / <kbd>←</kbd> <kbd>→</kbd> switch player · <kbd>F</kbd> free camera · <kbd>Wheel</kbd> zoom · <kbd>Tab</kbd> scores`)
+        : e.role === 'hider'
+        ? (T ? `<kbd>E</kbd> copy another prop · <kbd>R</kbd> ${e.locked ? 'unlock' : 'lock'} rotation · <kbd>T</kbd> taunt (+3)${e.tauntCd > 0 ? ` <i>${Math.ceil(e.tauntCd)}s</i>` : ''} · <kbd>Space</kbd> jump · <kbd>Wheel</kbd> zoom${autoIn >= 0 ? `<div class="ph-auto${autoIn <= 5 ? ' warn' : ''}">🔊 Auto taunt in ${autoIn}s · taunt yourself for +3</div>` : ''}`
             : `Aim at a prop + <kbd>E</kbd> (or click) to become it · <kbd>WASD</kbd> move · <kbd>Space</kbd> jump`)
-        : `<kbd>Click</kbd> blast a prop · hits on hiders +1 and heal you · real props cost ${PH_MISS} ❤ · <kbd>Tab</kbd> scores`;
+        : `<kbd>Click</kbd> blast a prop · hits on hiders +1 and heal you${PH.cfg.lock ? ' and lock your aim on' : ''} · real props cost ${PH_MISS} ❤ · <kbd>Tab</kbd> scores${e.caught && PH.phase === 'hunt' ? ' · <kbd>V</kbd> spectate' : ''}`;
     if (hint !== PH.hintKey) { $('phHint').innerHTML = hint; PH.hintKey = hint; }
     // center
     const seek = e.role === 'seeker' && !PH.over;
-    $('phCross').className = seek ? 'seek' : e.role === 'hider' && !PH.over ? 'hide' : 'hidden';
+    $('phCross').className = seek ? (PH.lock ? 'seek locked' : 'seek') : e.role === 'hider' && !PH.over ? 'hide' : 'hidden';
     PH.hitT = Math.max(0, PH.hitT - dt); $('phHit').style.opacity = PH.hitT > 0 ? 1 : 0;
     PH.hurtT = Math.max(0, PH.hurtT - dt); $('phDmg').style.opacity = PH.hurtT > 0 ? PH.hurtT * 2 : (e.role === 'seeker' && e.hp < 30 ? 0.35 : 0);
     const aimTxt = PH.aim >= 0 ? `<kbd>E</kbd> Become <b>${PH.types[PH.props[PH.aim].t].icon} ${PH.types[PH.props[PH.aim].t].name}</b>` : '';
@@ -1236,11 +1334,20 @@ function phHud(dt) {
     // names over your fellow hiders; taunt markers for seekers
     let th = '';
     const W = innerWidth, H = innerHeight;
-    if (e.role === 'hider' && !PH.over) for (const o of PH.ents) {
-        if (o === e || o.gone || o.role !== 'hider') continue;
+    const spec = e.role === 'spec';
+    if ((e.role === 'hider' || spec) && !PH.over) for (const o of PH.ents) {
+        if (o === e || o.gone || !(o.role === 'hider' || (spec && o.role === 'seeker'))) continue;
         const hh = o.prop >= 0 ? PH.types[o.prop].h : HGT, p = o.ch.pos.clone().add(new V3(0, hh + 0.8, 0)).project(camera);
         if (p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) continue;
-        th += `<div class="ph-tag" style="left:${(p.x + 1) / 2 * W}px;top:${(1 - p.y) / 2 * H}px">🙈 ${esc(o.name)}</div>`;
+        th += `<div class="ph-tag${o.role === 'seeker' ? ' sk' : ''}${spec && o.i === PH.specI && !PH.specFree ? ' cur' : ''}" style="left:${(p.x + 1) / 2 * W}px;top:${(1 - p.y) / 2 * H}px">${o.role === 'seeker' ? '🎯' : '🙈'} ${esc(o.name)}</div>`;
+    }
+    // the hider your aim is locked onto
+    if (PH.lock && seek) {
+        const t = PH.ents[PH.lock.i];
+        if (t && !t.gone) {
+            const T2 = t.prop >= 0 ? PH.types[t.prop] : null, p = t.ch.pos.clone().add(new V3(0, T2 ? T2.h / 2 : 3, 0)).project(camera);
+            if (p.z < 1) { const sz = clamp(380 / Math.max(4, t.ch.pos.distanceTo(me.pos)) * (T2 ? Math.max(T2.w, T2.h) / 2.5 : 1.6), 34, 150); th += `<div class="ph-lock" style="left:${(p.x + 1) / 2 * W}px;top:${(1 - p.y) / 2 * H}px;width:${sz}px;height:${sz}px"><small>LOCKED</small></div>`; }
+        }
     }
     for (let k = PH.marks.length - 1; k >= 0; k--) {
         const m = PH.marks[k]; m.t -= dt; if (m.t <= 0) { PH.marks.splice(k, 1); continue; }
@@ -1257,7 +1364,7 @@ function phHud(dt) {
     if (showB) {
         const rows = [...PH.ents].sort((a, b) => b.score - a.score);
         const bk = rows.map(o => o.i + o.role + o.score + o.finds).join();
-        if (bk !== PH.boardKey) { PH.boardKey = bk; $('phBoard').innerHTML = `<div class="atrow h"><span></span><span>Player</span><span>Role</span><span>Found</span><span>Score</span></div>` + rows.map(o => `<div class="atrow ${o === e ? 'me' : ''} ${o.gone ? 'gone' : ''}"><img src="${phThumb(o)}" alt=""><span>${esc(o.name)}</span><span>${o.gone ? 'left' : o.role === 'hider' ? (e.role === 'hider' || PH.phase === 'post' ? '🙈 hiding' : '🙈 ?') : o.caught ? '🎯 found' : '🎯 seeker'}</span><span>${o.finds}</span><b>${o.score}</b></div>`).join(''); }
+        if (bk !== PH.boardKey) { PH.boardKey = bk; $('phBoard').innerHTML = `<div class="atrow h"><span></span><span>Player</span><span>Role</span><span>Found</span><span>Score</span></div>` + rows.map(o => `<div class="atrow ${o === e ? 'me' : ''} ${o.gone ? 'gone' : ''}"><img src="${phThumb(o)}" alt=""><span>${esc(o.name)}</span><span>${o.gone ? 'left' : o.role === 'spec' ? '👻 watching' : o.role === 'hider' ? (e.role !== 'seeker' || PH.phase === 'post' ? '🙈 hiding' : '🙈 ?') : o.caught ? '🎯 found' : '🎯 seeker'}</span><span>${o.finds}</span><b>${o.score}</b></div>`).join(''); }
     }
     $('phClick').classList.toggle('hidden', isTouch || PH.over || document.pointerLockElement === canvas || uiOpen);
 }
@@ -1297,7 +1404,7 @@ function phStart(net) {
 }
 function phClear() {
     for (const e of PH.ents) phDropEnt(e);
-    PH.ents = []; PH.me = null; PH.marks = []; PH.aim = -1;
+    PH.ents = []; PH.me = null; PH.marks = []; PH.aim = -1; PH.lock = null; PH.specI = -1; PH.specFree = false; PH.specPos = null;
     if (PH.vm && PH.vm.parent) scene.remove(PH.vm);
     if (PH.sel && PH.sel.parent) scene.remove(PH.sel);
     for (const p of PH.props) if (p.wob) { p.wob = 0; phPropMatrix(p); }
@@ -1350,6 +1457,9 @@ function phRenderLobby() {
     phSeg($('plHide'), 'hide', [[20, '20 s'], [30, '30 s'], [45, '45 s']]);
     phSeg($('plHunt'), 'hunt', [[120, '2 min'], [180, '3 min'], [240, '4 min']]);
     phSeg($('plDiff'), 'diff', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
+    phSeg($('plAuto'), 'auto', [[0, 'Off'], [45, '45 s'], [30, '30 s'], [20, '20 s']]);
+    phSeg($('plLock'), 'lock', [[1, 'On'], [0, 'Off']]);
+    phSeg($('plFound'), 'found', [['seek', 'Join seekers'], ['spec', 'Spectate']]);
     const el = $('plOnline'), sb = $('plStart'), m = Net.on ? Net.match('prop') : null, inL = phOnline();
     $('propLobby').classList.toggle('mp-guest', inL && m && m.host !== Net.id);
     if (!inL || !m) { el.classList.add('hidden'); sb.disabled = false; sb.innerHTML = 'Start <small>Enter</small>'; return; }
@@ -1420,7 +1530,8 @@ function phNetGot(d, from) {
             if (host) phHostShot(e, d.r, d.x);
             break;
         }
-        case 'ta': { const e = PH.ents[d.i]; if (!e || e.local) break; phTauntFx(e, d.s); if (host) phHostTaunt(e); break; }
+        case 'ta': { const e = PH.ents[d.i]; if (!e || e.local) break; phTauntFx(e, d.s, !!d.a); if (host) phHostTaunt(e, !!d.a); break; }
+        case 'sp': { const e = PH.ents[d.i]; if (host && e && e.human && e.id === from) phHostSpec(e); break; }
         case 'rs': if (fromHost && !host) phApplyRound(d); break;
         case 'hu': if (fromHost && !host) phApplyHunt(d); break;
         case 're': if (fromHost && !host) phApplyRoundEnd(d); break;
@@ -1475,11 +1586,12 @@ mgRegister({
     frame: (dt) => phFrame(dt),
     animate: (dt) => phAnimate(dt),
     key: (e) => phKey(e),
-    mouseDown(e) { if (PH.over || !PH.me) return true; if (e.button === 0) { if (PH.me.role === 'seeker') PH.fireHeld = true; else if (PH.aim >= 0) { const p = PH.props[PH.aim]; if (phBecome(PH.me, p.t, p.yaw)) Sound.pop(); } } return true; },
+    mouseDown(e) { if (PH.over || !PH.me) return true; if (e.button === 0 && PH.me.role === 'spec') { phSpecNext(1); Sound.click(); return true; } if (e.button === 0) { if (PH.me.role === 'seeker') PH.fireHeld = true; else if (PH.aim >= 0) { const p = PH.props[PH.aim]; if (phBecome(PH.me, p.t, p.yaw)) Sound.pop(); } } return true; },
     mouseUp(e) { if (e.button === 0) PH.fireHeld = false; return true; },
     mouseMove(e, locked) {
         if (!locked) return true;
-        const z = camera.fov / 70 * settings.sens, sk = PH.me && PH.me.role === 'seeker';
+        const z = camera.fov / 70 * settings.sens, sk = PH.me && (PH.me.role === 'seeker' || (PH.me.role === 'spec' && PH.specFree));
+        if (PH.lock) PH.lock.pull += Math.abs(e.movementX) + Math.abs(e.movementY);
         cam.yaw -= e.movementX * 0.0045 * z; cam.pitch = clamp(cam.pitch + e.movementY * 0.0035 * z, sk ? -1.45 : -0.55, sk ? 1.45 : 1.35);
         return true;
     },
@@ -1487,7 +1599,7 @@ mgRegister({
     pointerLock: true,
     lockPaused: () => PH.over,
     leave: () => phLeave(), reset: () => phReset(), leaveLabel: 'Leave Prop Hunt',
-    get hideMe() { return PH.active && !!PH.me && (PH.me.prop >= 0 || PH.me.role === 'seeker'); },
+    get hideMe() { return PH.active && !!PH.me && (PH.me.prop >= 0 || PH.me.role === 'seeker' || PH.me.role === 'spec'); },
     light() { if (!PH.active) return false; applyTrackLight(PH_LIGHT, me ? me.pos : new V3(PHX, 0, PHZ)); return true; },
     bloom: () => PH_LIGHT.bloom,
     prompt: () => null

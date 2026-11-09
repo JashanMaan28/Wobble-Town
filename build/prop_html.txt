@@ -27,14 +27,17 @@
         <h2>PROP <span>HUNT</span></h2>
         <p>Hiders turn into props and blend in at the Knick-Knack Depot. Seekers get a few minutes to find them, but every real prop they hit costs them health. Roles swap every round; the best total score wins.</p>
         <div class="ph-how">
-            <div><b>🙈 Hiders</b>Aim at a prop + <kbd>E</kbd> to become it · <kbd>R</kbd> lock / unlock rotation · <kbd>T</kbd> taunt (+3, but they hear you) · survive the round: +30</div>
-            <div><b>🎯 Seekers</b>Blind for the hide time · <kbd>Click</kbd> blast suspicious props · finding a hider: +20 · found hiders join the seekers</div>
+            <div><b>🙈 Hiders</b>Aim at a prop + <kbd>E</kbd> to become it · <kbd>R</kbd> lock / unlock rotation · <kbd>T</kbd> taunt (+3, but they hear you) · stay quiet too long and you taunt anyway · survive the round: +30</div>
+            <div><b>🎯 Seekers</b>Blind for the hide time · <kbd>Click</kbd> blast suspicious props · a hit locks your aim on · finding a hider: +20 · found hiders join the seekers or spectate</div>
         </div>
         <div class="setrow"><div>Rounds<small>Everyone gets a turn as a seeker</small></div><div class="seg" id="plRounds"></div></div>
         <div class="setrow"><div>Players<small>Bots fill the empty spots · about a third are seekers</small></div><div class="seg" id="plN"></div></div>
         <div class="setrow"><div>Hide time</div><div class="seg" id="plHide"></div></div>
         <div class="setrow"><div>Hunt time</div><div class="seg" id="plHunt"></div></div>
         <div class="setrow"><div>Bot skill</div><div class="seg" id="plDiff"></div></div>
+        <div class="setrow"><div>Auto taunt<small>Hiders who stay quiet this long taunt anyway</small></div><div class="seg" id="plAuto"></div></div>
+        <div class="setrow"><div>Aim lock<small>Hitting a hider locks your aim onto it</small></div><div class="seg" id="plLock"></div></div>
+        <div class="setrow"><div>When found<small>Spectators can follow anyone or fly around</small></div><div class="seg" id="plFound"></div></div>
         <div id="plOnline" class="mpPanel hidden"></div>
         <div class="edfoot"><button class="obtn" id="plBack">Back <small style="color:var(--sub)">Esc</small></button><button class="obtn solid" id="plStart">Start <small>Enter</small></button></div>
     </div>
