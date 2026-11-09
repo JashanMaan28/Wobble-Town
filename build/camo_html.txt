@@ -1,0 +1,53 @@
+<!-- Paint & Seek HUD -->
+<div id="camoHud" class="hidden">
+    <div id="caBlind" class="hidden"><div class="cab">
+        <div class="caeye">👁</div>
+        <b>You're a seeker · eyes shut!</b>
+        <div id="caBlindT">0:00</div>
+        <span>The hiders are painting themselves to blend into the walls…</span>
+        <small>When the time is up: walk around and look for shapes that don't belong, or anything that moves.<br><kbd>Click</kbd> a hider up close to tag them. Clicking scenery is a miss: a 2 s wait and −10 points.</small>
+    </div></div>
+    <div id="caTop"></div>
+    <div id="caRole"></div>
+    <div id="caList"></div>
+    <div id="caFeed"></div>
+    <div id="caMsg"></div>
+    <div id="caCross" class="hidden"><i></i></div>
+    <div id="caAim" class="hidden"></div>
+    <div id="caCd" class="hidden"></div>
+    <div id="caPaint" class="hidden">
+        <div class="carow"><div id="caCur"></div><div id="caSw"></div></div>
+        <div id="caBr" class="cachips"></div>
+        <div id="caPo" class="cachips"></div>
+    </div>
+    <div id="caHint"></div>
+    <div id="caTip" class="hidden"></div>
+</div>
+<div id="camoLobby" class="overlay hidden">
+    <div class="lobby calobby">
+        <h2>PAINT <span>&amp; SEEK</span></h2>
+        <p>Hiders start out plain white. Pick colours up from the walls with the eyedropper, paint yourself to match, strike a pose and keep still. Then the seekers come looking: every tag has to be up close, and every miss costs. Everyone takes a turn seeking.</p>
+        <div class="cakeys">
+            <div><b>🎨 Hiding</b><kbd>Click</kbd> pick the colour at the crosshair · <kbd>Q</kbd> mirror mode: click a wall to pick, click yourself to paint · <kbd>1</kbd>–<kbd>5</kbd> brush (body, part, side, stripe, dot) · <kbd>R</kbd>/<kbd>F</kbd> pose · <kbd>Z</kbd>/<kbd>X</kbd> turn</div>
+            <div><b>👁 Seeking</b><kbd>WASD</kbd> + <kbd>Mouse</kbd> look around · <kbd>Click</kbd> a hider to tag them · moving hiders leave paint puffs behind</div>
+        </div>
+        <div class="setrow"><div>Players<small>Bots fill the empty spots</small></div><div class="seg" id="cao_players"></div></div>
+        <div class="setrow"><div>Rounds<small>A different seeker every round</small></div><div class="seg" id="cao_rounds"></div></div>
+        <div class="setrow"><div>Time to hide</div><div class="seg" id="cao_hide"></div></div>
+        <div class="setrow"><div>Time to seek</div><div class="seg" id="cao_hunt"></div></div>
+        <div class="setrow"><div>Seekers per round<small>Auto: 2 with 7+ players</small></div><div class="seg" id="cao_seekers"></div></div>
+        <div class="setrow"><div>Found hiders</div><div class="seg" id="cao_found"></div></div>
+        <div class="setrow"><div>Bots</div><div class="seg" id="cao_diff"></div></div>
+        <div id="caoOnline" class="mpPanel hidden"></div>
+        <div class="edfoot"><button class="obtn" id="caoBack">Back <small style="color:var(--sub)">Esc</small></button><button class="obtn solid" id="caoStart">Play! <small>Enter</small></button></div>
+    </div>
+</div>
+<div id="camoResults" class="overlay hidden">
+    <div class="lobby cares">
+        <h2 id="carTitle">GAME OVER</h2>
+        <p id="carSub"></p>
+        <div id="carTable"></div>
+        <p class="canote">Hiders score 1 point a second while hidden, +75 for lasting the whole round · seekers +100 a find (+60 once found themselves) · −10 a miss</p>
+        <div class="edfoot"><button class="obtn" id="carTown">Back to Town <small style="color:var(--sub)">Esc</small></button><button class="obtn solid" id="carAgain">Rematch <small>Enter</small></button></div>
+    </div>
+</div>
