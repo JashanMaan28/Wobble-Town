@@ -1,0 +1,1131 @@
+// =====================================================================
+//  WOBBLE BLUFF (game id 'cards'): a bluffing card game at the Bluff Café, at the east end of Main Street.
+//  Played in town: sit down at the table (E) to join, stand up to leave. People walking by see it all.
+//  Rules: 3 ranks (Sun, Moon, Star, 6 of each) + 2 wild Wobble cards. Each round everyone still in
+//  gets 5 cards and the table shows a rank. Take turns playing 1-3 cards face down, claiming they're
+//  all that rank. The next player plays on (accepting the claim) or calls Bluff!: the cards flip. If
+//  any of them isn't the rank (or wild), the one who played them takes the penalty; otherwise the
+//  caller does. Out of cards = safe for the round; if only one player still has cards, they must call.
+//  The penalty is the Jelly Dial: 1 in 6 the first time, then 2 in 6... If it hits, a jelly drops on
+//  you and you're out. The last one standing wins.
+//  Online: the host's game deals and keeps every hand. Each player only gets their own hand ({k:'h'}
+//  sent to them); plays and calls go to the host ({k:'a'}), which checks them and sends everyone the
+//  public state plus the events that just happened ({k:'s'}). The host also keeps a small public
+//  summary in its lobby pick, so people walking by (not in the match) see the bots, the cards on
+//  the table and the dunks. Host gone: the new host deals a fresh round (the hands only lived on the
+//  old host's game), keeping who's dunked and everyone's dial.
+// =====================================================================
+const CSX = 156, CSZ = -37, CSY = 0.5, CS_TOP = 3.2, CS_SEATY = 2.2, CS_R = 4.6, CS_TURN = 25;
+const CS_C = new V3(CSX, CS_TOP, CSZ);
+const CS_RANKS = [
+    { n: 'Sun', pl: 'Suns', col: '#ff9500', bg: '#fff3d1', dk: '#a85400' },
+    { n: 'Moon', pl: 'Moons', col: '#3d6dff', bg: '#e4ecff', dk: '#1d3a99' },
+    { n: 'Star', pl: 'Stars', col: '#b44dff', bg: '#f4e4ff', dk: '#6a1fa8' },
+    { n: 'Wobble', pl: 'Wobbles', col: '#12b873', bg: '#ddffe9', dk: '#0b7247' }
+];
+const csRk = (c) => c >= 18 ? 3 : (c / 6) | 0;
+const csOk = (c, rank) => csRk(c) === rank || csRk(c) === 3;
+const csWord = (n, r) => `${['', 'One', 'Two', 'Three'][n] || n} ${n === 1 ? CS_RANKS[r].n : CS_RANKS[r].pl}`;
+const CS = {
+    seats: [], my: -1, online: false, cfg: { bots: 3 }, G: null, H: null, last: null, offBots: [null, null, null, null],
+    botCh: [null, null, null, null], hand3d: [[], [], [], []], pile3d: [], prevN: [0, 0, 0, 0], prevPile: 0, rev: null, spin: null,
+    jel: [], dial: [], bucket: [], rig: [], tagHidden: new Set(), goo: [], slumped: new Set(), log: [], hudDirty: true, logDirty: true, tickQ: false, tickT: 0, vis: false,
+    camEye: new V3(), camLook: new V3(), zoom: 0, shake: 0, big: null, auto: 0, autoKey: '', ck: 0, pubT: 0, pubKey: '', pubPend: null, pubSpin: 0, pubOver: 0,
+    wSpin: null, starting: 0, plate: null, ring: null, plateRank: -1, t: 0, confirmT: 0
+};
+
+// ---------- art: card faces, back, rank icons, dials (canvas, shared by the 3D cards and the HUD) ----------
+function csIconCanvas(r, S = 128) {
+    const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), R = CS_RANKS[r], s = S * 0.42, x = S / 2, y = S / 2;
+    g.lineJoin = 'round';
+    if (r === 0) {
+        g.fillStyle = R.col;
+        for (let i = 0; i < 12; i++) { g.save(); g.translate(x, y); g.rotate(i * Math.PI / 6); g.beginPath(); g.moveTo(-s * 0.16, -s * 0.6); g.lineTo(0, -s * 1.02); g.lineTo(s * 0.16, -s * 0.6); g.fill(); g.restore(); }
+        g.beginPath(); g.arc(x, y, s * 0.62, 0, 7); g.fill();
+        g.fillStyle = '#ffd34a'; g.beginPath(); g.arc(x - s * 0.06, y - s * 0.06, s * 0.46, 0, 7); g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.7)'; g.beginPath(); g.arc(x - s * 0.2, y - s * 0.22, s * 0.12, 0, 7); g.fill();
+    } else if (r === 1) {
+        g.fillStyle = R.col; g.beginPath(); g.arc(x, y, s * 0.92, 0, 7); g.fill();
+        g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(x + s * 0.45, y - s * 0.3, s * 0.76, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over';
+        g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x - s * 0.5, y + s * 0.12, s * 0.08, 0, 7); g.fill();
+        g.fillStyle = '#ffe36b'; for (const [dx, dy, rr] of [[0.55, 0.45, 0.13], [0.2, 0.75, 0.08]]) { g.beginPath(); g.arc(x + s * dx, y + s * dy, s * rr, 0, 7); g.fill(); }
+    } else if (r === 2) {
+        g.beginPath();
+        for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? s * 0.45 : s * 1.0; g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rr, y + 4 + Math.sin(a) * rr); }
+        g.closePath(); g.fillStyle = R.col; g.fill(); g.lineWidth = S * 0.045; g.strokeStyle = R.dk; g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.arc(x - s * 0.15, y - s * 0.1, s * 0.13, 0, 7); g.fill();
+    } else {
+        // a wobbly jelly
+        g.fillStyle = '#0b7247'; g.beginPath(); g.ellipse(x, y + s * 0.78, s * 0.98, s * 0.2, 0, 0, 7); g.fill();
+        const gr = g.createLinearGradient(0, y - s, 0, y + s); gr.addColorStop(0, '#7dffb4'); gr.addColorStop(1, '#12b873');
+        g.fillStyle = gr; g.beginPath(); g.moveTo(x - s * 0.9, y + s * 0.75);
+        g.bezierCurveTo(x - s * 1.0, y - s * 0.2, x - s * 0.55, y - s * 0.95, x, y - s * 0.9);
+        g.bezierCurveTo(x + s * 0.55, y - s * 0.95, x + s * 1.0, y - s * 0.2, x + s * 0.9, y + s * 0.75);
+        g.closePath(); g.fill(); g.lineWidth = S * 0.04; g.strokeStyle = '#0b7247'; g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.75)'; g.beginPath(); g.ellipse(x - s * 0.4, y - s * 0.35, s * 0.14, s * 0.3, 0.4, 0, 7); g.fill();
+        g.fillStyle = '#0b4a2e'; for (const dx of [-0.28, 0.28]) { g.beginPath(); g.arc(x + s * dx, y + s * 0.05, s * 0.1, 0, 7); g.fill(); }
+        g.lineWidth = S * 0.035; g.beginPath(); g.arc(x, y + s * 0.15, s * 0.28, 0.3, Math.PI - 0.3); g.stroke();
+    }
+    return c;
+}
+function csRRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function csFaceCanvas(r) {
+    const W = 200, H = 280, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), R = CS_RANKS[r];
+    csRRect(g, 2, 2, W - 4, H - 4, 22);
+    if (r === 3) { const gr = g.createLinearGradient(0, 0, W, H); ['#ffd6e8', '#fff3c4', '#d6ffe6', '#d6ecff', '#ead6ff'].forEach((col, i) => gr.addColorStop(i / 4, col)); g.fillStyle = gr; } else g.fillStyle = R.bg;
+    g.fill(); g.lineWidth = 9; g.strokeStyle = R.col; g.stroke();
+    csRRect(g, 16, 16, W - 32, H - 32, 14); g.lineWidth = 2.5; g.strokeStyle = R.col + '88'; g.stroke();
+    const ic = csIconCanvas(r, 256);
+    g.drawImage(ic, W / 2 - 74, 64, 148, 148);
+    g.drawImage(ic, 20, 20, 44, 44);
+    g.save(); g.translate(W - 20, H - 20); g.rotate(Math.PI); g.drawImage(ic, 0, 0, 44, 44); g.restore();
+    g.fillStyle = R.dk; g.textAlign = 'center'; g.font = '900 30px "Segoe UI", Arial, sans-serif';
+    g.fillText(R.n.toUpperCase(), W / 2, 244);
+    if (r === 3) { g.font = '900 19px "Segoe UI", Arial, sans-serif'; g.fillText('WILD', W / 2, 50); }
+    return c;
+}
+function csBackCanvas() {
+    const W = 200, H = 280, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+    csRRect(g, 2, 2, W - 4, H - 4, 22); g.fillStyle = '#3a1c6e'; g.fill(); g.lineWidth = 9; g.strokeStyle = '#ffd84a'; g.stroke();
+    g.save(); csRRect(g, 18, 18, W - 36, H - 36, 12); g.clip();
+    g.fillStyle = '#4c2a8a'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(255,216,74,0.28)'; g.lineWidth = 3;
+    for (let i = -H; i < W + H; i += 22) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + H, H); g.stroke(); g.beginPath(); g.moveTo(i, H); g.lineTo(i + H, 0); g.stroke(); }
+    g.restore();
+    g.fillStyle = '#ffd84a'; g.beginPath(); g.ellipse(W / 2, H / 2, 54, 54, 0, 0, 7); g.fill();
+    g.drawImage(csIconCanvas(3, 256), W / 2 - 46, H / 2 - 48, 92, 92);
+    return c;
+}
+function csMarkCanvas(ok) {
+    const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d');
+    g.fillStyle = ok ? '#1fbf5f' : '#ff3355'; g.beginPath(); g.arc(48, 48, 42, 0, 7); g.fill(); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke();
+    g.lineWidth = 12; g.lineCap = 'round'; g.beginPath();
+    if (ok) { g.moveTo(28, 50); g.lineTo(42, 64); g.lineTo(68, 32); } else { g.moveTo(32, 32); g.lineTo(64, 64); g.moveTo(64, 32); g.lineTo(32, 64); }
+    g.stroke(); return c;
+}
+function csPlateCanvas(r) {
+    const W = 256, H = 300, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), R = CS_RANKS[r];
+    g.fillStyle = 'rgba(20,12,40,0.86)'; csRRect(g, 8, 8, W - 16, H - 16, 40); g.fill(); g.lineWidth = 8; g.strokeStyle = R.col; g.stroke();
+    g.drawImage(csIconCanvas(r, 256), W / 2 - 80, 26, 160, 160);
+    g.textAlign = 'center'; g.fillStyle = '#ffffff'; g.font = '900 46px "Segoe UI", Arial, sans-serif'; g.fillText(R.n.toUpperCase(), W / 2, 232);
+    g.font = '700 22px "Segoe UI", Arial, sans-serif'; g.fillStyle = '#ffd84a'; g.fillText('TABLE RANK', W / 2, 268);
+    return c;
+}
+function csDialDraw(g, k, W = 256) {
+    const c = W / 2; g.clearRect(0, 0, W, W);
+    g.fillStyle = '#2b1640'; g.beginPath(); g.arc(c, c, c - 2, 0, 7); g.fill();
+    for (let j = 0; j < 6; j++) {
+        const a0 = -Math.PI / 2 + j * Math.PI / 3, a1 = a0 + Math.PI / 3;
+        g.beginPath(); g.moveTo(c, c); g.arc(c, c, c - 14, a0, a1); g.closePath();
+        g.fillStyle = j < k ? (j % 2 ? '#ff3d6e' : '#ff5c86') : (j % 2 ? '#fff1d6' : '#ffffff'); g.fill();
+        g.lineWidth = 4; g.strokeStyle = '#2b1640'; g.stroke();
+        const am = (a0 + a1) / 2, ix = c + Math.cos(am) * (c * 0.58), iy = c + Math.sin(am) * (c * 0.58);
+        if (j < k) { g.fillStyle = '#2bdc78'; g.beginPath(); g.ellipse(ix, iy + 4, 15, 12, 0, 0, 7); g.fill(); g.beginPath(); g.arc(ix, iy - 4, 10, 0, 7); g.fill(); }
+        else { g.fillStyle = '#c9b48a'; g.font = '900 30px "Segoe UI", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('✓', ix, iy); }
+    }
+    g.fillStyle = '#ffd84a'; g.beginPath(); g.arc(c, c, 20, 0, 7); g.fill(); g.lineWidth = 5; g.strokeStyle = '#2b1640'; g.stroke();
+}
+const CS_ART = (() => {
+    const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+    const faces = [0, 1, 2, 3].map(csFaceCanvas), back = csBackCanvas(), icons = [0, 1, 2, 3].map(r => csIconCanvas(r, 96));
+    return {
+        face: faces.map(c => c.toDataURL()), icon: icons.map(c => c.toDataURL()), back: back.toDataURL(),
+        faceTex: faces.map(tex), backTex: tex(back), markTex: [tex(csMarkCanvas(false)), tex(csMarkCanvas(true))], plateTex: [0, 1, 2].map(r => tex(csPlateCanvas(r)))
+    };
+})();
+const csIco = (r, cls = 'cs-ri') => `<img class="${cls}" src="${CS_ART.icon[r]}" alt="${CS_RANKS[r].n}">`;
+
+// ---------- bots: names and avatars that look the same on every screen ----------
+function csBotAv(name, user) {
+    const rnd = Math.random; let h = 2166136261; for (const ch of name) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    let s = h >>> 0;
+    Math.random = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    try { const av = fixAvatar(randomAvatar(name)); av.user = user || av.user; return av; } finally { Math.random = rnd; }
+}
+function csBotNames(taken) {
+    return [...BOT_NAMES].filter(([n]) => !taken.includes(n)).sort(() => Math.random() - 0.5);
+}
+
+// ---------- the café (built once with the town) ----------
+function csBuild() {
+    const deckM = M.wood, trim = cmat('#3a2a55'), cream = cmat('#fff4dc'), chairCols = ['#ff5f7e', '#27c4b4', '#ffc93c', '#9b6bff'];
+    // deck, flush with the sidewalk, a low fence on three sides and planters by the entrance
+    solid(136, 0, -56, 176, CSY, -20, deckM);
+    solid(135.4, CSY, -56.6, 136, CSY + 1.6, -20.6, trim); solid(176, CSY, -56.6, 176.6, CSY + 1.6, -20.6, trim); solid(135.4, CSY, -56.6, 176.6, CSY + 1.6, -56, trim);
+    for (const x of [136, 151.5, 156, 160.5, 172]) if (x === 136 || x === 172) {
+        solid(x, CSY, -22.6, x + 4, CSY + 1.8, -20.6, cmat('#8a5a3c')); deco(x + 0.3, CSY + 1.8, -22.3, x + 3.7, CSY + 2.1, -20.9, cmat('#4caf50'));
+        for (let k = 0; k < 5; k++) deco(x + 0.5 + k * 0.7, CSY + 2.1, -21.9 + (k % 2) * 0.5, x + 0.9 + k * 0.7, CSY + 2.6, -21.5 + (k % 2) * 0.5, cmat(['#ff6fa5', '#ffd84a', '#ffffff'][k % 3]));
+    }
+    // entrance arch with the sign
+    solid(145.4, CSY, -21.4, 146.4, 14.4, -20.4, trim); solid(165.6, CSY, -21.4, 166.6, 14.4, -20.4, trim);
+    deco(145, 13.8, -21.6, 167, 14.8, -20.2, trim);
+    addSign(156, 16.3, -20.05, 15, 2.8, signTex('BLUFF CAFÉ', 'WOBBLE BLUFF · SIT AT THE TABLE TO PLAY', '#3a1c6e', '#ffd84a'));
+    // chalkboard with the rules, facing the street
+    const board = canvasTex(512, 400, (g, w, h) => {
+        g.fillStyle = '#5b3a1e'; g.fillRect(0, 0, w, h); g.fillStyle = '#1f3b2e'; g.fillRect(14, 14, w - 28, h - 28);
+        g.fillStyle = '#ffd84a'; g.textAlign = 'center'; g.font = '900 44px "Segoe UI", Arial, sans-serif'; g.fillText('WOBBLE BLUFF', w / 2, 66);
+        g.textAlign = 'left'; g.fillStyle = '#f2f2e8'; g.font = '600 25px "Segoe UI", Arial, sans-serif';
+        ['1. Sit down at the table (E)', '2. Play 1-3 cards face down and', '    say they\'re the table rank', '3. Think it\'s a lie? Call BLUFF!', '4. Wrong? Spin the Jelly Dial...', '5. Last one not jellied wins!'].forEach((l, i) => g.fillText(l, 36, 118 + i * 44));
+    }, false);
+    deco(169.8, CSY, -24.3, 170.1, 6.5, -24, cmat('#5b3a1e')); deco(173.9, CSY, -24.3, 174.2, 6.5, -24, cmat('#5b3a1e'));
+    addSign(172, 5.2, -23.85, 5.2, 4.06, board);
+    // coffee cart at the back
+    solid(164, CSY, -54.5, 174, CSY + 3.2, -50.5, cmat('#8a5a3c')); deco(163.8, CSY + 3.2, -54.7, 174.2, CSY + 3.6, -50.3, cream);
+    solid(164.2, CSY + 3.6, -54.5, 164.8, 9.5, -53.9, trim); solid(173.2, CSY + 3.6, -54.5, 173.8, 9.5, -53.9, trim);
+    for (let k = 0; k < 8; k++) deco(163.6 + k * 1.35, 9.5, -55.2, 164.95 + k * 1.35, 10.1, -50.6 + (k % 2) * 0.2, cmat(k % 2 ? '#ffffff' : '#ff5f7e'));
+    addSign(169, 7.8, -53.85, 7, 1.4, signTex('JELLY BAR', 'WOBBLE LATTES', '#ff5f7e', '#ffffff'));
+    // tables for watching on the side
+    for (const [x, z] of [[141, -30], [141, -46], [171, -40]]) { solid(x - 1.4, CSY, z - 1.4, x + 1.4, 2.9, z + 1.4, null); deco(x - 1.6, 2.6, z - 1.6, x + 1.6, 2.9, z + 1.6, cream); deco(x - 0.2, CSY, z - 0.2, x + 0.2, 2.6, z + 0.2, trim); }
+    // pergola with string lights
+    for (const [x, z] of [[137.5, -22.5], [174.5, -22.5], [137.5, -54.5], [174.5, -54.5]]) solid(x - 0.4, CSY, z - 0.4, x + 0.4, 15, z + 0.4, trim);
+    deco(137.1, 14.6, -22.9, 174.9, 15.2, -22.1, trim); deco(137.1, 14.6, -54.9, 174.9, 15.2, -54.1, trim);
+    deco(137.1, 14.6, -54.9, 137.9, 15.2, -22.1, trim); deco(174.1, 14.6, -54.9, 174.9, 15.2, -22.1, trim);
+    {
+        const pts = [], wire = [];
+        const corners = [[137.5, -22.5], [174.5, -22.5], [174.5, -54.5], [137.5, -54.5]];
+        for (const [x, z] of corners) for (let k = 0; k <= 14; k++) {
+            const t = k / 14, px = lerp(x, CSX, t), pz = lerp(z, CSZ, t), py = lerp(14.6, 15.4, t) - Math.sin(t * Math.PI) * 1.6;
+            wire.push(new V3(px, py + 0.25, pz)); if (k > 0 && k < 14) pts.push(new V3(px, py, pz));
+        }
+        const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 8, 6), M.lamp, pts.length), mx = new THREE.Matrix4();
+        pts.forEach((p, i) => { mx.makeTranslation(p.x, p.y, p.z); bulbs.setMatrixAt(i, mx); }); scene.add(bulbs);
+        for (let c = 0; c < 4; c++) scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(wire.slice(c * 15, c * 15 + 15)), new THREE.LineBasicMaterial({ color: '#222' })));
+    }
+    // the table (collision box + a round top)
+    solid(CSX - 2.5, CSY, CSZ - 2.5, CSX + 2.5, CS_TOP, CSZ + 2.5, null);
+    const tg = new THREE.Group(); tg.position.set(CSX, 0, CSZ); scene.add(tg);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(3.35, 3.35, 0.32, 48), std('#6b4426')); top.position.y = CS_TOP - 0.16; top.castShadow = top.receiveShadow = true; tg.add(top);
+    const feltTex = canvasTex(512, 512, (g, w, h) => {
+        const gr = g.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w / 2); gr.addColorStop(0, '#2fae8a'); gr.addColorStop(1, '#16705a'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+        g.strokeStyle = 'rgba(255,216,74,0.55)'; g.lineWidth = 6; g.beginPath(); g.arc(w / 2, h / 2, 120, 0, 7); g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.18)'; g.font = '900 30px "Segoe UI", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        const txt = '· WOBBLE BLUFF · BLUFF CAFÉ '; for (let i = 0; i < 2; i++) { const s = txt; for (let k = 0; k < s.length; k++) { const a = (i * s.length + k) / (s.length * 2) * Math.PI * 2; g.save(); g.translate(w / 2 + Math.cos(a) * 205, h / 2 + Math.sin(a) * 205); g.rotate(a + Math.PI / 2); g.fillText(s[k], 0, 0); g.restore(); } }
+    }, false);
+    const felt = new THREE.Mesh(new THREE.CircleGeometry(3.05, 48), new THREE.MeshStandardMaterial({ map: feltTex, roughness: 0.95 })); felt.rotation.x = -Math.PI / 2; felt.position.y = CS_TOP + 0.005; felt.receiveShadow = true; tg.add(felt);
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, CS_TOP - CSY, 12), std('#2b1f3a')); ped.position.y = (CS_TOP + CSY) / 2; tg.add(ped);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.7, 0.25, 24), std('#2b1f3a')); base.position.y = CSY + 0.12; tg.add(base);
+    // four seats, each with its own jelly rig: a post behind the seat, an arm over it with a jelly bucket, and the Jelly Dial
+    const dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+    dirs.forEach(([ox, oz], i) => {
+        const o = new V3(ox, 0, oz), p = new V3(oz, 0, -ox), sx = CSX + ox * CS_R, sz = CSZ + oz * CS_R, yaw = Math.atan2(-ox, -oz);
+        const S = { i, pos: new V3(sx, CS_SEATY, sz), yaw, o, p, by: null, label: 'Bluff seat' };
+        CS.seats.push(S);
+        const col = cmat(chairCols[i]);
+        solid(sx - 0.95, CSY, sz - 0.95, sx + 0.95, CS_SEATY, sz + 0.95, col);
+        const b0 = 0.95, b1 = 1.3, bx0 = sx + ox * b0 + (ox ? 0 : -0.95), bx1 = sx + ox * b1 + (ox ? 0 : 0.95), bz0 = sz + oz * b0 + (oz ? 0 : -0.95), bz1 = sz + oz * b1 + (oz ? 0 : 0.95);
+        solid(bx0, CS_SEATY, bz0, bx1, 4.7, bz1, col);
+        // rig: post (off to the seat's right so you can stand up behind the chair), arm, rope
+        // (its own meshes, so your own rig can be hidden from your seat's camera)
+        const px = CSX + ox * 7.3 + p.x * 1.6, pz = CSZ + oz * 7.3 + p.z * 1.6;
+        solid(px - 0.35, CSY, pz - 0.35, px + 0.35, 13.6, pz + 0.35, null);
+        const rig = new THREE.Group(); scene.add(rig);
+        const box = (x0, y0, z0, x1, y1, z1, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(x1 - x0), y1 - y0, Math.abs(z1 - z0)), m); b.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); b.castShadow = b.receiveShadow = true; rig.add(b); };
+        box(px - 0.35, CSY, pz - 0.35, px + 0.35, 13.6, pz + 0.35, trim);
+        const ax = CSX + ox * CS_R + p.x * 1.6, az = CSZ + oz * CS_R + p.z * 1.6;
+        box(Math.min(px, ax) - 0.3, 13.0, Math.min(pz, az) - 0.3, Math.max(px, ax) + 0.3, 13.6, Math.max(pz, az) + 0.3, trim);
+        const ex = sx + p.x * 1.6, ez = sz + p.z * 1.6;   // arm end: a short crossbar over the seat
+        box(Math.min(ex, sx) - 0.2, 13.0, Math.min(ez, sz) - 0.2, Math.max(ex, sx) + 0.2, 13.4, Math.max(ez, sz) + 0.2, trim);
+        box(sx - 0.06, 11.7, sz - 0.06, sx + 0.06, 13.0, sz + 0.06, cmat('#d8c8a8'));
+        CS.rig.push(rig);
+        // the bucket (tips over on a dunk)
+        const bk = new THREE.Group(); bk.position.set(sx, 11.7, sz); scene.add(bk);
+        const pail = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.85, 1.4, 16, 1, true), new THREE.MeshStandardMaterial({ color: chairCols[i], roughness: 0.5, side: THREE.DoubleSide }));
+        pail.position.y = -0.75; pail.castShadow = true; bk.add(pail);
+        const lid = new THREE.Mesh(new THREE.CircleGeometry(0.85, 16), new THREE.MeshStandardMaterial({ color: '#5dff9a', roughness: 0.2, emissive: '#0c5a2a', emissiveIntensity: 0.4 })); lid.rotation.x = Math.PI / 2; lid.position.y = -1.42; bk.add(lid);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.08, 6, 20), std('#ffffff')); rim.rotation.x = Math.PI / 2; rim.position.y = -0.05; bk.add(rim);
+        CS.bucket.push({ g: bk, lid, tip: 0, shake: 0 });
+        // the dial on the post, facing the table
+        const dc = document.createElement('canvas'); dc.width = dc.height = 256; csDialDraw(dc.getContext('2d'), 1);
+        const dt = new THREE.CanvasTexture(dc); dt.colorSpace = THREE.SRGBColorSpace;
+        const dg = new THREE.Group(); dg.position.set(px - ox * 0.42, 8.6, pz - oz * 0.42); dg.rotation.y = yaw; scene.add(dg);
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(1.15, 36), new THREE.MeshStandardMaterial({ map: dt, roughness: 0.5, emissive: '#ffffff', emissiveMap: dt, emissiveIntensity: 0.12 })); disc.position.z = 0.02; dg.add(disc);
+        const backD = new THREE.Mesh(new THREE.CircleGeometry(1.25, 36), std('#2b1640')); backD.rotation.y = Math.PI; dg.add(backD);
+        const ptr = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 3), std('#ffd84a')); ptr.rotation.z = Math.PI; ptr.position.set(0, 1.28, 0.08); dg.add(ptr);
+        CS.dial.push({ g: dg, disc, tex: dt, ctx: dc.getContext('2d'), k: 1, ang: 0 });
+        // the jelly that lands on you
+        const jg = new THREE.Group(); jg.visible = false; scene.add(jg);
+        const jm = new THREE.MeshStandardMaterial({ color: '#46f08a', transparent: true, opacity: 0.78, roughness: 0.08, metalness: 0.05, emissive: '#0b6b34', emissiveIntensity: 0.45 });
+        const blob = new THREE.Mesh(new THREE.SphereGeometry(1.25, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), jm); blob.scale.set(1.25, 1.35, 1.25); blob.position.y = -0.2; jg.add(blob);
+        for (let k = 0; k < 7; k++) { const a = k / 7 * Math.PI * 2, d = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), jm); d.position.set(Math.cos(a) * 1.25, -0.75 - (k % 3) * 0.25, Math.sin(a) * 1.25); d.scale.y = 1.8; jg.add(d); }
+        const shine = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8 })); shine.position.set(-0.55, 0.85, 0.55); jg.add(shine);
+        CS.jel.push({ g: jg, blob, on: false, landed: false, y: 0, vy: 0, t: 0 });
+        // E on a free seat: sit down and join
+        interacts.push({ pos: S.pos, h: 3.2, obj: 'Wobble Bluff', act: () => csSit(i), get r() { return CS.my < 0 && csSeatFree(i) ? 4.2 : 0; }, get text() { return csGameOn() ? 'Sit & watch' : 'Sit & play'; } });
+    });
+    // rank plate over the table, the turn ring, and a ticker that keeps the table alive for people walking by
+    CS.plate = new THREE.Sprite(new THREE.SpriteMaterial({ map: CS_ART.plateTex[0], transparent: true })); CS.plate.scale.set(2.3, 2.7, 1); CS.plate.visible = false; scene.add(CS.plate);
+    CS.ring = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.35, 36), new THREE.MeshBasicMaterial({ color: '#ffd84a', transparent: true, opacity: 0.85, depthWrite: false })); CS.ring.rotation.x = -Math.PI / 2; CS.ring.visible = false; scene.add(CS.ring);
+    const ticker = new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+    ticker.frustumCulled = false; ticker.position.set(CSX, -3, CSZ);
+    ticker.onBeforeRender = () => { if (CS.tickQ) return; CS.tickQ = true; queueMicrotask(() => { CS.tickQ = false; try { csTick(); } catch (e) { console.error('cards', e); } }); };
+    scene.add(ticker);
+}
+
+// ---------- who sits where ----------
+function csSeatTaker(s) {   // a real person (not me) sitting at seat s, from the online lobby
+    if (!Net.on) return null; const m = Net.match('cards'); if (!m) return null;
+    for (const id of [...m.members, ...m.waiting]) if (id !== Net.id && m.picks[id] && m.picks[id].seat === s && Net.remotes.has(id)) return id;
+    return null;
+}
+function csGameOn() { const V = csView(); return !!(V && V.on); }
+function csSeatFree(s) {
+    if (s === CS.my || CS.botCh[s] || csSeatTaker(s)) return false;
+    const V = csView(); if (V && V.pl && V.pl[s] && V.pl[s].bot) return false;
+    return true;
+}
+function csSeatCh(s) {
+    if (s === CS.my) return me;
+    if (CS.botCh[s]) return CS.botCh[s];
+    const id = csSeatTaker(s); if (id) { const r = Net.remotes.get(id); if (r && r.ch && !r.ch.netHidden) return r.ch; }
+    return null;
+}
+const csMe = () => CS.G && CS.G.net ? Net.id : 'me';
+function csSit(i) {
+    if (CS.my >= 0 || mgBusy() || !me || me.dead) return;
+    if (!csSeatFree(i)) { toast('Someone is sitting there'); return; }
+    mgFreeMe();
+    const S = CS.seats[i]; S.by = null; sitDown(me, S);
+    CS.my = i; CS.online = Net.on; CS.G = null; CS.H = null; CS.zoom = 0; CS.auto = 0; CS.autoKey = ''; CS.last = null;
+    camera.updateMatrixWorld(); CS.camEye.copy(camera.position); CS.camLook.copy(camera.position).add(new V3(0, 0, -10).applyQuaternion(camera.quaternion));
+    mgStart('cards');
+    CS.log = []; csLog(`You sat down at the <b>Bluff Café</b> table`);
+    if (CS.online) { Net.mjoin('cards', { seat: i }); }
+    else csOffBots();
+    $('csHud').classList.remove('hidden'); CS.hudDirty = true; Sound.click();
+}
+function csStand(quiet) {
+    if (CS.my < 0) return;
+    const S = CS.seats[CS.my];
+    if (CS.online && Net.on && Net.inLobby('cards')) Net.mleave('cards');
+    CS.H = null; CS.G = null; CS.my = -1; CS.online = false; CS.offBots = [null, null, null, null]; CS.spin = null; CS.auto = 0; CS.big = null;
+    S.by = null;
+    if (me.seat === S) { me.seat = null; me.pos.copy(S.pos).addScaledVector(S.o, 2.4).addScaledVector(S.p, -1.6); me.pos.y = CSY; me.vel.set(0, 0, 0); me.grounded = true; }
+    me.av.body.rotation.x = 0; CS.slumped.delete(me); keys.Space = false;   // Space stands you up: don't also jump
+    cam.yaw = Math.atan2(S.o.x, S.o.z); cam.pitch = 0.3; cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
+    $('csHud').classList.add('hidden'); $('csDialBox').classList.add('hidden');
+    for (const ch of CS.tagHidden) if (ch.tag) ch.tag.visible = true; CS.tagHidden = new Set();
+    CS.hideMe = false; for (let s = 0; s < 4; s++) { CS.rig[s].visible = true; CS.dial[s].g.visible = true; CS.bucket[s].g.visible = true; }
+    if (mgActive('cards')) mgStop();
+    if (!quiet) Sound.click();
+}
+// offline: bots take the empty seats (as many as the setting says)
+function csOffBots() {
+    CS.offBots = [null, null, null, null];
+    const names = csBotNames([myAvatar.name]);
+    for (let k = 1, n = 0; k < 4 && n < CS.cfg.bots; k++, n++) { const s = (CS.my + k) % 4, [nm, user] = names.pop(); CS.offBots[s] = { nm, user }; }
+    CS.hudDirty = true;
+}
+// party-follow / "open the lobby": take the nearest free seat
+function csOpenLobby() {
+    if (CS.my >= 0 || mgBusy()) return;
+    const free = [0, 1, 2, 3].filter(csSeatFree).sort((a, b) => CS.seats[a].pos.distanceTo(me.pos) - CS.seats[b].pos.distanceTo(me.pos));
+    if (!free.length) { toast('The Bluff Café table is full right now'); return; }
+    csSit(free[0]);
+}
+
+// ---------- the view everyone renders: a member's game state, the host's public summary, or the offline lobby ----------
+function csView() {
+    const G = CS.G;
+    if (G && G.P) return { on: true, ...G.P };
+    if (Net.on) {
+        const m = Net.match('cards');
+        if (m && m.state === 'playing' && !(G && !G.P)) { const pk = (m.picks[m.host] || {}).pub; if (pk) return csPubView(pk); }
+    }
+    if (CS.my >= 0 && !CS.online) {
+        const pl = [null, null, null, null];
+        pl[CS.my] = { s: CS.my, id: 'me', nm: myAvatar.name, n: 0, dk: 0, out: 0 };
+        CS.offBots.forEach((b, s) => { if (b) pl[s] = { s, nm: b.nm, user: b.user, bot: 1, n: 0, dk: 0, out: 0 }; });
+        return { on: false, pl };
+    }
+    return null;
+}
+function csPubView(pk) {
+    const pl = [null, null, null, null];
+    for (const q of pk.pl || []) pl[q[0]] = { s: q[0], nm: q[1], bot: q[2], n: q[3], out: q[4], dk: q[5], left: q[6], user: q[7] };
+    return { on: true, pub: true, ph: pk.ph, rank: pk.rk, pile: pk.pile, turn: pk.t, last: pk.ls >= 0 ? { s: pk.ls, n: pk.ln } : null, pl, win: pk.w, rd: pk.rd };
+}
+
+// =====================================================================
+//  HOST: deals, keeps every hand, checks every move, runs the bots and the timeline
+// =====================================================================
+function hNew(roster, net) {
+    const H = { net, gid: (Math.random() * 1e6) | 0, pl: [null, null, null, null], v: 0, rd: 0, rank: 0, turn: 0, must: false, pile: [], pileN: 0, last: null, ph: 'deal', tl: 0.9, next: null, evs: [], order: [], winner: -1, dirty: true };
+    for (const r of roster) H.pl[r.s] = { s: r.s, id: r.bot ? null : r.id, nm: r.nm, user: r.user || null, bot: !!r.bot, hand: [], dk: 0, out: 0, left: 0, played: 0, mood: Math.random(), botT: 0 };
+    return H;
+}
+function hStart(H) {
+    CS.H = H;
+    const seats = H.pl.filter(Boolean).map(p => p.s);
+    hEv({ e: 'start' });
+    H.next = () => hRound(pick(seats));
+    hFlush();
+}
+const hEv = (e) => { CS.H.evs.push(e); CS.H.dirty = true; };
+const hAlive = () => CS.H.pl.filter(p => p && !p.out);
+function hNextSeat(from, cards = true) {
+    const H = CS.H;
+    for (let k = 1; k <= 4; k++) { const s = (from + k) % 4, p = H.pl[s]; if (p && !p.out && (!cards || p.hand.length)) return s; }
+    return -1;
+}
+function hRound(starter) {
+    const H = CS.H; H.rd++; H.rank = (Math.random() * 3) | 0;
+    const deck = [...Array(20).keys()];
+    for (let i = deck.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [deck[i], deck[j]] = [deck[j], deck[i]]; }
+    for (const p of H.pl) if (p) { p.hand = p.out ? [] : deck.splice(0, 5); p.played = 0; }
+    H.pile = []; H.pileN = 0; H.last = null; H.must = false;
+    if (!H.pl[starter] || H.pl[starter].out) starter = hNextSeat(starter, false);
+    hEv({ e: 'round', rd: H.rd, rank: H.rank, s: starter });
+    for (const p of H.pl) if (p) hHand(p);
+    H.ph = 'deal'; H.tl = 1.7; H.turn = starter; H.next = () => hTurn(starter);
+}
+function hTurn(s) {
+    const H = CS.H, p = H.pl[s];
+    if (!p || p.out || !p.hand.length) { const n = hNextSeat(s); if (n < 0) { hRound(hNextSeat(s, false)); return; } s = n; }
+    H.turn = s; H.ph = 'turn'; H.tl = CS_TURN; H.next = null;
+    H.must = !!H.last && !H.pl.some(q => q && !q.out && q.s !== s && q.hand.length);
+    H.pl[s].botT = 1.2 + Math.random() * 1.9;
+    H.dirty = true;
+}
+function hPlay(s, ids) {
+    const H = CS.H, p = H.pl[s];
+    if (!p || H.ph !== 'turn' || H.turn !== s || H.must || !Array.isArray(ids)) return false;
+    ids = [...new Set(ids)].filter(c => p.hand.includes(c));
+    if (ids.length < 1 || ids.length > 3) return false;
+    p.hand = p.hand.filter(c => !ids.includes(c));
+    p.played += ids.filter(c => csOk(c, H.rank)).length;
+    H.last = { s, cards: ids }; H.pile.push(H.last); H.pileN += ids.length;
+    hEv({ e: 'play', s, n: ids.length, emp: p.hand.length ? 0 : 1 });
+    hHand(p);
+    const nx = hNextSeat(s);
+    if (nx < 0 || nx === s) hRound(hNextSeat(s, false)); else hTurn(nx);
+    return true;
+}
+function hCall(s) {
+    const H = CS.H;
+    if (H.ph !== 'turn' || H.turn !== s || !H.last || H.last.s === s) return false;
+    const L = H.last, liar = L.cards.some(c => !csOk(c, H.rank)), loser = liar ? L.s : s;
+    hEv({ e: 'call', s, t: L.s, c: L.cards, liar: liar ? 1 : 0, rank: H.rank });
+    H.ph = 'reveal'; H.tl = 3.0; H.next = () => hSpin(loser);
+    for (const p of H.pl) if (p && p.bot) p.mood = clamp(p.mood + (Math.random() - 0.5) * 0.2, 0, 1);
+    return true;
+}
+function hSpin(s) {
+    const H = CS.H, p = H.pl[s];
+    if (!p || p.out) { hAfter(s); return; }   // they left during the reveal
+    p.dk++;
+    const k = Math.min(6, p.dk), hit = Math.random() < k / 6, slot = hit ? (Math.random() * k) | 0 : k + ((Math.random() * (6 - k)) | 0);
+    hEv({ e: 'spin', s, k, hit: hit ? 1 : 0, slot });
+    H.spin = [H.v + 1, s, k, hit ? 1 : 0, slot];
+    H.ph = 'spin'; H.tl = 3.7;
+    H.next = () => {
+        if (hit && !p.out) { p.out = 1; H.order.push(p.nm); hEv({ e: 'dunk', s }); H.ph = 'dunk'; H.tl = 3.4; }
+        else { hEv({ e: 'safe', s }); H.ph = 'dunk'; H.tl = 1.6; }
+        H.next = () => hAfter(s);
+    };
+}
+function hAfter(s) {
+    const H = CS.H;
+    if (hAlive().length <= 1) { hOver(); return; }
+    hRound(H.pl[s] && !H.pl[s].out ? s : hNextSeat(s, false));
+}
+function hOver() {
+    const H = CS.H, alive = hAlive(), w = alive.length === 1 ? alive[0] : null;
+    if (w) H.order.push(w.nm);
+    H.winner = w ? w.s : -1;
+    hEv({ e: 'over', s: H.winner });
+    H.ph = 'over'; H.tl = 5.5; H.next = hFinish;
+}
+function hFinish() {
+    const H = CS.H, w = H.pl[H.winner];
+    const res = { w: w ? w.nm : null, ws: H.winner, order: H.order.slice().reverse().slice(0, 4) };
+    if (H.net) { CS.pubPend = null; CS.pubKey = ''; Net.mpick('cards', { seat: CS.my }); Net.mend('cards', res); }
+    else csEnd(res);
+}
+function hLeft(s) {
+    const H = CS.H, p = H && H.pl[s]; if (!p || p.left) return;
+    const was = p.out; p.left = 1; p.hand = [];
+    if (!was) { p.out = 1; H.order.push(p.nm); }
+    hEv({ e: 'left', s });
+    if (H.ph === 'over') return;
+    if (hAlive().length <= 1) { hOver(); return; }
+    if (!was && (H.ph === 'turn' || H.ph === 'deal')) hRound(hNextSeat(s, false));
+}
+function hAuto(p) {
+    const H = CS.H;
+    hEv({ e: 'auto', s: p.s });
+    if (H.must) { hCall(p.s); return; }
+    const good = p.hand.filter(c => csOk(c, H.rank));
+    hPlay(p.s, [good.length ? good[0] : p.hand[0]]);
+}
+// a guest (or me) asks to play / call
+function hAct(d, from) {
+    const H = CS.H; if (!H) return;
+    const p = H.pl.find(q => q && !q.bot && q.id === from && !q.left); if (!p) return;
+    const ok = d.a === 'play' ? hPlay(p.s, d.c) : d.a === 'call' ? hCall(p.s) : false;
+    if (!ok) hHand(p);
+    hFlush();
+}
+function hHand(p) {
+    const H = CS.H; if (p.bot || p.left) return;
+    const msg = { k: 'h', h: p.hand.slice(), rd: H.rd };
+    if (p.id === csMe()) csGot(msg); else if (H.net) Net.gsend('cards', msg, p.id);
+}
+function hPublic() {
+    const H = CS.H;
+    return { v: ++H.v, gid: H.gid, ph: H.ph, tl: Math.max(0, Math.round(H.tl * 10) / 10), rd: H.rd, rank: H.rank, turn: H.turn, must: H.must ? 1 : 0, pile: H.pileN,
+        last: H.last ? { s: H.last.s, n: H.last.cards.length } : null, win: H.winner,
+        pl: H.pl.map(p => p && { s: p.s, id: p.id, nm: p.nm, user: p.user, bot: p.bot ? 1 : 0, n: p.hand.length, dk: p.dk, out: p.out, left: p.left }) };
+}
+function hFlush() {
+    const H = CS.H; if (!H || !H.dirty) return;
+    H.dirty = false;
+    const msg = { k: 's', s: hPublic(), e: H.evs }; H.evs = [];
+    if (H.net) Net.gsend('cards', msg);
+    csGot(msg);
+    if (H.net) csPubQueue();
+}
+// the public summary in the host's lobby pick: people walking by (not in the match) see this
+function csPubQueue() {
+    const H = CS.H; if (!H) return;
+    const pub = { g: H.gid, ph: H.ph, rk: H.rank, rd: H.rd, pile: H.pileN, t: H.turn, ls: H.last ? H.last.s : -1, ln: H.last ? H.last.cards.length : 0, w: H.winner, sp: H.ph === 'spin' || H.ph === 'dunk' ? H.spin : null,
+        pl: H.pl.filter(Boolean).map(p => [p.s, p.nm, p.bot ? 1 : 0, p.hand.length, p.out, p.dk, p.left, p.bot ? p.user : 0]) };
+    const key = JSON.stringify(pub); if (key === CS.pubKey) return;
+    CS.pubPend = { seat: CS.my, pub };
+}
+function csPubFlush() {
+    if (!CS.pubPend || performance.now() - CS.pubT < 350) return;
+    if (Net.on && Net.inLobby('cards')) { Net.mpick('cards', CS.pubPend); CS.pubKey = JSON.stringify(CS.pubPend.pub); }
+    CS.pubPend = null; CS.pubT = performance.now();
+}
+function hStep(dt) {
+    const H = CS.H; if (!H) return;
+    H.tl -= dt;
+    if (H.ph === 'turn') {
+        const p = H.pl[H.turn];
+        if (p && p.bot) { p.botT -= dt; if (p.botT <= 0) hBot(p); }
+        else if (H.tl <= 0 && p) hAuto(p);
+    } else if (H.tl <= 0 && H.next) { const f = H.next; H.next = null; f(); }
+    hFlush();
+}
+
+// ---------- bots: bluff sometimes, call based on what they hold and what's been claimed ----------
+function hBot(p) {
+    const H = CS.H, R = H.rank, good = p.hand.filter(c => csOk(c, R)), bad = p.hand.filter(c => !csOk(c, R));
+    const canCall = H.last && H.last.s !== p.s;
+    if (H.must) { hCall(p.s); return; }
+    if (canCall) {
+        const known = good.length + p.played;                   // rank/wild cards I know aren't in anyone else's claims
+        const claimed = H.pile.filter(q => q.s !== p.s).reduce((a, q) => a + q.cards.length, 0);
+        const room = 8 - known;                                  // 6 of the rank + 2 wilds in the deck
+        let susp;
+        if (claimed > room) susp = 1;
+        else {
+            susp = 0.06 + 0.1 * (H.last.cards.length - 1) + 0.5 * Math.pow(claimed / Math.max(1, room), 2);
+            if (!H.pl[H.last.s].hand.length) susp += 0.18;        // they just got rid of their last cards
+            if (!good.length) susp += 0.15;                       // I'd have to lie myself
+            susp += (p.mood - 0.5) * 0.16;
+        }
+        if (Math.random() < clamp(susp, 0, 0.97)) { hCall(p.s); return; }
+    }
+    let ids;
+    if (good.length) {
+        const n = p.hand.length <= 3 && !bad.length ? p.hand.length : Math.min(good.length, Math.random() < 0.55 ? 1 : 2 + (Math.random() < 0.3 ? 1 : 0));
+        ids = good.slice(0, Math.max(1, n));
+        if (bad.length && ids.length < 3 && Math.random() < 0.18 + p.mood * 0.12) ids.push(bad[0]);   // sneak one in
+    } else ids = bad.slice(0, Math.random() < 0.7 || bad.length < 2 ? 1 : 2);
+    hPlay(p.s, ids);
+}
+
+// =====================================================================
+//  EVERYONE AT THE TABLE: the game as seen from my seat
+// =====================================================================
+function csBegin(o) {
+    CS.G = { net: o.net, host: o.host, roster: o.roster, P: null, hand: [], sel: [], tlAt: performance.now() };
+    CS.rev = null; CS.spin = null; CS.auto = 0;
+    csLog('<b>New game!</b> Cards on the table…');
+    CS.hudDirty = true;
+}
+function csOfflineStart() {
+    const roster = [{ s: CS.my, id: 'me', nm: myAvatar.name }];
+    CS.offBots.forEach((b, s) => { if (b) roster.push({ s, bot: 1, nm: b.nm, user: b.user }); });
+    if (roster.length < 2) { toast('Add at least one bot (or play online with friends)'); return; }
+    csBegin({ net: false, host: 'me', roster });
+    hStart(hNew(roster, false));
+}
+function csOnlineRoster() {
+    const m = Net.match('cards'), used = new Set(), roster = [];
+    for (const id of m.members) { const s = (m.picks[id] || {}).seat; if (s >= 0 && s < 4 && !used.has(s)) { used.add(s); roster.push({ s, id, nm: Net.nameOf(id) }); } }
+    const names = csBotNames(roster.map(r => r.nm));
+    for (let s = 0, nb = CS.cfg.bots; s < 4 && nb > 0; s++) if (!used.has(s)) { const [nm, user] = names.pop(); roster.push({ s, bot: 1, nm, user }); nb--; }
+    return roster.sort((a, b) => a.s - b.s);
+}
+function csStart() {
+    if (CS.my < 0 || CS.G) return;
+    if (!CS.online) { csOfflineStart(); return; }
+    const m = Net.match('cards'); if (!m || m.host !== Net.id || m.state !== 'lobby') return;
+    const roster = csOnlineRoster();
+    if (roster.length < 2) { toast('Need 2 players, or turn the bots on'); return; }
+    Net.mstart('cards', roster, { bots: CS.cfg.bots });
+}
+function csEnd(res) {
+    if (res) CS.last = res;
+    CS.G = null; CS.H = null; CS.spin = null; CS.autoKey = ''; CS.big = null; $('csDialBox').classList.add('hidden');
+    if (CS.my >= 0 && !CS.online) csOffBots();
+    CS.hudDirty = true;
+}
+const csToHost = (d) => { const G = CS.G; if (!G) return; if (!G.net || G.host === Net.id) hAct(d, csMe()); else Net.gsend('cards', { k: 'a', ...d }, G.host); };
+function csPlaySel() {
+    const G = CS.G; if (!csMyTurn() || G.P.must || !G.sel.length) return;
+    csToHost({ a: 'play', c: G.sel.slice() }); G.sel = []; CS.hudDirty = true;
+}
+function csCall() { const G = CS.G; if (!csMyTurn() || !G.P.last || G.P.last.s === CS.my) return; csToHost({ a: 'call' }); }
+function csMyTurn() { const G = CS.G; return !!(G && G.P && G.P.ph === 'turn' && G.P.turn === CS.my && G.P.pl[CS.my] && G.P.pl[CS.my].id === csMe()); }
+function csToggle(c) {
+    const G = CS.G; if (!G) return;
+    const i = G.sel.indexOf(c);
+    if (i >= 0) G.sel.splice(i, 1); else if (G.sel.length < 3) G.sel.push(c); else { G.sel.shift(); G.sel.push(c); }
+    Sound.click(); CS.hudDirty = true;
+}
+// messages from the host (or my own host code)
+function csGot(d) {
+    const G = CS.G; if (!G) return;
+    if (d.k === 'h') { G.hand = d.h.slice(); G.sel = G.sel.filter(c => G.hand.includes(c)); CS.hudDirty = true; return; }
+    if (d.k === 's' && d.s) {
+        if (G.P && d.s.gid === G.P.gid && d.s.v <= G.P.v) return;
+        const prev = G.P; G.P = d.s; G.tlAt = performance.now();
+        for (const e of d.e || []) csEvent(e, d.s, prev);
+        if (prev && prev.turn !== d.s.turn && d.s.ph === 'turn' && csMyTurn()) csSnd('turn');
+        CS.hudDirty = true;
+    }
+}
+const csNm = (P, s) => { const p = P.pl[s]; return p ? (s === CS.my && p.id === csMe() ? 'You' : esc(p.nm)) : '?'; };
+function csEvent(e, P, prev) {
+    const nm = (s) => csNm(P, s);
+    switch (e.e) {
+        case 'start': csSnd('deal'); break;
+        case 'round':
+            if (CS.rev) CS.rev.fade = true;
+            csLog(`<b>Round ${e.rd}</b> · table rank ${csIco(e.rank)} <b>${CS_RANKS[e.rank].n}</b> · ${nm(e.s)} start${e.s === CS.my ? '' : 's'}`);
+            csBig(`${csIco(e.rank, 'cs-bi')}${CS_RANKS[e.rank].n.toUpperCase()}`, `Round ${e.rd} · play ${CS_RANKS[e.rank].pl} (or say you are)`, 1.9);
+            csSnd('deal'); if (CS.G) CS.G.sel = [];
+            break;
+        case 'play': {
+            csLog(`${nm(e.s)} play${e.s === CS.my ? '' : 's'} <b>${e.n}</b> × ${csIco(P.rank)}${e.emp ? ' · out of cards, safe this round' : ''}`);
+            csSay(e.s, `${csWord(e.n, P.rank)}${e.n > 2 ? '!' : '.'}`);
+            csSnd('card');
+            break;
+        }
+        case 'call':
+            csLog(`<b class="cs-red">${nm(e.s)} call${e.s === CS.my ? '' : 's'} BLUFF</b> on ${nm(e.t)}!`);
+            csSay(e.s, P.pl[e.s] && P.pl[e.s].bot ? pick(['BLUFF!', 'Liar!', 'I don\'t buy it!', 'Nope. BLUFF!', 'Show me!']) : 'BLUFF!');
+            CS.rev = { cards: e.c, rank: e.rank, liar: e.liar, t: 0, s: e.s, tg: e.t, sprites: null };
+            csBig('BLUFF!', `${nm(e.s)} → ${nm(e.t)}`, 1.6, 'red');
+            csSnd('call');
+            setTimeout(() => {
+                if (!CS.G) return;
+                const loser = e.liar ? e.t : e.s;
+                csLog(e.liar ? `It was a bluff! ${e.c.map(c => csIco(csRk(c))).join('')} · ${nm(e.t)} take${e.t === CS.my ? '' : 's'} the dial` : `All true! ${e.c.map(c => csIco(csRk(c))).join('')} · ${nm(e.s)} take${e.s === CS.my ? '' : 's'} the dial`);
+                csBig(e.liar ? 'CAUGHT!' : 'TRUE!', `${nm(loser)} spin${loser === CS.my ? '' : 's'} the Jelly Dial`, 1.4, e.liar ? 'red' : 'green');
+                csSnd(e.liar ? 'good' : 'bad');
+            }, 1300);
+            break;
+        case 'spin':
+            csLog(`${nm(e.s)} spin${e.s === CS.my ? '' : 's'} the Jelly Dial · <b>${e.k} in 6</b>`);
+            if (CS.rev) CS.rev.fade = true;
+            csSpinStart(e.s, e.k, e.hit, e.slot, true);
+            break;
+        case 'dunk':
+            csLog(`<b class="cs-grn">SPLAT!</b> ${nm(e.s)} ${e.s === CS.my ? 'are' : 'is'} jellied and out`);
+            csBig('SPLAT!', `${nm(e.s)} ${e.s === CS.my ? 'are' : 'is'} out`, 2.2, 'green');
+            csJellyDrop(e.s);
+            break;
+        case 'safe':
+            csLog(`Phew! ${nm(e.s)} ${e.s === CS.my ? 'are' : 'is'} safe`);
+            csBig('SAFE!', `${nm(e.s)} dodged the jelly`, 1.3, 'green'); csSnd('safe');
+            break;
+        case 'left': csLog(`${nm(e.s)} left the table · out`); break;
+        case 'auto': csLog(`${nm(e.s)} ran out of time`); break;
+        case 'host': csLog(`${esc(Net.nameOf(e.id))} is hosting now · fresh round`); break;
+        case 'over': {
+            const w = P.pl[e.s];
+            csLog(w ? `🏆 <b>${nm(e.s)}</b> win${e.s === CS.my ? '' : 's'} Wobble Bluff!` : 'Game over');
+            csBig(w ? (e.s === CS.my ? 'YOU WIN!' : `${esc(w.nm).toUpperCase()} WINS!`) : 'GAME OVER', 'last one standing', 3.5, 'gold');
+            if (w) { const ch = csSeatCh(e.s); if (ch) confetti(ch.pos.clone().add(new V3(0, 4, 0))); }
+            csSnd(w && e.s === CS.my ? 'win' : 'over');
+            break;
+        }
+    }
+}
+function csSay(s, text) { const ch = csSeatCh(s); if (ch && ch !== me) ch.say(text); }
+function csLog(html) { CS.log.push(html); if (CS.log.length > 7) CS.log.shift(); CS.logDirty = true; }
+function csBig(html, sub, dur, cls = '') { CS.big = { html, sub, t: dur, cls, fresh: true }; }
+function csSnd(k) {
+    if (CS.my < 0 && camera.position.distanceTo(CS_C) > 70) return;
+    const S = Sound;
+    switch (k) {
+        case 'card': S.noise(0.09, 0.07, 2600, 1.2); S.noise(0.06, 0.05, 1800, 1.5, 0.07); break;
+        case 'deal': for (let i = 0; i < 6; i++) S.noise(0.05, 0.05, 2400 + i * 120, 1.5, i * 0.08); break;
+        case 'call': S.tone(320, 0.22, 'sawtooth', 0.06, 640); S.tone(640, 0.25, 'square', 0.04, 320, 0.14); break;
+        case 'flip': S.noise(0.05, 0.06, 3200, 2); break;
+        case 'good': [660, 880, 1100].forEach((f, i) => S.tone(f, 0.14, 'triangle', 0.05, null, i * 0.07)); break;
+        case 'bad': S.tone(330, 0.3, 'square', 0.04, 160); break;
+        case 'tick': S.tone(1500, 0.025, 'square', 0.025); break;
+        case 'whistle': S.tone(1500, 0.85, 'sine', 0.05, 260); break;
+        case 'splat': S.noise(0.5, 0.3, 240, 0.6); S.tone(120, 0.4, 'square', 0.06, 45); S.noise(0.3, 0.15, 900, 0.8, 0.08); break;
+        case 'safe': S.spawn(); break;
+        case 'turn': S.tone(880, 0.12, 'sine', 0.05, 1320); break;
+        case 'win': S.win(); break;
+        case 'over': S.spawn(); break;
+    }
+}
+
+// =====================================================================
+//  THE TABLE IN 3D (runs for everyone nearby, seated or walking by)
+// =====================================================================
+const CS_CARD_GEO = new THREE.BoxGeometry(0.92, 0.035, 1.28);
+const CS_CARD_MATS = (() => { const e = new THREE.MeshStandardMaterial({ color: '#f4efe6', roughness: 0.6 }), b = new THREE.MeshStandardMaterial({ map: CS_ART.backTex, roughness: 0.55 }); return [e, e, b, e, e, e]; })();
+function csCardMesh() { const m = new THREE.Mesh(CS_CARD_GEO, CS_CARD_MATS); m.castShadow = true; m.visible = false; scene.add(m); return m; }
+function csHandPose(s, j, n, m) {
+    const S = CS.seats[s], off = (j - (n - 1) / 2) * 0.6;
+    m.position.set(CSX + S.o.x * 2.2 + S.p.x * off, CS_TOP + 0.03 + j * 0.004, CSZ + S.o.z * 2.2 + S.p.z * off);
+    m.rotation.set(0, S.yaw + (j - (n - 1) / 2) * 0.14, 0);
+}
+function csPilePose(k, m) {
+    const a = k * 2.39996, r = 0.15 + ((Math.sin(k * 12.9898) * 43758.5453) % 1 + 1) % 1 * 0.6;
+    m.position.set(CSX + Math.cos(a) * r, CS_TOP + 0.03 + k * 0.036, CSZ + Math.sin(a) * r);
+    m.rotation.set(0, k * 1.7, 0);
+}
+const csEase = (k) => 1 - Math.pow(1 - k, 3);
+function csAnimTo(m, dt, pose) {
+    const a = m.userData.a;
+    pose(m);
+    if (!a) return;
+    a.t += dt;
+    if (a.t < 0) { m.visible = false; return; }
+    const k = clamp(a.t / a.dur, 0, 1), e = csEase(k);
+    m.position.set(lerp(a.from.x, m.position.x, e), lerp(a.from.y, m.position.y, e) + Math.sin(k * Math.PI) * 0.9, lerp(a.from.z, m.position.z, e));
+    m.rotation.y = lerp(a.ry, m.rotation.y, e);
+    if (k >= 1) m.userData.a = null;
+}
+function csTick() {
+    const now = performance.now(), dt = clamp((now - CS.tickT) / 1000, 0, 0.1); CS.tickT = now;
+    if (!me || !gameActive) return;
+    const near = CS.my >= 0 || camera.position.distanceTo(CS_C) < 230;
+    if (!near && !CS.vis) return;
+    CS.t += dt;
+    const V = near ? csView() : null;
+    CS.vis = !!V;
+    csSyncBots(V, dt);
+    csSyncCards(V, dt);
+    csSyncDials(V, dt);
+    csSyncJelly(V, dt);
+    csSyncReveal(V, dt);
+    // rank plate + turn ring
+    const on = !!(V && V.on);
+    CS.plate.visible = on && !(CS.my >= 0 && CS.hideMe);   // seated players have it in the HUD
+    if (on) {
+        if (CS.plateRank !== V.rank) { CS.plateRank = V.rank; CS.plate.material.map = CS_ART.plateTex[V.rank] || CS_ART.plateTex[0]; CS.plate.material.needsUpdate = true; }
+        CS.plate.position.set(CSX, CS_TOP + 5.3 + Math.sin(CS.t * 1.6) * 0.15, CSZ);
+    }
+    const ringOn = on && V.ph === 'turn' && V.pl[V.turn];
+    CS.ring.visible = !!ringOn;
+    if (ringOn) { const S = CS.seats[V.turn], k = 1 + Math.sin(CS.t * 6) * 0.08; CS.ring.position.set(CSX + S.o.x * 2.2, CS_TOP + 0.02, CSZ + S.o.z * 2.2); CS.ring.scale.set(k, k, 1); }
+    // watchers: the host's summary drives the dial and the game-over cheer
+    if (V && V.pub) {
+        const m = Net.match('cards'), pk = m && (m.picks[m.host] || {}).pub;
+        if (pk && pk.sp && pk.sp[0] !== CS.pubSpin) { CS.pubSpin = pk.sp[0]; CS.wSpin = { s: pk.sp[1], at: performance.now() }; csSpinStart(pk.sp[1], pk.sp[2], pk.sp[3], pk.sp[4], CS.my >= 0); }
+        if (pk && pk.ph === 'over' && CS.pubOver !== pk.g) { CS.pubOver = pk.g; const ch = csSeatCh(pk.w); if (ch) { confetti(ch.pos.clone().add(new V3(0, 4, 0))); ch.say && ch !== me && ch.say('I win!'); } }
+    }
+    // goo
+    for (let i = CS.goo.length - 1; i >= 0; i--) {
+        const g = CS.goo[i]; g.t += dt;
+        if (!g.stuck) {
+            g.v.y -= 40 * dt; g.m.position.addScaledVector(g.v, dt);
+            const onTable = Math.hypot(g.m.position.x - CSX, g.m.position.z - CSZ) < 3.3, floor = onTable ? CS_TOP + 0.04 : CSY + 0.04;
+            if (g.m.position.y <= floor) { g.m.position.y = floor; g.stuck = true; g.m.scale.set(1.6, 0.25, 1.6); }
+        }
+        if (g.t > 9) { g.m.scale.multiplyScalar(1 - dt * 2); if (g.t > 11) { scene.remove(g.m); CS.goo.splice(i, 1); } }
+    }
+}
+function csSyncBots(V, dt) {
+    for (let s = 0; s < 4; s++) {
+        const q = V && V.pl && V.pl[s] && V.pl[s].bot && !V.pl[s].left ? V.pl[s] : null, ch = CS.botCh[s];
+        if (ch && (!q || ch.cfg.name !== q.nm)) { scene.remove(ch.av.root); disposeAvatar(ch.av); if (ch.tag) { ch.tag.material.map.dispose(); ch.tag.material.dispose(); } CS.botCh[s] = null; CS.slumped.delete(ch); }
+        if (q && !CS.botCh[s]) { const c = new Character(csBotAv(q.nm, q.user), { user: q.user || q.nm, noList: true }); c.seat = { remote: true }; CS.botCh[s] = c; }
+        const c = CS.botCh[s];
+        if (c) { const S = CS.seats[s]; c.pos.copy(S.pos); c.yaw = S.yaw; c.vel.set(0, 0, 0); c.grounded = true; c.animate(dt, simT); }
+    }
+}
+function csSyncCards(V, dt) {
+    const on = !!(V && V.on), tmp = new THREE.Object3D();
+    let pile = on ? V.pile || 0 : 0;
+    // a new round: the old pile is swept away
+    if (pile < CS.prevPile) for (const m of CS.pile3d) m.userData.a = null;
+    for (let s = 0; s < 4; s++) {
+        const q = on && V.pl[s] ? V.pl[s] : null, n = q && !q.out ? q.n : 0, arr = CS.hand3d[s];
+        while (arr.length < n) arr.push(csCardMesh());
+        if (n > CS.prevN[s]) for (let j = CS.prevN[s]; j < n; j++) arr[j].userData.a = { from: new V3(CSX, CS_TOP + 0.3, CSZ), ry: 0, t: -(j * 0.09 + s * 0.04), dur: 0.38 };
+        for (let j = 0; j < arr.length; j++) { const m = arr[j]; m.visible = j < n; if (j < n) csAnimTo(m, dt, (mm) => csHandPose(s, j, n, mm)); }
+        CS.prevN[s] = n;
+    }
+    while (CS.pile3d.length < pile) CS.pile3d.push(csCardMesh());
+    if (pile > CS.prevPile && V.last) {
+        const S = V.last.s, n0 = CS.prevPile, hn = (V.pl[S] ? V.pl[S].n : 0) + (pile - n0);
+        for (let k = n0; k < pile; k++) { csHandPose(S, Math.min(hn - 1, hn - 1 - (k - n0)), Math.max(1, hn), tmp); CS.pile3d[k].userData.a = { from: tmp.position.clone(), ry: tmp.rotation.y, t: -(k - n0) * 0.07, dur: 0.42 }; }
+    }
+    // hide the cards that were flipped up (the reveal shows them)
+    const hideTop = CS.rev && !CS.rev.fade ? CS.rev.cards.length : 0;
+    for (let k = 0; k < CS.pile3d.length; k++) { const m = CS.pile3d[k]; m.visible = k < pile - hideTop; if (k < pile) csAnimTo(m, dt, (mm) => csPilePose(k, mm)); }
+    CS.prevPile = pile;
+}
+function csSyncDials(V, dt) {
+    for (let s = 0; s < 4; s++) {
+        const D = CS.dial[s], q = V && V.on && V.pl[s];
+        const sp = CS.spin && CS.spin.s === s ? CS.spin : null;
+        const k = sp ? sp.k : q ? Math.min(6, (q.dk || 0) + (q.out ? 0 : 1)) : 1;
+        if (k !== D.k) { D.k = k; csDialDraw(D.ctx, k); D.tex.needsUpdate = true; }
+        if (sp) {
+            sp.t += dt;
+            const e = csEase(clamp(sp.t / sp.dur, 0, 1)), a = lerp(sp.a0, sp.a1, e);
+            if (Math.floor(a / (Math.PI / 3)) !== Math.floor(D.ang / (Math.PI / 3)) && sp.t < sp.dur) csSnd('tick');
+            D.ang = a;
+            if (sp.t > sp.dur + 2.6) CS.spin = null;
+        }
+        D.disc.rotation.z = D.ang;
+        // the bucket shakes while its dial spins, and tips over on a dunk
+        const B = CS.bucket[s];
+        B.tip = Math.max(0, B.tip - dt);
+        const shake = sp && sp.t < sp.dur ? Math.sin(CS.t * 40) * 0.05 : 0, tipA = B.tip > 0 ? Math.sin(Math.min(1, (1.2 - B.tip) / 0.25) * Math.PI / 2) * 1.9 : 0;
+        const S = CS.seats[s];
+        B.g.rotation.set(S.p.z * (tipA + shake) * -1, 0, S.p.x * (tipA + shake));
+        B.lid.visible = !(CS.jel[s].on);
+    }
+}
+function csSpinStart(s, k, hit, slot, html) {
+    const D = CS.dial[s]; if (!D) return;
+    const a0 = D.ang % (Math.PI * 2), target = (slot + 0.5 + (Math.random() - 0.5) * 0.6) * Math.PI / 3;
+    CS.spin = { s, k, hit, slot, t: 0, dur: 3.0, a0, a1: target + Math.PI * 2 * 4 + (target < a0 ? Math.PI * 2 : 0) };
+    D.ang = a0;
+    CS.bucket[s].shake = 3;
+    if (html && CS.my >= 0) csHtmlDial(s, k, hit, slot);
+}
+function csHtmlDial(s, k, hit, slot) {
+    const box = $('csDialBox'), w = box.querySelector('.csdw'), V = csView(), q = V && V.pl[s];
+    box.querySelector('.csdname').innerHTML = `${q ? (s === CS.my ? 'Your' : esc(q.nm) + '\'s') : ''} Jelly Dial · <b>${k} in 6</b>`;
+    box.querySelector('.csdres').textContent = ''; box.querySelector('.csdres').className = 'csdres';
+    w.style.transition = 'none'; w.style.transform = 'rotate(0deg)';
+    w.style.background = `repeating-conic-gradient(rgba(43,22,64,0.9) 0 1.2deg, transparent 1.2deg 60deg), conic-gradient(#ff4d78 0 ${k * 60}deg, #fff6e6 ${k * 60}deg 360deg)`;
+    box.classList.remove('hidden');
+    void w.offsetWidth;
+    const deg = 360 * 5 - (slot + 0.5 + (Math.random() - 0.5) * 0.6) * 60;
+    w.style.transition = 'transform 3s cubic-bezier(.15,.7,.2,1)'; w.style.transform = `rotate(${deg}deg)`;
+    clearTimeout(CS.dialT1); clearTimeout(CS.dialT2);
+    CS.dialT1 = setTimeout(() => { const r = box.querySelector('.csdres'); r.textContent = hit ? 'SPLAT!' : 'SAFE!'; r.className = 'csdres ' + (hit ? 'hit' : 'ok'); }, 3050);
+    CS.dialT2 = setTimeout(() => box.classList.add('hidden'), hit ? 4300 : 3900);
+}
+function csJellyDrop(s) {
+    const J = CS.jel[s]; if (!J || J.on) return;
+    J.on = true; J.landed = false; J.t = 0; J.vy = 0; J.y = 10.3;
+    J.g.visible = true; J.g.position.copy(CS.seats[s].pos); J.g.position.y = J.y; J.g.scale.set(0.8, 0.8, 0.8);
+    CS.bucket[s].tip = 1.2;
+    csSnd('whistle');
+}
+const CS_V = new V3();
+function csSyncJelly(V, dt) {
+    for (let s = 0; s < 4; s++) {
+        const J = CS.jel[s], q = V && V.on && V.pl[s], ch = csSeatCh(s);
+        const dunked = !!(q && q.out && !q.left && ch);
+        if (dunked && !J.on) { if (V.pub && CS.wSpin && CS.wSpin.s === s && performance.now() - CS.wSpin.at < 9000) csJellyDrop(s); else { J.on = true; J.landed = true; J.t = 5; J.g.visible = true; } }
+        if (!dunked && J.on) { J.on = false; J.g.visible = false; }
+        if (ch) {   // slump in your seat while you're jellied
+            const want = dunked && J.landed ? 0.55 : 0;
+            ch.av.body.rotation.x = lerp(ch.av.body.rotation.x, want, 1 - Math.pow(0.02, dt));
+            if (want) CS.slumped.add(ch);
+        }
+        if (!J.on) continue;
+        const head = ch ? ch.av.headPivot.getWorldPosition(CS_V).clone().add(new V3(0, 0.95, 0)) : CS.seats[s].pos.clone().add(new V3(0, 3.6, 0));
+        J.t += dt;
+        if (!J.landed) {
+            J.vy -= 60 * dt; J.y += J.vy * dt;
+            J.g.position.set(head.x, J.y, head.z);
+            if (J.y <= head.y) { J.landed = true; J.t = 0; csSplat(s, head); }
+        } else {
+            const w = Math.exp(-J.t * 3.2) * Math.cos(J.t * 15), idle = Math.sin(CS.t * 3 + s) * 0.03;
+            J.g.position.copy(head);
+            J.g.scale.set(1 + w * 0.4 + idle, 1 - w * 0.45 - idle, 1 + w * 0.4 + idle);
+        }
+    }
+    for (const ch of CS.slumped) {
+        let still = false; for (let s = 0; s < 4; s++) if (csSeatCh(s) === ch && CS.jel[s].on) still = true;
+        if (!still) { ch.av.body.rotation.x = lerp(ch.av.body.rotation.x, 0, 0.2); if (Math.abs(ch.av.body.rotation.x) < 0.01) { ch.av.body.rotation.x = 0; CS.slumped.delete(ch); } }
+    }
+}
+function csSplat(s, at) {
+    csSnd('splat');
+    if (CS.my >= 0) CS.shake = s === CS.my ? 0.8 : 0.35;
+    const mat = CS.jel[s].blob.material;
+    for (let i = 0; i < 22; i++) {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.16 + Math.random() * 0.16, 7, 5), mat);
+        m.position.copy(at); const a = Math.random() * Math.PI * 2, sp = 6 + Math.random() * 10;
+        scene.add(m); CS.goo.push({ m, v: new V3(Math.cos(a) * sp, 8 + Math.random() * 12, Math.sin(a) * sp), t: Math.random() * 2, stuck: false });
+    }
+    while (CS.goo.length > 70) { const g = CS.goo.shift(); scene.remove(g.m); g.m.geometry.dispose(); }
+}
+// the called cards fly up and flip so everyone at the table can read them
+function csSyncReveal(V, dt) {
+    const R = CS.rev;
+    if (!R) return;
+    if (!V || !V.on) R.fade = true;
+    R.t += dt;
+    if (!R.sprites) {
+        R.sprites = R.cards.map(c => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: CS_ART.backTex, transparent: true })); sp.scale.set(1.25, 1.75, 1); scene.add(sp); return sp; });
+        R.marks = R.cards.map(c => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: CS_ART.markTex[csOk(c, R.rank) ? 1 : 0], transparent: true, depthTest: false })); sp.scale.set(0.6, 0.6, 1); sp.renderOrder = 5; sp.visible = false; scene.add(sp); return sp; });
+        R.ft = 0;
+    }
+    if (R.fade) R.ft += dt;
+    const n = R.cards.length, right = new V3().setFromMatrixColumn(camera.matrixWorld, 0); right.y = 0; right.normalize();
+    const rise = csEase(clamp(R.t / 0.5, 0, 1)), alpha = R.fade ? 1 - clamp(R.ft / 0.4, 0, 1) : 1;
+    R.sprites.forEach((sp, j) => {
+        const fk = clamp((R.t - 0.55 - j * 0.18) / 0.3, 0, 1), sx = Math.abs(Math.cos(fk * Math.PI));
+        if (fk >= 0.5 && sp.material.map === CS_ART.backTex) { sp.material.map = CS_ART.faceTex[csRk(R.cards[j])]; sp.material.needsUpdate = true; csSnd('flip'); }
+        const off = (j - (n - 1) / 2) * 1.45;
+        sp.position.set(CSX + right.x * off, CS_TOP + 0.4 + rise * 2.0, CSZ + right.z * off);
+        sp.scale.set(1.25 * Math.max(0.04, sx), 1.75, 1); sp.material.opacity = alpha;
+        const mk = R.marks[j]; mk.visible = fk >= 1 && R.t > 1.3; mk.position.copy(sp.position).add(new V3(right.x * 0.5, -0.75, right.z * 0.5)); mk.material.opacity = alpha;
+    });
+    if (R.fade && R.ft > 0.45) { for (const sp of [...R.sprites, ...R.marks]) { scene.remove(sp); sp.material.dispose(); } CS.rev = null; }
+}
+
+// =====================================================================
+//  SEATED: camera, keys, HUD
+// =====================================================================
+function csStep(dt) {
+    const S = CS.seats[CS.my];
+    if (!S) { if (mgActive('cards')) mgStop(); return; }
+    if (me.seat !== S) { csStand(true); return; }      // something else got me out of the chair
+    me.vel.set(0, 0, 0); me.pos.copy(S.pos); me.yaw = S.yaw;
+    if (CS.H) hStep(dt);
+    // host: a short countdown once 2+ people are seated
+    if (CS.online && Net.on && !CS.G && performance.now() - CS.starting > 3000) {
+        const m = Net.match('cards');
+        if (m && m.host === Net.id && m.state === 'lobby') {
+            const seated = m.members.filter(id => m.picks[id] && m.picks[id].seat >= 0);
+            const key = seated.slice().sort().join(',');
+            if (seated.length >= 2) {
+                if (key !== CS.autoKey) { CS.autoKey = key; CS.auto = 15; Net.mcfg('cards', { bots: CS.cfg.bots, ck: ++CS.ck, cd: 15 }); CS.hudDirty = true; }
+                const before = Math.ceil(CS.auto); CS.auto -= dt; if (Math.ceil(CS.auto) !== before) CS.hudDirty = true;
+                if (CS.auto <= 0) { CS.starting = performance.now(); csStart(); }
+            } else if (CS.autoKey) { CS.autoKey = ''; CS.auto = 0; CS.hudDirty = true; }
+        } else if (CS.auto > 0) { const before = Math.ceil(CS.auto); CS.auto -= dt; if (Math.ceil(CS.auto) !== before) CS.hudDirty = true; }
+    }
+    csPubFlush();
+}
+function csFrame(dt) {
+    const S = CS.seats[CS.my]; if (!S) return;
+    const z = CS.zoom;
+    const eye = S.pos.clone().addScaledVector(S.o, lerp(1.6, 4.2, z)); eye.y = lerp(10.6, 13.2, z);
+    const look = CS_C.clone().addScaledVector(S.o, lerp(-1.7, -1.4, z)); look.y = CS_TOP + lerp(0.9, 0.6, z);
+    // drama: everyone looks at whoever is spinning the dial or getting dunked
+    const sp = CS.spin, J = sp ? CS.jel[sp.s] : null;
+    if (sp && sp.t < sp.dur + 2.4) {
+        const T = CS.seats[sp.s], ch = csSeatCh(sp.s), k = 0.55;
+        if (sp.s === CS.my && CS.G && CS.G.P) { eye.copy(CS_C).addScaledVector(S.o, -1.2); eye.y = 9.5; look.copy(S.pos); look.y = 5.2; }
+        else { const h = ch ? ch.pos.clone().add(new V3(0, 3.4, 0)) : T.pos.clone().add(new V3(0, 3.4, 0)); look.lerp(h, k); if (J && J.on) look.y = Math.max(look.y, 5); }
+    }
+    const k = 1 - Math.pow(0.004, dt);
+    CS.camEye.lerp(eye, k); CS.camLook.lerp(look, k);
+    camera.position.copy(CS.camEye);
+    if (CS.shake > 0) { camera.position.x += (Math.random() - 0.5) * CS.shake; camera.position.y += (Math.random() - 0.5) * CS.shake; CS.shake = Math.max(0, CS.shake - dt * 1.6); }
+    camera.lookAt(CS.camLook);
+    sky.position.copy(camera.position);
+    // from your seat you look over your own shoulder: your avatar and your own jelly rig would be in the way
+    CS.hideMe = !(sp && sp.s === CS.my && CS.G && CS.G.P && sp.t < sp.dur + 2.4);
+    // the HUD badges name everyone at the table: their big 3D name tags would fill the screen this close
+    const tagged = new Set();
+    for (let s = 0; s < 4; s++) { const ch = csSeatCh(s); if (ch && ch !== me && ch.tag) { ch.tag.visible = false; tagged.add(ch); } }
+    for (const ch of CS.tagHidden) if (!tagged.has(ch) && ch.tag) ch.tag.visible = true;
+    CS.tagHidden = tagged;
+    for (let s = 0; s < 4; s++) { const v = !(s === CS.my && CS.hideMe); CS.rig[s].visible = v; CS.dial[s].g.visible = v; CS.bucket[s].g.visible = v; CS.jel[s].g.visible = CS.jel[s].on && v; }
+    csHud(dt);
+}
+function csKey(e) {
+    if (CS.my < 0) return false;
+    const G = CS.G, live = G && G.P && G.P.ph !== 'over';
+    const dg = /^(Digit|Numpad)([1-5])$/.exec(e.code);
+    if (dg && G && G.hand.length) { const c = csSortedHand()[+dg[2] - 1]; if (c !== undefined) csToggle(c); return true; }
+    if (e.code === 'Enter') { if (!G) csStart(); else csPlaySel(); return true; }
+    if (e.code === 'KeyB') { csCall(); return true; }
+    if (e.code === 'Space') {
+        if (!live || !G.P.pl[CS.my] || G.P.pl[CS.my].out) { csStand(); return true; }
+        if (performance.now() - CS.confirmT < 2500) { csStand(); return true; }
+        CS.confirmT = performance.now(); toast('Press Space again to stand up and forfeit', 2400); return true;
+    }
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ'].includes(e.code)) return true;
+    return false;
+}
+const csSortedHand = () => CS.G ? CS.G.hand.slice().sort((a, b) => csRk(a) - csRk(b) || a - b) : [];
+function csHud(dt) {
+    const V = csView(), G = CS.G, P = G && G.P, on = !!(V && V.on);
+    const amMember = !!P, myP = P && P.pl[CS.my];
+    if (CS.hudDirty) {
+        CS.hudDirty = false;
+        // top bar: table rank, whose turn
+        const top = $('csTop');
+        if (on && V.rank !== undefined) {
+            const tq = V.pl[V.turn];
+            let st = '';
+            if (V.ph === 'deal') st = 'Dealing…';
+            else if (V.ph === 'turn') st = csMyTurn() ? (P.must ? '<b class="cs-yel">Your turn: everyone else is out of cards, call BLUFF!</b>' : `<b class="cs-yel">Your turn!</b> Play 1–3 cards${P.last && P.last.s !== CS.my ? ' or call BLUFF' : ''}`) : tq ? `<b>${esc(tq.nm)}</b> is thinking…` : '';
+            else if (V.ph === 'reveal') st = 'Bluff called! Flipping the cards…';
+            else if (V.ph === 'spin' || V.ph === 'dunk') st = 'The Jelly Dial…';
+            else if (V.ph === 'over') st = 'Game over';
+            const lastTxt = V.last && V.ph === 'turn' ? `<span class="cs-lp">Last: <b>${esc(V.pl[V.last.s] ? (V.last.s === CS.my && amMember ? 'You' : V.pl[V.last.s].nm) : '?')}</b> said ${V.last.n} × ${csIco(V.rank)}</span>` : '';
+            top.innerHTML = `<img class="cs-tri" src="${CS_ART.icon[V.rank]}"><div class="cs-trk"><small>TABLE RANK${V.rd ? ' · ROUND ' + V.rd : ''}</small><b style="color:${CS_RANKS[V.rank].col}">${CS_RANKS[V.rank].n.toUpperCase()}</b></div><div class="cs-st">${st}${lastTxt}<div class="cs-tm"><i id="csTm"></i></div></div><div class="cs-pile"><b>${V.pile || 0}</b><small>on the pile</small></div>`;
+            top.classList.remove('hidden');
+        } else top.classList.add('hidden');
+        // lobby / waiting panel
+        const panel = $('csPanel');
+        if (!amMember) { panel.innerHTML = csPanelHtml(V); panel.classList.remove('hidden'); } else panel.classList.add('hidden');
+        // my hand
+        const hb = $('csHandBox');
+        if (amMember && myP) {
+            hb.classList.remove('hidden');
+            const hand = csSortedHand(), my = csMyTurn(), canPlay = my && !P.must && G.sel.length > 0, canCall = my && P.last && P.last.s !== CS.my;
+            const rk = P.rank;
+            $('csHand').innerHTML = myP.out ? `<div class="cs-out">${myP.left ? 'You left this game' : '🟢 You got jellied! Watch the rest, or press <kbd>Space</kbd> to stand up.'}</div>` : hand.length ? hand.map((c, i) => `<button class="cs-card${G.sel.includes(c) ? ' sel' : ''}${my ? ' my' : ''}" data-c="${c}"><img src="${CS_ART.face[csRk(c)]}" alt="${CS_RANKS[csRk(c)].n}"><kbd>${i + 1}</kbd></button>`).join('') : (P.ph === 'turn' || P.ph === 'deal' ? '<div class="cs-out">Out of cards: you\'re safe this round 😎</div>' : '');
+            $('csActs').innerHTML = myP.out ? '' : `<button class="cs-act play" data-a="play" ${canPlay ? '' : 'disabled'}>${G.sel.length ? `Play ${G.sel.length} as ${csIco(rk)} ${G.sel.length === 1 ? CS_RANKS[rk].n : CS_RANKS[rk].pl}` : `Pick cards to play as ${csIco(rk)} ${CS_RANKS[rk].pl}`} <kbd>Enter</kbd></button><button class="cs-act call" data-a="call" ${canCall ? '' : 'disabled'}>BLUFF! <kbd>B</kbd></button>`;
+            $('csHint').innerHTML = myP.out ? '' : `<kbd>1</kbd>–<kbd>5</kbd> or click to pick up to 3 cards · <kbd>Enter</kbd> play · <kbd>B</kbd> call bluff · Wobble = wild · <kbd>Space</kbd> stand up`;
+            hb.classList.toggle('myturn', my);
+        } else hb.classList.add('hidden');
+        // seat badges
+        const tags = $('csTags'); let html = '';
+        if (on) for (let s = 0; s < 4; s++) {
+            const q = V.pl[s]; if (!q || q.left || (s === CS.my && amMember)) continue;
+            const turn = V.ph === 'turn' && V.turn === s, k = Math.min(6, (q.dk || 0) + 1);
+            const status = q.left ? '<em class="lf">LEFT</em>' : q.out ? '<em class="dk">JELLIED</em>' : !q.n && V.ph !== 'over' ? '<em class="sf">SAFE</em>' : turn ? '<em class="tn">TURN</em>' : '';
+            html += `<div class="cs-tag${turn ? ' turn' : ''}${q.out ? ' out' : ''}" data-s="${s}"><b>${esc(q.nm)}</b><span>${q.out ? '' : `<i class="cs-mini"></i>×${q.n}`}<i class="cs-pie" style="--k:${(q.out ? 6 : k) * 60}deg" title="Jelly Dial"></i>${q.out ? '' : `${k}/6`}</span>${status}</div>`;
+        }
+        tags.innerHTML = html;
+    }
+    if (CS.logDirty) { CS.logDirty = false; $('csLog').innerHTML = CS.log.map(l => `<div>${l}</div>`).join(''); }
+    // every frame: timer bar, badge positions, banner
+    const tm = $('csTm');
+    if (tm) { const left = P && P.ph === 'turn' ? P.tl - (performance.now() - G.tlAt) / 1000 : 0; tm.style.width = clamp(left / CS_TURN * 100, 0, 100) + '%'; tm.classList.toggle('low', left < 6); }
+    for (const el of $('csTags').children) {
+        const s = +el.dataset.s, ch = csSeatCh(s), p = (ch ? ch.pos : CS.seats[s].pos).clone().add(new V3(0, 4.6, 0)).project(camera);
+        if (p.z > 1) { el.style.display = 'none'; continue; }
+        el.style.display = ''; el.style.left = ((p.x + 1) / 2 * innerWidth) + 'px'; el.style.top = ((1 - p.y) / 2 * innerHeight) + 'px';
+    }
+    const big = $('csBig');
+    if (CS.big) {
+        if (CS.big.fresh) { CS.big.fresh = false; big.innerHTML = `${CS.big.html}<small>${CS.big.sub || ''}</small>`; big.className = 'show ' + CS.big.cls; void big.offsetWidth; big.classList.add('pop'); }
+        CS.big.t -= dt; if (CS.big.t <= 0) { CS.big = null; big.className = ''; }
+    }
+}
+function csPanelHtml(V) {
+    const on = !!(V && V.on), m = CS.online && Net.on ? Net.match('cards') : null, host = !CS.online || (m && m.host === Net.id);
+    const waiting = CS.online && m && m.state === 'playing';
+    const res = CS.last ? `<div class="cs-res">🏆 <b>${esc(CS.last.w || 'Nobody')}</b> won the last game${CS.last.order && CS.last.order.length > 1 ? ` <span>· ${CS.last.order.slice(1).map(esc).join(' · ')}</span>` : ''}</div>` : '';
+    const rules = `<div class="cs-rules"><img src="${CS_ART.face[0]}"><img src="${CS_ART.face[1]}"><img src="${CS_ART.face[2]}"><img src="${CS_ART.face[3]}"><div>Play 1–3 cards face down and say they're the <b>table rank</b>. Next player plays on or calls <b>BLUFF!</b> Whoever's wrong spins the <b>Jelly Dial</b> (1 in 6, then 2 in 6…). Jellied = out. <b>Wobble</b> cards are wild.</div></div>`;
+    const bots = CS.cfg.bots;
+    const botRow = `<div class="setrow cs-bots${host && !waiting ? '' : ' ro'}"><div>Bots<small>${CS.online ? 'fill empty seats when the game starts' : 'take the empty seats'}</small></div><div class="seg">${[0, 1, 2, 3].map(n => `<button data-bots="${n}" class="${bots === n ? 'on' : ''}">${n ? n : 'None'}</button>`).join('')}</div></div>`;
+    let foot, note = '';
+    if (waiting) { note = '<div class="cs-wait">A game is going on. You\'re seated for the next one.</div>'; foot = `<button class="obtn" data-a="stand">Stand up <small style="color:var(--sub)">Space</small></button>`; }
+    else {
+        const auto = CS.online && CS.auto > 0 ? ` · auto in ${Math.ceil(CS.auto)}s` : '';
+        foot = `<button class="obtn" data-a="stand">Stand up <small style="color:var(--sub)">Space</small></button>` + (host ? `<button class="obtn solid" data-a="start">Deal!${auto} <small>Enter</small></button>` : `<button class="obtn" disabled>${CS.auto > 0 ? `Starting in ${Math.ceil(CS.auto)}s…` : 'Waiting for the host…'}</button>`);
+    }
+    const online = CS.online ? mgOnlineHtml('cards', id => { const s = m && m.picks[id] ? m.picks[id].seat : -1; return s >= 0 ? ` <i>seat ${s + 1}</i>` : ''; }, 'You\'re the host: deal when everyone\'s seated (it starts by itself 15 s after a second player sits down).') : '';
+    return `<h2>WOBBLE <span>BLUFF</span></h2>${res}${rules}${note}${botRow}${online ? `<div class="mpPanel">${online}</div>` : ''}<div class="edfoot">${foot}</div>`;
+}
+// clicks on the HUD (cards, buttons, settings)
+function csHudClick(e) {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (b.dataset.c !== undefined) { csToggle(+b.dataset.c); return; }
+    if (b.dataset.bots !== undefined) {
+        const m = CS.online && Net.on ? Net.match('cards') : null;
+        if (CS.online && (!m || m.host !== Net.id || m.state !== 'lobby')) return;
+        CS.cfg.bots = +b.dataset.bots; Sound.click();
+        if (CS.online) Net.mcfg('cards', { bots: CS.cfg.bots, ck: CS.ck, cd: CS.auto > 0 ? Math.ceil(CS.auto) : 0 }); else csOffBots();
+        CS.hudDirty = true; return;
+    }
+    const a = b.dataset.a;
+    if (a === 'play') csPlaySel(); else if (a === 'call') csCall(); else if (a === 'start') csStart(); else if (a === 'stand') csStand();
+}
+$('csHud').addEventListener('click', csHudClick);
+$('csHud').addEventListener('mousedown', (e) => e.stopPropagation());
+
+// =====================================================================
+//  ONLINE
+// =====================================================================
+Net.h.match.cards = (m) => {
+    if (!m) return;
+    // a host left mid-game: the next one takes over (fresh round) or ends it
+    if (CS.G && CS.G.net) {
+        if (m.state !== 'playing') { if (!m.members.includes(Net.id) || m.state === 'lobby') csEnd(null); }
+        else if (m.host && m.host !== CS.G.host) { const old = CS.G.host; CS.G.host = m.host; if (m.host === Net.id) hTakeOver(old, m); }
+    }
+    // I'm the host of a game I wasn't dealt into (it can't go on without the old host): close it
+    if (m.host === Net.id && m.state === 'playing' && !(CS.G && CS.G.net)) { Net.mend('cards', null); return; }
+    if (CS.my >= 0 && CS.online && Net.on) {
+        const inL = m.members.includes(Net.id) || m.waiting.includes(Net.id);
+        // two people sat in the same seat at the same moment: the later one moves over
+        if (inL && (m.picks[Net.id] || {}).seat === CS.my) {
+            const first = [...m.members, ...m.waiting].find(id => m.picks[id] && m.picks[id].seat === CS.my);
+            if (first && first !== Net.id) {
+                const free = [0, 1, 2, 3].filter(s => s !== CS.my && csSeatFree(s));
+                if (free.length) { const S0 = CS.seats[CS.my], S = CS.seats[free[0]]; S0.by = null; me.seat = null; sitDown(me, S); CS.my = S.i; Net.mpick('cards', { seat: S.i }); toast('Someone took that seat: you moved over'); }
+                else { csStand(); toast('Someone took that seat first'); return; }
+            }
+        }
+        if (m.host !== Net.id && m.cfg && m.cfg.bots !== undefined) CS.cfg.bots = m.cfg.bots;
+        if (m.host !== Net.id && m.cfg && (m.cfg.ck || 0) !== CS.ck) { CS.ck = m.cfg.ck || 0; CS.auto = m.cfg.cd || 0; }
+        if (m.host !== Net.id && m.state === 'lobby' && !(m.members.filter(id => m.picks[id]).length >= 2)) CS.auto = 0;
+        if (m.host === Net.id && m.state === 'lobby' && m.cfg && m.cfg.bots !== CS.cfg.bots) Net.mcfg('cards', { bots: CS.cfg.bots, ck: CS.ck, cd: 0 });
+        CS.hudDirty = true;
+    }
+};
+Net.h.mstart.cards = (m) => {
+    if (CS.my < 0 || !CS.online) return;
+    const r = (m.roster || []).find(r => r.id === Net.id);
+    if (!r) { toast('You\'ll be dealt in next game'); return; }
+    csBegin({ net: true, host: m.host, roster: m.roster });
+    if (m.host === Net.id) hStart(hNew(m.roster, true));
+};
+Net.h.g.cards = (d, from) => {
+    if (!d || !CS.G || !CS.G.net) return;
+    if (d.k === 'a') { if (CS.H) hAct(d, from); return; }
+    if (from !== CS.G.host) { const m = Net.match('cards'); if (m && m.host === from) CS.G.host = from; else return; }
+    csGot(d);
+};
+Net.h.mleft.cards = (id) => { if (CS.H) { const p = CS.H.pl.find(q => q && q.id === id); if (p) { hLeft(p.s); hFlush(); } } };
+Net.h.mend.cards = (res) => { if (CS.G && CS.G.net) { csEnd(res); } };
+Net.lost.push(() => { if (CS.my >= 0 && CS.online) { csStand(true); toast('Lost the connection: you stood up from the table'); } });
+// the host left: I deal a fresh round with what everyone could see (who's out, everyone's dial)
+function hTakeOver(old, m) {
+    const G = CS.G, P = G.P, H = hNew(G.roster, true);
+    if (P) { H.v = P.v; H.rd = P.rd; H.gid = P.gid; for (const q of P.pl) if (q && H.pl[q.s]) Object.assign(H.pl[q.s], { dk: q.dk, out: q.out, left: q.left }); }
+    for (const p of H.pl) if (p && p.out) H.order.push(p.nm);
+    for (const p of H.pl) if (p && !p.bot && !p.left && !m.members.includes(p.id)) { p.left = 1; if (!p.out) { p.out = 1; H.order.push(p.nm); } }
+    CS.H = H;
+    hEv({ e: 'host', id: Net.id });
+    if (hAlive().length <= 1 || (P && P.ph === 'over')) hOver();
+    else hRound(P ? (H.pl[P.turn] && !H.pl[P.turn].out ? P.turn : hNextSeat(P.turn, false)) : hAlive()[0].s);
+    hFlush();
+}
+
+mgRegister({
+    id: 'cards', name: 'Wobble Bluff',
+    openLobby: csOpenLobby,
+    closeLobby: () => {},
+    overlays: [],
+    buildTown: csBuild,
+    inTown: true, hud: true, pointerLock: false,
+    step: csStep, frame: csFrame, key: csKey,
+    mouseDown: () => true,
+    wheel: (e) => { CS.zoom = clamp(CS.zoom + (e.deltaY > 0 ? 0.25 : -0.25), 0, 1); },
+    leave: () => csStand(), reset: () => csStand(),
+    get leaveLabel() { const P = CS.G && CS.G.P; return P && P.ph !== 'over' && P.pl[CS.my] && !P.pl[CS.my].out ? 'Stand up (forfeit)' : 'Stand up'; },
+    get hideMe() { return CS.my >= 0 && CS.hideMe; },
+    prompt: () => null
+});
