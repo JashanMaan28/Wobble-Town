@@ -1,0 +1,1574 @@
+// =====================================================================
+//  PAINT & SEEK  (minigame id 'camo')
+//  Hiders start as plain white versions of their avatar. They walk around a very colourful paint
+//  works, pick up colours with an eyedropper, paint their own body (head, torso, arms, legs, each
+//  side, stripes, single dots), strike a pose and keep still. Seekers then hunt them down: a tag is a
+//  click up close, a click on scenery is a miss and costs time and points. Everyone seeks in turn.
+//  Online: each player runs their own character and sends its position, pose and paint; the host
+//  runs the bots, the phases, the timer and the score.
+// =====================================================================
+const CAX = 1200, CAZ = 3000, CA_WH = 22, CA_DOORH = 12;
+const CA_XS = [-96, -32, 32, 96], CA_ZS = [-80, -25, 30, 85];
+const CA_RB = ['#ff4b4b', '#ff9f1c', '#ffd60a', '#5bd75b', '#2ec4f1', '#3a6bff', '#9b5de5', '#ff5fb4'];
+const CA_CONF = ['#ff006e', '#fb5607', '#ffbe0b', '#8338ec', '#3a86ff', '#06d6a0', '#ffffff'];
+const CA_POSES = [['stand', 'Stand'], ['wall', 'Wall flat'], ['tpose', 'Arms out'], ['up', 'Arms up'], ['star', 'Star'], ['kneel', 'Kneel'], ['ball', 'Ball'], ['sit', 'Sit'], ['lie', 'Lie on back'], ['lieF', 'Lie face down']];
+const CA_PT = {
+    stand: {}, wall: { aLz: 0.03, aRz: -0.03 }, tpose: { aLz: 1.57, aRz: -1.57 }, up: { aLz: 2.95, aRz: -2.95 },
+    star: { aLz: 2.3, aRz: -2.3, lLz: 0.38, lRz: -0.38 },
+    kneel: { by: -2, lLx: 1.57, lRx: 1.57, aLx: -0.35, aRx: -0.35, bx: 0.12 },
+    ball: { by: -1.6, bx: 0.75, lLx: -1.75, lRx: -1.75, aLx: -1.9, aRx: -1.9, hx: 0.35 },
+    sit: { by: -2, lLx: -1.57, lRx: -1.57, aLx: -0.25, aRx: -0.25 },
+    lie: { bx: -Math.PI / 2, by: 0.5, bz: 2.65, aLz: 0.05, aRz: -0.05 },
+    lieF: { bx: Math.PI / 2, by: 0.5, bz: -2.65, aLz: 0.05, aRz: -0.05 }
+};
+const CA_BRUSHES = [['body', 'Whole body'], ['part', 'Body part'], ['side', 'One side'], ['stripe', 'Stripe'], ['dot', 'Dot']];
+const CA_PARTN = ['Head', 'Torso', 'Left arm', 'Right arm', 'Left leg', 'Right leg'];
+const CA_FACEN = ['left side', 'right side', 'top', 'bottom', 'front', 'back'];
+const CA_NC = 577, CA_ACC = 576;
+const CA_DIM = [[1.3, 1.3, 1.3], [2, 2, 1], [1, 2, 1], [1, 2, 1], [1, 2, 1], [1, 2, 1]];
+const CA_FN = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+const CA_TAGR = 12;                     // how close a seeker has to be (eye to the spot clicked)
+const CA_LIGHT = { top: '#4ea3ee', bot: '#e3f3ff', gnd: '#a7b39a', fog: '#dcefff', near: 420, far: 1500, sun: '#fff8ec', sunInt: 2.1, elev: 1.2, az: 0.65, hemiSky: '#ffffff', hemiGnd: '#d8d1c4', hemi: 1.15, env: 0.8, exposure: 1.0, stars: 0, disc: 'sun' };
+const CA_KEY = 'wobbleTown.camo.v1';
+const CA_OPTS = {
+    players: [[4, '4'], [6, '6'], [8, '8'], [10, '10']],
+    rounds: [[2, '2'], [3, '3'], [4, '4'], [0, 'Everyone seeks']],
+    hide: [[45, '45 s'], [75, '75 s'], [100, '100 s']],
+    hunt: [[120, '2:00'], [150, '2:30'], [210, '3:30']],
+    seekers: [[0, 'Auto'], [1, '1'], [2, '2']],
+    found: [['seek', 'Join the seekers'], ['spec', 'Watch']],
+    diff: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]
+};
+const CA_SHARED = Object.keys(CA_OPTS);
+const CA = {
+    active: false, cfg: { players: 6, rounds: 3, hide: 75, hunt: 150, seekers: 0, found: 'seek', diff: 'normal' },
+    ents: [], me: null, net: null, host: true, phase: 'idle', t: 0, round: -1, rounds: 0, sk: [], order: [],
+    paintMode: false, brush: 1, col: '#ffffff', sw: [], pose: 'stand', cy: 0, cp: 0.3, cd: 14, my: 0, mp: 0.2, md: 8.5, camT: new V3(),
+    hov: null, hovKey: '', aim: null, tagCd: 0, fx: [], marks: [], spots: null, nav: null, spec: -1, spectating: false,
+    syncT: 0, sendT: 0, gt: 0, msgT: 0, feed: [], hudKey: {}, saveSpawn: null, ray: new THREE.Raycaster(), showList: true
+};
+try { Object.assign(CA.cfg, JSON.parse(localStorage.getItem(CA_KEY) || '{}')); } catch (e) { /* ignore */ }
+const caSaveCfg = () => { try { localStorage.setItem(CA_KEY, JSON.stringify(CA.cfg)); } catch (e) { /* ignore */ } };
+const caShared = () => Object.fromEntries(CA_SHARED.map(k => [k, CA.cfg[k]]));
+const caOnline = () => Net.on && Net.inLobby('camo');
+const caR2 = (v) => Math.round(v * 100) / 100;
+function caRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const caFmt = (s) => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+// ---------- colours ----------
+const caRGBc = new Map();
+function caRgb(h) { let v = caRGBc.get(h); if (!v) { const n = parseInt(String(h).slice(1, 7), 16) || 0; v = [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; caRGBc.set(h, v); } return v; }
+function caDist(a, b) { const A = caRgb(a), B = caRgb(b); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]) / 1.732; }
+function caMix(a, b, k) { const A = caRgb(a), B = caRgb(b), h = (v) => Math.round(clamp(v, 0, 1) * 255).toString(16).padStart(2, '0'); return '#' + h(lerp(A[0], B[0], k)) + h(lerp(A[1], B[1], k)) + h(lerp(A[2], B[2], k)); }
+const caHsl = (h, s, l) => '#' + new THREE.Color().setHSL(((h % 1) + 1) % 1, s, l).getHexString(THREE.SRGBColorSpace);
+
+// =====================================================================
+//  THE MAP: every coloured box is also kept in a list, so the eyedropper (and the bots) can find
+//  the colour of whatever a ray hits
+// =====================================================================
+const CAB = [], CAGR = new Map(), CA_CELL = 8, CA_ROOMS = [];
+let caStampN = 0;
+function caRec(x0, y0, z0, x1, y1, z1, hex) {
+    const b = { x0, y0, z0, x1, y1, z1, hex, s: 0 };
+    CAB.push(b);
+    for (let i = Math.floor(x0 / CA_CELL); i <= Math.floor(x1 / CA_CELL); i++) for (let j = Math.floor(z0 / CA_CELL); j <= Math.floor(z1 / CA_CELL); j++) {
+        const k = i * 4099 + j; let a = CAGR.get(k); if (!a) CAGR.set(k, a = []); a.push(b);
+    }
+    return b;
+}
+// a coloured box in map coordinates (relative to the map's origin); coll = it also blocks people
+function caB(x0, y0, z0, x1, y1, z1, hex, coll = true) {
+    if (x1 < x0) [x0, x1] = [x1, x0]; if (y1 < y0) [y0, y1] = [y1, y0]; if (z1 < z0) [z0, z1] = [z1, z0];
+    hex = hex.toLowerCase();
+    const m = cmat(hex);
+    if (coll) solid(CAX + x0, y0, CAZ + z0, CAX + x1, y1, CAZ + z1, m); else deco(CAX + x0, y0, CAZ + z0, CAX + x1, y1, CAZ + z1, m);
+    caRec(CAX + x0, y0, CAZ + z0, CAX + x1, y1, CAZ + z1, hex);
+}
+const caBlock = (x0, y0, z0, x1, y1, z1) => solid(CAX + x0, y0, CAZ + z0, CAX + x1, y1, CAZ + z1, null);   // collision only
+// a round thing (paint cans): a real cylinder to look at, boxes for collision and colour picking
+function caCyl(x, z, r, y0, y1, hex, coll = true) {
+    hex = hex.toLowerCase();
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, y1 - y0, 28), cmat(hex));
+    m.position.set(CAX + x, (y0 + y1) / 2, CAZ + z); m.castShadow = m.receiveShadow = true; scene.add(m);
+    const k = r * 0.86;
+    if (coll) caBlock(x - k, y0, z - k, x + k, y1, z + k);
+    caRec(CAX + x - k, y0, CAZ + z - k, CAX + x + k, y1, CAZ + z + k, hex);
+    caRec(CAX + x - r * 0.5, y0, CAZ + z - r, CAX + x + r * 0.5, y1, CAZ + z + r, hex);
+    caRec(CAX + x - r, y0, CAZ + z - r * 0.5, CAX + x + r, y1, CAZ + z + r * 0.5, hex);
+}
+// the first coloured box a ray hits (absolute coordinates): { hex, t, ax } or null
+function caRay(o, d, maxT = 90, minT = 0) {
+    const dx = Math.abs(d.x) < 1e-9 ? 1e-9 : d.x, dy = Math.abs(d.y) < 1e-9 ? 1e-9 : d.y, dz = Math.abs(d.z) < 1e-9 ? 1e-9 : d.z;
+    const ex = o.x + dx * maxT, ez = o.z + dz * maxT, ix = 1 / dx, iy = 1 / dy, iz = 1 / dz;
+    const i0 = Math.floor(Math.min(o.x, ex) / CA_CELL), i1 = Math.floor(Math.max(o.x, ex) / CA_CELL), j0 = Math.floor(Math.min(o.z, ez) / CA_CELL), j1 = Math.floor(Math.max(o.z, ez) / CA_CELL);
+    const st = ++caStampN;
+    let best = null, bt = maxT, bax = 0;
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const a = CAGR.get(i * 4099 + j); if (!a) continue;
+        for (const b of a) {
+            if (b.s === st) continue; b.s = st;
+            let t0 = -1e9, t1 = 1e9, ax = 0, ta, tb, q;
+            ta = (b.x0 - o.x) * ix; tb = (b.x1 - o.x) * ix; if (ta > tb) { q = ta; ta = tb; tb = q; } if (ta > t0) { t0 = ta; ax = 0; } if (tb < t1) t1 = tb;
+            ta = (b.y0 - o.y) * iy; tb = (b.y1 - o.y) * iy; if (ta > tb) { q = ta; ta = tb; tb = q; } if (ta > t0) { t0 = ta; ax = 1; } if (tb < t1) t1 = tb;
+            ta = (b.z0 - o.z) * iz; tb = (b.z1 - o.z) * iz; if (ta > tb) { q = ta; ta = tb; tb = q; } if (ta > t0) { t0 = ta; ax = 2; } if (tb < t1) t1 = tb;
+            if (t1 < t0 || t1 < minT) continue;
+            const th = t0 < minT ? minT : t0;          // a ray that starts inside a box hits it right away
+            if (th < bt) { bt = th; best = b; bax = ax; }
+        }
+    }
+    return best ? { hex: best.hex, t: bt, ax: bax } : null;
+}
+// ---------- walls and floors ----------
+// paint a rectangle on a wall face (u runs along the wall, y up); layer 1 sits on the wall, 2 on top of 1...; doorways stay open
+function caWD(F, ua, ub, ya, yb, hex, layer = 1) {
+    ua = Math.max(ua, F.u0); ub = Math.min(ub, F.u1); if (ub - ua < 0.01 || yb - ya < 0.01) return;
+    for (const [d0, d1] of F.doors) if (ua < d1 && ub > d0 && ya < CA_DOORH) {
+        if (d0 > ua) caWD(F, ua, d0, ya, yb, hex, layer);
+        if (ub > d1) caWD(F, d1, ub, ya, yb, hex, layer);
+        if (yb > CA_DOORH) caWD(F, Math.max(ua, d0), Math.min(ub, d1), CA_DOORH, yb, hex, layer);
+        return;
+    }
+    const a = F.p + F.n * 0.07 * (layer - 1), b = F.p + F.n * 0.07 * layer;
+    if (F.ax === 'z') caB(ua, ya, a, ub, yb, b, hex, false); else caB(a, ya, ua, b, yb, ub, hex, false);
+}
+const caBase = (F, hex) => caWD(F, F.u0, F.u1, 0, CA_WH, hex, 1);
+function caFD(x0, z0, x1, z1, hex, layer = 1) { caB(x0, 0.03 * (layer - 1), z0, x1, 0.03 * layer, z1, hex, false); }
+function caFlo(m, hex) { caB(m.x0 + 0.5, -0.3, m.z0 + 0.5, m.x1 - 0.5, 0, m.z1 - 0.5, hex, false); }
+function caCut(a, b, cs) { const out = []; let s = a; for (const c of cs) { out.push([s, c - 5]); s = c + 5; } out.push([s, b]); return out; }
+// a framed painting in the style of the old geometric masters: lines and a few primary blocks
+function caPainting(F, ua, ub, ya, yb, R) {
+    caWD(F, ua, ub, ya, yb, '#e9b949', 2);
+    const a0 = ua + 0.6, a1 = ub - 0.6, b0 = ya + 0.6, b1 = yb - 0.6;
+    caWD(F, a0, a1, b0, b1, '#f8f5ec', 3);
+    const us = [a0, lerp(a0, a1, 0.22 + R() * 0.2), lerp(a0, a1, 0.58 + R() * 0.2), a1], ys = [b0, lerp(b0, b1, 0.28 + R() * 0.2), lerp(b0, b1, 0.64 + R() * 0.15), b1];
+    const cols = ['#e63946', '#1d4ed8', '#ffd60a', '#1d1d22'];
+    let n = 0;
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (R() < 0.42 || (i === 2 && j === 2 && !n)) { caWD(F, us[i], us[i + 1], ys[j], ys[j + 1], cols[(R() * 4) | 0], 4); n++; }
+    for (const u of us.slice(1, 3)) caWD(F, u - 0.2, u + 0.2, b0, b1, '#1d1d22', 5);
+    for (const y of ys.slice(1, 3)) caWD(F, a0, a1, y - 0.2, y + 0.2, '#1d1d22', 5);
+}
+// a colour-field canvas: stacked soft blocks
+function caField(F, ua, ub, ya, yb, cols, frame = '#3d2b1f') {
+    caWD(F, ua, ub, ya, yb, frame, 2);
+    const a0 = ua + 0.5, a1 = ub - 0.5, b0 = ya + 0.5, b1 = yb - 0.5, h = (b1 - b0) / cols.length;
+    caWD(F, a0, a1, b0, b1, cols[0], 3);
+    cols.forEach((c, i) => caWD(F, a0 + 0.8, a1 - 0.8, b0 + i * h + 0.5, b0 + (i + 1) * h - 0.5, c, 4));
+}
+function caNested(F, uc, yc, sizes, cols, layer0 = 2) { sizes.forEach((s, i) => caWD(F, uc - s / 2, uc + s / 2, yc - s / 2, yc + s / 2, cols[i % cols.length], layer0 + i)); }
+// shelves full of paint cans; along = 'x' or 'z'; open = which side the cans face (+1/-1 along the other axis); both = cans on both sides
+function caShelf(x0, z0, x1, z1, h, along, open, hues, R, both = false) {
+    caBlock(x0, 0, z0, x1, h, z1);
+    const wood = '#8b5a2b', lv = Math.max(2, Math.round(h / 2.4)), lh = h / lv;
+    const A = along === 'x', u0 = A ? x0 : z0, u1 = A ? x1 : z1, d0 = A ? z0 : x0, d1 = A ? z1 : x1, dm = (d0 + d1) / 2;
+    const box = (ua, ub, ya, yb, da, db, hex) => A ? caB(ua, ya, da, ub, yb, db, hex, false) : caB(da, ya, ua, db, yb, ub, hex, false);
+    box(u0, u1, 0, h, dm - 0.15, dm + 0.15, '#6b4423');
+    box(u0, u0 + 0.4, 0, h, d0, d1, wood); box(u1 - 0.4, u1, 0, h, d0, d1, wood);
+    for (let k = 0; k <= lv; k++) box(u0, u1, k * lh - (k ? 0.15 : 0), k * lh + 0.2, d0, d1, wood);
+    const sides = both ? [1, -1] : [open];
+    for (const sd of sides) for (let k = 0; k < lv; k++) {
+        const hue = hues[(k + (sd > 0 ? 0 : 2)) % hues.length], y0 = k * lh + 0.2, ch = Math.min(1.7, lh - 0.6), n = Math.floor((u1 - u0 - 1) / 1.6);
+        const da = sd > 0 ? dm + 0.25 : d0 + 0.1, db = sd > 0 ? d1 - 0.1 : dm - 0.25, face = sd > 0 ? db : da;
+        for (let i = 0; i < n; i++) {
+            const ua = u0 + 0.6 + i * 1.6, ub = ua + 1.25, c = caHsl(hue + (i / n) * 0.08 - 0.04, 0.78, 0.32 + 0.38 * ((i * 7 + k * 3) % n) / n);
+            box(ua, ub, y0, y0 + ch, da, db, c);
+            box(ua, ub, y0 + ch, y0 + ch + 0.16, da + 0.05, db - 0.05, '#c9ccd1');
+            box(ua + 0.08, ub - 0.08, y0 + ch * 0.35, y0 + ch * 0.7, sd > 0 ? face : face - 0.05, sd > 0 ? face + 0.05 : face, '#f5f5f5');
+            box(ua + 0.4, ub - 0.4, y0 + ch * 0.42, y0 + ch * 0.62, sd > 0 ? face + 0.05 : face - 0.08, sd > 0 ? face + 0.08 : face - 0.05, c);
+        }
+    }
+}
+function caBuildMap() {
+    const R = caRng(9031), rp = (a) => a[(R() * a.length) | 0], H = CA_WH;
+    deco(CAX - 340, -0.7, CAZ - 340, CAX + 340, -0.4, CAZ + 340, cmat('#9cc77e'));     // lawn around the building
+    // walls: a plain core, every room covers its own side with paint
+    const core = '#efe9df';
+    for (let k = 0; k < 4; k++) {
+        const x = CA_XS[k], inner = k === 1 || k === 2;
+        for (const [a, b] of inner ? caCut(CA_ZS[0] - 0.5, CA_ZS[3] + 0.5, [-52.5, 2.5, 57.5]) : [[CA_ZS[0] - 0.5, CA_ZS[3] + 0.5]]) caB(x - 0.5, 0, a, x + 0.5, H, b, core);
+        if (inner) for (const zc of [-52.5, 2.5, 57.5]) { caB(x - 0.5, CA_DOORH, zc - 5, x + 0.5, H, zc + 5, core); caB(x - 0.5, -0.3, zc - 5, x + 0.5, 0, zc + 5, '#d9d4ca', false); }
+    }
+    for (let k = 0; k < 4; k++) {
+        const z = CA_ZS[k], inner = k === 1 || k === 2;
+        for (const [a, b] of inner ? caCut(CA_XS[0] - 0.5, CA_XS[3] + 0.5, [-64, 0, 64]) : [[CA_XS[0] - 0.5, CA_XS[3] + 0.5]]) caB(a, 0, z - 0.5, b, H, z + 0.5, core);
+        if (inner) for (const xc of [-64, 0, 64]) { caB(xc - 5, CA_DOORH, z - 0.5, xc + 5, H, z + 0.5, core); caB(xc - 5, -0.3, z - 0.5, xc + 5, 0, z + 0.5, '#d9d4ca', false); }
+    }
+    // coping along the tops of the walls
+    for (const x of CA_XS) caB(x - 0.7, H, CA_ZS[0] - 0.7, x + 0.7, H + 0.5, CA_ZS[3] + 0.7, '#ffffff', false);
+    for (const z of CA_ZS) caB(CA_XS[0] - 0.7, H, z - 0.7, CA_XS[3] + 0.7, H + 0.5, z + 0.7, '#ffffff', false);
+    CA_ROOMS.length = 0;
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+        const x0 = CA_XS[c], x1 = CA_XS[c + 1], z0 = CA_ZS[r], z1 = CA_ZS[r + 1], cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+        const m = { i: r * 3 + c, c, r, x0, x1, z0, z1, cx, cz };
+        m.F = {
+            N: { ax: 'z', p: z0 + 0.5, n: 1, u0: x0 + 0.5, u1: x1 - 0.5, doors: r > 0 ? [[cx - 5, cx + 5]] : [] },
+            S: { ax: 'z', p: z1 - 0.5, n: -1, u0: x0 + 0.5, u1: x1 - 0.5, doors: r < 2 ? [[cx - 5, cx + 5]] : [] },
+            W: { ax: 'x', p: x0 + 0.5, n: 1, u0: z0 + 0.5, u1: z1 - 0.5, doors: c > 0 ? [[cz - 5, cz + 5]] : [] },
+            E: { ax: 'x', p: x1 - 0.5, n: -1, u0: z0 + 0.5, u1: z1 - 0.5, doors: c < 2 ? [[cz - 5, cz + 5]] : [] }
+        };
+        // the four corners of a room, around the clear cross that links its doors
+        m.q = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => ({ x0: sx < 0 ? x0 + 0.5 : cx + 6.5, x1: sx < 0 ? cx - 6.5 : x1 - 0.5, z0: sz < 0 ? z0 + 0.5 : cz + 6.5, z1: sz < 0 ? cz - 6.5 : z1 - 0.5 }));
+        CA_ROOMS.push(m);
+    }
+    const [A, B, C, D, E, F, G, Hh, I] = CA_ROOMS;
+    A.name = 'Rainbow Hall'; B.name = 'Checker Gallery'; C.name = 'Paint Store'; D.name = 'Confetti Room'; E.name = 'Atrium'; F.name = 'Toy Box'; G.name = 'Mural Garden'; Hh.name = 'Canvas Studio'; I.name = 'Lounge';
+
+    // ---------------- Rainbow Hall ----------------
+    {
+        const m = A, F = m.F, q = m.q;
+        caFlo(m, '#fff6e5');
+        const fc = ['#ffe0ec', '#dff3ff', '#fff3c4']; let k = 0;
+        for (let z = m.z0 + 0.5; z < m.z1 - 0.51; z += 4.5) caFD(m.x0 + 0.5, z, m.x1 - 0.5, Math.min(z + 4.5, m.z1 - 0.5), fc[k++ % 3]);
+        for (const s of 'NSEW') caBase(F[s], '#cdb8ff');
+        const sw = (F.N.u1 - F.N.u0) / 16;
+        for (let i = 0; i < 16; i++) caWD(F.N, F.N.u0 + i * sw, F.N.u0 + (i + 1) * sw, 0, H, CA_RB[i % 8], 2);
+        for (let i = 0; i < 8; i++) caWD(F.W, F.W.u0, F.W.u1, i * H / 8, (i + 1) * H / 8, CA_RB[i], 2);
+        const w = 1.25, d0 = m.cz - 5, d1 = m.cz + 5;
+        for (let i = 0; i < 7; i++) { const c = CA_RB[i]; caWD(F.E, d0 - (i + 1) * w, d0 - i * w, 0, 12 + (i + 1) * w, c, 2); caWD(F.E, d1 + i * w, d1 + (i + 1) * w, 0, 12 + (i + 1) * w, c, 2); caWD(F.E, d0 - (i + 1) * w, d1 + (i + 1) * w, 12 + i * w, 12 + (i + 1) * w, c, 2); }
+        caBase(F.S, '#ffb3c6');
+        for (let y = 2.5, r = 0; y < H - 2; y += 4.5, r++) for (let u = F.S.u0 + 1 + (r % 2) * 2.2; u < F.S.u1 - 1.6; u += 4.4) caWD(F.S, u, u + 1.6, y, y + 1.6, '#ffffff', 2);
+        { const Q = q[0]; for (let i = 0; i < 7; i++) caB(Q.x1 - (i + 1) * 2.8, 0, Q.z0, Q.x1 - i * 2.8, 1.1 * (i + 1), Q.z0 + 8, CA_RB[i]); caB(Q.x0, 0, Q.z0, Q.x1 - 7 * 2.8, 7.7, Q.z0 + 8, '#ffffff'); }
+        { const Q = q[1]; for (const [px, pz, a, b] of [[Q.x0 + 5, Q.z0 + 6, '#ff4b4b', '#ffffff'], [Q.x0 + 13, Q.z1 - 5, '#2ec4f1', '#ffd60a'], [Q.x1 - 5, Q.z0 + 9, '#9b5de5', '#5bd75b']]) for (let i = 0; i < 10; i++) caB(px - 1.5, i * 1.5, pz - 1.5, px + 1.5, (i + 1) * 1.5, pz + 1.5, i % 2 ? b : a); }
+        { const Q = q[2], z1 = Q.z1, x = Q.x0 + 4;
+            caB(x, 0, z1 - 4.5, x + 14, 2, z1, '#3a6bff'); caB(x, 2, z1 - 1.2, x + 14, 5.5, z1, '#ff5fb4');
+            caB(x - 1.2, 0, z1 - 4.5, x, 3.4, z1, '#ffd60a'); caB(x + 14, 0, z1 - 4.5, x + 15.2, 3.4, z1, '#ffd60a');
+            for (let i = 0; i < 3; i++) caB(x + 0.4 + i * 4.6, 2, z1 - 4.3, x + 4.6 + i * 4.6, 2.7, z1 - 1.3, ['#ff4b4b', '#5bd75b', '#ff9f1c'][i]);
+            for (let i = 0; i < 7; i++) caFD(x + i * 2, z1 - 13, x + (i + 1) * 2, z1 - 6, CA_RB[i], 2); }
+        { const Q = q[3];
+            for (let i = 0; i < 6; i++) { const cx = Q.x1 - 2.4, cz = Q.z0 + 2 + i * 3.2, h = 7 + (i % 3) * 1.6, c = CA_RB[(i * 3) % 8];
+                caB(cx - 0.8, 0, cz - 0.8, cx + 0.8, h, cz + 0.8, c); caB(cx - 0.86, 0.8, cz - 0.86, cx + 0.86, 1.8, cz + 0.86, shade(c, 0.65), false); caB(cx - 0.86, h - 1.6, cz - 0.86, cx + 0.86, h - 0.9, cz + 0.86, shade(c, 0.65), false);
+                caB(cx - 0.45, h, cz - 0.45, cx + 0.45, h + 1.1, cz + 0.45, c); }
+            caB(Q.x0 + 3, 0, Q.z0 + 8, Q.x0 + 13, 1.6, Q.z0 + 9.6, '#2ec4f1'); caB(Q.x0 + 13, 0.4, Q.z0 + 8.4, Q.x0 + 14.2, 1.2, Q.z0 + 9.2, '#2ec4f1');
+            caB(Q.x0 + 4, 0, Q.z0 + 7.95, Q.x0 + 5.2, 1.65, Q.z0 + 9.65, '#1f84a6', false); }
+    }
+    // ---------------- Checker Gallery ----------------
+    {
+        const m = B, F = m.F, q = m.q;
+        caFlo(m, '#f4f4f4');
+        for (let x = m.x0 + 0.5, i = 0; x < m.x1 - 0.51; x += 4, i++) for (let z = m.z0 + 0.5, j = 0; z < m.z1 - 0.51; z += 4, j++) if ((i + j) % 2) caFD(x, z, Math.min(x + 4, m.x1 - 0.5), Math.min(z + 4, m.z1 - 0.5), '#1d1d22');
+        caBase(F.N, '#ffd166');
+        for (let r = 0; r < 5; r++) for (let c = 0; c < 14; c++) if ((r + c) % 2) caWD(F.N, F.N.u0 + c * 4.5, F.N.u0 + (c + 1) * 4.5, r * 4.4, (r + 1) * 4.4, '#e63946', 2);
+        caBase(F.W, '#118ab2'); caBase(F.E, '#118ab2');
+        for (const f of [F.W, F.E]) { caPainting(f, f.u0 + 2.5, f.u0 + 16, 4, 14.5, R); caPainting(f, f.u1 - 16, f.u1 - 2.5, 4, 14.5, R); }
+        caBase(F.S, '#5a189a');
+        caWD(F.S, F.S.u0, F.S.u1, 1.6, 2.2, '#e9b949', 2); caWD(F.S, F.S.u0, F.S.u1, 18.4, 19, '#e9b949', 2);
+        caPainting(F.S, -28, -11, 4.5, 15, R); caPainting(F.S, 11, 28, 4.5, 15, R);
+        const SC = ['#ff006e', '#3a86ff', '#ffbe0b', '#8338ec', '#06d6a0', '#fb5607', '#1d1d22'];
+        for (const Q of q) for (const [px, pz] of [[Q.x0 + 5, Q.z0 + 5.5], [Q.x1 - 6, Q.z1 - 5]]) {
+            caB(px - 1.6, 0, pz - 1.6, px + 1.6, 4, pz + 1.6, '#fafafa');
+            let y = 4; for (const s of [2.4, 1.7, 1.1]) { if (y > 4 && R() < 0.2) break; caB(px - s / 2, y, pz - s / 2, px + s / 2, y + s, pz + s / 2, rp(SC)); y += s; }
+        }
+        { const Q = q[2]; caB(Q.x1 - 12, 0, Q.z0 + 9, Q.x1 - 10.6, 7, Q.z0 + 10.4, '#e63946'); caB(Q.x1 - 4.4, 0, Q.z0 + 9, Q.x1 - 3, 7, Q.z0 + 10.4, '#e63946'); caB(Q.x1 - 12, 7, Q.z0 + 9, Q.x1 - 3, 8.4, Q.z0 + 10.4, '#e63946'); }
+        { const Q = q[1]; caB(Q.x0 + 2, 0, Q.z1 - 12, Q.x0 + 10, 1.8, Q.z1 - 10, '#1d1d22'); caB(Q.x0 + 2.2, 1.8, Q.z1 - 11.8, Q.x0 + 9.8, 2.2, Q.z1 - 10.2, '#e63946'); }
+    }
+    // ---------------- Paint Store ----------------
+    {
+        const m = C, F = m.F, q = m.q;
+        caFlo(m, '#a3a8ad');
+        caBase(F.N, '#fff1b8'); caBase(F.E, '#fff1b8'); caBase(F.S, '#ffd8b1'); caBase(F.W, '#ffe8d6');
+        caWD(F.S, F.S.u0, F.S.u1, 9, 10.6, '#f77f00', 2);
+        for (let u = F.W.u0 + 1.5, i = 0; u < F.W.u1 - 2; u += 3.2, i++) { const c = CA_RB[i % 8], y = 8 + R() * 9; caWD(F.W, u, u + 2, y, H, c, 2); caWD(F.W, u + 0.4, u + 1.6, y - 1.2, y, c, 2); }
+        for (const Q of q) for (let i = 0; i < 2; i++) { const x = lerp(Q.x0 + 3, Q.x1 - 6, R()), z = lerp(Q.z0 + 3, Q.z1 - 6, R()), c = rp(CA_RB); caFD(x, z, x + 3 + R() * 2, z + 2, c); caFD(x + 0.8, z - 0.9, x + 2.6, z + 3, c); }
+        const hs = [[0.0, 0.08], [0.55, 0.62], [0.3, 0.16], [0.75, 0.86], [0.45, 0.12], [0.92, 0.66]];
+        caShelf(34, -79.5, 52, -76.5, 9.6, 'x', 1, hs[0], R); caShelf(55, -79.5, 73, -76.5, 9.6, 'x', 1, hs[1], R); caShelf(76, -79.5, 94, -76.5, 9.6, 'x', 1, hs[2], R);
+        caShelf(92.5, -75, 95.5, -59, 9.6, 'z', -1, hs[3], R);
+        caShelf(37, -69.5, 53, -66.5, 7.2, 'x', 1, hs[4], R, true); caShelf(73, -69.5, 89, -66.5, 7.2, 'x', 1, hs[5], R, true);
+        for (const [x, z, r, h, c] of [[40, -38, 3, 7, '#e63946'], [49, -30.5, 2.6, 5.5, '#3a86ff'], [51, -41, 2.2, 8.5, '#ffbe0b']]) {
+            caCyl(x, z, r, 0, h, c); caCyl(x, z, r + 0.06, h * 0.35, h * 0.62, '#f5f5f5', false); caCyl(x, z, r + 0.1, h * 0.43, h * 0.54, c, false); caCyl(x, z, r - 0.1, h, h + 0.35, '#c9ccd1', false);
+            caFD(x + r - 0.5, z - 1, x + r + 3.5, z + 1.2, c, 2);
+        }
+        { const Q = q[3];
+            const crate = (x, z, y, s) => { caB(x, y, z, x + s, y + s, z + s, '#c8a165'); caB(x - 0.04, y + s * 0.42, z - 0.04, x + s + 0.04, y + s * 0.58, z + s + 0.04, '#a0703d', false); caB(x + s * 0.42, y - 0.02, z - 0.04, x + s * 0.58, y + s + 0.04, z + s + 0.04, '#a0703d', false); };
+            crate(Q.x0 + 3, Q.z0 + 3, 0, 4); crate(Q.x0 + 3, Q.z0 + 3, 4, 4); crate(Q.x0 + 8.5, Q.z0 + 3, 0, 4); crate(Q.x0 + 5, Q.z0 + 10, 0, 3);
+            caB(Q.x1 - 5.5, 0, Q.z0 + 5, Q.x1, 7, Q.z0 + 11, '#6c757d');
+            for (let i = 0; i < 4; i++) caB(Q.x1 - 5.57, 3.5 + (i % 2) * 1.4, Q.z0 + 6 + (i >> 1) * 2.6, Q.x1 - 5.5, 4.5 + (i % 2) * 1.4, Q.z0 + 7.2 + (i >> 1) * 2.6, ['#e63946', '#ffbe0b', '#06d6a0', '#3a86ff'][i], false);
+            caCyl(Q.x1 - 2.8, Q.z0 + 8, 1.3, 7, 9, '#06d6a0'); }
+    }
+    // ---------------- Confetti Room ----------------
+    {
+        const m = D, F = m.F, q = m.q;
+        caFlo(m, '#ffe066');
+        for (let x = m.x0 + 2; x < m.x1 - 2; x += 5) for (let z = m.z0 + 2; z < m.z1 - 2; z += 5) if (R() < 0.55) { const u = x + R() * 2.6, v = z + R() * 2.6; caFD(u, v, u + 1.4, v + 1.4, rp(['#ffffff', '#ff8fab', '#7cc6fe'])); }
+        for (const s of 'NSEW') { const f = F[s]; caBase(f, '#a0d8ff'); for (let u = f.u0; u < f.u1 - 3; u += 4.2) for (let y = 0.6; y < H - 3; y += 4.4) if (R() < 0.6) { const sz = 1.2 + R() * 1.4, uu = u + R() * (4.2 - sz), yy = y + R() * (4.4 - sz); caWD(f, uu, uu + sz, yy, yy + sz, rp(CA_CONF), 2); } }
+        { const Q = q[0], x0 = Q.x0 + 2.5, x1 = x0 + 14, z0 = Q.z0 + 2.5, z1 = z0 + 12;
+            caB(x0, 0, z0, x1, 1.4, z1, '#ffffff');
+            caB(x0 - 0.8, 0, z0 - 0.8, x1 + 0.8, 2.6, z0, '#ff006e'); caB(x0 - 0.8, 0, z1, x1 + 0.8, 2.6, z1 + 0.8, '#ff006e'); caB(x0 - 0.8, 0, z0, x0, 2.6, z1, '#ff006e'); caB(x1, 0, z0, x1 + 0.8, 2.6, z1, '#ff006e');
+            for (let x = x0 + 0.1; x < x1 - 0.9; x += 1.05) for (let z = z0 + 0.1; z < z1 - 0.9; z += 1.05) { const y = 1.4 + R() * 0.25; caB(x, y, z, x + 0.95, y + 0.95, z + 0.95, rp(CA_CONF.slice(0, 6)), false); } }
+        { const Q = q[1]; for (const [x, z, c] of [[Q.x0 + 5, Q.z0 + 5, '#8338ec'], [Q.x0 + 13, Q.z1 - 5, '#ff006e'], [Q.x1 - 5, Q.z0 + 6, '#06d6a0']]) { caB(x - 2.2, 0, z - 2.2, x + 2.2, 1.6, z + 2.2, c); caB(x - 1.7, 1.6, z - 1.7, x + 1.7, 2.4, z + 1.7, c); caB(x - 1.9, 1.6, z + 0.7, x + 1.9, 3.4, z + 2.1, shade(c, 0.82)); } }
+        { const Q = q[2], x = Q.x0 + 7, z = Q.z1 - 7;
+            caB(x - 3.5, 0, z - 3.5, x + 3.5, 7, z + 3.5, '#3a86ff');
+            caB(x - 3.56, 0, z - 0.6, x + 3.56, 7.06, z + 0.6, '#ffbe0b', false); caB(x - 0.6, 0, z - 3.56, x + 0.6, 7.06, z + 3.56, '#ffbe0b', false);
+            caB(x - 1.8, 7, z - 0.5, x - 0.2, 8.4, z + 0.5, '#ff006e'); caB(x + 0.2, 7, z - 0.5, x + 1.8, 8.4, z + 0.5, '#ff006e');
+            const x2 = Q.x1 - 4, z2 = Q.z1 - 3.5;
+            caB(x2 - 2, 0, z2 - 2, x2 + 2, 4, z2 + 2, '#06d6a0'); caB(x2 - 2.05, 0, z2 - 0.4, x2 + 2.05, 4.05, z2 + 0.4, '#ff006e', false); caB(x2 - 0.4, 0, z2 - 2.05, x2 + 0.4, 4.05, z2 + 2.05, '#ff006e', false); }
+        { const Q = q[3], x = Q.x0 + 4, z1 = Q.z1;
+            caB(x, 0, z1 - 4.5, x + 14, 2, z1, '#ff8fab'); caB(x, 2, z1 - 1.3, x + 14, 5.5, z1, '#ff5c8a');
+            caB(x - 1.2, 0, z1 - 4.5, x, 3.4, z1, '#ffc2d1'); caB(x + 14, 0, z1 - 4.5, x + 15.2, 3.4, z1, '#ffc2d1');
+            for (let i = 0; i < 3; i++) caB(x + 0.4 + i * 4.6, 2, z1 - 4.3, x + 4.6 + i * 4.6, 2.7, z1 - 1.4, ['#8338ec', '#ffbe0b', '#3a86ff'][i]);
+            caFD(x + 2, z1 - 13, x + 12, z1 - 6, '#8338ec', 2); caFD(x + 4, z1 - 11.5, x + 10, z1 - 7.5, '#ffbe0b', 3); }
+    }
+    // ---------------- Atrium (the seekers wait in the booth) ----------------
+    {
+        const m = E, F = m.F, q = m.q;
+        caFlo(m, '#e8f6f3');
+        for (let x = m.x0 + 0.5, i = 0; x < m.x1 - 0.51; x += 8, i++) for (let z = m.z0 + 0.5, j = 0; z < m.z1 - 0.51; z += 8, j++) if ((i + j) % 2) caFD(x, z, Math.min(x + 8, m.x1 - 0.5), Math.min(z + 8, m.z1 - 0.5), '#a8e6da');
+        caBase(F.N, '#ff8c42'); caBase(F.S, '#2a9d8f'); caBase(F.W, '#4361ee'); caBase(F.E, '#9d4edd');
+        for (const s of 'NSEW') { caWD(F[s], F[s].u0, F[s].u1, 0, 1, '#ffffff', 2); caWD(F[s], F[s].u0, F[s].u1, 20.6, H, '#ffffff', 2); }
+        for (let u = F.N.u0 + 1.7; u < F.N.u1 - 1; u += 4) caWD(F.N, u, u + 0.6, 1, 20.6, '#ffffff', 2);
+        for (let y = 10; y < 20; y += 2.4) caWD(F.S, F.S.u0, F.S.u1, y, y + 1.2, '#e9f5db', 2);
+        for (let u = F.W.u0 + 1.5; u < F.W.u1 - 2; u += 5) for (let y = 3; y < 19; y += 5) caWD(F.W, u, u + 2, y, y + 2, '#ffd60a', 2);
+        caNested(F.E, m.cz, 16.5, [9, 6.6, 4.2, 1.8], ['#ffd60a', '#ff5fb4', '#ffffff', '#ff4b4b']);
+        const red = '#d62828', bx0 = -7, bx1 = 7, bz0 = -3.5, bz1 = 8.5, bh = 9, t = 0.6;
+        caB(bx0, 0, bz0, bx1, bh, bz0 + t, red); caB(bx0, 0, bz0, bx0 + t, bh, bz1, red); caB(bx1 - t, 0, bz0, bx1, bh, bz1, red);
+        caB(bx0, 0, bz1 - t, -3, bh, bz1, red); caB(3, 0, bz1 - t, bx1, bh, bz1, red); caB(-3, 7, bz1 - t, 3, bh, bz1, red);
+        caB(bx0 - 0.4, bh, bz0 - 0.4, bx1 + 0.4, bh + 0.6, bz1 + 0.4, '#ffffff');
+        caB(-6, 4.5, bz0 - 0.07, 6, 7, bz0, '#1b263b', false); caB(bx0 - 0.07, 4.5, bz0 + 1, bx0, 7, bz1 - 1, '#1b263b', false); caB(bx1, 4.5, bz0 + 1, bx1 + 0.07, 7, bz1 - 1, '#1b263b', false);
+        caFD(bx0 + t, bz0 + t, bx1 - t, bz1 - t, '#2b2d42', 2);
+        addSign(CAX, 8, CAZ + bz1 + 0.03, 5.6, 1.05, signTex('SEEKERS', 'wait here, eyes shut', red), 0);
+        for (const [px, pz, c] of [[-24, -17, '#ffd60a'], [24, -17, '#ff5fb4'], [-24, 22, '#2ec4f1'], [24, 22, '#5bd75b']]) {
+            caB(px - 1.5, 0, pz - 1.5, px + 1.5, H, pz + 1.5, c);
+            for (const y of [5, 11, 17]) caB(px - 1.6, y, pz - 1.6, px + 1.6, y + 0.8, pz + 1.6, '#ffffff', false);
+        }
+        for (const [px, pz] of [[-28, -21], [28, -21], [-28, 26], [28, 26]]) {
+            caB(px - 2, 0, pz - 2, px + 2, 2.4, pz + 2, '#bc6c25'); caB(px - 1.7, 2.4, pz - 1.7, px + 1.7, 4.8, pz + 1.7, '#40916c');
+            for (let i = 0; i < 4; i++) { const fx = px - 1.2 + R() * 2, fz = pz - 1.2 + R() * 2; caB(fx, 4.8, fz, fx + 0.5, 5.3, fz + 0.5, rp(['#ff006e', '#ffbe0b', '#ffffff']), false); }
+        }
+        { const Q = q[0]; caB(Q.x0 + 6, 0, Q.z0, Q.x0 + 16, 1.8, Q.z0 + 2.2, '#3a86ff'); caB(Q.x0 + 6, 1.8, Q.z0, Q.x0 + 16, 4, Q.z0 + 0.6, '#3a86ff'); }
+        { const Q = q[1]; caB(Q.x1 - 16, 0, Q.z0, Q.x1 - 6, 1.8, Q.z0 + 2.2, '#ffbe0b'); caB(Q.x1 - 16, 1.8, Q.z0, Q.x1 - 6, 4, Q.z0 + 0.6, '#ffbe0b'); }
+    }
+    // ---------------- Toy Box ----------------
+    {
+        const m = F, Fw = m.F, q = m.q;
+        caFlo(m, '#3a86ff');
+        const road = '#5c5f66';
+        caFD(40, -17, 88, -13, road); caFD(40, 18, 88, 22, road); caFD(40, -13, 44, 18, road); caFD(84, -13, 88, 18, road);
+        for (let x = 42; x < 86; x += 4) { caFD(x, -15.2, x + 2, -14.8, '#ffffff', 2); caFD(x, 19.8, x + 2, 20.2, '#ffffff', 2); }
+        for (let z = -11; z < 16; z += 4) { caFD(41.8, z, 42.2, z + 2, '#ffffff', 2); caFD(85.8, z, 86.2, z + 2, '#ffffff', 2); }
+        for (const s of 'NE') { const f = Fw[s]; caBase(f, '#fefae0'); for (let u = f.u0, i = 0; u < f.u1; u += 2.2, i++) if (i % 2) caWD(f, u, u + 2.2, 0, H, '#c7f9cc', 2); }
+        for (const s of 'SW') { const f = Fw[s]; caBase(f, '#ffcad4'); for (let u = f.u0, i = 0; u < f.u1; u += 2.2, i++) caWD(f, u, u + 2.2, 9, 11.2, CA_CONF[i % 6], 2); }
+        { const Q = q[1];
+            const brick = (x0, z0, x1, z1, y, c) => { caB(x0, y, z0, x1, y + 2.4, z1, c); for (let x = x0 + 1; x < x1 - 0.5; x += 2) for (let z = z0 + 1; z < z1 - 0.5; z += 2) caB(x - 0.55, y + 2.4, z - 0.55, x + 0.55, y + 2.9, z + 0.55, c, false); };
+            brick(Q.x0 + 3, Q.z0 + 2, Q.x0 + 11, Q.z0 + 6, 0, '#e63946'); brick(Q.x0 + 7, Q.z0 + 2, Q.x0 + 15, Q.z0 + 6, 2.4, '#ffbe0b'); brick(Q.x0 + 5, Q.z0 + 2, Q.x0 + 13, Q.z0 + 6, 4.8, '#3a86ff');
+            brick(Q.x1 - 6, Q.z0 + 10, Q.x1 - 2, Q.z0 + 18, 0, '#06d6a0'); brick(Q.x1 - 6, Q.z0 + 12, Q.x1 - 2, Q.z0 + 16, 2.4, '#e63946'); }
+        { const Q = q[0];
+            const blk = (x, z, y, s, c, c2) => { caB(x, y, z, x + s, y + s, z + s, c); const i = 0.7;
+                caB(x + i, y + i, z - 0.06, x + s - i, y + s - i, z, c2, false); caB(x + i, y + i, z + s, x + s - i, y + s - i, z + s + 0.06, c2, false);
+                caB(x - 0.06, y + i, z + i, x, y + s - i, z + s - i, c2, false); caB(x + s, y + i, z + i, x + s + 0.06, y + s - i, z + s - i, c2, false);
+                caB(x + i, y + s, z + i, x + s - i, y + s + 0.06, z + s - i, c2, false);
+                caB(x + s * 0.42, y + s * 0.3, z - 0.1, x + s * 0.58, y + s * 0.7, z - 0.06, c, false); };
+            blk(Q.x0 + 3, Q.z0 + 3, 0, 4.2, '#e63946', '#ffd60a'); blk(Q.x0 + 7.6, Q.z0 + 3, 0, 4.2, '#3a86ff', '#ffffff'); blk(Q.x0 + 5.2, Q.z0 + 3, 4.2, 4.2, '#06d6a0', '#ff8fab');
+            blk(Q.x1 - 7, Q.z1 - 7, 0, 4.2, '#fb5607', '#3a86ff'); blk(Q.x0 + 4, Q.z1 - 6, 0, 4.2, '#8338ec', '#ffd60a'); }
+        { const Q = q[2], x = Q.x0 + 1, z = Q.z0 + 8, br = '#a0522d', lt = '#deb887';
+            caB(x, 0, z, x + 5, 6, z + 6, br); caB(x + 0.3, 6, z + 0.5, x + 4.7, 10.4, z + 5.5, br);
+            caB(x + 1.2, 10, z + 0.3, x + 2.6, 11.6, z + 1.7, br); caB(x + 1.2, 10, z + 4.3, x + 2.6, 11.6, z + 5.7, br);
+            caB(x + 4.7, 7, z + 2, x + 5.6, 8.6, z + 4, lt); caB(x + 5.6, 7.9, z + 2.7, x + 5.75, 8.5, z + 3.3, '#1d1d22', false);
+            caB(x + 4.71, 9, z + 1.4, x + 4.78, 9.6, z + 2, '#1d1d22', false); caB(x + 4.71, 9, z + 4, x + 4.78, 9.6, z + 4.6, '#1d1d22', false);
+            caB(x + 5, 0.4, z + 1.2, x + 5.08, 4.8, z + 4.8, lt, false);
+            caB(x + 5, 0, z + 0.2, x + 9.5, 2, z + 2.4, br); caB(x + 5, 0, z + 3.6, x + 9.5, 2, z + 5.8, br);
+            caB(x + 1, 3, z - 1.4, x + 4, 5, z, br); caB(x + 1, 3, z + 6, x + 4, 5, z + 7.4, br); }
+        { const Q = q[3], z1 = Q.z1 - 0.5;
+            caB(Q.x0 + 4, 0.8, z1 - 4.5, Q.x0 + 12, 5, z1, '#e63946'); caB(Q.x0 + 4, 5, z1 - 4.5, Q.x0 + 7.5, 8.5, z1, '#ffd60a'); caB(Q.x0 + 9.5, 5, z1 - 3, Q.x0 + 11, 7.5, z1 - 1.5, '#1d1d22');
+            caB(Q.x0 + 13, 0.8, z1 - 4.5, Q.x0 + 20, 3.5, z1, '#3a86ff'); caB(Q.x0 + 13.5, 3.5, z1 - 4, Q.x0 + 16.5, 6, z1 - 0.5, '#06d6a0'); caB(Q.x0 + 17, 3.5, z1 - 4, Q.x0 + 19.5, 5.2, z1 - 0.5, '#fb5607');
+            for (const wx of [Q.x0 + 5.5, Q.x0 + 10.5, Q.x0 + 14.5, Q.x0 + 18.5]) { caB(wx - 1, 0, z1 - 4.8, wx + 1, 2, z1 - 4.5, '#1d1d22', false); }
+            for (let x = Q.x0 + 2; x < Q.x1 - 1; x += 1.5) caFD(x, z1 - 4.6, x + 0.5, z1 + 0.1, '#8d6e63'); }
+    }
+    // ---------------- Mural Garden ----------------
+    {
+        const m = G, F = m.F, q = m.q;
+        caFlo(m, '#7bc950');
+        caFD(m.cx - 5, m.z0 + 0.5, m.cx + 5, m.cz + 5, '#e9d8a6'); caFD(m.cx - 5, m.cz - 5, m.x1 - 0.5, m.cz + 5, '#e9d8a6');
+        for (let i = 0; i < 26; i++) { const Q = q[i % 4], x = lerp(Q.x0 + 1, Q.x1 - 2, R()), z = lerp(Q.z0 + 1, Q.z1 - 2, R()); caFD(x, z, x + 1, z + 1, rp(['#ff006e', '#ffbe0b', '#ffffff', '#c77dff'])); }
+        caBase(F.W, '#c9f0fb');
+        caWD(F.W, F.W.u0, F.W.u1, 8, 12, '#a0e3f8', 2); caWD(F.W, F.W.u0, F.W.u1, 12, 16, '#72d5f5', 2); caWD(F.W, F.W.u0, F.W.u1, 16, H, '#4cc9f0', 2);
+        for (const [uc, wd, c] of [[46, 22, '#7b6fd6'], [62, 26, '#5e548e'], [77, 18, '#7b6fd6']]) { const n = Math.floor(wd / 2.4); for (let s = 0; s < n; s++) { const a = uc - wd / 2 + s * 1.2, b = uc + wd / 2 - s * 1.2; if (b - a < 0.8) break; caWD(F.W, a, b, 3 + s * 1.2, 3 + (s + 1) * 1.2, s >= n - 2 ? '#ffffff' : c, 3); } }
+        for (const [w, y0] of [[2, 14], [4, 15], [4.8, 16], [4, 18], [2, 19]]) caWD(F.W, 36 - w / 2, 36 + w / 2, y0, y0 + (w === 4.8 ? 2 : 1), '#ffd60a', 3);
+        caWD(F.W, F.W.u0, F.W.u1, 0, 4, '#52b788', 4);
+        for (let u = F.W.u0 + 2; u < F.W.u1 - 4; u += 7) caWD(F.W, u, u + 4, 4, 5.2, '#2d6a4f', 4);
+        caBase(F.N, '#0077b6');
+        [[4, 7, '#ff9e00'], [7, 10, '#ff6d00'], [10, 13, '#ff5c8a'], [13, 17, '#c77dff'], [17, H, '#7b2cbf']].forEach(([a, b, c]) => caWD(F.N, F.N.u0, F.N.u1, a, b, c, 2));
+        for (const [w, y0] of [[7, 4], [5.6, 5.2], [3.6, 6.4], [1.6, 7.4]]) caWD(F.N, -82 - w / 2, -82 + w / 2, y0, y0 + 1.2, '#ffe066', 3);
+        caBase(F.S, '#bde0fe');
+        for (const u of [-90, -80, -70, -46, -38]) { caWD(F.S, u - 0.7, u + 0.7, 0, 7, '#7f5539', 2); caWD(F.S, u - 3, u + 3, 6, 10, '#40916c', 3); caWD(F.S, u - 2.2, u + 2.2, 10, 12.4, '#52b788', 3); caWD(F.S, u - 1, u + 1, 12.4, 13.6, '#52b788', 3); }
+        caBase(F.E, '#a0e3f8');
+        caWD(F.E, F.E.u0, F.E.u1, 0, 5, '#2d6a4f', 2);
+        for (let u = F.E.u0 + 0.6; u < F.E.u1 - 1; u += 1.8) { const y = 1 + R() * 3.2; caWD(F.E, u, u + 0.6, y, y + 0.6, rp(['#ff8fab', '#ffd60a', '#ffffff']), 3); }
+        { const Q = q[0];
+            caB(Q.x0 + 9, 0, Q.z0 + 8, Q.x0 + 11.5, 9, Q.z0 + 10.5, '#7f5539'); caB(Q.x0 + 5, 8, Q.z0 + 4, Q.x0 + 15.5, 13, Q.z0 + 14.5, '#40916c'); caB(Q.x0 + 6.5, 13, Q.z0 + 5.5, Q.x0 + 14, 16, Q.z0 + 13, '#52b788');
+            caBlock(Q.x0, 0, Q.z1 - 1.2, Q.x1 - 3, 3, Q.z1 - 0.8);
+            for (let x = Q.x0 + 0.2; x < Q.x1 - 3.4; x += 1.4) caB(x, 0, Q.z1 - 1.2, x + 0.6, 3, Q.z1 - 0.8, '#ffffff', false);
+            caB(Q.x0, 1.6, Q.z1 - 1.25, Q.x1 - 3, 2.1, Q.z1 - 0.75, '#ffffff', false); }
+        { const Q = q[1]; for (let i = 0; i < 3; i++) { const z = Q.z0 + 3 + i * 6, x0 = Q.x0 + 4, x1 = Q.x1 - 4; caB(x0, 0, z, x1, 1.6, z + 2.4, '#bc6c25'); for (let x = x0 + 0.4; x < x1 - 0.6; x += 1.1) { caB(x + 0.2, 1.6, z + 1, x + 0.4, 2.6, z + 1.2, '#2d6a4f', false); caB(x, 2.6, z + 0.8, x + 0.7, 3.2, z + 1.5, CA_CONF[(i * 3 + Math.round(Math.abs(x))) % 4], false); } } }
+        { const Q = q[2];
+            caB(Q.x0 + 3, 0, Q.z1 - 3, Q.x0 + 13, 1.8, Q.z1 - 0.5, '#386641'); caB(Q.x0 + 3, 1.8, Q.z1 - 1.1, Q.x0 + 13, 4.2, Q.z1 - 0.5, '#386641');
+            caB(Q.x1 - 6, 0, Q.z0 + 4, Q.x1 - 4, 3, Q.z0 + 6, '#adb5bd'); caB(Q.x1 - 7.5, 3, Q.z0 + 2.5, Q.x1 - 2.5, 3.8, Q.z0 + 7.5, '#ced4da'); caFD(Q.x1 - 7, Q.z0 + 3, Q.x1 - 3, Q.z0 + 7, '#4cc9f0', 1);
+            const gx = Q.x0 + 6, gz = Q.z0 + 6;
+            caB(gx - 0.8, 0, gz - 0.8, gx + 0.8, 1.8, gz + 0.8, '#3a86ff'); caB(gx - 0.6, 1.8, gz - 0.6, gx + 0.6, 2.8, gz + 0.6, '#ffd6a5'); caB(gx - 0.62, 1.6, gz + 0.1, gx + 0.62, 2.3, gz + 0.65, '#ffffff', false); caB(gx - 0.7, 2.8, gz - 0.7, gx + 0.7, 3.4, gz + 0.7, '#d62828'); caB(gx - 0.35, 3.4, gz - 0.35, gx + 0.35, 4.2, gz + 0.35, '#d62828'); }
+        { const Q = q[3];
+            caB(Q.x1 - 9, 0, Q.z1 - 8.5, Q.x1 - 0.5, 8, Q.z1, '#e76f51'); caB(Q.x1 - 9.5, 8, Q.z1 - 9, Q.x1, 9, Q.z1, '#264653');
+            caB(Q.x1 - 6.5, 0, Q.z1 - 8.57, Q.x1 - 3, 5.5, Q.z1 - 8.5, '#f4a261', false); caB(Q.x1 - 8.2, 4.5, Q.z1 - 8.57, Q.x1 - 7.2, 5.5, Q.z1 - 8.5, '#bde0fe', false);
+            for (let i = 0; i < 3; i++) { const x = Q.x0 + 2 + i * 5; caB(x, 0, Q.z0 + 3, x + 4, 0.6, Q.z0 + 9, '#6f4518'); for (let k = 0; k < 6; k++) caB(x + 0.3 + (k % 3) * 1.2, 0.6, Q.z0 + 3.5 + (k >> 1) * 1.6, x + 1.1 + (k % 3) * 1.2, 1.4, Q.z0 + 4.3 + (k >> 1) * 1.6, ['#ff006e', '#ffbe0b', '#c77dff'][i], false); }
+            caB(Q.x0 + 3, 0, Q.z1 - 5, Q.x0 + 7, 1.6, Q.z1 - 2.5, '#d62828'); }
+    }
+    // ---------------- Canvas Studio ----------------
+    {
+        const m = Hh, F = m.F, q = m.q;
+        caFlo(m, '#c68b59');
+        for (let x = m.x0 + 0.5, i = 0; x < m.x1 - 0.51; x += 2, i++) if (i % 2) caFD(x, m.z0 + 0.5, x + 2, m.z1 - 0.5, '#b5764a');
+        for (let i = 0; i < 44; i++) { const x = lerp(m.x0 + 2, m.x1 - 3, R()), z = lerp(m.z0 + 2, m.z1 - 3, R()), s = 0.5 + R() * 1.2; caFD(x, z, x + s, z + s, rp(CA_CONF), 2); }
+        for (const s of 'NSEW') caBase(F[s], '#fbfbf8');
+        caField(F.N, -29, -8, 3, 17, ['#e76f51', '#f4a261', '#e9c46a']); caField(F.N, 8, 29, 3, 17, ['#264653', '#2a9d8f', '#8ab17d']);
+        caWD(F.S, -26, 26, 2, 18, '#1d1d22', 2);
+        for (let i = 0; i < 80; i++) { const u = lerp(-25.5, 24.5, R()), y = lerp(2.5, 16.8, R()), s = 0.4 + R() * 1.2; caWD(F.S, u, u + s, y, y + s, rp(CA_CONF), 3); }
+        caNested(F.W, 41, 9.5, [14, 10.5, 7, 3.5], ['#ffbe0b', '#fb5607', '#ff006e', '#8338ec']); caNested(F.W, 74, 9.5, [14, 10.5, 7, 3.5], ['#06d6a0', '#118ab2', '#073b4c', '#ffd166']);
+        caNested(F.E, 41, 9.5, [14, 10.5, 7, 3.5], ['#ff8fab', '#ffffff', '#ff8fab', '#ffffff']); caNested(F.E, 74, 9.5, [14, 10.5, 7, 3.5], ['#3a86ff', '#ffbe0b', '#3a86ff', '#ffbe0b']);
+        const easel = (x, z, cols) => { caBlock(x - 2.2, 0, z - 0.9, x + 2.2, 6.2, z + 0.9); caB(x - 1.9, 0, z - 0.2, x - 1.6, 6.2, z + 0.1, '#8d5a2b', false); caB(x + 1.6, 0, z - 0.2, x + 1.9, 6.2, z + 0.1, '#8d5a2b', false); caB(x - 0.15, 0, z - 1.6, x + 0.15, 5.8, z - 1.3, '#8d5a2b', false);
+            caB(x - 2.2, 2.4, z + 0.1, x + 2.2, 2.7, z + 0.6, '#8d5a2b', false); caB(x - 2, 2.7, z + 0.1, x + 2, 5.9, z + 0.35, cols[0], false); caB(x - 1.6, 3.1, z + 0.35, x + 0.2, 4.6, z + 0.42, cols[1], false); caB(x - 0.4, 4.2, z + 0.35, x + 1.6, 5.5, z + 0.42, cols[2], false); };
+        { const Q = q[0]; easel(Q.x0 + 4, Q.z0 + 9, ['#ffffff', '#ff006e', '#3a86ff']); easel(Q.x0 + 11, Q.z0 + 9, ['#ffbe0b', '#8338ec', '#06d6a0']); easel(Q.x0 + 18, Q.z0 + 9, ['#1d1d22', '#ffbe0b', '#ff006e']); easel(Q.x0 + 11, Q.z1 - 3, ['#a8dadc', '#e63946', '#1d3557']); }
+        { const Q = q[1];
+            caFD(Q.x0 + 3, Q.z0 + 3, Q.x1 - 3, Q.z1 - 3, '#dee2e6', 2);
+            for (let i = 0; i < 14; i++) { const x = lerp(Q.x0 + 3.5, Q.x1 - 4.5, R()), z = lerp(Q.z0 + 3.5, Q.z1 - 4.5, R()); caFD(x, z, x + 0.8, z + 0.8, rp(CA_CONF), 3); }
+            caB(Q.x0 + 6, 0, Q.z0 + 7, Q.x1 - 6, 3, Q.z0 + 11, '#f8f9fa');
+            for (let i = 0; i < 9; i++) { const x = Q.x0 + 6.6 + i * 1.3; caB(x, 3, Q.z0 + 8.3, x + 0.8, 4, Q.z0 + 9.1, CA_CONF[i % 7]); } }
+        { const Q = q[2]; for (let k = 0; k < 5; k++) { const x = Q.x0 + 2 + k * 3.4, c1 = rp(CA_CONF), c2 = rp(CA_RB); caB(x, 0.3, Q.z1 - 11, x + 0.35, 2.6, Q.z1 - 4, c1); caB(x, 2.6, Q.z1 - 11, x + 0.35, 5, Q.z1 - 4, c2); }
+            caB(Q.x0 + 1.5, 0, Q.z1 - 11.5, Q.x0 + 17.6, 0.3, Q.z1 - 3.5, '#6c584c'); caB(Q.x0 + 1.5, 5, Q.z1 - 11.5, Q.x0 + 17.6, 5.3, Q.z1 - 11.2, '#6c584c', false); caB(Q.x0 + 1.5, 5, Q.z1 - 3.8, Q.x0 + 17.6, 5.3, Q.z1 - 3.5, '#6c584c', false); }
+        { const Q = q[3];
+            for (let k = 0; k < 3; k++) caB(Q.x1 - 0.5 - (k + 1) * 0.45, 0, Q.z0 + 2 + k * 1.2, Q.x1 - 0.5 - k * 0.45, 7 - k, Q.z0 + 9 + k * 1.2, ['#ffbe0b', '#06d6a0', '#ff006e'][k]);
+            caB(Q.x0 + 4, 0, Q.z1 - 6, Q.x0 + 4.3, 8, Q.z1 - 5.7, '#adb5bd'); caB(Q.x0 + 6.5, 0, Q.z1 - 6, Q.x0 + 6.8, 8, Q.z1 - 5.7, '#adb5bd'); caBlock(Q.x0 + 4, 0, Q.z1 - 6.2, Q.x0 + 6.8, 8, Q.z1 - 5.5);
+            for (let y = 1; y < 8; y += 1.5) caB(Q.x0 + 4.3, y, Q.z1 - 5.95, Q.x0 + 6.5, y + 0.25, Q.z1 - 5.75, '#adb5bd', false);
+            for (let i = 0; i < 5; i++) caCyl(Q.x0 + 10 + (i % 3) * 2.2, Q.z1 - 4 - (i >> 1) * 2.4, 0.8, 0, 1.6, CA_RB[i * 2 % 8]); }
+    }
+    // ---------------- Lounge ----------------
+    {
+        const m = I, F = m.F, q = m.q;
+        caFlo(m, '#6f4e37');
+        for (const s of 'NSEW') { caBase(F[s], '#2a9d8f'); caWD(F[s], F[s].u0, F[s].u1, 0, 9, '#e9c46a', 2); caWD(F[s], F[s].u0, F[s].u1, 9, 9.6, '#ffffff', 3); }
+        { const Q = q[2];
+            const RS = ['#f4a261', '#e76f51', '#f6bd60', '#ff5d8f']; for (let i = 0; i < 9; i++) caFD(Q.x0 + 2 + i * 2, Q.z0 + 1, Q.x0 + 4 + i * 2, Q.z1 - 5, RS[i % 4]);
+            const x = Q.x0 + 4, z1 = Q.z1;
+            caB(x, 0, z1 - 4.5, x + 15, 2, z1, '#f4a261'); caB(x, 2, z1 - 1.2, x + 15, 5.5, z1, '#e76f51'); caB(x - 1.2, 0, z1 - 4.5, x, 3.4, z1, '#e76f51'); caB(x + 15, 0, z1 - 4.5, x + 16.2, 3.4, z1, '#e76f51');
+            for (let i = 0; i < 3; i++) caB(x + 0.5 + i * 4.8, 2, z1 - 4.2, x + 4.8 + i * 4.8, 2.7, z1 - 1.3, ['#2a9d8f', '#e9c46a', '#264653'][i]);
+            caB(x + 4, 0, Q.z0 + 5, x + 11, 1.8, Q.z0 + 9, '#264653');
+            caB(Q.x0 + 1, 0, Q.z0 + 3, Q.x0 + 4.5, 2, Q.z0 + 7, '#7209b7'); caB(Q.x0 + 1, 2, Q.z0 + 3, Q.x0 + 2, 4.6, Q.z0 + 7, '#7209b7'); }
+        { const Q = q[0];
+            caB(Q.x0 + 1.5, 0, Q.z0, Q.x0 + 19.5, 3.6, Q.z0 + 3, '#f8f9fa'); caB(Q.x0 + 1.5, 3.6, Q.z0, Q.x0 + 19.5, 3.9, Q.z0 + 3.1, '#495057');
+            caB(Q.x0 + 19.5, 0, Q.z0, Q.x0 + 23.5, 8, Q.z0 + 3.4, '#e63946'); caB(Q.x0 + 19.55, 4.6, Q.z0 + 3.4, Q.x0 + 23.45, 4.75, Q.z0 + 3.47, '#9d0208', false);
+            caB(Q.x0 + 1.5, 10, Q.z0, Q.x0 + 15.5, 13.5, Q.z0 + 2, '#ffffff');
+            for (let i = 0; i < 15; i++) for (let j = 0; j < 3; j++) if ((i + j) % 2) caWD(F.N, Q.x0 + 1.5 + i * 1.2, Q.x0 + 2.7 + i * 1.2, 3.9 + j * 1.2, 5.1 + j * 1.2, '#e63946', 4); else caWD(F.N, Q.x0 + 1.5 + i * 1.2, Q.x0 + 2.7 + i * 1.2, 3.9 + j * 1.2, 5.1 + j * 1.2, '#ffffff', 4);
+            caB(Q.x0 + 8, 0, Q.z1 - 9, Q.x0 + 13, 3, Q.z1 - 5, '#8d6e63');
+            caB(Q.x0 + 5.5, 0, Q.z1 - 8, Q.x0 + 7.3, 1.8, Q.z1 - 6, '#3a86ff'); caB(Q.x0 + 13.7, 0, Q.z1 - 8, Q.x0 + 15.5, 1.8, Q.z1 - 6, '#e63946'); }
+        { const Q = q[1];
+            for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) if ((i + j) % 2) caFD(Q.x0 + 3 + i * 2, Q.z0 + 3 + j * 2, Q.x0 + 5 + i * 2, Q.z0 + 5 + j * 2, '#ffffff'); else caFD(Q.x0 + 3 + i * 2, Q.z0 + 3 + j * 2, Q.x0 + 5 + i * 2, Q.z0 + 5 + j * 2, '#2a9d8f');
+            const bx0 = Q.x1 - 3, bx1 = Q.x1, bz0 = Q.z0 + 1, bz1 = Q.z1 - 1;
+            caBlock(bx0, 0, bz0, bx1, 12, bz1); caB(bx0, 0, bz0, bx1, 12, bz0 + 0.4, '#6b4423', false); caB(bx0, 0, bz1 - 0.4, bx1, 12, bz1, '#6b4423', false); caB(bx1 - 0.3, 0, bz0, bx1, 12, bz1, '#6b4423', false);
+            for (let k = 0; k <= 5; k++) caB(bx0, k * 2.4, bz0, bx1, k * 2.4 + 0.25, bz1, '#6b4423', false);
+            for (let k = 0; k < 5; k++) for (let z = bz0 + 0.5; z < bz1 - 1;) { const w = 0.45 + R() * 0.45, h = 1.5 + R() * 0.6; caB(bx0 + 0.3, k * 2.4 + 0.25, z, bx1 - 0.35, k * 2.4 + 0.25 + h, z + w, caHsl(R(), 0.7, 0.35 + R() * 0.3), false); z += w + 0.05; }
+            caB(Q.x0 + 2, 0, Q.z0 + 2, Q.x0 + 2.6, 7, Q.z0 + 2.6, '#343a40'); caB(Q.x0 + 1, 7, Q.z0 + 1, Q.x0 + 3.6, 9, Q.z0 + 3.6, '#ffd166'); }
+        { const Q = q[3];
+            caB(Q.x1 - 15, 0, Q.z1 - 2.5, Q.x1 - 3, 2.4, Q.z1, '#264653'); caB(Q.x1 - 14, 2.4, Q.z1 - 1, Q.x1 - 4, 8, Q.z1 - 0.4, '#111111'); caB(Q.x1 - 13.6, 2.8, Q.z1 - 1.07, Q.x1 - 4.4, 7.6, Q.z1 - 1, '#1b263b', false);
+            caB(Q.x0 + 4, 0, Q.z1 - 10, Q.x0 + 8, 2, Q.z1 - 6, '#ff5d8f'); caB(Q.x0 + 4.4, 2, Q.z1 - 7.4, Q.x0 + 7.6, 3.4, Q.z1 - 6, '#ff5d8f');
+            for (const [px, pz] of [[Q.x1 - 2, Q.z0 + 2], [Q.x0 + 2, Q.z1 - 2]]) { caB(px - 1.2, 0, pz - 1.2, px + 1.2, 2, pz + 1.2, '#bc6c25'); caB(px - 1.6, 2, pz - 1.6, px + 1.6, 4.5, pz + 1.6, '#2d6a4f'); caB(px - 0.9, 4.5, pz - 0.9, px + 0.9, 6.4, pz + 0.9, '#40916c'); }
+            caB(Q.x0 + 12, 0, Q.z0 + 4, Q.x0 + 15, 1.6, Q.z0 + 7, '#e9c46a'); caB(Q.x0 + 12, 0.5, Q.z0 + 3.94, Q.x0 + 15, 1.0, Q.z0 + 7.06, '#e76f51', false); }
+    }
+}
+// the town entrance: a little paint pavilion at the east end of Main Street
+function caBuildEntrance() {
+    const x0 = 202, x1 = 228, z0 = -56, z1 = -30, cx = 215;
+    solid(x0, 0, z0, x1, 0.5, z1, cmat('#f7f3ea'));
+    const R = caRng(77);
+    for (let i = 0; i < 26; i++) { const x = lerp(x0 + 1, x1 - 2, R()), z = lerp(z0 + 2, z1 - 2, R()), s = 0.6 + R() * 1.4; deco(x, 0.5, z, x + s, 0.53, z + s, cmat(CA_RB[(R() * 8) | 0])); }
+    solid(x0, 0.5, z0, x1, 14, z0 + 1, cmat('#ffffff'));
+    for (let i = 0; i < 13; i++) deco(x0 + i * 2, 0.5, z0 + 1, x0 + (i + 1) * 2, 14, z0 + 1.08, cmat(CA_RB[i % 8]));
+    solid(x0, 0.5, z1 - 1.5, x0 + 1.5, 14, z1, cmat('#ff5fb4')); solid(x1 - 1.5, 0.5, z1 - 1.5, x1, 14, z1, cmat('#2ec4f1'));
+    solid(x0, 0.5, z0, x0 + 1, 14, z1 - 1.5, cmat('#ffd60a')); solid(x1 - 1, 0.5, z0, x1, 14, z1 - 1.5, cmat('#5bd75b'));
+    solid(x0 - 1, 14, z0 - 1, x1 + 1, 15.2, z1 + 1, cmat('#ffffff'));
+    solid(cx - 11, 15.2, z1 - 0.2, cx + 11, 19.8, z1 + 0.4, cmat('#9b5de5'));
+    addSign(cx, 17.5, z1 + 0.45, 20.5, 3.84, signTex('PAINT & SEEK', 'paint yourself to match · then don\'t move', '#9b5de5'), 0);
+    // a giant paint can with a drip
+    const can = (x, z, r, h, c) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 28), cmat(c)); m.position.set(x, 0.5 + h / 2, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
+    can(207, -41, 2.6, 5.2, '#ff4b4b'); can(207, -41, 2.66, 1.6, '#f5f5f5').position.y = 3.1; can(207, -41, 2.45, 0.35, '#c9ccd1').position.y = 5.85;
+    solid(204.6, 0.5, -43.4, 209.4, 6, -38.6, null);
+    deco(209.4, 0.5, -42, 211.5, 0.56, -39.6, cmat('#ff4b4b'));
+    const brush = new THREE.Group(); brush.position.set(207.5, 6.0, -41); brush.rotation.z = -0.5; scene.add(brush);
+    for (const [w, h, d, y, c] of [[0.5, 4, 0.5, 2.5, '#8b5a2b'], [1.4, 0.6, 0.7, 0.4, '#c9ccd1'], [1.5, 1.2, 0.8, -0.4, '#ff4b4b']]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cmat(c)); m.position.y = y; m.castShadow = true; brush.add(m); }
+    // two statues: a fresh white hider, and one painted to vanish into the stripes behind it
+    const mk = (x, painted) => {
+        const cfg = fixAvatar({ name: 'Statue', hair: painted ? 'short' : 'swoop', hat: 'none', back: 'none' }), av = buildAvatar(cfg);
+        av.root.position.set(x, 0.5, z0 + 1.62); scene.add(av.root);
+        const e = { ch: { av }, paint: new Array(CA_NC).fill('#ffffff') };
+        caMakePaint(e);
+        if (painted) {
+            av.armL.rotation.z = 0.03; av.armR.rotation.z = -0.03; av.root.updateMatrixWorld(true);
+            const P = new V3(), N = new V3();
+            for (let i = 0; i < CA_NC; i++) { caCellWorld(av, i, P, N); e.paint[i] = CA_RB[clamp(Math.floor((P.x - x0) / 2), 0, 12) % 8]; }
+            e.paint[CA_ACC] = CA_RB[Math.floor((x - x0) / 2) % 8];
+            caDrawAll(e);
+        } else { av.armL.rotation.z = 1.57; av.armR.rotation.z = -1.57; }
+    };
+    mk(220.5, true); mk(212.5, false);
+    interacts.push({ pos: new V3(cx, 0.5, -37), r: 10, h: 7, text: 'Play', obj: 'Paint & Seek', act: () => caOpenLobby() });
+}
+
+// ---------- navigation for bots: the room centres, the doorways and a ring around the booth ----------
+function caBuildNav() {
+    const N = [], add = (x, z, room) => { N.push({ p: new V3(CAX + x, 0, CAZ + z), n: [], room }); return N.length - 1; }, link = (a, b) => { N[a].n.push(b); N[b].n.push(a); };
+    const rn = [];
+    for (const m of CA_ROOMS) rn[m.i] = m.i === 4 ? [add(0, -14, 4), add(18, 2.5, 4), add(0, 19, 4), add(-18, 2.5, 4)] : [add(m.cx, m.cz, m.i)];
+    link(rn[4][0], rn[4][1]); link(rn[4][1], rn[4][2]); link(rn[4][2], rn[4][3]); link(rn[4][3], rn[4][0]);
+    const toward = (room, side) => room === 4 ? rn[4][{ N: 0, E: 1, S: 2, W: 3 }[side]] : rn[room][0];
+    for (const m of CA_ROOMS) {
+        if (m.c < 2) { const d = add(m.x1, m.cz, -1); link(d, toward(m.i, 'E')); link(d, toward(m.i + 1, 'W')); }
+        if (m.r < 2) { const d = add(m.cx, m.z1, -1); link(d, toward(m.i, 'S')); link(d, toward(m.i + 3, 'N')); }
+    }
+    CA.nav = { N, rn };
+}
+function caRoomAt(x, z) { x -= CAX; z -= CAZ; const c = x < -32 ? 0 : x < 32 ? 1 : 2, r = z < -25 ? 0 : z < 30 ? 1 : 2; return r * 3 + c; }
+// can a body stand here? (no solid from the ankles to the head)
+function caFree(x, z, r = 1.1) {
+    query(x - r, z - r, x + r, z + r, QL);
+    for (const s of QL) { if (s.max.y < 0.4 || s.min.y > 5.3) continue; const px = clamp(x, s.min.x, s.max.x), pz = clamp(z, s.min.z, s.max.z); if (Math.hypot(x - px, z - pz) < r) return false; }
+    return true;
+}
+// a straight walk from a to b that doesn't bump into anything
+function caClear(ax, az, bx, bz) {
+    const d = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(d / 0.7));
+    for (let i = 0; i <= n; i++) if (!caFree(lerp(ax, bx, i / n), lerp(az, bz, i / n), 1.15)) return false;
+    return true;
+}
+function caPath(from, to) {
+    const N = CA.nav.N, prev = new Map([[from, -1]]), q = [from];
+    while (q.length) { const a = q.shift(); if (a === to) break; for (const b of N[a].n) if (!prev.has(b)) { prev.set(b, a); q.push(b); } }
+    if (!prev.has(to)) return [];
+    const out = []; for (let a = to; a !== -1; a = prev.get(a)) out.unshift(a);
+    return out;
+}
+function caNearNode(x, z) {
+    const room = caRoomAt(x, z), N = CA.nav.N; let best = -1, bd = 1e9;
+    for (const i of CA.nav.rn[room] || []) { const d = Math.hypot(N[i].p.x - x, N[i].p.z - z); if (d < bd && caClear(x, z, N[i].p.x, N[i].p.z)) { bd = d; best = i; } }
+    if (best < 0) for (const i of CA.nav.rn[room] || []) { const d = Math.hypot(N[i].p.x - x, N[i].p.z - z); if (d < bd) { bd = d; best = i; } }
+    return best;
+}
+// hiding spots for the bots: places a body fits, reachable in a straight line from a room node
+function caMakeSpots() {
+    if (CA.spots) return;
+    if (!CA.nav) caBuildNav();
+    const out = [], o = new V3(), d = new V3(), N = CA.nav.N;
+    for (const m of CA_ROOMS) for (let x = m.x0 + 2; x <= m.x1 - 2; x += 2.5) for (let z = m.z0 + 2; z <= m.z1 - 2; z += 2.5) {
+        if (m.i === 4 && x > -9 && x < 9 && z > -6 && z < 11) continue;      // not in or around the booth
+        const ax = CAX + x, az = CAZ + z;
+        if (!caFree(ax, az, 1.1)) continue;
+        const node = CA.nav.rn[m.i].find(i => caClear(N[i].p.x, N[i].p.z, ax, az));
+        if (node === undefined) continue;
+        let bt = 9, ba = 0;
+        for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; o.set(ax, 2.6, az); d.set(Math.sin(a), 0, Math.cos(a)); const h = caRay(o, d, 4); if (h && h.t < bt) { bt = h.t; ba = a; } }
+        if (bt <= 2.4) {
+            const px = ax + Math.sin(ba) * (bt - 1.06), pz = az + Math.cos(ba) * (bt - 1.06);
+            o.set(px, 4.9, pz); d.set(Math.sin(ba), 0, Math.cos(ba)); const hi = caRay(o, d, 2);
+            if (!caFree(px, pz, 1.0)) continue;
+            out.push({ p: new V3(px, 0, pz), yaw: ba + Math.PI, node, room: m.i, kind: hi ? 'wall' : 'low' });
+        } else out.push({ p: new V3(ax, 0, az), yaw: Math.floor(R01() * 4) * Math.PI / 2, node, room: m.i, kind: 'open' });
+    }
+    CA.spots = out;
+}
+const R01 = () => Math.random();
+
+// =====================================================================
+//  PAINT: 6 body parts x 6 sides x 4x4 cells, plus one colour for hair, hats and back things
+// =====================================================================
+const caWhite = () => new Array(CA_NC).fill('#ffffff');
+function caMeshes(av) {
+    if (av.caM) return av.caM;
+    const head = av.headPivot.children.find(o => o.geometry === GEO.head), face = av.headPivot.children.find(o => o.geometry === GEO.face);
+    const main = [head, av.torso, av.armL.children[0], av.armR.children[0], av.legL.children[0], av.legR.children[0]];
+    const acc = av.parts.filter(o => !main.includes(o) && o !== face);
+    return (av.caM = { main, acc, face });
+}
+function caCellLocal(p, f, i, j, out) {
+    const [W, H, D] = CA_DIM[p], u = (i + 0.5) / 4, v = (j + 0.5) / 4;
+    switch (f) {
+        case 0: return out.set(W / 2, (v - 0.5) * H, (0.5 - u) * D);
+        case 1: return out.set(-W / 2, (v - 0.5) * H, (u - 0.5) * D);
+        case 2: return out.set((u - 0.5) * W, H / 2, (0.5 - v) * D);
+        case 3: return out.set((u - 0.5) * W, -H / 2, (v - 0.5) * D);
+        case 4: return out.set((u - 0.5) * W, (v - 0.5) * H, D / 2);
+        default: return out.set((0.5 - u) * W, (v - 0.5) * H, -D / 2);
+    }
+}
+// where a paint cell is in the world, and which way it faces (matrices must be up to date)
+function caCellWorld(av, idx, P, N) {
+    const M = caMeshes(av);
+    if (idx === CA_ACC) { const m = M.main[0]; P.set(0, 0.85, 0).applyMatrix4(m.matrixWorld); N.set(0, 1, 0).transformDirection(m.matrixWorld); return; }
+    const p = (idx / 96) | 0, r = idx % 96, f = (r / 16) | 0, c = r % 16, m = M.main[p];
+    caCellLocal(p, f, c % 4, (c / 4) | 0, P).applyMatrix4(m.matrixWorld);
+    N.set(...CA_FN[f]).transformDirection(m.matrixWorld);
+}
+function caMakePaint(e) {
+    const M = caMeshes(e.ch.av), pt = { ctx: [], tex: [], mats: [], acc: null };
+    for (let p = 0; p < 6; p++) {
+        const arr = [];
+        for (let f = 0; f < 6; f++) {
+            const cv = document.createElement('canvas'); cv.width = cv.height = 32;
+            const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+            const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.65 });
+            arr.push(m); pt.ctx.push(cv.getContext('2d')); pt.tex.push(t); pt.mats.push(m);
+        }
+        M.main[p].material = arr; M.main[p].receiveShadow = true;
+    }
+    pt.acc = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.65, side: THREE.DoubleSide }); pt.mats.push(pt.acc);
+    for (const o of M.acc) { o.material = pt.acc; o.receiveShadow = true; }
+    if (M.face) M.face.visible = false;
+    e.pt = pt; caDrawAll(e);
+}
+function caDropPaint(e) {
+    if (!e.pt) return;
+    for (const m of e.pt.mats) m.dispose(); for (const t of e.pt.tex) t.dispose();
+    e.pt = null;
+}
+function caDrawPart(e, p, prev) {
+    const pt = e.pt; if (!pt) return;
+    for (let f = 0; f < 6; f++) {
+        const g = pt.ctx[p * 6 + f], base = p * 96 + f * 16;
+        for (let c = 0; c < 16; c++) {
+            const idx = base + c, x = (c % 4) * 8, y = (3 - ((c / 4) | 0)) * 8;
+            if (prev && prev.has(idx)) { g.fillStyle = CA.col; g.fillRect(x, y, 8, 8); g.fillStyle = caDist(CA.col, '#000000') > 0.5 ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.7)'; g.fillRect(x + 3, y + 3, 2, 2); }
+            else { g.fillStyle = e.paint[idx]; g.fillRect(x, y, 8, 8); }
+        }
+        pt.tex[p * 6 + f].needsUpdate = true;
+    }
+}
+function caDrawAll(e, prev) {
+    if (!e.pt) return;
+    for (let p = 0; p < 6; p++) caDrawPart(e, p, prev);
+    e.pt.acc.color.set(prev && prev.has(CA_ACC) ? CA.col : e.paint[CA_ACC]);
+}
+// which cells a brush covers when you click cell idx
+function caRegion(idx, brush) {
+    const all = (a, b) => Array.from({ length: b - a }, (_, k) => a + k);
+    if (brush === 0) return all(0, CA_NC);
+    if (idx === CA_ACC) return [CA_ACC];
+    const p = (idx / 96) | 0, r = idx % 96, f = (r / 16) | 0, c = r % 16, j = (c / 4) | 0;
+    if (brush === 1) return all(p * 96, p * 96 + 96);
+    if (brush === 2) return all(p * 96 + f * 16, p * 96 + f * 16 + 16);
+    if (brush === 3) { const out = []; for (const ff of f === 2 || f === 3 ? [f] : [0, 1, 4, 5]) for (let i = 0; i < 4; i++) out.push(p * 96 + ff * 16 + j * 4 + i); return out; }
+    return [idx];
+}
+function caSetCells(e, idxs, col) {
+    let ch = false;
+    for (const i of idxs) if (e.paint[i] !== col) { e.paint[i] = col; ch = true; }
+    if (!ch) return false;
+    e.pdirty = true; caDrawAll(e);
+    return true;
+}
+// ---------- paint over the network: a palette and one character per cell ----------
+const CA_A64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+function caEnc(P) {
+    const pal = [], map = new Map(); let s = '';
+    for (const c of P) {
+        let k = map.get(c);
+        if (k === undefined) { if (pal.length < 64) { k = pal.length; map.set(c, k); pal.push(c.slice(1)); } else { let bd = 9; k = 0; pal.forEach((h, i) => { const d = caDist('#' + h, c); if (d < bd) { bd = d; k = i; } }); } }
+        s += CA_A64[k];
+    }
+    return { p: pal, s };
+}
+function caDec(d) {
+    if (!d || !Array.isArray(d.p) || typeof d.s !== 'string' || d.s.length !== CA_NC || d.p.length > 64) return null;
+    const pal = d.p.map(h => '#' + (String(h).toLowerCase().replace(/[^0-9a-f]/g, '') + '000000').slice(0, 6));
+    return Array.from(d.s, ch => pal[CA_A64.indexOf(ch)] || '#ffffff');
+}
+
+// ---------- poses (applied after the walk animation, blended in when you stand still) ----------
+function caPoseApply(av, pose, w, wallOff = 0) {
+    const T = CA_PT[pose] || CA_PT.stand, L = (o, ax, v) => { o.rotation[ax] = lerp(o.rotation[ax], v, w); };
+    L(av.armL, 'x', T.aLx || 0); L(av.armL, 'z', T.aLz || 0); L(av.armR, 'x', T.aRx || 0); L(av.armR, 'z', T.aRz || 0);
+    L(av.legL, 'x', T.lLx || 0); L(av.legR, 'x', T.lRx || 0); L(av.headPivot, 'x', T.hx || 0); L(av.headPivot, 'z', 0);
+    av.legL.rotation.z = (T.lLz || 0) * w; av.legR.rotation.z = (T.lRz || 0) * w;
+    av.body.rotation.x = (T.bx || 0) * w; av.body.rotation.y = lerp(av.body.rotation.y, 0, w); av.body.rotation.z = 0;
+    av.body.position.y = lerp(av.body.position.y, T.by || 0, w); av.body.position.z = ((T.bz || 0) + (pose === 'wall' ? wallOff : 0)) * w;
+}
+// how far the body has to slide back so its back touches the wall behind it
+function caWallOff(ch) {
+    const h = caRay(new V3(ch.pos.x, ch.pos.y + 3, ch.pos.z), new V3(-Math.sin(ch.yaw), 0, -Math.cos(ch.yaw)), 2.4);
+    return h ? -Math.max(0, h.t - 0.53) : 0;
+}
+
+// =====================================================================
+//  PLAYERS IN THE GAME ("ents"): you, other people (peers) and bots
+// =====================================================================
+function caMakeEnt(r, i, host) {
+    const mine = !!r.human && (!CA.net || r.id === Net.id);
+    const cfg = mine ? myAvatar : fixAvatar(JSON.parse(JSON.stringify(r.av || randomAvatar(r.name))));
+    const e = { i, id: r.human ? r.id || null : null, human: !!r.human, bot: !r.human, name: String(r.name || 'Player').slice(0, 24), cfg, skill: +r.skill || 1,
+        role: 'hider', found: false, gone: false, score: 0, finds: 0, misses: 0, hidT: 0, rounds: 0, paint: caWhite(), pose: 'stand', poseW: 0, spd: 0, lp: new V3(), puffT: 0, pdirty: false, psT: 0, ai: null, look: '', wasHider: false };
+    if (mine) { e.ch = me; e.ctl = 'me'; }
+    else if (e.bot && host) { e.ch = new Character(cfg, { user: r.user || e.name, noList: true }); e.ctl = 'bot'; }
+    else { e.peer = mgPeer(e.id, cfg); e.ch = e.peer.ch; e.ctl = 'peer'; }
+    try { e.thumb = e.human && e.id && CA.net ? bThumb(e.id) : thumbnail(cfg, 'head'); } catch (er) { e.thumb = ''; }
+    return e;
+}
+function caDropEnt(e) {
+    caDropPaint(e);
+    if (e.ctl === 'me') return;
+    mgPeerDrop(e.peer || { ch: e.ch });
+}
+// a hider looks like a white mannequin of themselves (paintable); a seeker looks like their normal self
+function caLook(e) {
+    const want = e.role === 'hider' && !e.found ? 'paint' : 'normal';
+    caDropPaint(e);
+    const vis = e.ch.av.root.visible;
+    e.ch.rebuild(); e.ch.av.root.visible = vis;
+    if (want === 'paint') caMakePaint(e);
+    e.look = want;
+}
+
+// =====================================================================
+//  ROUNDS
+// =====================================================================
+const CA_HSP = [[-12, -12], [12, -12], [-12, 17], [12, 17], [-17, -4], [17, -4], [-17, 10], [17, 10], [-5, -15], [5, -15], [-5, 20], [5, 20]];
+const CA_SSP = [[-3.5, 0.5], [3.5, 0.5], [-3.5, 5], [3.5, 5]];
+function caSeekersPer() { const n = CA.ents.length, s = CA.cfg.seekers || (n >= 7 ? 2 : 1); return clamp(s, 1, Math.max(1, n - 1)); }
+function caSeekersFor(r) { const S = caSeekersPer(), n = CA.order.length, out = []; for (let k = 0; k < S; k++) { const e = CA.order[(r * S + k) % n]; if (!out.includes(e)) out.push(e); } return out; }
+function caPlace(e, k, seeker) {
+    const s = seeker ? CA_SSP[k % CA_SSP.length] : CA_HSP[k % CA_HSP.length], ch = e.ch;
+    ch.pos.set(CAX + s[0], 0, CAZ + s[1]); ch.vel.set(0, 0, 0);
+    ch.yaw = seeker ? 0 : Math.atan2(s[0], s[1] - 2.5);
+    if (e.peer) { e.peer.buf = []; mgPeerPush(e.peer, { x: ch.pos.x, y: 0, z: ch.pos.z, yaw: ch.yaw, st: 'idle' }); }
+}
+function caSetupRound() {
+    const sk = CA.sk;
+    let hk = 0, sk2 = 0;
+    for (const e of CA.ents) {
+        e.role = sk.includes(e.i) ? 'seeker' : 'hider'; e.found = false; e.spect = false; e.wasHider = false; e.pose = 'stand'; e.poseW = 0; e.paint = caWhite(); e.pdirty = false; e.ai = null;
+        if (!e.gone) caLook(e);
+        if (e.role === 'seeker') e.rounds++;
+        const k = e.role === 'seeker' ? sk2++ : hk++;
+        if (e.ctl !== 'peer') caPlace(e, k, e.role === 'seeker');
+    }
+    CA.paintMode = false; CA.spectating = false; CA.pose = 'stand'; CA.col = '#ffffff'; CA.sw = []; CA.brush = 1; CA.hov = null; CA.tagCd = 0;
+    canvas.style.cursor = '';
+    caClearMarks();
+    const e = CA.me;
+    if (e) { CA.cy = e.ch.yaw + Math.PI; CA.cp = e.role === 'seeker' ? 0.05 : 0.3; }
+    caPanel();
+}
+// everyone runs this when the phase changes (the host decides when, and tells the others)
+function caEnterPhase(ph, r, sk, t) {
+    if (r !== CA.round) { CA.round = r; CA.sk = sk.slice(); if (ph !== 'over') caSetupRound(); }
+    const was = CA.phase; CA.phase = ph; CA.t = t;
+    if (was === ph) return;
+    const me_ = CA.me, seeker = me_ && me_.role === 'seeker';
+    if (ph === 'intro') {
+        caMsg(`ROUND ${r + 1}${CA.rounds ? ' / ' + CA.rounds : ''}`, seeker ? '👁 You\'re a <b style="color:#ff6b6b">SEEKER</b> this round · wait in the booth, eyes shut' : '🎨 You\'re a <b style="color:#7dffb0">HIDER</b> · paint yourself to match the room, then keep still', 3.6);
+        Sound.spawn();
+    } else if (ph === 'hide') {
+        if (!seeker) caMsg('PAINT & HIDE!', `<kbd>Q</kbd> mirror mode · click a wall to pick its colour · click yourself to paint · <kbd>R</kbd> pose`, 3);
+        if (CA.host) for (const e of CA.ents) if (e.ctl === 'bot' && e.role === 'hider' && !e.gone) caBotHideStart(e);
+    } else if (ph === 'hunt') {
+        caMsg(seeker ? 'GO FIND THEM!' : 'HERE THEY COME!', seeker ? 'Click a hider up close to tag them · misses cost 2 s and 10 points' : 'Keep still · moving leaves paint puffs behind you', 2.6);
+        Sound.horn();
+        if (CA.host) for (const e of CA.ents) if (e.ctl === 'bot' && !e.gone) { if (e.role === 'hider') caBotFinishHide(e); else e.ai = null; }
+    } else if (ph === 'reveal') {
+        const left = CA.ents.filter(e => e.role === 'hider' && !e.found && !e.gone);
+        caMsg('ROUND OVER', left.length ? `Still hidden: ${left.map(e => '<b>' + esc(e.name) + '</b>').join(', ')}` : 'Every hider was found!', 4);
+        if (CA.paintMode) caSetPaintMode(false);
+        for (const e of left) caMark(e);
+        Sound.win();
+    } else if (ph === 'over') {
+        caSetPaintMode(false);
+        caShowResults();
+    }
+    caPanel();
+}
+// host: change phase and tell everyone
+function caHostPhase(ph) {
+    const t = { intro: 4, hide: CA.cfg.hide, hunt: CA.cfg.hunt, reveal: 6.5, over: 0 }[ph];
+    if (ph === 'reveal') for (const e of CA.ents) if (e.role === 'hider' && !e.found && !e.gone) e.score += 75;
+    caEnterPhase(ph, CA.round, CA.sk, t);
+    caSendPh();
+    if (ph === 'over' && CA.net) Net.mend('camo', { top: caRanked().slice(0, 3).map(e => e.name) });
+}
+function caNextRound() {
+    const r = CA.round + 1;
+    if (r >= CA.rounds) { CA.round = r - 1; caHostPhase('over'); return; }
+    caEnterPhase('intro', r, caSeekersFor(r), 4); caSendPh();
+}
+function caPhaseTick(dt) {
+    if (CA.phase === 'over' || CA.phase === 'idle') return;
+    CA.t -= dt;
+    if (!CA.host) { CA.t = Math.max(0, CA.t); return; }
+    if (CA.phase === 'hunt') {
+        for (const e of CA.ents) if (e.role === 'hider' && !e.found && !e.gone) { e.score += dt; e.hidT += dt; }
+        const hiders = CA.ents.filter(e => e.role === 'hider' && !e.found && !e.gone).length, seekers = CA.ents.filter(e => e.role === 'seeker' && !e.gone).length;
+        if (!hiders || !seekers) CA.t = Math.min(CA.t, 0);
+    }
+    if (CA.t <= 0) {
+        if (CA.phase === 'intro') caHostPhase('hide');
+        else if (CA.phase === 'hide') caHostPhase('hunt');
+        else if (CA.phase === 'hunt') caHostPhase('reveal');
+        else if (CA.phase === 'reveal') caNextRound();
+    }
+    CA.syncT -= dt;
+    if (CA.syncT <= 0 && CA.net) { CA.syncT = 1; caSendPh(); }
+}
+// host: a hider got tagged
+function caFound(h, by) {
+    const H = CA.ents[h], S = CA.ents[by];
+    if (!H || !S || H.found || H.gone || H.role !== 'hider' || S.role !== 'seeker' || CA.phase !== 'hunt') return;
+    S.score += S.wasHider ? 60 : 100; S.finds++;
+    caSend({ k: 'f', h, by });
+    caOnFound(h, by);
+    caSendPh();
+}
+function caOnFound(h, by) {
+    const H = CA.ents[h], S = CA.ents[by]; if (!H || H.found) return;
+    H.found = true;
+    const p = H.ch.pos.clone();
+    confetti(p);
+    caFeed(`👁 <b>${esc(S ? S.name : '?')}</b> found <b>${esc(H.name)}</b>`);
+    if (S === CA.me) { caMsg('FOUND ONE!', `You tagged <b>${esc(H.name)}</b> · +100`, 1.6); Sound.win(); }
+    else Sound.pop();
+    if (CA.cfg.found === 'seek') { H.role = 'seeker'; H.wasHider = true; caLook(H); if (H.ctl === 'bot') H.ai = null; }
+    else { H.spect = true; }
+    if (H === CA.me) {
+        caSetPaintMode(false);
+        if (CA.cfg.found === 'seek') { caMsg('YOU WERE FOUND!', `by <b>${esc(S ? S.name : '?')}</b> · now you're a seeker too: go find the others`, 3); CA.cy = me.yaw + Math.PI; CA.cp = 0.05; }
+        else { CA.spectating = true; CA.spec = -1; caMsg('YOU WERE FOUND!', `by <b>${esc(S ? S.name : '?')}</b> · watching the rest of the round · <kbd>Click</kbd> next player`, 3); }
+        Sound.die();
+    }
+    caPanel();
+}
+// a seeker clicked something
+function caMissFx(p, n, by) {
+    caSplat(p, n);
+    const S = CA.ents[by];
+    if (S === CA.me) { caMsg('', '<span style="color:#ff8a8a">Miss! That\'s just scenery · −10</span>', 0.9); Sound.tone(180, 0.18, 'square', 0.05, 90); }
+}
+function caTryTag() {
+    const e = CA.me;
+    if (!e || e.role !== 'seeker' || CA.phase !== 'hunt' || CA.spectating) return;
+    if (CA.tagCd > 0) { Sound.click(); return; }
+    const o = camera.position.clone(), d = new V3(); camera.getWorldDirection(d);
+    const meshes = [], who = new Map();
+    for (const h of CA.ents) if (h.role === 'hider' && !h.found && !h.gone && h !== e) { const M = caMeshes(h.ch.av); for (const m of [...M.main, ...M.acc]) { meshes.push(m); who.set(m, h); } }
+    CA.ray.set(o, d); CA.ray.far = 80;
+    const hits = meshes.length ? CA.ray.intersectObjects(meshes, false) : [];
+    const sc = caRay(o, d, 80);
+    if (hits.length && (!sc || hits[0].distance < sc.t + 0.05)) {
+        const h = who.get(hits[0].object);
+        if (hits[0].distance > CA_TAGR + 4) { caMsg('', 'Too far away · get closer to tag', 0.9); CA.tagCd = 0.4; return; }
+        CA.tagCd = 0.6;
+        if (CA.host) caFound(h.i, e.i); else caSend({ k: 'tag', h: h.i, by: e.i });
+        return;
+    }
+    if (!sc) return;
+    CA.tagCd = 2;
+    const p = o.clone().addScaledVector(d, sc.t), n = new V3(); n.setComponent(sc.ax, -Math.sign(d.getComponent(sc.ax)) || 1);
+    caMissFx(p, n, e.i);
+    if (CA.host) { e.score = Math.max(0, e.score - 10); e.misses++; }
+    caSend({ k: 'miss', by: e.i, p: [caR2(p.x), caR2(p.y), caR2(p.z)], n: [n.x, n.y, n.z] });
+}
+
+// =====================================================================
+//  BOTS (the host runs them)
+// =====================================================================
+const CA_DIFF = { easy: { notice: 0.45, err: 0.22, gran: 4, miss: 0.25, speed: 0.72 }, normal: { notice: 0.85, err: 0.08, gran: 2, miss: 0.12, speed: 0.82 }, hard: { notice: 1.35, err: 0.025, gran: 1, miss: 0.05, speed: 0.92 } };
+const caDiff = () => CA_DIFF[CA.cfg.diff] || CA_DIFF.normal;
+function caBotSteer(e, tx, tz, dt, spd) {
+    const ch = e.ch, dx = tx - ch.pos.x, dz = tz - ch.pos.z, d = Math.hypot(dx, dz), A = e.ai;
+    if (d < 0.8) { ch.physics(dt, new V3(), false); return true; }
+    const wish = new V3(dx / d, 0, dz / d);
+    A.stuck = (A.stuck || 0) + dt;
+    let jump = false;
+    if (A.stuck > 0.6) { if (ch.pos.distanceTo(A.lastP || ch.pos) < 1.2) { jump = true; A.stuckT = (A.stuckT || 0) + A.stuck; } else A.stuckT = 0; A.stuck = 0; A.lastP = ch.pos.clone(); }
+    ch.physics(dt, wish, jump, WALK * spd);
+    ch.yaw = angLerp(ch.yaw, Math.atan2(wish.x, wish.z), Math.min(1, dt * 10));
+    return false;
+}
+// ---------- hiders ----------
+function caPickSpot(e) {
+    caMakeSpots();
+    const taken = CA.ents.filter(o => o !== e && o.ai && o.ai.spot).map(o => o.ai.spot.p);
+    let best = null, bs = -1e9;
+    for (let k = 0; k < 40; k++) {
+        const s = CA.spots[(Math.random() * CA.spots.length) | 0];
+        let sc = Math.random() * 3 + (s.kind === 'wall' ? 2.5 : s.kind === 'low' ? 1.5 : 0) - (s.room === 4 ? 2.5 : 0);
+        for (const p of taken) { const d = p.distanceTo(s.p); if (d < 12) sc -= (12 - d); }
+        if (sc > bs) { bs = sc; best = s; }
+    }
+    return best;
+}
+function caBotHideStart(e) {
+    const spot = caPickSpot(e); if (!spot) return;
+    const from = caNearNode(e.ch.pos.x, e.ch.pos.z), path = caPath(from, spot.node).map(i => CA.nav.N[i].p.clone());
+    path.push(spot.p.clone());
+    const pose = spot.kind === 'wall' ? pick(['wall', 'wall', 'wall', 'stand', 'tpose', 'up', 'star']) : spot.kind === 'low' ? pick(['kneel', 'ball', 'sit', 'sit']) : pick(['lie', 'lie', 'lieF', 'ball', 'kneel', 'sit']);
+    e.ai = { st: 'go', spot, path, pi: 0, pose, delay: 1 + Math.random() * 3, goT: 0 };
+}
+function caBotFinishHide(e) {
+    const A = e.ai; if (!A) { caBotHideStart(e); if (!e.ai) return; }
+    if (e.ai.st === 'hid') return;
+    e.ch.pos.copy(e.ai.spot.p); e.ch.vel.set(0, 0, 0);
+    caBotStartPaint(e);
+    const tgt = e.ai.target; e.paint = tgt.slice(); e.ai.st = 'hid'; e.pdirty = true; caDrawAll(e);
+}
+// work out a camouflage: for each cell, the colour of what's behind it as a seeker in front would see it
+function caCamoFor(e) {
+    const D = caDiff(), A = e.ai, ch = e.ch, av = ch.av, lie = A.pose === 'lie' || A.pose === 'lieF';
+    ch.sync(); caPoseApply(av, A.pose, 1, A.pose === 'wall' ? caWallOff(ch) : 0); av.root.updateMatrixWorld(true);
+    const fx = Math.sin(ch.yaw), fz = Math.cos(ch.yaw), V = new V3(ch.pos.x + fx * (lie ? 6 : 14), ch.pos.y + (lie ? 14 : 4.7), ch.pos.z + fz * (lie ? 6 : 14));
+    const P = new V3(), N = new V3(), dir = new V3(), out = caWhite(), g = D.gran, bg = CA_ROOMS[caRoomAt(ch.pos.x, ch.pos.z)];
+    const sample = (idx) => {
+        caCellWorld(av, idx, P, N);
+        dir.subVectors(P, V);
+        if (N.dot(dir) < 0 || idx === CA_ACC) dir.normalize(); else dir.copy(N).multiplyScalar(-1);   // hair and hats are seen from the side
+        const h = caRay(P, dir, 40, 0.02);
+        let c = h ? h.hex : '#cfe8fb';
+        if (Math.random() < D.err) c = caMix(c, Math.random() < 0.5 ? '#ffffff' : pick(CA_RB), 0.35 + Math.random() * 0.4);
+        return c;
+    };
+    for (let p = 0; p < 6; p++) for (let f = 0; f < 6; f++) for (let bj = 0; bj < 4; bj += g) for (let bi = 0; bi < 4; bi += g) {
+        const ci = Math.min(3, bi + (g >> 1)), cj = Math.min(3, bj + (g >> 1)), c = sample(p * 96 + f * 16 + cj * 4 + ci);
+        for (let j = bj; j < bj + g && j < 4; j++) for (let i = bi; i < bi + g && i < 4; i++) out[p * 96 + f * 16 + j * 4 + i] = c;
+    }
+    out[CA_ACC] = sample(CA_ACC);
+    void bg;
+    return out;
+}
+function caBotStartPaint(e) {
+    const A = e.ai;
+    e.ch.yaw = A.spot.yaw; e.pose = A.pose; e.poseW = 1;
+    A.target = caCamoFor(e);
+    A.order = Array.from({ length: CA_NC }, (_, i) => i).sort(() => Math.random() - 0.5);
+    A.st = 'paint'; A.pk = 0; A.pt = 0;
+}
+function caBotHider(e, dt) {
+    const A = e.ai, ch = e.ch;
+    if (!A || CA.phase === 'intro' || A.st === 'hid') { ch.physics(dt, new V3(), false); return; }
+    if (A.delay > 0) { A.delay -= dt; ch.physics(dt, new V3(), false); return; }
+    if (A.st === 'go') {
+        A.goT += dt;
+        const p = A.path[A.pi];
+        if (!p || (A.stuckT || 0) > 3 || A.goT > CA.cfg.hide * 0.75) { ch.pos.copy(A.spot.p); ch.vel.set(0, 0, 0); caBotStartPaint(e); return; }
+        if (caBotSteer(e, p.x, p.z, dt, 0.9)) { A.pi++; A.stuck = 0; if (A.pi >= A.path.length) { ch.pos.x = A.spot.p.x; ch.pos.z = A.spot.p.z; caBotStartPaint(e); } }
+        return;
+    }
+    ch.physics(dt, new V3(), false);
+    ch.yaw = A.spot.yaw;
+    if (A.st === 'paint') {
+        A.pt -= dt; if (A.pt > 0) return; A.pt = 0.07;
+        const idxs = A.order.slice(A.pk, A.pk + 14); A.pk += 14;
+        for (const i of idxs) e.paint[i] = A.target[i];
+        caDrawAll(e); e.pdirty = true;
+        if (A.pk >= CA_NC) A.st = 'hid';
+    }
+}
+// ---------- seekers ----------
+function caNotice(s, h, eye) {
+    // can the seeker see the hider, and how much does the hider stand out from what's behind?
+    const hp = h.ch.pos, lie = h.pose === 'lie' || h.pose === 'lieF', moving = h.spd > 2;
+    const c = new V3(hp.x, hp.y + (lie && h.poseW > 0.5 ? 0.6 : 2.8), hp.z), d = Math.hypot(c.x - eye.x, c.z - eye.z);
+    if (d > 44) return 0;
+    const dir = c.clone().sub(eye), dist = dir.length(); dir.normalize();
+    const fy = s.ch.yaw, fwd = Math.sin(fy) * dir.x + Math.cos(fy) * dir.z;
+    if (d > 6 && fwd < 0.25) return 0;                                         // behind the seeker
+    const block = caRay(eye, dir, dist);
+    if (block && block.t < dist - 1.6) return 0;                                // a wall in the way
+    const av = h.ch.av, P = new V3(), N = new V3(), v = new V3(); let sum = 0, n = 0;
+    for (let k = 0; k < 12; k++) {
+        const idx = k === 11 ? CA_ACC : ((Math.random() * 576) | 0);
+        caCellWorld(av, idx, P, N); v.subVectors(P, eye);
+        if (N.dot(v) >= 0) continue;
+        v.normalize();
+        const b = caRay(P, v, 40, 0.03);
+        sum += b ? caDist(h.paint[idx], b.hex) : 0.6; n++;
+    }
+    let m = n ? sum / n : 0.25;
+    if (moving) m += 0.35;
+    const near = clamp((44 - d) / 36, 0, 1);
+    let rate = (0.012 + m * m * 4 + m * 0.5) * near * near * caDiff().notice;
+    if (d < 5) rate *= 2.5;
+    if (moving) rate *= 3;
+    return rate;
+}
+function caBotSeeker(e, dt) {
+    const ch = e.ch, D = caDiff();
+    if (CA.phase !== 'hunt') { ch.physics(dt, new V3(), false); return; }
+    if (!e.ai) e.ai = { st: 'wander', path: [], pi: 0, chk: 0.5, cool: 0, look: 0, tgt: -1, lost: 0, react: 0 };
+    const A = e.ai, eye = new V3(ch.pos.x, ch.pos.y + 4.6, ch.pos.z);
+    A.cool -= dt; A.chk -= dt;
+    if (A.st !== 'chase' && A.chk <= 0) {
+        A.chk = 0.2;
+        for (const h of CA.ents) {
+            if (h.role !== 'hider' || h.found || h.gone) continue;
+            const r = caNotice(e, h, eye);
+            if (r > 0 && Math.random() < 1 - Math.exp(-r * 0.2)) { A.st = 'chase'; A.tgt = h.i; A.lost = 0; A.react = 0.35 + Math.random() * 0.5; A.stuck = 0; A.stuckT = 0; break; }
+        }
+    }
+    if (A.st === 'chase') {
+        const h = CA.ents[A.tgt];
+        if (!h || h.found || h.gone || h.role !== 'hider') { A.st = 'wander'; A.path = []; return; }
+        if (A.react > 0) { A.react -= dt; ch.physics(dt, new V3(), false); ch.yaw = angLerp(ch.yaw, Math.atan2(h.ch.pos.x - ch.pos.x, h.ch.pos.z - ch.pos.z), Math.min(1, dt * 6)); return; }
+        const d = Math.hypot(h.ch.pos.x - ch.pos.x, h.ch.pos.z - ch.pos.z);
+        if (d < 5.5) {
+            ch.physics(dt, new V3(), false); ch.yaw = angLerp(ch.yaw, Math.atan2(h.ch.pos.x - ch.pos.x, h.ch.pos.z - ch.pos.z), Math.min(1, dt * 10));
+            if (A.cool <= 0) {
+                if (Math.random() < D.miss) {
+                    A.cool = 2;
+                    const p = new V3(h.ch.pos.x + (Math.random() - 0.5) * 5, 0.04, h.ch.pos.z + (Math.random() - 0.5) * 5);
+                    caMissFx(p, new V3(0, 1, 0), e.i); e.score = Math.max(0, e.score - 10); e.misses++;
+                    caSend({ k: 'miss', by: e.i, p: [caR2(p.x), caR2(p.y), caR2(p.z)], n: [0, 1, 0] });
+                } else { caFound(h.i, e.i); A.st = 'wander'; A.path = []; }
+            }
+            return;
+        }
+        caBotSteer(e, h.ch.pos.x, h.ch.pos.z, dt, D.speed + 0.1);
+        if ((A.stuckT || 0) > 2) { A.st = 'wander'; A.path = []; A.stuckT = 0; }
+        return;
+    }
+    if (A.look > 0) { A.look -= dt; ch.physics(dt, new V3(), false); ch.yaw += dt * 2.4 * (A.lookDir || 1); return; }
+    if (A.pi >= A.path.length) {
+        caMakeSpots();
+        const s = CA.spots[(Math.random() * CA.spots.length) | 0], bx = ch.pos.x - CAX, bz = ch.pos.z - CAZ, inBooth = bx > -7 && bx < 7 && bz > -3.5 && bz < 8.5;
+        // out of the booth through its door first
+        const pre = inBooth ? [new V3(CAX + clamp(bx, -1, 1), 0, CAZ + 5), new V3(CAX, 0, CAZ + 13)] : [];
+        const from = inBooth ? CA.nav.rn[4][2] : caNearNode(ch.pos.x, ch.pos.z);
+        A.path = [...pre, ...caPath(from, s.node).map(i => CA.nav.N[i].p.clone()), s.p.clone()]; A.pi = 0; A.stuck = 0; A.stuckT = 0;
+    }
+    const p = A.path[A.pi];
+    if (caBotSteer(e, p.x, p.z, dt, D.speed)) { A.pi++; A.stuck = 0; if (Math.random() < 0.35) { A.look = 0.8 + Math.random() * 1.4; A.lookDir = Math.random() < 0.5 ? -1 : 1; } }
+    if ((A.stuckT || 0) > 2.5) { A.path = []; A.pi = 0; A.stuckT = 0; }
+}
+function caBotStep(e, dt) {
+    if (e.spect) { e.ch.physics(dt, new V3(), false); return; }
+    if (e.role === 'hider') caBotHider(e, dt); else caBotSeeker(e, dt);
+}
+
+// =====================================================================
+//  START / LEAVE
+// =====================================================================
+function caStart(net) {
+    if (!net || !net.roster) net = null;
+    $('camoLobby').classList.add('hidden'); $('camoResults').classList.add('hidden');
+    Sound.init(); mgFreeMe();
+    if (CA.active) caLeave(true, true);
+    const cf = CA.cfg;
+    if (net && net.cfg) for (const k of CA_SHARED) if (net.cfg[k] !== undefined) cf[k] = net.cfg[k];
+    CA.net = net ? { host: net.host, members: net.members || [] } : null;
+    CA.host = !net || net.host === Net.id;
+    caMakeSpots();
+    let roster;
+    if (net) roster = net.roster;
+    else {
+        const names = [...BOT_NAMES].sort(() => Math.random() - 0.5), D = caDiff();
+        roster = [{ human: 1, name: myAvatar.name, user: myAvatar.user }];
+        while (roster.length < cf.players) { const [n, u] = names.pop() || ['Bot', 'bot']; roster.push({ bot: 1, name: n, user: u, av: randomAvatar(n), skill: D.notice }); }
+    }
+    CA.ents = roster.slice(0, 12).map((r, i) => caMakeEnt(r, i, CA.host));
+    CA.me = CA.ents.find(e => e.ctl === 'me') || null;
+    // seeking order: one bot first, then the people, then the other bots
+    const hum = CA.ents.filter(e => e.human).map(e => e.i), bts = CA.ents.filter(e => e.bot).map(e => e.i);
+    CA.order = bts.length ? [bts[0], ...hum, ...bts.slice(1)] : hum;
+    CA.rounds = cf.rounds ? cf.rounds : Math.ceil(CA.ents.length / caSeekersPer());
+    CA.saveSpawn = me.spawnFn; me.spawnFn = () => new V3(CAX, 0, CAZ + 18); me.spawnYaw = Math.PI;
+    me.emote = null;
+    CA.active = true; CA.round = -1; CA.phase = 'pre'; CA.t = 0; CA.fx = []; CA.feed = []; CA.hudKey = {}; CA.gt = 0; CA.syncT = 0; CA.sendT = 0;
+    mgStart('camo');
+    $('camoHud').classList.remove('hidden');
+    $('caFeed').innerHTML = ''; $('caMsg').innerHTML = '';
+    camera.fov = 70; camera.updateProjectionMatrix();
+    if (CA.host) caNextRound();
+    else { for (const e of CA.ents) if (e.ctl !== 'me') e.ch.pos.set(CAX, -500, CAZ); me.pos.set(CAX, 0, CAZ + 18); }
+    recalcUi();
+    if (!isTouch) lockPointer();
+}
+function caClearAll() {
+    for (const e of CA.ents) caDropEnt(e);
+    CA.ents = []; CA.me = null;
+    for (const f of CA.fx) { scene.remove(f.m); if (f.own) f.m.material.dispose(); }
+    CA.fx = [];
+    caClearMarks();
+}
+function caLeave(keepLobby, quiet) {
+    if (!CA.active) return;
+    const wasNet = CA.net; CA.net = null;
+    if (wasNet && keepLobby !== true) Net.mleave('camo');
+    CA.active = false; CA.phase = 'idle'; CA.paintMode = false; CA.spectating = false;
+    caClearAll();
+    $('camoHud').classList.add('hidden'); $('camoResults').classList.add('hidden'); $('camoLobby').classList.add('hidden');
+    canvas.style.cursor = '';
+    mgStop();
+    me.cfg = myAvatar; me.rebuild(); me.emote = null; me.spawnFn = CA.saveSpawn || null; CA.saveSpawn = null;
+    me.pos.set(215, 0.5, -24); me.vel.set(0, 0, 0); me.yaw = 0; me.grounded = true;
+    cam.first = false; cam.distT = cam.dist = 16; cam.pitch = 0.3; cam.yaw = Math.PI; cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
+    camera.fov = 70; camera.updateProjectionMatrix();
+    if (document.pointerLockElement) document.exitPointerLock();
+    recalcUi();
+    if (quiet) return;
+    if (keepLobby === true) { caOpenLobby(); return; }
+    toast('Back in Wobble Town');
+}
+function caReset() {
+    const e = CA.me; if (!e) return;
+    const seekerWait = e.role === 'seeker' && (CA.phase === 'intro' || CA.phase === 'hide');
+    const s = seekerWait ? CA_SSP[0] : CA_HSP[(Math.random() * CA_HSP.length) | 0];
+    me.pos.set(CAX + s[0], 0, CAZ + s[1]); me.vel.set(0, 0, 0);
+}
+function caRanked() { return [...CA.ents].sort((a, b) => b.score - a.score || b.finds - a.finds); }
+function caShowResults() {
+    const rows = caRanked(), meE = CA.me, top = rows[0];
+    $('carTitle').innerHTML = top === meE ? '🏆 YOU WIN!' : 'GAME OVER';
+    $('carSub').textContent = top ? `${top.name} wins with ${Math.round(top.score)} points` : '';
+    $('carTable').innerHTML = `<div class="atrow h"><span>#</span><span></span><span>Player</span><span>Finds</span><span>Hidden</span><span>Misses</span><span>Score</span></div>` +
+        rows.map((e, i) => `<div class="atrow ${e === meE ? 'me' : ''} ${e.gone ? 'gone' : ''}"><b>${i + 1}</b><img src="${e.thumb}" alt=""><span>${esc(e.name)}${e.bot ? ' <i class="cabot">bot</i>' : ''}</span><span>${e.finds}</span><span>${caFmt(e.hidT)}</span><span>${e.misses}</span><span><b>${Math.round(e.score)}</b></span></div>`).join('');
+    $('carAgain').innerHTML = CA.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
+    $('camoResults').classList.remove('hidden'); recalcUi();
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (top === meE) Sound.win();
+}
+
+// =====================================================================
+//  YOUR CHARACTER, CAMERA AND CONTROLS
+// =====================================================================
+function caFrozen() {
+    const e = CA.me; if (!e) return true;
+    return CA.phase === 'intro' || CA.phase === 'pre' || CA.phase === 'over' || CA.paintMode || CA.spectating || (e.role === 'seeker' && CA.phase === 'hide');
+}
+function caMeMove(dt, inp) {
+    const e = CA.me, fr = caFrozen(), wish = new V3();
+    if (!fr) { const fwd = new V3(-Math.sin(CA.cy), 0, -Math.cos(CA.cy)), right = new V3(Math.cos(CA.cy), 0, -Math.sin(CA.cy)); wish.addScaledVector(fwd, inp.y).addScaledVector(right, inp.x); }
+    me.physics(dt, wish, !fr && inp.jump, WALK);
+    if (CA.spectating) return;
+    if (e.role === 'seeker' && CA.phase !== 'reveal') me.yaw = CA.cy + Math.PI;
+    else if (wish.lengthSq() > 0.01) me.yaw = angLerp(me.yaw, Math.atan2(wish.x, wish.z), Math.min(1, dt * 14));
+    if (CA.paintMode) { const k = 1.6 * dt; if (keys.KeyA || keys.ArrowLeft) CA.my -= k; if (keys.KeyD || keys.ArrowRight) CA.my += k; if (keys.KeyW || keys.ArrowUp) CA.mp = clamp(CA.mp + k * 0.6, -0.6, 1.2); if (keys.KeyS || keys.ArrowDown) CA.mp = clamp(CA.mp - k * 0.6, -0.6, 1.2); }
+    else if (!isTouch) { if (keys.ArrowLeft) CA.cy += 0.045 * settings.sens; if (keys.ArrowRight) CA.cy -= 0.045 * settings.sens; }
+}
+function caFirst() { const e = CA.me; return !!e && e.role === 'seeker' && !CA.spectating && CA.phase !== 'reveal' && !CA.paintMode; }
+function caCam(dt) {
+    const e = CA.me; if (!e) return;
+    const k = 1 - Math.pow(0.000001, dt);
+    if (CA.paintMode) {
+        const t = new V3(); e.ch.av.torso.getWorldPosition(t);
+        CA.camT.lerp(t, k);
+        const off = new V3(Math.sin(CA.my) * Math.cos(CA.mp), Math.sin(CA.mp), Math.cos(CA.my) * Math.cos(CA.mp));
+        let d = CA.md; const hit = rayCast(CA.camT, off, d + 0.4); if (hit < d + 0.4) d = Math.max(1.5, hit - 0.4);
+        camera.position.copy(CA.camT).addScaledVector(off, d); camera.lookAt(CA.camT);
+    } else if (caFirst()) {
+        camera.position.set(me.pos.x, me.pos.y + 4.7, me.pos.z);
+        const dir = new V3(-Math.sin(CA.cy) * Math.cos(CA.cp), -Math.sin(CA.cp), -Math.cos(CA.cy) * Math.cos(CA.cp));
+        camera.lookAt(camera.position.clone().add(dir));
+        CA.camT.copy(me.pos).add(new V3(0, 4.6, 0));
+    } else {
+        let tgt = me.pos;
+        if (CA.spectating) {
+            const list = CA.ents.filter(o => !o.gone && !o.spect && o !== e && (o.role === 'seeker' || !o.found));
+            if (!list.includes(CA.ents[CA.spec])) CA.spec = list.length ? list[0].i : -1;
+            if (CA.spec >= 0) tgt = CA.ents[CA.spec].ch.pos;
+        }
+        const sh = CA.spectating ? 0 : 2.2;
+        CA.camT.lerp(new V3(tgt.x + Math.cos(CA.cy) * sh, tgt.y + 4.6, tgt.z - Math.sin(CA.cy) * sh), k);
+        const off = new V3(Math.sin(CA.cy) * Math.cos(CA.cp), Math.sin(CA.cp), Math.cos(CA.cy) * Math.cos(CA.cp));
+        let d = CA.cd; const hit = rayCast(CA.camT, off, d + 0.6); if (hit < d + 0.6) d = Math.max(0.8, hit - 0.6);
+        camera.position.copy(CA.camT).addScaledVector(off, d); camera.lookAt(CA.camT);
+    }
+    sky.position.copy(camera.position);
+}
+function caSetPaintMode(on) {
+    const e = CA.me;
+    if (on && (!e || e.role !== 'hider' || e.found || CA.phase === 'over' || CA.phase === 'reveal')) return;
+    if (CA.paintMode === on) return;
+    CA.paintMode = on; CA.hov = null; CA.hovKey = '';
+    if (on) {
+        CA.my = me.yaw + 0.5; CA.mp = 0.15; CA.md = 8.5; e.ch.av.torso.getWorldPosition(CA.camT);
+        canvas.style.cursor = 'crosshair';
+        if (document.pointerLockElement) document.exitPointerLock();
+        Sound.pop();
+    } else {
+        canvas.style.cursor = '';
+        if (e && e.pt) caDrawAll(e);
+        CA.cy = me.yaw + Math.PI;
+        if (!isTouch && CA.active && !uiOpen && CA.phase !== 'over') lockPointer();
+    }
+    $('caTip').classList.add('hidden');
+    caPanel();
+}
+function caPickColor(hex) {
+    if (!hex) return;
+    CA.col = hex;
+    CA.sw = [hex, ...CA.sw.filter(c => c !== hex)].slice(0, 10);
+    Sound.tone(1100, 0.06, 'sine', 0.05, 1500);
+    caPanel();
+}
+// what's under the mouse in mirror mode: a body cell, or scenery
+function caPointAt(cx, cy) {
+    const e = CA.me, M = caMeshes(e.ch.av), meshes = [...M.main, ...M.acc];
+    const ndc = new THREE.Vector2(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1);
+    CA.ray.setFromCamera(ndc, camera); CA.ray.far = 200;
+    const hits = CA.ray.intersectObjects(meshes, false), sc = caRay(CA.ray.ray.origin, CA.ray.ray.direction, 120);
+    if (hits.length && (!sc || hits[0].distance < sc.t)) {
+        const h = hits[0], p = M.main.indexOf(h.object);
+        if (p < 0) return { body: true, idx: CA_ACC };
+        const f = h.face.materialIndex, i = clamp(Math.floor(h.uv.x * 4), 0, 3), j = clamp(Math.floor(h.uv.y * 4), 0, 3);
+        return { body: true, idx: p * 96 + f * 16 + j * 4 + i };
+    }
+    return sc ? { body: false, hex: sc.hex } : null;
+}
+function caHover(cx, cy) {
+    const e = CA.me; if (!e || !e.pt) return;
+    const r = caPointAt(cx, cy), tip = $('caTip');
+    let key = '';
+    if (r && r.body) {
+        const reg = caRegion(r.idx, CA.brush); key = 'b' + CA.brush + ':' + reg[0] + ':' + reg.length + CA.col;
+        if (key !== CA.hovKey) { CA.hov = new Set(reg); caDrawAll(e, CA.hov); }
+        const p = r.idx === CA_ACC ? -1 : (r.idx / 96) | 0, f = ((r.idx % 96) / 16) | 0;
+        tip.innerHTML = `<i style="background:${CA.col}"></i>${CA.brush === 0 ? 'Whole body' : p < 0 ? 'Hair &amp; hat' : CA_PARTN[p] + (CA.brush >= 2 ? ' · ' + CA_FACEN[f] : '') + (CA.brush === 3 ? ' · stripe' : CA.brush === 4 ? ' · dot' : '')} <small>click to paint</small>`;
+    } else {
+        if (CA.hov) { CA.hov = null; caDrawAll(e); }
+        tip.innerHTML = r ? `<i style="background:${r.hex}"></i>🎨 <small>click to pick this colour</small>` : '';
+    }
+    CA.hovKey = key;
+    tip.classList.toggle('hidden', !r);
+    tip.style.left = (cx + 18) + 'px'; tip.style.top = (cy + 14) + 'px';
+}
+function caPaintClick(cx, cy) {
+    const e = CA.me, r = caPointAt(cx, cy); if (!r) return;
+    if (r.body) { if (caSetCells(e, caRegion(r.idx, CA.brush), CA.col)) Sound.noise(0.12, 0.08, 2200, 1.2); CA.hovKey = ''; caHover(cx, cy); }
+    else caPickColor(r.hex);
+}
+// the eyedropper at the crosshair (walking around)
+function caAimSample() {
+    const o = camera.position.clone(), d = new V3(); camera.getWorldDirection(d);
+    const h = caRay(o, d, 120);
+    return h ? h.hex : null;
+}
+function caKey(e) {
+    if (!CA.active) return false;
+    const c = e.code, E = CA.me, hider = E && E.role === 'hider' && !E.found;
+    if (c === 'Tab') { CA.showList = !CA.showList; caPanel(); return true; }
+    if (!hider) return c !== 'Slash';
+    if (c === 'KeyQ') { caSetPaintMode(!CA.paintMode); return true; }
+    if (c >= 'Digit1' && c <= 'Digit5') { CA.brush = +c.slice(5) - 1; CA.hovKey = ''; Sound.click(); caPanel(); return true; }
+    if (c === 'KeyR' || c === 'KeyF') { const i = CA_POSES.findIndex(p => p[0] === CA.pose), n = CA_POSES.length; caSetPose(CA_POSES[(i + (c === 'KeyR' ? 1 : n - 1)) % n][0]); return true; }
+    if (c === 'KeyZ' || c === 'KeyX') { me.yaw += (c === 'KeyZ' ? 1 : -1) * Math.PI / 8; Sound.click(); return true; }
+    if (c === 'KeyC') { if (CA.paintMode) { const r = caPointAt(CA.mx || innerWidth / 2, CA.myy || innerHeight / 2); if (r && !r.body) caPickColor(r.hex); else if (r && r.body) caPickColor(E.paint[r.idx]); } else caPickColor(caAimSample()); return true; }
+    return c !== 'Slash';
+}
+function caSetPose(p) { CA.pose = p; if (CA.me) CA.me.pose = p; Sound.click(); caPanel(); }
+function caMouseDown(e) {
+    if (!CA.active) return false;
+    const E = CA.me; if (!E) return true;
+    if (CA.paintMode) { if (e.button === 0) caPaintClick(e.clientX, e.clientY); else if (e.button === 2) CA.drag = true; return true; }
+    if (e.button !== 0) return true;
+    if (CA.spectating) { const list = CA.ents.filter(o => !o.gone && !o.spect && o !== E && (o.role === 'seeker' || !o.found)); if (list.length) { const k = list.findIndex(o => o.i === CA.spec); CA.spec = list[(k + 1) % list.length].i; } return true; }
+    if (E.role === 'seeker') caTryTag();
+    else if (!E.found) caPickColor(caAimSample());
+    return true;
+}
+function caMouseUp(e) { if (!CA.active) return false; if (e.button === 2) CA.drag = false; return true; }
+function caMouseMove(e, locked) {
+    if (!CA.active) return false;
+    if (CA.paintMode) {
+        CA.mx = e.clientX; CA.myy = e.clientY;
+        if (CA.drag || (e.buttons & 2)) { CA.my -= e.movementX * 0.006; CA.mp = clamp(CA.mp + e.movementY * 0.005, -0.6, 1.2); }
+        caHover(e.clientX, e.clientY);
+        return true;
+    }
+    if (!locked) return true;
+    const first = caFirst(), s = settings.sens;
+    CA.cy -= e.movementX * 0.0045 * s; CA.cp = clamp(CA.cp + e.movementY * 0.0035 * s, first ? -1.45 : -1.2, first ? 1.45 : 1.35);
+    return true;
+}
+function caWheel(e) { if (!CA.active) return; if (CA.paintMode) CA.md = clamp(CA.md * (e.deltaY > 0 ? 1.12 : 1 / 1.12), 3, 18); else CA.cd = clamp(CA.cd * (e.deltaY > 0 ? 1.12 : 1 / 1.12), 5, 30); }
+
+// =====================================================================
+//  EVERY STEP / EVERY FRAME
+// =====================================================================
+function caStep(dt, inp) {
+    if (!CA.active) return;
+    CA.gt += dt;
+    if (CA.me && !CA.me.gone) caMeMove(dt, inp);
+    if (CA.host) for (const e of CA.ents) if (e.ctl === 'bot' && !e.gone) caBotStep(e, dt);
+    // don't stand inside each other
+    for (const a of CA.ents) { if (a.gone || a.ctl === 'peer' || a.spect) continue; for (const b of CA.ents) { if (a === b || b.gone || b.spect) continue; const dx = a.ch.pos.x - b.ch.pos.x, dz = a.ch.pos.z - b.ch.pos.z, d = Math.hypot(dx, dz); if (d < 2 && d > 0.001 && Math.abs(a.ch.pos.y - b.ch.pos.y) < 4) { a.ch.pos.x += dx / d * (2 - d) * 0.5; a.ch.pos.z += dz / d * (2 - d) * 0.5; } } }
+    caPhaseTick(dt);
+    CA.tagCd = Math.max(0, CA.tagCd - dt);
+    caNetTick(dt);
+}
+function caAnimate(dt) {
+    if (!CA.active) return;
+    const viewer = CA.me, iHide = viewer && viewer.role === 'hider' && !viewer.found, showAll = CA.phase === 'reveal' || CA.phase === 'over';
+    for (const e of CA.ents) {
+        const ch = e.ch;
+        if (e.peer) mgPeerStep(e.peer, dt); else if (e.ctl === 'bot') ch.animate(dt, simT);
+        const hv = dt > 0 ? Math.hypot(ch.pos.x - e.lp.x, ch.pos.z - e.lp.z) / dt : 0; e.lp.copy(ch.pos);
+        e.spd = lerp(e.spd, Math.min(hv, 40), 0.25);
+        if (e.ctl === 'me') e.pose = CA.pose;
+        const still = ch.state === 'idle' && ch.grounded !== false;
+        const posing = e.role === 'hider' && !e.found && still && !e.gone;
+        e.poseW = posing ? Math.min(1, e.poseW + dt * 6) : Math.max(0, e.poseW - dt * 8);
+        if (e.poseW > 0 && ch.av) caPoseApply(ch.av, e.pose, e.poseW, e.pose === 'wall' ? caWallOff(ch) : 0);
+        if (e.ctl !== 'me') ch.av.root.visible = !e.gone && !e.spect && ch.pos.y > -100;
+        if (ch.tag) ch.tag.visible = e !== viewer && !e.gone && (e.role === 'seeker' || iHide || showAll);
+        // hiders who move during the hunt leave little paint puffs behind
+        if (e.role === 'hider' && !e.found && !e.gone && CA.phase === 'hunt' && e.spd > 3) {
+            e.puffT -= dt;
+            if (e.puffT <= 0) { e.puffT = 0.16; caPuff(ch.pos, e.paint[96 + 64 + 5] || '#ffffff'); if (viewer && viewer.role === 'seeker' && ch.pos.distanceTo(me.pos) < 30) Sound.tone(1400 + Math.random() * 300, 0.04, 'sine', 0.025); }
+        }
+    }
+    caFxStep(dt);
+}
+function caFrame(dt) {
+    if (!CA.active) return;
+    caCam(dt);
+    caHud(dt);
+}
+
+// ---------- little effects ----------
+let caPuffG = null, caSplatT = null;
+function caPuff(p, col) {
+    if (!caPuffG) caPuffG = new THREE.BoxGeometry(0.55, 0.55, 0.55);
+    for (let i = 0; i < 2; i++) {
+        const m = new THREE.Mesh(caPuffG, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9 }));
+        m.position.set(p.x + (Math.random() - 0.5) * 1.4, p.y + 0.3, p.z + (Math.random() - 0.5) * 1.4); scene.add(m);
+        CA.fx.push({ m, life: 0.9, t: 0, kind: 'puff', own: true, v: new V3((Math.random() - 0.5) * 2, 2.5 + Math.random() * 2, (Math.random() - 0.5) * 2) });
+    }
+}
+function caSplat(p, n) {
+    if (!caSplatT) caSplatT = canvasTex(64, 64, (g) => { g.fillStyle = '#fff'; g.beginPath(); g.arc(32, 32, 17, 0, 7); g.fill(); for (let i = 0; i < 9; i++) { const a = i / 9 * 7 + Math.random(), r = 18 + Math.random() * 10; g.beginPath(); g.arc(32 + Math.cos(a) * r, 32 + Math.sin(a) * r, 3 + Math.random() * 4, 0, 7); g.fill(); } }, false);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), new THREE.MeshBasicMaterial({ map: caSplatT, color: pick(['#ff2d55', '#ffcc00', '#34c759', '#0a84ff', '#bf5af2']), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+    m.position.copy(p).addScaledVector(n, 0.05); m.lookAt(p.clone().add(n)); m.rotateZ(Math.random() * 6); scene.add(m);
+    CA.fx.push({ m, life: 7, t: 0, kind: 'splat', own: true });
+    Sound.noise(0.18, 0.12, 700, 1);
+}
+function caFxStep(dt) {
+    for (let i = CA.fx.length - 1; i >= 0; i--) {
+        const f = CA.fx[i]; f.t += dt;
+        if (f.kind === 'puff') { f.m.position.addScaledVector(f.v, dt); f.v.multiplyScalar(1 - 2 * dt); f.m.scale.setScalar(1 + f.t * 1.5); f.m.material.opacity = 0.9 * (1 - f.t / f.life); }
+        else if (f.kind === 'splat') f.m.material.opacity = Math.min(1, (f.life - f.t) / 1.5);
+        if (f.t >= f.life) { scene.remove(f.m); f.m.geometry !== caPuffG && f.m.geometry.dispose(); f.m.material.dispose(); CA.fx.splice(i, 1); }
+    }
+    for (const mk of CA.marks) { const e = CA.ents[mk.i]; if (e) { mk.s.position.set(e.ch.pos.x, e.ch.pos.y + 8.5 + Math.sin(CA.gt * 5) * 0.4, e.ch.pos.z); } }
+}
+function caMark(e) {
+    const s = textSprite((g, w, h) => { g.font = '900 44px "Segoe UI", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,0.75)'; const t = '▼ ' + e.name; g.strokeText(t, w / 2, h / 2); g.fillStyle = '#ffd23f'; g.fillText(t, w / 2, h / 2); }, 512, 72, 9, 1.27);
+    s.material.depthTest = false; scene.add(s); CA.marks.push({ i: e.i, s });
+}
+function caClearMarks() { for (const mk of CA.marks) { scene.remove(mk.s); mk.s.material.map.dispose(); mk.s.material.dispose(); } CA.marks = []; }
+
+// =====================================================================
+//  HUD
+// =====================================================================
+function caSetHtml(id, html) { if (CA.hudKey[id] === html) return; CA.hudKey[id] = html; $(id).innerHTML = html; }
+function caMsg(big, small, t = 2.5) { $('caMsg').innerHTML = (big ? `<b>${big}</b>` : '') + (small ? `<small>${small}</small>` : ''); $('caMsg').classList.remove('pop'); void $('caMsg').offsetWidth; $('caMsg').classList.add('pop'); CA.msgT = t; }
+function caFeed(html) { const el = document.createElement('div'); el.innerHTML = html; $('caFeed').prepend(el); while ($('caFeed').children.length > 5) $('caFeed').lastChild.remove(); setTimeout(() => el.remove(), 7000); }
+// the painting panel, the pose list and the player list (rebuilt when something changes)
+function caPanel() {
+    if (!CA.active) return;
+    const e = CA.me, hider = e && e.role === 'hider' && !e.found && CA.phase !== 'over';
+    $('caPaint').classList.toggle('hidden', !hider || CA.phase === 'intro' || CA.phase === 'pre');
+    $('camoHud').classList.toggle('ca-paint', CA.paintMode);
+    if (hider) {
+        caSetHtml('caCur', `<div class="cacur" style="background:${CA.col}"></div><div><b>Current colour</b><small>${CA.paintMode ? 'click a wall to pick · click yourself to paint' : '<kbd>Click</kbd> picks the colour at the crosshair'}</small></div>`);
+        caSetHtml('caSw', CA.sw.length ? CA.sw.map((c, i) => `<button data-c="${c}" class="${c === CA.col ? 'on' : ''}" style="background:${c}" title="${c}"></button>`).join('') : '<span class="caem">Colours you pick show up here</span>');
+        caSetHtml('caBr', '<span>Brush</span>' + CA_BRUSHES.map(([k, n], i) => `<button data-b="${i}" class="${CA.brush === i ? 'on' : ''}"><kbd>${i + 1}</kbd>${n}</button>`).join(''));
+        caSetHtml('caPo', '<span>Pose <kbd>R</kbd>/<kbd>F</kbd></span>' + CA_POSES.map(([k, n]) => `<button data-p="${k}" class="${CA.pose === k ? 'on' : ''}">${n}</button>`).join(''));
+    }
+    const showAll = CA.phase === 'reveal' || CA.phase === 'over', iHide = hider;
+    const rows = [...CA.ents].sort((a, b) => (a.role === 'seeker') - (b.role === 'seeker') || b.score - a.score);
+    caSetHtml('caList', CA.showList ? `<h5>Players <kbd>Tab</kbd></h5>` + rows.map(o => {
+        const st = o.gone ? '<i>left</i>' : o.role === 'seeker' ? (o.wasHider ? '👁 found' : '👁 seeker') : o.found ? '✔ found' : o.spect ? '✔ found' : (iHide || showAll || o === e) ? '🎨 hiding' : '🎨 ???';
+        return `<div class="${o === e ? 'me' : ''} ${o.gone ? 'gone' : ''} ${o.role === 'seeker' ? 'sk' : ''}"><img src="${o.thumb}" alt=""><span>${esc(o.name)}</span><em>${st}</em><b>${Math.round(o.score)}</b></div>`;
+    }).join('') : `<h5>Players <kbd>Tab</kbd></h5>`);
+}
+function caHud(dt) {
+    const e = CA.me; if (!e) return;
+    const seeker = e.role === 'seeker', hider = !seeker && !e.found;
+    const phN = { pre: 'Get ready', intro: 'Get ready', hide: seeker ? 'Hiders are painting' : 'Paint & hide', hunt: seeker ? 'Find the hiders' : 'Keep still', reveal: 'Round over', over: 'Game over' }[CA.phase] || '';
+    caSetHtml('caTop', `<span>Round ${Math.max(1, CA.round + 1)}/${CA.rounds}</span><b class="${CA.phase === 'hunt' && CA.t < 15 ? 'low' : ''}">${caFmt(CA.t)}</b><span>${phN}</span>`);
+    const left = CA.ents.filter(o => o.role === 'hider' && !o.found && !o.gone).length;
+    caSetHtml('caRole', e.spect ? '<b class="sp">👀 WATCHING</b><small>You were found · <kbd>Click</kbd> next player</small>' : seeker ? `<b class="sk">👁 SEEKER</b><small>${left} hider${left === 1 ? '' : 's'} left</small>` : `<b class="hd">🎨 HIDER</b><small>${left} hider${left === 1 ? '' : 's'} still hidden</small>`);
+    const blind = seeker && (CA.phase === 'hide' || CA.phase === 'intro');
+    $('caBlind').classList.toggle('hidden', !blind);
+    if (blind) caSetHtml('caBlindT', caFmt(CA.phase === 'intro' ? CA.cfg.hide : CA.t));
+    const cross = (caFirst() && CA.phase === 'hunt') || (hider && !CA.paintMode && !CA.spectating && CA.phase !== 'intro');
+    $('caCross').classList.toggle('hidden', !cross);
+    $('caCross').classList.toggle('cd', CA.tagCd > 0.7);
+    // colour under the crosshair (hiders, walking around)
+    if (hider && !CA.paintMode && CA.phase !== 'over') { CA.aimT = (CA.aimT || 0) - dt; if (CA.aimT <= 0) { CA.aimT = 0.1; CA.aim = caAimSample(); } $('caAim').style.background = CA.aim || 'transparent'; $('caAim').classList.toggle('hidden', !CA.aim); }
+    else $('caAim').classList.add('hidden');
+    $('caCd').classList.toggle('hidden', !(seeker && CA.tagCd > 0.7));
+    if (seeker && CA.tagCd > 0.7) $('caCd').style.setProperty('--p', (CA.tagCd / 2 * 100) + '%');
+    const hint = CA.paintMode ? '<kbd>Click</kbd> a wall: pick colour · <kbd>Click</kbd> yourself: paint · <kbd>1</kbd>–<kbd>5</kbd> brush · drag <kbd>Right</kbd> or <kbd>A</kbd>/<kbd>D</kbd> turn the mirror · <kbd>Wheel</kbd> zoom · <kbd>C</kbd> pick colour under the cursor · <kbd>Q</kbd> back to walking'
+        : e.spect ? '<kbd>Click</kbd> watch the next player · <kbd>Esc</kbd> menu'
+            : seeker ? (CA.phase === 'hunt' ? '<kbd>WASD</kbd> move · <kbd>Mouse</kbd> look · <kbd>Click</kbd> tag a hider (up close) · misses cost 2 s and 10 points · <kbd>Tab</kbd> players' : 'Eyes shut! The hiders are painting themselves…')
+                : '<kbd>WASD</kbd> move · <kbd>Click</kbd> pick the colour at the crosshair · <kbd>Q</kbd> mirror mode to paint yourself · <kbd>R</kbd>/<kbd>F</kbd> pose · <kbd>Z</kbd>/<kbd>X</kbd> turn · keep still once you\'re hidden';
+    caSetHtml('caHint', CA.phase === 'over' ? '' : hint);
+    $('caHint').classList.toggle('hidden', CA.phase === 'over');
+    if (CA.msgT > 0) { CA.msgT -= dt; if (CA.msgT <= 0) $('caMsg').innerHTML = ''; }
+    if (!CA.paintMode) $('caTip').classList.add('hidden');
+}
+$('caSw').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-c]'); if (b) { CA.col = b.dataset.c; CA.hovKey = ''; Sound.click(); caPanel(); } });
+$('caBr').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-b]'); if (b) { CA.brush = +b.dataset.b; CA.hovKey = ''; Sound.click(); caPanel(); } });
+$('caPo').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-p]'); if (b) caSetPose(b.dataset.p); });
+
+// =====================================================================
+//  ONLINE
+// =====================================================================
+function caSend(d, to) { if (CA.net) Net.gsend('camo', d, to); }
+function caSendPh() {
+    if (!CA.net) return;
+    caSend({ k: 'ph', r: CA.round, ph: CA.phase, t: Math.round(CA.t * 10) / 10, sk: CA.sk, sc: CA.ents.map(e => Math.round(e.score)), fo: CA.ents.map(e => e.found ? 1 : 0), st: CA.ents.map(e => [e.finds, e.misses, Math.round(e.hidT)]) });
+}
+const CA_STS = ['idle', 'walk', 'jump', 'fall'];
+function caNetTick(dt) {
+    if (!CA.net) return;
+    CA.sendT -= dt;
+    const now = performance.now();
+    if (CA.sendT <= 0 && now - (CA.sendRT || 0) > 70) {
+        CA.sendT = 0.08; CA.sendRT = now;
+        const a = [];
+        for (const e of CA.ents) if ((e.ctl === 'me' || e.ctl === 'bot') && !e.gone) { const c = e.ch; a.push([e.i, caR2(c.pos.x), caR2(c.pos.y), caR2(c.pos.z), Math.round(c.yaw * 1000) / 1000, Math.max(0, CA_STS.indexOf(c.state)), CA_POSES.findIndex(p => p[0] === e.pose)]); }
+        if (a.length) caSend({ k: 's', a });
+    }
+    for (const e of CA.ents) {
+        if (e.ctl === 'peer' || e.gone) continue;
+        e.psT -= dt;
+        if ((e.pdirty && e.psT <= 0) || e.psT < -4) { if (e.role === 'hider' && !e.found) caSend({ k: 'p', r: CA.round, i: e.i, d: caEnc(e.paint) }); e.pdirty = false; e.psT = 0.25; }
+    }
+}
+function caNetGot(d, from) {
+    if (!CA.active || !CA.net || !d) return;
+    const E = CA.ents;
+    switch (d.k) {
+        case 's': for (const s of d.a || []) { const e = E[s[0]]; if (!e || e.ctl !== 'peer' || !e.peer) continue; mgPeerPush(e.peer, { x: +s[1], y: +s[2], z: +s[3], yaw: +s[4], st: CA_STS[s[5]] || 'idle' }); const p = CA_POSES[s[6]]; if (p) e.pose = p[0]; } break;
+        case 'p': { const e = E[d.i]; if (!e || e.ctl !== 'peer' || d.r !== CA.round || e.role !== 'hider' || e.found) break; const P = caDec(d.d); if (P) { e.paint = P; if (!e.pt) caLook(e); caDrawAll(e); } break; }
+        case 'ph': {
+            if (from !== CA.net.host) break;
+            if (d.ph !== CA.phase || d.r !== CA.round) caEnterPhase(d.ph, d.r, d.sk || [], d.t);
+            else CA.t = d.t;
+            (d.sc || []).forEach((v, i) => { if (E[i]) E[i].score = v; });
+            (d.st || []).forEach((v, i) => { if (E[i] && Array.isArray(v)) { E[i].finds = v[0]; E[i].misses = v[1]; E[i].hidT = v[2]; } });
+            (d.fo || []).forEach((v, i) => { if (v && E[i] && !E[i].found && E[i].role === 'hider') caOnFound(i, -1); });
+            if (CA.phase === 'over' && !$('camoResults').classList.contains('hidden')) caShowResults();
+            caPanel();
+            break;
+        }
+        case 'f': if (from === CA.net.host) caOnFound(d.h, d.by); break;
+        case 'tag': {   // the seeker's own game saw the hit; the host only checks it's plausible (positions arrive a little late)
+            if (!CA.host) break;
+            const S = E[d.by], H = E[d.h]; if (!S || !H || S.id !== from) break;
+            const sp = S.peer && S.peer.last ? S.peer.last : S.ch.pos, hp = H.peer && H.peer.last ? H.peer.last : H.ch.pos;
+            if (Math.hypot(sp.x - hp.x, sp.z - hp.z) < CA_TAGR + 14) caFound(d.h, d.by);
+            break;
+        }
+        case 'miss': {
+            const S = E[d.by]; if (!S || !Array.isArray(d.p) || !Array.isArray(d.n)) break;
+            if (S.ctl === 'peer') caMissFx(new V3(+d.p[0], +d.p[1], +d.p[2]), new V3(+d.n[0], +d.n[1], +d.n[2]), d.by);
+            if (CA.host && S.id === from) { S.score = Math.max(0, S.score - 10); S.misses++; }
+            break;
+        }
+    }
+}
+// someone left mid-game
+function caPlayerLeft(id) {
+    if (!CA.active || !CA.net) return;
+    for (const e of CA.ents) if (e.human && e.id === id && !e.gone) { e.gone = true; e.ch.av.root.visible = false; caFeed(`<b>${esc(e.name)}</b> left the game`); }
+    caPanel();
+}
+// the host left: the next one takes over the bots and the clock
+function caHostChange(host) {
+    const N = CA.net; if (!N || !host || host === N.host) return;
+    const old = N.host; N.host = host; CA.host = host === Net.id;
+    for (const e of CA.ents) if (e.human && e.id === old && !e.gone) { e.gone = true; e.ch.av.root.visible = false; caFeed(`<b>${esc(e.name)}</b> left the game`); }
+    if (CA.host) {
+        for (const e of CA.ents) if (e.bot && e.ctl === 'peer') {
+            e.ctl = 'bot'; e.peer = null; e.ch.vel.set(0, 0, 0); e.ch.grounded = true; e.ch.seat = null; e.ch.emote = null;
+            if (e.role === 'hider' && !e.found) { e.ai = { st: 'hid', spot: { p: e.ch.pos.clone(), yaw: e.ch.yaw, kind: 'open' }, pose: e.pose, path: [], pi: 0, delay: 0 }; if (CA.phase === 'hide' && e.paint.every(c => c === '#ffffff')) caBotHideStart(e); }
+            else e.ai = null;
+        }
+        caFeed('You\'re now hosting this game');
+        CA.syncT = 0;
+    }
+    caPanel();
+}
+Net.h.match.camo = (m) => {
+    const lob = !$('camoLobby').classList.contains('hidden');
+    if (m && lob && Net.inLobby('camo')) {
+        if (m.host !== Net.id && m.cfg) for (const k of CA_SHARED) if (m.cfg[k] !== undefined) CA.cfg[k] = m.cfg[k];
+        if (m.host === Net.id && m.state === 'lobby' && JSON.stringify(m.cfg) !== JSON.stringify(caShared())) Net.mcfg('camo', caShared());
+        caRenderLobby();
+    }
+    if (CA.active && CA.net && m && m.host) caHostChange(m.host);
+};
+Net.h.mstart.camo = (m) => {
+    if (!m.roster.some(r => r.human && r.id === Net.id)) { toast('That game is full: you\'ll play the next one'); return; }
+    caStartNet(m);
+};
+function caStartNet(m) { if (CA.active) caLeave(true, true); caStart({ roster: m.roster, cfg: m.cfg, host: m.host, members: m.members }); }
+Net.h.g.camo = (d, from) => caNetGot(d, from);
+Net.h.mleft.camo = (id) => caPlayerLeft(id);
+Net.h.mend.camo = () => { if (CA.active && CA.net && $('camoResults').classList.contains('hidden')) { CA.phase = 'over'; caShowResults(); } };
+Net.lost.push(() => { if (CA.active && CA.net) { caLeave(); toast('Lost the connection to the server'); } else if (!$('camoLobby').classList.contains('hidden')) caRenderLobby(); });
+
+// =====================================================================
+//  LOBBY
+// =====================================================================
+function caSeg(el, key) {
+    el.innerHTML = CA_OPTS[key].map(([v, l]) => `<button data-v="${v}" class="${String(CA.cfg[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('');
+    el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { if (caOnline() && !Net.isHost('camo')) return; const v = b.dataset.v; CA.cfg[key] = isNaN(+v) ? v : +v; Sound.click(); caSaveCfg(); if (caOnline()) Net.mcfg('camo', caShared()); caRenderLobby(); }));
+}
+function caRenderLobby() {
+    for (const k of CA_SHARED) caSeg($('cao_' + k), k);
+    const el = $('caoOnline'), sb = $('caoStart'), m = Net.on ? Net.match('camo') : null, inL = !!m && (m.members.includes(Net.id) || m.waiting.includes(Net.id));
+    $('camoLobby').classList.toggle('mp-guest', inL && m.host !== Net.id);
+    if (!inL) { el.classList.add('hidden'); sb.disabled = false; sb.innerHTML = 'Play! <small>Enter</small>'; return; }
+    const humans = m.members.length, bots = Math.max(0, Math.min(12, Math.max(CA.cfg.players, humans)) - Math.min(humans, 12));
+    el.innerHTML = mgOnlineHtml('camo', () => '', `You're the host: pick the settings, then start · ${bots} bot${bots === 1 ? '' : 's'} will fill in`);
+    el.classList.toggle('hidden', !el.innerHTML);
+    const host = m.host === Net.id, playing = m.state === 'playing';
+    sb.disabled = !host || playing;
+    sb.innerHTML = playing ? 'Game in progress…' : host ? 'Start online game <small>Enter</small>' : 'Waiting for the host…';
+}
+function caOpenLobby() {
+    if (CA.active) return;
+    if (document.pointerLockElement) document.exitPointerLock();
+    caRenderLobby();
+    $('camoLobby').classList.remove('hidden'); recalcUi(); Sound.pop();
+    if (Net.on) Net.mjoin('camo', {});
+}
+function caCloseLobby() {
+    if (!$('camoResults').classList.contains('hidden')) { caLeave(); return; }
+    $('camoLobby').classList.add('hidden'); recalcUi();
+    if (Net.inLobby('camo') && !CA.active) Net.mleave('camo');
+}
+function caLobbyStart() {
+    if (!$('camoResults').classList.contains('hidden')) { if (CA.net) caLeave(true); else { caLeave(true, true); caStart(); } return; }
+    if (caOnline()) { const m = Net.match('camo'); if (m.host === Net.id && m.state === 'lobby') caOnlineStart(); return; }
+    caStart();
+}
+function caOnlineStart() {
+    const m = Net.match('camo'), humans = m.members.slice(0, 12), n = Math.min(12, Math.max(CA.cfg.players, humans.length)), D = caDiff();
+    const names = [...BOT_NAMES].filter(([nm]) => !humans.some(id => Net.nameOf(id) === nm)).sort(() => Math.random() - 0.5);
+    const roster = humans.map(id => ({ id, human: 1, name: Net.nameOf(id), user: Net.avOf(id).user, av: id === Net.id ? myAvatar : Net.avOf(id) }));
+    while (roster.length < n) { const [nm, u] = names.pop() || ['Bot', 'bot']; roster.push({ bot: 1, name: nm, user: u, av: randomAvatar(nm), skill: D.notice }); }
+    Net.mstart('camo', roster, caShared());
+}
+$('caoStart').addEventListener('click', () => caLobbyStart());
+$('caoBack').addEventListener('click', () => caCloseLobby());
+$('carAgain').addEventListener('click', () => caLobbyStart());
+$('carTown').addEventListener('click', () => caLeave());
+
+mgRegister({
+    id: 'camo', name: 'Paint & Seek',
+    openLobby: caOpenLobby, closeLobby: caCloseLobby,
+    onEnter: () => { caLobbyStart(); return true; },
+    overlays: ['camoLobby', 'camoResults'],
+    buildTown() { caBuildMap(); caBuildEntrance(); },
+    step: caStep, frame: caFrame, animate: caAnimate,
+    key: caKey, mouseDown: caMouseDown, mouseUp: caMouseUp, mouseMove: caMouseMove, wheel: caWheel,
+    pointerLock: true,
+    lockPaused: () => CA.paintMode || CA.phase === 'over' || !$('camoResults').classList.contains('hidden'),
+    preventKeys: ['KeyQ', 'KeyR', 'KeyF', 'KeyC', 'KeyZ', 'KeyX'],
+    leave: () => caLeave(), reset: () => caReset(), leaveLabel: 'Leave Paint & Seek',
+    get hideMe() { return CA.spectating || caFirst(); },
+    light() { applyTrackLight(CA_LIGHT, me ? me.pos : new V3(CAX, 0, CAZ)); return true; },
+    bloom: () => null,
+    prompt: () => null
+});
