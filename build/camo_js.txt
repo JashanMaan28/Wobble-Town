@@ -80,15 +80,17 @@ function caRec(x0, y0, z0, x1, y1, z1, hex) {
 function caB(x0, y0, z0, x1, y1, z1, hex, coll = true) {
     if (x1 < x0) [x0, x1] = [x1, x0]; if (y1 < y0) [y0, y1] = [y1, y0]; if (z1 < z0) [z0, z1] = [z1, z0];
     hex = hex.toLowerCase();
-    const m = cmat(hex);
+    const m = caMat(hex);
     if (coll) solid(CAX + x0, y0, CAZ + z0, CAX + x1, y1, CAZ + z1, m); else deco(CAX + x0, y0, CAZ + z0, CAX + x1, y1, CAZ + z1, m);
     caRec(CAX + x0, y0, CAZ + z0, CAX + x1, y1, CAZ + z1, hex);
 }
+// the map's own materials (not shared with town boxes), so its batched meshes stay separate from the town's and get culled while you're in town
+const caMat = (hex) => cmat(hex, { tile: 8.5 });
 const caBlock = (x0, y0, z0, x1, y1, z1) => solid(CAX + x0, y0, CAZ + z0, CAX + x1, y1, CAZ + z1, null);   // collision only
 // a round thing (paint cans): a real cylinder to look at, boxes for collision and colour picking
 function caCyl(x, z, r, y0, y1, hex, coll = true) {
     hex = hex.toLowerCase();
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, y1 - y0, 28), cmat(hex));
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, y1 - y0, 28), caMat(hex));
     m.position.set(CAX + x, (y0 + y1) / 2, CAZ + z); m.castShadow = m.receiveShadow = true; scene.add(m);
     const k = r * 0.86;
     if (coll) caBlock(x - k, y0, z - k, x + k, y1, z + k);
@@ -169,7 +171,7 @@ function caShelf(x0, z0, x1, z1, h, along, open, hues, R, both = false) {
         const hue = hues[(k + (sd > 0 ? 0 : 2)) % hues.length], y0 = k * lh + 0.2, ch = Math.min(1.7, lh - 0.6), n = Math.floor((u1 - u0 - 1) / 1.6);
         const da = sd > 0 ? dm + 0.25 : d0 + 0.1, db = sd > 0 ? d1 - 0.1 : dm - 0.25, face = sd > 0 ? db : da;
         for (let i = 0; i < n; i++) {
-            const ua = u0 + 0.6 + i * 1.6, ub = ua + 1.25, c = caHsl(hue + (i / n) * 0.08 - 0.04, 0.78, 0.32 + 0.38 * ((i * 7 + k * 3) % n) / n);
+            const ua = u0 + 0.6 + i * 1.6, ub = ua + 1.25, c = caHsl(hue, 0.78, 0.3 + 0.1 * ((i * 3 + k) % 5));   // 5 shades per hue keeps the number of batched meshes down
             box(ua, ub, y0, y0 + ch, da, db, c);
             box(ua, ub, y0 + ch, y0 + ch + 0.16, da + 0.05, db - 0.05, '#c9ccd1');
             box(ua + 0.08, ub - 0.08, y0 + ch * 0.35, y0 + ch * 0.7, sd > 0 ? face : face - 0.05, sd > 0 ? face + 0.05 : face, '#f5f5f5');
@@ -179,7 +181,7 @@ function caShelf(x0, z0, x1, z1, h, along, open, hues, R, both = false) {
 }
 function caBuildMap() {
     const R = caRng(9031), rp = (a) => a[(R() * a.length) | 0], H = CA_WH;
-    deco(CAX - 340, -0.7, CAZ - 340, CAX + 340, -0.4, CAZ + 340, cmat('#9cc77e'));     // lawn around the building
+    deco(CAX - 340, -0.7, CAZ - 340, CAX + 340, -0.4, CAZ + 340, caMat('#9cc77e'));     // lawn around the building
     // walls: a plain core, every room covers its own side with paint
     const core = '#efe9df';
     for (let k = 0; k < 4; k++) {
@@ -460,7 +462,7 @@ function caBuildMap() {
             const bx0 = Q.x1 - 3, bx1 = Q.x1, bz0 = Q.z0 + 1, bz1 = Q.z1 - 1;
             caBlock(bx0, 0, bz0, bx1, 12, bz1); caB(bx0, 0, bz0, bx1, 12, bz0 + 0.4, '#6b4423', false); caB(bx0, 0, bz1 - 0.4, bx1, 12, bz1, '#6b4423', false); caB(bx1 - 0.3, 0, bz0, bx1, 12, bz1, '#6b4423', false);
             for (let k = 0; k <= 5; k++) caB(bx0, k * 2.4, bz0, bx1, k * 2.4 + 0.25, bz1, '#6b4423', false);
-            for (let k = 0; k < 5; k++) for (let z = bz0 + 0.5; z < bz1 - 1;) { const w = 0.45 + R() * 0.45, h = 1.5 + R() * 0.6; caB(bx0 + 0.3, k * 2.4 + 0.25, z, bx1 - 0.35, k * 2.4 + 0.25 + h, z + w, caHsl(R(), 0.7, 0.35 + R() * 0.3), false); z += w + 0.05; }
+            for (let k = 0; k < 5; k++) for (let z = bz0 + 0.5; z < bz1 - 1;) { const w = 0.45 + R() * 0.45, h = 1.5 + R() * 0.6; caB(bx0 + 0.3, k * 2.4 + 0.25, z, bx1 - 0.35, k * 2.4 + 0.25 + h, z + w, caHsl(Math.floor(R() * 12) / 12, 0.7, 0.35 + Math.floor(R() * 3) * 0.12), false); z += w + 0.05; }
             caB(Q.x0 + 2, 0, Q.z0 + 2, Q.x0 + 2.6, 7, Q.z0 + 2.6, '#343a40'); caB(Q.x0 + 1, 7, Q.z0 + 1, Q.x0 + 3.6, 9, Q.z0 + 3.6, '#ffd166'); }
         { const Q = q[3];
             caB(Q.x1 - 15, 0, Q.z1 - 2.5, Q.x1 - 3, 2.4, Q.z1, '#264653'); caB(Q.x1 - 14, 2.4, Q.z1 - 1, Q.x1 - 4, 8, Q.z1 - 0.4, '#111111'); caB(Q.x1 - 13.6, 2.8, Q.z1 - 1.07, Q.x1 - 4.4, 7.6, Q.z1 - 1, '#1b263b', false);
