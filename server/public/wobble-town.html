@@ -6,7 +6,7 @@
     <title>Wobble Town</title>
 <script>
 (function () {
-    var BUILD = 202611092106, K = 'wobbleTown.update.';
+    var BUILD = 202611092327, K = 'wobbleTown.update.';
     try {
         if (/[?&]noupdate\b/.test(location.search) || !BUILD) return;
         var b = +localStorage.getItem(K + 'build') || 0, data = b > BUILD && localStorage.getItem(K + 'html');
@@ -685,6 +685,39 @@
         #propResults .atrow, #phBoard .atrow.h { font-size: 0.88rem; }
         #prTable .atrow { grid-template-columns: 30px 34px 1fr 64px 86px 68px 60px; }
         #prTable .atrow i { color: var(--sub); font-style: normal; }
+        /* ---------- extras: party chat, announcements, games menu, admin ---------- */
+        #chatChan { position: absolute; right: 6px; bottom: 5px; padding: 3px 9px; border-radius: 8px; background: #4b4d52; color: #fff; font-size: 0.72rem; font-weight: 700; z-index: 2; }
+        #chatChan.party { background: #1d6f80; color: #bff4ff; } #chatIn.party { box-shadow: inset 0 0 0 2px #5ee6ff; padding-right: 80px; }
+        #chatLog .pchat { color: #8ef0ff; } #chatLog .pchat b { color: #5ee6ff; }
+        #chatLog .ann { color: #ffe08a; } #chatLog .motd { color: #c6b5ff; }
+        #xAnn { position: fixed; top: 66px; left: 50%; transform: translateX(-50%); z-index: 45; max-width: min(720px, 92vw); padding: 12px 22px; border-radius: 14px; background: linear-gradient(135deg, rgba(123,47,247,0.95), rgba(255,95,162,0.95)); color: #fff; font-size: 1.15rem; font-weight: 800; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.45); cursor: pointer; pointer-events: auto; }
+        #xAnn small { display: block; font-size: 0.68rem; letter-spacing: 1.5px; text-transform: uppercase; opacity: 0.85; margin-bottom: 2px; }
+        #xAnn.go { animation: xann 0.45s cubic-bezier(.2,1.6,.4,1); } @keyframes xann { from { transform: translate(-50%, -30px) scale(0.9); opacity: 0; } }
+        .xboot { width: min(460px, 92vw); text-align: center; } .xboot h2 { font-size: 1.4rem; } .xboot p { line-height: 1.6; }
+        #gmPanel .lobby { width: min(760px, 96vw); max-height: 94vh; overflow-y: auto; } #gmPanel h2 span { color: #ffd23f; }
+        #gmList { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 4px; }
+        .gmcard { display: flex; gap: 12px; align-items: center; background: var(--card); border-radius: 12px; padding: 10px 12px; }
+        .gmi { font-size: 2rem; width: 46px; text-align: center; flex: none; } .gmt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        .gmt b { font-size: 1rem; } .gmt span { color: var(--sub); font-size: 0.8rem; } .gmt small { color: #9fa3ab; font-size: 0.74rem; } .gmt small b { font-size: 0.74rem; color: #7dff9a; }
+        .gmt .pt { color: #5ee6ff; } .gmt .fr { color: #7cff8a; }
+        .gmb { display: flex; flex-direction: column; gap: 6px; flex: none; } .gmb .obtn { padding: 7px 12px; font-size: 0.82rem; }
+        .gmkey { flex: 1; color: var(--sub); font-size: 0.8rem; align-self: center; }
+        @media (max-width: 640px) { #gmList { grid-template-columns: 1fr; } }
+        #admChip { padding: 6px 10px; border-radius: 10px; background: #6c4bd8; color: #fff; font-weight: 800; font-size: 0.8rem; margin-left: 6px; }
+        .admlogin { width: min(420px, 92vw); } .admlogin h2 span, .admpanel h2 span { color: #a98bff; }
+        #admPw { width: 100%; padding: 11px 12px; border-radius: 10px; border: 2px solid #4b4d52; background: #1d1e22; color: #fff; font-size: 1rem; margin: 6px 0; outline: none; } #admPw:focus { border-color: #a98bff; }
+        #admLoginMsg { min-height: 1.3em; font-size: 0.85rem; color: var(--sub); } #admLoginMsg.err { color: #ff7b7b; }
+        .admpanel { width: min(860px, 97vw); max-height: 95vh; overflow-y: auto; }
+        .admpanel .admhead .obtn, .admline .obtn { flex: none; width: auto; padding: 8px 16px; }
+        .admhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        .admsec { background: var(--card); border-radius: 12px; padding: 10px 12px; margin: 10px 0; } .admsec h4 { margin: 0 0 8px; font-size: 0.95rem; } .admsec h4 small { color: var(--sub); font-weight: 500; margin-left: 6px; }
+        .admline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .admline input:not([type=checkbox]) { flex: 1; min-width: 180px; padding: 9px 10px; border-radius: 9px; border: none; background: #1d1e22; color: #fff; outline: none; }
+        .admline select { padding: 8px; border-radius: 9px; background: #1d1e22; color: #fff; border: none; } .admopts label { font-size: 0.8rem; color: var(--sub); display: flex; align-items: center; gap: 5px; }
+        #admPlayers, #admBans { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; max-height: 340px; overflow-y: auto; }
+        .admrow { display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,0.22); border-radius: 10px; padding: 6px 8px; } .admrow.me { box-shadow: inset 3px 0 0 #a98bff; }
+        .admrow img { width: 36px; height: 36px; border-radius: 8px; } .admn { flex: 1; min-width: 0; display: flex; flex-direction: column; } .admn span { color: var(--sub); font-size: 0.78rem; } .admn .mut { color: #ffb36b; font-style: normal; }
+        .admb { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; } .admb button { padding: 5px 9px; border-radius: 8px; background: #4b4d52; color: #fff; font-size: 0.76rem; font-weight: 700; } .admb button:hover { background: #5a5c62; }
+        .admb button.warn:hover, .obtn.warn:hover { background: #b03a3a; } .admnone { color: var(--sub); font-size: 0.85rem; padding: 4px; }
         /* title + loading */
         #title { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(180deg, rgba(0,0,0,0.15), rgba(0,0,0,0.55)); }
         .logo { font-size: 4.2rem; font-weight: 900; letter-spacing: 2px; line-height: 0.95; text-align: center; text-shadow: 0 6px 0 rgba(0,0,0,0.35); transform: rotate(-3deg); }
@@ -709,12 +742,13 @@
 <div id="hud" class="hidden">
     <button class="topbtn" id="menuBtn" title="Menu (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4" transform="rotate(12 12 12)"/><path d="M9 10h6M9 14h6"/></svg></button>
     <button class="topbtn" id="chatBtn" title="Chat (/)"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg><span class="dot"></span></button>
-    <div id="netChip" class="net-off"><i></i>single player</div>
+    <div id="netChip" class="net-off"><i></i>single player</div><button id="admChip" class="hidden" title="Admin panel">🛡️ Admin</button>
     <div id="clock"><b id="clockTime">08:00 AM</b><span id="clockDay">Monday</span></div>
     <div id="placeName">WOBBLE TOWN</div>
-    <div id="chat"><div id="chatLog"></div><input id="chatIn" maxlength="120" placeholder="To chat click here or press / key"></div>
+    <div id="chat"><div id="chatLog"></div><input id="chatIn" maxlength="120" placeholder="To chat click here or press / key"><button id="chatChan" class="hidden">All</button></div>
     <div id="players"><div id="partyBox" class="hidden"></div><h5>People</h5><div id="plist"></div></div>
     <div id="side">
+        <button class="sidebtn" id="sbGames" title="All games (G)"><svg viewBox="0 0 24 24" fill="#333"><path d="M7 7h10a5 5 0 015 5v2.5a3.5 3.5 0 01-6.3 2.1L14.5 15h-5l-1.2 1.6A3.5 3.5 0 012 14.5V12a5 5 0 015-5zm-.5 3v1.5H5V13h1.5v1.5H8V13h1.5v-1.5H8V10zm9.8.2a1.1 1.1 0 100 2.2 1.1 1.1 0 000-2.2zm-2.2 2.3a1.1 1.1 0 100 2.2 1.1 1.1 0 000-2.2z"/></svg>Games</button>
         <button class="sidebtn" id="sbAvatar"><svg viewBox="0 0 24 24" fill="#333"><path d="M8 3l-5 3 2 5 2-1v11h10V10l2 1 2-5-5-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3z"/></svg>Avatar</button>
         <button class="sidebtn" id="sbCar"><svg viewBox="0 0 24 24" fill="#333"><path d="M5 11l2-5h10l2 5h1a1 1 0 011 1v5h-2a2 2 0 01-4 0H9a2 2 0 01-4 0H3v-5a1 1 0 011-1zm3-4l-1.4 4h10.8L16 7z"/></svg>Vehicles</button>
         <button class="sidebtn" id="sbEmote"><svg viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8 14c1 1.6 2.4 2.4 4 2.4s3-.8 4-2.4"/><circle cx="9" cy="10" r="1" fill="#333"/><circle cx="15" cy="10" r="1" fill="#333"/></svg>Emotes</button>
@@ -980,6 +1014,46 @@
         <p id="prSub"></p>
         <div id="prTable"></div>
         <div class="edfoot"><button class="obtn" id="prTown">Back to Town <small style="color:var(--sub)">Esc</small></button><button class="obtn solid" id="prAgain">Rematch <small>Enter</small></button></div>
+    </div>
+</div>
+<!-- announcements -->
+<div id="xAnn" class="hidden"></div>
+<!-- kicked / banned -->
+<div id="xBoot" class="overlay hidden"><div class="lobby xboot"><h2 id="xBootT">Removed</h2><p id="xBootS"></p><div class="edfoot"><button class="obtn solid" id="xBootOk">OK</button></div></div></div>
+<!-- the Games menu -->
+<div id="gmPanel" class="overlay hidden">
+    <div class="lobby">
+        <h2>ALL <span>GAMES</span></h2>
+        <p id="gmNote"></p>
+        <div id="gmList"></div>
+        <div class="edfoot"><span class="gmkey"><kbd>G</kbd> opens this menu · <kbd>Esc</kbd> closes it</span><button class="obtn" id="gmClose">Close <small style="color:var(--sub)">Esc</small></button></div>
+    </div>
+</div>
+<!-- admin -->
+<div id="admLogin" class="overlay hidden">
+    <div class="lobby admlogin">
+        <h2>🛡️ <span>ADMIN</span></h2>
+        <p>Enter the admin password. The server checks it; 5 wrong tries lock it for 10 minutes.</p>
+        <input id="admPw" type="password" maxlength="200" autocomplete="current-password" placeholder="Password">
+        <div id="admLoginMsg"></div>
+        <div class="edfoot"><button class="obtn" id="admCancel">Cancel <small style="color:var(--sub)">Esc</small></button><button class="obtn solid" id="admGo">Log in <small>Enter</small></button></div>
+    </div>
+</div>
+<div id="admPanel" class="overlay hidden">
+    <div class="lobby admpanel">
+        <div class="admhead"><h2>🛡️ ADMIN <span>PANEL</span></h2><button class="obtn" id="admX">Close <small style="color:var(--sub)">Esc</small></button></div>
+        <div class="admsec"><h4>📢 Announcement <small>a big banner on everyone's screen, and a line in chat</small></h4>
+            <div class="admline"><input id="admAnn" maxlength="240" placeholder="Server restarting in 5 minutes!"><select id="admAnnSecs"><option value="5">5 s</option><option value="8" selected>8 s</option><option value="15">15 s</option><option value="30">30 s</option></select><button class="obtn solid" id="admAnnGo">Send</button></div></div>
+        <div class="admsec"><h4>📌 Message of the day <small>shown to everyone when they connect</small></h4>
+            <div class="admline"><input id="admMotd" maxlength="240" placeholder="Welcome to Wobble Town! Be nice :)"><button class="obtn solid" id="admMotdGo">Save</button><button class="obtn" id="admMotdClear">Clear</button></div></div>
+        <div class="admsec"><h4>👥 Players <small id="admOnline"></small></h4>
+            <div class="admline admopts"><input id="admReason" maxlength="120" placeholder="Reason (shown to them when kicked or banned)">
+                <label>Mute <select id="admMuteMins"><option value="5">5 min</option><option value="10" selected>10 min</option><option value="30">30 min</option><option value="120">2 h</option><option value="1440">1 day</option></select></label>
+                <label>Ban <select id="admBanMins"><option value="60">1 hour</option><option value="1440" selected>1 day</option><option value="10080">1 week</option><option value="0">Forever</option></select></label>
+                <label title="Also blocks everyone else on the same internet connection, like a whole school"><input type="checkbox" id="admBanNet"> ban the network too</label></div>
+            <div id="admPlayers"></div></div>
+        <div class="admsec"><h4>🚫 Bans</h4><div id="admBans"></div></div>
+        <div class="edfoot"><button class="obtn" id="admClear">Clear everyone's chat</button><button class="obtn" id="admRefresh">Refresh</button><button class="obtn warn" id="admOut">Log out</button></div>
     </div>
 </div>
 <div id="toast"></div>
@@ -2005,6 +2079,7 @@ class Character {
     }
     sync() { this.av.root.position.copy(this.pos); this.av.root.rotation.y = this.yaw; }
     say(text) {
+        text = cleanText(String(text));
         if (this.bubble) { this.av.root.remove(this.bubble); this.bubble.material.map.dispose(); this.bubble.material.dispose(); }
         this.bubble = bubbleSprite(text); this.bubble.position.y = 9.4; this.bubbleT = 7;
         this.av.root.add(this.bubble);
@@ -2365,14 +2440,16 @@ function chatLine(html) {
     log.scrollTop = log.scrollHeight;
     if ($('chat').classList.contains('hidden')) $('chatBtn').querySelector('.dot').style.display = 'block';
 }
-function chatMsg(ch, text) { chatLine(`<b style="color:${nameColor(ch.user)}">${esc(ch.cfg.name)}:</b> ${esc(text)}`); }
+function chatMsg(ch, text) { chatLine(`<b style="color:${nameColor(ch.user)}">${esc(ch.cfg.name)}:</b> ${esc(cleanText(text))}`); }
 function systemMsg(text) { chatLine(`<span class="sys">${esc(text)}</span>`); }
 const EMOTES = ['wave', 'dance', 'cheer', 'point', 'laugh'];
 function sendChat(text) {
     text = text.trim(); if (!text) return;
+    const xr = xChatRoute(text); if (xr === true) return; text = xr;
     const m = text.match(/^\/e\s+(\w+)/i);
     if (m) { const e = m[1].toLowerCase(); if (EMOTES.includes(e)) { me.emote = e; } else systemMsg('Emotes: ' + EMOTES.map(x => '/e ' + x).join(', ')); return; }
-    if (text === '/help' || text === '/?') { systemMsg('Commands: /e wave · /e dance · /e cheer · /e point · /e laugh'); return; }
+    if (text === '/help' || text === '/?') { systemMsg('Commands: /e wave · /e dance · /e cheer · /e point · /e laugh · /p message (party chat) · /games'); return; }
+    text = cleanText(text);
     me.say(text); chatMsg(me, text); Sound.pop();
     if (Net.on) Net.send({ t: 'chat', text: text.slice(0, 200) });
     // someone might answer
@@ -2392,6 +2469,7 @@ let gameActive = false, uiOpen = false;
 const chatFocused = () => document.activeElement === $('chatIn');
 addEventListener('keydown', (e) => {
     if (chatFocused()) {
+        if (e.key === 'Tab') { e.preventDefault(); if (xInParty()) xSetChan(X.chan === 'party' ? 'all' : 'party'); return; }
         if (e.key === 'Enter') { sendChat($('chatIn').value); $('chatIn').value = ''; $('chatIn').blur(); canvas.focus(); }
         else if (e.key === 'Escape') { $('chatIn').blur(); canvas.focus(); }
         return;
@@ -2898,7 +2976,7 @@ function renderSettings() {
 function renderHelp() {
     const rows = [['Move', '<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>'], ['Jump', '<kbd>Space</kbd> (hold to keep jumping)'], ['Turn camera', 'Right-drag · <kbd>←</kbd> <kbd>→</kbd>'], ['Zoom', 'Mouse wheel · <kbd>I</kbd> <kbd>O</kbd> · zoom all the way in for first person'],
         ['Shift Lock', '<kbd>Shift</kbd>'], ['Interact (drive, sit)', '<kbd>E</kbd>'], ['Chat', '<kbd>/</kbd> then <kbd>Enter</kbd>'], ['Emotes', 'Type /e dance, /e wave, /e cheer, /e point, /e laugh'],
-        ['People list', '<kbd>Tab</kbd>'], ['Wobble Kart', 'Start arch south of the parking lot → <kbd>E</kbd>'], ['Wobble Brawl', 'Purple dome east of the parking lot → <kbd>E</kbd>'], ['Multiplayer', 'Settings → Multiplayer server · the chip at the top shows who\'s online'], ['Friends & parties', 'Esc → Friends · add friends, invite them to a party · when the leader opens a minigame the party follows'], ['Prop Hunt', 'Striped stall on the lawn west of the shops → <kbd>E</kbd>'], ['Wobble Bluff', 'Bluff Café at the east end of Main Street → sit at the table (<kbd>E</kbd>) · <kbd>1</kbd>–<kbd>5</kbd> pick cards · <kbd>Enter</kbd> play · <kbd>B</kbd> call bluff · <kbd>Space</kbd> stand up'], ['Paint & Seek', 'Paint pavilion at the east end of Main Street → <kbd>E</kbd>'], ['Wobble Strike', 'Pixel Arcade → cabinet at the back → <kbd>E</kbd>'], ['Wobbly Soccer', 'Pixel Arcade → green cabinet on the right → <kbd>E</kbd>'], ['Menu', '<kbd>Esc</kbd>'], ['Car', '<kbd>W</kbd>/<kbd>S</kbd> drive · <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>H</kbd> horn'], ['Gamepad', 'Sticks · A jump · X interact']];
+        ['People list', '<kbd>Tab</kbd>'], ['Wobble Kart', 'Start arch south of the parking lot → <kbd>E</kbd>'], ['Wobble Brawl', 'Purple dome east of the parking lot → <kbd>E</kbd>'], ['Multiplayer', 'Settings → Multiplayer server · the chip at the top shows who\'s online'], ['Friends & parties', 'Esc → Friends · add friends, invite them to a party · when the leader opens a minigame the party follows'], ['Party chat', '/p message, or Tab in the chat box to switch between everyone and your party'], ['Games menu', 'G or the Games button · every game in town, who\'s playing, and a ride there'], ['Prop Hunt', 'Striped stall on the lawn west of the shops → <kbd>E</kbd>'], ['Wobble Bluff', 'Bluff Café at the east end of Main Street → sit at the table (<kbd>E</kbd>) · <kbd>1</kbd>–<kbd>5</kbd> pick cards · <kbd>Enter</kbd> play · <kbd>B</kbd> call bluff · <kbd>Space</kbd> stand up'], ['Paint & Seek', 'Paint pavilion at the east end of Main Street → <kbd>E</kbd>'], ['Wobble Strike', 'Pixel Arcade → cabinet at the back → <kbd>E</kbd>'], ['Wobbly Soccer', 'Pixel Arcade → green cabinet on the right → <kbd>E</kbd>'], ['Menu', '<kbd>Esc</kbd>'], ['Car', '<kbd>W</kbd>/<kbd>S</kbd> drive · <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>H</kbd> horn'], ['Gamepad', 'Sticks · A jump · X interact']];
     $('pane-help').innerHTML = `<div class="helpgrid">${rows.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>
         <p style="color:var(--sub);margin-top:14px;font-size:.88rem">Places to find: the shops along Main Street (walk in through the doors), the rooftop (fire-escape stairs at the east end), the park and playground, the obby west of the park, the parking lot and the houses down Park Avenue.</p>`;
 }
@@ -2972,11 +3050,11 @@ function renderEditor() {
     else if (edCat === 'name') {
         items.style.display = 'none';
         const w = document.createElement('div');
-        w.innerHTML = `<div class="clabel">Display name</div><input class="namein" id="nameIn" maxlength="20" value="${esc(A.name)}" style="margin-top:8px"><p style="color:var(--sub);font-size:.82rem;margin-top:8px">Shown above your head and in chat.</p>
+        w.innerHTML = `<div class="clabel">Display name</div><input class="namein" id="nameIn" maxlength="20" value="${esc(A.name)}" style="margin-top:8px"><p id="nameMsg" style="color:var(--sub);font-size:.82rem;margin-top:8px">Shown above your head and in chat.</p>
             <div class="clabel" style="margin-top:16px">Username</div><input class="namein" id="userIn" maxlength="20" value="${esc(A.user)}" style="margin-top:8px"><p id="userMsg" style="color:var(--sub);font-size:.82rem;margin-top:8px">Shown as @${esc(A.user)} in the people list · 3–20 letters, numbers or _</p>`;
         colors.appendChild(w);
         const inp = w.querySelector('input');
-        inp.addEventListener('input', () => { A.name = inp.value.replace(/[<>]/g, '').slice(0, 20) || 'Wobbler'; saveAvatar(); });
+        inp.addEventListener('input', () => { const v = inp.value.replace(/[<>]/g, '').slice(0, 20), nm = w.querySelector('#nameMsg'); if (nameIsBad(v)) { nm.style.color = '#ff7b7b'; nm.textContent = 'That name isn\'t allowed'; return; } nm.style.color = ''; nm.textContent = 'Shown above your head and in chat.'; A.name = v || 'Wobbler'; saveAvatar(); });
         inp.addEventListener('keydown', (e) => e.stopPropagation());
         const uin = w.querySelector('#userIn'), msg = w.querySelector('#userMsg');
         uin.addEventListener('keydown', (e) => e.stopPropagation());
@@ -2985,6 +3063,7 @@ function renderEditor() {
             const taken = [...BOT_NAMES, ...ARENA_NAMES].some(([, u]) => u.toLowerCase() === v.toLowerCase());
             if (!/^[A-Za-z0-9_]{3,20}$/.test(v)) { msg.style.color = '#ff7b7b'; msg.textContent = 'Usernames need 3–20 letters, numbers or _ (no spaces)'; return; }
             if (taken) { msg.style.color = '#ff7b7b'; msg.textContent = 'That username is taken'; return; }
+            if (nameIsBad(v)) { msg.style.color = '#ff7b7b'; msg.textContent = 'That username isn\'t allowed'; return; }
             A.user = v; saveAvatar(); if (me) me.user = v;
             msg.style.color = '#7dff9a'; msg.textContent = `Saved · you are @${v}`;
         });
@@ -7537,7 +7616,7 @@ const Net = {
         this.ws = ws;
         ws.onopen = () => { this.send({ t: 'hello', name: myAvatar.name, user: myAvatar.user, av: myAvatar, build: BUILD, pid: Social.pid }); };
         ws.onmessage = (e) => { if (e.data === 'pong') { this.ping = performance.now() - this.pingSent; return; } let m; try { m = JSON.parse(e.data); } catch (er) { return; } this.handle(m); };
-        ws.onclose = () => { if (this.ws !== ws) return; const was = this.status === 'on'; this.ws = null; this.dropAll(); this.matches = {}; this.setStatus(MP.on && MP.url ? 'retry' : 'off'); if (was) { systemMsg('Lost the connection to the multiplayer server · retrying'); for (const f of this.lost) { try { f(); } catch (e) { console.error(e); } } } this.scheduleRetry(); };
+        ws.onclose = () => { if (this.ws !== ws) return; const was = this.status === 'on'; this.ws = null; this.dropAll(); this.matches = {}; this.setStatus(MP.on && MP.url && !this.blocked ? 'retry' : 'off'); if (was) { systemMsg('Lost the connection to the multiplayer server · retrying'); for (const f of this.lost) { try { f(); } catch (e) { console.error(e); } } } this.scheduleRetry(); };
         ws.onerror = () => { this.err = 'can\'t reach server'; };
     },
     disconnect(quiet) {
@@ -7548,7 +7627,7 @@ const Net = {
     },
     scheduleRetry() {
         clearTimeout(this.retryT);
-        if (!MP.on || !MP.url) return;
+        if (!MP.on || !MP.url || this.blocked) return;
         const wait = Math.min(30000, 2000 * Math.pow(2, this.retry++));
         this.retryT = setTimeout(() => { if (gameActive) this.connect(); }, wait);
     },
@@ -7562,7 +7641,7 @@ const Net = {
                 this.matches = m.matches || {};
                 this.setStatus('on'); this.lastSt = '';
                 systemMsg(`Connected to the multiplayer server · ${this.remotes.size + 1} online`);
-                socOnWelcome();
+                socOnWelcome(); xOnWelcome(m);
                 for (const g in this.matches) this.fire('match', g, this.matches[g]);
                 break;
             case 'join': this.addRemote(m.p); systemMsg(`${m.p.name} joined the game`); updateNetChip(); socOnJoin(m.p.id); break;
@@ -7576,6 +7655,7 @@ const Net = {
             case 'mleft': this.fire('mleft', m.g, m.id); break;
             case 'mend': this.fire('mend', m.g, m.res); break;
             case 'dm': case 'party': case 'pinv': case 'pdecline': case 'perr': case 'pfollow': socHandle(m); break;
+            case 'pchat': case 'announce': case 'clearchat': case 'sys': case 'rename': case 'tp': case 'kicked': case 'banned': case 'admin': xHandle(m); break;
         }
     },
     fire(kind, g, ...a) { const f = this.h[kind][g]; if (f) { try { f(...a); } catch (e) { console.error('net', kind, g, e); } } },
@@ -8080,7 +8160,7 @@ $('socClose').addEventListener('click', () => socClose());
 //  This file checks it in the background; a newer build is downloaded, saved in the browser,
 //  and from then on this file starts the newer build instead (see the boot script in <head>).
 // =====================================================================
-const BUILD = 202611092106;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
+const BUILD = 202611092327;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
 const UPD = { status: 'idle', latest: 0, notes: '', html: null, shown: false, err: '' };
 const UPD_KEY = 'wobbleTown.update.';
 const hostedHere = () => /^https?:$/.test(location.protocol) && !!location.host;
@@ -12897,6 +12977,358 @@ mgRegister({
     bloom: () => PH_LIGHT.bloom,
     prompt: () => null
 });
+
+// =====================================================================
+//  WORD FILTER (copied from server/src/filter.js)
+// =====================================================================
+// Word filter for chat and names. The server uses it on everything players send; the game gets the
+// same file (build/patch_town_extras.py copies it in) so offline chat and the name editor match.
+//
+// Two lists:
+//   STRONG: caught anywhere, even inside a longer word or a name ("xXbadwordXx"). Only words that are
+//           (almost) never part of an innocent word go here.
+//   WORDS:  caught only as a whole word (so "class", "assist", "hello", "cocktail" stay fine).
+// Before checking, text is lower-cased, look-alike characters are mapped back to letters (sh1t, @ss, $),
+// accents are dropped, and stretched letters are squashed ("fuuuuck"). Spaced-out words ("f u c k") are caught too.
+
+const STRONG = ['fuck', 'fuk', 'fck', 'phuck', 'fvck', 'shit', 'shyt', 'cunt', 'nigger', 'nigga', 'niggr', 'faggot', 'fagot', 'bitch', 'biatch', 'whore', 'slut',
+    'retard', 'penis', 'vagina', 'porn', 'dildo', 'pussy', 'twat', 'jizz', 'asshole', 'arsehole', 'bastard', 'motherf', 'blowjob', 'handjob', 'cumshot',
+    'molest', 'hitler', 'nazi', 'dickhead', 'bollock', 'tranny', 'testicle', 'erection', 'orgasm', 'masturb', 'ejacul', 'clitor', 'scrotum', 'kkk',
+    'shithead', 'dumbass', 'jackass', 'dipshit', 'bullshit', 'goddamn', 'nutsack', 'ballsack', 'titties', 'boobies', 'hentai', 'onlyfans', 'sexy', 'nudes', 'pedophil', 'paedophil'];
+const WORDS = ['ass', 'asses', 'arse', 'dick', 'dicks', 'cock', 'cocks', 'cum', 'cumming', 'tit', 'tits', 'titty', 'hoe', 'hoes', 'fag', 'fags', 'rape', 'raped', 'raping', 'rapes',
+    'sex', 'sexual', 'kys', 'damn', 'damned', 'crap', 'crappy', 'piss', 'pissed', 'pissing', 'prick', 'pricks', 'boob', 'boobs', 'coon', 'coons', 'spic', 'spics', 'chink', 'chinks', 'kike', 'gook',
+    'wetback', 'pedo', 'pedos', 'slag', 'skank', 'thot', 'tard', 'nonce', 'hell', 'wtf', 'stfu', 'omfg', 'fml', 'nude', 'naked', 'anal', 'anus', 'butthole', 'douche', 'douchebag',
+    'bellend', 'bugger', 'wank', 'wanker', 'wankers', 'wanking', 'horny', 'boner', 'boners', 'rapist', 'rapists', 'killyourself'];
+const LEET = { '0': 'o', '1': 'i', '!': 'i', '|': 'i', '3': 'e', '4': 'a', '@': 'a', '5': 's', '$': 's', '7': 't', '+': 't', '8': 'b', '9': 'g', '6': 'g', '2': 'z', '€': 'e', '(': 'c', '<': 'c', '¡': 'i' };
+
+// letters only, look-alikes mapped back
+function norm(s) {
+    s = String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
+    let o = '';
+    for (const c of s) { const m = LEET[c] || c; if (m >= 'a' && m <= 'z') o += m; }
+    return o;
+}
+const squash = (s) => s.replace(/(.)\1+/g, '$1');
+const hasDouble = (w) => /(.)\1/.test(w);
+const WORDSET = new Set(WORDS);
+const SQ_WORDS = new Set(WORDS.filter(w => !hasDouble(w) && w.length > 3));   // safe to compare squashed (no "as" from "ass")
+// does this run of letters contain a strong word? (patterns without double letters are also checked squashed: "fuuuck")
+function strongIn(n) {
+    if (!n) return false;
+    const sq = squash(n);
+    for (const w of STRONG) { if (n.includes(w)) return true; if (!hasDouble(w) && sq.includes(w)) return true; }
+    return false;
+}
+function wordBad(tok) {
+    const n = norm(tok); if (!n) return false;
+    if (WORDSET.has(n) || (n.endsWith('s') && WORDSET.has(n.slice(0, -1)))) return true;
+    const sq = squash(n); if (SQ_WORDS.has(sq)) return true;
+    return strongIn(n);
+}
+
+// chat: bad words become ### (same length), the rest of the message stays
+function cleanText(text) {
+    text = String(text);
+    const parts = text.split(/(\s+)/);   // words and the spaces between them
+    const bad = new Array(parts.length).fill(false);
+    for (let i = 0; i < parts.length; i += 2) if (parts[i] && wordBad(parts[i])) bad[i] = true;
+    // spaced-out letters: "f u c k", "s.h.i.t" across tokens
+    for (let i = 0; i < parts.length; i += 2) {
+        let j = i, s = '';
+        while (j < parts.length && norm(parts[j]).length === 1) { s += norm(parts[j]); j += 2; }
+        if (j - i >= 6 && (strongIn(s) || WORDSET.has(s))) for (let k = i; k < j; k += 2) bad[k] = true;
+    }
+    // a bad phrase split over 2-3 words: "kill your self", "k y s"
+    for (let i = 0; i < parts.length; i += 2) for (let n = 2; n <= 3; n++) {
+        if (i + (n - 1) * 2 >= parts.length) break;
+        let s = ''; for (let k = 0; k < n; k++) s += norm(parts[i + k * 2]);
+        if (/^kil+(yo)?u?rsel(f|ves)$/.test(s) || s === 'kys') for (let k = 0; k < n; k++) bad[i + k * 2] = true;
+    }
+    return parts.map((p, i) => bad[i] ? '#'.repeat(Math.max(1, p.length)) : p).join('');
+}
+const textIsBad = (text) => cleanText(text) !== String(text);
+
+// names: "BigAss", "xx_shit_xx", "F U C K" are all caught (split on spaces, _, -, . and capital letters)
+function nameIsBad(name) {
+    name = String(name || '');
+    if (strongIn(norm(name))) return true;
+    const toks = name.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[\s_\-.]+/);
+    for (const t of toks) if (t && wordBad(t)) return true;
+    const n = norm(name);
+    return WORDSET.has(n) || SQ_WORDS.has(squash(n));
+}
+// a bad name is swapped for a harmless one
+function cleanName(name, fallback) {
+    return nameIsBad(name) ? (fallback || 'Wobbler' + (100 + Math.floor(Math.random() * 900))) : name;
+}
+
+// =====================================================================
+//  ADMIN: type /admin in chat. The server checks the password (its ADMIN_PASSWORD secret) and every
+//  admin action; this is only the panel. The password is kept in memory for this tab (to log back in
+//  after a reconnect), never saved.
+// =====================================================================
+const ADM = { on: false, pw: null, state: null, busy: false };
+function admOpen() {
+    if (!Net.on) { systemMsg('Admin: connect to the multiplayer server first (Esc → Settings → Multiplayer)'); return; }
+    closePops(); if (document.pointerLockElement) document.exitPointerLock();
+    if (ADM.on) { admPanel(true); return; }
+    $('admLoginMsg').textContent = ''; $('admPw').value = '';
+    $('admLogin').classList.remove('hidden'); recalcUi();
+    for (const t of [30, 200, 500]) setTimeout(() => { if (!$('admLogin').classList.contains('hidden') && document.activeElement !== $('admPw')) $('admPw').focus(); }, t);
+}
+function admLoginSend() {
+    const pw = $('admPw').value; if (!pw || ADM.busy) return;
+    ADM.busy = true; ADM.try = pw; $('admLoginMsg').textContent = 'Checking…'; $('admLoginMsg').className = '';
+    Net.send({ t: 'alogin', pw });
+    setTimeout(() => { ADM.busy = false; }, 1600);
+}
+function admClose() { for (const id of ['admLogin', 'admPanel']) $(id).classList.add('hidden'); recalcUi(); }
+function admPanel(show) {
+    if (show) { $('admLogin').classList.add('hidden'); $('admPanel').classList.remove('hidden'); recalcUi(); Net.send({ t: 'a', a: 'state' }); }
+    admRender();
+}
+function admGot(m) {
+    if (m.ok) {
+        const first = !ADM.on;
+        ADM.on = true; if (ADM.try) { ADM.pw = ADM.try; ADM.try = null; }
+        if (m.state) ADM.state = m.state;
+        $('admChip').classList.remove('hidden');
+        if (first && !$('admLogin').classList.contains('hidden')) { admPanel(true); toast('🛡️ Logged in as admin', 2000); Sound.win(); }
+        if (m.note) toast('🛡️ ' + m.note, 2200);
+        if (!$('admPanel').classList.contains('hidden')) admRender();
+        return;
+    }
+    if (m.out) { ADM.on = false; ADM.pw = null; ADM.state = null; $('admChip').classList.add('hidden'); admClose(); toast('Logged out of admin'); return; }
+    ADM.try = null;
+    if (ADM.pw && !ADM.on) { ADM.pw = null; systemMsg('Admin: couldn\'t log back in · ' + (m.e || '')); return; }
+    $('admLoginMsg').textContent = m.e || 'Wrong password'; $('admLoginMsg').className = 'err';
+}
+const admAct = (a, extra = {}) => Net.send({ t: 'a', a, ...extra });
+const admAgo = (t) => { const d = Math.max(0, Date.now() - t), mn = Math.round(d / 60000); return mn < 1 ? 'just now' : mn < 60 ? `${mn} min ago` : mn < 1440 ? `${Math.round(mn / 60)} h ago` : `${Math.round(mn / 1440)} d ago`; };
+const admLeft = (t) => { if (!t) return 'for good'; const mn = Math.max(1, Math.round((t - Date.now()) / 60000)); return mn < 60 ? `${mn} min left` : mn < 1440 ? `${Math.round(mn / 60)} h left` : `${Math.round(mn / 1440)} d left`; };
+function admRender() {
+    const S = ADM.state; if (!S) return;
+    if (document.activeElement !== $('admMotd')) $('admMotd').value = S.motd || '';
+    $('admOnline').textContent = `${S.players.length} online`;
+    const zoneName = (z) => z === 'town' ? 'in town' : 'playing ' + (SOC_GAMES[z] || z);
+    $('admPlayers').innerHTML = S.players.map(p => {
+        const mine = p.id === Net.id, muted = p.muted && p.muted > Date.now();
+        return `<div class="admrow${mine ? ' me' : ''}"><img src="${bThumb(p.id)}" alt=""><div class="admn"><b>${esc(p.name)}${mine ? ' (you)' : ''}${p.admin ? ' 🛡️' : ''}</b><span>@${esc(p.user)} · ${zoneName(p.zone)}${muted ? ` · <i class="mut">🔇 muted (${admLeft(p.muted)})</i>` : ''}</span></div>
+            ${mine ? '' : `<div class="admb">
+                <button data-a="goto" data-id="${p.id}" title="Teleport to them">Go to</button>
+                <button data-a="bring" data-id="${p.id}" title="Bring them to you (town only)">Bring</button>
+                ${muted ? `<button data-a="unmute" data-id="${p.id}">Unmute</button>` : `<button data-a="mute" data-id="${p.id}" title="Mute for the time picked above">Mute</button>`}
+                <button data-a="rename" data-id="${p.id}">Rename</button>
+                <button class="warn" data-a="kick" data-id="${p.id}">Kick</button>
+                <button class="warn" data-a="ban" data-id="${p.id}">Ban</button></div>`}</div>`;
+    }).join('') || '<div class="admnone">Nobody else is online</div>';
+    $('admBans').innerHTML = (S.bans || []).filter(b => !b.kick).map(b => `<div class="admrow"><div class="admn"><b>${esc(b.name || 'Player')}</b><span>${admLeft(b.until)} · banned ${admAgo(b.at)}${b.net ? ' · whole network' : ''}${b.reason ? ' · ' + esc(b.reason) : ''}</span></div><div class="admb"><button data-a="unban" data-k="${b.k}">Unban</button></div></div>`).join('') || '<div class="admnone">No bans</div>';
+    for (const b of document.querySelectorAll('#admPanel [data-a]')) b.onclick = () => admRowAct(b.dataset.a, b.dataset.id, b.dataset.k);
+}
+function admRowAct(a, id, k) {
+    const p = ADM.state && ADM.state.players.find(x => x.id === id), nm = p ? p.name : 'them';
+    const reason = $('admReason').value.trim().slice(0, 120);
+    Sound.click();
+    if (a === 'goto') {
+        const r = Net.remotes.get(id);
+        if (!r || !r.ch) { toast('Can\'t find them'); return; }
+        if (r.zone !== 'town') { toast(`${nm} is ${'playing ' + (SOC_GAMES[r.zone] || r.zone)} right now`); return; }
+        if (mgBusy()) { toast('Leave your game first'); return; }
+        admClose(); mgFreeMe();
+        me.pos.copy(r.ch.pos).add(new V3(3, 0.2, 0)); me.vel.set(0, 0, 0); cam.target.copy(me.pos).add(new V3(0, 4.6, 0)); Sound.spawn();
+        return;
+    }
+    if (a === 'bring') { if (mgBusy()) { toast('You need to be in town to bring someone'); return; } admAct('bring', { id }); return; }
+    if (a === 'mute') { admAct('mute', { id, mins: +$('admMuteMins').value || 10 }); return; }
+    if (a === 'unmute') { admAct('unmute', { id }); return; }
+    if (a === 'unban') { admAct('unban', { k }); return; }
+    if (a === 'rename') { const n = prompt(`New name for ${nm}:`, ''); if (n && n.trim()) admAct('rename', { id, name: n.trim().slice(0, 20) }); return; }
+    if (a === 'kick') { if (confirm(`Kick ${nm}? They can come back in 2 minutes.${reason ? '\nReason: ' + reason : ''}`)) admAct('kick', { id, reason }); return; }
+    if (a === 'ban') {
+        const mins = +$('admBanMins').value, net = $('admBanNet').checked;
+        if (confirm(`Ban ${nm} ${mins ? 'for ' + $('admBanMins').selectedOptions[0].textContent : 'for good'}?${net ? '\nThis also blocks everyone on their network (a school or home wifi)!' : ''}${reason ? '\nReason: ' + reason : ''}`)) admAct('ban', { id, mins, net, reason });
+    }
+}
+$('admPw').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') admLoginSend(); if (e.key === 'Escape') admClose(); });
+$('admGo').addEventListener('click', () => admLoginSend());
+$('admCancel').addEventListener('click', () => admClose());
+$('admX').addEventListener('click', () => admClose());
+$('admChip').addEventListener('click', () => admOpen());
+for (const id of ['admAnn', 'admMotd', 'admReason']) $(id).addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { $(id).blur(); admClose(); } if (e.key === 'Enter' && id === 'admAnn') $('admAnnGo').click(); if (e.key === 'Enter' && id === 'admMotd') $('admMotdGo').click(); });
+$('admAnnGo').addEventListener('click', () => { const t = $('admAnn').value.trim(); if (!t) return; admAct('announce', { text: t, secs: +$('admAnnSecs').value || 8 }); $('admAnn').value = ''; });
+$('admMotdGo').addEventListener('click', () => admAct('motd', { text: $('admMotd').value.trim() }));
+$('admMotdClear').addEventListener('click', () => { $('admMotd').value = ''; admAct('motd', { text: '' }); });
+$('admClear').addEventListener('click', () => { if (confirm('Clear the chat for everyone?')) admAct('clear'); });
+$('admRefresh').addEventListener('click', () => admAct('state'));
+$('admOut').addEventListener('click', () => admAct('logout'));
+mgRegister({ id: '_admin', overlays: ['admLogin', 'admPanel'], closeLobby: () => admClose() });
+// lost the connection: the panel closes (we log back in on reconnect)
+Net.lost.push(() => { if (ADM.on) { ADM.on = false; $('admChip').classList.add('hidden'); admClose(); } });
+
+// =====================================================================
+//  EXTRAS: word filter hooks, party chat, admin notices, the Games menu
+//  (the word filter itself is server/src/filter.js, copied in just above this by patch_town_extras.py)
+// =====================================================================
+const X = { chan: 'all', motdSeen: '', annT: null };
+
+// ---------- names: a saved name that the filter doesn't allow is reset ----------
+if (nameIsBad(myAvatar.name)) { myAvatar.name = 'Wobbler'; saveAvatar(); }
+if (nameIsBad(myAvatar.user)) { myAvatar.user = 'wobbler' + (1000 + Math.floor(Math.random() * 9000)); saveAvatar(); }
+
+// ---------- chat: commands and channels ----------
+const xInParty = () => !!(Net.on && Social.party && Social.party.members.length > 1);
+// returns true when the message was handled here, otherwise the text to send to everyone
+function xChatRoute(text) {
+    const pm = text.match(/^\/(p|party)\s+([\s\S]+)/i);
+    if (pm) { xPartySay(pm[2]); return true; }
+    if (/^\/(p|party)$/i.test(text)) { xSetChan(X.chan === 'party' ? 'all' : 'party'); return true; }
+    const am = text.match(/^\/(a|all)\s+([\s\S]+)/i);
+    if (am) return am[2];
+    if (/^\/admin$/i.test(text)) { admOpen(); return true; }
+    if (/^\/games?$/i.test(text)) { xGamesOpen(); return true; }
+    if (X.chan === 'party' && !text.startsWith('/')) { xPartySay(text); return true; }
+    return text;
+}
+function xPartySay(text) {
+    text = cleanText(text.trim().slice(0, 200)); if (!text) return;
+    if (!xInParty()) { systemMsg('You\'re not in a party · invite friends from Esc → Friends'); xSetChan('all'); return; }
+    Net.send({ t: 'pchat', text });
+    xPartyLine(myAvatar.name, text); Sound.pop();
+}
+function xPartyLine(name, text) { chatLine(`<span class="pchat">🎉 <b>[Party] ${esc(name)}:</b> ${esc(cleanText(text))}</span>`); }
+function xSetChan(c) {
+    if (c === 'party' && !xInParty()) { systemMsg('Party chat needs a party · invite friends from Esc → Friends'); c = 'all'; }
+    X.chan = c; xChanUi();
+}
+function xChanUi() {
+    const p = xInParty(); if (!p && X.chan === 'party') X.chan = 'all';
+    const b = $('chatChan'), party = X.chan === 'party';
+    b.classList.toggle('hidden', !p); b.classList.toggle('party', party);
+    b.textContent = party ? '🎉 Party' : 'All';
+    b.title = party ? 'Talking to your party · Tab or click: everyone' : 'Talking to everyone · Tab or click: your party';
+    const ph = party ? 'Message your party · Tab: everyone' : p ? 'Chat · Tab: party chat' : 'To chat click here or press / key';
+    if ($('chatIn').placeholder !== ph) $('chatIn').placeholder = ph;
+    $('chatIn').classList.toggle('party', party);
+}
+$('chatChan').addEventListener('mousedown', (e) => e.preventDefault());
+$('chatChan').addEventListener('click', () => { xSetChan(X.chan === 'party' ? 'all' : 'party'); $('chatIn').focus(); });
+setInterval(xChanUi, 500);
+
+// ---------- messages from the server: party chat, announcements, moderation ----------
+function xHandle(m) {
+    switch (m.t) {
+        case 'pchat': { const r = Net.remotes.get(m.id); if (r && r.ch && r.ch.blocked) return; xPartyLine(r ? r.name : m.name || 'Player', m.text); Sound.pop(); break; }
+        case 'announce': xAnnounce(m.text, m.secs); break;
+        case 'clearchat': $('chatLog').innerHTML = ''; systemMsg('An admin cleared the chat'); break;
+        case 'sys': systemMsg(m.text); break;
+        case 'rename': {
+            myAvatar.name = String(m.name || 'Wobbler').slice(0, 20); if (m.user) myAvatar.user = String(m.user).slice(0, 20);
+            saveAvatar(); if (me) { me.cfg = myAvatar; me.user = myAvatar.user; me.rebuild(); }
+            systemMsg(m.filter ? `Your name isn't allowed online, so you're now ${myAvatar.name} · change it in Avatar → Name` : `An admin changed your name to ${myAvatar.name}`);
+            toast(m.filter ? 'Your name was changed by the word filter' : `🛡️ Your name is now ${myAvatar.name}`, 3500);
+            break;
+        }
+        case 'tp': {
+            if (mgBusy()) { systemMsg(`🛡️ An admin tried to bring you over, but you're in a game`); break; }
+            mgFreeMe(); if (me.dead) { me.deadT = 99; me.updateDead(0); }
+            me.pos.set(+m.x + 3, +m.y + 0.2, +m.z); me.vel.set(0, 0, 0); cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
+            systemMsg('🛡️ An admin brought you to them'); Sound.spawn();
+            break;
+        }
+        case 'kicked': case 'banned': {
+            Net.blocked = true;
+            const until = m.until ? new Date(m.until) : null;
+            $('xBootT').textContent = m.t === 'kicked' ? 'You were removed from the server' : 'You\'re banned from online play';
+            $('xBootS').innerHTML = (m.reason ? `Reason: <b>${esc(m.reason)}</b><br>` : '') + (m.t === 'kicked' ? 'You can come back online in a couple of minutes.' : until ? `Until ${until.toLocaleString()}.` : '') + '<br>You can still play on your own.';
+            $('xBoot').classList.remove('hidden'); recalcUi();
+            if (document.pointerLockElement) document.exitPointerLock();
+            break;
+        }
+        case 'admin': admGot(m); break;
+    }
+}
+function xOnWelcome(m) {
+    if (m.motd && m.motd !== X.motdSeen) { X.motdSeen = m.motd; chatLine(`<span class="motd">📌 ${esc(m.motd)}</span>`); xAnnounce(m.motd, 7, '📌 Message of the day'); }
+    if (ADM.pw) Net.send({ t: 'alogin', pw: ADM.pw });   // logged in as admin before the connection dropped
+}
+function xAnnounce(text, secs = 8, head = '📢 Announcement') {
+    const el = $('xAnn');
+    el.innerHTML = `<small>${head}</small>${esc(text)}`;
+    el.classList.remove('hidden', 'go'); void el.offsetWidth; el.classList.add('go');
+    clearTimeout(X.annT); X.annT = setTimeout(() => el.classList.add('hidden'), Math.max(3, Math.min(30, +secs || 8)) * 1000);
+    if (head.startsWith('📢')) { chatLine(`<span class="ann">📢 <b>Announcement:</b> ${esc(text)}</span>`); Sound.horn(); }
+}
+$('xAnn').addEventListener('click', () => $('xAnn').classList.add('hidden'));
+$('xBootOk').addEventListener('click', () => { $('xBoot').classList.add('hidden'); recalcUi(); });
+
+// ---------- the Games menu: every game in town, how many are playing, and a ride there ----------
+const XG = [
+    { id: 'arena', name: 'Wobble Strike', icon: '🎯', desc: 'Tactical team shooter with agents and abilities', obj: 'Wobble Strike', where: 'Pixel Arcade' },
+    { id: 'soccer', name: 'Wobbly Soccer', icon: '⚽', desc: 'Physics soccer: charge your jump, head the ball', obj: 'Wobbly Soccer', where: 'Pixel Arcade' },
+    { id: 'kart', name: 'Wobble Kart', icon: '🏎️', desc: 'Kart racing with drifts and boosts', obj: 'Wobble Kart', where: 'Race track' },
+    { id: 'brawl', name: 'Wobble Brawl', icon: '🥊', desc: 'Platform fighter: knock everyone off the stage', obj: 'Wobble Brawl', where: 'The Dome' },
+    { id: 'prop', name: 'Prop Hunt', icon: '📦', desc: 'Hide as a prop, or blast the ones that aren\'t real', obj: 'Prop Hunt', where: 'Lawn west of the shops' },
+    { id: 'camo', name: 'Paint & Seek', icon: '🎨', desc: 'Paint yourself to blend in, then don\'t move', obj: 'Paint & Seek', where: 'East end of Main Street' },
+    { id: 'cards', name: 'Wobble Bluff', icon: '🃏', desc: 'Bluffing card game: sit at the table to join', obj: 'Wobble Bluff', where: 'Bluff Café, Main Street' },
+    { id: 'obby', name: 'The Obby', icon: '🧗', desc: 'Parkour over the lava · checkpoints on the way', pos: () => new V3(-174, 0.8, 34), where: 'Behind the park' }
+];
+function xGameSpot(g) {
+    if (g.pos) return { pos: g.pos(), act: null };
+    const its = interacts.filter(it => it.obj === g.obj); if (!its.length) return null;
+    if (g.id === 'cards') {   // the table: stand on the café deck, sit in a free chair to play
+        const c = its.reduce((a, it) => a.add(it.pos), new V3()).multiplyScalar(1 / its.length);
+        const free = its.find(it => it.r > 0);
+        return { pos: new V3(c.x, 0, c.z + 11), act: free ? free.act : null, full: !free };
+    }
+    return { pos: its[0].pos.clone(), act: its[0].act };
+}
+function xPlaying(g) {
+    if (!Net.on) return '';
+    const here = [...Net.remotes.values()].filter(r => r.zone === g.id);
+    const m = Net.match(g.id), lob = m ? m.members.length + m.waiting.length : 0;
+    const bits = [];
+    if (here.length) bits.push(`<b>${here.length}</b> playing`);
+    else if (lob) bits.push(`<b>${lob}</b> in the lobby`);
+    const fr = here.filter(r => socInParty(r.id) || Social.friends.some(f => f.pid && f.pid === r.pid));
+    if (fr.length) bits.push(fr.slice(0, 3).map(r => `<span class="${socInParty(r.id) ? 'pt' : 'fr'}">${socInParty(r.id) ? '🎉' : '★'} ${esc(r.name)}</span>`).join(' '));
+    return bits.join(' · ');
+}
+function xGamesRender() {
+    $('gmList').innerHTML = XG.map((g, i) => {
+        const pl = xPlaying(g);
+        return `<div class="gmcard"><div class="gmi">${g.icon}</div><div class="gmt"><b>${g.name}</b><span>${g.desc}</span><small>📍 ${g.where}${pl ? ' · ' + pl : ''}</small></div>
+            <div class="gmb"><button class="obtn" data-go="${i}">Go there</button>${g.pos ? '' : `<button class="obtn solid" data-play="${i}">${g.id === 'cards' ? 'Sit down' : 'Play'}</button>`}</div></div>`;
+    }).join('');
+    $('gmList').querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => xGoTo(XG[+b.dataset.go], false)));
+    $('gmList').querySelectorAll('[data-play]').forEach(b => b.addEventListener('click', () => xGoTo(XG[+b.dataset.play], true)));
+}
+function xGamesOpen() {
+    if (!gameActive) return;
+    closePops(); if (document.pointerLockElement) document.exitPointerLock();
+    xGamesRender(); $('gmPanel').classList.remove('hidden'); recalcUi(); Sound.click();
+    $('gmNote').textContent = mgBusy() ? 'You\'re in a game right now: leave it first (Esc → Leave) to go somewhere else.' : 'Go there takes you to the entrance · Play opens the game\'s lobby';
+}
+function xGamesClose() { $('gmPanel').classList.add('hidden'); recalcUi(); }
+function xGoTo(g, play) {
+    if (mgBusy()) { toast('Leave your game first (Esc → Leave)', 2200); return; }
+    const S = xGameSpot(g); if (!S) { toast('Couldn\'t find that game'); return; }
+    xGamesClose();
+    mgFreeMe(); if (me.dead) { me.deadT = 99; me.updateDead(0); }
+    me.pos.set(S.pos.x, Math.max(0, S.pos.y) + 0.2, S.pos.z); me.vel.set(0, 0, 0);
+    cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
+    Sound.spawn(); toast(`${g.icon} ${g.name}`, 1400);
+    if (play) {
+        if (g.id === 'cards' && S.full) { toast('The table is full · watch from the café, or sit when a chair frees up', 3000); return; }
+        if (S.act) setTimeout(() => { if (!mgBusy()) S.act(); }, 150);
+    }
+}
+$('sbGames').addEventListener('click', () => xGamesOpen());
+$('gmClose').addEventListener('click', () => xGamesClose());
+addEventListener('keydown', (e) => { if (e.code === 'KeyG' && !e.repeat && gameActive && !uiOpen && !chatFocused() && !mgBusy() && document.activeElement && document.activeElement.tagName !== 'INPUT') xGamesOpen(); });
+
+// overlay-only registry entries: Esc closes them and they count as "a menu is open"
+mgRegister({ id: '_games', overlays: ['gmPanel'], closeLobby: () => xGamesClose() });
+mgRegister({ id: '_boot', overlays: ['xBoot'], closeLobby: () => { $('xBoot').classList.add('hidden'); recalcUi(); } });
 
 // =====================================================================
 //  MAIN LOOP
