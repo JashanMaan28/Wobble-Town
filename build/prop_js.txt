@@ -1,0 +1,1494 @@
+// =====================================================================
+//  PROP HUNT: hiders turn into props and blend in, seekers have a few minutes to find them.
+//  The map (the Knick-Knack Depot, a cluttered toy shop + warehouse) is far from town at (PHX, 0, PHZ).
+//  Roles swap every round; the best total score wins. Found hiders join the seekers for the rest of the round.
+//  Online: each player runs their own character (and their prop); the host runs the bots, the phases,
+//  everyone's health, the found-checks and the score, and broadcasts them.
+// =====================================================================
+const PHX = -1200, PHZ = 3000;
+const PH_KEY = 'wobbleTown.prop.v1';
+const PH_DMG = 12, PH_MISS = 6, PH_HEAL = 3, PH_RANGE = 90, PH_FIRE = 0.3, PH_TAUNT_CD = 12, PH_CHANGE_CD = 1.2, PH_REACH = 22;
+const PH = {
+    active: false, over: false, net: null, cfg: { rounds: 3, n: 8, hide: 30, hunt: 180, diff: 'normal' },
+    ents: [], me: null, phase: 'idle', t: 0, round: 0, hTotal: 0, props: [], types: [], tIdx: {}, group: null, mat: null, solids: [], nav: null,
+    feed: [], marks: [], zoom: 1, fireHeld: false, syncT: 0, sendT: 0, dirty: false, survT: 0, vm: null, vmKick: 0, sel: null, aim: -1, saved: null,
+    hitT: 0, hurtT: 0, hudKey: '', shutter: null, shutterMesh: null, shutterOpen: false, results: null, floorTypes: null, poi: []
+};
+try { Object.assign(PH.cfg, JSON.parse(localStorage.getItem(PH_KEY) || '{}')); } catch (e) { /* ignore */ }
+const phSaveCfg = () => { try { localStorage.setItem(PH_KEY, JSON.stringify(PH.cfg)); } catch (e) { /* ignore */ } };
+const PH_SHARED = ['rounds', 'n', 'hide', 'hunt', 'diff'];
+const phShared = () => Object.fromEntries(PH_SHARED.map(k => [k, PH.cfg[k]]));
+const phHost = () => !PH.net || PH.net.host === Net.id;
+const PH_DIFF = {
+    easy: { notice: 0.022, err: 0.075, turn: 4, test: 9, flee: 0.3, react: 0.9 },
+    normal: { notice: 0.038, err: 0.045, turn: 6, test: 13, flee: 0.55, react: 0.6 },
+    hard: { notice: 0.065, err: 0.025, turn: 9, test: 20, flee: 0.75, react: 0.38 }
+};
+const PH_NAMES = [['Sir Lampsalot', 'sirlampsalot'], ['Crate Expectations', 'crate_exp'], ['Barrel Roll', 'barrelroll'], ['Mug Shot', 'mugshot99'], ['Teddy Spaghetti', 'teddyspag'],
+    ['Couch Potato', 'couchpotato'], ['Cone Ranger', 'cone_ranger'], ['Tyre Kicker', 'tyrekicker'], ['Bin There', 'binthere'], ['Plant Daddy', 'plantdaddy'], ['Quackers', 'quackers_'],
+    ['Boxanne', 'boxanne'], ['Chairman Meow', 'chairmanmeow'], ['Tabletop Tom', 'tabletoptom']];
+const PH_LIGHT = { top: '#5c9fe6', bot: '#dff0ff', gnd: '#7a6a5a', fog: '#d9ebf8', near: 320, far: 1500, sun: '#fff3df', sunInt: 2.3, elev: 1.15, az: 0.7, hemiSky: '#f2f0ff', hemiGnd: '#a08e76', hemi: 1.15, env: 0.8, exposure: 1.0, bloom: [0.22, 1.0], stars: 0, disc: 'sun' };
+function phRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const phWrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+// ---------- the props: each type is one merged mesh with vertex colours (base on the floor, centred) ----------
+function phParts() {
+    const L = [], E = (rx, ry, rz) => new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0));
+    const mk = (g, c, x, y, z, rx, ry, rz, sx = 1, sy = 1, sz = 1) => L.push([g, c, new THREE.Matrix4().compose(new V3(x, y, z), E(rx, ry, rz), new V3(sx, sy, sz))]);
+    return {
+        L,
+        box: (w, h, d, c, x, y, z, rx, ry, rz) => mk(new THREE.BoxGeometry(w, h, d), c, x, y, z, rx, ry, rz),
+        cyl: (rt, rb, h, c, x, y, z, seg = 16, rx, ry, rz) => mk(new THREE.CylinderGeometry(rt, rb, h, seg), c, x, y, z, rx, ry, rz),
+        sph: (r, c, x, y, z, sx = 1, sy = 1, sz = 1) => mk(new THREE.SphereGeometry(r, 16, 12), c, x, y, z, 0, 0, 0, sx, sy, sz),
+        tor: (R, r, c, x, y, z, rx, ry, rz) => mk(new THREE.TorusGeometry(R, r, 10, 22), c, x, y, z, rx, ry, rz),
+        cone: (r, h, c, x, y, z, seg = 16) => mk(new THREE.ConeGeometry(r, h, seg), c, x, y, z),
+        raw: (g, c, x, y, z, rx, ry, rz) => mk(g, c, x, y, z, rx, ry, rz)
+    };
+}
+function phMerge(L) {
+    const pos = [], nor = [], col = [];
+    for (const [g0, c, m] of L) {
+        const g = g0.index ? g0.toNonIndexed() : g0.clone(); g.applyMatrix4(m);
+        const P = g.attributes.position.array, N = g.attributes.normal.array, cc = new THREE.Color(c);
+        for (let i = 0; i < P.length; i++) { pos.push(P[i]); nor.push(N[i]); }
+        for (let i = 0; i < P.length / 3; i++) col.push(cc.r, cc.g, cc.b);
+        g.dispose(); g0.dispose();
+    }
+    const G = new THREE.BufferGeometry();
+    G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); G.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return G;
+}
+const PH_TYPE_DEFS = [
+    ['crate', 'Crate', '📦', (P) => {
+        const dk = '#8b5a2b';
+        P.box(3.7, 3.7, 3.7, '#c58c52', 0, 2, 0);
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(0.45, 4, 0.45, dk, sx * 1.8, 2, sz * 1.8);
+        for (const sy of [0.22, 3.78]) { for (const s of [-1, 1]) { P.box(4, 0.45, 0.45, dk, 0, sy, s * 1.8); P.box(0.45, 0.45, 4, dk, s * 1.8, sy, 0); } }
+        for (const s of [-1, 1]) { P.box(0.42, 4.9, 0.2, '#9c6a3a', 0, 2, s * 1.86, 0, 0, Math.PI / 4); P.box(0.2, 4.9, 0.42, '#9c6a3a', s * 1.86, 2, 0, Math.PI / 4, 0, 0); }
+    }],
+    ['box', 'Cardboard Box', '🗃️', (P) => {
+        P.box(3.2, 2.2, 2.6, '#c99a5e', 0, 1.1, 0);
+        P.box(0.7, 0.05, 2.64, '#eadcae', 0, 2.21, 0); for (const s of [-1, 1]) P.box(0.7, 0.7, 0.05, '#eadcae', 0, 1.85, s * 1.31);
+        P.box(0.95, 0.6, 0.05, '#ffffff', 0.95, 1.05, 1.31); P.box(0.5, 0.08, 0.06, '#d64545', 0.95, 1.12, 1.33);
+    }],
+    ['barrel', 'Barrel', '🛢️', (P) => {
+        P.cyl(1.22, 1.22, 3.6, '#2f7fd8', 0, 1.8, 0, 18);
+        for (const y of [0.45, 1.8, 3.15]) P.cyl(1.3, 1.3, 0.2, '#1f5aa0', 0, y, 0, 18);
+        P.cyl(1.1, 1.1, 0.06, '#3d8fe8', 0, 3.62, 0, 18); P.cyl(0.18, 0.18, 0.14, '#dddddd', 0.55, 3.68, 0.25, 8);
+    }],
+    ['chair', 'Chair', '🪑', (P) => {
+        P.box(2.2, 0.3, 2.2, '#d8504a', 0, 1.85, 0);
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(0.24, 1.7, 0.24, '#7a4b2a', sx * 0.9, 0.85, sz * 0.9);
+        P.box(2.2, 1.8, 0.26, '#d8504a', 0, 3.05, -0.97); for (const sx of [-1, 1]) P.box(0.26, 2.0, 0.28, '#7a4b2a', sx * 0.97, 2.95, -0.97);
+    }],
+    ['table', 'Table', '🟫', (P) => {
+        P.box(5, 0.32, 3.4, '#c98d4e', 0, 2.74, 0); P.box(4.6, 0.4, 3.0, '#a8703a', 0, 2.4, 0);
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.box(0.36, 2.4, 0.36, '#7a4b2a', sx * 2.15, 1.2, sz * 1.38);
+    }],
+    ['lamp', 'Floor Lamp', '💡', (P) => {
+        P.cyl(0.8, 0.9, 0.22, '#3a3d44', 0, 0.11, 0); P.cyl(0.1, 0.1, 4.9, '#c8ccd2', 0, 2.6, 0, 8);
+        P.cyl(0.65, 1.15, 1.4, '#fff1b8', 0, 5.6, 0, 18); P.sph(0.14, '#c8ccd2', 0, 6.38, 0);
+    }],
+    ['plant', 'Potted Plant', '🪴', (P) => {
+        P.cyl(1.0, 0.75, 1.5, '#c8643c', 0, 0.75, 0); P.cyl(1.08, 1.08, 0.22, '#b0532f', 0, 1.45, 0); P.cyl(0.92, 0.92, 0.06, '#5a3a22', 0, 1.5, 0);
+        P.cyl(0.12, 0.12, 1.2, '#4c7a2e', 0, 2.0, 0, 6);
+        P.sph(0.95, '#3e9b4f', 0, 2.6, 0); P.sph(0.75, '#4fb560', 0.55, 3.15, 0.25); P.sph(0.7, '#3a8c48', -0.5, 3.3, -0.2); P.sph(0.55, '#56c068', 0.05, 3.9, 0.1);
+    }],
+    ['cone', 'Traffic Cone', '🚧', (P) => {
+        P.box(1.7, 0.18, 1.7, '#e8641a', 0, 0.09, 0); P.cone(0.72, 2.3, '#ff7a1a', 0, 1.33, 0); P.cyl(0.37, 0.47, 0.32, '#f4f4f4', 0, 1.2, 0);
+    }],
+    ['tyre', 'Tyre', '🛞', (P) => { P.tor(1.0, 0.48, '#26272b', 0, 0.48, 0, Math.PI / 2); P.cyl(0.6, 0.6, 0.46, '#a7adb4', 0, 0.48, 0, 14); }],
+    ['bin', 'Trash Bin', '🗑️', (P) => {
+        P.cyl(1.0, 0.85, 2.7, '#3f9b5a', 0, 1.35, 0); P.cyl(1.1, 1.1, 0.25, '#2f7a45', 0, 2.82, 0); P.box(0.6, 0.2, 0.25, '#2f7a45', 0, 3.02, 0);
+        for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; P.box(0.1, 2.2, 0.1, '#348a4e', Math.cos(a) * 0.95, 1.35, Math.sin(a) * 0.95); }
+    }],
+    ['mug', 'Mug', '☕', (P) => { P.cyl(0.42, 0.38, 0.9, '#e85d75', 0, 0.45, 0, 14); P.cyl(0.36, 0.36, 0.04, '#4a2e1a', 0, 0.88, 0, 14); P.tor(0.24, 0.07, '#e85d75', 0.44, 0.48, 0); }],
+    ['books', 'Books', '📚', (P) => {
+        P.box(1.7, 0.34, 1.2, '#c0392b', 0, 0.17, 0); P.box(1.55, 0.32, 1.1, '#2e86de', 0.05, 0.5, 0.02, 0, 0.12, 0); P.box(1.6, 0.3, 1.15, '#27ae60', -0.04, 0.81, 0, 0, -0.08, 0);
+        P.box(1.5, 0.26, 0.04, '#f5f0e1', 0, 0.17, 0.6); P.box(1.4, 0.24, 0.04, '#f5f0e1', 0.1, 0.5, 0.58);
+    }],
+    ['teddy', 'Teddy Bear', '🧸', (P) => {
+        const b = '#b9804f', l = '#ead2b0';
+        P.sph(0.72, b, 0, 0.85, 0, 1, 1.1, 0.9); P.sph(0.45, l, 0, 0.85, 0.32, 1, 1.1, 0.5); P.sph(0.55, b, 0, 1.8, 0.05);
+        for (const s of [-1, 1]) { P.sph(0.2, '#a06c40', s * 0.42, 2.22, 0); P.sph(0.07, '#111111', s * 0.2, 1.92, 0.5); P.sph(0.28, b, s * 0.72, 1.0, 0.15, 1, 1.4, 1); P.sph(0.3, b, s * 0.38, 0.28, 0.38, 1, 1, 1.4); }
+        P.sph(0.22, l, 0, 1.72, 0.5); P.sph(0.08, '#222222', 0, 1.78, 0.7);
+    }],
+    ['ball', 'Beach Ball', '🏐', (P) => {
+        const cs = ['#e74c3c', '#ffffff', '#3498db', '#f1c40f'];
+        for (let k = 0; k < 4; k++) P.raw(new THREE.SphereGeometry(1, 16, 12, k * Math.PI / 2, Math.PI / 2), cs[k], 0, 1, 0);
+    }],
+    ['tv', 'TV', '📺', (P) => {
+        P.box(3.2, 2.3, 2.0, '#3b3f47', 0, 1.45, 0); P.box(2.6, 1.7, 0.06, '#7fdcff', 0, 1.5, 1.0); P.box(0.3, 0.3, 0.06, '#ff6b6b', 1.35, 0.55, 1.0);
+        for (const s of [-1, 1]) { P.box(0.4, 0.3, 1.2, '#2a2d33', s * 1.2, 0.15, 0); P.box(0.08, 1.4, 0.08, '#9aa1a9', s * 0.4, 3.1, 0, 0, 0, -s * 0.45); }
+    }],
+    ['sofa', 'Sofa', '🛋️', (P) => {
+        P.box(6.4, 1.0, 3.0, '#5b6fd6', 0, 0.8, 0);
+        for (const s of [-1, 1]) { P.box(2.5, 0.5, 2.2, '#7184ea', s * 1.32, 1.55, 0.3); P.box(0.7, 1.6, 3.0, '#5068c8', s * 2.85, 1.6, 0); P.box(0.3, 0.3, 0.3, '#3a2a1a', s * 2.9, 0.15, 1.25); P.box(0.3, 0.3, 0.3, '#3a2a1a', s * 2.9, 0.15, -1.25); }
+        P.box(6.4, 1.9, 0.7, '#5b6fd6', 0, 2.15, -1.15);
+    }],
+    ['duck', 'Rubber Duck', '🦆', (P) => {
+        P.sph(0.8, '#ffd23f', 0, 0.7, -0.1, 1, 0.78, 1.25); P.sph(0.3, '#ffd23f', 0, 1.0, -1.05, 1, 1.2, 0.8); P.sph(0.5, '#ffd23f', 0, 1.45, 0.55);
+        P.box(0.42, 0.16, 0.42, '#ff8a1a', 0, 1.38, 1.0);
+        for (const s of [-1, 1]) { P.sph(0.08, '#111111', s * 0.22, 1.58, 0.95); P.sph(0.32, '#f2c22e', s * 0.72, 0.8, -0.15, 0.5, 0.8, 1.2); }
+    }],
+    ['drum', 'Toy Drum', '🥁', (P) => {
+        P.cyl(1.2, 1.2, 1.3, '#e23b3b', 0, 0.75, 0, 20); P.cyl(1.26, 1.26, 0.14, '#ffd23f', 0, 0.12, 0, 20); P.cyl(1.26, 1.26, 0.14, '#ffd23f', 0, 1.38, 0, 20);
+        P.cyl(1.15, 1.15, 0.04, '#f3efe6', 0, 1.47, 0, 20);
+        for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; P.box(0.1, 1.1, 0.1, '#ffffff', Math.cos(a) * 1.2, 0.75, Math.sin(a) * 1.2); }
+    }],
+    ['cactus', 'Cactus', '🌵', (P) => {
+        P.cyl(0.62, 0.46, 0.8, '#d4733d', 0, 0.4, 0); P.cyl(0.32, 0.36, 1.6, '#4caf50', 0, 1.5, 0, 12); P.sph(0.32, '#4caf50', 0, 2.3, 0);
+        P.cyl(0.16, 0.16, 0.5, '#4caf50', 0.42, 1.45, 0, 10, 0, 0, Math.PI / 2); P.cyl(0.16, 0.16, 0.6, '#4caf50', 0.62, 1.72, 0, 10); P.sph(0.16, '#4caf50', 0.62, 2.02, 0);
+        P.sph(0.13, '#ff6fae', 0, 2.62, 0);
+    }]
+];
+function phBuildTypes() {
+    if (PH.types.length) return;
+    PH.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.02 });
+    for (const [id, name, icon, fn] of PH_TYPE_DEFS) {
+        const P = phParts(); fn(P);
+        const g = phMerge(P.L); g.computeBoundingBox();
+        const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
+        g.computeBoundingBox(); g.computeBoundingSphere();
+        const s = new V3(); g.boundingBox.getSize(s);
+        PH.tIdx[id] = PH.types.length;
+        PH.types.push({ id, name, icon, g, w: s.x, h: s.y, d: s.z, hp: Math.round(clamp(16 + Math.cbrt(s.x * s.y * s.z) * 21, 25, 140)) });
+    }
+}
+// half extents of a type's footprint turned by yaw (an axis-aligned box around the turned prop)
+function phExt(T, yaw, k = 0.92) { const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw)); return [(c * T.w / 2 + s * T.d / 2) * k, (s * T.w / 2 + c * T.d / 2) * k]; }
+const phMesh = (t) => { const m = new THREE.Mesh(PH.types[t].g, PH.mat); m.castShadow = true; m.receiveShadow = true; return m; };
+
+// ---------- the map: the Knick-Knack Depot ----------
+function phBuildTown() {
+    phBuildTypes();
+    PH.group = new THREE.Group(); PH.group.visible = false; scene.add(PH.group);
+    const S = (x0, y0, z0, x1, y1, z1, m, o) => { const s = solid(PHX + x0, y0, PHZ + z0, PHX + x1, y1, PHZ + z1, m, o); PH.solids.push(s); return s; };
+    const D = (x0, y0, z0, x1, y1, z1, m) => deco(PHX + x0, y0, PHZ + z0, PHX + x1, y1, PHZ + z1, m);
+    const rng = phRng(20261109), R = (a, b) => a + rng() * (b - a), RI = (n) => (rng() * n) | 0, PK = (a) => a[RI(a.length)];
+    const Q = () => RI(4) * Math.PI / 2, QY = () => (rng() < 0.7 ? Q() : R(0, Math.PI * 2));
+    const mOut = cmat('#e3a07a', { map: TEX.brick, tile: 9, noShadow: true }), mPart = cmat('#d9eaf6', { map: TEX.plaster, tile: 8, noShadow: true });
+    const mRoof = cmat('#7d848e', { rough: 0.9, noShadow: true }), mLight = cmat('#fffbea', { emissive: '#fff1c4', ei: 1.1, noShadow: true });
+    const mShelf = cmat('#3d7fd1', { metal: 0.3, rough: 0.5 }), mBeam = cmat('#ff9a3c', { rough: 0.5 }), mRack = cmat('#2f4f7a', { metal: 0.3, rough: 0.5 }), mRackB = cmat('#f2c230', { rough: 0.5 });
+    const mCount = cmat('#ff5f7e'), mTop = cmat('#f7f2ea'), mMezz = cmat('#c49467', { map: TEX.wood, tile: 6 }), mRail = cmat('#9fd6f2', { opacity: 0.35, rough: 0.1, noShadow: true });
+    const mRailT = cmat('#59606b', { metal: 0.5, rough: 0.4 }), mStair = cmat('#d2a676', { map: TEX.wood, tile: 4 }), mFence = cmat('#9aa3ad', { metal: 0.4, rough: 0.5 });
+    const mPallet = cmat('#b98a55', { rough: 0.85 }), mPit = cmat('#7b2ff7'), mTruck = cmat('#f4f4f4', { rough: 0.5 }), mCab = cmat('#e74c3c', { rough: 0.45 });
+    // ground + floors (each room has its own floor)
+    D(-350, -0.45, -350, 350, -0.08, 350, cmat('#ffffff', { map: TEX.grass, tile: 18 }));
+    D(-90, -0.2, 30, 30, 0, 70, cmat('#ffffff', { map: TEX.checker, tile: 8 }));
+    D(-90, -0.2, -70, 30, 0, 30, cmat('#f2ead8', { map: TEX.tile, tile: 6 }));
+    D(30, -0.2, -70, 90, 0, 0, cmat('#d6d8db', { map: TEX.sidewalk, tile: 10 }));
+    D(30, -0.2, 0, 90, 0, 70, cmat('#ffffff', { map: TEX.wood, tile: 7 }));
+    D(90, -0.2, -70, 150, 0, 10, M.asphalt);
+    for (let z = -64; z <= 4; z += 12) D(120, 0, z, 121, 0.04, z + 6, M.yellow);
+    // the shell: brick walls, a roof that lets the light in, a roller door to the loading dock
+    S(-91, 0, -71, 91, 28, -70, mOut); S(-91, 0, 70, -20, 28, 71, mOut); S(0, 0, 70, 91, 28, 71, mOut); S(-20, 11, 70, 0, 28, 71, mOut); S(-20, 0, 70.2, 0, 11, 70.6, M.glass); S(-91, 0, -70, -90, 28, 70, mOut);
+    S(90, 0, -70, 91, 28, -50, mOut); S(90, 0, -30, 91, 28, 70, mOut); S(90, 14, -50, 91, 28, -30, mOut);
+    D(89.6, 14, -50.6, 91.6, 15.4, -29.4, mRailT); D(90.2, 15.4, -50, 91.8, 17, -30, cmat('#c0c6cc', { metal: 0.4 }));
+    S(-91, 28, -71, 91, 29.5, 71, mRoof);
+    for (let x = -80; x <= 80; x += 20) for (let z = -60; z <= 60; z += 20) D(x - 3, 27.4, z - 0.8, x + 3, 28, z + 0.8, mLight);
+    D(-20.5, 10.6, 69.9, 0.5, 11.4, 71.1, mRailT); D(-10.3, 0, 70, -9.7, 11, 70.8, mRailT); D(-20.5, 0, 69.9, -19.9, 11, 71.1, mRailT); D(-0.1, 0, 69.9, 0.5, 11, 71.1, mRailT);
+    // inside walls (with doorways), the staff room where the seekers wait
+    for (const [a, b] of [[-70, -40], [-32, 20], [28, 50], [58, 70]]) S(29.5, 0, a, 30.5, 16, b, mPart);
+    for (const [a, b] of [[-40, -32], [20, 28], [50, 58]]) S(29.5, 12, a, 30.5, 16, b, mPart);
+    S(30, 0, -0.5, 52, 16, 0.5, mPart); S(62, 0, -0.5, 90, 16, 0.5, mPart); S(52, 12, -0.5, 62, 16, 0.5, mPart);
+    S(-90, 0, 43.5, -62, 16, 44.5, mPart); S(-62.5, 0, 44, -61.5, 16, 52, mPart); S(-62.5, 0, 62, -61.5, 16, 70, mPart); S(-62.5, 12, 52, -61.5, 16, 62, mPart);
+    for (let z = 47; z <= 66; z += 3.2) { S(-90, 0, z, -88, 8, z + 3, cmat('#5d8aa8', { metal: 0.3 })); D(-88.05, 5, z + 1.2, -87.9, 5.6, z + 1.8, mRailT); }
+    S(-84, 0, 66, -70, 1.8, 68.5, mMezz);
+    PH.shutter = S(-62.4, 0, 52, -61.6, 12, 62, null);
+    PH.shutterMesh = new THREE.Mesh(new THREE.BoxGeometry(0.6, 12, 10), new THREE.MeshStandardMaterial({ map: canvasTex(64, 256, (g, w, h) => { for (let i = 0; i < 32; i++) { g.fillStyle = i % 2 ? '#b8c0c8' : '#9aa3ad'; g.fillRect(0, i * 8, w, 8); } }), roughness: 0.5, metalness: 0.4 }));
+    PH.shutterMesh.position.set(PHX - 62, 6, PHZ + 57); PH.shutterMesh.castShadow = true; scene.add(PH.shutterMesh);
+    // signs
+    const sg = (x, y, z, w, h, t, s, bg, r) => addSign(PHX + x, y, PHZ + z, w, h, signTex(t, s, bg), r);
+    sg(-61.35, 13.9, 57, 9, 1.8, 'STAFF ONLY', 'SEEKERS START HERE', '#c0392b', Math.PI / 2);
+    sg(-54, 22, -69.4, 34, 5, 'KNICK-KNACK DEPOT', 'TOYS · HOME · EVERYTHING', '#7b2ff7', 0);
+    sg(-10, 15, 70.2, 28, 4, 'KNICK-KNACK DEPOT', 'OPEN EVERY DAY', '#7b2ff7', 0);
+    sg(29.35, 14, -36, 8, 1.6, 'STORAGE', '', '#2f4f7a', -Math.PI / 2); sg(29.35, 14, 24, 8, 1.6, 'SHOWROOM', '', '#16a085', -Math.PI / 2);
+    sg(30.7, 14, -36, 8, 1.6, 'TOYS', '', '#ff5f7e', Math.PI / 2); sg(89.35, 18.5, -40, 12, 2, 'LOADING DOCK', '', '#e67e22', -Math.PI / 2);
+    sg(-49, 17, -47.6, 14, 2.4, 'OFFICE', 'UP THE STAIRS', '#2e86de', 0);
+    for (const [x, t, c] of [[-78, 'TEDDY TOWN', '#e67e22'], [-62, 'HOME & KITCHEN', '#16a085'], [-46, 'FUN & GAMES', '#e74c3c'], [-30, 'BITS & BOBS', '#8e44ad']]) sg(x, 11.2, 14.45, 7, 1.4, t, '', c, 0);
+
+    // ---------- prop placement (seeded, so every player's map is the same) ----------
+    const addProp = (id, x, y, z, yaw = 0) => {
+        const t = PH.tIdx[id], T = PH.types[t], [hx, hz] = phExt(T, yaw, 1);
+        const p = { t, x: PHX + x, y, z: PHZ + z, yaw, hx, hz, wob: 0, k: -1, s: null };
+        p.s = solid(p.x - hx, y, p.z - hz, p.x + hx, y + T.h, p.z + hz, null, { cam: false, prop: PH.props.length });
+        PH.props.push(p); PH.solids.push(p.s); return p;
+    };
+    const free = (id, x, y, z, yaw, pad = 0.4) => {
+        const T = PH.types[PH.tIdx[id]], [hx, hz] = phExt(T, yaw, 1), X = PHX + x, Z = PHZ + z;
+        for (const s of PH.solids) if (X + hx + pad > s.min.x && X - hx - pad < s.max.x && Z + hz + pad > s.min.z && Z - hz - pad < s.max.z && s.min.y < y + T.h && s.max.y > y + 0.05) return false;
+        return true;
+    };
+    const keepOut = [[-48, 46, -10, 66], [-16, -50, -8, -26], [86, -52, 96, -28], [-63, 50, -56, 64]];
+    const scatter = (ids, n, x0, z0, x1, z1, y = 0) => {
+        for (let k = 0; k < n; k++) for (let tr = 0; tr < 30; tr++) {
+            const id = PK(ids), x = R(x0, x1), z = R(z0, z1), yaw = QY();
+            if (keepOut.some(([a, b, c, d]) => x > a && x < c && z > b && z < d)) continue;
+            if (free(id, x, y, z, yaw)) { addProp(id, x, y, z, yaw); break; }
+        }
+    };
+    const stack = (id, x, z, n, yaw = 0) => { let y = 0; const T = PH.types[PH.tIdx[id]]; for (let i = 0; i < n; i++) { addProp(id, x, y, z, yaw + (i % 2 ? R(-0.12, 0.12) : 0)); y += T.h; } };
+    const onTop = (base, ids, n) => {   // a few small things on a table / counter top
+        const T = PH.types[base.t], top = base.y + T.h, c = Math.cos(base.yaw), s = Math.sin(base.yaw);
+        for (let k = 0; k < n; k++) for (let tr = 0; tr < 12; tr++) {
+            const id = PK(ids), lx = R(-T.w / 2 + 0.7, T.w / 2 - 0.7), lz = R(-T.d / 2 + 0.6, T.d / 2 - 0.6);
+            const x = base.x - PHX + lx * c + lz * s, z = base.z - PHZ - lx * s + lz * c, yaw = R(0, Math.PI * 2);
+            if (free(id, x, top, z, yaw, 0.15)) { addProp(id, x, top, z, yaw); break; }
+        }
+    };
+    // a shelf unit along z: base, 3 shelves + top, end panels. Small things on every level.
+    const shelf = (cx, z0, z1, depth, theme, fills) => {
+        const x0 = cx - depth / 2, x1 = cx + depth / 2, zm = (z0 + z1) / 2;
+        S(x0, 0, z0, x1, 0.6, z1, mShelf);
+        for (const y of [3.1, 5.9, 8.7]) { S(x0, y, z0, x1, y + 0.3, z1, mShelf); D(x0 - 0.05, y, z0, x1 + 0.05, y + 0.3, z0 + 0.05, mBeam); }
+        for (const z of [z0 - 0.4, z1]) S(x0, 0, z, x1, 9.3, z + 0.4, mBeam);
+        S(cx - 0.2, 0.6, zm - 0.2, cx + 0.2, 8.7, zm + 0.2, mShelf);
+        [0.6, 3.4, 6.2, 9.0].forEach((y, lv) => {
+            let z = z0 + 0.6;
+            while (z < z1 - 1) {
+                const id = PK(theme), T = PH.types[PH.tIdx[id]], yaw = Q() + (rng() < 0.3 ? R(-0.2, 0.2) : 0), [hx, hz] = phExt(T, yaw, 1);
+                if ((lv < 3 && T.h > 2.3) || hx > depth / 2 - 0.1) { z += 0.5; continue; }
+                const zz = z + hz;
+                if (zz + hz > z1 - 0.2) break;
+                if (rng() < fills[lv] && Math.abs(zz - zm) > hz + 0.25) addProp(id, cx + R(-(depth / 2 - hx - 0.1), depth / 2 - hx - 0.1), y, zz, yaw);
+                z = zz + hz + R(0.4, 2.2);
+            }
+        });
+    };
+    const TOYS = ['teddy', 'duck', 'ball', 'drum'], HOME = ['mug', 'books', 'cactus', 'mug', 'books'], FUN = ['duck', 'drum', 'books', 'teddy', 'ball'], BITS = ['box', 'books', 'mug', 'cactus', 'duck'];
+    [[-78, TOYS], [-62, HOME], [-46, FUN], [-30, BITS]].forEach(([cx, th]) => { shelf(cx, -42, -18, 3.4, th, [0.75, 0.7, 0.6, 0.35]); shelf(cx, -10, 14, 3.4, th, [0.75, 0.7, 0.6, 0.35]); });
+    // the toy aisles' floors
+    scatter(['teddy', 'duck', 'ball', 'drum', 'box'], 22, -88, -46, -26, 26);
+    scatter(['cone', 'bin', 'box', 'plant'], 6, -88, -46, -26, 26);
+    // the open shop floor: a ball pit, display tables, big toys
+    S(4, 0, -8.6, 18, 1.8, -8, mPit); S(4, 0, 8, 18, 1.8, 8.6, mPit); S(4, 0, -8, 4.6, 1.8, 8, mPit); S(17.4, 0, -8, 18, 1.8, 8, mPit);
+    D(4.6, 0, -8, 17.4, 0.05, 8, cmat('#3bd9b0'));
+    for (let k = 0; k < 18; k++) for (let tr = 0; tr < 30; tr++) { const x = R(5.8, 16.2), z = R(-6.8, 6.8); if (free('ball', x, 0, z, 0, 0.05)) { addProp('ball', x, 0, z, R(0, 6)); break; } }
+    for (const [x, z, yaw] of [[-18, 20, 0], [10, 22, Math.PI / 2], [20, -32, 0], [-2, -40, Math.PI / 2]]) { const tb = addProp('table', x, 0, z, yaw); onTop(tb, ['mug', 'books', 'cactus', 'duck'], 3); }
+    stack('box', -20, -6, 3, 0.2); stack('box', -16, -2, 2, -0.3); stack('crate', 24, -16, 2, 0); stack('crate', 24, 14, 1, 0.4);
+    for (const [x, z] of [[-26, 27], [27, 27], [27, -46], [-4, 27]]) addProp('plant', x, 0, z, R(0, 6));
+    for (const [x, z] of [[-24, 8], [26, 4], [-6, -22]]) addProp('lamp', x, 0, z, 0);
+    for (const [x, z] of [[26, -6], [24, -2]]) addProp('barrel', x, 0, z, 0);
+    scatter(['teddy', 'ball', 'drum', 'duck', 'box', 'barrel', 'bin', 'cone', 'chair'], 18, -24, -46, 28, 28);
+    // under the mezzanine: storage cages
+    for (const [x, z, n] of [[-84, -64, 2], [-76, -64, 1], [-56, -65, 2], [-34, -64, 2], [-20, -64, 1]]) stack('crate', x, z, n, 0);
+    for (const [x, z] of [[-70, -56], [-67, -58.5], [-46, -54], [-44, -57]]) addProp('barrel', x, 0, z, 0);
+    for (const [x, z] of [[-88, -52], [-26, -56]]) { addProp('tyre', x, 0, z, 0); addProp('tyre', x, 0.96, z, 0.4); }
+    scatter(['box', 'box', 'bin', 'crate', 'tyre', 'drum'], 12, -88, -69, -8, -50);
+    // the mezzanine (an office up the stairs)
+    S(-90, 11.4, -70, -8, 12, -48, mMezz);
+    for (const x of [-80, -60, -40, -24]) S(x - 0.5, 0, -48.6, x + 0.5, 11.4, -47.6, mRailT);
+    S(-90, 12, -48.4, -16, 15, -48, mRail); S(-10, 12, -48.4, -8, 15, -48, mRail); S(-8.4, 12, -70, -8, 15, -48, mRail);
+    D(-90, 15, -48.5, -16, 15.3, -47.9, mRailT); D(-10, 15, -48.5, -8, 15.3, -47.9, mRailT); D(-8.5, 15, -70, -7.9, 15.3, -48, mRailT);
+    for (let i = 0; i < 15; i++) { const za = -48 + (14 - i) * 4 / 3; S(-16, 0, za, -10, (i + 1) * 0.8, za + 4 / 3, mStair); }
+    for (let i = 0; i < 15; i += 2) { const za = -48 + (14 - i) * 4 / 3 + 0.5, top = (i + 1) * 0.8; for (const x of [-16.3, -9.9]) D(x - 0.15, top, za - 0.15, x + 0.15, top + 3.2, za + 0.15, mRailT); }
+    for (const [x, z, yaw] of [[-80, -62, 0], [-66, -62, 0], [-38, -56, Math.PI / 2]]) { const tb = addProp('table', x, 12, z, yaw); onTop(tb, ['mug', 'books', 'cactus'], 3); addProp('chair', x + (yaw ? -3 : 0), 12, z + (yaw ? 0 : 3), yaw ? Math.PI / 2 * 3 : Math.PI); }
+    addProp('sofa', -52, 12, -66, 0); addProp('tv', -52, 12, -55, Math.PI); addProp('lamp', -58, 12, -66, 0); addProp('lamp', -88, 12, -68, 0);
+    for (const [x, z] of [[-88, -50], [-46, -50], [-24, -68]]) addProp('plant', x, 12, z, R(0, 6));
+    stack('crate', -28, -66, 2, 0); stack('box', -22, -60, 2, 0.1); addProp('bin', -72, 12, -52, 0);
+    scatter(['box', 'books', 'bin', 'chair', 'cactus', 'crate'], 8, -88, -69, -20, -50, 12);
+    // the front hall: checkouts, a snack corner, plants by the door
+    for (const x0 of [-50, -30, -10]) { S(x0, 0, 36, x0 + 8, 3.4, 40, mCount); D(x0 - 0.2, 3.4, 35.8, x0 + 8.2, 3.6, 40.2, mTop); }
+    for (const x0 of [-50, -30, -10]) { if (rng() < 0.8) addProp('mug', x0 + R(1, 7), 3.6, R(36.8, 39.2), R(0, 6)); if (rng() < 0.7) addProp('books', x0 + R(1, 7), 3.6, R(36.8, 39.2), R(0, 6)); }
+    for (const [x, z] of [[-24, 66], [4, 66], [-56, 32], [27, 34]]) addProp('plant', x, 0, z, R(0, 6));
+    for (const [x, z] of [[-28, 67], [8, 67], [-58, 67]]) addProp('bin', x, 0, z, 0);
+    for (const [x, z] of [[-4, 46], [-1, 48.5]]) addProp('cone', x, 0, z, R(0, 6));
+    for (const [x, z] of [[12, 52], [22, 61]]) { const tb = addProp('table', x, 0, z, 0); onTop(tb, ['mug', 'mug', 'books'], 2); for (const dz of [-2.8, 2.8]) addProp('chair', x + R(-1, 1), 0, z + dz, dz > 0 ? Math.PI : 0); }
+    addProp('lamp', 27, 0, 46, 0); stack('box', -58, 47, 2, 0.15); addProp('box', -54, 0, 47, 1.4);
+    scatter(['box', 'cone', 'bin', 'plant', 'chair', 'teddy', 'ball'], 8, -60, 42, 28, 68);
+    // the storage room: pallet racks, crate stacks, barrels, tyres
+    for (const cx of [39, 55]) for (const [z0, z1] of [[-66, -46], [-26, -6]]) {
+        const x0 = cx - 3, x1 = cx + 3;
+        for (const z of [z0, (z0 + z1) / 2, z1]) for (const x of [x0, x1 - 0.5]) S(x, 0, z - 0.25, x + 0.5, 11, z + 0.25, mRack);
+        for (const y of [5, 10.5]) { S(x0, y, z0, x1, y + 0.5, z1, mRack); D(x0 - 0.05, y, z0, x0, y + 0.5, z1, mRackB); D(x1, y, z0, x1 + 0.05, y + 0.5, z1, mRackB); }
+        for (const [y, lv] of [[0, 0], [5.5, 1], [11, 2]]) for (let z = z0 + 2.6; z < z1 - 2; z += 5) {
+            if (Math.abs(z - (z0 + z1) / 2) < 2.4 || rng() < 0.25) continue;
+            addProp(lv === 2 ? PK(['box', 'box', 'tyre']) : lv === 1 ? PK(['crate', 'box', 'barrel']) : PK(['crate', 'crate', 'barrel', 'box']), cx + R(-0.4, 0.4), y, z, Q());
+        }
+    }
+    for (const [x, z, n] of [[68, -64, 2], [74, -64, 3], [82, -62, 1], [70, -20, 2], [84, -6, 2]]) stack('crate', x, z, n, rng() < 0.5 ? 0 : 0.3);
+    for (const [x, z] of [[68, -44], [71, -46], [68, -48], [80, -34], [83, -36]]) addProp('barrel', x, 0, z, 0);
+    for (const [x, z, n] of [[84, -54, 3], [76, -10, 2], [46, -38, 3]]) for (let i = 0; i < n; i++) addProp('tyre', x, i * PH.types[PH.tIdx.tyre].h, z, R(0, 6));
+    for (const [x0, z0] of [[62, -30], [74, -26]]) { S(x0, 0, z0, x0 + 6, 0.6, z0 + 5, mPallet); addProp('box', x0 + 3, 0.6, z0 + 2.5, 0); }
+    scatter(['box', 'box', 'barrel', 'crate', 'bin', 'cone', 'tyre'], 14, 32, -69, 89, -2);
+    // the showroom: living rooms, a dining area, an office corner
+    D(36, 0, 6, 60, 0.04, 32, cmat('#e8b4c8')); D(64, 0, 6, 88, 0.04, 32, cmat('#b4d8e8'));
+    for (const cx of [48, 76]) {
+        S(cx - 5, 0, 8.6, cx + 5, 2, 11.4, M.woodDark); addProp('tv', cx, 2, 10, 0);
+        addProp('sofa', cx, 0, 28, Math.PI); const tb = addProp('table', cx, 0, 20, 0); onTop(tb, ['mug', 'books', 'mug'], 3);
+        addProp('lamp', cx - 9, 0, 29, 0); addProp('lamp', cx + 9, 0, 29, 0); addProp('chair', cx - 8, 0, 18, Math.PI / 2); addProp('plant', cx + 9, 0, 9, R(0, 6));
+    }
+    for (const [x, z] of [[42, 46], [54, 46], [42, 60], [54, 60]]) { const tb = addProp('table', x, 0, z, 0); onTop(tb, ['mug', 'mug', 'books', 'cactus'], 2); addProp('chair', x, 0, z - 2.9, 0); addProp('chair', x, 0, z + 2.9, Math.PI); }
+    for (const [x, z] of [[68, 46], [78, 46], [68, 60]]) { const tb = addProp('table', x, 0, z, 0); onTop(tb, ['books', 'mug', 'cactus', 'books'], 3); addProp('chair', x, 0, z + 3, Math.PI); }
+    shelf(88.2, 38, 66, 2.6, ['books', 'books', 'mug', 'cactus', 'duck'], [0.7, 0.7, 0.6, 0.3]);
+    for (const [x, z] of [[33, 3], [33, 67], [62, 67], [86, 3]]) addProp('plant', x, 0, z, R(0, 6));
+    addProp('lamp', 84, 0, 54, 0); addProp('bin', 74, 0, 66, 0); addProp('bin', 36, 0, 36, 0);
+    scatter(['box', 'chair', 'plant', 'books', 'teddy', 'lamp', 'bin'], 10, 32, 2, 88, 68);
+    // the loading dock: a lorry, pallets, tyres, cones, barrels
+    S(90, 0, -71, 151, 8, -70, mFence); S(90, 0, 10, 151, 8, 11, mFence); S(150, 0, -70, 151, 8, 10, mFence);
+    for (let x = 92; x < 150; x += 6) D(x, 8, -70.6, x + 0.4, 9, -70.2, mRailT);
+    S(122, 1.4, -66, 142, 12, -52, mTruck); S(142, 0, -65, 148, 8.5, -53, mCab); D(147.9, 4.5, -64, 148.1, 7.5, -54, M.glass);
+    for (const [x, z] of [[126, -66.6], [138, -66.6], [126, -51.4], [138, -51.4], [145, -65.6], [145, -52.4]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 1.2, 16), cmat('#26272b')); w.rotation.x = Math.PI / 2; w.position.set(PHX + x, 1.4, PHZ + z); w.castShadow = true; scene.add(w); }
+    sg(132, 7.5, -51.9, 17, 3.2, 'KNICK-KNACK', 'DELIVERIES', '#7b2ff7', 0); sg(132, 7.5, -66.1, 17, 3.2, 'KNICK-KNACK', 'DELIVERIES', '#7b2ff7', Math.PI);
+    S(134, 0, -14, 148, 6, -4, cmat('#2f7a45')); D(133.8, 6, -14.2, 148.2, 6.4, -3.8, cmat('#255f37'));
+    for (const [x0, z0] of [[98, -44], [106, -44], [98, -36]]) { S(x0, 0, z0, x0 + 6, 0.6, z0 + 5, mPallet); if (rng() < 0.8) addProp(rng() < 0.5 ? 'box' : 'crate', x0 + 3, 0.6, z0 + 2.5, Q()); }
+    for (const [x, z, n] of [[98, -64, 3], [104, -64, 2], [112, 4, 3], [144, -30, 2], [118, -10, 1]]) for (let i = 0; i < n; i++) addProp('tyre', x, i * PH.types[PH.tIdx.tyre].h, z, R(0, 6));
+    for (let x = 96; x < 146; x += 7) if (rng() < 0.75) addProp('cone', x + R(-1, 1), 0, R(4, 7), R(0, 6));
+    for (const [x, z] of [[104, -18], [107, -20], [104, -22], [130, -40], [132, -43]]) addProp('barrel', x, 0, z, 0);
+    for (const [x, z, n] of [[116, -30, 2], [140, -40, 1], [96, -8, 2]]) stack('crate', x, z, n, R(0, 0.4));
+    addProp('bin', 120, 0, -68, 0); addProp('bin', 148, 0, 6, 0);
+    scatter(['cone', 'tyre', 'box', 'barrel', 'crate', 'bin'], 12, 92, -68, 148, 8);
+    trees([[PHX + 162, PHZ - 84, 1.1], [PHX + 172, PHZ - 40, 1.25], [PHX + 165, PHZ + 2, 1.0], [PHX + 120, PHZ + 26, 1.15], [PHX + 150, PHZ + 30, 1.0], [PHX + 100, PHZ - 86, 1.2]]);
+    // where the seeker bots like to look (relative x, z, floor)
+    PH.poi = [[-84, -30], [-70, -2], [-54, -30], [-38, 2], [-54, 6], [-84, 6], [-20, -20], [0, 20], [-8, -10], [10, -30], [-40, 52], [0, 58], [18, 56], [-30, 32],
+        [46, -55], [48, -15], [76, -40], [76, -12], [62, -36], [48, 20], [76, 20], [48, 52], [76, 52], [62, 40], [110, -30], [130, -25], [100, -58], [112, 0], [138, -2],
+        [-70, -58], [-40, -60], [-80, -58], [-50, -58, 12], [-80, -56, 12], [-30, -58, 12], [-66, -54, 12]];
+    // one instanced mesh per type: the whole map's props in ~20 draw calls
+    PH.inst = PH.types.map((T, t) => {
+        const list = PH.props.filter(p => p.t === t); if (!list.length) return null;
+        const im = new THREE.InstancedMesh(T.g, PH.mat, list.length); im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
+        list.forEach((p, k) => { p.k = k; phPropMatrix(p, im); });
+        im.instanceMatrix.needsUpdate = true; PH.group.add(im); return im;
+    });
+    // floor-level props by type (what hider bots copy)
+    const by = {};
+    PH.props.forEach((p, i) => { if (p.y < 0.5 || Math.abs(p.y - 12) < 0.3) (by[p.t] = by[p.t] || []).push(i); });
+    PH.floorTypes = Object.entries(by).map(([t, l]) => ({ t: +t, l })).filter(o => PH.types[o.t].h < 6.6);
+    phBuildKiosk();
+}
+const _phO = new THREE.Object3D();
+function phPropMatrix(p, im = PH.inst[p.t]) {
+    _phO.position.set(p.x, p.y, p.z); _phO.rotation.set(Math.cos(simT * 31) * 0.05 * p.wob, p.yaw, Math.sin(simT * 38) * 0.09 * p.wob); _phO.updateMatrix();
+    im.setMatrixAt(p.k, _phO.matrix); im.instanceMatrix.needsUpdate = true;
+}
+// the town entrance: a striped stall on the lawn west of the shops
+function phBuildKiosk() {
+    const cx = -170, cz = -45;
+    deco(cx - 12, 0, cz - 9, cx + 12, 0.08, cz + 9, cmat('#f6e7c1', { map: TEX.tile, tile: 4 }));
+    for (const [dx, dz] of [[-11, -8], [11, -8], [-11, 8], [11, 8]]) solid(cx + dx - 0.5, 0, cz + dz - 0.5, cx + dx + 0.5, 11, cz + dz + 0.5, cmat('#ffd23f'));
+    for (let i = 0; i < 8; i++) deco(cx - 12 + i * 3, 11, cz - 9.6, cx - 9 + i * 3, 11.9 + (i % 2) * 0.3, cz + 9.6, cmat(i % 2 ? '#ffffff' : '#7b2ff7'));
+    deco(cx - 10, 12.1, cz + 9.0, cx + 10, 15.1, cz + 9.4, cmat('#2b2e35'));
+    addSign(cx, 13.6, cz + 9.45, 19, 2.6, signTex('PROP HUNT', 'PRESS E · HIDE AS A PROP', '#7b2ff7'), 0);
+    addSign(cx, 13.6, cz + 8.95, 19, 2.6, signTex('PROP HUNT', 'HIDE · SEEK · TAUNT', '#7b2ff7'), Math.PI);
+    deco(cx - 11.5, 0, cz - 8.6, cx + 11.5, 8, cz - 8.2, cmat('#e9dcf9', { map: TEX.plaster, tile: 6 }));
+    // a few props with googly eyes: one of them is not like the others
+    const eyeW = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 }), eyeB = new THREE.MeshStandardMaterial({ color: '#111111', roughness: 0.3 });
+    const show = (id, x, y, z, yaw, eyes) => {
+        const t = PH.tIdx[id], T = PH.types[t], m = phMesh(t); m.position.set(cx + x, y, cz + z); m.rotation.y = yaw; scene.add(m);
+        const [hx, hz] = phExt(T, yaw, 1); solid(cx + x - hx, y, cz + z - hz, cx + x + hx, y + T.h, cz + z + hz, null);
+        if (eyes) for (const s of [-1, 1]) {
+            const w = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), eyeW), b = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), eyeB);
+            w.position.set(s * 0.6, T.h * eyes, T.d / 2 + 0.05); b.position.set(s * 0.6 + 0.06, T.h * eyes - 0.08, T.d / 2 + 0.38); m.add(w); m.add(b);
+        }
+    };
+    show('crate', -6, 0, -3, 0, 0.62); show('crate', -6, 4, -3, 0.25, 0); show('barrel', 6, 0, -4, 0, 0); show('barrel', 8.6, 0, -2.2, 0, 0.7);
+    show('lamp', -9, 0, 5, 0, 0); show('cone', -4, 0, 7, 0.3, 0); show('cone', 4, 0, 7, -0.4, 0.55); show('plant', 9, 0, 5, 1, 0); show('teddy', 0, 0, -5, 0, 0); show('duck', 2.6, 0, -6, -0.3, 0);
+    interacts.push({ pos: new V3(cx, 0, cz + 3), r: 12, h: 6, text: 'Play', obj: 'Prop Hunt', act: () => phOpenLobby() });
+}
+
+// ---------- collision for a prop: like the humanoid one, but sized to the prop ----------
+function phPhysics(ch, dt, wish, jump, hx, hz, hgt, spd = WALK) {
+    const want = wish.clone().multiplyScalar(spd), acc = 160 * dt;
+    const dvx = want.x - ch.vel.x, dvz = want.z - ch.vel.z, dl = Math.hypot(dvx, dvz);
+    if (dl > acc) { ch.vel.x += dvx / dl * acc; ch.vel.z += dvz / dl * acc; } else { ch.vel.x = want.x; ch.vel.z = want.z; }
+    if (jump && ch.grounded) { ch.vel.y = JUMP * 0.92; ch.grounded = false; ch.jumped = true; if (ch.isPlayer) Sound.jump(); }
+    ch.vel.y = Math.max(-220, ch.vel.y - GRAV * dt);
+    const wasG = ch.grounded;
+    phAxis(ch, 'x', ch.vel.x * dt, hx, hz, hgt); phAxis(ch, 'z', ch.vel.z * dt, hx, hz, hgt);
+    const prevY = ch.pos.y; ch.pos.y += ch.vel.y * dt;
+    ch.grounded = false;
+    query(ch.pos.x - hx, ch.pos.z - hz, ch.pos.x + hx, ch.pos.z + hz, QL);
+    const ix = hx * 0.9, iz = hz * 0.9, out = (s) => ch.pos.x + ix <= s.min.x || ch.pos.x - ix >= s.max.x || ch.pos.z + iz <= s.min.z || ch.pos.z - iz >= s.max.z;
+    let land = null;
+    for (const s of QL) {
+        if (out(s)) continue;
+        if (ch.vel.y <= 0 && prevY >= s.max.y - 0.05 && ch.pos.y <= s.max.y) { if (!land || s.max.y > land.max.y) land = s; }
+        else if (ch.vel.y > 0 && prevY + hgt <= s.min.y + 0.05 && ch.pos.y + hgt > s.min.y) { ch.pos.y = s.min.y - hgt; ch.vel.y = 0; }
+    }
+    if (land) { ch.pos.y = land.max.y; ch.grounded = true; }
+    else if (ch.pos.y <= 0) { ch.pos.y = 0; ch.grounded = true; }
+    if (!ch.grounded && wasG && ch.vel.y <= 0 && !ch.jumped) {
+        let best = 0;
+        for (const s of QL) { if (out(s)) continue; if (s.max.y <= ch.pos.y + 0.01 && s.max.y > best) best = s.max.y; }
+        if (ch.pos.y - best < STEP) { ch.pos.y = best; ch.grounded = true; }
+    }
+    if (ch.grounded) { if (!wasG && ch.vel.y < -40 && ch.isPlayer) Sound.land(); ch.vel.y = 0; ch.jumped = false; }
+}
+function phAxis(ch, ax, d, hx, hz, hgt) {
+    if (!d) return;
+    ch.pos[ax] += d;
+    query(ch.pos.x - hx, ch.pos.z - hz, ch.pos.x + hx, ch.pos.z + hz, QL);
+    const h = ax === 'x' ? hx : hz;
+    for (const s of QL) {
+        if (ch.pos.y >= s.max.y - 0.02 || ch.pos.y + hgt <= s.min.y + 0.02) continue;
+        if (ch.pos.x + hx <= s.min.x || ch.pos.x - hx >= s.max.x || ch.pos.z + hz <= s.min.z || ch.pos.z - hz >= s.max.z) continue;
+        if (s.max.y - ch.pos.y <= STEP && ch.vel.y <= 0.5 && phHeadroom(ch, s.max.y, hx, hz, hgt)) { ch.pos.y = s.max.y; continue; }
+        const pen = d > 0 ? ch.pos[ax] + h - s.min[ax] : s.max[ax] - (ch.pos[ax] - h);
+        if (pen > Math.abs(d) + 0.05) continue;
+        ch.pos[ax] = d > 0 ? s.min[ax] - h - 0.001 : s.max[ax] + h + 0.001;
+        ch.vel[ax] = 0;
+    }
+}
+function phHeadroom(ch, y, hx, hz, hgt) {
+    for (const s of QL) {
+        if (ch.pos.x + hx <= s.min.x || ch.pos.x - hx >= s.max.x || ch.pos.z + hz <= s.min.z || ch.pos.z - hz >= s.max.z) continue;
+        if (s.min.y < y + hgt && s.max.y > y + 0.05) return false;
+    }
+    return true;
+}
+function phFits(x, y, z, hx, hz, hgt) {
+    query(x - hx, z - hz, x + hx, z + hz, QL);
+    for (const s of QL) { if (x + hx <= s.min.x || x - hx >= s.max.x || z + hz <= s.min.z || z - hz >= s.max.z) continue; if (s.min.y < y + hgt - 0.05 && s.max.y > y + 0.3) return false; }
+    return true;
+}
+
+// ---------- bot navigation: a walkable grid over the depot (ground floor, stairs, the mezzanine, the dock) ----------
+function phBuildNav() {
+    if (PH.nav) return PH.nav;
+    const C = 1.5, X0 = PHX - 90, Z0 = PHZ - 70, NX = Math.ceil(240 / C), NZ = Math.ceil(140 / C), nodes = [], col = new Map(), out = [];
+    const sh = PH.shutter, sy0 = sh.min.y, sy1 = sh.max.y; sh.min.y = 60; sh.max.y = 61;   // plan with the staff door open
+    for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) {
+        const x = X0 + (i + 0.5) * C, z = Z0 + (j + 0.5) * C;
+        query(x - 0.9, z - 0.9, x + 0.9, z + 0.9, out);
+        const cands = [0], hs = [];
+        for (const s of out) if (s.prop === undefined && s.max.y >= 0.4 && s.max.y <= 13 && x > s.min.x && x < s.max.x && z > s.min.z && z < s.max.z) cands.push(s.max.y);
+        for (const h of cands) {
+            if (hs.some(v => Math.abs(v - h) < 0.3)) continue;
+            let ok = true;
+            for (const s of out) { if (x + 0.85 <= s.min.x || x - 0.85 >= s.max.x || z + 0.85 <= s.min.z || z - 0.85 >= s.max.z) continue; if (s.min.y < h + 4.8 && s.max.y > h + 0.45) { ok = false; break; } }
+            if (ok) hs.push(h);
+        }
+        if (hs.length) col.set(i * 1000 + j, hs.map(h => { nodes.push({ x, y: h, z, n: [] }); return nodes.length - 1; }));
+    }
+    sh.min.y = sy0; sh.max.y = sy1;
+    const near = (l, y) => l && l.some(c => Math.abs(nodes[c].y - y) <= 1.3);
+    for (const [k, list] of col) {
+        const i = Math.floor(k / 1000), j = k % 1000;
+        for (const a of list) {
+            const A = nodes[a];
+            for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+                if (!di && !dj) continue;
+                const l2 = col.get((i + di) * 1000 + j + dj); if (!l2) continue;
+                if (di && dj && !(near(col.get((i + di) * 1000 + j), A.y) && near(col.get(i * 1000 + j + dj), A.y))) continue;
+                for (const b of l2) if (Math.abs(nodes[b].y - A.y) <= 1.3) A.n.push(b);
+            }
+        }
+    }
+    // connected parts (so "can I get there?" is a lookup)
+    const comp = new Int32Array(nodes.length).fill(-1);
+    let nc = 0;
+    for (let s0 = 0; s0 < nodes.length; s0++) { if (comp[s0] >= 0) continue; const st = [s0]; comp[s0] = nc; while (st.length) { const u = st.pop(); for (const v of nodes[u].n) if (comp[v] < 0) { comp[v] = nc; st.push(v); } } nc++; }
+    PH.nav = { C, X0, Z0, NX, NZ, nodes, col, comp, stamp: 0, g: new Float32Array(nodes.length), from: new Int32Array(nodes.length), seen: new Int32Array(nodes.length), closed: new Int32Array(nodes.length) };
+    return PH.nav;
+}
+function phNodeAt(p, maxR = 4, comp = -1) {
+    const N = PH.nav, i = Math.floor((p.x - N.X0) / N.C), j = Math.floor((p.z - N.Z0) / N.C);
+    let best = -1, bd = 1e9;
+    for (let r = 0; r <= maxR && best < 0; r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) {
+        if (Math.max(Math.abs(di), Math.abs(dj)) !== r || i + di < 0 || j + dj < 0 || j + dj >= 1000) continue;
+        const l = N.col.get((i + di) * 1000 + j + dj); if (!l) continue;
+        for (const a of l) { if (comp >= 0 && N.comp[a] !== comp) continue; const n = N.nodes[a], d = (n.x - p.x) ** 2 + (n.z - p.z) ** 2 + ((n.y - p.y) * 3) ** 2; if (d < bd) { bd = d; best = a; } }
+    }
+    return best;
+}
+function phPath(a, b) {
+    const N = PH.nav, nodes = N.nodes;
+    if (a < 0 || b < 0) return null; if (a === b) return [a];
+    const { g, from, seen, closed } = N, stamp = ++N.stamp, B = nodes[b];
+    const hf = (n) => Math.hypot(n.x - B.x, n.z - B.z) + Math.abs(n.y - B.y) * 2;
+    const heap = [];
+    const push = (f, v) => { heap.push([f, v]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    seen[a] = stamp; g[a] = 0; from[a] = -1; push(hf(nodes[a]), a);
+    let it = 0;
+    while (heap.length && it++ < 30000) {
+        const u = pop()[1];
+        if (u === b) { const path = []; for (let v = b; v >= 0; v = from[v]) path.push(v); return path.reverse(); }
+        if (closed[u] === stamp) continue; closed[u] = stamp;
+        const U = nodes[u];
+        for (const v of U.n) {
+            const V = nodes[v], ng = g[u] + Math.hypot(V.x - U.x, V.z - U.z) + Math.abs(V.y - U.y);
+            if (seen[v] !== stamp || ng < g[v]) { seen[v] = stamp; g[v] = ng; from[v] = u; push(ng + hf(V), v); }
+        }
+    }
+    return null;
+}
+// straight walkable line on the grid (same floor all the way)?
+function phClearLine(a, b) {
+    const N = PH.nav, L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(L / 0.7);
+    for (let k = 1; k < n; k++) {
+        const t = k / n, x = lerp(a.x, b.x, t), z = lerp(a.z, b.z, t), y = lerp(a.y, b.y, t);
+        const l = N.col.get(Math.floor((x - N.X0) / N.C) * 1000 + Math.floor((z - N.Z0) / N.C));
+        if (!l || !l.some(c => Math.abs(N.nodes[c].y - y) <= 1.0)) return false;
+    }
+    return true;
+}
+function phSmooth(pts) {
+    const out = [pts[0]]; let k = 0;
+    while (k < pts.length - 1) { let j = Math.min(pts.length - 1, k + 10); while (j > k + 1 && !phClearLine(pts[k], pts[j])) j--; out.push(pts[j]); k = j; }
+    return out;
+}
+
+// ---------- players ----------
+function phLocalRoster() {
+    const names = [...PH_NAMES].sort(() => Math.random() - 0.5), r = [{ me: 1, name: myAvatar.name }];
+    while (r.length < PH.cfg.n) { const [name, user] = names.pop() || ['Bot', 'bot']; r.push({ bot: 1, name, user, av: randomAvatar(name) }); }
+    return r;
+}
+function phMakeEnt(r, i, net) {
+    const mine = net ? (r.human && r.id === Net.id) : !!r.me;
+    const e = { i, id: r.human ? r.id : null, human: !!(r.human || r.me), name: String(r.name || 'Player').slice(0, 24), side: r.side === undefined ? 1 : r.side,
+        role: 'hider', caught: false, prop: -1, pyaw: 0, locked: false, hp: 100, stunT: 0, score: 0, finds: 0, surv: 0, taunts: 0, seekN: 0, rk: 0,
+        mesh: null, gun: null, tag: null, moveT: 9, lp: new V3(), fireCd: 0, tauntCd: 0, changeCd: 0, gone: false, local: false, peer: null, brain: null, mine, thumb: null };
+    if (mine) { e.ch = me; e.local = true; e.cfg = myAvatar; PH.me = e; }
+    else {
+        const av = fixAvatar(JSON.parse(JSON.stringify(r.av || (r.human && net ? Net.avOf(r.id) : null) || randomAvatar(e.name)))); av.name = e.name;
+        e.cfg = av;
+        if (!r.human && (!net || net.host === Net.id)) { e.ch = new Character(av, { user: r.user || av.name, noList: true }); e.local = true; e.brain = phBrain(e); }
+        else { e.peer = mgPeer(e.id || 'bot' + i, av); e.ch = e.peer.ch; }
+    }
+    e.lp.copy(e.ch.pos);
+    return e;
+}
+const phMaxHp = (e) => e.role === 'hider' && e.prop >= 0 ? PH.types[e.prop].hp : 100;
+function phSetProp(e, t) {
+    if (e.prop === t && (t < 0 || e.mesh)) return;
+    const was = e.prop; e.prop = t;
+    if (e.mesh) { scene.remove(e.mesh); e.mesh = null; }
+    if (t >= 0) { e.mesh = phMesh(t); e.mesh.position.copy(e.ch.pos); e.mesh.rotation.y = e.pyaw; scene.add(e.mesh); }
+    if (e !== PH.me) e.ch.netHidden = t >= 0 || e.gone;
+    if (was !== t && PH.active) phPoof(e.ch.pos.clone().add(new V3(0, 1.5, 0)), e);
+}
+function phPoof(p, e) {
+    sparks(p, '#ffffff', 12, 12); sparks(p, '#d9f6ff', 6, 8);
+    const [v, o] = phSnd.at(e === PH.me ? null : p); phSnd.tone(500, 0.12, 'sine', 0.06 * v, 1400, 0, o); phSnd.noise(0.15, 0.05 * v, 1800, 0.8, 0, o);
+}
+// the host keeps a hider's health in proportion when they turn into something bigger or smaller
+function phPropChanged(e, was, t) {
+    if (!phHost() || e.role !== 'hider') return;
+    const om = was >= 0 ? PH.types[was].hp : 100, nm = t >= 0 ? PH.types[t].hp : 100;
+    e.hp = Math.max(1, Math.round(e.hp / om * nm)); PH.dirty = true;
+}
+function phBecome(e, t, yaw) {
+    if (e.role !== 'hider' || e.changeCd > 0 || e.gone || PH.phase === 'post') return false;
+    const T = PH.types[t], p = e.ch.pos, [hx, hz] = phExt(T, yaw);
+    let ok = phFits(p.x, p.y, p.z, hx, hz, T.h);
+    for (const r of [0.8, 1.6, 2.6]) { if (ok) break; for (let k = 0; k < 8 && !ok; k++) { const a = k / 8 * Math.PI * 2, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r; if (phFits(x, p.y, z, hx, hz, T.h)) { p.x = x; p.z = z; ok = true; } } }
+    if (!ok) { if (e === PH.me) toast('Not enough room to become that here'); return false; }
+    const was = e.prop; e.pyaw = yaw; e.locked = true; e.changeCd = PH_CHANGE_CD;
+    phSetProp(e, t); phPropChanged(e, was, t);
+    if (e === PH.me) { me.vel.set(0, 0, 0); phFeed(`You're a <b>${T.icon} ${T.name}</b> · rotation locked (<kbd>R</kbd> to turn)`); }
+    return true;
+}
+function phGunMesh() {
+    const g = new THREE.Group(), o = new THREE.MeshStandardMaterial({ color: '#ff8a2b', roughness: 0.45 }), b = new THREE.MeshStandardMaterial({ color: '#3b8cff', roughness: 0.45 }), y = new THREE.MeshStandardMaterial({ color: '#ffd23f', roughness: 0.5 });
+    const add = (geo, m, x, yy, z) => { const mm = new THREE.Mesh(geo, m); mm.position.set(x, yy, z); mm.castShadow = true; g.add(mm); return mm; };
+    add(new THREE.BoxGeometry(0.4, 1.3, 0.5), o, 0, -2.3, 0.15); add(new THREE.CylinderGeometry(0.16, 0.16, 1.1, 10), b, 0, -3.3, 0.22); add(new THREE.BoxGeometry(0.3, 0.3, 0.55), y, 0, -2.0, 0.5);
+    g.userData.mats = [o, b, y];
+    return g;
+}
+// the blaster you see in first person (points down -z, in camera space)
+function phVmMesh() {
+    const g = new THREE.Group(), M3 = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.45 });
+    const add = (geo, c, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, M3(c)); m.position.set(x, y, z); m.rotation.x = rx; g.add(m); return m; };
+    add(new THREE.BoxGeometry(0.16, 0.17, 0.5), '#ff8a2b', 0, 0, 0);
+    add(new THREE.CylinderGeometry(0.045, 0.045, 0.36, 12), '#3b8cff', 0, 0.03, -0.4, Math.PI / 2);
+    add(new THREE.BoxGeometry(0.09, 0.2, 0.11), '#ffd23f', 0, -0.16, 0.1, 0.35);
+    add(new THREE.BoxGeometry(0.17, 0.06, 0.3), '#3b8cff', 0, 0.11, 0.02);
+    add(new THREE.SphereGeometry(0.05, 10, 8), '#ff5f7e', 0, 0.03, -0.6);
+    return g;
+}
+function phSetGun(e, on) {
+    if (e === PH.me || !e.ch) return;
+    if (on && !e.gun) { e.gun = phGunMesh(); e.ch.av.armR.add(e.gun); e.ch.armed = true; }
+    else if (!on && e.gun) { if (e.gun.parent) e.gun.parent.remove(e.gun); for (const m of e.gun.userData.mats) m.dispose(); e.gun.children.forEach(c => c.geometry.dispose()); e.gun = null; e.ch.armed = false; e.ch.aimPitch = 0; }
+    if (on && e.gun && e.gun.parent !== e.ch.av.armR) e.ch.av.armR.add(e.gun);   // the avatar was rebuilt
+}
+function phDropEnt(e) {
+    if (e.mesh) { scene.remove(e.mesh); e.mesh = null; }
+    phSetGun(e, false);
+    if (e === PH.me) return;
+    if (e.peer) mgPeerDrop(e.peer); else if (e.ch) mgPeerDrop({ ch: e.ch });
+}
+// spawn spots: hiders in the front hall, seekers in the staff room
+const phHSpawn = (k) => new V3(PHX - 44 + (k % 6) * 6, 0, PHZ + 50 + Math.floor(k / 6) * 6 + (k % 2) * 1.5);
+const phSSpawn = (k) => new V3(PHX - 82 + (k % 3) * 6.5, 0, PHZ + 52 + Math.floor(k / 3) * 5.5);
+function phSpawnOf(e) {
+    const same = PH.ents.filter(o => !o.gone && o.role === e.role), k = Math.max(0, same.indexOf(e));
+    return e.role === 'seeker' ? phSSpawn(k) : phHSpawn(k);
+}
+function phPlace(e) {
+    const p = phSpawnOf(e); e.ch.pos.copy(p); e.ch.vel.set(0, 0, 0); e.ch.grounded = true; e.lp.copy(p);
+    e.ch.yaw = e.role === 'seeker' ? Math.PI / 2 : Math.PI; e.pyaw = e.ch.yaw;
+    if (e === PH.me) { cam.yaw = e.role === 'seeker' ? -Math.PI / 2 : 0; cam.pitch = e.role === 'seeker' ? 0.05 : 0.3; cam.target.copy(p).add(new V3(0, 4.6, 0)); }
+}
+
+// ---------- shooting: a foam blaster. Hitting a hider hurts it; hitting a real prop costs you health ----------
+function phRayObb(o, d, x, y, z, yaw, hx, h, hz) {
+    const c = Math.cos(yaw), s = Math.sin(yaw), ox = o.x - x, oy = o.y - y - h / 2, oz = o.z - z;
+    const lo = [ox * c - oz * s, oy, ox * s + oz * c], ld = [d.x * c - d.z * s, d.y, d.x * s + d.z * c], he = [hx, h / 2, hz];
+    let t0 = 0, t1 = 1e9;
+    for (let k = 0; k < 3; k++) {
+        if (Math.abs(ld[k]) < 1e-9) { if (Math.abs(lo[k]) > he[k]) return -1; continue; }
+        let ta = (-he[k] - lo[k]) / ld[k], tb = (he[k] - lo[k]) / ld[k]; if (ta > tb) [ta, tb] = [tb, ta];
+        t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) return -1;
+    }
+    return t0;
+}
+function phTrace(o, d, shooter) {
+    let best = rayCast(o, d, PH_RANGE), kind = 0, idx = -1;
+    for (let i = 0; i < PH.props.length; i++) {
+        const p = PH.props[i], T = PH.types[p.t];
+        if (Math.abs(p.x - o.x) > best + 6 || Math.abs(p.z - o.z) > best + 6) continue;
+        const t = phRayObb(o, d, p.x, p.y, p.z, p.yaw, T.w / 2, T.h, T.d / 2);
+        if (t >= 0 && t < best) { best = t; kind = 1; idx = i; }
+    }
+    for (const e of PH.ents) {
+        if (e === shooter || e.gone || e.role !== 'hider') continue;
+        const P = e.ch.pos, T = e.prop >= 0 ? PH.types[e.prop] : null;
+        const t = T ? phRayObb(o, d, P.x, P.y, P.z, e.pyaw, T.w / 2, T.h, T.d / 2) : phRayObb(o, d, P.x, P.y, P.z, 0, 1.1, 5.4, 1.1);
+        if (t >= 0 && t < best) { best = t; kind = 2; idx = e.i; }
+    }
+    return { t: best, kind, idx, p: o.clone().addScaledVector(d, best) };
+}
+function phMuzzle(e) {
+    if (e === PH.me && PH.vm && PH.vm.parent) { PH.vm.updateMatrixWorld(); return PH.vm.localToWorld(new V3(0, 0.03, -0.62)); }
+    return handPos(e.ch);
+}
+function phFire(e, o, d) {
+    if (e.fireCd > 0 || e.role !== 'seeker' || e.stunT > 0 || PH.phase !== 'hunt' || e.gone) return null;
+    e.fireCd = PH_FIRE;
+    const res = phTrace(o, d, e), from = phMuzzle(e);
+    phShotFx(e, from, res.p, res.kind, res.idx);
+    if (PH.net) Net.gsend('prop', { k: 'sh', i: e.i, f: [from.x, from.y, from.z].map(v => Math.round(v * 100) / 100), e: [res.p.x, res.p.y, res.p.z].map(v => Math.round(v * 100) / 100), r: res.kind, x: res.idx });
+    if (phHost()) phHostShot(e, res.kind, res.idx);
+    else if (e === PH.me && res.kind === 1) e.hp = Math.max(0, e.hp - PH_MISS);   // shown right away; the host has the final say
+    return res;
+}
+function phShotFx(e, from, to, kind, idx) {
+    beam(from, to, '#ff9a3c', 0.07);
+    sparks(to, kind === 2 ? '#ffd23f' : kind === 1 ? '#ff9a3c' : '#d8c8a8', kind ? 7 : 3, 9);
+    const mine = e === PH.me, [v, out] = phSnd.at(mine ? null : from);
+    phSnd.tone(1100, 0.09, 'triangle', 0.05 * v, 380, 0, out); phSnd.noise(0.07, 0.05 * v, 2600, 1.4, 0, out);
+    if (kind === 1 && PH.props[idx]) { PH.props[idx].wob = 1; const [v2, o2] = phSnd.at(to); phSnd.tone(210, 0.12, 'square', 0.04 * v2, 120, 0.02, o2); }
+    if (kind === 2) { const t = PH.ents[idx]; if (t) t.wob = 1; const [v2, o2] = phSnd.at(to); phSnd.tone(1300, 0.08, 'square', 0.05 * v2, 1700, 0.02, o2); }
+    if (mine) { PH.vmKick = 1; if (kind === 2) { PH.hitT = 0.25; } else if (kind === 1) { PH.hurtT = 0.35; phFloat('-' + PH_MISS + ' ❤', '#ff6b6b'); } }
+    if (kind === 2 && PH.ents[idx] === PH.me) PH.hurtT = 0.3;
+}
+function phHostShot(sh, kind, idx) {
+    if (PH.phase !== 'hunt' || !sh || sh.role !== 'seeker' || sh.gone || sh.stunT > 0) return;
+    if (kind === 2) {
+        const t = PH.ents[idx]; if (!t || t.gone || t.role !== 'hider') return;
+        t.hp -= PH_DMG; sh.hp = Math.min(100, sh.hp + PH_HEAL); sh.score += 1; PH.dirty = true;
+        if (t.local && t.brain) t.brain.shotBy = sh;
+        if (t.hp <= 0) phHostFound(t, sh);
+    } else if (kind === 1) {
+        sh.hp -= PH_MISS; PH.dirty = true;
+        if (sh.hp <= 0) { sh.hp = 0; sh.stunT = 5; phSend({ k: 'stun', i: sh.i }); phApplyStun(sh.i); }
+    }
+}
+function phApplyStun(i) {
+    const e = PH.ents[i]; if (!e) return;
+    e.stunT = 5;
+    phFeed(`💫 <b>${esc(e.name)}</b> hit too many real props and is dizzy`);
+    if (e === PH.me) phBanner('💫 DIZZY!', 'You hit too many real props · back in 5 seconds', 2.5);
+}
+function phHostFound(t, by) {
+    t.role = 'seeker'; t.caught = true; t.hp = 100;
+    by.score += 20; by.finds++; PH.dirty = true;
+    const d = { k: 'fd', t: t.i, by: by.i }; phSend(d); phApplyFound(d);
+    phHostCheck();
+}
+function phApplyFound(d) {
+    const t = PH.ents[d.t], by = PH.ents[d.by]; if (!t) return;
+    t.role = 'seeker'; t.caught = true; t.hp = 100;
+    const at = t.ch.pos.clone().add(new V3(0, 2, 0));
+    sparks(at, '#ffffff', 22, 22); sparks(at, '#ffd23f', 14, 16);
+    const [v, o] = phSnd.at(t === PH.me ? null : at); [660, 880, 1320].forEach((f, k) => phSnd.tone(f, 0.16, 'triangle', 0.06 * v, null, k * 0.07, o));
+    phFeed(`🎯 <b>${esc(by ? by.name : '?')}</b> found <b>${esc(t.name)}</b>${t.prop >= 0 ? ' (' + PH.types[t.prop].icon + ')' : ''}`);
+    if (t.local) { phSetProp(t, -1); t.locked = false; t.stunT = 2.5; if (t.brain) t.brain = phBrain(t); }
+    if (t === PH.me) { phBanner('FOUND!', 'You\'re a seeker now · help find the others', 3); Sound.die(); }
+    if (by === PH.me) { phBanner('🎯 FOUND ONE!', `+20 · ${esc(t.name)} joins the seekers`, 2); Sound.killDing(); }
+}
+const phSend = (d, to) => { if (PH.net) Net.gsend('prop', d, to); };
+
+// ---------- taunts: a silly noise, +3 points; everyone can hear where it came from ----------
+const PH_TAUNTS = ['Boing!', 'Quack!', 'Whistle', 'Honk!', 'Giggle'];
+function phTaunt(e, s) {
+    if (e.role !== 'hider' || e.tauntCd > 0 || e.gone || PH.phase === 'post') return false;
+    e.tauntCd = PH_TAUNT_CD; s = s === undefined ? (Math.random() * PH_TAUNTS.length) | 0 : s;
+    phSend({ k: 'ta', i: e.i, s });
+    phTauntFx(e, s);
+    if (phHost()) phHostTaunt(e);
+    return true;
+}
+function phHostTaunt(e) { if (PH.phase === 'hunt' && e.role === 'hider') { e.score += 3; e.taunts++; PH.dirty = true; } }
+function phTauntFx(e, s) {
+    const p = e.ch.pos.clone().add(new V3(0, e.prop >= 0 ? PH.types[e.prop].h + 0.5 : 6, 0));
+    phSnd.taunt(s, e === PH.me ? null : p);
+    if (PH.me && PH.me.role === 'seeker' && e !== PH.me) PH.marks.push({ p, t: 3, txt: PH_TAUNTS[s] || '!' });
+    if (e === PH.me) phFloat(PH.phase === 'hunt' ? '+3 ★' : '♪', '#ffd23f');
+    for (const o of PH.ents) if (o.local && o.brain && o.role === 'seeker' && o.ch.pos.distanceTo(p) < 90) o.brain.heard = { p: p.clone(), t: 8 };
+}
+const phSnd = {
+    out(pan) { const ac = Sound.ac; if (!ac) return null; if (!pan || !ac.createStereoPanner) return Sound.out; const n = ac.createStereoPanner(); n.pan.value = clamp(pan, -1, 1); n.connect(Sound.out); setTimeout(() => { try { n.disconnect(); } catch (e) { /* gone */ } }, 2500); return n; },
+    at(pos) {
+        if (!pos) return [1, this.out(0)];
+        const d = pos.distanceTo(camera.position), v = clamp(1 - d / 150, 0.07, 1);
+        const r = new V3(1, 0, 0).applyQuaternion(camera.quaternion), dir = pos.clone().sub(camera.position).normalize();
+        return [v, this.out(dir.dot(r) * 0.9)];
+    },
+    tone(f, dur, type, vol, f2, delay = 0, dest) {
+        const ac = Sound.ac; if (!ac || vol <= 0) return;
+        const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+        o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g); g.connect(dest || Sound.out); o.start(t); o.stop(t + dur + 0.05);
+    },
+    noise(dur, vol, freq, q, delay = 0, dest) {
+        const ac = Sound.ac; if (!ac || vol <= 0) return;
+        if (!Sound.nbuf) { const n = ac.sampleRate; Sound.nbuf = ac.createBuffer(1, n, n); const d = Sound.nbuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; }
+        const t = ac.currentTime + delay, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+        s.buffer = Sound.nbuf; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+        g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        s.connect(f); f.connect(g); g.connect(dest || Sound.out); s.start(t); s.stop(t + dur + 0.05);
+    },
+    taunt(s, pos) {
+        const [v, o] = this.at(pos), T = (f, d, ty, vo, f2, dl) => this.tone(f, d, ty, vo * v * 1.4, f2, dl, o);
+        if (s === 0) { T(180, 0.45, 'sine', 0.12, 720); T(720, 0.25, 'sine', 0.06, 300, 0.42); }
+        else if (s === 1) { for (let k = 0; k < 2; k++) { T(560, 0.13, 'sawtooth', 0.06, 380, k * 0.18); this.noise(0.1, 0.05 * v, 900, 2, k * 0.18, o); } }
+        else if (s === 2) { T(1200, 0.28, 'sine', 0.08, 2300); T(2300, 0.35, 'sine', 0.08, 900, 0.28); }
+        else if (s === 3) { T(330, 0.32, 'square', 0.06); T(415, 0.32, 'square', 0.05); T(330, 0.32, 'square', 0.06, null, 0.38); T(415, 0.32, 'square', 0.05, null, 0.38); }
+        else { for (let k = 0; k < 6; k++) T(k % 2 ? 1150 : 920, 0.07, 'triangle', 0.08, null, k * 0.08); }
+    }
+};
+
+// ---------- the round flow (the host decides; everyone applies the same messages) ----------
+function phHostStartRound(n) {
+    const live = PH.ents.filter(e => !e.gone);
+    const S = Math.max(1, Math.round(live.length / 3));
+    for (const e of live) e.rk = Math.random();
+    const order = [...live].sort((a, b) => (a.seekN - b.seekN) || (n === 1 ? a.side - b.side : 0) || (a.rk - b.rk));
+    const seekers = new Set(order.slice(0, S));
+    for (const e of seekers) e.seekN++;
+    const d = { k: 'rs', n, ro: PH.ents.map(e => e.gone ? 'x' : seekers.has(e) ? 's' : 'h').join(''), t: PH.cfg.hide, sc: PH.ents.map(e => e.score) };
+    phSend(d); phApplyRound(d);
+}
+function phApplyRound(d) {
+    PH.round = d.n; PH.phase = 'hide'; PH.t = d.t; PH.survT = 0; PH.marks = [];
+    PH.ents.forEach((e, i) => {
+        if (d.ro[i] === 'x' && !e.gone) phGone(e);
+        if (e.gone) return;
+        e.role = d.ro[i] === 's' ? 'seeker' : 'hider'; e.caught = false; e.hp = 100; e.stunT = 0; e.fireCd = 0; e.tauntCd = 0; e.changeCd = 0;
+        if (d.sc) e.score = d.sc[i] || 0;
+    });
+    PH.hTotal = PH.ents.filter(e => !e.gone && e.role === 'hider').length;
+    for (const e of PH.ents) if (!e.gone && e.local) { phSetProp(e, -1); e.locked = false; phPlace(e); if (e.brain) e.brain = phBrain(e); }
+    phShutter(false);
+    const r = PH.me && PH.me.role;
+    if (r === 'seeker') phBanner(`ROUND ${d.n} · YOU SEEK`, 'Wait in the staff room while the hiders hide…', 3);
+    else phBanner(`ROUND ${d.n} · YOU HIDE`, 'Aim at a prop and press <kbd>E</kbd> to become it', 3.5);
+    Sound.spawn();
+}
+function phHostHunt() { const d = { k: 'hu', t: PH.cfg.hunt }; phSend(d); phApplyHunt(d); }
+function phApplyHunt(d) {
+    if (PH.phase === 'hunt') { PH.t = d.t; return; }
+    PH.phase = 'hunt'; PH.t = d.t; PH.survT = 0;
+    phShutter(true);
+    // anyone who didn't pick a prop becomes the nearest one
+    for (const e of PH.ents) if (e.local && !e.gone && e.role === 'hider' && e.prop < 0) {
+        let best = null, bd = 1e9;
+        for (const p of PH.props) { const dd = (p.x - e.ch.pos.x) ** 2 + (p.z - e.ch.pos.z) ** 2 + ((p.y - e.ch.pos.y) * 4) ** 2; if (dd < bd && PH.types[p.t].h < 4.5) { bd = dd; best = p; } }
+        if (!(best && phBecome(e, best.t, best.yaw))) phBecome(e, PH.tIdx.mug, 0);
+        if (e === PH.me) toast('Time\'s up: you were turned into the nearest prop!', 2600);
+    }
+    const r = PH.me && PH.me.role;
+    if (r === 'seeker') phBanner('GO!', 'Find the props that aren\'t really props · real props cost you health', 2.5);
+    else phBanner('HERE THEY COME!', 'Stay still · <kbd>T</kbd> taunt for points', 2.5);
+    Sound.horn();
+}
+function phHostEndRound(w) {
+    for (const e of PH.ents) if (!e.gone) {
+        if (w === 'h' && e.role === 'hider') { e.score += 30; e.surv++; }
+        if (w === 's' && e.role === 'seeker' && !e.caught) e.score += 15;
+    }
+    const d = { k: 're', w, t: 6, sc: PH.ents.map(e => e.score), sv: PH.ents.map(e => e.surv) };
+    phSend(d); phApplyRoundEnd(d);
+}
+function phApplyRoundEnd(d) {
+    PH.phase = 'post'; PH.t = d.t;
+    PH.ents.forEach((e, i) => { if (d.sc) e.score = d.sc[i]; if (d.sv) e.surv = d.sv[i]; });
+    const surv = PH.ents.filter(e => !e.gone && e.role === 'hider');
+    const mine = PH.me && ((d.w === 'h' && PH.me.role === 'hider') || (d.w === 's' && PH.me.role === 'seeker' && !PH.me.caught));
+    phBanner(d.w === 'h' ? '🙈 HIDERS WIN THE ROUND' : '🎯 SEEKERS WIN THE ROUND', d.w === 'h' ? `Still hiding: ${surv.map(e => esc(e.name)).join(', ')} · +30 each` : 'Every hider was found · +15 for each seeker', 5);
+    if (mine) Sound.win(); else Sound.door();
+    for (const e of surv) if (e.mesh) sparks(e.ch.pos.clone().add(new V3(0, 2, 0)), '#7cffc4', 12, 12);
+}
+function phHostCheck() {
+    if (PH.phase !== 'hunt') return;
+    const live = PH.ents.filter(e => !e.gone);
+    if (!live.some(e => e.role === 'hider')) phHostEndRound('s');
+    else if (!live.some(e => e.role === 'seeker')) phHostEndRound('h');
+}
+function phHostStep(dt) {
+    for (const e of PH.ents) if (e.stunT > 0 && e.stunT - dt <= 0 && e.hp <= 0 && e.role === 'seeker') { e.hp = 50; PH.dirty = true; }
+    if (PH.phase === 'hide' && PH.t <= 0) phHostHunt();
+    else if (PH.phase === 'hunt') {
+        PH.survT += dt;
+        if (PH.survT >= 5) { PH.survT -= 5; for (const e of PH.ents) if (!e.gone && e.role === 'hider') e.score += 1; PH.dirty = true; }
+        if (PH.t <= 0) phHostEndRound('h'); else phHostCheck();
+    } else if (PH.phase === 'post' && PH.t <= 0) {
+        if (PH.round < PH.cfg.rounds) phHostStartRound(PH.round + 1); else phHostEndGame();
+    }
+    // health, stuns, roles and score to everyone
+    PH.syncT -= dt;
+    if (PH.net && (PH.syncT <= 0 || (PH.dirty && PH.syncT < 0.38))) {
+        PH.syncT = 0.5; PH.dirty = false;
+        Net.gsend('prop', { k: 'sy', ph: PH.phase, t: Math.round(PH.t * 10) / 10, n: PH.round, hp: PH.ents.map(e => Math.round(e.hp)), st: PH.ents.map(e => Math.round(Math.max(0, e.stunT) * 10) / 10),
+            ro: PH.ents.map(e => e.gone ? 'x' : e.role === 'hider' ? 'h' : e.caught ? 'c' : 's').join(''), sc: PH.ents.map(e => e.score), fd: PH.ents.map(e => e.finds), sv: PH.ents.map(e => e.surv), ta: PH.ents.map(e => e.taunts) });
+    }
+}
+function phApplySync(d) {
+    if (d.n !== PH.round) return;
+    if (d.ph !== PH.phase && PH.phase !== 'post') { if (d.ph === 'hunt' && PH.phase === 'hide') phApplyHunt({ t: d.t }); }
+    PH.t = d.t;
+    PH.ents.forEach((e, i) => {
+        if (d.ro[i] === 'x') { if (!e.gone) phGone(e); return; }
+        e.hp = d.hp[i]; if (d.st[i] > 0 || e.stunT > 0) e.stunT = d.st[i];
+        e.score = d.sc[i]; e.finds = d.fd[i]; e.surv = d.sv[i]; e.taunts = d.ta[i];
+        const role = d.ro[i] === 'h' ? 'hider' : 'seeker';
+        if (role === 'seeker' && e.role === 'hider') phApplyFound({ t: i, by: -1 });   // missed the found message
+        e.role = role; e.caught = d.ro[i] === 'c';
+    });
+}
+function phResRows() { return PH.ents.map(e => ({ i: e.i, name: e.name, sc: e.score, fd: e.finds, sv: e.surv, ta: e.taunts, gone: e.gone ? 1 : 0 })); }
+function phHostEndGame() {
+    const res = { rows: phResRows(), rounds: PH.round };
+    if (PH.net) Net.mend('prop', res);
+    phShowResults(res);
+}
+function phShowResults(res) {
+    if (!PH.active || PH.over) return;
+    PH.over = true; PH.phase = 'over'; PH.fireHeld = false;
+    const rows = (res && res.rows ? res.rows : phResRows()).slice().sort((a, b) => (b.sc - a.sc) || (b.fd - a.fd));
+    const top = rows[0], mine = PH.me ? rows.find(r => r.i === PH.me.i) : null, won = mine && top && mine.sc === top.sc;
+    $('prTitle').innerHTML = won ? '🏆 YOU WIN!' : `🏆 ${esc(top ? top.name : '?')} WINS`;
+    $('prSub').textContent = `${res && res.rounds || PH.round} rounds · ${mine ? `you scored ${mine.sc} (#${rows.indexOf(mine) + 1} of ${rows.length})` : ''}`;
+    $('prTable').innerHTML = `<div class="atrow h"><span>#</span><span></span><span>Player</span><span>Found</span><span>Survived</span><span>Taunts</span><span>Score</span></div>` +
+        rows.map((r, k) => { const e = PH.ents[r.i]; return `<div class="atrow ${PH.me && r.i === PH.me.i ? 'me' : ''} ${r.gone ? 'gone' : ''}"><b>${k + 1}</b><img src="${e ? phThumb(e) : ''}" alt=""><span>${esc(r.name)}${r.gone ? ' <i>(left)</i>' : ''}</span><span>${r.fd}</span><span>${r.sv}</span><span>${r.ta}</span><b>${r.sc}</b></div>`; }).join('');
+    $('prAgain').innerHTML = PH.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
+    $('propResults').classList.remove('hidden'); recalcUi();
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (won) { Sound.win(); confetti(me.pos); } else Sound.door();
+}
+function phThumb(e) { if (!e.thumb) e.thumb = thumbnail(e.cfg, 'head'); return e.thumb; }
+function phShutter(open, instant) {
+    PH.shutterOpen = open;
+    const s = PH.shutter; if (!s) return;
+    if (open) { s.min.y = 60; s.max.y = 61; } else { s.min.y = 0; s.max.y = 12; }
+    if (instant && PH.shutterMesh) PH.shutterMesh.position.y = 6;
+    if (!instant && PH.active) { const [v, o] = phSnd.at(PH.shutterMesh.position); phSnd.noise(0.9, 0.08 * v, 300, 0.7, 0, o); }
+}
+function phGone(e) {
+    e.gone = true; e.role = 'gone';
+    if (e.mesh) { scene.remove(e.mesh); e.mesh = null; }
+    phSetGun(e, false);
+    if (e !== PH.me && e.ch) { e.ch.netHidden = true; e.ch.av.root.visible = false; }
+}
+
+// ---------- bots ----------
+function phBrain(e) { return { path: null, pi: 0, goal: null, stuckT: 0, lastP: e.ch.pos.clone(), think: Math.random() * 0.3, target: null, tp: null, aimT: 0, lostT: 0, testT: 3 + Math.random() * 8, tauntT: 14 + Math.random() * 25, spot: null, settled: false, hpSeen: 1e9, fireCd: 0, heard: null, shotBy: null, wanderT: 0, retry: 0 }; }
+function phBotGo(e, dest) {
+    const b = e.brain, a = phNodeAt(e.ch.pos), z = a < 0 ? -1 : phNodeAt(dest, 6, PH.nav.comp[a]), p = z < 0 ? null : phPath(a, z);
+    if (!p) { b.path = null; b.failT = 0.7; return false; }
+    const pts = phSmooth(p.map(i => PH.nav.nodes[i]));
+    const Z = PH.nav.nodes[z]; if (Math.hypot(Z.x - dest.x, Z.z - dest.z) < 1.6 && Math.abs(Z.y - dest.y) < 1) pts.push({ x: dest.x, y: dest.y, z: dest.z });
+    b.path = pts; b.pi = 1; b.goal = dest.clone(); b.stuckT = 0; b.lastP.copy(e.ch.pos);
+    return true;
+}
+function phBotFollow(e, dt) {
+    const b = e.brain, P = e.ch.pos, wish = new V3();
+    if (!b.path) return { wish, jump: false };
+    let wp = b.path[b.pi];
+    while (wp && Math.hypot(wp.x - P.x, wp.z - P.z) < (b.pi === b.path.length - 1 ? 0.5 : 1.2)) { b.pi++; wp = b.path[b.pi]; }
+    if (!wp) { b.path = null; return { wish, jump: false }; }
+    wish.set(wp.x - P.x, 0, wp.z - P.z); const L = wish.length(); if (L > 0.001) wish.multiplyScalar(Math.min(1, L / 1.2) / L);
+    let jump = false;
+    b.stuckT += dt;
+    if (b.stuckT > 1.2) {
+        if (P.distanceTo(b.lastP) < 0.8) { jump = true; b.retry++; if (b.retry > 2) { b.retry = 0; if (!phBotGo(e, b.goal)) b.path = null; } }
+        else b.retry = 0;
+        b.stuckT = 0; b.lastP.copy(P);
+    }
+    return { wish, jump };
+}
+function phBotMove(e, dt, wish, jump) {
+    const ch = e.ch, frozen = e.stunT > 0 || (e.role === 'seeker' && PH.phase === 'hide') || PH.over;
+    if (frozen) { wish.set(0, 0, 0); jump = false; }
+    if (e.prop >= 0) {
+        const T = PH.types[e.prop], [hx, hz] = phExt(T, e.pyaw);
+        phPhysics(ch, dt, wish, jump, Math.min(hx, 0.95), Math.min(hz, 0.95), Math.min(T.h, 4.5), WALK * 0.9);
+        if (wish.lengthSq() > 0.01 && !e.brain.settled) e.pyaw = angLerp(e.pyaw, Math.atan2(wish.x, wish.z), Math.min(1, dt * 8));
+    } else {
+        ch.physics(dt, wish, jump);
+        if (wish.lengthSq() > 0.01 && !(e.brain && (e.brain.target || e.brain.tp))) ch.yaw = angLerp(ch.yaw, Math.atan2(wish.x, wish.z), Math.min(1, dt * 10));
+    }
+}
+// hider bots: copy a prop that's common on the map, walk to a spot next to others like it, stay still
+function phHiderSpot(e, avoid) {
+    const FT = PH.floorTypes; if (!FT || !FT.length) return null;
+    const total = FT.reduce((s, o) => s + o.l.length, 0), taken = PH.ents.filter(o => o !== e && o.brain && o.brain.spot).map(o => o.brain.spot);
+    const a0 = phNodeAt(e.ch.pos);
+    for (let tr = 0; tr < 40; tr++) {
+        let r = Math.random() * total, ft = FT[0];
+        for (const o of FT) { r -= o.l.length; if (r <= 0) { ft = o; break; } }
+        const A = PH.props[pick(ft.l)], T = PH.types[ft.t];
+        for (let k = 0; k < 6; k++) {
+            const ang = Math.random() * Math.PI * 2, dist = Math.max(T.w, T.d) * 0.55 + 0.7 + Math.random() * 4;
+            const x = A.x + Math.cos(ang) * dist, z = A.z + Math.sin(ang) * dist, y = A.y, yaw = A.yaw + (Math.random() < 0.6 ? 0 : ((Math.random() * 4) | 0) * Math.PI / 2);
+            const [hx, hz] = phExt(T, yaw, 1.02);
+            if (avoid && Math.hypot(x - avoid.x, z - avoid.z) < 24) continue;
+            if (taken.some(s => Math.hypot(s.x - x, s.z - z) < 4)) continue;
+            if (x < PHX - 62 && z > PHZ + 43) continue;   // not in the staff room
+            if (!phFits(x, y, z, hx, hz, T.h)) continue;
+            const n = phNodeAt(new V3(x, y, z), 2); if (n < 0) continue;
+            const N = PH.nav.nodes[n]; if (Math.abs(N.y - y) > 0.6 || Math.hypot(N.x - x, N.z - z) > 2.4) continue;
+            if (a0 < 0 || PH.nav.comp[a0] !== PH.nav.comp[n]) continue;
+            return { x, y, z, yaw, t: ft.t };
+        }
+    }
+    return null;
+}
+function phHiderThink(e, dt) {
+    const b = e.brain, none = { wish: new V3(), jump: false };
+    if (PH.phase !== 'hide' && PH.phase !== 'hunt') return none;
+    b.think -= dt;
+    if (!b.spot && b.think <= 0) {
+        b.think = 0.8;
+        b.spot = phHiderSpot(e, b.flee);
+        if (b.spot) { b.flee = null; if (e.prop !== b.spot.t) { e.changeCd = 0; phBecome(e, b.spot.t, e.pyaw); } e.locked = false; b.settled = false; phBotGo(e, new V3(b.spot.x, b.spot.y, b.spot.z)); }
+        else if (e.prop < 0) { e.changeCd = 0; phBecome(e, PH.tIdx.box, 0); }
+    }
+    if (b.spot && !b.settled) {
+        const P = e.ch.pos, s = b.spot;
+        if (Math.hypot(P.x - s.x, P.z - s.z) < 0.7 || (!b.path && Math.hypot(P.x - s.x, P.z - s.z) < 3)) { const T = PH.types[e.prop >= 0 ? e.prop : s.t], [hx, hz] = phExt(T, s.yaw); if (phFits(s.x, s.y, s.z, hx, hz, T.h)) { P.x = s.x; P.z = s.z; } b.settled = true; b.path = null; e.pyaw = s.yaw; e.locked = true; e.ch.vel.set(0, 0, 0); }
+        else if (!b.path) { if (!phBotGo(e, new V3(s.x, s.y, s.z))) b.spot = null; }
+    }
+    if (PH.phase === 'hunt') {
+        if (b.hpSeen > 1e8) b.hpSeen = e.hp;
+        if (e.hp < b.hpSeen - 0.5) {   // got hit: maybe run for it
+            b.hpSeen = e.hp;
+            if (Math.random() < PH_DIFF[PH.cfg.diff].flee) { b.flee = b.shotBy ? b.shotBy.ch.pos.clone() : e.ch.pos.clone(); b.spot = null; b.settled = false; b.think = 0; }
+        }
+        b.tauntT -= dt;
+        if (b.tauntT <= 0 && b.settled) {
+            b.tauntT = 16 + Math.random() * 30;
+            const close = PH.ents.some(o => !o.gone && o.role === 'seeker' && o.ch.pos.distanceTo(e.ch.pos) < 16);
+            if (!close || Math.random() < 0.15) phTaunt(e);
+        }
+    }
+    if (b.settled) return none;
+    return phBotFollow(e, dt);
+}
+// seeker bots: wander, notice props that look out of place (or that move), and test-fire at a few real ones
+function phSeekerThink(e, dt) {
+    const b = e.brain, ch = e.ch, none = { wish: new V3(), jump: false }, D = PH_DIFF[PH.cfg.diff];
+    if (PH.phase !== 'hunt' || e.stunT > 0) { b.path = null; b.target = null; b.tp = null; return none; }
+    const eye = ch.pos.clone().add(new V3(0, 4.6, 0)), fwd = new V3(Math.sin(ch.yaw), 0, Math.cos(ch.yaw));
+    if (b.heard) { b.heard.t -= dt; if (b.heard.t <= 0) b.heard = null; }
+    b.think -= dt; b.fireCd -= dt;
+    if (b.think <= 0) {
+        b.think = 0.25;
+        if (b.target && (b.target.gone || b.target.role !== 'hider')) b.target = null;
+        if (b.target) {
+            const c = b.target.ch.pos.clone().add(new V3(0, b.target.prop >= 0 ? PH.types[b.target.prop].h / 2 : 3, 0));
+            if (losClear(eye, c)) { b.lostT = 0; b.lastSeen = c; } else { b.lostT += 0.25; if (b.lostT > 2.5) { b.target = null; if (b.lastSeen) phBotGo(e, b.lastSeen.clone().setY(ch.pos.y)); } }
+        } else if (!b.tp) {
+            for (const h of PH.ents) {
+                if (h.gone || h.role !== 'hider') continue;
+                const T = h.prop >= 0 ? PH.types[h.prop] : null, c = h.ch.pos.clone().add(new V3(0, T ? T.h / 2 : 3, 0)), to = c.clone().sub(eye), dist = to.length();
+                if (dist > 55) continue;
+                to.y = 0; to.normalize();
+                if (to.dot(fwd) < 0.35 && dist > 7) continue;
+                if (!losClear(eye, c)) continue;
+                let k = D.notice * clamp(1.25 - dist / 45, 0.12, 1) * (T ? clamp(Math.cbrt(T.w * T.h * T.d) / 2.6, 0.45, 1.6) : 8);
+                if (h.moveT < 0.6) k *= 7;
+                if (T && PH.props.some(p => p.t === h.prop && Math.hypot(p.x - h.ch.pos.x, p.z - h.ch.pos.z) < 9)) k *= 0.45; else if (T) k *= 1.6;
+                if (b.heard && b.heard.p.distanceTo(c) < 14) k *= 3;
+                if (Math.random() < k) { b.target = h; b.aimT = D.react * (0.7 + Math.random() * 0.6); b.lostT = 0; b.path = null; break; }
+            }
+            // now and then, test-fire a real prop that's close by (costs health, like for everyone)
+            b.testT -= 0.25;
+            if (!b.target && b.testT <= 0 && e.hp > 35) {
+                b.testT = D.test * (0.6 + Math.random() * 0.8);
+                const cand = PH.props.filter(p => { const c = new V3(p.x, p.y + PH.types[p.t].h / 2, p.z), to = c.clone().sub(eye), d = to.length(); return d < 22 && d > 4 && to.setY(0).normalize().dot(fwd) > 0.6; });
+                const p = cand.length ? pick(cand) : null;
+                if (p && losClear(eye, new V3(p.x, p.y + PH.types[p.t].h / 2, p.z))) { b.tp = p; b.aimT = D.react; }
+            }
+        }
+    }
+    // aim + shoot
+    const aimAt = b.target ? b.target.ch.pos.clone().add(new V3(0, b.target.prop >= 0 ? PH.types[b.target.prop].h / 2 : 3, 0)) : b.tp ? new V3(b.tp.x, b.tp.y + PH.types[b.tp.t].h / 2, b.tp.z) : null;
+    if (aimAt) {
+        const to = aimAt.clone().sub(eye), dist = to.length(), want = Math.atan2(to.x, to.z);
+        ch.yaw = angLerp(ch.yaw, want, Math.min(1, dt * D.turn)); ch.aimPitch = clamp(Math.asin(clamp(to.y / dist, -1, 1)) * 0.9, -0.8, 0.8);
+        b.aimT -= dt;
+        if (b.aimT <= 0 && b.fireCd <= 0 && Math.abs(phWrap(want - ch.yaw)) < 0.12) {
+            b.fireCd = 0.36 + Math.random() * 0.3;
+            const err = D.err * (1 + dist / 40), dir = to.normalize().add(new V3((Math.random() - 0.5) * err * 2, (Math.random() - 0.5) * err * 2, (Math.random() - 0.5) * err * 2)).normalize();
+            e.fireCd = 0; phFire(e, eye, dir);
+            if (b.tp) { b.tp = null; }
+        }
+        if (b.target && dist > 10) {
+            if (!b.path || b.wanderT <= 0) { b.wanderT = 1; phBotGo(e, b.target.ch.pos.clone()); }
+            b.wanderT -= dt;
+            const m = phBotFollow(e, dt); return m;
+        }
+        if (b.target) { const side = new V3(Math.cos(ch.yaw), 0, -Math.sin(ch.yaw)).multiplyScalar(Math.sin(simT * 1.3 + e.i) * 0.35); return { wish: side, jump: false }; }
+        return none;
+    }
+    ch.aimPitch = lerp(ch.aimPitch || 0, 0, Math.min(1, dt * 4));
+    b.failT = (b.failT || 0) - dt;
+    if (!b.path && b.failT <= 0) {
+        let dest;
+        if (b.heard && Math.random() < 0.8) dest = b.heard.p.clone().add(new V3((Math.random() - 0.5) * 10, 0, (Math.random() - 0.5) * 10)).setY(b.heard.p.y > 9 ? 12 : 0);
+        else { const q = pick(PH.poi); dest = new V3(PHX + q[0] + (Math.random() - 0.5) * 8, q[2] || 0, PHZ + q[1] + (Math.random() - 0.5) * 8); }
+        if (!phBotGo(e, dest)) return none;
+    }
+    return phBotFollow(e, dt);
+}
+
+// ---------- you ----------
+const phCamDir = () => new V3(0, 0, -1).applyQuaternion(camera.quaternion);
+function phStepMe(dt, inp) {
+    const e = PH.me; if (!e || e.gone) return;
+    const frozen = PH.over || (e.role === 'seeker' && PH.phase === 'hide') || e.stunT > 0;
+    const i2 = frozen ? { x: 0, y: 0, jump: false } : inp;
+    if (e.role === 'seeker' || e.prop < 0) {
+        cam.first = e.role === 'seeker';
+        townWalk(dt, i2);
+    } else {
+        cam.first = false;
+        const T = PH.types[e.prop], fwd = new V3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)), right = new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
+        const wish = fwd.multiplyScalar(i2.y).add(right.multiplyScalar(i2.x));
+        if (!e.locked) e.pyaw = angLerp(e.pyaw, cam.yaw + Math.PI, Math.min(1, dt * 12));
+        const [hx, hz] = phExt(T, e.pyaw);
+        phPhysics(me, dt, wish, i2.jump, hx, hz, T.h, WALK * 0.95);
+        me.yaw = e.pyaw;
+    }
+    if (e.role === 'seeker' && PH.fireHeld && !frozen && PH.phase === 'hunt' && (document.pointerLockElement === canvas || isTouch)) phFire(e, camera.position.clone(), phCamDir());
+}
+// what you're aiming at as a hider (a real prop you could copy)
+function phAimProp() {
+    const o = camera.position, d = phCamDir(); let best = PH_RANGE, idx = -1;
+    const wall = rayCast(o, d, PH_RANGE);
+    for (let i = 0; i < PH.props.length; i++) {
+        const p = PH.props[i], T = PH.types[p.t];
+        if (Math.hypot(p.x - me.pos.x, p.z - me.pos.z) > PH_REACH + 4) continue;
+        const t = phRayObb(o, d, p.x, p.y, p.z, p.yaw, T.w / 2, T.h, T.d / 2);
+        if (t >= 0 && t < best && t < wall + 0.5) { best = t; idx = i; }
+    }
+    if (idx >= 0) { const p = PH.props[idx]; if (Math.hypot(p.x - me.pos.x, p.z - me.pos.z, p.y - me.pos.y) > PH_REACH) idx = -1; }
+    return idx;
+}
+function phKey(e) {
+    const P = PH.me; if (!P || PH.over) return false;
+    const c = e.code;
+    if (c === 'KeyE' || c === 'KeyF') { if (P.role === 'hider' && PH.aim >= 0) { const p = PH.props[PH.aim]; if (phBecome(P, p.t, p.yaw)) Sound.pop(); } else if (P.role === 'hider') toast('Aim at a prop nearby to copy it', 1200); return true; }
+    if (c === 'KeyR') { if (P.role === 'hider' && P.prop >= 0) { P.locked = !P.locked; toast(P.locked ? '🔒 Rotation locked' : '🔓 Rotation follows the camera', 1100); Sound.click(); } return true; }
+    if (c === 'KeyT' || c === 'KeyQ') { if (P.role === 'hider') { if (!phTaunt(P)) toast(`Taunt again in ${Math.ceil(P.tauntCd)} s`, 900); } return true; }
+    return c === 'Tab';
+}
+
+// ---------- the sim step, visuals, camera, HUD ----------
+function phStep(dt, inp) {
+    if (!PH.active) return;
+    if (PH.over) { me.vel.set(0, 0, 0); return; }
+    PH.t = Math.max(-1, PH.t - dt);
+    for (const e of PH.ents) { if (e.stunT > 0) e.stunT -= dt; e.fireCd -= dt; e.tauntCd -= dt; e.changeCd -= dt; }
+    phStepMe(dt, inp);
+    for (const e of PH.ents) {
+        if (!e.local || e === PH.me || e.gone || !e.brain) continue;
+        const m = e.role === 'seeker' ? phSeekerThink(e, dt) : phHiderThink(e, dt);
+        phBotMove(e, dt, m.wish, m.jump);
+    }
+    // don't stand inside each other (props have a body too)
+    for (const e of PH.ents) {
+        if (!e.local || e.gone) continue;
+        const rE = e.prop >= 0 ? Math.max(...phExt(PH.types[e.prop], e.pyaw)) * 0.85 : 1.0, hE = e.prop >= 0 ? PH.types[e.prop].h : HGT;
+        for (const o of PH.ents) {
+            if (o === e || o.gone) continue;
+            const rO = o.prop >= 0 ? Math.max(...phExt(PH.types[o.prop], o.pyaw)) * 0.85 : 1.0, hO = o.prop >= 0 ? PH.types[o.prop].h : HGT;
+            if (e.ch.pos.y > o.ch.pos.y + hO - 0.2 || o.ch.pos.y > e.ch.pos.y + hE - 0.2) continue;
+            const dx = e.ch.pos.x - o.ch.pos.x, dz = e.ch.pos.z - o.ch.pos.z, d = Math.hypot(dx, dz), m = rE + rO;
+            if (d < m && d > 0.001) { const k = o.local ? 0.5 : 1; e.ch.pos.x += dx / d * (m - d) * k; e.ch.pos.z += dz / d * (m - d) * k; }
+        }
+    }
+    if (phHost()) phHostStep(dt);
+    if (PH.net) phNetTick();
+}
+function phAnimate(dt) {
+    if (!PH.active) return;
+    for (const e of PH.ents) {
+        if (e.gone) continue;
+        if (e !== PH.me) e.ch.netHidden = e.prop >= 0;
+        if (e.peer) {
+            mgPeerStep(e.peer, dt);
+            const L = e.peer.last;
+            if (L) { if (L.prop !== e.prop) { const was = e.prop; phSetProp(e, L.prop); phPropChanged(e, was, L.prop); } e.pyaw = angLerp(e.pyaw, L.pyaw, Math.min(1, dt * 14)); e.locked = !!(L.fl & 1); }
+        } else if (e !== PH.me) e.ch.animate(dt, simT);
+        const P = e.ch.pos, mv = Math.hypot(P.x - e.lp.x, P.z - e.lp.z) + Math.abs(P.y - e.lp.y);
+        e.moveT = mv > 0.03 ? 0 : e.moveT + dt; e.lp.copy(P);
+        if (e.mesh) {
+            e.mesh.position.copy(P); e.mesh.rotation.y = e.pyaw;
+            const w = e.moveT < 0.15 ? Math.sin(simT * 15 + e.i) * 0.06 : 0; e.wob = Math.max(0, (e.wob || 0) - dt * 3);
+            e.mesh.rotation.z = w + Math.sin(simT * 40) * 0.1 * e.wob; e.mesh.position.y += e.moveT < 0.15 ? Math.abs(Math.sin(simT * 15 + e.i)) * 0.25 : 0;
+            e.mesh.visible = !(e === PH.me && cam.first);
+        }
+        phSetGun(e, e.role === 'seeker');
+    }
+    for (const p of PH.props) if (p.wob > 0) { p.wob = Math.max(0, p.wob - dt * 2.5); phPropMatrix(p); }
+    if (PH.shutterMesh) PH.shutterMesh.position.y = lerp(PH.shutterMesh.position.y, PH.shutterOpen ? 17.6 : 6, Math.min(1, dt * 2.2));
+}
+function phCamera(dt) {
+    const e = PH.me; if (!e) return;
+    cam.dist = lerp(cam.dist, cam.distT, 1 - Math.pow(0.0001, dt));
+    if (e.role === 'seeker' && !PH.over) {
+        cam.first = true;
+        camera.position.copy(me.pos).add(new V3(0, 4.6, 0));
+        let yaw = cam.yaw, pitch = cam.pitch;
+        if (e.stunT > 0) { yaw += Math.sin(simT * 3) * 0.15; pitch += Math.cos(simT * 2.3) * 0.1; }
+        camera.lookAt(camera.position.clone().add(new V3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch))));
+        if (e.stunT > 0) camera.rotation.z += Math.sin(simT * 2) * 0.12;
+    } else {
+        cam.first = false;
+        const T = e.prop >= 0 ? PH.types[e.prop] : null, h = T ? T.h : HGT;
+        // over the shoulder: the middle of the screen is just beside you, so you can aim at props to copy
+        const focus = me.pos.clone().add(new V3(0, T ? Math.max(1.6, h * 0.8) : 4.6, 0)), right = new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
+        const side = T ? Math.max(T.w, T.d) / 2 + 1.3 : 2.0, room = rayCast(focus, right, side + 0.8) - 0.8;
+        focus.addScaledVector(right, Math.max(0, Math.min(side, room)));
+        cam.target.lerp(focus, 1 - Math.pow(0.000001, dt));
+        const off = new V3(Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch));
+        let d = PH.zoom * (T ? clamp(6 + Math.max(T.w, T.h, T.d) * 1.5, 8, 19) : 14);
+        const hit = rayCast(cam.target, off, d + 0.6); if (hit < d + 0.6) d = Math.max(0.6, hit - 0.6);
+        camera.position.copy(cam.target).addScaledVector(off, d); if (camera.position.y < 0.4) camera.position.y = 0.4;
+        camera.lookAt(cam.target);
+    }
+    if (cam.shake > 0) { camera.position.x += (Math.random() - 0.5) * cam.shake; camera.position.y += (Math.random() - 0.5) * cam.shake; cam.shake = Math.max(0, cam.shake - dt * 2); }
+    sky.position.copy(camera.position);
+    // the blaster in your hands
+    const showVm = e.role === 'seeker' && !PH.over && cam.first;
+    if (showVm) {
+        if (!PH.vm) { PH.vm = phVmMesh(); PH.vm.scale.setScalar(0.55); }
+        if (!PH.vm.parent) scene.add(PH.vm);
+        PH.vmKick = Math.max(0, PH.vmKick - dt * 7);
+        const bob = Math.hypot(me.vel.x, me.vel.z) > 1 ? Math.sin(simT * 10) * 0.025 : 0;
+        PH.vm.position.copy(camera.position); PH.vm.quaternion.copy(camera.quaternion);
+        PH.vm.translateX(0.26); PH.vm.translateY(-0.25 + bob); PH.vm.translateZ(-0.6 + PH.vmKick * 0.05); PH.vm.rotateX(PH.vmKick * 0.18); PH.vm.rotateY(0.06);
+    } else if (PH.vm && PH.vm.parent) scene.remove(PH.vm);
+    // the prop you'd copy, outlined
+    PH.aim = e.role === 'hider' && !PH.over && PH.phase !== 'post' ? phAimProp() : -1;
+    if (!PH.sel) { PH.sel = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: '#ffe14a', depthTest: false, transparent: true })); PH.sel.renderOrder = 20; }
+    if (PH.aim >= 0) { const p = PH.props[PH.aim], T = PH.types[p.t]; if (!PH.sel.parent) scene.add(PH.sel); PH.sel.position.set(p.x, p.y + T.h / 2, p.z); PH.sel.rotation.set(0, p.yaw, 0); PH.sel.scale.set(T.w + 0.15, T.h + 0.15, T.d + 0.15); PH.sel.material.opacity = 0.65 + Math.sin(simT * 8) * 0.3; }
+    else if (PH.sel.parent) scene.remove(PH.sel);
+}
+const phFmt = (t) => { t = Math.max(0, Math.ceil(t)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+function phBanner(big, small, dur) { PH.msg = `<div class="phm-b">${big}</div>${small ? `<div class="phm-s">${small}</div>` : ''}`; PH.msgT = dur; const el = $('phMsg'); el.innerHTML = PH.msg; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); el.style.opacity = 1; }
+function phFeed(html) { PH.feed.unshift({ html, t: simT }); if (PH.feed.length > 6) PH.feed.length = 6; PH.feedKey = ''; }
+function phFloat(text, col) { const el = document.createElement('div'); el.className = 'ph-float'; el.style.color = col; el.textContent = text; $('propHud').appendChild(el); setTimeout(() => el.remove(), 900); }
+function phHud(dt) {
+    const e = PH.me; if (!e) return;
+    const T = e.prop >= 0 ? PH.types[e.prop] : null, ph = PH.phase;
+    const left = PH.ents.filter(o => !o.gone && o.role === 'hider').length;
+    const phName = ph === 'hide' ? 'HIDING' : ph === 'hunt' ? 'HUNT' : ph === 'post' ? 'ROUND OVER' : ph === 'over' ? 'GAME OVER' : 'GET READY';
+    const top = `<div class="ph-pill">ROUND ${Math.max(1, PH.round)}/${PH.cfg.rounds}</div><div class="ph-pill ph-time ${ph}">${phName} ${ph === 'hide' || ph === 'hunt' ? phFmt(PH.t) : ''}</div><div class="ph-pill">🙈 ${left}/${PH.hTotal || left} hiding</div>`;
+    if (top !== PH.topKey) { $('phTop').innerHTML = top; PH.topKey = top; }
+    const role = e.role === 'hider' ? `<span class="ph-role hider">🙈 HIDER</span>${T ? `<span class="ph-as">${T.icon} ${T.name}${e.locked ? ' 🔒' : ''}</span>` : '<span class="ph-as warn">not a prop yet!</span>'}` : `<span class="ph-role seeker">🎯 SEEKER</span>${e.caught ? '<span class="ph-as">found · now seeking</span>' : ''}${e.stunT > 0 ? '<span class="ph-as warn">💫 dizzy</span>' : ''}`;
+    const mx = phMaxHp(e), hpk = clamp(e.hp / mx, 0, 1);
+    const rk = role + Math.round(e.hp) + '/' + mx + e.score;
+    if (rk !== PH.roleKey) {
+        PH.roleKey = rk;
+        $('phRole').innerHTML = role;
+        $('phHp').style.width = (hpk * 100) + '%'; $('phHp').className = hpk < 0.3 ? 'low' : '';
+        $('phHpN').innerHTML = `${e.role === 'hider' ? '' : '❤ '}${Math.max(0, Math.round(e.hp))}<small>/${mx}</small> <span class="ph-sc">★ ${e.score}</span>`;
+    }
+    const hint = PH.over ? '' : e.role === 'hider'
+        ? (T ? `<kbd>E</kbd> copy another prop · <kbd>R</kbd> ${e.locked ? 'unlock' : 'lock'} rotation · <kbd>T</kbd> taunt (+3)${e.tauntCd > 0 ? ` <i>${Math.ceil(e.tauntCd)}s</i>` : ''} · <kbd>Space</kbd> jump · <kbd>Wheel</kbd> zoom`
+            : `Aim at a prop + <kbd>E</kbd> (or click) to become it · <kbd>WASD</kbd> move · <kbd>Space</kbd> jump`)
+        : `<kbd>Click</kbd> blast a prop · hits on hiders +1 and heal you · real props cost ${PH_MISS} ❤ · <kbd>Tab</kbd> scores`;
+    if (hint !== PH.hintKey) { $('phHint').innerHTML = hint; PH.hintKey = hint; }
+    // center
+    const seek = e.role === 'seeker' && !PH.over;
+    $('phCross').className = seek ? 'seek' : e.role === 'hider' && !PH.over ? 'hide' : 'hidden';
+    PH.hitT = Math.max(0, PH.hitT - dt); $('phHit').style.opacity = PH.hitT > 0 ? 1 : 0;
+    PH.hurtT = Math.max(0, PH.hurtT - dt); $('phDmg').style.opacity = PH.hurtT > 0 ? PH.hurtT * 2 : (e.role === 'seeker' && e.hp < 30 ? 0.35 : 0);
+    const aimTxt = PH.aim >= 0 ? `<kbd>E</kbd> Become <b>${PH.types[PH.props[PH.aim].t].icon} ${PH.types[PH.props[PH.aim].t].name}</b>` : '';
+    if (aimTxt !== PH.aimKey) { $('phAim').innerHTML = aimTxt; PH.aimKey = aimTxt; }
+    if (PH.msgT > 0) { PH.msgT -= dt; if (PH.msgT <= 0) $('phMsg').style.opacity = 0; }
+    // blind for seekers while the hiders hide
+    const blind = e.role === 'seeker' && ph === 'hide' && !PH.over;
+    $('phBlind').classList.toggle('hidden', !blind);
+    if (blind) { const n = String(Math.max(0, Math.ceil(PH.t))); if ($('phBlindN').textContent !== n) $('phBlindN').textContent = n; }
+    // feed
+    const fk = PH.feed.filter(f => simT - f.t < 6).map(f => f.html).join('|');
+    if (fk !== PH.feedKey) { PH.feedKey = fk; $('phFeed').innerHTML = PH.feed.filter(f => simT - f.t < 6).map(f => `<div>${f.html}</div>`).join(''); }
+    // names over your fellow hiders; taunt markers for seekers
+    let th = '';
+    const W = innerWidth, H = innerHeight;
+    if (e.role === 'hider' && !PH.over) for (const o of PH.ents) {
+        if (o === e || o.gone || o.role !== 'hider') continue;
+        const hh = o.prop >= 0 ? PH.types[o.prop].h : HGT, p = o.ch.pos.clone().add(new V3(0, hh + 0.8, 0)).project(camera);
+        if (p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) continue;
+        th += `<div class="ph-tag" style="left:${(p.x + 1) / 2 * W}px;top:${(1 - p.y) / 2 * H}px">🙈 ${esc(o.name)}</div>`;
+    }
+    for (let k = PH.marks.length - 1; k >= 0; k--) {
+        const m = PH.marks[k]; m.t -= dt; if (m.t <= 0) { PH.marks.splice(k, 1); continue; }
+        const p = m.p.clone().project(camera); let x = (p.x + 1) / 2 * W, y = (1 - p.y) / 2 * H, edge = false;
+        if (p.z > 1) { x = W - x; y = H - y; edge = true; }
+        if (x < 40 || x > W - 40 || y < 60 || y > H - 60) edge = true;
+        x = clamp(x, 40, W - 40); y = clamp(y, 60, H - 60);
+        th += `<div class="ph-mark${edge ? ' edge' : ''}" style="left:${x}px;top:${y}px;opacity:${Math.min(1, m.t)}">🔊<small>${m.txt}</small></div>`;
+    }
+    if (th !== PH.tagKey) { PH.tagKey = th; $('phTags').innerHTML = th; }
+    // scoreboard while Tab is held
+    const showB = !!keys.Tab && !PH.over;
+    $('phBoard').classList.toggle('hidden', !showB);
+    if (showB) {
+        const rows = [...PH.ents].sort((a, b) => b.score - a.score);
+        const bk = rows.map(o => o.i + o.role + o.score + o.finds).join();
+        if (bk !== PH.boardKey) { PH.boardKey = bk; $('phBoard').innerHTML = `<div class="atrow h"><span></span><span>Player</span><span>Role</span><span>Found</span><span>Score</span></div>` + rows.map(o => `<div class="atrow ${o === e ? 'me' : ''} ${o.gone ? 'gone' : ''}"><img src="${phThumb(o)}" alt=""><span>${esc(o.name)}</span><span>${o.gone ? 'left' : o.role === 'hider' ? (e.role === 'hider' || PH.phase === 'post' ? '🙈 hiding' : '🙈 ?') : o.caught ? '🎯 found' : '🎯 seeker'}</span><span>${o.finds}</span><b>${o.score}</b></div>`).join(''); }
+    }
+    $('phClick').classList.toggle('hidden', isTouch || PH.over || document.pointerLockElement === canvas || uiOpen);
+}
+function phFrame(dt) {
+    if (!PH.active) return;
+    phCamera(dt);
+    phHud(dt);
+}
+
+// ---------- start / leave ----------
+function phStart(net) {
+    phBuildTypes(); phBuildNav();
+    if (!net || !net.roster) net = null;
+    if (net && net.cfg) for (const k of PH_SHARED) if (net.cfg[k] !== undefined) PH.cfg[k] = net.cfg[k];
+    if (PH.active) phClear();
+    $('propLobby').classList.add('hidden'); $('propResults').classList.add('hidden');
+    mgFreeMe(); if (me.dead) { me.deadT = 99; me.updateDead(0); }
+    PH.net = net ? { host: net.host } : null;
+    PH.active = true; PH.over = false; PH.phase = 'idle'; PH.round = 0; PH.t = 0; PH.feed = []; PH.marks = []; PH.hTotal = 0; PH.syncT = 0; PH.zoom = 1; PH.fireHeld = false;
+    PH.topKey = PH.roleKey = PH.hintKey = PH.aimKey = PH.feedKey = PH.tagKey = PH.boardKey = '';
+    if (!PH.saved) PH.saved = { shift: cam.shiftLock };
+    cam.shiftLock = false;
+    const roster = net ? net.roster : phLocalRoster();
+    PH.me = null;
+    PH.ents = roster.map((r, i) => phMakeEnt(r, i, net));
+    if (!PH.me) { PH.active = false; toast('Could not join that game'); return; }
+    PH.group.visible = true;
+    me.spawnFn = () => phSpawnOf(PH.me || { role: 'hider' }); me.spawnYaw = 0;
+    mgStart('prop');
+    camera.fov = 75; camera.updateProjectionMatrix();
+    $('propHud').classList.remove('hidden');
+    for (const e of PH.ents) if (e.local) phPlace(e);
+    phShutter(false, true);
+    if (phHost()) phHostStartRound(1); else phBanner('PROP HUNT', 'Waiting for the host to start the round…', 3);
+    recalcUi();
+    if (!isTouch) lockPointer();
+}
+function phClear() {
+    for (const e of PH.ents) phDropEnt(e);
+    PH.ents = []; PH.me = null; PH.marks = []; PH.aim = -1;
+    if (PH.vm && PH.vm.parent) scene.remove(PH.vm);
+    if (PH.sel && PH.sel.parent) scene.remove(PH.sel);
+    for (const p of PH.props) if (p.wob) { p.wob = 0; phPropMatrix(p); }
+    $('phTags').innerHTML = ''; $('phFeed').innerHTML = '';
+}
+function phLeave(keepLobby) {
+    if (!PH.active) return;
+    const wasNet = PH.net; PH.net = null;
+    if (wasNet && keepLobby !== true) Net.mleave('prop');
+    phClear();
+    PH.active = false; PH.over = false; PH.phase = 'idle'; PH.fireHeld = false;
+    PH.group.visible = false; phShutter(false, true);
+    $('propHud').classList.add('hidden'); $('propResults').classList.add('hidden'); $('propLobby').classList.add('hidden');
+    me.spawnFn = null; me.armed = false; me.aimPitch = 0; me.swingT = 0; me.vel.set(0, 0, 0); me.emote = null;
+    if (me.dead) { me.deadT = 99; me.updateDead(0); }
+    me.pos.set(-170, 0, -30); me.yaw = 0; me.grounded = true;
+    cam.first = false; cam.shiftLock = PH.saved ? PH.saved.shift : cam.shiftLock; PH.saved = null;
+    cam.distT = cam.dist = 14; cam.pitch = 0.3; cam.yaw = Math.PI; cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
+    camera.fov = 70; camera.updateProjectionMatrix();
+    mgStop();
+    recalcUi();
+    if (keepLobby === true) { phOpenLobby(); return; }
+    toast('Back in Wobble Town');
+}
+function phReset() {
+    const e = PH.me; if (!e || PH.over) return;
+    // unstick: hop to the nearest walkable spot
+    const n = phNodeAt(me.pos, 6);
+    if (n >= 0) { const N = PH.nav.nodes[n]; me.pos.set(N.x, N.y, N.z); } else me.pos.copy(phSpawnOf(e));
+    me.vel.set(0, 0, 0);
+}
+function phAgain() {
+    if (PH.net || (Net.on && Net.inLobby('prop'))) { phLeave(true); return; }
+    phStart();
+}
+
+// ---------- the lobby ----------
+function phSeg(el, key, opts) {
+    el.innerHTML = opts.map(([v, l]) => `<button data-v="${v}" class="${String(PH.cfg[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('');
+    el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+        if (phOnline() && !Net.isHost('prop')) return;
+        PH.cfg[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; Sound.click(); phSaveCfg(); phRenderLobby();
+        if (phOnline() && Net.isHost('prop')) Net.mcfg('prop', phShared());
+    }));
+}
+const phOnline = () => Net.on && Net.inLobby('prop');
+function phRenderLobby() {
+    phSeg($('plRounds'), 'rounds', [[2, '2'], [3, '3'], [4, '4']]);
+    phSeg($('plN'), 'n', [[6, '6'], [8, '8'], [10, '10']]);
+    phSeg($('plHide'), 'hide', [[20, '20 s'], [30, '30 s'], [45, '45 s']]);
+    phSeg($('plHunt'), 'hunt', [[120, '2 min'], [180, '3 min'], [240, '4 min']]);
+    phSeg($('plDiff'), 'diff', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
+    const el = $('plOnline'), sb = $('plStart'), m = Net.on ? Net.match('prop') : null, inL = phOnline();
+    $('propLobby').classList.toggle('mp-guest', inL && m && m.host !== Net.id);
+    if (!inL || !m) { el.classList.add('hidden'); sb.disabled = false; sb.innerHTML = 'Start <small>Enter</small>'; return; }
+    el.classList.remove('hidden');
+    const host = m.host === Net.id, playing = m.state === 'playing', bots = Math.max(0, PH.cfg.n - m.members.length);
+    el.innerHTML = mgOnlineHtml('prop', () => '', `You're the host: pick the settings, then start.${bots ? ` ${bots} bot${bots === 1 ? '' : 's'} will fill in.` : ''}`);
+    sb.disabled = !host || playing;
+    sb.innerHTML = playing ? 'Game in progress…' : host ? 'Start online game <small>Enter</small>' : 'Waiting for the host…';
+}
+function phOpenLobby(rerender) {
+    if (PH.active) return;
+    phBuildTypes();
+    if (document.pointerLockElement) document.exitPointerLock();
+    $('propResults').classList.add('hidden');
+    $('propLobby').classList.remove('hidden'); recalcUi();
+    if (rerender !== true) { Sound.pop(); if (Net.on) Net.mjoin('prop', {}); }
+    phRenderLobby();
+}
+function phCloseLobby() {
+    if (!$('propResults').classList.contains('hidden')) { phLeave(); return; }
+    $('propLobby').classList.add('hidden'); recalcUi();
+    if (Net.inLobby('prop') && !PH.active) Net.mleave('prop');
+}
+function phLobbyStart() {
+    if (phOnline()) { const m = Net.match('prop'); if (m && m.host === Net.id && m.state === 'lobby') phOnlineStart(); return; }
+    phStart();
+}
+function phOnlineStart() {
+    const m = Net.match('prop'), humans = m.members.slice(0, 12), n = clamp(Math.max(PH.cfg.n, humans.length), 2, 12);
+    const split = socTeamSplit(humans, m, Math.ceil(humans.length / 2));
+    const roster = humans.map(id => ({ id, human: 1, name: Net.nameOf(id), user: Net.avOf(id).user, side: split[id] || 0 }));
+    const names = PH_NAMES.filter(([nm]) => !roster.some(r => r.name === nm)).sort(() => Math.random() - 0.5);
+    while (roster.length < n) { const [name, user] = names.pop() || ['Bot', 'bot']; roster.push({ bot: 1, name, user, av: randomAvatar(name), side: 1 }); }
+    Net.mstart('prop', roster, phShared());
+}
+$('plStart').addEventListener('click', () => phLobbyStart());
+$('plBack').addEventListener('click', () => phCloseLobby());
+$('prAgain').addEventListener('click', () => phAgain());
+$('prTown').addEventListener('click', () => phLeave());
+$('phClick').addEventListener('click', () => lockPointer());
+
+// ---------- online ----------
+function phNetTick() {
+    const now = performance.now();
+    if (now - PH.sendT < 80) return;
+    PH.sendT = now;
+    const r2 = (v) => Math.round(v * 100) / 100, a = [];
+    for (const e of PH.ents) {
+        if (!e.local || e.gone) continue;
+        const ch = e.ch;
+        a.push([e.i, r2(ch.pos.x), r2(ch.pos.y), r2(ch.pos.z), Math.round(ch.yaw * 1000) / 1000, e === PH.me ? (me.state || 'idle') : (ch.state || 'idle'), e.prop, Math.round(e.pyaw * 1000) / 1000, (e.locked ? 1 : 0), Math.round((ch.aimPitch || 0) * 100) / 100]);
+    }
+    if (a.length) Net.gsend('prop', { k: 's', a });
+}
+function phNetGot(d, from) {
+    if (!PH.active || !PH.net || !d || PH.over) return;
+    const fromHost = from === PH.net.host, host = phHost();
+    switch (d.k) {
+        case 's': for (const s of d.a || []) {
+            const e = PH.ents[s[0]]; if (!e || e.local || e.gone || !e.peer) continue;
+            if (e.human ? e.id !== from : !fromHost) continue;
+            mgPeerPush(e.peer, { x: s[1], y: s[2], z: s[3], yaw: s[4], st: s[5], prop: s[6], pyaw: s[7], fl: s[8] });
+            e.ch.aimPitch = s[9] || 0;
+        } break;
+        case 'sh': {
+            const e = PH.ents[d.i]; if (!e || e.local) break;
+            phShotFx(e, new V3(...d.f), new V3(...d.e), d.r, d.x);
+            if (host) phHostShot(e, d.r, d.x);
+            break;
+        }
+        case 'ta': { const e = PH.ents[d.i]; if (!e || e.local) break; phTauntFx(e, d.s); if (host) phHostTaunt(e); break; }
+        case 'rs': if (fromHost && !host) phApplyRound(d); break;
+        case 'hu': if (fromHost && !host) phApplyHunt(d); break;
+        case 're': if (fromHost && !host) phApplyRoundEnd(d); break;
+        case 'fd': if (fromHost && !host) phApplyFound(d); break;
+        case 'stun': if (fromHost && !host) phApplyStun(d.i); break;
+        case 'sy': if (fromHost && !host && !PH.over) phApplySync(d); break;
+    }
+}
+function phPlayerLeft(id) {
+    if (!PH.active || !PH.net) return;
+    for (const e of PH.ents) if (e.human && e.id === id && !e.gone) { phFeed(`${esc(e.name)} left`); phGone(e); }
+    if (phHost()) { PH.dirty = true; phHostCheck(); }
+}
+function phHostChange(h) {
+    const N = PH.net; if (!N || !h || h === N.host) return;
+    N.host = h;
+    if (h !== Net.id) return;
+    // I'm the host now: the bots get a brain on my side, and I run the clock
+    for (const e of PH.ents) {
+        if (e.human || e.gone || e.local) continue;
+        e.local = true; e.peer = null; e.brain = phBrain(e); e.ch.vel.set(0, 0, 0);
+        if (e.role === 'hider' && e.prop >= 0) { e.brain.spot = { x: e.ch.pos.x, y: e.ch.pos.y, z: e.ch.pos.z, yaw: e.pyaw, t: e.prop }; e.brain.settled = true; }
+    }
+    PH.dirty = true; PH.syncT = 0;
+    phFeed('👑 You\'re the host now');
+    phHostCheck();
+}
+Net.h.match.prop = (m) => {
+    if (!$('propLobby').classList.contains('hidden') && Net.inLobby('prop')) {
+        if (m.host !== Net.id && m.cfg) for (const k of PH_SHARED) if (m.cfg[k] !== undefined) PH.cfg[k] = m.cfg[k];
+        if (m.host === Net.id && m.state === 'lobby' && JSON.stringify(m.cfg) !== JSON.stringify(phShared())) Net.mcfg('prop', phShared());
+        phRenderLobby();
+    }
+    if (PH.active && PH.net && m && m.host) phHostChange(m.host);
+};
+Net.h.mstart.prop = (m) => {
+    if (!m.roster.some(r => r.human && r.id === Net.id)) { toast('That game is full: you\'ll be in the next one'); return; }
+    phStart({ roster: m.roster, cfg: m.cfg, host: m.host });
+};
+Net.h.g.prop = (d, from) => phNetGot(d, from);
+Net.h.mleft.prop = (id) => phPlayerLeft(id);
+Net.h.mend.prop = (res) => { if (PH.active && PH.net && !PH.over) phShowResults(res); };
+Net.lost.push(() => { if (PH.active && PH.net) { phLeave(); toast('Lost the connection to the server'); } else if (!$('propLobby').classList.contains('hidden')) phRenderLobby(); });
+
+mgRegister({
+    id: 'prop', name: 'Prop Hunt',
+    openLobby: () => phOpenLobby(), closeLobby: () => phCloseLobby(),
+    onEnter() { if (!$('propResults').classList.contains('hidden')) phAgain(); else if (!$('propLobby').classList.contains('hidden')) { if (!$('plStart').disabled) phLobbyStart(); } return true; },
+    overlays: ['propLobby', 'propResults'],
+    buildTown: () => phBuildTown(),
+    step: (dt, inp) => phStep(dt, inp),
+    frame: (dt) => phFrame(dt),
+    animate: (dt) => phAnimate(dt),
+    key: (e) => phKey(e),
+    mouseDown(e) { if (PH.over || !PH.me) return true; if (e.button === 0) { if (PH.me.role === 'seeker') PH.fireHeld = true; else if (PH.aim >= 0) { const p = PH.props[PH.aim]; if (phBecome(PH.me, p.t, p.yaw)) Sound.pop(); } } return true; },
+    mouseUp(e) { if (e.button === 0) PH.fireHeld = false; return true; },
+    mouseMove(e, locked) {
+        if (!locked) return true;
+        const z = camera.fov / 70 * settings.sens, sk = PH.me && PH.me.role === 'seeker';
+        cam.yaw -= e.movementX * 0.0045 * z; cam.pitch = clamp(cam.pitch + e.movementY * 0.0035 * z, sk ? -1.45 : -0.55, sk ? 1.45 : 1.35);
+        return true;
+    },
+    wheel(e) { PH.zoom = clamp(PH.zoom * (e.deltaY > 0 ? 1.12 : 1 / 1.12), 0.55, 1.8); },
+    pointerLock: true,
+    lockPaused: () => PH.over,
+    leave: () => phLeave(), reset: () => phReset(), leaveLabel: 'Leave Prop Hunt',
+    get hideMe() { return PH.active && !!PH.me && (PH.me.prop >= 0 || PH.me.role === 'seeker'); },
+    light() { if (!PH.active) return false; applyTrackLight(PH_LIGHT, me ? me.pos : new V3(PHX, 0, PHZ)); return true; },
+    bloom: () => PH_LIGHT.bloom,
+    prompt: () => null
+});
