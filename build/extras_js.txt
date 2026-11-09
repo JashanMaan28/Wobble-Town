@@ -1,0 +1,164 @@
+// =====================================================================
+//  EXTRAS: word filter hooks, party chat, admin notices, the Games menu
+//  (the word filter itself is server/src/filter.js, copied in just above this by patch_town_extras.py)
+// =====================================================================
+const X = { chan: 'all', motdSeen: '', annT: null };
+
+// ---------- names: a saved name that the filter doesn't allow is reset ----------
+if (nameIsBad(myAvatar.name)) { myAvatar.name = 'Wobbler'; saveAvatar(); }
+if (nameIsBad(myAvatar.user)) { myAvatar.user = 'wobbler' + (1000 + Math.floor(Math.random() * 9000)); saveAvatar(); }
+
+// ---------- chat: commands and channels ----------
+const xInParty = () => !!(Net.on && Social.party && Social.party.members.length > 1);
+// returns true when the message was handled here, otherwise the text to send to everyone
+function xChatRoute(text) {
+    const pm = text.match(/^\/(p|party)\s+([\s\S]+)/i);
+    if (pm) { xPartySay(pm[2]); return true; }
+    if (/^\/(p|party)$/i.test(text)) { xSetChan(X.chan === 'party' ? 'all' : 'party'); return true; }
+    const am = text.match(/^\/(a|all)\s+([\s\S]+)/i);
+    if (am) return am[2];
+    if (/^\/admin$/i.test(text)) { admOpen(); return true; }
+    if (/^\/games?$/i.test(text)) { xGamesOpen(); return true; }
+    if (X.chan === 'party' && !text.startsWith('/')) { xPartySay(text); return true; }
+    return text;
+}
+function xPartySay(text) {
+    text = cleanText(text.trim().slice(0, 200)); if (!text) return;
+    if (!xInParty()) { systemMsg('You\'re not in a party · invite friends from Esc → Friends'); xSetChan('all'); return; }
+    Net.send({ t: 'pchat', text });
+    xPartyLine(myAvatar.name, text); Sound.pop();
+}
+function xPartyLine(name, text) { chatLine(`<span class="pchat">🎉 <b>[Party] ${esc(name)}:</b> ${esc(cleanText(text))}</span>`); }
+function xSetChan(c) {
+    if (c === 'party' && !xInParty()) { systemMsg('Party chat needs a party · invite friends from Esc → Friends'); c = 'all'; }
+    X.chan = c; xChanUi();
+}
+function xChanUi() {
+    const p = xInParty(); if (!p && X.chan === 'party') X.chan = 'all';
+    const b = $('chatChan'), party = X.chan === 'party';
+    b.classList.toggle('hidden', !p); b.classList.toggle('party', party);
+    b.textContent = party ? '🎉 Party' : 'All';
+    b.title = party ? 'Talking to your party · Tab or click: everyone' : 'Talking to everyone · Tab or click: your party';
+    const ph = party ? 'Message your party · Tab: everyone' : p ? 'Chat · Tab: party chat' : 'To chat click here or press / key';
+    if ($('chatIn').placeholder !== ph) $('chatIn').placeholder = ph;
+    $('chatIn').classList.toggle('party', party);
+}
+$('chatChan').addEventListener('mousedown', (e) => e.preventDefault());
+$('chatChan').addEventListener('click', () => { xSetChan(X.chan === 'party' ? 'all' : 'party'); $('chatIn').focus(); });
+setInterval(xChanUi, 500);
+
+// ---------- messages from the server: party chat, announcements, moderation ----------
+function xHandle(m) {
+    switch (m.t) {
+        case 'pchat': { const r = Net.remotes.get(m.id); if (r && r.ch && r.ch.blocked) return; xPartyLine(r ? r.name : m.name || 'Player', m.text); Sound.pop(); break; }
+        case 'announce': xAnnounce(m.text, m.secs); break;
+        case 'clearchat': $('chatLog').innerHTML = ''; systemMsg('An admin cleared the chat'); break;
+        case 'sys': systemMsg(m.text); break;
+        case 'rename': {
+            myAvatar.name = String(m.name || 'Wobbler').slice(0, 20); if (m.user) myAvatar.user = String(m.user).slice(0, 20);
+            saveAvatar(); if (me) { me.cfg = myAvatar; me.user = myAvatar.user; me.rebuild(); }
+            systemMsg(m.filter ? `Your name isn't allowed online, so you're now ${myAvatar.name} · change it in Avatar → Name` : `An admin changed your name to ${myAvatar.name}`);
+            toast(m.filter ? 'Your name was changed by the word filter' : `🛡️ Your name is now ${myAvatar.name}`, 3500);
+            break;
+        }
+        case 'tp': {
+            if (mgBusy()) { systemMsg(`🛡️ An admin tried to bring you over, but you're in a game`); break; }
+            mgFreeMe(); if (me.dead) { me.deadT = 99; me.updateDead(0); }
+            me.pos.set(+m.x + 3, +m.y + 0.2, +m.z); me.vel.set(0, 0, 0); cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
+            systemMsg('🛡️ An admin brought you to them'); Sound.spawn();
+            break;
+        }
+        case 'kicked': case 'banned': {
+            Net.blocked = true;
+            const until = m.until ? new Date(m.until) : null;
+            $('xBootT').textContent = m.t === 'kicked' ? 'You were removed from the server' : 'You\'re banned from online play';
+            $('xBootS').innerHTML = (m.reason ? `Reason: <b>${esc(m.reason)}</b><br>` : '') + (m.t === 'kicked' ? 'You can come back online in a couple of minutes.' : until ? `Until ${until.toLocaleString()}.` : '') + '<br>You can still play on your own.';
+            $('xBoot').classList.remove('hidden'); recalcUi();
+            if (document.pointerLockElement) document.exitPointerLock();
+            break;
+        }
+        case 'admin': admGot(m); break;
+    }
+}
+function xOnWelcome(m) {
+    if (m.motd && m.motd !== X.motdSeen) { X.motdSeen = m.motd; chatLine(`<span class="motd">📌 ${esc(m.motd)}</span>`); xAnnounce(m.motd, 7, '📌 Message of the day'); }
+    if (ADM.pw) Net.send({ t: 'alogin', pw: ADM.pw });   // logged in as admin before the connection dropped
+}
+function xAnnounce(text, secs = 8, head = '📢 Announcement') {
+    const el = $('xAnn');
+    el.innerHTML = `<small>${head}</small>${esc(text)}`;
+    el.classList.remove('hidden', 'go'); void el.offsetWidth; el.classList.add('go');
+    clearTimeout(X.annT); X.annT = setTimeout(() => el.classList.add('hidden'), Math.max(3, Math.min(30, +secs || 8)) * 1000);
+    if (head.startsWith('📢')) { chatLine(`<span class="ann">📢 <b>Announcement:</b> ${esc(text)}</span>`); Sound.horn(); }
+}
+$('xAnn').addEventListener('click', () => $('xAnn').classList.add('hidden'));
+$('xBootOk').addEventListener('click', () => { $('xBoot').classList.add('hidden'); recalcUi(); });
+
+// ---------- the Games menu: every game in town, how many are playing, and a ride there ----------
+const XG = [
+    { id: 'arena', name: 'Wobble Strike', icon: '🎯', desc: 'Tactical team shooter with agents and abilities', obj: 'Wobble Strike', where: 'Pixel Arcade' },
+    { id: 'soccer', name: 'Wobbly Soccer', icon: '⚽', desc: 'Physics soccer: charge your jump, head the ball', obj: 'Wobbly Soccer', where: 'Pixel Arcade' },
+    { id: 'kart', name: 'Wobble Kart', icon: '🏎️', desc: 'Kart racing with drifts and boosts', obj: 'Wobble Kart', where: 'Race track' },
+    { id: 'brawl', name: 'Wobble Brawl', icon: '🥊', desc: 'Platform fighter: knock everyone off the stage', obj: 'Wobble Brawl', where: 'The Dome' },
+    { id: 'prop', name: 'Prop Hunt', icon: '📦', desc: 'Hide as a prop, or blast the ones that aren\'t real', obj: 'Prop Hunt', where: 'Lawn west of the shops' },
+    { id: 'camo', name: 'Paint & Seek', icon: '🎨', desc: 'Paint yourself to blend in, then don\'t move', obj: 'Paint & Seek', where: 'East end of Main Street' },
+    { id: 'cards', name: 'Wobble Bluff', icon: '🃏', desc: 'Bluffing card game: sit at the table to join', obj: 'Wobble Bluff', where: 'Bluff Café, Main Street' },
+    { id: 'obby', name: 'The Obby', icon: '🧗', desc: 'Parkour over the lava · checkpoints on the way', pos: () => new V3(-174, 0.8, 34), where: 'Behind the park' }
+];
+function xGameSpot(g) {
+    if (g.pos) return { pos: g.pos(), act: null };
+    const its = interacts.filter(it => it.obj === g.obj); if (!its.length) return null;
+    if (g.id === 'cards') {   // the table: stand on the café deck, sit in a free chair to play
+        const c = its.reduce((a, it) => a.add(it.pos), new V3()).multiplyScalar(1 / its.length);
+        const free = its.find(it => it.r > 0);
+        return { pos: new V3(c.x, 0, c.z + 11), act: free ? free.act : null, full: !free };
+    }
+    return { pos: its[0].pos.clone(), act: its[0].act };
+}
+function xPlaying(g) {
+    if (!Net.on) return '';
+    const here = [...Net.remotes.values()].filter(r => r.zone === g.id);
+    const m = Net.match(g.id), lob = m ? m.members.length + m.waiting.length : 0;
+    const bits = [];
+    if (here.length) bits.push(`<b>${here.length}</b> playing`);
+    else if (lob) bits.push(`<b>${lob}</b> in the lobby`);
+    const fr = here.filter(r => socInParty(r.id) || Social.friends.some(f => f.pid && f.pid === r.pid));
+    if (fr.length) bits.push(fr.slice(0, 3).map(r => `<span class="${socInParty(r.id) ? 'pt' : 'fr'}">${socInParty(r.id) ? '🎉' : '★'} ${esc(r.name)}</span>`).join(' '));
+    return bits.join(' · ');
+}
+function xGamesRender() {
+    $('gmList').innerHTML = XG.map((g, i) => {
+        const pl = xPlaying(g);
+        return `<div class="gmcard"><div class="gmi">${g.icon}</div><div class="gmt"><b>${g.name}</b><span>${g.desc}</span><small>📍 ${g.where}${pl ? ' · ' + pl : ''}</small></div>
+            <div class="gmb"><button class="obtn" data-go="${i}">Go there</button>${g.pos ? '' : `<button class="obtn solid" data-play="${i}">${g.id === 'cards' ? 'Sit down' : 'Play'}</button>`}</div></div>`;
+    }).join('');
+    $('gmList').querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => xGoTo(XG[+b.dataset.go], false)));
+    $('gmList').querySelectorAll('[data-play]').forEach(b => b.addEventListener('click', () => xGoTo(XG[+b.dataset.play], true)));
+}
+function xGamesOpen() {
+    if (!gameActive) return;
+    closePops(); if (document.pointerLockElement) document.exitPointerLock();
+    xGamesRender(); $('gmPanel').classList.remove('hidden'); recalcUi(); Sound.click();
+    $('gmNote').textContent = mgBusy() ? 'You\'re in a game right now: leave it first (Esc → Leave) to go somewhere else.' : 'Go there takes you to the entrance · Play opens the game\'s lobby';
+}
+function xGamesClose() { $('gmPanel').classList.add('hidden'); recalcUi(); }
+function xGoTo(g, play) {
+    if (mgBusy()) { toast('Leave your game first (Esc → Leave)', 2200); return; }
+    const S = xGameSpot(g); if (!S) { toast('Couldn\'t find that game'); return; }
+    xGamesClose();
+    mgFreeMe(); if (me.dead) { me.deadT = 99; me.updateDead(0); }
+    me.pos.set(S.pos.x, Math.max(0, S.pos.y) + 0.2, S.pos.z); me.vel.set(0, 0, 0);
+    cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
+    Sound.spawn(); toast(`${g.icon} ${g.name}`, 1400);
+    if (play) {
+        if (g.id === 'cards' && S.full) { toast('The table is full · watch from the café, or sit when a chair frees up', 3000); return; }
+        if (S.act) setTimeout(() => { if (!mgBusy()) S.act(); }, 150);
+    }
+}
+$('sbGames').addEventListener('click', () => xGamesOpen());
+$('gmClose').addEventListener('click', () => xGamesClose());
+addEventListener('keydown', (e) => { if (e.code === 'KeyG' && !e.repeat && gameActive && !uiOpen && !chatFocused() && !mgBusy() && document.activeElement && document.activeElement.tagName !== 'INPUT') xGamesOpen(); });
+
+// overlay-only registry entries: Esc closes them and they count as "a menu is open"
+mgRegister({ id: '_games', overlays: ['gmPanel'], closeLobby: () => xGamesClose() });
+mgRegister({ id: '_boot', overlays: ['xBoot'], closeLobby: () => { $('xBoot').classList.add('hidden'); recalcUi(); } });

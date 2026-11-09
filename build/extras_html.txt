@@ -1,0 +1,40 @@
+<!-- announcements -->
+<div id="xAnn" class="hidden"></div>
+<!-- kicked / banned -->
+<div id="xBoot" class="overlay hidden"><div class="lobby xboot"><h2 id="xBootT">Removed</h2><p id="xBootS"></p><div class="edfoot"><button class="obtn solid" id="xBootOk">OK</button></div></div></div>
+<!-- the Games menu -->
+<div id="gmPanel" class="overlay hidden">
+    <div class="lobby">
+        <h2>ALL <span>GAMES</span></h2>
+        <p id="gmNote"></p>
+        <div id="gmList"></div>
+        <div class="edfoot"><span class="gmkey"><kbd>G</kbd> opens this menu · <kbd>Esc</kbd> closes it</span><button class="obtn" id="gmClose">Close <small style="color:var(--sub)">Esc</small></button></div>
+    </div>
+</div>
+<!-- admin -->
+<div id="admLogin" class="overlay hidden">
+    <div class="lobby admlogin">
+        <h2>🛡️ <span>ADMIN</span></h2>
+        <p>Enter the admin password. The server checks it; 5 wrong tries lock it for 10 minutes.</p>
+        <input id="admPw" type="password" maxlength="200" autocomplete="current-password" placeholder="Password">
+        <div id="admLoginMsg"></div>
+        <div class="edfoot"><button class="obtn" id="admCancel">Cancel <small style="color:var(--sub)">Esc</small></button><button class="obtn solid" id="admGo">Log in <small>Enter</small></button></div>
+    </div>
+</div>
+<div id="admPanel" class="overlay hidden">
+    <div class="lobby admpanel">
+        <div class="admhead"><h2>🛡️ ADMIN <span>PANEL</span></h2><button class="obtn" id="admX">Close <small style="color:var(--sub)">Esc</small></button></div>
+        <div class="admsec"><h4>📢 Announcement <small>a big banner on everyone's screen, and a line in chat</small></h4>
+            <div class="admline"><input id="admAnn" maxlength="240" placeholder="Server restarting in 5 minutes!"><select id="admAnnSecs"><option value="5">5 s</option><option value="8" selected>8 s</option><option value="15">15 s</option><option value="30">30 s</option></select><button class="obtn solid" id="admAnnGo">Send</button></div></div>
+        <div class="admsec"><h4>📌 Message of the day <small>shown to everyone when they connect</small></h4>
+            <div class="admline"><input id="admMotd" maxlength="240" placeholder="Welcome to Wobble Town! Be nice :)"><button class="obtn solid" id="admMotdGo">Save</button><button class="obtn" id="admMotdClear">Clear</button></div></div>
+        <div class="admsec"><h4>👥 Players <small id="admOnline"></small></h4>
+            <div class="admline admopts"><input id="admReason" maxlength="120" placeholder="Reason (shown to them when kicked or banned)">
+                <label>Mute <select id="admMuteMins"><option value="5">5 min</option><option value="10" selected>10 min</option><option value="30">30 min</option><option value="120">2 h</option><option value="1440">1 day</option></select></label>
+                <label>Ban <select id="admBanMins"><option value="60">1 hour</option><option value="1440" selected>1 day</option><option value="10080">1 week</option><option value="0">Forever</option></select></label>
+                <label title="Also blocks everyone else on the same internet connection, like a whole school"><input type="checkbox" id="admBanNet"> ban the network too</label></div>
+            <div id="admPlayers"></div></div>
+        <div class="admsec"><h4>🚫 Bans</h4><div id="admBans"></div></div>
+        <div class="edfoot"><button class="obtn" id="admClear">Clear everyone's chat</button><button class="obtn" id="admRefresh">Refresh</button><button class="obtn warn" id="admOut">Log out</button></div>
+    </div>
+</div>

@@ -8,6 +8,9 @@ When you're connected:
 - **Friends and parties:** add people as friends (Esc → Friends). Your friend list is saved in your browser. Friends get a green ★ name tag, and they're highlighted in every lobby. Invite people to a party (up to 8). When the party leader opens a minigame lobby, the rest of the party follows them in. In team games (Brawl 2v2/3v3, Wobble Strike), the party plays on the same team when it fits.
 - **Wobble Brawl, Wobble Kart and Wobble Strike:** each one gets an online lobby. The first person in the lobby is the host. The host picks the settings and starts the match, and bots fill the empty spots. Everyone else picks their own champion, kart colour or agent.
 - **Offline:** if the server can't be reached, the game keeps working fully offline.
+- **Party chat:** party members can talk privately: type `/p hello`, or press `Tab` in the chat box to switch between everyone and your party.
+- **Word filter:** chat, party chat and names go through a word filter (`src/filter.js`, which the game also uses). Bad words in chat become `####`; a bad name is swapped for a `Wobbler123`-style one.
+- **Admin:** the owner can log in to an admin panel (see below) to send announcements, set a message of the day, and mute, rename, kick or ban players.
 
 ## Deploy it (about 5 minutes)
 
@@ -34,6 +37,31 @@ You need [Node.js](https://nodejs.org) 18 or newer and a free [Cloudflare accoun
    At the end, Wrangler prints your server's address, something like `https://wobble-town-server.YOUR-NAME.workers.dev`.
 
 4. Check that it's up by opening `/status` on that address (for example `https://wobble-town-server.YOUR-NAME.workers.dev/status`). You should see something like `{"ok":true,"server":"wobble-town","online":0,...}`.
+
+## Admin panel
+
+The admin login uses a password that only lives on Cloudflare, as a Worker secret. It's never in the game file or this repository.
+
+1. Set your password (pick a long one; you'll be asked to type it):
+
+   ```bash
+   npx wrangler secret put ADMIN_PASSWORD
+   ```
+
+   Run it again any time to change the password. Until it's set, the admin login says it isn't set up.
+
+2. In the game, connect to the server, open chat, and type `/admin`. Enter the password. The server checks it, and 5 wrong tries from the same address lock the login for 10 minutes.
+
+3. Once you're in, a 🛡️ **Admin** button appears at the top. The panel has:
+   - **Announcement:** a big banner on everyone's screen, and a line in chat.
+   - **Message of the day:** shown to everyone when they connect. It stays until you clear it.
+   - **Players:** for each player online, **Go to** (teleport to them), **Bring** (pull them to you), **Mute** (for the time you pick), **Rename**, **Kick** (they can come back after 2 minutes) and **Ban** (1 hour, 1 day, 1 week or forever). Kick and ban reasons are shown to the player.
+   - **Bans:** the list, with **Unban**.
+   - **Clear everyone's chat**, and **Log out**.
+
+Bans and mutes are tied to the player's device (a random id saved in their browser), so clearing their browser data gets around them. **Ban the network too** also blocks their internet address. Be careful with it: everyone at a school or on the same home wifi shares that address.
+
+For local testing with `wrangler dev`, put `ADMIN_PASSWORD=something` in a `.dev.vars` file in this folder. Git already ignores that file.
 
 ## Connect the game
 
