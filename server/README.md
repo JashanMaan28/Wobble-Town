@@ -89,13 +89,15 @@ To change anything, edit `src/index.js` and run `npx wrangler deploy` again.
   - **Brawl and Wobble Strike:** a hit on another player is sent to that player's game, which applies the damage (and knockback, or shields), so it feels right for the person being hit.
   - **Wobble Strike rounds:** the host's game decides the rounds, the Core (plant, defuse, explosion) and the score, and tells everyone. Each player's game handles their own credits and buying. Abilities are cast by their owner and rebuilt on every screen.
   - **Kart:** other karts are predicted forward from their last speed, so they don't lag behind at 150 mph.
+  - **Prop Hunt and Paint & Seek:** the host's game runs the bots, the phases, the timer, health and the score. Each player sends their own position and prop or paint.
+  - **Wobble Bluff:** the host's game deals and keeps every hand, and sends each player only their own cards. Plays and bluff calls go to the host, which checks them and tells everyone the result.
 
 **Trust:** the server trusts the players' games, which is fine for friends but not cheat-proof. Server-side checks would be the next step if you open it to strangers.
 
 ## Limits
 
 - **Players:** up to 40 can be online at once (change `MAX_PLAYERS` in `src/index.js`).
-- **Matches:** Brawl takes up to 6 humans, Kart up to 8, and Wobble Strike up to 10 (5 v 5). Extra players in a lobby join the next match.
+- **Matches:** Brawl takes up to 6 humans, Kart up to 8, Wobble Strike up to 10 (5 v 5), Prop Hunt and Paint & Seek up to 10, and Wobble Bluff 4 (one per chair). Extra players in a lobby join the next match.
 - **One match at a time:** each minigame runs one match at a time. If one is in progress, people who open that lobby wait for the next round.
 
 ## Updates

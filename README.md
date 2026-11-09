@@ -6,7 +6,7 @@ Browser games. Each game is a single HTML file: download it and open it, or play
 
 | File | What it is |
 |---|---|
-| `wobble-town.html` | **Wobble Town**: a blocky town to explore, with minigames: Wobble Brawl (platform fighter), Wobble Kart (racing), Wobble Strike (tactical team shooter) and Wobbly Soccer in the arcade. Online multiplayer through the server in `server/`. |
+| `wobble-town.html` | **Wobble Town**: a blocky town to explore, with minigames: Wobble Brawl (platform fighter), Wobble Kart (racing), Wobble Strike (tactical team shooter) and Wobbly Soccer in the arcade, plus Prop Hunt (hide as a prop), Paint & Seek (paint yourself to blend in) and Wobble Bluff (a bluffing card game at the Bluff Café table). Online multiplayer through the server in `server/`. |
 | `wobbly-soccer.html` | Wobbly Soccer |
 | `wobbly-volleyball.html` | Wobbly Volleyball |
 | `wobbly-rooftops.html` | Wobbly Rooftops |
@@ -19,7 +19,7 @@ Browser games. Each game is a single HTML file: download it and open it, or play
 ## Folders
 
 - **`server/`:** the Cloudflare Worker + Durable Object for Wobble Town multiplayer. It also hosts the game and its update info. See [`server/README.md`](server/README.md) for deploying.
-- **`build/`:** the sources and scripts that produce the HTML files. Wobble Town is built by patching a base template (`town_template.before-brawl.html`) with each feature's patch script; the Wobble Strike code is in `build/tac/`. Riding in cars is `build/patch_town_cars.py`; friends and parties are `build/social_js.txt` (wired in by `build/patch_town_social.py`).
+- **`build/`:** the sources and scripts that produce the HTML files. Wobble Town is built by patching a base template (`town_template.before-brawl.html`) with each feature's patch script; the Wobble Strike code is in `build/tac/`. Riding in cars is `build/patch_town_cars.py`; friends and parties are `build/social_js.txt` (wired in by `build/patch_town_social.py`). Newer minigames plug in through the minigame registry, `build/games_js.txt` (wired in by `build/patch_town_games.py`): each one is `build/<id>_js.txt` / `_css.txt` / `_html.txt` plus `build/patch_town_game_<id>.py`, which `rebuild.sh` picks up automatically (`prop` = Prop Hunt, `camo` = Paint & Seek, `cards` = Wobble Bluff).
 - **`supabase/`:** database policies for the Wobbly Hub.
 - **`WOBBLY_STYLE.md`:** the shared look-and-feel guide for the games.
 
