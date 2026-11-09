@@ -6,7 +6,7 @@
     <title>Wobble Town</title>
 <script>
 (function () {
-    var BUILD = 202611090632, K = 'wobbleTown.update.';
+    var BUILD = 202611090741, K = 'wobbleTown.update.';
     try {
         if (/[?&]noupdate\b/.test(location.search) || !BUILD) return;
         var b = +localStorage.getItem(K + 'build') || 0, data = b > BUILD && localStorage.getItem(K + 'html');
@@ -439,6 +439,25 @@
         #updBanner span { color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; }
         #updBanner button { background: #3bd97a; color: #0d1f14; font-weight: 800; border-radius: 9px; padding: 6px 12px; }
         #updBanner button.ghost { background: rgba(255,255,255,0.12); color: #fff; }
+        /* ---------- friends + parties ---------- */
+        .mpchip.friend { outline: 2px solid #7cff8a; } .mpchip.party { outline: 2px solid #5ee6ff; background: rgba(94,230,255,0.16); }
+        .socmk { font-weight: 800; margin-right: 2px; } .socmk.friend { color: #7cff8a; } .socmk.party { color: #5ee6ff; }
+        #plist > div.friend span:first-child { color: #7cff8a; } #plist > div.party span:first-child { color: #5ee6ff; }
+        #partyBox { border-bottom: 1px solid rgba(255,255,255,0.1); margin-bottom: 4px; padding-bottom: 4px; }
+        #partyBox h5, #players h5 { margin: 0; } #partyBox > div { padding: 2px 12px; color: #5ee6ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #partyBox > div.me { font-weight: 700; }
+        #socNotes { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
+        .socnote { pointer-events: auto; background: rgba(18,18,21,0.92); border: 2px solid #5ee6ff; border-radius: 12px; padding: 10px 14px; display: flex; gap: 14px; align-items: center; font-size: 0.92rem; box-shadow: 0 6px 20px rgba(0,0,0,0.4); animation: socin 0.25s ease-out; max-width: 92vw; }
+        .socnote .snb { display: flex; gap: 6px; } .socnote button { padding: 6px 12px; border-radius: 8px; background: #4b4d52; color: #fff; font-weight: 700; } .socnote button.on { background: #2e9e5b; }
+        @keyframes socin { from { transform: translateY(-10px); opacity: 0; } }
+        #pane-friends .sh { margin: 6px 0 8px; font-size: 1rem; } #pane-friends .sh small { color: var(--sub); font-weight: 500; margin-left: 6px; }
+        #pane-friends .snote { color: var(--sub); background: var(--card); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; font-size: 0.9rem; }
+        .srow { padding: 8px 12px; } .srow img, .srow .sph { width: 42px; height: 42px; } .srow .sph { border-radius: 8px; background: #3a3c41; display: flex; align-items: center; justify-content: center; color: var(--sub); }
+        .srow.party { box-shadow: inset 3px 0 0 #5ee6ff; } .srow.friend { box-shadow: inset 3px 0 0 #7cff8a; } .srow.off { opacity: 0.6; }
+        .sbtn { padding: 8px 12px; border-radius: 9px; background: #4b4d52; color: #fff; font-weight: 700; font-size: 0.85rem; white-space: nowrap; } .sbtn:hover { background: #5a5c62; }
+        .sbtn.on { background: #2e9e5b; } .sbtn.on:hover { background: #36b368; } .sbtn.warn:hover { background: #b03a3a; }
+        .sdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #6b6f76; margin-right: 7px; vertical-align: middle; } .sdot.on { background: #3bd97a; box-shadow: 0 0 6px #3bd97a; }
+        .sfoot { display: flex; gap: 8px; align-items: center; margin: 2px 0 14px; color: var(--sub); font-size: 0.85rem; } .sfoot span { flex: 1; }
+        .fbtn.party { background: #1d6f80; }
         /* title + loading */
         #title { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(180deg, rgba(0,0,0,0.15), rgba(0,0,0,0.55)); }
         .logo { font-size: 4.2rem; font-weight: 900; letter-spacing: 2px; line-height: 0.95; text-align: center; text-shadow: 0 6px 0 rgba(0,0,0,0.35); transform: rotate(-3deg); }
@@ -467,7 +486,7 @@
     <div id="clock"><b id="clockTime">08:00 AM</b><span id="clockDay">Monday</span></div>
     <div id="placeName">WOBBLE TOWN</div>
     <div id="chat"><div id="chatLog"></div><input id="chatIn" maxlength="120" placeholder="To chat click here or press / key"></div>
-    <div id="players"><h5>People</h5><div id="plist"></div></div>
+    <div id="players"><div id="partyBox" class="hidden"></div><h5>People</h5><div id="plist"></div></div>
     <div id="side">
         <button class="sidebtn" id="sbAvatar"><svg viewBox="0 0 24 24" fill="#333"><path d="M8 3l-5 3 2 5 2-1v11h10V10l2 1 2-5-5-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3z"/></svg>Avatar</button>
         <button class="sidebtn" id="sbCar"><svg viewBox="0 0 24 24" fill="#333"><path d="M5 11l2-5h10l2 5h1a1 1 0 011 1v5h-2a2 2 0 01-4 0H9a2 2 0 01-4 0H3v-5a1 1 0 011-1zm3-4l-1.4 4h10.8L16 7z"/></svg>Vehicles</button>
@@ -620,6 +639,7 @@
 <div id="socOverlay" class="hidden"><div id="socBar"><b id="socTitle">Wobbly Soccer</b><button id="socClose">✕ Back to town</button></div><iframe id="socFrame" title="Wobbly Soccer" allow="autoplay"></iframe></div>
 <div id="updBanner" class="hidden"></div>
 <div id="toast"></div>
+<div id="socNotes"></div>
 
 <!-- Esc menu -->
 <div id="menu" class="overlay hidden">
@@ -628,6 +648,7 @@
         <div class="sheet">
             <div class="tabs">
                 <button class="tab on" data-tab="people"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5z"/><path d="M15 4.8a3.4 3.4 0 010 6.4M18 14.8c2 .8 3.2 2.5 3.5 5.2"/></svg>People</button>
+                <button class="tab" data-tab="friends"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.2l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.5l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/></svg>Friends</button>
                 <button class="tab" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2.5l2 2.6 3.2-.6.8 3.2 3 1.4-1.5 2.9 1.5 2.9-3 1.4-.8 3.2-3.2-.6-2 2.6-2-2.6-3.2.6-.8-3.2-3-1.4L4.5 12 3 9.1l3-1.4.8-3.2 3.2.6z" stroke-linejoin="round"/></svg>Settings</button>
                 <button class="tab" data-tab="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.5 9.5a2.6 2.6 0 115 1c-.7 1-2.5 1.4-2.5 3"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>Help</button>
             </div>
@@ -640,6 +661,7 @@
                 <div class="invite"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.6-3.6 3.2-5.5 6.5-5.5 1.4 0 2.6.3 3.6.9M18 13v7M14.5 16.5H21.5"/></svg>Invite friends to join <small style="color:var(--sub);font-weight:400;margin-left:auto">offline demo · everyone here is a bot</small></div>
                 <div id="peopleList"></div>
             </div>
+            <div class="pane hidden" id="pane-friends"></div>
             <div class="pane hidden" id="pane-settings"></div>
             <div class="pane hidden" id="pane-help"></div>
         </div>
@@ -975,6 +997,7 @@ const lamps = [];          // emissive materials that light up at night
 const checkpoints = [];
 const spawnPoint = new V3(-44, 0.4, 62);
 let obbyFinish = null;
+const obbyCheckpoints = {};   // checkpoint name -> where you respawn (the middle of its platform)
 const signMeshes = [];
 function signTex(text, sub, bg, fg = '#ffffff') {
     return canvasTex(512, 96, (g, w, h) => {
@@ -1165,6 +1188,7 @@ function buildTown() {
     // ---------- obby ----------
     const OX = -174;
     solid(OX - 8, 0, 30, OX + 8, 0.8, 46, cmat('#2ecc71'), { checkpoint: 'obby' });
+    obbyCheckpoints.obby = new V3(OX, 0.8, 38);
     addSign(OX, 6, 29.9, 14, 2.6, signTex('THE OBBY', 'DON\'T TOUCH THE LAVA!', '#e67e22'), Math.PI);
     deco(OX - 0.2, 0.8, 29.6, OX + 0.2, 4.7, 30.2, M.metal);
     solid(OX - 34, 0, 46, OX + 30, 0.35, 186, M.lava, { kill: true });
@@ -1174,6 +1198,7 @@ function buildTown() {
         const z = 54 + i * 8, x = OX + [0, 7, 0, -7][i % 4], top = 1.6 + i * 0.95;
         const big = i === 7, size = big ? 9 : (i % 5 === 4 ? 3.6 : 5);
         solid(x - size / 2, top - 1, z - size / 2, x + size / 2, top, z + size / 2, cmat(big ? '#2ecc71' : neon[i % neon.length], { emissive: big ? '#000' : neon[i % neon.length], ei: 0.15 }), big ? { checkpoint: 'obby2' } : {});
+        if (big) obbyCheckpoints.obby2 = new V3(x, top, z);
         if (!big) solid(x - 0.4, 0.35, z - 0.4, x + 0.4, top - 1, z + 0.4, M.metal);
         lastTop = top;
     }
@@ -1582,10 +1607,10 @@ function textSprite(draw, w, h, sw, sh) {
     s.scale.set(sw, sh, 1); s.renderOrder = 5;
     return s;
 }
-function nameTag(name) {
+function nameTag(name, col = '#ffffff') {
     return textSprite((g, w, h) => {
         g.font = '700 40px "Segoe UI", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.lineWidth = 7; g.strokeStyle = 'rgba(0,0,0,0.7)'; g.strokeText(name, w / 2, h / 2); g.fillStyle = '#ffffff'; g.fillText(name, w / 2, h / 2);
+        g.lineWidth = 7; g.strokeStyle = 'rgba(0,0,0,0.7)'; g.strokeText(name, w / 2, h / 2); g.fillStyle = col; g.fillText(name, w / 2, h / 2);
     }, 512, 64, 8, 1);
 }
 function bubbleSprite(text) {
@@ -1614,7 +1639,7 @@ class Character {
     constructor(cfg, opts = {}) {
         this.cfg = cfg; this.isPlayer = !!opts.player; this.user = opts.user || cfg.name;
         this.pos = new V3(); this.vel = new V3(); this.yaw = 0; this.grounded = true; this.phase = 0; this.lastStep = 0;
-        this.emote = null; this.seat = null; this.car = null; this.dead = false; this.deadT = 0; this.debris = [];
+        this.emote = null; this.seat = null; this.car = null; this.ride = null; this.rideSeat = 0; this.dead = false; this.deadT = 0; this.debris = [];
         this.ff = 0; this.state = 'idle'; this.blocked = false; this.friend = 0; this.bubble = null; this.bubbleT = 0; this.checkpoint = 'spawn';
         this.hp = 100; this.akills = 0; this.adeaths = 0; this.crouch = false; this.armed = false; this.aimPitch = 0; this.swingT = 0;
         this.av = null; this.tag = null; this.rebuild();
@@ -1625,7 +1650,7 @@ class Character {
         this.av = buildAvatar(this.cfg);
         scene.add(this.av.root);
         if (this.tag) { this.tag.material.map.dispose(); this.tag.material.dispose(); }
-        this.tag = nameTag(this.cfg.name);
+        this.tag = nameTag((this.tagMark || '') + this.cfg.name, this.tagCol || '#ffffff');
         this.tag.position.y = 7.2 + (['tophat', 'wizard', 'halo'].includes(this.cfg.hat) ? 0.9 : 0);
         this.av.root.add(this.tag);
         if (this.bubble) { this.av.root.add(this.bubble); }
@@ -1642,7 +1667,7 @@ class Character {
     }
     // Humanoid physics: move toward the wished velocity, gravity, step up small ledges, stick to stairs going down
     physics(dt, wish, jump, spd = WALK) {
-        if (this.dead || this.seat || this.car) return;
+        if (this.dead || this.seat || this.car || this.ride) return;
         const want = wish.clone().multiplyScalar(spd);
         const acc = 160 * dt;
         const dvx = want.x - this.vel.x, dvz = want.z - this.vel.z, dl = Math.hypot(dvx, dvz);
@@ -1707,11 +1732,11 @@ class Character {
     }
     spawnPos() {
         if (this.spawnFn) return this.spawnFn(this);
-        if (this.checkpoint === 'obby') return new V3(-174, 0.8, 38);
-        if (this.checkpoint === 'obby2') return new V3(-174, 1.6 + 7 * 0.95, 54 + 7 * 8);
+        if (obbyCheckpoints[this.checkpoint]) return obbyCheckpoints[this.checkpoint].clone();
         return new V3(spawnPoint.x + (Math.random() - 0.5) * 6, spawnPoint.y, spawnPoint.z + (Math.random() - 0.5) * 6);
     }
     respawn() {
+        if (this.ride) this.ride.unride(this, true);
         this.pos.copy(this.spawnPos()); this.vel.set(0, 0, 0); this.dead = false; this.seat = null; this.emote = null; this.ff = 2.5;
         if (this.debris.length) { for (const d of this.debris) scene.remove(d.m); this.debris = []; this.rebuild(); }
         this.av.root.visible = true;
@@ -1725,6 +1750,7 @@ class Character {
         this.dead = true; this.deadT = 0; this.emote = null;
         if (this.seat) { this.seat.by = null; this.seat = null; }
         if (this.car) this.car.exit(true);
+        if (this.ride) this.ride.unride(this, true);
         this.av.root.updateMatrixWorld(true);
         for (const m of this.av.parts) {
             scene.attach(m);
@@ -1748,6 +1774,7 @@ class Character {
         const hs = Math.hypot(this.vel.x, this.vel.z);
         let st = 'idle';
         if (this.car) st = 'drive';
+        else if (this.ride) st = 'sit';
         else if (this.seat) st = 'sit';
         else if (!this.grounded) st = this.vel.y > 0 ? 'jump' : 'fall';
         else if (hs > 0.8) st = 'walk';
@@ -1779,6 +1806,7 @@ const cars = [];
 class Car {
     constructor(color, x, z, yaw, owner = null) {
         this.pos = new V3(x, 0, z); this.yaw = yaw; this.speed = 0; this.steer = 0; this.driver = null; this.owner = owner; this.color = color;
+        this.riders = [null, null, null]; this.key = null;   // passengers: front, back-left, back-right
         const g = new THREE.Group(); this.group = g;
         const paint = std(color, { roughness: 0.3, metalness: 0.35 }), dark = std('#1c1d20'), glass = new THREE.MeshStandardMaterial({ color: '#223344', roughness: 0.1, metalness: 0.5 });
         this.mats = [paint, dark, glass];
@@ -1794,8 +1822,40 @@ class Car {
         for (const [x, z] of [[-3.05, 3.8], [3.05, 3.8], [-3.05, -3.9], [3.05, -3.9]]) { const piv = new THREE.Group(); piv.position.set(x, 1.15, z); const w = new THREE.Mesh(wg, dark); w.castShadow = true; piv.add(w); g.add(piv); this.wheels.push({ piv, w, front: z > 0 }); }
         scene.add(g); cars.push(this); this.sync();
     }
-    sync() { this.group.position.copy(this.pos); this.group.rotation.y = this.yaw; }
-    seatPos() { return new V3(this.pos.x + Math.cos(this.yaw) * 1.3 + Math.sin(this.yaw) * -0.8, this.pos.y + 3.2, this.pos.z - Math.sin(this.yaw) * 1.3 + Math.cos(this.yaw) * -0.8); }
+    sync() {
+        this.group.position.copy(this.pos); this.group.rotation.y = this.yaw;
+        if (this.riders) for (let i = 0; i < 3; i++) { const r = this.riders[i]; if (r) { r.pos.copy(this.seatPos(i + 1)).add(new V3(0, -1.6, 0)); r.yaw = this.yaw; r.vel.set(0, 0, 0); } }
+    }
+    // seat 0 is the driver, 1 the front passenger, 2 and 3 the back seats
+    seatPos(i = 0) {
+        const lx = i % 2 ? -1.3 : 1.3, fz = i < 2 ? -0.8 : -3.4, c = Math.cos(this.yaw), sn = Math.sin(this.yaw);
+        return new V3(this.pos.x + c * lx + sn * fz, this.pos.y + 3.2, this.pos.z - sn * lx + c * fz);
+    }
+    freeSeats() { return this.riders.filter(r => !r).length; }
+    ride(ch, seat = 0) {
+        if (ch.ride === this) return true;
+        let i = seat >= 1 && seat <= 3 && !this.riders[seat - 1] ? seat - 1 : this.riders.indexOf(null);
+        if (i < 0) return false;
+        if (ch.ride) ch.ride.unride(ch, true);
+        if (ch.seat) { ch.seat.by = null; ch.seat = null; }
+        this.riders[i] = ch; ch.ride = this; ch.rideSeat = i + 1; ch.vel.set(0, 0, 0); ch.emote = null;
+        this.sync();
+        if (ch.isPlayer) Sound.door();
+        return true;
+    }
+    unride(ch, quiet = false) {
+        const i = this.riders.indexOf(ch); if (i < 0) { if (ch.ride === this) ch.ride = null; return; }
+        this.riders[i] = null; ch.ride = null; ch.rideSeat = 0;
+        if (!quiet) { this.stepOut(ch, (i + 1) % 2 ? -5 : 5, i ? -3.4 : -0.8); Sound.door(); }
+    }
+    // put someone on the ground next to the car (sx: sideways, fz: forwards, in the car's frame)
+    stepOut(ch, sx, fz) {
+        const c = Math.cos(this.yaw), sn = Math.sin(this.yaw);
+        ch.pos.set(this.pos.x + c * sx + sn * fz, 0, this.pos.z - sn * sx + c * fz);
+        query(ch.pos.x - 1, ch.pos.z - 1, ch.pos.x + 1, ch.pos.z + 1, QL);
+        let top = 0; for (const s of QL) if (ch.pos.x > s.min.x - 1 && ch.pos.x < s.max.x + 1 && ch.pos.z > s.min.z - 1 && ch.pos.z < s.max.z + 1 && s.max.y < 3) top = Math.max(top, s.max.y);
+        ch.pos.y = top; ch.vel.set(0, 0, 0);
+    }
     enter(ch) { if (this.driver || this.net) return; this.driver = ch; ch.car = this; ch.vel.set(0, 0, 0); ch.emote = null; Sound.door(); }
     exit(dead = false) {
         const ch = this.driver; if (!ch) return;
@@ -1843,7 +1903,7 @@ class Car {
         this.sync();
         // push people out of the way
         for (const p of people) {
-            if (p.car || p.dead) continue;
+            if (p.car || p.ride || p.dead) continue;
             for (const off of [-3.8, 0, 3.8]) {
                 const cx = this.pos.x + f.x * off, cz = this.pos.z + f.z * off, dx = p.pos.x - cx, dz = p.pos.z - cz, d = Math.hypot(dx, dz);
                 if (d < 4 && p.pos.y < 4) { p.pos.x += dx / (d || 1) * (4 - d); p.pos.z += dz / (d || 1) * (4 - d); }
@@ -1853,7 +1913,10 @@ class Car {
         const night = 1 - dayK;
         for (const l of this.lights) l.material.emissiveIntensity = this.driver ? 0.6 + night * 1.5 : 0.15;
     }
-    dispose() { scene.remove(this.group); this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.mats.forEach(m => m.dispose()); cars.splice(cars.indexOf(this), 1); }
+    dispose() {
+        if (this.driver) this.exit();
+        for (const r of this.riders) if (r) this.unride(r);
+        scene.remove(this.group); this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.mats.forEach(m => m.dispose()); cars.splice(cars.indexOf(this), 1); }
 }
 
 // =====================================================================
@@ -1929,9 +1992,16 @@ let curPrompt = null;
 function findPrompt(me) {
     if (me.dead || arena.active || kart.active || brawl.active) return null;
     if (me.car) return { text: 'Get out', obj: 'Car', act: () => me.car.exit(), anchor: me.car.pos.clone().add(new V3(0, 7, 0)) };
+    if (me.ride) { const c = me.ride; return { text: 'Get out', obj: c.driver ? `${c.driver.cfg.name}'s ride` : 'Car', act: () => c.unride(me), anchor: c.pos.clone().add(new V3(0, 7, 0)) }; }
     if (me.seat) return null;
     let best = null, bd = 1e9;
-    for (const c of cars) { if (c.driver) continue; const d = c.pos.distanceTo(me.pos); if (d < 9 && d < bd) { bd = d; best = { text: 'Drive', obj: 'Car', act: () => c.enter(me), anchor: c.pos.clone().add(new V3(0, 7, 0)) }; } }
+    for (const c of cars) {
+        const d = c.pos.distanceTo(me.pos); if (d >= 9 || d >= bd) continue;
+        // someone else's car (being driven, or their own spawned car): hop in as a passenger
+        const theirs = c.driver || c.net || (c.owner && c.owner !== me);
+        if (theirs) { if (!c.freeSeats()) continue; const who = c.driver ? c.driver.cfg.name : c.owner ? c.owner.cfg.name : ''; bd = d; best = { text: 'Ride', obj: who ? `${who}'s car` : 'Car', act: () => c.ride(me), anchor: c.pos.clone().add(new V3(0, 7, 0)) }; continue; }
+        bd = d; best = { text: 'Drive', obj: 'Car', act: () => c.enter(me), anchor: c.pos.clone().add(new V3(0, 7, 0)) };
+    }
     for (const it of interacts) { const d = it.pos.distanceTo(me.pos); if (d < it.r && d < bd) { bd = d; best = { text: it.text, obj: it.obj, act: it.act, anchor: it.pos.clone().add(new V3(0, it.h || 4, 0)) }; } }
     for (const s of seats) { if (s.by) continue; const d = s.pos.distanceTo(me.pos); if (d < 5 && d < bd) { bd = d; best = { text: 'Sit', obj: s.label, act: () => sitDown(me, s), anchor: s.pos.clone().add(new V3(0, 2.5, 0)) }; } }
     return best;
@@ -2124,14 +2194,15 @@ function updateCamera(dt) {
     if (!me) return;
     cam.dist = lerp(cam.dist, cam.distT, 1 - Math.pow(0.0001, dt));
     if (!me.car) cam.user -= dt;
-    cam.first = arena.active ? !me.dead : (cam.distT < 1.2 && !me.car);
+    cam.first = arena.active ? !me.dead : (cam.distT < 1.2 && !me.car && !me.ride);
     if (me.car) {
         // vehicle camera swings behind the car unless you're steering it with the mouse
         cam.user -= dt;
         if (cam.user <= 0 && Math.abs(me.car.speed) > 3) cam.yaw = angLerp(cam.yaw, me.car.yaw + Math.PI + (me.car.speed < 0 ? Math.PI : 0), 1 - Math.pow(0.15, dt));
     }
-    const focus = me.car ? me.car.pos.clone().add(new V3(0, 5, 0)) : (me.dead && me.debris.length ? me.debris[0].m.position.clone() : me.pos.clone().add(new V3(0, 4.6, 0)));
-    cam.target.lerp(focus, me.car ? 1 : 1 - Math.pow(0.000001, dt));
+    const veh = me.car || me.ride;
+    const focus = veh ? veh.pos.clone().add(new V3(0, 5, 0)) : (me.dead && me.debris.length ? me.debris[0].m.position.clone() : me.pos.clone().add(new V3(0, 4.6, 0)));
+    cam.target.lerp(focus, veh ? 1 : 1 - Math.pow(0.000001, dt));
     if (cam.first) {
         cam.eye = lerp(cam.eye || 4.7, arena.active ? (me.crouch ? 3.1 : 4.55) : 4.7, 0.25);
         camera.position.copy(me.pos).add(new V3(0, cam.eye, 0));
@@ -2141,7 +2212,7 @@ function updateCamera(dt) {
         const off = new V3(Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch));
         const tgt = cam.target.clone();
         if (cam.shiftLock && !me.car) tgt.add(new V3(Math.cos(cam.yaw) * 1.75, 0, -Math.sin(cam.yaw) * 1.75));
-        let d = me.car ? Math.max(cam.dist, 16) : arena.active ? 16 : cam.dist;
+        let d = veh ? Math.max(cam.dist, 16) : arena.active ? 16 : cam.dist;
         const hit = rayCast(tgt, off, d + 0.6);
         if (hit < d + 0.6) d = Math.max(0.5, hit - 0.6);
         camera.position.copy(tgt).addScaledVector(off, d);
@@ -2403,14 +2474,14 @@ function toggleMenu(force) {
 }
 function showTab(t) {
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-    for (const p of ['people', 'settings', 'help']) $('pane-' + p).classList.toggle('hidden', p !== t);
-    if (t === 'people') renderPeople(); else if (t === 'settings') renderSettings(); else renderHelp();
+    for (const p of ['people', 'friends', 'settings', 'help']) $('pane-' + p).classList.toggle('hidden', p !== t);
+    if (t === 'people') renderPeople(); else if (t === 'friends') renderFriends(); else if (t === 'settings') renderSettings(); else renderHelp();
 }
 document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => { Sound.click(); showTab(b.dataset.tab); }));
 $('menuBtn').addEventListener('click', () => toggleMenu(true));
 $('menuClose').addEventListener('click', () => toggleMenu(false));
 $('btnResume').addEventListener('click', () => toggleMenu(false));
-$('btnReset').addEventListener('click', () => { if (brawl.active) { toggleMenu(false); return; } if (kart.active) { toggleMenu(false); if (kart.player) kResetKart(kart.player); return; } toggleMenu(false); if (me.car) me.car.exit(); if (me.seat) standUp(me); if (arena.active) { tResetPressed(); return; } me.die(); });
+$('btnReset').addEventListener('click', () => { if (brawl.active) { toggleMenu(false); return; } if (kart.active) { toggleMenu(false); if (kart.player) kResetKart(kart.player); return; } toggleMenu(false); if (me.car) me.car.exit(); if (me.ride) me.ride.unride(me); if (me.seat) standUp(me); if (arena.active) { tResetPressed(); return; } me.die(); });
 $('btnLeave').addEventListener('click', () => { toggleMenu(false); if (brawl.active) leaveBrawl(); else if (kart.active) leaveKart(); else if (arena.active) leaveArena(); else leaveGame(); });
 function renderPeople() {
     const box = $('peopleList'); box.innerHTML = '';
@@ -2428,15 +2499,15 @@ function renderPeople() {
             fr.onclick = () => {
                 if (p.friend) return;
                 p.friend = 1; renderPeople(); Sound.click();
-                setTimeout(() => { p.friend = 2; systemMsg(`You are now friends with ${p.cfg.name}!`); if (!$('menu').classList.contains('hidden')) renderPeople(); p.say(pick(['yay friends!', 'accepted :)', 'hi friend!'])); }, 1500 + Math.random() * 2500);
+                setTimeout(() => { p.friend = 2; socRefresh(); systemMsg(`You are now friends with ${p.cfg.name}!`); if (!$('menu').classList.contains('hidden')) renderPeople(); p.say(pick(['yay friends!', 'accepted :)', 'hi friend!'])); }, 1500 + Math.random() * 2500);
             };
-            if (p.isRemote) row.append(ins, blk); else row.append(ins, blk, fr);
+            if (p.isRemote) row.append(ins, blk, ...socPeopleBtns(p)); else row.append(ins, blk, fr);
         }
         box.appendChild(row);
     }
     renderPlayerList();
 }
-function renderPlayerList() { $('plist').innerHTML = [...people].sort((a, b) => (b.isPlayer ? 2 : b.isRemote ? 1 : 0) - (a.isPlayer ? 2 : a.isRemote ? 1 : 0)).map(p => `<div class="${p.isPlayer ? 'me' : ''}"><span>${p.isRemote ? '🌐 ' : ''}${esc(p.cfg.name)}</span>${p.friend === 2 ? '<span>★</span>' : ''}</div>`).join(''); }
+function renderPlayerList() { $('plist').innerHTML = [...people].sort((a, b) => (b.isPlayer ? 2 : b.isRemote ? 1 : 0) - (a.isPlayer ? 2 : a.isRemote ? 1 : 0)).map(p => { const pt = p.isRemote && socInParty(p.netId); return `<div class="${p.isPlayer ? 'me' : pt ? 'party' : p.friend === 2 ? 'friend' : ''}"><span>${p.isRemote ? '🌐 ' : ''}${esc(p.cfg.name)}</span>${pt ? '<span style="color:#5ee6ff">🎉</span>' : p.friend === 2 ? '<span style="color:#7cff8a">★</span>' : ''}</div>`; }).join(''); }
 function renderSettings() {
     const P = $('pane-settings');
     const seg = (key, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-k="${key}" data-v="${v}" class="${String(settings[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -2470,7 +2541,7 @@ function renderSettings() {
 function renderHelp() {
     const rows = [['Move', '<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>'], ['Jump', '<kbd>Space</kbd> (hold to keep jumping)'], ['Turn camera', 'Right-drag · <kbd>←</kbd> <kbd>→</kbd>'], ['Zoom', 'Mouse wheel · <kbd>I</kbd> <kbd>O</kbd> · zoom all the way in for first person'],
         ['Shift Lock', '<kbd>Shift</kbd>'], ['Interact (drive, sit)', '<kbd>E</kbd>'], ['Chat', '<kbd>/</kbd> then <kbd>Enter</kbd>'], ['Emotes', 'Type /e dance, /e wave, /e cheer, /e point, /e laugh'],
-        ['People list', '<kbd>Tab</kbd>'], ['Wobble Kart', 'Start arch south of the parking lot → <kbd>E</kbd>'], ['Wobble Brawl', 'Purple dome east of the parking lot → <kbd>E</kbd>'], ['Multiplayer', 'Settings → Multiplayer server · the chip at the top shows who\'s online'], ['Wobble Strike', 'Pixel Arcade → cabinet at the back → <kbd>E</kbd>'], ['Wobbly Soccer', 'Pixel Arcade → green cabinet on the right → <kbd>E</kbd>'], ['Menu', '<kbd>Esc</kbd>'], ['Car', '<kbd>W</kbd>/<kbd>S</kbd> drive · <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>H</kbd> horn'], ['Gamepad', 'Sticks · A jump · X interact']];
+        ['People list', '<kbd>Tab</kbd>'], ['Wobble Kart', 'Start arch south of the parking lot → <kbd>E</kbd>'], ['Wobble Brawl', 'Purple dome east of the parking lot → <kbd>E</kbd>'], ['Multiplayer', 'Settings → Multiplayer server · the chip at the top shows who\'s online'], ['Friends & parties', 'Esc → Friends · add friends, invite them to a party · when the leader opens a minigame the party follows'], ['Wobble Strike', 'Pixel Arcade → cabinet at the back → <kbd>E</kbd>'], ['Wobbly Soccer', 'Pixel Arcade → green cabinet on the right → <kbd>E</kbd>'], ['Menu', '<kbd>Esc</kbd>'], ['Car', '<kbd>W</kbd>/<kbd>S</kbd> drive · <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>H</kbd> horn'], ['Gamepad', 'Sticks · A jump · X interact']];
     $('pane-help').innerHTML = `<div class="helpgrid">${rows.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>
         <p style="color:var(--sub);margin-top:14px;font-size:.88rem">Places to find: the shops along Main Street (walk in through the doors), the rooftop (fire-escape stairs at the east end), the park and playground, the obby west of the park, the parking lot and the houses down Park Avenue.</p>`;
 }
@@ -2570,7 +2641,7 @@ const CAR_COLORS = [['Red', '#e53935'], ['Blue', '#1e88e5'], ['Black', '#212121'
 let myCar = null;
 $('carGrid').innerHTML = CAR_COLORS.map(([n, c]) => `<button data-c="${c}"><span class="swatch" style="background:${c}"></span>${n}</button>`).join('');
 $('carGrid').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
-    if (me.car) me.car.exit();
+    if (me.car) me.car.exit(); if (me.ride) me.ride.unride(me);
     if (myCar) myCar.dispose();
     const f = new V3(Math.sin(me.yaw), 0, Math.cos(me.yaw));
     myCar = new Car(b.dataset.c, me.pos.x + f.x * 9, me.pos.z + f.z * 9, me.yaw + Math.PI / 2, me);
@@ -2602,7 +2673,7 @@ function startGame() {
 }
 function leaveGame() {
     gameActive = false;
-    if (me.car) me.car.exit(); if (me.seat) standUp(me);
+    if (me.car) me.car.exit(); if (me.ride) me.ride.unride(me); if (me.seat) standUp(me);
     $('hud').classList.add('hidden'); $('title').classList.remove('hidden');
     Net.disconnect();
     if (document.pointerLockElement) document.exitPointerLock();
@@ -4026,7 +4097,7 @@ function startArena(net) {
     const M = tMode();
     tUseMap(arena.cfg.mode === 'dm' ? arena.cfg.dmMap : 'ridge');
     if (!arena.active) arena.ret = me.pos.clone();
-    if (me.car) me.car.exit(); if (me.seat) standUp(me);
+    if (me.car) me.car.exit(); if (me.ride) me.ride.unride(me); if (me.seat) standUp(me);
     clearArenaBots(); tClearEnts();
     for (const d of arena.decals) scene.remove(d); arena.decals = [];
     arena.active = true; arena.over = false; arena.feed = []; arena.boardKey = ''; arena.center = null; arena.buyOpen = false; arena.flashT = 0; arena.spec = null;
@@ -4348,6 +4419,7 @@ function leaveArena(keepLobby) {
     $('arenaResults').classList.add('hidden'); $('arenaLobby').classList.add('hidden'); $('tBuy').classList.add('hidden');
     document.body.classList.remove('inArena'); $('arenaHud').classList.add('hidden');
     me.spawnFn = null; me.onRespawn = null; me.crouch = false; me.hp = 100; me.shield = 0; me.ff = 0; me.lockT = 0;
+    me.armed = false; me.aimPitch = 0; me.swingT = 0;   // drop the gun-holding pose, or you keep aiming an invisible gun in town
     if (me.dead) { me.deadT = 99; me.updateDead(0); }
     me.pos.set(15, 0.5, -46); me.vel.set(0, 0, 0); me.yaw = Math.PI;
     cam.first = false; cam.distT = cam.dist = 14; cam.pitch = 0.3; cam.yaw = 0; cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
@@ -4697,7 +4769,7 @@ function tRenderOnline() {
     el.classList.remove('hidden');
     const M = tMode(), host = m.host === Net.id, playing = m.state === 'playing', humans = m.members.length, slots = M.teams ? arena.cfg.size * 2 : arena.cfg.dmN;
     const agOf = (id) => { const p = (m.picks || {})[id]; const a = AGENTS[p && p.agent] || AGENTS.jolt; return M.abil ? ` ${a.icon}` : ''; };
-    const chip = (id, wait) => `<div class="mpchip${id === Net.id ? ' me' : ''}${wait ? ' wait' : ''}"><img src="${bThumb(id)}" alt="">${id === m.host ? '👑 ' : ''}${esc(Net.nameOf(id))}${id === Net.id ? ' (you)' : ''}${agOf(id)}${wait ? ' <i>waiting</i>' : ''}</div>`;
+    const chip = (id, wait) => `<div class="mpchip${id === Net.id ? ' me' : ''}${socChipCls(id)}${wait ? ' wait' : ''}"><img src="${bThumb(id)}" alt="">${id === m.host ? '👑 ' : ''}${socChipMark(id)}${esc(Net.nameOf(id))}${id === Net.id ? ' (you)' : ''}${agOf(id)}${wait ? ' <i>waiting</i>' : ''}</div>`;
     el.innerHTML = `<div class="mph">🌐 Online match · ${humans} player${humans === 1 ? '' : 's'}${playing ? ' · match in progress' : ` · ${Math.max(0, slots - humans)} bot${slots - humans === 1 ? '' : 's'} will fill in`}</div>
         <div class="mpl">${m.members.map(id => chip(id)).join('')}${m.waiting.map(id => chip(id, 1)).join('')}</div>
         ${M.teams && host && !playing ? `<div class="mpn"><label><input type="checkbox" id="lbCoop" ${arena.cfg.coop ? 'checked' : ''}> All players on the same team (against bots)</label></div>` : ''}
@@ -4717,8 +4789,9 @@ function tOnlineStart() {
     const humans = m.members.slice(0, total), picks = m.picks || {};
     const names = [...ARENA_NAMES].filter(([nm]) => !humans.some(id => Net.nameOf(id) === nm)).sort(() => Math.random() - 0.5);
     const per = M.teams ? arena.cfg.size : 1, teams = [[], []], roster = [];
+    const pSplit = socTeamSplit(humans, m, per);
     humans.forEach((id, i) => {
-        const team = !M.teams ? i : arena.cfg.coop ? (teams[0].length < per ? 0 : 1) : (teams[0].length <= teams[1].length ? 0 : 1);
+        const team = !M.teams ? i : arena.cfg.coop ? (teams[0].length < per ? 0 : 1) : pSplit[id];
         const agent = id === Net.id ? arena.cfg.agent : (AGENTS[picks[id] && picks[id].agent] ? picks[id].agent : 'jolt');
         const r = { id, human: 1, name: Net.nameOf(id), user: Net.avOf(id).user, team, agent };
         if (M.teams) teams[team].push(r); else roster.push(r);
@@ -5430,7 +5503,7 @@ function startKart(net) {
     if (net && net.cfg) for (const k of ['track', 'speed', 'racers', 'diff', 'laps']) if (net.cfg[k] !== undefined) kart.cfg[k] = net.cfg[k];
     buildKartTrack(kart.cfg.track); KT.group.visible = true; kfxInit(); setTrackEnv(TRACKS[kart.cfg.track].theme);
     if (!kart.active) kart.ret = me.pos.clone();
-    if (me.car) me.car.exit(); if (me.seat) standUp(me);
+    if (me.car) me.car.exit(); if (me.ride) me.ride.unride(me); if (me.seat) standUp(me);
     if (document.pointerLockElement) document.exitPointerLock();
     clearKartRace();
     kart.active = true; kart.phase = 'countdown'; kart.cd = 3.6; kart.raceT = 0; kart.finishCount = 0; kart.resultsT = 0; kart.lastBeep = 4; kart.useQueued = false; KMusic.fast = false;
@@ -6959,7 +7032,7 @@ function startBrawl(net) {
     if (!net || !net.roster) net = null;   // (click handlers pass an event)
     $('brawlLobby').classList.add('hidden'); $('brawlResults').classList.add('hidden');
     Sound.init();
-    if (me.car) me.car.exit(); if (me.seat) standUp(me);
+    if (me.car) me.car.exit(); if (me.ride) me.ride.unride(me); if (me.seat) standUp(me);
     clearBrawl();
     const cf = brawl.cfg;
     if (net && net.cfg) for (const k of ['mode', 'count', 'stage', 'size', 'diff']) if (net.cfg[k] !== undefined) cf[k] = net.cfg[k];
@@ -7104,7 +7177,7 @@ const Net = {
         this.setStatus('connecting');
         let ws; try { ws = new WebSocket(url); } catch (e) { this.err = 'bad address'; this.setStatus('error'); return; }
         this.ws = ws;
-        ws.onopen = () => { this.send({ t: 'hello', name: myAvatar.name, user: myAvatar.user, av: myAvatar, build: BUILD }); };
+        ws.onopen = () => { this.send({ t: 'hello', name: myAvatar.name, user: myAvatar.user, av: myAvatar, build: BUILD, pid: Social.pid }); };
         ws.onmessage = (e) => { if (e.data === 'pong') { this.ping = performance.now() - this.pingSent; return; } let m; try { m = JSON.parse(e.data); } catch (er) { return; } this.handle(m); };
         ws.onclose = () => { if (this.ws !== ws) return; const was = this.status === 'on'; this.ws = null; this.dropAll(); this.matches = {}; this.setStatus(MP.on && MP.url ? 'retry' : 'off'); if (was) { systemMsg('Lost the connection to the multiplayer server · retrying'); for (const f of this.lost) { try { f(); } catch (e) { console.error(e); } } } this.scheduleRetry(); };
         ws.onerror = () => { this.err = 'can\'t reach server'; };
@@ -7131,18 +7204,20 @@ const Net = {
                 this.matches = m.matches || {};
                 this.setStatus('on'); this.lastSt = '';
                 systemMsg(`Connected to the multiplayer server · ${this.remotes.size + 1} online`);
+                socOnWelcome();
                 for (const g in this.matches) this.fire('match', g, this.matches[g]);
                 break;
-            case 'join': this.addRemote(m.p); systemMsg(`${m.p.name} joined the game`); updateNetChip(); break;
-            case 'leave': { const r = this.remotes.get(m.id); if (r) { systemMsg(`${r.name} left the game`); this.removeRemote(m.id); } updateNetChip(); break; }
+            case 'join': this.addRemote(m.p); systemMsg(`${m.p.name} joined the game`); updateNetChip(); socOnJoin(m.p.id); break;
+            case 'leave': { const r = this.remotes.get(m.id); if (r) { systemMsg(`${r.name} left the game`); this.removeRemote(m.id); } updateNetChip(); socOnLeave(m.id); break; }
             case 'st': { const r = this.remotes.get(m.id); if (r) remoteState(r, m.s, m.z); break; }
             case 'chat': { const r = this.remotes.get(m.id); if (r && r.ch && !r.ch.blocked) { if (r.zone === 'town') r.ch.say(m.text); chatMsg(r.ch, m.text); } break; }
-            case 'av': { const r = this.remotes.get(m.id); if (r) { r.av = fixAvatar(m.av); r.name = r.av.name; r.user = m.user || r.av.user; if (r.ch) { r.ch.cfg = r.av; r.ch.user = r.user; r.ch.rebuild(); } renderPlayerList(); } break; }
+            case 'av': { const r = this.remotes.get(m.id); if (r) { r.av = fixAvatar(m.av); r.name = r.av.name; r.user = m.user || r.av.user; if (r.ch) { r.ch.cfg = r.av; r.ch.user = r.user; r.ch.rebuild(); } socRefresh(); } break; }
             case 'match': this.matches[m.g] = m.m; this.fire('match', m.g, m.m); updateNetChip(); break;
             case 'mstart': this.fire('mstart', m.g, m); break;
             case 'g': this.fire('g', m.g, m.d, m.f); break;
             case 'mleft': this.fire('mleft', m.g, m.id); break;
             case 'mend': this.fire('mend', m.g, m.res); break;
+            case 'dm': case 'party': case 'pinv': case 'pdecline': case 'perr': case 'pfollow': socHandle(m); break;
         }
     },
     fire(kind, g, ...a) { const f = this.h[kind][g]; if (f) { try { f(...a); } catch (e) { console.error('net', kind, g, e); } } },
@@ -7163,7 +7238,7 @@ const Net = {
     addRemote(p) {
         if (this.remotes.has(p.id)) return;
         const av = fixAvatar(p.av ? JSON.parse(JSON.stringify(p.av)) : randomAvatar(p.name)); av.name = p.name; av.user = p.user;
-        const r = { id: p.id, name: p.name, user: p.user, av, buf: [], zone: p.zone || 'town', ch: null, car: null };
+        const r = { id: p.id, pid: typeof p.pid === 'string' ? p.pid : null, name: p.name, user: p.user, av, buf: [], zone: p.zone || 'town', ch: null, car: null };
         r.ch = new Character(av, { user: p.user }); r.ch.isRemote = true; r.ch.netId = p.id;
         r.ch.pos.set(0, -500, 0); r.ch.netHidden = true;
         this.remotes.set(p.id, r);
@@ -7173,10 +7248,12 @@ const Net = {
     removeRemote(id) {
         const r = this.remotes.get(id); if (!r) return;
         if (r.car) { r.car.driver = null; r.car.net = null; r.ch.car = null; }
+        if (r.ch && r.ch.ride) r.ch.ride.unride(r.ch, true);
+        if (r.pcar) { r.pcar.dispose(); r.pcar = null; }
         if (r.ch) { scene.remove(r.ch.av.root); disposeAvatar(r.ch.av); const i = people.indexOf(r.ch); if (i >= 0) people.splice(i, 1); }
         this.remotes.delete(id); renderPlayerList();
     },
-    dropAll() { for (const id of [...this.remotes.keys()]) this.removeRemote(id); }
+    dropAll() { for (const id of [...this.remotes.keys()]) this.removeRemote(id); socReset(); }
 };
 function onAvatarSaved() { try { if (Net.on) Net.send({ t: 'av', av: myAvatar }); } catch (e) { /* not ready yet */ } }
 // my state in town, ~10 times a second (only when something changed, plus a heartbeat)
@@ -7189,7 +7266,9 @@ function netTick(dt) {
     Net.sendT = now;
     const c = me.car, src = c || me, r2 = (v) => Math.round(v * 100) / 100;
     const st = me.dead ? 'dead' : me.state || 'idle';
-    const s = [r2(src.pos.x), r2(c ? c.pos.y : me.pos.y), r2(src.pos.z), Math.round(src.yaw * 1000) / 1000, st, c ? cars.indexOf(c) : -1, c ? Math.round(c.speed) : 0];
+    const s = [r2(src.pos.x), r2(c ? c.pos.y : me.pos.y), r2(src.pos.z), Math.round(src.yaw * 1000) / 1000, me.ride && !me.dead ? 'sit' : st, c ? carKey(c) : -1, c ? Math.round(c.speed) : 0,
+        me.ride ? carKey(me.ride) : -1, me.ride ? me.rideSeat : 0];
+    if (myCar && cars.includes(myCar)) s.push(myCar.color, r2(myCar.pos.x), r2(myCar.pos.y), r2(myCar.pos.z), Math.round(myCar.yaw * 1000) / 1000);
     const key = JSON.stringify(s) + myZone();
     if (key === Net.lastSt && now - Net.lastStT < 1000) return;
     Net.lastSt = key; Net.lastStT = now;
@@ -7197,10 +7276,27 @@ function netTick(dt) {
 }
 function remoteState(r, s, zone) {
     if (!Array.isArray(s)) return;
-    const [x, y, z, yaw, st, ci, cs] = s;
+    const [x, y, z, yaw, st, ci, cs, rk, rs] = s;
     r.zone = zone || r.zone; r.st = st;
-    r.buf.push({ t: performance.now(), x, y, z, yaw, st, ci, cs });
+    r.buf.push({ t: performance.now(), x, y, z, yaw, st, ci, cs, rk, rs });
+    remoteOwnCar(r, s[9], s[10], s[11], s[12], s[13]);
     if (r.buf.length > 30) r.buf.shift();
+}
+// cars online are named by a key: 0-2 for the town's parked cars, the owner's player id for a spawned car
+function carKey(c) { return c.key !== null && c.key !== undefined ? c.key : c === myCar ? (Net.id || 'me') : -1; }
+function carByKey(k) {
+    if (typeof k === 'number') return k >= 0 ? cars.find(c => c.key === k) || null : null;
+    if (typeof k !== 'string' || !k) return null;
+    if (k === Net.id) return myCar && cars.includes(myCar) ? myCar : null;
+    const r = Net.remotes.get(k); return r && r.pcar || null;
+}
+// someone else's spawned car: shown parked where their game says it is (while nobody is driving it)
+function remoteOwnCar(r, col, x, y, z, yaw) {
+    const ok = typeof col === 'string' && /^#[0-9a-f]{6}$/i.test(col) && [x, y, z, yaw].every(v => typeof v === 'number' && isFinite(v));
+    if (!ok || (r.pcar && r.pcar.color !== col)) { if (r.pcar) { r.pcar.dispose(); r.pcar = null; } if (!ok) return; }
+    if (!r.pcar) { r.pcar = new Car(col, x, z, yaw, r.ch); r.pcar.key = r.id; }
+    const c = r.pcar;
+    if (!c.driver) { c.pos.set(x, y, z); c.yaw = yaw; c.speed = 0; c.sync(); }
 }
 // draw remote players ~120ms in the past so their movement is smooth between updates
 function netRender(dt) {
@@ -7215,13 +7311,17 @@ function netRender(dt) {
         const x = lerp(a.x, b.x, k), y = lerp(a.y, b.y, k), z = lerp(a.z, b.z, k), yaw = a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * k;
         const st = k < 0.5 ? a.st : b.st, cur = k < 0.5 ? a : b;
         // cars: whoever drives a car moves it for everyone
-        const car = cur.ci >= 0 ? cars[cur.ci] : null;
+        const car = carByKey(cur.ci);
         if (r.car && r.car !== car) { if (r.car.driver === ch) r.car.driver = null; r.car.net = null; ch.car = null; r.car = null; }
         if (car && r.zone === 'town') {
             if (car.driver && car.driver !== ch && car.driver !== me) car.driver = null;
             if (car.driver === me) { /* we both grabbed it: they keep it on their screen, we keep it on ours */ }
             else { r.car = car; car.driver = ch; car.net = r; ch.car = car; car.pos.set(x, y, z); car.yaw = yaw; car.speed = cur.cs || 0; car.sync(); for (const wh of car.wheels) wh.w.rotation.x += car.speed * dt / 1.15; ch.pos.copy(car.seatPos()).add(new V3(0, -1.6, 0)); ch.yaw = yaw; ch.vel.set(0, 0, 0); continue; }
         }
+        // passengers sit in their seat, wherever the car is on our screen
+        const rcar = r.zone === 'town' && cur.st !== 'dead' ? carByKey(cur.rk) : null;
+        if (ch.ride && ch.ride !== rcar) ch.ride.unride(ch, true);
+        if (rcar && (ch.ride === rcar || rcar.ride(ch, cur.rs))) { ch.seat = null; ch.emote = null; continue; }
         const px = ch.pos.x, pz = ch.pos.z;
         ch.pos.set(x, y, z); ch.yaw = yaw;
         const hv = dt > 0 ? Math.hypot(x - px, z - pz) / dt : 0;
@@ -7276,7 +7376,7 @@ function bRenderOnline() {
     if (!inL) { el.classList.add('hidden'); sb.disabled = false; sb.innerHTML = 'Fight! <small>Enter</small>'; return; }
     el.classList.remove('hidden');
     const host = m.host === Net.id, playing = m.state === 'playing';
-    const chip = (id, wait) => { const pk = m.picks[id] || {}, C = CHAMPS[pk.champ]; return `<div class="mpchip${id === Net.id ? ' me' : ''}${wait ? ' wait' : ''}"><img src="${bThumb(id)}" alt="">${id === m.host ? '👑 ' : ''}${esc(Net.nameOf(id))}${id === Net.id ? ' (you)' : ''}${C ? ` <b style="color:${BEL[C.el]}">${C.icon} ${C.name}</b>` : ''}${wait ? ' <i>waiting</i>' : ''}</div>`; };
+    const chip = (id, wait) => { const pk = m.picks[id] || {}, C = CHAMPS[pk.champ]; return `<div class="mpchip${id === Net.id ? ' me' : ''}${socChipCls(id)}${wait ? ' wait' : ''}"><img src="${bThumb(id)}" alt="">${id === m.host ? '👑 ' : ''}${socChipMark(id)}${esc(Net.nameOf(id))}${id === Net.id ? ' (you)' : ''}${C ? ` <b style="color:${BEL[C.el]}">${C.icon} ${C.name}</b>` : ''}${wait ? ' <i>waiting</i>' : ''}</div>`; };
     const humans = m.members.length, slots = brawl.cfg.mode === '2v2' ? 4 : brawl.cfg.mode === '3v3' ? 6 : Math.max(brawl.cfg.count, humans);
     el.innerHTML = `<div class="mph">🌐 Online lobby · ${humans} player${humans === 1 ? '' : 's'}${playing ? ' · match in progress' : ` · ${Math.max(0, Math.min(6, slots) - Math.min(humans, 6))} bot${slots - humans === 1 ? '' : 's'} will fill in`}</div>
         <div class="mpl">${m.members.map(id => chip(id)).join('')}${m.waiting.map(id => chip(id, 1)).join('')}</div>
@@ -7300,9 +7400,10 @@ function bOnlineStart() {
     const names = [...BOT_NAMES, ...ARENA_NAMES].filter(([n]) => !humans.some(id => Net.nameOf(id) === n)).sort(() => Math.random() - 0.5);
     const taken = humans.map(id => (m.picks[id] || {}).champ), pool = CHAMP_ORDER.filter(c => !taken.includes(c)).sort(() => Math.random() - 0.5);
     const D = BDIFF[cf.diff] || BDIFF.normal;
+    const hslot = socBrawlSlots(humans, m, teams, mode !== 'solo'); let bi = 0;
     const roster = teams.map((team, i) => {
-        if (i < humans.length) { const id = humans[i]; return { id, human: 1, name: Net.nameOf(id), user: Net.avOf(id).user, av: id === Net.id ? myAvatar : Net.avOf(id), champ: (m.picks[id] || {}).champ || 'blaze', team }; }
-        const [name, user] = names.pop() || ['Bot', 'bot']; return { bot: 1, name, user, av: randomAvatar(name), champ: pool[(i - humans.length) % Math.max(1, pool.length)] || pick(CHAMP_ORDER), team, skill: nr2(D.skill[0] + Math.random() * (D.skill[1] - D.skill[0])) };
+        if (hslot[i]) { const id = hslot[i]; return { id, human: 1, name: Net.nameOf(id), user: Net.avOf(id).user, av: id === Net.id ? myAvatar : Net.avOf(id), champ: (m.picks[id] || {}).champ || 'blaze', team }; }
+        const [name, user] = names.pop() || ['Bot', 'bot']; return { bot: 1, name, user, av: randomAvatar(name), champ: pool[(bi++) % Math.max(1, pool.length)] || pick(CHAMP_ORDER), team, skill: nr2(D.skill[0] + Math.random() * (D.skill[1] - D.skill[0])) };
     });
     Net.mstart('brawl', roster, { ...bShared(), mode });
 }
@@ -7433,7 +7534,7 @@ function kRenderOnline() {
     if (!inL) { el.classList.add('hidden'); sb.disabled = false; sb.innerHTML = 'Start Race <small>Enter</small>'; return; }
     el.classList.remove('hidden');
     const host = m.host === Net.id, playing = m.state === 'playing';
-    const chip = (id, wait) => { const pk = m.picks[id] || {}, col = (KART_COLORS[pk.color] || KART_COLORS[0])[1]; return `<div class="mpchip${id === Net.id ? ' me' : ''}${wait ? ' wait' : ''}"><img src="${bThumb(id)}" alt="">${id === m.host ? '👑 ' : ''}${esc(Net.nameOf(id))}${id === Net.id ? ' (you)' : ''} <span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${col}"></span>${wait ? ' <i>waiting</i>' : ''}</div>`; };
+    const chip = (id, wait) => { const pk = m.picks[id] || {}, col = (KART_COLORS[pk.color] || KART_COLORS[0])[1]; return `<div class="mpchip${id === Net.id ? ' me' : ''}${socChipCls(id)}${wait ? ' wait' : ''}"><img src="${bThumb(id)}" alt="">${id === m.host ? '👑 ' : ''}${socChipMark(id)}${esc(Net.nameOf(id))}${id === Net.id ? ' (you)' : ''} <span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${col}"></span>${wait ? ' <i>waiting</i>' : ''}</div>`; };
     const humans = m.members.length;
     el.innerHTML = `<div class="mph">🌐 Online race · ${humans} player${humans === 1 ? '' : 's'}${playing ? ' · race in progress' : ` · ${Math.max(0, Math.min(8, Math.max(kart.cfg.racers, humans)) - humans)} bots fill the grid`}</div>
         <div class="mpl">${m.members.map(id => chip(id)).join('')}${m.waiting.map(id => chip(id, 1)).join('')}</div>
@@ -7559,7 +7660,7 @@ function socRenderLobby() {
     $('scOnline').disabled = !Net.on;
     $('scOnline').innerHTML = Net.on ? `Play online <small>${n ? `${n} in the room` : 'start the room'}</small>` : 'Play online <small>not connected</small>';
     $('scNote').innerHTML = Net.on
-        ? (n ? `${m.members.map(id => esc(Net.nameOf(id))).join(', ')} ${n === 1 ? 'is' : 'are'} in the soccer room right now.` : 'Nobody is in the soccer room yet. Start it and your friends can jump in.')
+        ? (n ? `${m.members.map(id => socChipMark(id) + esc(Net.nameOf(id))).join(', ')} ${n === 1 ? 'is' : 'are'} in the soccer room right now.` : 'Nobody is in the soccer room yet. Start it and your friends can jump in.')
         : 'Connect to the multiplayer server (Settings → Multiplayer server) to play people online.';
 }
 function socLaunch(online) {
@@ -7621,7 +7722,7 @@ $('socClose').addEventListener('click', () => socClose());
 //  This file checks it in the background; a newer build is downloaded, saved in the browser,
 //  and from then on this file starts the newer build instead (see the boot script in <head>).
 // =====================================================================
-const BUILD = 202611090632;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
+const BUILD = 202611090741;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
 const UPD = { status: 'idle', latest: 0, notes: '', html: null, shown: false, err: '' };
 const UPD_KEY = 'wobbleTown.update.';
 const hostedHere = () => /^https?:$/.test(location.protocol) && !!location.host;
@@ -7701,6 +7802,316 @@ setTimeout(() => updCheck(false), 4000);
 setInterval(() => updCheck(false), 20 * 60 * 1000);
 
 // =====================================================================
+//  FRIENDS + PARTIES (online)
+//  Friends: your friend list lives in this browser, keyed by a player key that stays the same between visits.
+//  A friend request goes to the other player's game (through the server) and they accept or decline.
+//  Parties: the server keeps who's in which party. When the party leader opens a minigame lobby, the
+//  server tells the rest of the party, and their games open the same lobby. Online team games put a
+//  party on the same team when they can.
+// =====================================================================
+const SOCKEY = 'wobbleTown.social.v1';
+const SOC_GAMES = { brawl: 'Wobble Brawl', kart: 'Wobble Kart', arena: 'Wobble Strike', soccer: 'Wobbly Soccer' };
+const SOC_COL = { friend: '#7cff8a', party: '#5ee6ff' };
+const Social = { pid: '', friends: [], party: null, reqIn: new Map(), sent: new Set(), invites: new Map(), notes: [] };
+const saveSocial = () => { try { localStorage.setItem(SOCKEY, JSON.stringify({ pid: Social.pid, friends: Social.friends })); } catch (e) { /* ignore */ } };
+try { const d = JSON.parse(localStorage.getItem(SOCKEY) || '{}'); if (typeof d.pid === 'string') Social.pid = d.pid; if (Array.isArray(d.friends)) Social.friends = d.friends.filter(f => f && typeof f.pid === 'string').slice(0, 200); } catch (e) { /* ignore */ }
+if (!/^[a-z0-9]{8,40}$/.test(Social.pid)) { Social.pid = Array.from({ length: 16 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[(Math.random() * 36) | 0]).join(''); saveSocial(); }
+
+// ---------- who's who ----------
+const socRemote = (id) => Net.remotes.get(id) || null;
+const socFriendOf = (pid) => pid ? Social.friends.find(f => f.pid === pid) || null : null;
+const socIsFriend = (id) => { const r = socRemote(id); return !!(r && socFriendOf(r.pid)); };
+const socInParty = (id) => !!(Social.party && Social.party.members.includes(id));
+const socLeader = () => Social.party ? Social.party.leader : null;
+const socAmLeader = () => !!Social.party && Social.party.leader === Net.id;
+function socRemoteByPid(pid) { for (const r of Net.remotes.values()) if (r.pid && r.pid === pid) return r; return null; }
+function socWhere(r) {   // what someone online is up to, in words
+    for (const g of Object.keys(SOC_GAMES)) { const m = Net.match(g); if (m && (m.members.includes(r.id) || m.waiting.includes(r.id))) return { g, text: (m.state === 'playing' && m.members.includes(r.id) ? 'playing ' : 'in the lobby for ') + SOC_GAMES[g] }; }
+    return { g: null, text: r.zone && r.zone !== 'town' ? 'playing ' + (SOC_GAMES[r.zone] || r.zone) : 'in town' };
+}
+// lobby chips (every minigame's online lobby uses these)
+const socChipCls = (id) => id !== Net.id && socInParty(id) ? ' party' : id !== Net.id && socIsFriend(id) ? ' friend' : '';
+const socChipMark = (id) => id !== Net.id && socInParty(id) ? '<b class="socmk party" title="In your party">🎉</b>' : id !== Net.id && socIsFriend(id) ? '<b class="socmk friend" title="Friend">★</b>' : '';
+
+// ---------- keeping everything that shows friends up to date ----------
+function socRetag(ch, mark, col) {
+    if (!ch.tag || (ch.tagMark === mark && ch.tagCol === col)) return;
+    ch.tagMark = mark; ch.tagCol = col;
+    const old = ch.tag, nt = nameTag(mark + ch.cfg.name, col || '#ffffff');
+    nt.position.copy(old.position); nt.scale.copy(old.scale); nt.visible = old.visible;
+    if (old.parent) { old.parent.add(nt); old.parent.remove(old); }
+    old.material.map.dispose(); old.material.dispose();
+    ch.tag = nt;
+}
+function socRefresh() {
+    for (const p of people) {
+        if (p.isPlayer) continue;
+        const kind = p.isRemote ? (socInParty(p.netId) ? 'party' : socIsFriend(p.netId) ? 'friend' : '') : (p.friend === 2 ? 'friend' : '');
+        if (p.isRemote) p.friend = kind ? 2 : 0;
+        socRetag(p, kind === 'party' ? '🎉 ' : kind === 'friend' ? '★ ' : '', kind ? SOC_COL[kind] : '');
+    }
+    renderPlayerList(); socRenderPartyBox();
+    if (!$('menu').classList.contains('hidden')) { if (!$('pane-friends').classList.contains('hidden')) renderFriends(); else if (!$('pane-people').classList.contains('hidden')) renderPeople(); }
+    // online lobbies that are open right now
+    if (!$('arenaLobby').classList.contains('hidden') && typeof tRenderOnline === 'function') tRenderOnline();
+    if (!$('brawlLobby').classList.contains('hidden') && typeof bRenderOnline === 'function') bRenderOnline();
+    if (!$('kartLobby').classList.contains('hidden') && typeof kRenderOnline === 'function') kRenderOnline();
+    if (!$('socLobby').classList.contains('hidden') && typeof socRenderLobby === 'function') socRenderLobby();
+}
+function socReset() { Social.party = null; Social.reqIn.clear(); Social.sent.clear(); Social.invites.clear(); for (const n of [...Social.notes]) socDropNote(n); socRefresh(); }
+
+// ---------- pop-up notices (friend requests, party invites) ----------
+function socNote(key, html, buttons, life = 40) {
+    for (const n of Social.notes) if (n.key === key) socDropNote(n);
+    const el = document.createElement('div'); el.className = 'socnote';
+    el.innerHTML = `<div>${html}</div><div class="snb"></div>`;
+    const n = { key, el, t: null };
+    for (const [label, fn, solid] of buttons) {
+        const b = document.createElement('button'); b.textContent = label; if (solid) b.className = 'on';
+        b.onclick = (e) => { e.stopPropagation(); Sound.click(); socDropNote(n); fn(); };
+        el.querySelector('.snb').appendChild(b);
+    }
+    $('socNotes').appendChild(el); Social.notes.push(n);
+    n.t = setTimeout(() => socDropNote(n), life * 1000);
+    Sound.pop();
+}
+function socDropNote(n) { clearTimeout(n.t); n.el.remove(); const i = Social.notes.indexOf(n); if (i >= 0) Social.notes.splice(i, 1); }
+const socDropKey = (key) => { for (const n of [...Social.notes]) if (n.key === key) socDropNote(n); };
+
+// ---------- friends ----------
+function socAddFriend(pid, name, user) {
+    if (!pid) return;
+    const f = socFriendOf(pid);
+    if (f) { f.name = name || f.name; f.user = user || f.user; }
+    else Social.friends.push({ pid, name: String(name || 'Player').slice(0, 24), user: String(user || '').slice(0, 24), t: Date.now() });
+    saveSocial(); socRefresh();
+}
+function socFriendRequest(id) {
+    const r = socRemote(id); if (!r || !r.pid || !Net.on) return;
+    if (socFriendOf(r.pid)) return;
+    if (Social.reqIn.has(id)) { socAcceptFriend(id); return; }   // they already asked us
+    Social.sent.add(r.pid);
+    Net.send({ t: 'dm', to: id, d: { k: 'freq', pid: Social.pid, name: myAvatar.name, user: myAvatar.user } });
+    toast(`Friend request sent to ${r.name}`); socRefresh();
+}
+function socAcceptFriend(id) {
+    const q = Social.reqIn.get(id); Social.reqIn.delete(id); socDropKey('fr:' + id);
+    if (!q) return;
+    socAddFriend(q.pid, q.name, q.user);
+    if (Net.on) Net.send({ t: 'dm', to: id, d: { k: 'facc', pid: Social.pid, name: myAvatar.name, user: myAvatar.user } });
+    systemMsg(`★ You and ${q.name} are now friends`);
+}
+function socDeclineFriend(id) {
+    Social.reqIn.delete(id); socDropKey('fr:' + id);
+    if (Net.on) Net.send({ t: 'dm', to: id, d: { k: 'fdec', pid: Social.pid } });
+    socRefresh();
+}
+function socRemoveFriend(pid) {
+    const f = socFriendOf(pid); if (!f) return;
+    Social.friends = Social.friends.filter(x => x.pid !== pid); Social.sent.delete(pid); saveSocial();
+    const r = socRemoteByPid(pid); if (r && Net.on) Net.send({ t: 'dm', to: r.id, d: { k: 'frem', pid: Social.pid } });
+    toast(`Removed ${f.name} from your friends`); socRefresh();
+}
+// ---------- parties ----------
+function socInvite(id) {
+    if (!Net.on || !socRemote(id)) return;
+    if (socInParty(id)) { toast('They\'re already in your party'); return; }
+    Net.send({ t: 'pinv', to: id }); toast(`Party invite sent to ${Net.nameOf(id)}`); Sound.click();
+}
+function socJoinParty(id) { const party = Social.invites.get(id); Social.invites.delete(id); socDropKey('pi:' + id); if (party && Net.on) Net.send({ t: 'pjoin', party }); socRefresh(); }
+function socDeclineParty(id) { const party = Social.invites.get(id); Social.invites.delete(id); socDropKey('pi:' + id); if (party && Net.on) Net.send({ t: 'pdecline', party }); socRefresh(); }
+function socLeaveParty() { if (Social.party && Net.on) Net.send({ t: 'pleave' }); }
+// follow the leader into a minigame lobby
+function socFollow(g, from) {
+    const nm = Net.nameOf(from), G = SOC_GAMES[g] || g;
+    if (!gameActive || !SOC_GAMES[g]) return;
+    if (brawl.active || kart.active || arena.active || soc.active) { toast(`🎉 ${nm} went to ${G} · join them from the Friends tab when you're done`); return; }
+    for (const id of ['arenaLobby', 'kartLobby', 'brawlLobby', 'socLobby', 'arenaResults', 'kartResults', 'brawlResults']) { const el = $(id); if (el) el.classList.add('hidden'); }
+    if (!$('editor').classList.contains('hidden')) closeEditor();
+    $('inspect').classList.add('hidden');
+    if (!$('menu').classList.contains('hidden')) toggleMenu(false);
+    recalcUi();
+    ({ brawl: () => openBrawlLobby(), kart: () => openKartLobby(), arena: () => openLobby(), soccer: () => socPlayOnline() })[g]();
+    toast(`🎉 Following ${nm} to ${G}`);
+}
+// walk over to someone (or hop in their car)
+function socGoTo(id) {
+    const r = socRemote(id); if (!r || !r.ch || r.zone !== 'town' || r.ch.netHidden) { toast('They\'re not in town right now'); return; }
+    if (brawl.active || kart.active || arena.active || soc.active) return;
+    toggleMenu(false);
+    if (me.car) me.car.exit(); if (me.ride) me.ride.unride(me); if (me.seat) standUp(me);
+    const car = r.ch.car || r.ch.ride;
+    if (car && car.ride(me)) { toast(`Hopped in with ${r.name}`); return; }
+    me.pos.copy(r.ch.pos).add(new V3(Math.sin(r.ch.yaw) * 3.5, 0.5, Math.cos(r.ch.yaw) * 3.5)); me.vel.set(0, 0, 0);
+    cam.target.copy(me.pos).add(new V3(0, 4.6, 0)); Sound.spawn(); toast(`Teleported to ${r.name}`);
+}
+
+// ---------- messages from the server ----------
+function socHandle(m) {
+    switch (m.t) {
+        case 'dm': {
+            const r = socRemote(m.f), d = m.d || {}; if (!r || !r.pid || d.pid !== r.pid) return;
+            if (d.k === 'freq') {
+                if (r.ch && r.ch.blocked) return;
+                if (socFriendOf(r.pid) || Social.sent.has(r.pid)) { Social.reqIn.set(m.f, { pid: r.pid, name: r.name, user: r.user }); socAcceptFriend(m.f); return; }
+                Social.reqIn.set(m.f, { pid: r.pid, name: r.name, user: r.user });
+                socNote('fr:' + m.f, `<b>${esc(r.name)}</b> wants to be friends`, [['Accept', () => socAcceptFriend(m.f), 1], ['Decline', () => socDeclineFriend(m.f)]], 60);
+                systemMsg(`${r.name} sent you a friend request · Esc → Friends`);
+                socRefresh();
+            } else if (d.k === 'facc') {
+                if (!Social.sent.has(r.pid) && !socFriendOf(r.pid)) return;
+                Social.sent.delete(r.pid);
+                if (!socFriendOf(r.pid)) { socAddFriend(r.pid, r.name, r.user); systemMsg(`★ You and ${r.name} are now friends`); Sound.spawn(); }
+            } else if (d.k === 'fdec') { if (Social.sent.delete(r.pid)) { toast(`${r.name} declined your friend request`); socRefresh(); } }
+            else if (d.k === 'frem') { if (socFriendOf(r.pid)) { Social.friends = Social.friends.filter(x => x.pid !== r.pid); saveSocial(); socRefresh(); } }
+            return;
+        }
+        case 'party': {
+            const before = Social.party, p = m.p && Array.isArray(m.p.members) ? m.p : null;
+            Social.party = p;
+            const had = before ? before.members : [], now = p ? p.members : [];
+            if (p && !had.includes(Net.id) && now.length > 1) systemMsg(`🎉 You're in a party with ${now.filter(id => id !== Net.id).map(id => Net.nameOf(id)).join(', ')}`);
+            else if (!p && before && had.length > 1) systemMsg('🎉 You left the party');
+            else if (p) {
+                for (const id of now) if (!had.includes(id) && id !== Net.id) systemMsg(`🎉 ${Net.nameOf(id)} joined the party`);
+                for (const id of had) if (!now.includes(id) && id !== Net.id && Net.remotes.has(id)) systemMsg(`🎉 ${Net.nameOf(id)} left the party`);
+                if (before && before.leader !== p.leader && now.length > 1) systemMsg(p.leader === Net.id ? '👑 You\'re the party leader now' : `👑 ${Net.nameOf(p.leader)} is the party leader now`);
+            }
+            socRefresh();
+            return;
+        }
+        case 'pinv': {
+            const r = socRemote(m.f); if (!r || (r.ch && r.ch.blocked) || typeof m.party !== 'string') return;
+            if (Social.party && Social.party.id === m.party) return;
+            Social.invites.set(m.f, m.party);
+            socNote('pi:' + m.f, `<b>${esc(r.name)}</b> invited you to their party${socIsFriend(m.f) ? ' ★' : ''}`, [['Join', () => socJoinParty(m.f), 1], ['No thanks', () => socDeclineParty(m.f)]], 60);
+            systemMsg(`${r.name} invited you to their party · Esc → Friends`);
+            socRefresh();
+            return;
+        }
+        case 'pdecline': toast(`${Net.nameOf(m.f)} didn't join the party`); return;
+        case 'perr': toast(String(m.e || 'Party problem').slice(0, 80)); return;
+        case 'pfollow': socFollow(m.g, m.f); return;
+    }
+}
+function socOnJoin(id) {
+    const r = socRemote(id); if (!r) return;
+    const f = socFriendOf(r.pid);
+    if (f) { if (f.name !== r.name) { f.name = r.name; saveSocial(); } systemMsg(`★ Your friend ${r.name} is online`); }
+    socRefresh();
+}
+function socOnLeave(id) { Social.reqIn.delete(id); Social.invites.delete(id); socDropKey('fr:' + id); socDropKey('pi:' + id); socRefresh(); }
+function socOnWelcome() {
+    const n = [...Net.remotes.values()].filter(r => socFriendOf(r.pid)).length;
+    if (n) systemMsg(`★ ${n} friend${n === 1 ? ' is' : 's are'} online`);
+    socRefresh();
+}
+
+// ---------- team games: keep a party together ----------
+// ids -> { id: team } with at most `per` per team; a party goes on one team when it fits
+function socTeamSplit(ids, m, per) {
+    const P = (m && m.parties) || {}, groups = new Map();
+    for (const id of ids) { const k = P[id] || 'solo:' + id; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(id); }
+    const gs = [...groups.values()].sort((a, b) => b.length - a.length), cnt = [0, 0], out = {};
+    for (const g of gs) {
+        let t = cnt[0] <= cnt[1] ? 0 : 1;
+        if (g.length > 1 && cnt[t] + g.length > per && cnt[1 - t] + g.length <= per) t = 1 - t;
+        for (const id of g) { if (cnt[t] >= per) t = 1 - t; out[id] = t; cnt[t]++; }
+    }
+    return out;
+}
+// Wobble Brawl's slots have fixed teams: put each player in a slot of their party's team
+function socBrawlSlots(humans, m, teams, grouped) {
+    const slots = new Array(teams.length).fill(null);
+    if (!grouped) { humans.forEach((id, i) => { if (i < slots.length) slots[i] = id; }); return slots; }
+    const split = socTeamSplit(humans, m, Math.floor(teams.length / 2));
+    for (const id of humans) { const i = teams.findIndex((t, j) => t === split[id] && !slots[j]); const k = i >= 0 ? i : slots.indexOf(null); if (k >= 0) slots[k] = id; }
+    return slots;
+}
+
+// ---------- the Friends tab ----------
+function socBtn(label, fn, cls = '') { const b = document.createElement('button'); b.className = 'sbtn ' + cls; b.textContent = label; b.onclick = (e) => { e.stopPropagation(); Sound.click(); fn(); }; return b; }
+function socRow(thumb, name, sub, btns, cls = '') {
+    const row = document.createElement('div'); row.className = 'prow srow ' + cls;
+    row.innerHTML = `${thumb ? `<img src="${thumb}" alt="">` : '<div class="sph">?</div>'}<div class="nm"><b>${name}</b><span>${sub}</span></div>`;
+    for (const b of btns) if (b) row.appendChild(b);
+    return row;
+}
+const socH = (t) => { const h = document.createElement('h4'); h.className = 'sh'; h.innerHTML = t; return h; };
+function renderFriends() {
+    const P = $('pane-friends'); P.innerHTML = '';
+    if (!Net.on) {
+        P.innerHTML = `<div class="snote">Friends and parties need the multiplayer server. ${MP.url ? 'Connecting…' : 'Add one in Settings → Multiplayer server.'}<br><br>Your friend list is saved in this browser: ${Social.friends.length} friend${Social.friends.length === 1 ? '' : 's'}.</div>`;
+        return;
+    }
+    // party
+    const pt = Social.party;
+    P.appendChild(socH(`🎉 Party ${pt ? `<small>${pt.members.length}/8</small>` : ''}`));
+    if (pt) {
+        for (const id of pt.members) {
+            const mine = id === Net.id, r = socRemote(id), lead = id === pt.leader;
+            const where = mine ? 'you' : r ? socWhere(r).text : '';
+            P.appendChild(socRow(bThumb(id), `${lead ? '👑 ' : ''}${esc(Net.nameOf(id))}${mine ? ' (you)' : ''}`, esc(where), [
+                !mine && r && r.zone === 'town' ? socBtn('Go to', () => socGoTo(id)) : null,
+                !mine && socAmLeader() ? socBtn('Make leader', () => Net.send({ t: 'plead', id })) : null,
+                !mine && socAmLeader() ? socBtn('Kick', () => Net.send({ t: 'pkick', id }), 'warn') : null
+            ], 'party'));
+        }
+        const lr = socRemote(pt.leader), lw = lr ? socWhere(lr) : null;
+        const foot = document.createElement('div'); foot.className = 'sfoot';
+        foot.innerHTML = `<span>${socAmLeader() ? 'You\'re the leader: when you open a minigame, your party comes with you.' : `When <b>${esc(Net.nameOf(pt.leader))}</b> opens a minigame, you go with them.`}</span>`;
+        if (lw && lw.g) foot.appendChild(socBtn(`Join them in ${SOC_GAMES[lw.g]}`, () => socFollow(lw.g, pt.leader), 'on'));
+        foot.appendChild(socBtn('Leave party', socLeaveParty, 'warn'));
+        P.appendChild(foot);
+    } else P.appendChild(Object.assign(document.createElement('div'), { className: 'snote', textContent: 'You\'re not in a party. Invite someone below (or from the People tab): when you open a minigame, your party comes along, and in team games you play on the same team.' }));
+    // requests and invites
+    if (Social.reqIn.size || Social.invites.size) {
+        P.appendChild(socH('Requests'));
+        for (const [id, q] of Social.reqIn) P.appendChild(socRow(bThumb(id), esc(q.name), 'wants to be friends', [socBtn('Accept', () => socAcceptFriend(id), 'on'), socBtn('Decline', () => socDeclineFriend(id))]));
+        for (const id of Social.invites.keys()) P.appendChild(socRow(bThumb(id), esc(Net.nameOf(id)), 'invited you to their party', [socBtn('Join', () => socJoinParty(id), 'on'), socBtn('No thanks', () => socDeclineParty(id))]));
+    }
+    // friends, online first
+    const fl = Social.friends.map(f => ({ f, r: socRemoteByPid(f.pid) })).sort((a, b) => (b.r ? 1 : 0) - (a.r ? 1 : 0) || a.f.name.localeCompare(b.f.name));
+    P.appendChild(socH(`★ Friends <small>${fl.filter(x => x.r).length} online · ${fl.length} total</small>`));
+    if (!fl.length) P.appendChild(Object.assign(document.createElement('div'), { className: 'snote', textContent: 'No friends yet. Press Add Friend next to someone online below or in the People tab.' }));
+    for (const { f, r } of fl) {
+        P.appendChild(socRow(r ? bThumb(r.id) : null, `${r ? '<i class="sdot on"></i>' : '<i class="sdot"></i>'}${esc(r ? r.name : f.name)}`, r ? esc(socWhere(r).text) : 'offline', [
+            r && !socInParty(r.id) ? socBtn('Invite to party', () => socInvite(r.id), 'on') : null,
+            r && r.zone === 'town' ? socBtn('Go to', () => socGoTo(r.id)) : null,
+            socBtn('Remove', () => socRemoveFriend(f.pid), 'warn')
+        ], r ? 'friend' : 'off'));
+    }
+    // everyone else online
+    const others = [...Net.remotes.values()].filter(r => !socFriendOf(r.pid) && !socInParty(r.id));
+    if (others.length) {
+        P.appendChild(socH('Online now'));
+        for (const r of others) P.appendChild(socRow(bThumb(r.id), esc(r.name), esc(socWhere(r).text), socPeopleBtns(r.ch)));
+    }
+}
+// Add Friend / Invite buttons for a real player (Friends tab and People tab)
+function socPeopleBtns(p) {
+    if (!p || !p.isRemote || !Net.on) return [];
+    const r = socRemote(p.netId); if (!r) return [];
+    const out = [];
+    if (r.pid) {
+        if (socFriendOf(r.pid)) out.push(Object.assign(socBtn('Friends ✓', () => {}), { className: 'fbtn done' }));
+        else if (Social.reqIn.has(r.id)) out.push(Object.assign(socBtn('Accept Friend', () => socAcceptFriend(r.id)), { className: 'fbtn' }));
+        else if (Social.sent.has(r.pid)) out.push(Object.assign(socBtn('Request Sent', () => {}), { className: 'fbtn' }));
+        else out.push(Object.assign(socBtn('Add Friend', () => socFriendRequest(r.id)), { className: 'fbtn' }));
+    }
+    if (!socInParty(r.id)) out.push(Object.assign(socBtn('Invite to Party', () => socInvite(r.id)), { className: 'fbtn party' }));
+    return out;
+}
+// the little party list above the People list in the corner
+function socRenderPartyBox() {
+    const el = $('partyBox'); if (!el) return;
+    const pt = Social.party;
+    if (!Net.on || !pt || pt.members.length < 2) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+    el.classList.remove('hidden');
+    el.innerHTML = `<h5>🎉 Party</h5>` + pt.members.map(id => `<div class="${id === Net.id ? 'me' : ''}"><span>${id === pt.leader ? '👑 ' : ''}${esc(Net.nameOf(id))}</span></div>`).join('');
+}
+
+// =====================================================================
 //  MAIN LOOP
 // =====================================================================
 function spawnBots() {
@@ -7713,7 +8124,7 @@ function spawnBots() {
         bots.push(new Bot(ch));
     }
     // a few parked cars, and a bot or two in the park
-    new Car('#e53935', 100, 39, Math.PI); new Car('#1e88e5', 140, 93, 0); new Car('#fdd835', 160, 39, Math.PI);
+    [new Car('#e53935', 100, 39, Math.PI), new Car('#1e88e5', 140, 93, 0), new Car('#fdd835', 160, 39, Math.PI)].forEach((c, i) => { c.key = i; });
 }
 let simT = 0, acc = 0, last = performance.now(), fpsN = 0, fpsT = 0;
 const STEPDT = 1 / 60;
@@ -7727,6 +8138,7 @@ function stepSim(dt) {
         else if (arena.active) arenaStep(dt, inp);
         else if (me.dead) me.updateDead(dt);
         else if (me.car) me.car.update(dt, inp);
+        else if (me.ride) { if (inp.jump) me.ride.unride(me); }
         else if (me.seat) { if (inp.jump || inp.x || inp.y) standUp(me); }
         else {
             const fwd = new V3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)), right = new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
@@ -7749,7 +8161,7 @@ function stepSim(dt) {
         ch.physics(dt, wish, jump);
         if (wish.lengthSq() > 0.01) ch.yaw = angLerp(ch.yaw, Math.atan2(wish.x, wish.z), Math.min(1, dt * 10));
         // don't stand inside each other
-        for (const o of people) { if (o === ch || o.dead || o.car || o.seat) continue; const dx = ch.pos.x - o.pos.x, dz = ch.pos.z - o.pos.z, d = Math.hypot(dx, dz); if (d < 2.2 && d > 0.001 && Math.abs(ch.pos.y - o.pos.y) < 4) { ch.pos.x += dx / d * (2.2 - d) * 0.5; ch.pos.z += dz / d * (2.2 - d) * 0.5; } }
+        for (const o of people) { if (o === ch || o.dead || o.car || o.ride || o.seat) continue; const dx = ch.pos.x - o.pos.x, dz = ch.pos.z - o.pos.z, d = Math.hypot(dx, dz); if (d < 2.2 && d > 0.001 && Math.abs(ch.pos.y - o.pos.y) < 4) { ch.pos.x += dx / d * (2.2 - d) * 0.5; ch.pos.z += dz / d * (2.2 - d) * 0.5; } }
         if (ch.pos.y < -50) ch.respawn();
     }
     M.lava.map.offset.x += dt * 0.02; M.lava.map.offset.y += dt * 0.012;
@@ -7776,7 +8188,8 @@ function frame(now) {
             if (sp.z < 1) { pe.classList.remove('hidden'); pe.style.left = ((sp.x + 1) / 2 * innerWidth) + 'px'; pe.style.top = ((1 - sp.y) / 2 * innerHeight) + 'px'; pe.querySelector('.act').textContent = curPrompt.text; pe.querySelector('.obj').textContent = curPrompt.obj; pe.querySelector('.key').textContent = isTouch ? '👆' : 'E'; }
             else pe.classList.add('hidden');
         } else pe.classList.add('hidden');
-        $('carHint').classList.toggle('hidden', !me.car);
+        $('carHint').classList.toggle('hidden', !me.car && !me.ride);
+        { const ht = me.ride ? 'Riding along · E or Space to get out' : 'W/S drive · A/D steer · H horn · E get out'; if ($('carHint').textContent !== ht) $('carHint').textContent = ht; }
         $('speedo').classList.toggle('hidden', !me.car);
         if (me.car) { $('speedo').textContent = Math.round(Math.abs(me.car.speed) * 1.4) + ' mph'; Sound.engineSet(true, me.car.speed); }
     } else {

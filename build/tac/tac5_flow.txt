@@ -367,6 +367,7 @@ function leaveArena(keepLobby) {
     $('arenaResults').classList.add('hidden'); $('arenaLobby').classList.add('hidden'); $('tBuy').classList.add('hidden');
     document.body.classList.remove('inArena'); $('arenaHud').classList.add('hidden');
     me.spawnFn = null; me.onRespawn = null; me.crouch = false; me.hp = 100; me.shield = 0; me.ff = 0; me.lockT = 0;
+    me.armed = false; me.aimPitch = 0; me.swingT = 0;   // drop the gun-holding pose, or you keep aiming an invisible gun in town
     if (me.dead) { me.deadT = 99; me.updateDead(0); }
     me.pos.set(15, 0.5, -46); me.vel.set(0, 0, 0); me.yaw = Math.PI;
     cam.first = false; cam.distT = cam.dist = 14; cam.pitch = 0.3; cam.yaw = 0; cam.target.copy(me.pos).add(new V3(0, 4.6, 0));

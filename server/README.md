@@ -4,7 +4,8 @@ This is the online backend for `wobble-town.html`. It runs as one Cloudflare Wor
 
 When you're connected:
 
-- **Town:** you see other real players walking around, with their avatars, names, emotes and chat bubbles. Cars are shared, so whoever is driving a car moves it for everyone.
+- **Town:** you see other real players walking around, with their avatars, names, emotes and chat bubbles. Cars are shared, so whoever is driving a car moves it for everyone. Cars you spawn show up for everyone too, and anyone can hop in as a passenger (3 seats per car).
+- **Friends and parties:** add people as friends (Esc → Friends). Your friend list is saved in your browser. Friends get a green ★ name tag, and they're highlighted in every lobby. Invite people to a party (up to 8). When the party leader opens a minigame lobby, the rest of the party follows them in. In team games (Brawl 2v2/3v3, Wobble Strike), the party plays on the same team when it fits.
 - **Wobble Brawl, Wobble Kart and Wobble Strike:** each one gets an online lobby. The first person in the lobby is the host. The host picks the settings and starts the match, and bots fill the empty spots. Everyone else picks their own champion, kart colour or agent.
 - **Offline:** if the server can't be reached, the game keeps working fully offline.
 
@@ -81,6 +82,7 @@ To change anything, edit `src/index.js` and run `npx wrangler deploy` again.
   - **Players:** it tracks who's online and where they are in town.
   - **Lobbies:** it runs one lobby per minigame: members, host, settings, picks, and start and end.
   - **Relay:** it passes in-match messages between the players in that match.
+  - **Parties:** it keeps who's in which party and who leads it, and tells the party to follow when the leader joins a lobby. It also passes friend requests between two players.
   - **Rules it enforces:** only the host can change settings or start, and it limits message sizes and rates.
   - **Host handover:** if the host leaves, the next player in the lobby takes over, including the bots.
 - **Clients:** each player's game simulates their own character and sends its state about 20 times a second. The host's game also runs the bots.

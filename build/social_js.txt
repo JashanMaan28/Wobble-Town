@@ -1,0 +1,309 @@
+// =====================================================================
+//  FRIENDS + PARTIES (online)
+//  Friends: your friend list lives in this browser, keyed by a player key that stays the same between visits.
+//  A friend request goes to the other player's game (through the server) and they accept or decline.
+//  Parties: the server keeps who's in which party. When the party leader opens a minigame lobby, the
+//  server tells the rest of the party, and their games open the same lobby. Online team games put a
+//  party on the same team when they can.
+// =====================================================================
+const SOCKEY = 'wobbleTown.social.v1';
+const SOC_GAMES = { brawl: 'Wobble Brawl', kart: 'Wobble Kart', arena: 'Wobble Strike', soccer: 'Wobbly Soccer' };
+const SOC_COL = { friend: '#7cff8a', party: '#5ee6ff' };
+const Social = { pid: '', friends: [], party: null, reqIn: new Map(), sent: new Set(), invites: new Map(), notes: [] };
+const saveSocial = () => { try { localStorage.setItem(SOCKEY, JSON.stringify({ pid: Social.pid, friends: Social.friends })); } catch (e) { /* ignore */ } };
+try { const d = JSON.parse(localStorage.getItem(SOCKEY) || '{}'); if (typeof d.pid === 'string') Social.pid = d.pid; if (Array.isArray(d.friends)) Social.friends = d.friends.filter(f => f && typeof f.pid === 'string').slice(0, 200); } catch (e) { /* ignore */ }
+if (!/^[a-z0-9]{8,40}$/.test(Social.pid)) { Social.pid = Array.from({ length: 16 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[(Math.random() * 36) | 0]).join(''); saveSocial(); }
+
+// ---------- who's who ----------
+const socRemote = (id) => Net.remotes.get(id) || null;
+const socFriendOf = (pid) => pid ? Social.friends.find(f => f.pid === pid) || null : null;
+const socIsFriend = (id) => { const r = socRemote(id); return !!(r && socFriendOf(r.pid)); };
+const socInParty = (id) => !!(Social.party && Social.party.members.includes(id));
+const socLeader = () => Social.party ? Social.party.leader : null;
+const socAmLeader = () => !!Social.party && Social.party.leader === Net.id;
+function socRemoteByPid(pid) { for (const r of Net.remotes.values()) if (r.pid && r.pid === pid) return r; return null; }
+function socWhere(r) {   // what someone online is up to, in words
+    for (const g of Object.keys(SOC_GAMES)) { const m = Net.match(g); if (m && (m.members.includes(r.id) || m.waiting.includes(r.id))) return { g, text: (m.state === 'playing' && m.members.includes(r.id) ? 'playing ' : 'in the lobby for ') + SOC_GAMES[g] }; }
+    return { g: null, text: r.zone && r.zone !== 'town' ? 'playing ' + (SOC_GAMES[r.zone] || r.zone) : 'in town' };
+}
+// lobby chips (every minigame's online lobby uses these)
+const socChipCls = (id) => id !== Net.id && socInParty(id) ? ' party' : id !== Net.id && socIsFriend(id) ? ' friend' : '';
+const socChipMark = (id) => id !== Net.id && socInParty(id) ? '<b class="socmk party" title="In your party">🎉</b>' : id !== Net.id && socIsFriend(id) ? '<b class="socmk friend" title="Friend">★</b>' : '';
+
+// ---------- keeping everything that shows friends up to date ----------
+function socRetag(ch, mark, col) {
+    if (!ch.tag || (ch.tagMark === mark && ch.tagCol === col)) return;
+    ch.tagMark = mark; ch.tagCol = col;
+    const old = ch.tag, nt = nameTag(mark + ch.cfg.name, col || '#ffffff');
+    nt.position.copy(old.position); nt.scale.copy(old.scale); nt.visible = old.visible;
+    if (old.parent) { old.parent.add(nt); old.parent.remove(old); }
+    old.material.map.dispose(); old.material.dispose();
+    ch.tag = nt;
+}
+function socRefresh() {
+    for (const p of people) {
+        if (p.isPlayer) continue;
+        const kind = p.isRemote ? (socInParty(p.netId) ? 'party' : socIsFriend(p.netId) ? 'friend' : '') : (p.friend === 2 ? 'friend' : '');
+        if (p.isRemote) p.friend = kind ? 2 : 0;
+        socRetag(p, kind === 'party' ? '🎉 ' : kind === 'friend' ? '★ ' : '', kind ? SOC_COL[kind] : '');
+    }
+    renderPlayerList(); socRenderPartyBox();
+    if (!$('menu').classList.contains('hidden')) { if (!$('pane-friends').classList.contains('hidden')) renderFriends(); else if (!$('pane-people').classList.contains('hidden')) renderPeople(); }
+    // online lobbies that are open right now
+    if (!$('arenaLobby').classList.contains('hidden') && typeof tRenderOnline === 'function') tRenderOnline();
+    if (!$('brawlLobby').classList.contains('hidden') && typeof bRenderOnline === 'function') bRenderOnline();
+    if (!$('kartLobby').classList.contains('hidden') && typeof kRenderOnline === 'function') kRenderOnline();
+    if (!$('socLobby').classList.contains('hidden') && typeof socRenderLobby === 'function') socRenderLobby();
+}
+function socReset() { Social.party = null; Social.reqIn.clear(); Social.sent.clear(); Social.invites.clear(); for (const n of [...Social.notes]) socDropNote(n); socRefresh(); }
+
+// ---------- pop-up notices (friend requests, party invites) ----------
+function socNote(key, html, buttons, life = 40) {
+    for (const n of Social.notes) if (n.key === key) socDropNote(n);
+    const el = document.createElement('div'); el.className = 'socnote';
+    el.innerHTML = `<div>${html}</div><div class="snb"></div>`;
+    const n = { key, el, t: null };
+    for (const [label, fn, solid] of buttons) {
+        const b = document.createElement('button'); b.textContent = label; if (solid) b.className = 'on';
+        b.onclick = (e) => { e.stopPropagation(); Sound.click(); socDropNote(n); fn(); };
+        el.querySelector('.snb').appendChild(b);
+    }
+    $('socNotes').appendChild(el); Social.notes.push(n);
+    n.t = setTimeout(() => socDropNote(n), life * 1000);
+    Sound.pop();
+}
+function socDropNote(n) { clearTimeout(n.t); n.el.remove(); const i = Social.notes.indexOf(n); if (i >= 0) Social.notes.splice(i, 1); }
+const socDropKey = (key) => { for (const n of [...Social.notes]) if (n.key === key) socDropNote(n); };
+
+// ---------- friends ----------
+function socAddFriend(pid, name, user) {
+    if (!pid) return;
+    const f = socFriendOf(pid);
+    if (f) { f.name = name || f.name; f.user = user || f.user; }
+    else Social.friends.push({ pid, name: String(name || 'Player').slice(0, 24), user: String(user || '').slice(0, 24), t: Date.now() });
+    saveSocial(); socRefresh();
+}
+function socFriendRequest(id) {
+    const r = socRemote(id); if (!r || !r.pid || !Net.on) return;
+    if (socFriendOf(r.pid)) return;
+    if (Social.reqIn.has(id)) { socAcceptFriend(id); return; }   // they already asked us
+    Social.sent.add(r.pid);
+    Net.send({ t: 'dm', to: id, d: { k: 'freq', pid: Social.pid, name: myAvatar.name, user: myAvatar.user } });
+    toast(`Friend request sent to ${r.name}`); socRefresh();
+}
+function socAcceptFriend(id) {
+    const q = Social.reqIn.get(id); Social.reqIn.delete(id); socDropKey('fr:' + id);
+    if (!q) return;
+    socAddFriend(q.pid, q.name, q.user);
+    if (Net.on) Net.send({ t: 'dm', to: id, d: { k: 'facc', pid: Social.pid, name: myAvatar.name, user: myAvatar.user } });
+    systemMsg(`★ You and ${q.name} are now friends`);
+}
+function socDeclineFriend(id) {
+    Social.reqIn.delete(id); socDropKey('fr:' + id);
+    if (Net.on) Net.send({ t: 'dm', to: id, d: { k: 'fdec', pid: Social.pid } });
+    socRefresh();
+}
+function socRemoveFriend(pid) {
+    const f = socFriendOf(pid); if (!f) return;
+    Social.friends = Social.friends.filter(x => x.pid !== pid); Social.sent.delete(pid); saveSocial();
+    const r = socRemoteByPid(pid); if (r && Net.on) Net.send({ t: 'dm', to: r.id, d: { k: 'frem', pid: Social.pid } });
+    toast(`Removed ${f.name} from your friends`); socRefresh();
+}
+// ---------- parties ----------
+function socInvite(id) {
+    if (!Net.on || !socRemote(id)) return;
+    if (socInParty(id)) { toast('They\'re already in your party'); return; }
+    Net.send({ t: 'pinv', to: id }); toast(`Party invite sent to ${Net.nameOf(id)}`); Sound.click();
+}
+function socJoinParty(id) { const party = Social.invites.get(id); Social.invites.delete(id); socDropKey('pi:' + id); if (party && Net.on) Net.send({ t: 'pjoin', party }); socRefresh(); }
+function socDeclineParty(id) { const party = Social.invites.get(id); Social.invites.delete(id); socDropKey('pi:' + id); if (party && Net.on) Net.send({ t: 'pdecline', party }); socRefresh(); }
+function socLeaveParty() { if (Social.party && Net.on) Net.send({ t: 'pleave' }); }
+// follow the leader into a minigame lobby
+function socFollow(g, from) {
+    const nm = Net.nameOf(from), G = SOC_GAMES[g] || g;
+    if (!gameActive || !SOC_GAMES[g]) return;
+    if (brawl.active || kart.active || arena.active || soc.active) { toast(`🎉 ${nm} went to ${G} · join them from the Friends tab when you're done`); return; }
+    for (const id of ['arenaLobby', 'kartLobby', 'brawlLobby', 'socLobby', 'arenaResults', 'kartResults', 'brawlResults']) { const el = $(id); if (el) el.classList.add('hidden'); }
+    if (!$('editor').classList.contains('hidden')) closeEditor();
+    $('inspect').classList.add('hidden');
+    if (!$('menu').classList.contains('hidden')) toggleMenu(false);
+    recalcUi();
+    ({ brawl: () => openBrawlLobby(), kart: () => openKartLobby(), arena: () => openLobby(), soccer: () => socPlayOnline() })[g]();
+    toast(`🎉 Following ${nm} to ${G}`);
+}
+// walk over to someone (or hop in their car)
+function socGoTo(id) {
+    const r = socRemote(id); if (!r || !r.ch || r.zone !== 'town' || r.ch.netHidden) { toast('They\'re not in town right now'); return; }
+    if (brawl.active || kart.active || arena.active || soc.active) return;
+    toggleMenu(false);
+    if (me.car) me.car.exit(); if (me.ride) me.ride.unride(me); if (me.seat) standUp(me);
+    const car = r.ch.car || r.ch.ride;
+    if (car && car.ride(me)) { toast(`Hopped in with ${r.name}`); return; }
+    me.pos.copy(r.ch.pos).add(new V3(Math.sin(r.ch.yaw) * 3.5, 0.5, Math.cos(r.ch.yaw) * 3.5)); me.vel.set(0, 0, 0);
+    cam.target.copy(me.pos).add(new V3(0, 4.6, 0)); Sound.spawn(); toast(`Teleported to ${r.name}`);
+}
+
+// ---------- messages from the server ----------
+function socHandle(m) {
+    switch (m.t) {
+        case 'dm': {
+            const r = socRemote(m.f), d = m.d || {}; if (!r || !r.pid || d.pid !== r.pid) return;
+            if (d.k === 'freq') {
+                if (r.ch && r.ch.blocked) return;
+                if (socFriendOf(r.pid) || Social.sent.has(r.pid)) { Social.reqIn.set(m.f, { pid: r.pid, name: r.name, user: r.user }); socAcceptFriend(m.f); return; }
+                Social.reqIn.set(m.f, { pid: r.pid, name: r.name, user: r.user });
+                socNote('fr:' + m.f, `<b>${esc(r.name)}</b> wants to be friends`, [['Accept', () => socAcceptFriend(m.f), 1], ['Decline', () => socDeclineFriend(m.f)]], 60);
+                systemMsg(`${r.name} sent you a friend request · Esc → Friends`);
+                socRefresh();
+            } else if (d.k === 'facc') {
+                if (!Social.sent.has(r.pid) && !socFriendOf(r.pid)) return;
+                Social.sent.delete(r.pid);
+                if (!socFriendOf(r.pid)) { socAddFriend(r.pid, r.name, r.user); systemMsg(`★ You and ${r.name} are now friends`); Sound.spawn(); }
+            } else if (d.k === 'fdec') { if (Social.sent.delete(r.pid)) { toast(`${r.name} declined your friend request`); socRefresh(); } }
+            else if (d.k === 'frem') { if (socFriendOf(r.pid)) { Social.friends = Social.friends.filter(x => x.pid !== r.pid); saveSocial(); socRefresh(); } }
+            return;
+        }
+        case 'party': {
+            const before = Social.party, p = m.p && Array.isArray(m.p.members) ? m.p : null;
+            Social.party = p;
+            const had = before ? before.members : [], now = p ? p.members : [];
+            if (p && !had.includes(Net.id) && now.length > 1) systemMsg(`🎉 You're in a party with ${now.filter(id => id !== Net.id).map(id => Net.nameOf(id)).join(', ')}`);
+            else if (!p && before && had.length > 1) systemMsg('🎉 You left the party');
+            else if (p) {
+                for (const id of now) if (!had.includes(id) && id !== Net.id) systemMsg(`🎉 ${Net.nameOf(id)} joined the party`);
+                for (const id of had) if (!now.includes(id) && id !== Net.id && Net.remotes.has(id)) systemMsg(`🎉 ${Net.nameOf(id)} left the party`);
+                if (before && before.leader !== p.leader && now.length > 1) systemMsg(p.leader === Net.id ? '👑 You\'re the party leader now' : `👑 ${Net.nameOf(p.leader)} is the party leader now`);
+            }
+            socRefresh();
+            return;
+        }
+        case 'pinv': {
+            const r = socRemote(m.f); if (!r || (r.ch && r.ch.blocked) || typeof m.party !== 'string') return;
+            if (Social.party && Social.party.id === m.party) return;
+            Social.invites.set(m.f, m.party);
+            socNote('pi:' + m.f, `<b>${esc(r.name)}</b> invited you to their party${socIsFriend(m.f) ? ' ★' : ''}`, [['Join', () => socJoinParty(m.f), 1], ['No thanks', () => socDeclineParty(m.f)]], 60);
+            systemMsg(`${r.name} invited you to their party · Esc → Friends`);
+            socRefresh();
+            return;
+        }
+        case 'pdecline': toast(`${Net.nameOf(m.f)} didn't join the party`); return;
+        case 'perr': toast(String(m.e || 'Party problem').slice(0, 80)); return;
+        case 'pfollow': socFollow(m.g, m.f); return;
+    }
+}
+function socOnJoin(id) {
+    const r = socRemote(id); if (!r) return;
+    const f = socFriendOf(r.pid);
+    if (f) { if (f.name !== r.name) { f.name = r.name; saveSocial(); } systemMsg(`★ Your friend ${r.name} is online`); }
+    socRefresh();
+}
+function socOnLeave(id) { Social.reqIn.delete(id); Social.invites.delete(id); socDropKey('fr:' + id); socDropKey('pi:' + id); socRefresh(); }
+function socOnWelcome() {
+    const n = [...Net.remotes.values()].filter(r => socFriendOf(r.pid)).length;
+    if (n) systemMsg(`★ ${n} friend${n === 1 ? ' is' : 's are'} online`);
+    socRefresh();
+}
+
+// ---------- team games: keep a party together ----------
+// ids -> { id: team } with at most `per` per team; a party goes on one team when it fits
+function socTeamSplit(ids, m, per) {
+    const P = (m && m.parties) || {}, groups = new Map();
+    for (const id of ids) { const k = P[id] || 'solo:' + id; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(id); }
+    const gs = [...groups.values()].sort((a, b) => b.length - a.length), cnt = [0, 0], out = {};
+    for (const g of gs) {
+        let t = cnt[0] <= cnt[1] ? 0 : 1;
+        if (g.length > 1 && cnt[t] + g.length > per && cnt[1 - t] + g.length <= per) t = 1 - t;
+        for (const id of g) { if (cnt[t] >= per) t = 1 - t; out[id] = t; cnt[t]++; }
+    }
+    return out;
+}
+// Wobble Brawl's slots have fixed teams: put each player in a slot of their party's team
+function socBrawlSlots(humans, m, teams, grouped) {
+    const slots = new Array(teams.length).fill(null);
+    if (!grouped) { humans.forEach((id, i) => { if (i < slots.length) slots[i] = id; }); return slots; }
+    const split = socTeamSplit(humans, m, Math.floor(teams.length / 2));
+    for (const id of humans) { const i = teams.findIndex((t, j) => t === split[id] && !slots[j]); const k = i >= 0 ? i : slots.indexOf(null); if (k >= 0) slots[k] = id; }
+    return slots;
+}
+
+// ---------- the Friends tab ----------
+function socBtn(label, fn, cls = '') { const b = document.createElement('button'); b.className = 'sbtn ' + cls; b.textContent = label; b.onclick = (e) => { e.stopPropagation(); Sound.click(); fn(); }; return b; }
+function socRow(thumb, name, sub, btns, cls = '') {
+    const row = document.createElement('div'); row.className = 'prow srow ' + cls;
+    row.innerHTML = `${thumb ? `<img src="${thumb}" alt="">` : '<div class="sph">?</div>'}<div class="nm"><b>${name}</b><span>${sub}</span></div>`;
+    for (const b of btns) if (b) row.appendChild(b);
+    return row;
+}
+const socH = (t) => { const h = document.createElement('h4'); h.className = 'sh'; h.innerHTML = t; return h; };
+function renderFriends() {
+    const P = $('pane-friends'); P.innerHTML = '';
+    if (!Net.on) {
+        P.innerHTML = `<div class="snote">Friends and parties need the multiplayer server. ${MP.url ? 'Connecting…' : 'Add one in Settings → Multiplayer server.'}<br><br>Your friend list is saved in this browser: ${Social.friends.length} friend${Social.friends.length === 1 ? '' : 's'}.</div>`;
+        return;
+    }
+    // party
+    const pt = Social.party;
+    P.appendChild(socH(`🎉 Party ${pt ? `<small>${pt.members.length}/8</small>` : ''}`));
+    if (pt) {
+        for (const id of pt.members) {
+            const mine = id === Net.id, r = socRemote(id), lead = id === pt.leader;
+            const where = mine ? 'you' : r ? socWhere(r).text : '';
+            P.appendChild(socRow(bThumb(id), `${lead ? '👑 ' : ''}${esc(Net.nameOf(id))}${mine ? ' (you)' : ''}`, esc(where), [
+                !mine && r && r.zone === 'town' ? socBtn('Go to', () => socGoTo(id)) : null,
+                !mine && socAmLeader() ? socBtn('Make leader', () => Net.send({ t: 'plead', id })) : null,
+                !mine && socAmLeader() ? socBtn('Kick', () => Net.send({ t: 'pkick', id }), 'warn') : null
+            ], 'party'));
+        }
+        const lr = socRemote(pt.leader), lw = lr ? socWhere(lr) : null;
+        const foot = document.createElement('div'); foot.className = 'sfoot';
+        foot.innerHTML = `<span>${socAmLeader() ? 'You\'re the leader: when you open a minigame, your party comes with you.' : `When <b>${esc(Net.nameOf(pt.leader))}</b> opens a minigame, you go with them.`}</span>`;
+        if (lw && lw.g) foot.appendChild(socBtn(`Join them in ${SOC_GAMES[lw.g]}`, () => socFollow(lw.g, pt.leader), 'on'));
+        foot.appendChild(socBtn('Leave party', socLeaveParty, 'warn'));
+        P.appendChild(foot);
+    } else P.appendChild(Object.assign(document.createElement('div'), { className: 'snote', textContent: 'You\'re not in a party. Invite someone below (or from the People tab): when you open a minigame, your party comes along, and in team games you play on the same team.' }));
+    // requests and invites
+    if (Social.reqIn.size || Social.invites.size) {
+        P.appendChild(socH('Requests'));
+        for (const [id, q] of Social.reqIn) P.appendChild(socRow(bThumb(id), esc(q.name), 'wants to be friends', [socBtn('Accept', () => socAcceptFriend(id), 'on'), socBtn('Decline', () => socDeclineFriend(id))]));
+        for (const id of Social.invites.keys()) P.appendChild(socRow(bThumb(id), esc(Net.nameOf(id)), 'invited you to their party', [socBtn('Join', () => socJoinParty(id), 'on'), socBtn('No thanks', () => socDeclineParty(id))]));
+    }
+    // friends, online first
+    const fl = Social.friends.map(f => ({ f, r: socRemoteByPid(f.pid) })).sort((a, b) => (b.r ? 1 : 0) - (a.r ? 1 : 0) || a.f.name.localeCompare(b.f.name));
+    P.appendChild(socH(`★ Friends <small>${fl.filter(x => x.r).length} online · ${fl.length} total</small>`));
+    if (!fl.length) P.appendChild(Object.assign(document.createElement('div'), { className: 'snote', textContent: 'No friends yet. Press Add Friend next to someone online below or in the People tab.' }));
+    for (const { f, r } of fl) {
+        P.appendChild(socRow(r ? bThumb(r.id) : null, `${r ? '<i class="sdot on"></i>' : '<i class="sdot"></i>'}${esc(r ? r.name : f.name)}`, r ? esc(socWhere(r).text) : 'offline', [
+            r && !socInParty(r.id) ? socBtn('Invite to party', () => socInvite(r.id), 'on') : null,
+            r && r.zone === 'town' ? socBtn('Go to', () => socGoTo(r.id)) : null,
+            socBtn('Remove', () => socRemoveFriend(f.pid), 'warn')
+        ], r ? 'friend' : 'off'));
+    }
+    // everyone else online
+    const others = [...Net.remotes.values()].filter(r => !socFriendOf(r.pid) && !socInParty(r.id));
+    if (others.length) {
+        P.appendChild(socH('Online now'));
+        for (const r of others) P.appendChild(socRow(bThumb(r.id), esc(r.name), esc(socWhere(r).text), socPeopleBtns(r.ch)));
+    }
+}
+// Add Friend / Invite buttons for a real player (Friends tab and People tab)
+function socPeopleBtns(p) {
+    if (!p || !p.isRemote || !Net.on) return [];
+    const r = socRemote(p.netId); if (!r) return [];
+    const out = [];
+    if (r.pid) {
+        if (socFriendOf(r.pid)) out.push(Object.assign(socBtn('Friends ✓', () => {}), { className: 'fbtn done' }));
+        else if (Social.reqIn.has(r.id)) out.push(Object.assign(socBtn('Accept Friend', () => socAcceptFriend(r.id)), { className: 'fbtn' }));
+        else if (Social.sent.has(r.pid)) out.push(Object.assign(socBtn('Request Sent', () => {}), { className: 'fbtn' }));
+        else out.push(Object.assign(socBtn('Add Friend', () => socFriendRequest(r.id)), { className: 'fbtn' }));
+    }
+    if (!socInParty(r.id)) out.push(Object.assign(socBtn('Invite to Party', () => socInvite(r.id)), { className: 'fbtn party' }));
+    return out;
+}
+// the little party list above the People list in the corner
+function socRenderPartyBox() {
+    const el = $('partyBox'); if (!el) return;
+    const pt = Social.party;
+    if (!Net.on || !pt || pt.members.length < 2) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+    el.classList.remove('hidden');
+    el.innerHTML = `<h5>🎉 Party</h5>` + pt.members.map(id => `<div class="${id === Net.id ? 'me' : ''}"><span>${id === pt.leader ? '👑 ' : ''}${esc(Net.nameOf(id))}</span></div>`).join('');
+}

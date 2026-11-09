@@ -19,7 +19,7 @@ Browser games. Each game is a single HTML file: download it and open it, or play
 ## Folders
 
 - **`server/`:** the Cloudflare Worker + Durable Object for Wobble Town multiplayer. It also hosts the game and its update info. See [`server/README.md`](server/README.md) for deploying.
-- **`build/`:** the sources and scripts that produce the HTML files. Wobble Town is built by patching a base template (`town_template.before-brawl.html`) with each feature's patch script; the Wobble Strike code is in `build/tac/`.
+- **`build/`:** the sources and scripts that produce the HTML files. Wobble Town is built by patching a base template (`town_template.before-brawl.html`) with each feature's patch script; the Wobble Strike code is in `build/tac/`. Riding in cars is `build/patch_town_cars.py`; friends and parties are `build/social_js.txt` (wired in by `build/patch_town_social.py`).
 - **`supabase/`:** database policies for the Wobbly Hub.
 - **`WOBBLY_STYLE.md`:** the shared look-and-feel guide for the games.
 

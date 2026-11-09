@@ -6,6 +6,8 @@
 //   - runs one lobby per minigame (brawl, kart, arena) and one open room for Wobbly Soccer: who's in it, who hosts it, the host's settings,
 //     each player's pick (champion, kart colour...), and starting / ending matches
 //   - relays in-match game messages between the players of that match
+//   - parties: friends group up, and when the party leader opens a minigame lobby the rest follow
+//   - passes friend requests between two players (the friend list itself lives in each player's browser)
 //
 // Each player's own game simulates their own character and sends its state. The host of a match also
 // simulates the bots. The server only checks who may do what (only the host can change settings or
@@ -28,6 +30,7 @@ const ROOM_GAMES = ['soccer'];
 const MAX_MSG = 16 * 1024;       // bytes per message
 const MAX_RATE = 150;            // messages per second per player before we start dropping (normal play is ~35)
 const MAX_PLAYERS = 40;
+const MAX_PARTY = 8;
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 
 const newMatch = () => ({ state: 'lobby', host: null, members: [], waiting: [], cfg: {}, picks: {}, roster: null, at: 0 });
@@ -57,12 +60,14 @@ export class World extends DurableObject {
         super(ctx, env);
         this.matches = {};
         for (const g of GAMES) this.matches[g] = newMatch();
+        this.parties = {};               // party id -> { id, leader, members: [ids], invited: [ids] }
         this.rates = new Map();          // ws -> { t, n } (lost on hibernation, which is fine)
         // match lobbies survive the object going to sleep
         ctx.blockConcurrencyWhile(async () => {
             const saved = await ctx.storage.get('matches');
             if (saved) for (const g of GAMES) if (saved[g]) this.matches[g] = { ...newMatch(), ...saved[g] };
-            this.pruneMatches();
+            this.parties = (await ctx.storage.get('parties')) || {};
+            this.pruneMatches(); this.pruneParties();
         });
         // "ping" -> "pong" without waking the object (keeps connections alive, lets clients measure latency)
         ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
@@ -99,8 +104,12 @@ export class World extends DurableObject {
             this.send(ws, s);
         }
     }
-    public(p) { return { id: p.id, name: p.name, user: p.user, av: p.av, st: p.st || null, zone: p.zone || 'town' }; }
-    matchView(g) { const m = this.matches[g]; return { state: m.state, host: m.host, members: m.members, waiting: m.waiting, cfg: m.cfg, picks: m.picks }; }
+    public(p) { return { id: p.id, pid: p.pid || null, name: p.name, user: p.user, av: p.av, st: p.st || null, zone: p.zone || 'town' }; }
+    matchView(g) {
+        const m = this.matches[g], parties = {};
+        for (const id of [...m.members, ...m.waiting]) { const P = this.partyOf(id); if (P) parties[id] = P.id; }
+        return { state: m.state, host: m.host, members: m.members, waiting: m.waiting, cfg: m.cfg, picks: m.picks, parties };
+    }
     sendMatch(g) { this.broadcast({ t: 'match', g, m: this.matchView(g) }); }
     persist() { this.ctx.storage.put('matches', this.matches); }
     pruneMatches() {
@@ -127,6 +136,29 @@ export class World extends DurableObject {
         this.persist();
         if (!quiet) this.sendMatch(g);
     }
+    // ---------- parties ----------
+    partyOf(id) { for (const P of Object.values(this.parties)) if (P.members.includes(id)) return P; return null; }
+    saveParties() { this.ctx.storage.put('parties', this.parties); }
+    sendParty(P, extra = []) {
+        const view = P ? { id: P.id, leader: P.leader, members: P.members } : null;
+        const to = [...(P ? P.members : []), ...extra];
+        for (const id of to) { const w = this.byId(id); if (w) this.send(w, { t: 'party', p: P && P.members.includes(id) ? view : null }); }
+    }
+    leaveParty(id, quiet = false) {
+        const P = this.partyOf(id); if (!P) return;
+        P.members = P.members.filter(x => x !== id);
+        if (P.members.length <= 1 && !P.invited.length) { delete this.parties[P.id]; if (!quiet) this.sendParty(null, [id, ...P.members]); }
+        else { if (P.leader === id) P.leader = P.members[0] || null; if (!P.members.length) delete this.parties[P.id]; if (!quiet) this.sendParty(P, [id]); }
+        this.saveParties();
+    }
+    pruneParties() {
+        const live = new Set(this.players().map(p => p.id));
+        for (const P of Object.values(this.parties)) {
+            P.members = P.members.filter(id => live.has(id)); P.invited = (P.invited || []).filter(id => live.has(id));
+            if (!P.members.length) delete this.parties[P.id];
+            else if (!P.members.includes(P.leader)) P.leader = P.members[0];
+        }
+    }
     rateOk(ws) {
         const now = Date.now(); let r = this.rates.get(ws);
         if (!r || now - r.t > 1000) { r = { t: now, n: 0 }; this.rates.set(ws, r); }
@@ -143,7 +175,7 @@ export class World extends DurableObject {
 
         if (msg.t === 'hello') {
             if (me.hello) return;
-            me.hello = true; me.name = str(msg.name, 24) || 'Player'; me.user = str(msg.user, 24) || me.name;
+            me.hello = true; me.name = str(msg.name, 24) || 'Player'; me.user = str(msg.user, 24) || me.name; me.pid = str(msg.pid, 40) || null;
             me.av = msg.av && typeof msg.av === 'object' && JSON.stringify(msg.av).length < 4000 ? msg.av : null;
             me.zone = 'town'; me.st = null; me.chatT = 0;
             this.save(ws, me);
@@ -170,6 +202,49 @@ export class World extends DurableObject {
                 return;
             }
             case 'emote': this.broadcast({ t: 'emote', id: me.id, e: str(msg.e, 12) }, ws); return;
+            case 'dm': {   // a small private message to one player (friend requests)
+                const w = typeof msg.to === 'string' && msg.to !== me.id ? this.byId(msg.to) : null;
+                if (!w || !this.info(w).hello || !msg.d || typeof msg.d !== 'object' || JSON.stringify(msg.d).length > 1000) return;
+                this.send(w, { t: 'dm', f: me.id, d: msg.d });
+                return;
+            }
+            case 'pinv': {   // invite someone to my party (makes one if I'm not in one yet)
+                const w = typeof msg.to === 'string' && msg.to !== me.id ? this.byId(msg.to) : null;
+                if (!w || !this.info(w).hello) return;
+                let P = this.partyOf(me.id);
+                if (!P) { const id = 'p' + crypto.randomUUID().slice(0, 8); P = this.parties[id] = { id, leader: me.id, members: [me.id], invited: [] }; }
+                if (P.members.includes(msg.to)) return;
+                if (P.members.length >= MAX_PARTY) { this.send(ws, { t: 'perr', e: 'Your party is full' }); return; }
+                P.invited = [...P.invited.filter(x => x !== msg.to), msg.to].slice(-16);
+                this.saveParties(); this.sendParty(P);
+                this.send(w, { t: 'pinv', f: me.id, party: P.id, n: P.members.length });
+                return;
+            }
+            case 'pjoin': {   // accept an invite
+                const P = this.parties[msg.party];
+                if (!P || !P.invited.includes(me.id)) { this.send(ws, { t: 'perr', e: 'That party is gone' }); return; }
+                if (P.members.length >= MAX_PARTY) { this.send(ws, { t: 'perr', e: 'That party is full' }); return; }
+                if (this.partyOf(me.id) !== P) this.leaveParty(me.id);
+                P.invited = P.invited.filter(x => x !== me.id);
+                if (!P.members.includes(me.id)) P.members.push(me.id);
+                this.saveParties(); this.sendParty(P);
+                return;
+            }
+            case 'pdecline': {
+                const P = this.parties[msg.party]; if (!P) return;
+                P.invited = P.invited.filter(x => x !== me.id);
+                if (P.members.length <= 1 && !P.invited.length) { delete this.parties[P.id]; this.sendParty(null, P.members); } else this.sendParty(P);
+                const w = this.byId(P.leader); if (w) this.send(w, { t: 'pdecline', f: me.id });
+                this.saveParties();
+                return;
+            }
+            case 'pleave': this.leaveParty(me.id); return;
+            case 'pkick': case 'plead': {
+                const P = this.partyOf(me.id);
+                if (!P || P.leader !== me.id || msg.id === me.id || !P.members.includes(msg.id)) return;
+                if (msg.t === 'pkick') this.leaveParty(msg.id); else { P.leader = msg.id; this.saveParties(); this.sendParty(P); }
+                return;
+            }
             case 'av': {
                 if (!msg.av || typeof msg.av !== 'object' || JSON.stringify(msg.av).length > 4000) return;
                 me.av = msg.av; me.name = str(msg.av.name, 24) || me.name; me.user = str(msg.av.user, 24) || me.user;
@@ -190,6 +265,12 @@ export class World extends DurableObject {
                 if (!m.host) m.host = me.id;
                 if (msg.pick && JSON.stringify(msg.pick).length < 1000) m.picks[me.id] = msg.pick;
                 this.persist(); this.sendMatch(g);
+                // the party leader went in: everyone else in the party follows
+                const P = this.partyOf(me.id);
+                if (P && P.leader === me.id) for (const id of P.members) {
+                    if (id === me.id || m.members.includes(id) || m.waiting.includes(id)) continue;
+                    const w = this.byId(id); if (w) this.send(w, { t: 'pfollow', g, f: me.id });
+                }
                 return;
             }
             case 'mleave': this.leaveMatch(me.id, g); return;
@@ -237,6 +318,9 @@ export class World extends DurableObject {
         if (!me.hello || me.gone) return;
         me.gone = true; me.hello = false; this.save(ws, me);
         for (const g of GAMES) this.leaveMatch(me.id, g);
+        this.leaveParty(me.id);
+        for (const P of Object.values(this.parties)) if (P.invited.includes(me.id)) { P.invited = P.invited.filter(x => x !== me.id); if (P.members.length <= 1 && !P.invited.length) { delete this.parties[P.id]; this.sendParty(null, P.members); } }
+        this.saveParties();
         this.broadcast({ t: 'leave', id: me.id });
         try { ws.close(1000, 'bye'); } catch (e) { /* already closed */ }
     }

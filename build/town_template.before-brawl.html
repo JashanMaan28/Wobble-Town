@@ -712,6 +712,7 @@ const lamps = [];          // emissive materials that light up at night
 const checkpoints = [];
 const spawnPoint = new V3(-44, 0.4, 62);
 let obbyFinish = null;
+const obbyCheckpoints = {};   // checkpoint name -> where you respawn (the middle of its platform)
 const signMeshes = [];
 function signTex(text, sub, bg, fg = '#ffffff') {
     return canvasTex(512, 96, (g, w, h) => {
@@ -892,6 +893,7 @@ function buildTown() {
     // ---------- obby ----------
     const OX = -174;
     solid(OX - 8, 0, 30, OX + 8, 0.8, 46, cmat('#2ecc71'), { checkpoint: 'obby' });
+    obbyCheckpoints.obby = new V3(OX, 0.8, 38);
     addSign(OX, 6, 29.9, 14, 2.6, signTex('THE OBBY', 'DON\'T TOUCH THE LAVA!', '#e67e22'), Math.PI);
     deco(OX - 0.2, 0.8, 29.6, OX + 0.2, 4.7, 30.2, M.metal);
     solid(OX - 34, 0, 46, OX + 30, 0.35, 186, M.lava, { kill: true });
@@ -901,6 +903,7 @@ function buildTown() {
         const z = 54 + i * 8, x = OX + [0, 7, 0, -7][i % 4], top = 1.6 + i * 0.95;
         const big = i === 7, size = big ? 9 : (i % 5 === 4 ? 3.6 : 5);
         solid(x - size / 2, top - 1, z - size / 2, x + size / 2, top, z + size / 2, cmat(big ? '#2ecc71' : neon[i % neon.length], { emissive: big ? '#000' : neon[i % neon.length], ei: 0.15 }), big ? { checkpoint: 'obby2' } : {});
+        if (big) obbyCheckpoints.obby2 = new V3(x, top, z);
         if (!big) solid(x - 0.4, 0.35, z - 0.4, x + 0.4, top - 1, z + 0.4, M.metal);
         lastTop = top;
     }
@@ -1432,8 +1435,7 @@ class Character {
     }
     spawnPos() {
         if (this.spawnFn) return this.spawnFn(this);
-        if (this.checkpoint === 'obby') return new V3(-174, 0.8, 38);
-        if (this.checkpoint === 'obby2') return new V3(-174, 1.6 + 7 * 0.95, 54 + 7 * 8);
+        if (obbyCheckpoints[this.checkpoint]) return obbyCheckpoints[this.checkpoint].clone();
         return new V3(spawnPoint.x + (Math.random() - 0.5) * 6, spawnPoint.y, spawnPoint.z + (Math.random() - 0.5) * 6);
     }
     respawn() {
