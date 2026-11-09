@@ -38,3 +38,7 @@
         <div class="edfoot"><button class="obtn" id="admClear">Clear everyone's chat</button><button class="obtn" id="admRefresh">Refresh</button><button class="obtn warn" id="admOut">Log out</button></div>
     </div>
 </div>
+<!-- sprint stamina, touch run button, ready bar -->
+<div id="xStam" class="hidden"><i></i></div>
+<button id="xRun" class="hidden" title="Run">🏃</button>
+<div id="xRdy" class="hidden"></div>

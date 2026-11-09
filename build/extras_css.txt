@@ -31,3 +31,12 @@
         .admrow img { width: 36px; height: 36px; border-radius: 8px; } .admn { flex: 1; min-width: 0; display: flex; flex-direction: column; } .admn span { color: var(--sub); font-size: 0.78rem; } .admn .mut { color: #ffb36b; font-style: normal; }
         .admb { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; } .admb button { padding: 5px 9px; border-radius: 8px; background: #4b4d52; color: #fff; font-size: 0.76rem; font-weight: 700; } .admb button:hover { background: #5a5c62; }
         .admb button.warn:hover, .obtn.warn:hover { background: #b03a3a; } .admnone { color: var(--sub); font-size: 0.85rem; padding: 4px; }
+        #xStam { position: fixed; left: 50%; bottom: 92px; width: 140px; height: 7px; margin-left: -70px; border-radius: 4px; background: rgba(0,0,0,0.45); overflow: hidden; z-index: 15; pointer-events: none; }
+        #xStam i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #5ee6ff, #7dff9a); } #xStam.low i { background: #ff9a3c; }
+        #xRun { position: fixed; right: 18px; bottom: 150px; width: 58px; height: 58px; border-radius: 50%; background: rgba(240,242,245,0.85); font-size: 1.6rem; z-index: 16; } #xRun.on { background: #7dff9a; }
+        #xRdy { display: flex; gap: 12px; align-items: center; background: rgba(46,158,91,0.14); border: 2px solid #3bd97a; border-radius: 12px; padding: 8px 12px; margin: 10px 0 4px; font-size: 0.9rem; }
+        #xRdy button { padding: 8px 14px; border-radius: 10px; background: #4b4d52; color: #fff; font-weight: 800; white-space: nowrap; } #xRdy button.on { background: #2e9e5b; } #xRdy button:hover { filter: brightness(1.15); }
+        .xrdy { margin-right: 3px; }
+        #chatLog p time { color: #8a8f98; font-size: 0.7rem; margin-right: 5px; font-variant-numeric: tabular-nums; }
+        #chatLog p.mention { background: rgba(255,210,63,0.16); border-left: 3px solid #ffd23f; padding-left: 5px; border-radius: 4px; }
+        #chat { position: fixed; } #chatNew { position: absolute; left: 50%; transform: translateX(-50%); bottom: 40px; padding: 3px 10px; border-radius: 10px; background: #2e7dd7; color: #fff; font-size: 0.74rem; font-weight: 700; z-index: 3; }

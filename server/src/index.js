@@ -332,7 +332,7 @@ export class World extends DurableObject {
                 this.broadcast({ t: 'afk', id: me.id, on }, ws);
                 if (on) for (const g of GAMES) {
                     const m = this.matches[g];
-                    if (m.state === 'lobby' && !ROOM_GAMES.includes(g) && (m.members.includes(me.id) || m.waiting.includes(me.id))) { this.leaveMatch(me.id, g); this.send(ws, { t: 'afkout', g }); }
+                    if (!ROOM_GAMES.includes(g) && ((m.state === 'lobby' && m.members.includes(me.id)) || m.waiting.includes(me.id))) { this.leaveMatch(me.id, g); this.send(ws, { t: 'afkout', g }); }
                 }
                 return;
             }

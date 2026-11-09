@@ -26,9 +26,9 @@ function xPartySay(text) {
     text = cleanText(text.trim().slice(0, 200)); if (!text) return;
     if (!xInParty()) { systemMsg('You\'re not in a party · invite friends from Esc → Friends'); xSetChan('all'); return; }
     Net.send({ t: 'pchat', text });
-    xPartyLine(myAvatar.name, text); Sound.pop();
+    xPartyLine(myAvatar.name, text, true); Sound.pop();
 }
-function xPartyLine(name, text) { chatLine(`<span class="pchat">🎉 <b>[Party] ${esc(name)}:</b> ${esc(cleanText(text))}</span>`); }
+function xPartyLine(name, text, mine) { const mn = !mine && xMentions(text); chatLine(`<span class="pchat">🎉 <b>[Party] ${esc(name)}:</b> ${esc(cleanText(text))}</span>`, mn ? 'mention' : ''); }
 function xSetChan(c) {
     if (c === 'party' && !xInParty()) { systemMsg('Party chat needs a party · invite friends from Esc → Friends'); c = 'all'; }
     X.chan = c; xChanUi();
@@ -78,9 +78,13 @@ function xHandle(m) {
             break;
         }
         case 'admin': admGot(m); break;
+        case 'afk': { const r = Net.remotes.get(m.id); if (r) { r.afk = !!m.on; xAfkSprite(r); } xPresenceDirty(); break; }
+        case 'afkout': systemMsg(`💤 You were away, so you left the ${xGameName(m.g)} lobby`); xPresenceDirty(); break;
     }
 }
 function xOnWelcome(m) {
+    if (X.afk) Net.send({ t: 'afk', on: true });
+    xPresenceDirty();
     if (m.motd && m.motd !== X.motdSeen) { X.motdSeen = m.motd; chatLine(`<span class="motd">📌 ${esc(m.motd)}</span>`); xAnnounce(m.motd, 7, '📌 Message of the day'); }
     if (ADM.pw) Net.send({ t: 'alogin', pw: ADM.pw });   // logged in as admin before the connection dropped
 }
@@ -122,18 +126,20 @@ function xPlaying(g) {
     const bits = [];
     if (here.length) bits.push(`<b>${here.length}</b> playing`);
     else if (lob) bits.push(`<b>${lob}</b> in the lobby`);
-    const fr = here.filter(r => socInParty(r.id) || Social.friends.some(f => f.pid && f.pid === r.pid));
-    if (fr.length) bits.push(fr.slice(0, 3).map(r => `<span class="${socInParty(r.id) ? 'pt' : 'fr'}">${socInParty(r.id) ? '🎉' : '★'} ${esc(r.name)}</span>`).join(' '));
+    const all = [...Net.remotes.values()].filter(r => { const w = xWhere(r.id); return w.g === g.id && w.kind !== 'town'; })
+        .sort((a, b) => (socInParty(b.id) - socInParty(a.id)) || (socIsFriend(b.id) - socIsFriend(a.id)));
+    if (all.length) bits.push(all.slice(0, 4).map(r => { const c = socInParty(r.id) ? 'pt' : socIsFriend(r.id) ? 'fr' : ''; return `<span class="${c}">${c === 'pt' ? '🎉 ' : c === 'fr' ? '★ ' : ''}${esc(r.name)}${xWhere(r.id).kind === 'watch' ? ' 👁' : ''}</span>`; }).join(', ') + (all.length > 4 ? ` +${all.length - 4}` : ''));
     return bits.join(' · ');
 }
 function xGamesRender() {
     $('gmList').innerHTML = XG.map((g, i) => {
         const pl = xPlaying(g);
         return `<div class="gmcard"><div class="gmi">${g.icon}</div><div class="gmt"><b>${g.name}</b><span>${g.desc}</span><small>📍 ${g.where}${pl ? ' · ' + pl : ''}</small></div>
-            <div class="gmb"><button class="obtn" data-go="${i}">Go there</button>${g.pos ? '' : `<button class="obtn solid" data-play="${i}">${g.id === 'cards' ? 'Sit down' : 'Play'}</button>`}</div></div>`;
+            <div class="gmb"><button class="obtn" data-go="${i}">Go there</button>${g.pos ? '' : `<button class="obtn solid" data-play="${i}">${g.id === 'cards' ? 'Sit down' : 'Play'}</button>`}${xWatchable(g.id) ? `<button class="obtn gmw" data-watch="${i}">👁 Watch</button>` : ''}</div></div>`;
     }).join('');
     $('gmList').querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => xGoTo(XG[+b.dataset.go], false)));
     $('gmList').querySelectorAll('[data-play]').forEach(b => b.addEventListener('click', () => xGoTo(XG[+b.dataset.play], true)));
+    $('gmList').querySelectorAll('[data-watch]').forEach(b => b.addEventListener('click', () => xWatch(XG[+b.dataset.watch].id)));
 }
 function xGamesOpen() {
     if (!gameActive) return;
@@ -145,7 +151,7 @@ function xGamesClose() { $('gmPanel').classList.add('hidden'); recalcUi(); }
 function xGoTo(g, play) {
     if (mgBusy()) { toast('Leave your game first (Esc → Leave)', 2200); return; }
     const S = xGameSpot(g); if (!S) { toast('Couldn\'t find that game'); return; }
-    xGamesClose();
+    xGamesClose(); xCloseAllLobbies();
     mgFreeMe(); if (me.dead) { me.deadT = 99; me.updateDead(0); }
     me.pos.set(S.pos.x, Math.max(0, S.pos.y) + 0.2, S.pos.z); me.vel.set(0, 0, 0);
     cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
@@ -190,9 +196,217 @@ function xWatchGot(m) {
     if (!m.ok) { toast(m.e || 'Nothing to watch right now', 2400); X.watchReq = null; return; }
     X.watchReq = null;
     if (mgBusy()) { Net.munwatch(m.g); return; }
-    mgFreeMe(); closePops();
+    xCloseAllLobbies(); mgFreeMe(); closePops();
     const d = MG.list[m.g];
     if (d && d.watch) { try { d.watch(m); } catch (e) { console.error('watch', m.g, e); Net.munwatch(m.g); } }
     else if (Net.h.mwatch[m.g]) Net.fire('mwatch', m.g, m);
     else { Net.munwatch(m.g); toast('Watching isn\'t available for that game yet'); }
+}
+
+// =====================================================================
+//  SPRINT: hold Shift in town (Shift Lock moved to a tap of Ctrl). Stamina lasts ~5 s and refills.
+// =====================================================================
+X.stam = 1; X.stamWait = 0; X.runTouch = false; X.sprinting = false;
+const XSPRINT = 1.6;
+function xSprintSpeed(dt, wish) {
+    const want = (keys.ShiftLeft || keys.ShiftRight || X.runTouch) && wish.lengthSq() > 0.05 && !me.car && !(MG.cur && !MG.cur.inTown);
+    const run = want && X.stam > 0.02;
+    if (run) { X.stam = Math.max(0, X.stam - dt / 5); X.stamWait = 0.7; }
+    else if (X.stamWait > 0) X.stamWait -= dt;
+    else X.stam = Math.min(1, X.stam + dt / 3);
+    X.sprinting = run;
+    return run ? WALK * XSPRINT : WALK;
+}
+function xStamUi() {
+    const el = $('xStam'), show = X.stam < 0.995 && gameActive && !(MG.cur && !MG.cur.inTown) && !brawl.active && !kart.active && !arena.active;
+    el.classList.toggle('hidden', !show);
+    if (show) { el.firstChild.style.width = (X.stam * 100).toFixed(1) + '%'; el.classList.toggle('low', X.stam < 0.25); }
+}
+$('xRun').addEventListener('click', () => { X.runTouch = !X.runTouch; $('xRun').classList.toggle('on', X.runTouch); });
+if (isTouch) $('xRun').classList.remove('hidden');
+
+// =====================================================================
+//  AFK: 3 minutes without input marks you away (💤 for everyone) and takes you out of lobbies that haven't started
+// =====================================================================
+X.lastIn = performance.now(); X.afk = false;
+const XAFK = 3 * 60 * 1000;
+for (const ev of ['keydown', 'mousedown', 'mousemove', 'wheel', 'touchstart']) addEventListener(ev, () => { X.lastIn = performance.now(); if (X.afk) xSetAfk(false); }, { passive: true, capture: true });
+function xSetAfk(on) {
+    if (X.afk === on) return;
+    X.afk = on;
+    if (Net.on) Net.send({ t: 'afk', on });
+    if (on) systemMsg('💤 You\'re marked as away · move or press a key to come back'); else systemMsg('👋 Welcome back');
+    renderPlayerList();
+}
+setInterval(() => { if (gameActive && !X.afk && performance.now() - X.lastIn > XAFK) xSetAfk(true); }, 5000);
+function xAfkSprite(r) {
+    if (!r.ch) return;
+    if (r.afk && !r.zzz) { r.zzz = textSprite((g, w, h) => { g.font = '48px "Segoe UI Emoji", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('💤', w / 2, h / 2); }, 64, 64, 2.2, 2.2); r.zzz.position.y = 11.4; r.ch.av.root.add(r.zzz); }
+    else if (!r.afk && r.zzz) { r.zzz.parent && r.zzz.parent.remove(r.zzz); r.zzz.material.map.dispose(); r.zzz.material.dispose(); r.zzz = null; }
+}
+
+// =====================================================================
+//  WHERE EVERYONE IS: in town, in a lobby, playing, watching, waiting, away
+// =====================================================================
+const xGameName = (g) => (SOC_GAMES[g] || (MG.list[g] || {}).name || { brawl: 'Wobble Brawl', kart: 'Wobble Kart', arena: 'Wobble Strike', soccer: 'Wobbly Soccer' }[g] || g);
+function xWhere(id) {
+    const r = id === Net.id ? null : Net.remotes.get(id);
+    const afk = id === Net.id ? X.afk : !!(r && r.afk);
+    for (const g in Net.matches) {
+        const m = Net.matches[g]; if (!m) continue;
+        if (m.members.includes(id)) return { kind: m.state === 'playing' || g === 'soccer' ? 'play' : 'lobby', g, afk };
+        if (m.waiting.includes(id)) return { kind: 'wait', g, afk };
+        if ((m.watchers || []).includes(id)) return { kind: 'watch', g, afk };
+    }
+    const z = r ? r.zone : myZone();
+    return z && z !== 'town' ? { kind: 'play', g: z, afk } : { kind: 'town', g: null, afk };
+}
+const XW_ICON = { town: '🏠', lobby: '⏳', play: '🎮', wait: '⌛', watch: '👁' };
+function xWhereTxt(id) {
+    const w = xWhere(id), n = w.g ? xGameName(w.g) : '';
+    const t = { town: 'In town', lobby: `In the ${n} lobby`, play: `Playing ${n}`, wait: `Waiting for the next ${n}`, watch: `Watching ${n}` }[w.kind];
+    return `${XW_ICON[w.kind]} ${t}${w.afk ? ' · 💤 away' : ''}`;
+}
+const xIcon = (id) => { const w = xWhere(id); return w.afk ? '💤' : w.kind === 'town' ? '🌐' : XW_ICON[w.kind]; };
+let xPresT = null;
+function xPresenceDirty() {
+    if (xPresT) return;
+    xPresT = setTimeout(() => {
+        xPresT = null; renderPlayerList();
+        for (const r of Net.remotes.values()) xAfkSprite(r);
+        if (!$('menu').classList.contains('hidden') && !$('pane-people').classList.contains('hidden')) renderPeople();
+        if (!$('gmPanel').classList.contains('hidden')) xGamesRender();
+        xReadyUi();
+    }, 250);
+}
+// People tab buttons for a real player: go to them, join their lobby, watch, or ask to join them
+function xPeopleBtns(p) {
+    const id = p.netId; if (!id || !Net.on) return [];
+    const w = xWhere(id), out = [];
+    const btn = (label, title, fn, cls = '') => { const b = document.createElement('button'); b.className = 'sbtn ' + cls; b.textContent = label; b.title = title; b.onclick = () => { Sound.click(); fn(); }; out.push(b); };
+    if (w.kind === 'town') btn('Go to', 'Teleport next to them', () => xGoToPlayer(id));
+    else if (w.kind === 'lobby' && w.g !== 'cards') btn('Join', `Open the ${xGameName(w.g)} lobby`, () => { toggleMenu(false); xJoinGame(w.g); }, 'on');
+    else if (w.kind === 'watch' || (w.kind === 'play' && w.g !== 'soccer')) { if (xCanWatch(w.g)) btn('Watch', `Watch their ${xGameName(w.g)} match`, () => { toggleMenu(false); xWatch(w.g); }); }
+    if (w.kind !== 'town' || !socInParty(id)) btn('Ask to join', 'Ask to join them: if they say yes, you join their party and go where they are', () => xAsk(id), 'on');
+    return out;
+}
+function xGoToPlayer(id) {
+    const r = Net.remotes.get(id); if (!r || !r.ch) return;
+    if (r.zone !== 'town') { toast(`${r.name} isn't in town right now`); return; }
+    if (mgBusy()) { toast('Leave your game first (Esc → Leave)', 2200); return; }
+    toggleMenu(false); mgFreeMe(); if (me.dead) { me.deadT = 99; me.updateDead(0); }
+    me.pos.copy(r.ch.pos).add(new V3(3, 0.2, 0)); me.vel.set(0, 0, 0); cam.target.copy(me.pos).add(new V3(0, 4.6, 0)); Sound.spawn();
+}
+function xJoinGame(g) {
+    if (mgBusy()) { toast('Leave your game first (Esc → Leave)', 2200); return; }
+    const G = XG.find(x => x.id === g);
+    if (G) { xGoTo(G, true); return; }
+}
+
+// ---------- ask to join: they say yes → you join their party and go where they are ----------
+X.asked = new Map();
+function xAsk(id) {
+    if (!Net.on) return;
+    const t = X.asked.get(id) || 0; if (Date.now() - t < 30000) { toast('You already asked · give them a moment', 1800); return; }
+    X.asked.set(id, Date.now());
+    Net.send({ t: 'dm', to: id, d: { k: 'ask' } });
+    toast(`Asked ${Net.nameOf(id)} to join them`, 2000);
+}
+function xAskGot(m) {
+    const d = m.d, r = Net.remotes.get(m.f); if (!r || (r.ch && r.ch.blocked)) return;
+    if (d.k === 'ask') {
+        socNote('ask:' + m.f, `<b>${esc(r.name)}</b> wants to join you${socIsFriend(m.f) ? ' ★' : ''}`, [['Let them in', () => {
+            Net.send({ t: 'pinv', to: m.f });
+            Net.send({ t: 'dm', to: m.f, d: { k: 'askok' } });
+        }, 1], ['No thanks', () => Net.send({ t: 'dm', to: m.f, d: { k: 'askno' } })]], 45);
+    } else if (d.k === 'askok') {
+        X.askJoin = { id: m.f, t: Date.now() };   // their party invite arrives next: accept it, then go to them
+        systemMsg(`🎉 ${r.name} said yes!`);
+        setTimeout(() => xAskFollow(m.f), 900);
+    } else if (d.k === 'askno') systemMsg(`${r.name} can't take you right now`);
+}
+function xAskFollow(id) {
+    if (Social.invites.has(id)) socJoinParty(id);
+    const w = xWhere(id);
+    if (w.kind === 'town') xGoToPlayer(id);
+    else if (w.kind === 'lobby' || w.kind === 'wait' || w.kind === 'play') {
+        if (w.kind === 'play' && w.g !== 'soccer' && w.g !== 'cards') toast(`They're mid-game: you're in the next ${xGameName(w.g)} · you can watch meanwhile from the Games menu`, 4000);
+        xJoinGame(w.g);
+    } else if (w.kind === 'watch') xWatch(w.g);
+}
+
+// =====================================================================
+//  READY UP: in an online lobby, click Ready (or press R); when everyone's ready the game starts by itself
+// =====================================================================
+const XRDY = { brawl: ['brawlLobby', () => bLobbyStart()], kart: ['kartLobby', () => kLobbyStart()], arena: ['arenaLobby', () => startArena()], prop: ['propLobby', () => phLobbyStart()], camo: ['camoLobby', () => caLobbyStart()] };
+X.rdyT = 0; X.rdyG = null;
+function xReadyMark(id) {
+    for (const g in XRDY) { const m = Net.matches[g]; if (m && m.state === 'lobby' && (m.ready || []).includes(id) && m.members.includes(id)) return '<b class="xrdy" title="Ready">✅</b>'; }
+    return '';
+}
+function xMyLobby() {
+    if (!Net.on) return null;
+    for (const g in XRDY) { const m = Net.matches[g]; if (m && m.state === 'lobby' && m.members.includes(Net.id) && !$(XRDY[g][0]).classList.contains('hidden')) return g; }
+    return null;
+}
+function xReadyUi() {
+    const g = xMyLobby(), el = $('xRdy');
+    if (!g) { el.classList.add('hidden'); X.rdyG = null; X.rdyT = 0; return; }
+    const m = Net.matches[g], n = m.members.length, rd = (m.ready || []).filter(id => m.members.includes(id)), mine = rd.includes(Net.id);
+    const all = n >= 2 && rd.length === n;
+    if (all && X.rdyG !== g) { X.rdyG = g; X.rdyT = 3.5; }
+    if (!all) { X.rdyG = null; X.rdyT = 0; }
+    el.classList.remove('hidden');
+    // it lives inside the open lobby card, just above its Start button
+    const card = $(XRDY[g][0]).querySelector('.lobby'), foot = card && card.querySelector('.edfoot');
+    if (card && el.parentNode !== card) { if (foot) card.insertBefore(el, foot); else card.appendChild(el); }
+    el.innerHTML = `<button id="xRdyB" class="${mine ? 'on' : ''}">${mine ? '✅ Ready' : 'Ready up'} <kbd>R</kbd></button><span>${n < 2 ? 'Waiting for more players · the host can start any time' : all ? `Everyone's ready · starting in <b>${Math.max(1, Math.ceil(X.rdyT))}</b>` : `<b>${rd.length}/${n}</b> ready · it starts by itself when everyone is`}</span>`;
+    $('xRdyB').onclick = () => xReadyToggle();
+}
+function xReadyToggle() {
+    const g = xMyLobby(); if (!g) return;
+    const m = Net.matches[g], mine = (m.ready || []).includes(Net.id);
+    Net.mready(g, !mine); Sound.click();
+}
+setInterval(() => {
+    if (X.rdyG && X.rdyT > 0) {
+        X.rdyT -= 0.25; xReadyUi();
+        const g = X.rdyG, m = Net.matches[g];
+        if (X.rdyT <= 0 && m && m.state === 'lobby' && m.host === Net.id && xMyLobby() === g) { X.rdyG = null; try { XRDY[g][1](); } catch (e) { console.error('ready start', g, e); } }
+    } else if (xMyLobby() || !$('xRdy').classList.contains('hidden')) xReadyUi();
+}, 250);
+addEventListener('keydown', (e) => { if (e.code === 'KeyR' && !e.repeat && xMyLobby() && document.activeElement.tagName !== 'INPUT' && !chatFocused()) { e.preventDefault(); xReadyToggle(); } });
+
+// =====================================================================
+//  CHAT: timestamps, mentions, history (↑/↓ in the chat box), "new messages" when scrolled up
+// =====================================================================
+X.hist = []; X.histI = -1;
+const xTime = () => { const d = new Date(); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+function xMentions(text) {
+    const t = String(text).toLowerCase(), n = String(myAvatar.name || '').toLowerCase(), u = String(myAvatar.user || '').toLowerCase();
+    return (n.length >= 3 && new RegExp('(^|[^a-z0-9])' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^a-z0-9])').test(t)) || (u.length >= 3 && t.includes('@' + u));
+}
+function xChatHist(e) {
+    const inp = $('chatIn');
+    if (e.key === 'ArrowUp' && X.hist.length) { X.histI = Math.min(X.hist.length - 1, X.histI + 1); inp.value = X.hist[X.hist.length - 1 - X.histI]; e.preventDefault(); return true; }
+    if (e.key === 'ArrowDown' && X.histI >= 0) { X.histI--; inp.value = X.histI >= 0 ? X.hist[X.hist.length - 1 - X.histI] : ''; e.preventDefault(); return true; }
+    return false;
+}
+function xRemember(text) { text = String(text || '').trim(); if (!text) return; if (X.hist[X.hist.length - 1] !== text) X.hist.push(text); if (X.hist.length > 30) X.hist.shift(); X.histI = -1; }
+$('chatNew').addEventListener('click', () => { const l = $('chatLog'); l.scrollTop = l.scrollHeight; $('chatNew').classList.add('hidden'); });
+$('chatLog').addEventListener('scroll', () => { const l = $('chatLog'); if (l.scrollHeight - l.scrollTop - l.clientHeight < 24) $('chatNew').classList.add('hidden'); }, { passive: true });
+
+setInterval(xStamUi, 100);
+
+// a match is on that you could watch
+function xWatchable(g) { const m = Net.on && Net.matches[g]; return !!m && m.state === 'playing' && g !== 'soccer' && xCanWatch(g) && !m.members.includes(Net.id); }
+setInterval(() => { if (Net.on) xPresenceDirty(); }, 3000);
+
+// close every game's lobby (and leave its online lobby) before going somewhere else
+function xCloseAllLobbies() {
+    for (const id of ['arenaLobby', 'kartLobby', 'brawlLobby', 'socLobby', 'arenaResults', 'kartResults', 'brawlResults']) { const el = $(id); if (el) el.classList.add('hidden'); }
+    for (const d of Object.values(MG.list)) if (d.overlays && d.overlays.some(id => { const el = $(id); return el && !el.classList.contains('hidden'); }) && d.closeLobby && d.id[0] !== '_') d.closeLobby();
+    mgCloseLobbies();
+    if (Net.on) for (const g in Net.matches) { const m = Net.matches[g]; if (m && m.state === 'lobby' && m.members.includes(Net.id)) Net.mleave(g); }
+    recalcUi();
 }

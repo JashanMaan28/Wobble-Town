@@ -743,7 +743,7 @@ function caSetupRound() {
         const k = e.role === 'seeker' ? sk2++ : hk++;
         if (e.ctl !== 'peer') caPlace(e, k, e.role === 'seeker');
     }
-    CA.paintMode = false; CA.spectating = false; CA.pose = 'stand'; CA.col = '#ffffff'; CA.sw = []; CA.brush = 1; CA.hov = null; CA.tagCd = 0;
+    CA.paintMode = false; CA.spectating = !!(CA.me && CA.me.watcher); CA.pose = 'stand'; CA.col = '#ffffff'; CA.sw = []; CA.brush = 1; CA.hov = null; CA.tagCd = 0;
     canvas.style.cursor = '';
     caClearMarks();
     const e = CA.me;
@@ -755,12 +755,13 @@ function caEnterPhase(ph, r, sk, t) {
     if (r !== CA.round) { CA.round = r; CA.sk = sk.slice(); if (ph !== 'over') caSetupRound(); }
     const was = CA.phase; CA.phase = ph; CA.t = t;
     if (was === ph) return;
-    const me_ = CA.me, seeker = me_ && me_.role === 'seeker';
-    if (ph === 'intro') {
+    const me_ = CA.me, seeker = me_ && me_.role === 'seeker', W = !!(me_ && me_.watcher);
+    if (ph === 'intro' && W) { caMsg(`ROUND ${r + 1}${CA.rounds ? ' / ' + CA.rounds : ''}`, '👁 Watching · <kbd>Click</kbd> next player', 3); Sound.spawn(); }
+    else if (ph === 'intro') {
         caMsg(`ROUND ${r + 1}${CA.rounds ? ' / ' + CA.rounds : ''}`, seeker ? '👁 You\'re a <b style="color:#ff6b6b">SEEKER</b> this round · wait in the booth, eyes shut' : '🎨 You\'re a <b style="color:#7dffb0">HIDER</b> · paint yourself to match the room, then keep still', 3.6);
         Sound.spawn();
     } else if (ph === 'hide') {
-        if (!seeker) caMsg('PAINT & HIDE!', `<kbd>Q</kbd> mirror mode · click a wall to pick its colour · click yourself to paint · <kbd>R</kbd> pose`, 3);
+        if (!seeker && !W) caMsg('PAINT & HIDE!', `<kbd>Q</kbd> mirror mode · click a wall to pick its colour · click yourself to paint · <kbd>R</kbd> pose`, 3);
         if (CA.host) for (const e of CA.ents) if (e.ctl === 'bot' && e.role === 'hider' && !e.gone) caBotHideStart(e);
     } else if (ph === 'hunt') {
         caMsg(seeker ? 'GO FIND THEM!' : 'HERE THEY COME!', seeker ? 'Click a hider up close to tag them · misses cost 2 s and 10 points' : 'Keep still · moving leaves paint puffs behind you', 2.6);
@@ -1052,7 +1053,7 @@ function caStart(net) {
     if (CA.active) caLeave(true, true);
     const cf = CA.cfg;
     if (net && net.cfg) for (const k of CA_SHARED) if (net.cfg[k] !== undefined) cf[k] = net.cfg[k];
-    CA.net = net ? { host: net.host, members: net.members || [] } : null;
+    CA.net = net ? { host: net.host, members: net.members || [] } : null; CA.watch = !!(net && net.watch);
     CA.host = !net || net.host === Net.id;
     caMakeSpots();
     let roster;
@@ -1064,6 +1065,8 @@ function caStart(net) {
     }
     CA.ents = roster.slice(0, 12).map((r, i) => caMakeEnt(r, i, CA.host));
     CA.me = CA.ents.find(e => e.ctl === 'me') || null;
+    // watching: a spectator who isn't in the match
+    if (CA.watch) CA.me = { i: -1, watcher: true, human: true, name: myAvatar.name, role: 'hider', found: true, spect: true, gone: false, score: 0, finds: 0, misses: 0, hidT: 0, ch: me, ctl: 'watch', paint: caWhite(), pose: 'stand' };
     // seeking order: one bot first, then the people, then the other bots
     const hum = CA.ents.filter(e => e.human).map(e => e.i), bts = CA.ents.filter(e => e.bot).map(e => e.i);
     CA.order = bts.length ? [bts[0], ...hum, ...bts.slice(1)] : hum;
@@ -1075,6 +1078,7 @@ function caStart(net) {
     $('camoHud').classList.remove('hidden');
     $('caFeed').innerHTML = ''; $('caMsg').innerHTML = '';
     camera.fov = 70; camera.updateProjectionMatrix();
+    if (CA.watch) { CA.spectating = true; CA.spec = -1; caMsg('👁 WATCHING PAINT & SEEK', '<kbd>Click</kbd> next player · <kbd>Esc</kbd> → Stop watching', 3.5); }
     if (CA.host) caNextRound();
     else { for (const e of CA.ents) if (e.ctl !== 'me') e.ch.pos.set(CAX, -500, CAZ); me.pos.set(CAX, 0, CAZ + 18); }
     recalcUi();
@@ -1089,8 +1093,9 @@ function caClearAll() {
 }
 function caLeave(keepLobby, quiet) {
     if (!CA.active) return;
-    const wasNet = CA.net; CA.net = null;
-    if (wasNet && keepLobby !== true) Net.mleave('camo');
+    const wasNet = CA.net, wasWatch = CA.watch; CA.net = null; CA.watch = false;
+    if (wasWatch) { Net.munwatch('camo'); if (keepLobby === true) keepLobby = false; }
+    else if (wasNet && keepLobby !== true) Net.mleave('camo');
     CA.active = false; CA.phase = 'idle'; CA.paintMode = false; CA.spectating = false;
     caClearAll();
     $('camoHud').classList.add('hidden'); $('camoResults').classList.add('hidden'); $('camoLobby').classList.add('hidden');
@@ -1119,7 +1124,7 @@ function caShowResults() {
     $('carSub').textContent = top ? `${top.name} wins with ${Math.round(top.score)} points` : '';
     $('carTable').innerHTML = `<div class="atrow h"><span>#</span><span></span><span>Player</span><span>Finds</span><span>Hidden</span><span>Misses</span><span>Score</span></div>` +
         rows.map((e, i) => `<div class="atrow ${e === meE ? 'me' : ''} ${e.gone ? 'gone' : ''}"><b>${i + 1}</b><img src="${e.thumb}" alt=""><span>${esc(e.name)}${e.bot ? ' <i class="cabot">bot</i>' : ''}</span><span>${e.finds}</span><span>${caFmt(e.hidT)}</span><span>${e.misses}</span><span><b>${Math.round(e.score)}</b></span></div>`).join('');
-    $('carAgain').innerHTML = CA.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
+    $('carAgain').innerHTML = CA.watch ? 'Back to town <small>Enter</small>' : CA.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
     $('camoResults').classList.remove('hidden'); recalcUi();
     if (document.pointerLockElement) document.exitPointerLock();
     if (top === meE) Sound.win();
@@ -1385,7 +1390,8 @@ function caHud(dt) {
     const phN = { pre: 'Get ready', intro: 'Get ready', hide: seeker ? 'Hiders are painting' : 'Paint & hide', hunt: seeker ? 'Find the hiders' : 'Keep still', reveal: 'Round over', over: 'Game over' }[CA.phase] || '';
     caSetHtml('caTop', `<span>Round ${Math.max(1, CA.round + 1)}/${CA.rounds}</span><b class="${CA.phase === 'hunt' && CA.t < 15 ? 'low' : ''}">${caFmt(CA.t)}</b><span>${phN}</span>`);
     const left = CA.ents.filter(o => o.role === 'hider' && !o.found && !o.gone).length;
-    caSetHtml('caRole', e.spect ? '<b class="sp">👀 WATCHING</b><small>You were found · <kbd>Click</kbd> next player</small>' : seeker ? `<b class="sk">👁 SEEKER</b><small>${left} hider${left === 1 ? '' : 's'} left</small>` : `<b class="hd">🎨 HIDER</b><small>${left} hider${left === 1 ? '' : 's'} still hidden</small>`);
+    const watching = CA.spec >= 0 && CA.ents[CA.spec] ? CA.ents[CA.spec].name : '';
+    caSetHtml('caRole', e.watcher ? `<b class="sp">👁 WATCHING</b><small>${watching ? esc(watching) + ' · ' : ''}<kbd>Click</kbd> next player</small>` : e.spect ? '<b class="sp">👀 WATCHING</b><small>You were found · <kbd>Click</kbd> next player</small>' : seeker ? `<b class="sk">👁 SEEKER</b><small>${left} hider${left === 1 ? '' : 's'} left</small>` : `<b class="hd">🎨 HIDER</b><small>${left} hider${left === 1 ? '' : 's'} still hidden</small>`);
     const blind = seeker && (CA.phase === 'hide' || CA.phase === 'intro');
     $('caBlind').classList.toggle('hidden', !blind);
     if (blind) caSetHtml('caBlindT', caFmt(CA.phase === 'intro' ? CA.cfg.hide : CA.t));
@@ -1541,6 +1547,7 @@ function caCloseLobby() {
     if (Net.inLobby('camo') && !CA.active) Net.mleave('camo');
 }
 function caLobbyStart() {
+    if (CA.watch) { caLeave(); return; }
     if (!$('camoResults').classList.contains('hidden')) { if (CA.net) caLeave(true); else { caLeave(true, true); caStart(); } return; }
     if (caOnline()) { const m = Net.match('camo'); if (m.host === Net.id && m.state === 'lobby') caOnlineStart(); return; }
     caStart();
@@ -1568,7 +1575,8 @@ mgRegister({
     pointerLock: true,
     lockPaused: () => CA.paintMode || CA.phase === 'over' || !$('camoResults').classList.contains('hidden'),
     preventKeys: ['KeyQ', 'KeyR', 'KeyF', 'KeyC', 'KeyZ', 'KeyX'],
-    leave: () => caLeave(), reset: () => caReset(), leaveLabel: 'Leave Paint & Seek',
+    leave: () => caLeave(), reset: () => caReset(), get leaveLabel() { return CA.watch ? 'Stop watching' : 'Leave Paint & Seek'; },
+    watch: (m) => { if (CA.active) caLeave(true, true); caStart({ roster: m.roster, cfg: m.cfg, host: m.host, members: m.members, watch: true }); },
     get hideMe() { return CA.spectating || caFirst(); },
     light() { applyTrackLight(CA_LIGHT, me ? me.pos : new V3(CAX, 0, CAZ)); return true; },
     bloom: () => null,

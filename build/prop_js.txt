@@ -538,7 +538,7 @@ function phLocalRoster() {
 }
 function phMakeEnt(r, i, net) {
     const mine = net ? (r.human && r.id === Net.id) : !!r.me;
-    const e = { i, id: r.human ? r.id : null, human: !!(r.human || r.me), name: String(r.name || 'Player').slice(0, 24), side: r.side === undefined ? 1 : r.side,
+    const e = { i, id: r.human ? r.id : null, human: !!(r.human || r.me), name: String(r.name || 'Player').slice(0, 24), party: typeof r.party === 'string' ? r.party : null,
         role: 'hider', caught: false, autoT: 0, prop: -1, pyaw: 0, locked: false, hp: 100, stunT: 0, score: 0, finds: 0, surv: 0, taunts: 0, seekN: 0, rk: 0,
         mesh: null, gun: null, tag: null, moveT: 9, lp: new V3(), fireCd: 0, tauntCd: 0, changeCd: 0, gone: false, local: false, peer: null, brain: null, mine, thumb: null };
     if (mine) { e.ch = me; e.local = true; e.cfg = myAvatar; PH.me = e; }
@@ -824,9 +824,17 @@ const phSnd = {
 function phHostStartRound(n) {
     const live = PH.ents.filter(e => !e.gone);
     const S = Math.max(1, Math.round(live.length / 3));
-    for (const e of live) e.rk = Math.random();
-    const order = [...live].sort((a, b) => (a.seekN - b.seekN) || (n === 1 ? a.side - b.side : 0) || (a.rk - b.rk));
-    const seekers = new Set(order.slice(0, S));
+    // who seeks: whoever has sought least; ties are random (round 1 is random for everyone, the host too),
+    // except that a party draws one shared number, so it seeks (or hides) together
+    const pk = {};
+    for (const e of live) { e.rk = Math.random(); if (e.party && pk[e.party] === undefined) pk[e.party] = Math.random(); }
+    const key = (e) => e.party ? pk[e.party] : e.rk;
+    const order = [...live].sort((a, b) => (a.seekN - b.seekN) || (key(a) - key(b)) || (a.rk - b.rk));
+    // fill the seeker spots group by group, so a party is never split (a party bigger than the spots seeks on its own)
+    const groups = []; for (const e of order) { const g = e.party && groups.find(x => x.party === e.party); if (g) g.list.push(e); else groups.push({ party: e.party, list: [e] }); }
+    const seekers = new Set();
+    for (const g of groups) if (seekers.size + g.list.length <= S) g.list.forEach(e => seekers.add(e));
+    if (!seekers.size) groups[0].list.forEach(e => seekers.add(e));
     for (const e of seekers) e.seekN++;
     const d = { k: 'rs', n, ro: PH.ents.map(e => e.gone ? 'x' : seekers.has(e) ? 's' : 'h').join(''), t: PH.cfg.hide, sc: PH.ents.map(e => e.score) };
     phSend(d); phApplyRound(d);
@@ -843,7 +851,8 @@ function phApplyRound(d) {
     for (const e of PH.ents) if (!e.gone && e.local) { phSetProp(e, -1); e.locked = false; phPlace(e); if (e.brain) e.brain = phBrain(e); }
     phShutter(false);
     const r = PH.me && PH.me.role;
-    if (r === 'seeker') phBanner(`ROUND ${d.n} · YOU SEEK`, 'Wait in the staff room while the hiders hide…', 3);
+    if (PH.watch) { PH.me.role = 'spec'; phBanner(`ROUND ${d.n}`, 'The hiders are turning into props…', 2.5); }
+    else if (r === 'seeker') phBanner(`ROUND ${d.n} · YOU SEEK`, 'Wait in the staff room while the hiders hide…', 3);
     else phBanner(`ROUND ${d.n} · YOU HIDE`, 'Aim at a prop and press <kbd>E</kbd> to become it', 3.5);
     Sound.spawn();
 }
@@ -861,7 +870,8 @@ function phApplyHunt(d) {
         if (e === PH.me) toast('Time\'s up: you were turned into the nearest prop!', 2600);
     }
     const r = PH.me && PH.me.role;
-    if (r === 'seeker') phBanner('GO!', 'Find the props that aren\'t really props · real props cost you health', 2.5);
+    if (PH.watch) phBanner('THE HUNT IS ON!', 'Watch the seekers search', 2);
+    else if (r === 'seeker') phBanner('GO!', 'Find the props that aren\'t really props · real props cost you health', 2.5);
     else phBanner('HERE THEY COME!', 'Stay still · <kbd>T</kbd> taunt for points', 2.5);
     Sound.horn();
 }
@@ -907,6 +917,11 @@ function phHostStep(dt) {
     }
 }
 function phApplySync(d) {
+    if (PH.watch && d.n !== PH.round) {
+        PH.round = d.n; PH.phase = d.ph; PH.t = d.t; phShutter(d.ph !== 'hide', true);
+        PH.ents.forEach((e, i) => { const c = d.ro[i]; if (c === 'x') { if (!e.gone) phGone(e); return; } e.role = c === 'h' ? 'hider' : c === 'v' ? 'spec' : 'seeker'; e.caught = c === 'c' || c === 'v'; });
+        PH.hTotal = PH.ents.filter((e, i) => d.ro[i] === 'h' || d.ro[i] === 'c' || d.ro[i] === 'v').length;
+    }
     if (d.n !== PH.round) return;
     if (d.ph !== PH.phase && PH.phase !== 'post') { if (d.ph === 'hunt' && PH.phase === 'hide') phApplyHunt({ t: d.t }); }
     PH.t = d.t;
@@ -935,7 +950,7 @@ function phShowResults(res) {
     $('prSub').textContent = `${res && res.rounds || PH.round} rounds · ${mine ? `you scored ${mine.sc} (#${rows.indexOf(mine) + 1} of ${rows.length})` : ''}`;
     $('prTable').innerHTML = `<div class="atrow h"><span>#</span><span></span><span>Player</span><span>Found</span><span>Survived</span><span>Taunts</span><span>Score</span></div>` +
         rows.map((r, k) => { const e = PH.ents[r.i]; return `<div class="atrow ${PH.me && r.i === PH.me.i ? 'me' : ''} ${r.gone ? 'gone' : ''}"><b>${k + 1}</b><img src="${e ? phThumb(e) : ''}" alt=""><span>${esc(r.name)}${r.gone ? ' <i>(left)</i>' : ''}</span><span>${r.fd}</span><span>${r.sv}</span><span>${r.ta}</span><b>${r.sc}</b></div>`; }).join('');
-    $('prAgain').innerHTML = PH.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
+    $('prAgain').innerHTML = PH.watch ? 'Back to town <small>Enter</small>' : PH.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
     $('propResults').classList.remove('hidden'); recalcUi();
     if (document.pointerLockElement) document.exitPointerLock();
     if (won) { Sound.win(); confetti(me.pos); } else Sound.door();
@@ -1299,7 +1314,7 @@ function phHud(dt) {
     const top = `<div class="ph-pill">ROUND ${Math.max(1, PH.round)}/${PH.cfg.rounds}</div><div class="ph-pill ph-time ${ph}">${phName} ${ph === 'hide' || ph === 'hunt' ? phFmt(PH.t) : ''}</div><div class="ph-pill">🙈 ${left}/${PH.hTotal || left} hiding</div>`;
     if (top !== PH.topKey) { $('phTop').innerHTML = top; PH.topKey = top; }
     const sTg = e.role === 'spec' && !PH.specFree ? phSpecTarget() : null, sT = sTg && sTg.prop >= 0 ? PH.types[sTg.prop] : null;
-    const role = e.role === 'spec' ? `<span class="ph-role spec">👻 SPECTATING</span><span class="ph-as">${sTg ? `${sTg.role === 'hider' ? '🙈' : '🎯'} ${esc(sTg.name)}${sT ? ' · ' + sT.icon + ' ' + sT.name : ''}` : 'free camera'}</span>` : e.role === 'hider' ? `<span class="ph-role hider">🙈 HIDER</span>${T ? `<span class="ph-as">${T.icon} ${T.name}${e.locked ? ' 🔒' : ''}</span>` : '<span class="ph-as warn">not a prop yet!</span>'}` : `<span class="ph-role seeker">🎯 SEEKER</span>${e.caught ? '<span class="ph-as">found · now seeking</span>' : ''}${e.stunT > 0 ? '<span class="ph-as warn">💫 dizzy</span>' : ''}`;
+    const role = e.role === 'spec' ? `<span class="ph-role spec">${PH.watch ? '👁 WATCHING' : '👻 SPECTATING'}</span><span class="ph-as">${sTg ? `${sTg.role === 'hider' ? '🙈' : '🎯'} ${esc(sTg.name)}${sT ? ' · ' + sT.icon + ' ' + sT.name : ''}` : 'free camera'}</span>` : e.role === 'hider' ? `<span class="ph-role hider">🙈 HIDER</span>${T ? `<span class="ph-as">${T.icon} ${T.name}${e.locked ? ' 🔒' : ''}</span>` : '<span class="ph-as warn">not a prop yet!</span>'}` : `<span class="ph-role seeker">🎯 SEEKER</span>${e.caught ? '<span class="ph-as">found · now seeking</span>' : ''}${e.stunT > 0 ? '<span class="ph-as warn">💫 dizzy</span>' : ''}`;
     const hpE = sTg || e, mx = phMaxHp(hpE), hpk = clamp(hpE.hp / mx, 0, 1);
     const rk = role + Math.round(hpE.hp) + '/' + mx + e.score;
     if (rk !== PH.roleKey) {
@@ -1382,7 +1397,7 @@ function phStart(net) {
     if (PH.active) phClear();
     $('propLobby').classList.add('hidden'); $('propResults').classList.add('hidden');
     mgFreeMe(); if (me.dead) { me.deadT = 99; me.updateDead(0); }
-    PH.net = net ? { host: net.host } : null;
+    PH.net = net ? { host: net.host } : null; PH.watch = !!(net && net.watch);
     PH.active = true; PH.over = false; PH.phase = 'idle'; PH.round = 0; PH.t = 0; PH.feed = []; PH.marks = []; PH.hTotal = 0; PH.syncT = 0; PH.zoom = 1; PH.fireHeld = false;
     PH.topKey = PH.roleKey = PH.hintKey = PH.aimKey = PH.feedKey = PH.tagKey = PH.boardKey = '';
     if (!PH.saved) PH.saved = { shift: cam.shiftLock };
@@ -1390,6 +1405,9 @@ function phStart(net) {
     const roster = net ? net.roster : phLocalRoster();
     PH.me = null;
     PH.ents = roster.map((r, i) => phMakeEnt(r, i, net));
+    // watching: you're a spectator who isn't in the match (not in PH.ents)
+    if (PH.watch) PH.me = { i: -1, id: Net.id, human: true, watcher: true, name: myAvatar.name, role: 'spec', caught: true, prop: -1, pyaw: 0, locked: false, hp: 100, stunT: 0, score: 0, finds: 0, surv: 0, taunts: 0, seekN: 0, autoT: 0,
+        gone: false, local: false, ch: me, cfg: myAvatar, fireCd: 0, tauntCd: 0, changeCd: 0, moveT: 0, lp: new V3() };
     if (!PH.me) { PH.active = false; toast('Could not join that game'); return; }
     PH.group.visible = true;
     me.spawnFn = () => phSpawnOf(PH.me || { role: 'hider' }); me.spawnYaw = 0;
@@ -1398,7 +1416,8 @@ function phStart(net) {
     $('propHud').classList.remove('hidden');
     for (const e of PH.ents) if (e.local) phPlace(e);
     phShutter(false, true);
-    if (phHost()) phHostStartRound(1); else phBanner('PROP HUNT', 'Waiting for the host to start the round…', 3);
+    if (PH.watch) { me.pos.set(PHX - 30, 0, PHZ + 40); me.vel.set(0, 0, 0); PH.specPos = new V3(PHX - 30, 30, PHZ + 70); cam.pitch = 0.45; phBanner('👁 WATCHING PROP HUNT', '<kbd>Click</kbd> / <kbd>←</kbd> <kbd>→</kbd> switch player · <kbd>F</kbd> free camera · <kbd>Esc</kbd> → Stop watching', 3.5); }
+    else if (phHost()) phHostStartRound(1); else phBanner('PROP HUNT', 'Waiting for the host to start the round…', 3);
     recalcUi();
     if (!isTouch) lockPointer();
 }
@@ -1412,8 +1431,9 @@ function phClear() {
 }
 function phLeave(keepLobby) {
     if (!PH.active) return;
-    const wasNet = PH.net; PH.net = null;
-    if (wasNet && keepLobby !== true) Net.mleave('prop');
+    const wasNet = PH.net, wasWatch = PH.watch; PH.net = null; PH.watch = false;
+    if (wasWatch) { Net.munwatch('prop'); keepLobby = false; }
+    else if (wasNet && keepLobby !== true) Net.mleave('prop');
     phClear();
     PH.active = false; PH.over = false; PH.phase = 'idle'; PH.fireHeld = false;
     PH.group.visible = false; phShutter(false, true);
@@ -1437,6 +1457,7 @@ function phReset() {
     me.vel.set(0, 0, 0);
 }
 function phAgain() {
+    if (PH.watch) { phLeave(); return; }
     if (PH.net || (Net.on && Net.inLobby('prop'))) { phLeave(true); return; }
     phStart();
 }
@@ -1489,10 +1510,10 @@ function phLobbyStart() {
 }
 function phOnlineStart() {
     const m = Net.match('prop'), humans = m.members.slice(0, 12), n = clamp(Math.max(PH.cfg.n, humans.length), 2, 12);
-    const split = socTeamSplit(humans, m, Math.ceil(humans.length / 2));
-    const roster = humans.map(id => ({ id, human: 1, name: Net.nameOf(id), user: Net.avOf(id).user, side: split[id] || 0 }));
+    const parties = m.parties || {};
+    const roster = humans.map(id => ({ id, human: 1, name: Net.nameOf(id), user: Net.avOf(id).user, party: parties[id] || null }));
     const names = PH_NAMES.filter(([nm]) => !roster.some(r => r.name === nm)).sort(() => Math.random() - 0.5);
-    while (roster.length < n) { const [name, user] = names.pop() || ['Bot', 'bot']; roster.push({ bot: 1, name, user, av: randomAvatar(name), side: 1 }); }
+    while (roster.length < n) { const [name, user] = names.pop() || ['Bot', 'bot']; roster.push({ bot: 1, name, user, av: randomAvatar(name) }); }
     Net.mstart('prop', roster, phShared());
 }
 $('plStart').addEventListener('click', () => phLobbyStart());
@@ -1598,7 +1619,8 @@ mgRegister({
     wheel(e) { PH.zoom = clamp(PH.zoom * (e.deltaY > 0 ? 1.12 : 1 / 1.12), 0.55, 1.8); },
     pointerLock: true,
     lockPaused: () => PH.over,
-    leave: () => phLeave(), reset: () => phReset(), leaveLabel: 'Leave Prop Hunt',
+    leave: () => phLeave(), reset: () => phReset(), get leaveLabel() { return PH.watch ? 'Stop watching' : 'Leave Prop Hunt'; },
+    watch: (m) => phStart({ roster: m.roster, cfg: m.cfg, host: m.host, watch: true }),
     get hideMe() { return PH.active && !!PH.me && (PH.me.prop >= 0 || PH.me.role === 'seeker' || PH.me.role === 'spec'); },
     light() { if (!PH.active) return false; applyTrackLight(PH_LIGHT, me ? me.pos : new V3(PHX, 0, PHZ)); return true; },
     bloom: () => PH_LIGHT.bloom,
