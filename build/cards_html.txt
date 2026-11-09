@@ -1,0 +1,12 @@
+<!-- Wobble Bluff (cards): the HUD while you sit at the Bluff Café table -->
+<div id="csHud" class="hidden">
+    <div id="csTags"></div>
+    <div id="csTop" class="hidden"></div>
+    <div id="csBig"></div>
+    <div id="csDialBox" class="hidden"><div class="csdname"></div><div class="csdwheel"><div class="csdw"></div><i></i><b></b></div><div class="csdres"></div></div>
+    <div id="csLog"></div>
+    <div id="csBottom">
+        <div id="csPanel" class="hidden"></div>
+        <div id="csHandBox" class="hidden"><div id="csActs"></div><div id="csHand"></div><div id="csHint"></div></div>
+    </div>
+</div>
