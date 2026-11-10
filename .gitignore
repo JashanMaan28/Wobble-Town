@@ -14,3 +14,4 @@ __pycache__/
 .DS_Store
 .dev.vars
 .claude/worktrees/
+.ws-test.html

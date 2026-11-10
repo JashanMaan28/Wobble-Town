@@ -12,6 +12,7 @@ Browser games. Each game is a single HTML file: download it and open it, or play
 | `wobbly-rooftops.html` | Wobbly Rooftops |
 | `wobble-clash.html` | Wobble Clash |
 | `wobble-world-3d.html` | Wobble World 3D |
+| `wobbly-smash.html` | **Wobbly Smash**: 3D arena badminton against bots (1v1, 2v2, 3v3). Swing, charge smashes, set, dash, jump, a power and an ultimate. Built from `build/smash_template.html` by `build/build_smash.py`. |
 | `wobbly-hub.html` | Wobbly Hub: a shared world in front of the games (uses Supabase Realtime, see `supabase/`) |
 
 **Play online:** https://wobble-town-server.beaurossyan7.workers.dev/ always has the newest Wobble Town. Downloaded copies update themselves.
