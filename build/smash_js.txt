@@ -15,7 +15,7 @@ const SM_WALL_E = 0.85, SM_SET_APEX = 6.0;                       // wall bouncin
 const SM_LOB = [1.0, 1.12, 1.25, 1.35];                          // launch angles for normal hits: high and slow
 const SM_SPEED = 6.6, SM_DASH_V = 18, SM_DASH_T = 0.15, SM_DASH_CD = 2.0;
 const SM_SWING_CD = 0.5, SM_SET_CD = 0.55;   // after a swing or a set (hit or miss) you wait this long before the next
-const SM_REACH = 2.3, SM_RY = 1.45, SM_REACH_UP = 2.2, SM_SWING_WIN = 0.32, SM_CHARGE_T = 0.75;
+const SM_REACH = 3.0, SM_RY = 1.45, SM_REACH_UP = 3.0, SM_BIRDIE_R = 0.6, SM_SWING_WIN = 0.42, SM_CHARGE_T = 0.75;   // generous: reach + the shuttle's own hit radius
 const SM_JUMP_K = 0.45, SM_JUMP_HANG = 0.45;   // in a match you fall at 45% gravity (and 45% of that again near the top): same height, much more air time
 const SM_JUMP_APEX = (JUMP * JUMP) / (2 * GRAV) / SMS * 1.1, SM_JUMP_UP = JUMP / (GRAV * Math.sqrt(SM_JUMP_K)) * 1.15;   // jump height (m) and time to the top (s)
 const SM_COL = ['#00d2ff', '#ff3838'], SM_SIDE = [1, -1], SM_SERVE_Z = SM_L - 0.6;   // servers stand on the back line
@@ -218,9 +218,11 @@ function smBuildArena() {
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.025, 14), smStd('#f1c40f')); band.rotation.x = Math.PI / 2; band.position.z = 0.02; sh.add(band);
     const skirt = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.17, 16, 1, true), new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.92, side: THREE.DoubleSide, roughness: 0.6 }));
     skirt.rotation.x = Math.PI / 2; skirt.position.z = -0.06; sh.add(skirt);
-    sh.traverse(o => { if (o.isMesh) o.castShadow = true; }); skirt.userData.outlineDS = true; smOutline(sh, '#0a0f25', 0.012); sh.scale.setScalar(2.2); G.add(sh); SMV.sh = sh;
+    sh.traverse(o => { if (o.isMesh) o.castShadow = true; }); skirt.userData.outlineDS = true; smOutline(sh, '#ff2d95', 0.022); sh.scale.setScalar(3.0); G.add(sh); SMV.sh = sh;
     const blob = (r, c, op) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 20), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, depthWrite: false })); m.rotation.x = -Math.PI / 2; G.add(m); return m; };
     SMV.shadow = blob(0.22, '#000', 0.35); SMV.shadow.position.y = 0.025;
+    SMV.shRing = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.44, 28), new THREE.MeshBasicMaterial({ color: '#ff2d95', transparent: true, opacity: 0.8, depthWrite: false })); SMV.shRing.rotation.x = -Math.PI / 2; G.add(SMV.shRing);
+    SMV.drop = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.45, depthWrite: false })); G.add(SMV.drop);
     const ring = (a, b, c) => { const m = new THREE.Mesh(new THREE.RingGeometry(a, b, 32), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false })); m.rotation.x = -Math.PI / 2; G.add(m); return m; };
     SMV.land = ring(0.3, 0.42, '#ffffff'); SMV.land.position.y = 0.03;
     SMV.wallMark = ring(0.35, 0.55, '#00e5ff'); SMV.wallMark.rotation.set(0, Math.PI / 2, 0); SMV.wallMark.material.side = THREE.DoubleSide;   // where a bank shot hits the glass
@@ -235,6 +237,7 @@ function smBuildArena() {
     const dot = SMV.dot = smCanvasTex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.5, 'rgba(255,255,255,0.8)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
     SMV.pts = new THREE.Points(pg, new THREE.PointsMaterial({ size: 0.22 * SMS, map: dot, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     SMV.pts.frustumCulled = false; G.add(SMV.pts); SMV.pg = pg;
+    SMV.shGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: '#ffe680', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.85 })); SMV.shGlow.scale.setScalar(1.1); G.add(SMV.shGlow);
     // Tremor rocks, the Rally Banner
     SMV.rocks = []; SMV.rockGeo = new THREE.ConeGeometry(0.5, 1.6, 6); SMV.rockMat = smStd('#7d6a5a', { roughness: 0.9, flatShading: true });
     const flag = new THREE.Group(); flag.visible = false; G.add(flag);
@@ -461,7 +464,7 @@ function smInReach(e) {
     if (SMSH.held || e.frozenT > 0 || e.hitCD > 0 || e.gone) return false;
     if (SMSH.pz * e.side < -0.05) return false;
     const dx = SMSH.px - e.p.x, dz = SMSH.pz - e.p.z, dy = SMSH.py - (e.p.y + SM_RY);
-    return Math.hypot(dx, dz) < SM_REACH && dy > -SM_RY - 0.3 && dy < SM_REACH_UP;
+    return Math.hypot(dx, dz) < SM_REACH + SM_BIRDIE_R && dy > -SM_RY - 0.3 - SM_BIRDIE_R && dy < SM_REACH_UP + SM_BIRDIE_R;
 }
 const smFaceTo = (e, x, z) => { e.ch.yaw = Math.atan2(x - e.p.x, z - e.p.z); };
 function smTouch(e) {
@@ -798,7 +801,7 @@ function smMyControl(e, dt, inp) {
     if (I.ult && !smUseUlt(e) && e.meter < 100) toast(`Ultimate is at ${Math.floor(e.meter)}%`);
     e.swingCD = Math.max(0, (e.swingCD || 0) - dt); e.setCD = Math.max(0, (e.setCD || 0) - dt);
     if (I.down && (e.swingCD > 0 || e.charging) && !(SM.state === 'serve' && SMSH.held === e)) I.down = false;   // still recovering from the last swing
-    if (I.down) { e.charging = true; e.chargeT = 0; e.pressT = 0.2; e.pressHit = false; e.swingAnim = 0.15; }
+    if (I.down) { e.charging = true; e.chargeT = 0; e.pressT = 0.3; e.pressHit = false; e.swingAnim = 0.15; }
     // pressing swing hits a shuttle that's already in reach right away; keep holding to charge a spike instead
     if (e.pressT > 0) {
         e.pressT -= dt;
@@ -1108,6 +1111,9 @@ function smFrame(dt) {
     sh.position.set(S.px, S.py, S.pz);
     if (S.held) sh.lookAt(SMX + S.px * SMS, (S.py + 1) * SMS, SMZ + S.pz * SMS);
     else if (sp > 0.3) sh.lookAt(SMX + (S.px + S.vx) * SMS, (S.py + S.vy) * SMS, SMZ + (S.pz + S.vz) * SMS);
+    SMV.shGlow.position.set(S.px, S.py, S.pz); SMV.shGlow.scale.setScalar(1.0 + Math.sin(simT * 8) * 0.12);
+    SMV.shRing.position.set(S.px, 0.03, S.pz); SMV.shRing.scale.setScalar(1 + Math.sin(simT * 8) * 0.1);
+    SMV.drop.visible = S.py > 0.3; SMV.drop.position.set(S.px, S.py / 2, S.pz); SMV.drop.scale.y = Math.max(0.01, S.py);
     SMV.shadow.position.set(S.px, 0.025, S.pz); SMV.shadow.scale.setScalar(1 + S.py * 0.15); SMV.shadow.material.opacity = clamp(0.45 - S.py * 0.05, 0.12, 0.45);
     const TP = SMV.trailPts;
     if (!S.held && SM.state === 'rally') { TP.unshift(S.px, S.py, S.pz); if (TP.length > 78) TP.length = 78; } else if (TP.length) TP.length = Math.max(0, TP.length - 6);

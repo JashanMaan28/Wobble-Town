@@ -37,7 +37,13 @@
         #caCur { display: flex; gap: 8px; align-items: center; min-width: 230px; }
         #caCur b { display: block; font-size: 0.8rem; } #caCur small { display: block; font-size: 0.66rem; font-weight: 600; color: #c9d1d9; }
         .cacur { width: 40px; height: 40px; border-radius: 10px; border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.5); flex: none; }
-        #caSw { display: flex; gap: 5px; flex-wrap: wrap; flex: 1; }
+        #caSw, #caPre { display: flex; gap: 5px; flex-wrap: wrap; flex: 1; }
+        #caPre button { width: 22px; height: 22px; border-radius: 6px; border: 2px solid rgba(255,255,255,0.35); }
+        #caPre button.on { border-color: #fff; box-shadow: 0 0 0 2px #ffd23f; }
+        #caPick { display: flex; gap: 6px; flex: none; }
+        #caPick canvas { border-radius: 8px; border: 2px solid rgba(255,255,255,0.4); cursor: crosshair; touch-action: none; }
+        .cacol { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+        #caCur { display: flex; gap: 10px; align-items: center; }
         #caSw button { width: 26px; height: 26px; border-radius: 7px; border: 2px solid rgba(255,255,255,0.35); }
         #caSw button.on { border-color: #fff; box-shadow: 0 0 0 2px #ffd23f; }
         .caem { font-size: 0.7rem; color: #9ea3aa; font-weight: 600; }

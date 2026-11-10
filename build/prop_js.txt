@@ -840,7 +840,7 @@ function phHostStartRound(n) {
     phSend(d); phApplyRound(d);
 }
 function phApplyRound(d) {
-    PH.round = d.n; PH.phase = 'hide'; PH.t = d.t; PH.survT = 0; PH.marks = []; PH.lock = null; PH.specFree = false; PH.specI = -1;
+    PH.round = d.n; PH.phase = 'hide'; PH.t = d.t; PH.survT = 0; PH.marks = []; PH.lock = null; PH.specFree = false; PH.specI = -1; PH.peek = false;
     PH.ents.forEach((e, i) => {
         if (d.ro[i] === 'x' && !e.gone) phGone(e);
         if (e.gone) return;
@@ -1136,7 +1136,8 @@ function phSeekerThink(e, dt) {
 const phCamDir = () => new V3(0, 0, -1).applyQuaternion(camera.quaternion);
 function phStepMe(dt, inp) {
     const e = PH.me; if (!e || e.gone) return;
-    if (e.role === 'spec') {
+    if (e.role !== 'hider') PH.peek = false;
+    if (e.role === 'spec' || PH.peek) {
         me.vel.set(0, 0, 0); cam.first = false;
         if (PH.specFree && !PH.over && PH.specPos) {
             const cp = Math.cos(cam.pitch), f = new V3(-Math.sin(cam.yaw) * cp, -Math.sin(cam.pitch), -Math.cos(cam.yaw) * cp), r = new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
@@ -1146,7 +1147,8 @@ function phStepMe(dt, inp) {
         }
         return;
     }
-    const frozen = PH.over || (e.role === 'seeker' && PH.phase === 'hide') || e.stunT > 0;
+    if (e.role !== 'hider') PH.peek = false;
+    const frozen = PH.over || (e.role === 'seeker' && PH.phase === 'hide') || e.stunT > 0 || PH.peek;
     const i2 = frozen ? { x: 0, y: 0, jump: false } : inp;
     if (e.role === 'seeker' || e.prop < 0) {
         cam.first = e.role === 'seeker';
@@ -1155,7 +1157,7 @@ function phStepMe(dt, inp) {
         cam.first = false;
         const T = PH.types[e.prop], fwd = new V3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)), right = new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
         const wish = fwd.multiplyScalar(i2.y).add(right.multiplyScalar(i2.x));
-        if (!e.locked) e.pyaw = angLerp(e.pyaw, cam.yaw + Math.PI, Math.min(1, dt * 12));
+        if (!e.locked && !PH.peek) e.pyaw = angLerp(e.pyaw, cam.yaw + Math.PI, Math.min(1, dt * 12));
         const [hx, hz] = phExt(T, e.pyaw);
         phPhysics(me, dt, wish, i2.jump, hx, hz, T.h, WALK * 0.95);
         me.yaw = e.pyaw;
@@ -1178,7 +1180,11 @@ function phAimProp() {
 function phKey(e) {
     const P = PH.me; if (!P || PH.over) return false;
     const c = e.code;
-    if (P.role === 'spec') {
+    if (c === 'KeyV' && P.role === 'hider') {   // hiders can watch the others: you stay put (and hidden) meanwhile
+        PH.peek = !PH.peek; PH.specFree = false; PH.specPos = null; if (PH.peek) phSpecTarget();
+        toast(PH.peek ? '👁 Watching the others · you stay hidden where you are · V to go back' : 'Back to your prop', 1600); Sound.click(); return true;
+    }
+    if (P.role === 'spec' || PH.peek) {
         if (c === 'ArrowRight' || c === 'ArrowLeft') { phSpecNext(c === 'ArrowRight' ? 1 : -1); Sound.click(); return true; }
         if (c === 'KeyF') { PH.specFree = !PH.specFree; if (PH.specFree) PH.specPos = camera.position.clone(); else phSpecTarget(); Sound.click(); return true; }
     }
@@ -1245,7 +1251,7 @@ function phAnimate(dt) {
 function phCamera(dt) {
     const e = PH.me; if (!e) return;
     cam.dist = lerp(cam.dist, cam.distT, 1 - Math.pow(0.0001, dt));
-    if (e.role === 'spec' && !PH.over) {
+    if ((e.role === 'spec' || PH.peek) && !PH.over) {
         cam.first = false;
         const tg = PH.specFree ? null : phSpecTarget();
         if (!tg) {
@@ -1324,11 +1330,13 @@ function phHud(dt) {
         $('phHpN').innerHTML = `${hpE.role === 'hider' ? '' : '❤ '}${Math.max(0, Math.round(hpE.hp))}<small>/${mx}</small> <span class="ph-sc">★ ${e.score}</span>`;
     }
     const autoIn = PH.cfg.auto && PH.phase === 'hunt' && e.role === 'hider' && T ? Math.max(0, Math.ceil(e.autoT)) : -1;
-    const hint = PH.over ? '' : e.role === 'spec'
+    const hint = PH.over ? '' : PH.peek
+        ? `👁 <b>Watching</b> · you're still hidden where you left your prop · <kbd>Click</kbd> / <kbd>←</kbd> <kbd>→</kbd> switch player · <kbd>F</kbd> free camera · <kbd>V</kbd> back to your prop`
+        : e.role === 'spec'
         ? (PH.specFree ? `<kbd>WASD</kbd> fly · <kbd>Space</kbd> up · <kbd>Shift</kbd> down · <kbd>F</kbd> follow a player · <kbd>Tab</kbd> scores` : `<kbd>Click</kbd> / <kbd>←</kbd> <kbd>→</kbd> switch player · <kbd>F</kbd> free camera · <kbd>Wheel</kbd> zoom · <kbd>Tab</kbd> scores`)
         : e.role === 'hider'
         ? (T ? `<kbd>E</kbd> copy another prop · <kbd>R</kbd> ${e.locked ? 'unlock' : 'lock'} rotation · <kbd>T</kbd> taunt (+3)${e.tauntCd > 0 ? ` <i>${Math.ceil(e.tauntCd)}s</i>` : ''} · <kbd>Space</kbd> jump · <kbd>Wheel</kbd> zoom${autoIn >= 0 ? `<div class="ph-auto${autoIn <= 5 ? ' warn' : ''}">🔊 Auto taunt in ${autoIn}s · taunt yourself for +3</div>` : ''}`
-            : `Aim at a prop + <kbd>E</kbd> (or click) to become it · <kbd>WASD</kbd> move · <kbd>Space</kbd> jump`)
+            : `Aim at a prop + <kbd>E</kbd> (or click) to become it · <kbd>WASD</kbd> move · <kbd>Space</kbd> jump`) + ' · <kbd>V</kbd> watch the others'
         : `<kbd>Click</kbd> blast a prop · hits on hiders +1 and heal you${PH.cfg.lock ? ' and lock your aim on' : ''} · real props cost ${PH_MISS} ❤ · <kbd>Tab</kbd> scores${e.caught && PH.phase === 'hunt' ? ' · <kbd>V</kbd> spectate' : ''}`;
     if (hint !== PH.hintKey) { $('phHint').innerHTML = hint; PH.hintKey = hint; }
     // center
@@ -1422,6 +1430,7 @@ function phStart(net) {
     if (!isTouch) lockPointer();
 }
 function phClear() {
+    PH.peek = false;
     for (const e of PH.ents) phDropEnt(e);
     PH.ents = []; PH.me = null; PH.marks = []; PH.aim = -1; PH.lock = null; PH.specI = -1; PH.specFree = false; PH.specPos = null;
     if (PH.vm && PH.vm.parent) scene.remove(PH.vm);
@@ -1607,11 +1616,11 @@ mgRegister({
     frame: (dt) => phFrame(dt),
     animate: (dt) => phAnimate(dt),
     key: (e) => phKey(e),
-    mouseDown(e) { if (PH.over || !PH.me) return true; if (e.button === 0 && PH.me.role === 'spec') { phSpecNext(1); Sound.click(); return true; } if (e.button === 0) { if (PH.me.role === 'seeker') PH.fireHeld = true; else if (PH.aim >= 0) { const p = PH.props[PH.aim]; if (phBecome(PH.me, p.t, p.yaw)) Sound.pop(); } } return true; },
+    mouseDown(e) { if (PH.over || !PH.me) return true; if (e.button === 0 && (PH.me.role === 'spec' || PH.peek)) { phSpecNext(1); Sound.click(); return true; } if (e.button === 0) { if (PH.me.role === 'seeker') PH.fireHeld = true; else if (PH.aim >= 0) { const p = PH.props[PH.aim]; if (phBecome(PH.me, p.t, p.yaw)) Sound.pop(); } } return true; },
     mouseUp(e) { if (e.button === 0) PH.fireHeld = false; return true; },
     mouseMove(e, locked) {
         if (!locked) return true;
-        const z = camera.fov / 70 * settings.sens, sk = PH.me && (PH.me.role === 'seeker' || (PH.me.role === 'spec' && PH.specFree));
+        const z = camera.fov / 70 * settings.sens, sk = PH.me && (PH.me.role === 'seeker' || ((PH.me.role === 'spec' || PH.peek) && PH.specFree));
         if (PH.lock) PH.lock.pull += Math.abs(e.movementX) + Math.abs(e.movementY);
         cam.yaw -= e.movementX * 0.0045 * z; cam.pitch = clamp(cam.pitch + e.movementY * 0.0035 * z, sk ? -1.45 : -0.55, sk ? 1.45 : 1.35);
         return true;
