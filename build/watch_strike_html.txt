@@ -1,0 +1,11 @@
+<!-- watching Wobble Strike -->
+<div id="wsInfo" class="hidden"></div>
+<div id="wsBar" class="hidden"><div class="wst"><div class="wsl"><b>👁 WATCHING</b> Wobble Strike · <span id="wsWho"></span></div><div class="wsk" id="wsKeys"></div></div><button class="obtn" id="wsPrev" title="Previous player">◀</button><button class="obtn" id="wsNextB" title="Next player">▶</button><button class="obtn" id="wsViewB" title="Change view">👁</button><button class="obtn solid" id="wsLeave">Leave</button></div>
+<div id="wsResults" class="overlay hidden">
+    <div class="lobby results">
+        <h2 id="wsResTitle">MATCH OVER</h2>
+        <p id="wsResSub"></p>
+        <div id="wsResTable"></div>
+        <div class="edfoot"><button class="obtn solid" id="wsResTown">Back to town</button></div>
+    </div>
+</div>
