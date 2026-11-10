@@ -368,9 +368,9 @@ function smSimStep(s, dt) {
 const SMSIM = { px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, curve: 0, netted: false };
 function smSimLand(px, py, pz, vx, vy, vz, curve) {
     Object.assign(SMSIM, { px, py, pz, vx, vy, vz, curve, netted: false });
-    let t = 0, path = 0;
-    while (t < 9) { const x = SMSIM.px, z = SMSIM.pz; t += SM_DT; const ev = smSimStep(SMSIM, SM_DT); path += Math.hypot(SMSIM.px - x, SMSIM.pz - z); if (ev === 3) break; }
-    return { x: SMSIM.px, z: SMSIM.pz, t, netted: SMSIM.netted, path };
+    let t = 0, path = 0, wall = null;
+    while (t < 9) { const x = SMSIM.px, z = SMSIM.pz; t += SM_DT; const ev = smSimStep(SMSIM, SM_DT); path += Math.hypot(SMSIM.px - x, SMSIM.pz - z); if (ev === 1 && !wall) wall = { x: SMSIM.px, y: SMSIM.py, z: SMSIM.pz }; if (ev === 3) break; }
+    return { x: SMSIM.px, z: SMSIM.pz, t, netted: SMSIM.netted, path, wall };
 }
 function smSolveShot(fx, fy, fz, side, tx, tz, kind, charge, curve, mul = 1, rel = 0.6) {
     let dx = tx - fx, dz = tz - fz; const D = Math.hypot(dx, dz) || 1; dx /= D; dz /= D;
@@ -394,6 +394,17 @@ function smSolveShot(fx, fy, fz, side, tx, tz, kind, charge, curve, mul = 1, rel
         if (good(fire(hi, th))) return { v: vel(hi, th), kind: kind === 'smash' || kind === 'drive' ? 'lob' : kind };
     }
     return { v: vel(15, 1.1), kind: 'lob' };
+}
+function smLookShot(e, charge, fy) {
+    const f = smCamDir(), dx = Math.sin(f.a), dz = -Math.cos(f.a);
+    const rel = clamp((fy - e.p.y - 0.4) / 2.6, 0, 1), smash = charge >= 0.95 || e.overdrive;
+    // looking level-ish (the normal camera) arcs it up; look down to hit down, up to hit high
+    let th = smash ? -0.17 - (SM.cam.pitch - 0.27) * 0.8 + (rel - 0.4) * 0.3   // a spike already points down, and turns less as you look around
+        : 0.62 - (SM.cam.pitch - 0.27) * 1.45 + (rel - 0.4) * 0.5;
+    th = clamp(th, -1.25, 1.45);
+    const sp = smash ? lerp(29, 36, Math.min(1, charge)) * (e.overdrive ? 1.22 : 1) : lerp(10, 15.5, charge);   // tap: mid-court · full: their back line
+    const kind = smash && fy > 1.6 ? 'smash' : th < 0.3 || charge > 0.5 ? 'drive' : 'lob';
+    return { v: [dx * sp * Math.cos(th), sp * Math.sin(th), dz * sp * Math.cos(th)], kind };
 }
 const SMPRED = { n: 0, xs: new Float32Array(600), ys: new Float32Array(600), zs: new Float32Array(600), t0: 0, land: { x: 0, z: 0 }, landN: 0, claim: [null, null] };
 function smPredict() {
@@ -480,12 +491,12 @@ function smLaunch(e, v, kind, curve) {
     if (SM.net) Net.gsend('smash', { k: 'L', n: SMSH.n, s: [SMSH.px, SMSH.py, SMSH.pz, SMSH.vx, SMSH.vy, SMSH.vz, SMSH.curve].map(v => Math.round(v * 1000) / 1000), i: e.i, kd: kind, tm: SM.touches, lt: SM.lastHitTeam, j: SM.lastJump ? 1 : 0, ra: SM.rally });
     if (smHost() && SM.touches[e.team] > 3) smAward(1 - e.team, 'TOO MANY TOUCHES', 'Only 3 touches per side');
 }
-function smHit(e, kind, charge, tx, tz) {
+function smHit(e, kind, charge, tx, tz, look) {
     if (e.overdrive) { kind = 'smash'; charge = 1; }
     if (kind === 'smash' && SMSH.py < 1.6) kind = 'drive';
     const curve = e.curveShots > 0 ? (Math.random() < 0.5 ? -1 : 1) * 11 : 0;
     const rel = clamp((SMSH.py - e.p.y - 0.4) / 2.6, 0, 1);   // where on your body you met it: feet 0 … overhead 1
-    const sol = smSolveShot(SMSH.px, SMSH.py, SMSH.pz, e.side, tx, tz, kind, charge, curve, e.overdrive ? 1.22 : 1, rel);
+    const sol = look ? smLookShot(e, charge, SMSH.py) : smSolveShot(SMSH.px, SMSH.py, SMSH.pz, e.side, tx, tz, kind, charge, curve, e.overdrive ? 1.22 : 1, rel);
     if (curve) e.curveShots--;
     e.overdrive = false; e.hitCD = 0.3; e.swingAnim = 0; e.swingN++;
     smTouch(e);
@@ -516,9 +527,9 @@ function smSet(e, to) {
     if (e.mine && !to) smTask('set');
     smLaunch(e, [(tx - SMSH.px) / tFall, vy, (tz - SMSH.pz) / tFall], 'set', 0);
 }
-function smServe(e, tx, tz) {
+function smServe(e, tx, tz, lookCharge) {
     const rp = smRacketPt(e); SMSH.px = rp.x; SMSH.py = Math.max(rp.y, 1.1); SMSH.pz = rp.z;
-    const sol = smSolveShot(SMSH.px, SMSH.py, SMSH.pz, e.side, tx, tz, 'serve', 0, 0);
+    const sol = lookCharge !== undefined ? smLookShot(e, Math.min(lookCharge, 0.9), SMSH.py) : smSolveShot(SMSH.px, SMSH.py, SMSH.pz, e.side, tx, tz, 'serve', 0, 0);
     SM.touches = [0, 0]; SM.touches[e.team] = 1; SM.lastHitTeam = e.team; SM.lastHitter = e; SM.rally = 1; SM.wallAfterHit = false;
     e.swingAnim = 0; e.swingN++; e.hitCD = 0.4;
     smHitFx(e, 'serve'); smAct(e, 'serve');
@@ -801,15 +812,7 @@ function smMyControl(e, dt, inp) {
     if (I.ult && !smUseUlt(e) && e.meter < 100) toast(`Ultimate is at ${Math.floor(e.meter)}%`);
     e.swingCD = Math.max(0, (e.swingCD || 0) - dt); e.setCD = Math.max(0, (e.setCD || 0) - dt);
     if (I.down && (e.swingCD > 0 || e.charging) && !(SM.state === 'serve' && SMSH.held === e)) I.down = false;   // still recovering from the last swing
-    if (I.down) { e.charging = true; e.chargeT = 0; e.pressT = 0.3; e.pressHit = false; e.swingAnim = 0.15; }
-    // pressing swing hits a shuttle that's already in reach right away; keep holding to charge a spike instead
-    if (e.pressT > 0) {
-        e.pressT -= dt;
-        if (e.charging && !e.pressHit && SM.state === 'rally' && smInReach(e)) {
-            e.pressHit = true; e.charging = false; e.swingAnim = 0; e.swingCD = SM_SWING_CD;
-            if (SM.aimMate && !e.overdrive) smSet(e, SM.aimMate); else smHit(e, 'lob', 0, SM.aim.x, SM.aim.z);
-        }
-    }
+    if (I.down) { e.charging = true; e.chargeT = 0; e.swingAnim = 0.15; }   // press: charge · release: swing
     if (e.charging) {
         const b = e.chargeT; e.chargeT += dt;
         if (b < SM_CHARGE_T && e.chargeT >= SM_CHARGE_T) { smSnd.charged(); smBurst(e.p.x, 1.2, e.p.z, 12, '#f1c40f', 2, 2, 0.4, 0); }
@@ -819,8 +822,8 @@ function smMyControl(e, dt, inp) {
         e.charging = false;
         const c = clamp((e.chargeT - 0.12) / (SM_CHARGE_T - 0.12), 0, 1);
         smFaceTo(e, SM.aim.x, SM.aim.z);
-        if (SM.state === 'serve' && SMSH.held === e) smServe(e, SM.aim.x, SM.aim.z);
-        else if (!e.pressHit) { smStartSwing(e, c); e.swingCD = SM_SWING_CD; }
+        if (SM.state === 'serve' && SMSH.held === e) smServe(e, 0, 0, c);
+        else { smStartSwing(e, c); e.swingCD = SM_SWING_CD; }
     }
     // set: stays ready for a moment, so pressing a little early still sets
     if (I.set && SM.state === 'rally' && e.setCD <= 0) { e.setT = 0.35; e.setCD = SM_SET_CD; e.swingAnim = 0.4; }
@@ -831,7 +834,7 @@ function smMyControl(e, dt, inp) {
             e.swingDone = true;
             const c = e.swingCharge;
             if (SM.aimMate && c < 0.95 && !e.overdrive) smSet(e, SM.aimMate);
-            else smHit(e, c >= 0.95 ? 'smash' : 'lob', c, SM.aim.x, SM.aim.z);
+            else smHit(e, c >= 0.95 ? 'smash' : 'lob', c, 0, 0, true);
         }
     }
     for (const k in I) I[k] = false;
@@ -1078,7 +1081,7 @@ function smFrame(dt) {
     if (!SM.active || !SM.me) return;
     const e = SM.me, C = SM.cam;
     if (isTouch) {   // touch drags turn the town camera: follow its changes
-        if (SM.tcy !== undefined) { C.yaw -= cam.yaw - SM.tcy; C.pitch = clamp(C.pitch + (cam.pitch - SM.tcp), 0.04, 0.62); }
+        if (SM.tcy !== undefined) { C.yaw -= cam.yaw - SM.tcy; C.pitch = clamp(C.pitch + (cam.pitch - SM.tcp), -0.6, 1.4); }
         SM.tcy = cam.yaw; SM.tcp = cam.pitch;
     }
     const f = smCamDir();
@@ -1092,20 +1095,21 @@ function smFrame(dt) {
     if (SM.shake > 0) { camera.position.x += (Math.random() - 0.5) * SM.shake * 0.7; camera.position.y += (Math.random() - 0.5) * SM.shake * 0.7; SM.shake = Math.max(0, SM.shake - dt * 1.6); }
     camera.updateMatrixWorld();
     sky.position.copy(camera.position);
-    // aim: where the centre of the screen meets the floor, kept on their court
-    const o = { x: (camera.position.x - SMX) / SMS, y: camera.position.y / SMS, z: (camera.position.z - SMZ) / SMS };
-    let ax, az; if (f.y < -0.01) { const t = -o.y / f.y; ax = o.x + f.x * t; az = o.z + f.z * t; } else { ax = o.x + f.x * 40; az = -e.side * SM_L; }
-    SM.aimMate = null; SM.aimWall = false;
+    // pass target: the reticle on a teammate
+    SM.aimMate = null;
     for (const q of smTeam(e.team)) {
         if (q === e) continue;
         const vx = q.ch.pos.x - camera.position.x, vy = q.ch.pos.y + 4 - camera.position.y, vz = q.ch.pos.z - camera.position.z, vl = Math.hypot(vx, vy, vz);
         if ((vx * f.x + vy * f.y + vz * f.z) / vl > Math.cos(0.12) && vl < 16 * SMS) { SM.aimMate = q; break; }
     }
-    az = smZc(az, -e.side, 0.9, SM_L - 0.3);
-    if (Math.abs(ax) > SM_HW) { SM.aimWall = true; ax = Math.sign(ax) * Math.min(Math.abs(ax), SM_HW + 5); }
-    SM.aim.set(ax, 0, az);
-    // where a bank shot comes down: the aim point mirrored back across the wall
-    SM.aimShow = { x: SM.aimWall ? clamp(Math.sign(ax) * 2 * SM_HW - ax, -SM_HW + 0.35, SM_HW - 0.35) : ax, z: az };
+    // the shot you'd hit right now: from the shuttle if it's close, else from your racket
+    const near = !SMSH.held && SMSH.pz * e.side > -0.05 && Math.hypot(SMSH.px - e.p.x, SMSH.pz - e.p.z) < 4.5;
+    const from = SMSH.held === e ? smRacketPt(e) : near ? { x: SMSH.px, y: SMSH.py, z: SMSH.pz } : smRacketPt(e);
+    const chg = e.charging ? clamp((e.chargeT - 0.12) / (SM_CHARGE_T - 0.12), 0, 1) : 0;
+    const shot = smLookShot(e, SMSH.held === e ? Math.min(chg, 0.9) : chg, from.y), r = smSimLand(from.x, from.y, from.z, ...shot.v, 0);
+    SM.aimWall = !!r.wall; SM.aimWallP = r.wall; SM.aimBad = r.netted || r.z * e.side > -0.05 || Math.abs(r.z) > SM_L;
+    SM.aim.set(e.p.x + Math.sin(f.a) * 10, 0, e.p.z - Math.cos(f.a) * 10);   // which way you face while swinging
+    SM.aimShow = { x: clamp(r.x, -SM_HW, SM_HW), z: r.z };
     // shuttle, its shadow, trail, aim ring, landing marker
     const S = SMSH, sh = SMV.sh, sp = Math.hypot(S.vx, S.vy, S.vz);
     sh.position.set(S.px, S.py, S.pz);
@@ -1124,10 +1128,9 @@ function smFrame(dt) {
     const ch = e.charging ? clamp(e.chargeT / SM_CHARGE_T, 0, 1) : 0;
     SMV.aim.position.set(SM.aimShow.x, 0.035, SM.aimShow.z); SMV.aim.scale.setScalar(1 - ch * 0.35);
     SMV.aim.material.opacity = (SM.state === 'rally' || SM.state === 'serve') && !SM.over && !(SM.aimMate && ch < 1) ? 0.55 + Math.sin(simT * 6) * 0.15 : 0;
-    SMV.aim.material.color.set(ch >= 1 || e.overdrive ? '#ff9f43' : SM.aimWall ? '#00e5ff' : '#f1c40f');
-    if (SM.aimWall && SMV.aim.material.opacity > 0) {
-        const wx = Math.sign(SM.aim.x) * (SM_HW + 0.02), k = (wx - e.p.x) / (SM.aim.x - e.p.x || 1);
-        SMV.wallMark.position.set(wx, 1.6, e.p.z + (SM.aim.z - e.p.z) * clamp(k, 0, 1)); SMV.wallMark.material.opacity = 0.85;
+    SMV.aim.material.color.set(SM.aimBad ? '#ff4d4d' : ch >= 1 || e.overdrive ? '#ff9f43' : SM.aimWall ? '#00e5ff' : '#f1c40f');
+    if (SM.aimWall && SM.aimWallP && SMV.aim.material.opacity > 0) {
+        const W = SM.aimWallP; SMV.wallMark.position.set(Math.sign(W.x) * (SM_HW + 0.02), W.y, W.z); SMV.wallMark.material.opacity = 0.85;
     } else SMV.wallMark.material.opacity = 0;
     if (SM.state === 'rally' && SMPRED.landN && SMPRED.land.z * e.side > 0) { SMV.land.position.set(SMPRED.land.x, 0.03, SMPRED.land.z); SMV.land.material.color.set(Math.abs(SMPRED.land.z) > SM_L ? '#ff6b6b' : '#ffffff'); SMV.land.material.opacity = 0.35; }
     else if (SM.state !== 'point' && SM.state !== 'ending') SMV.land.material.opacity = Math.max(0, SMV.land.material.opacity - dt * 2);
@@ -1447,7 +1450,7 @@ mgRegister({
         if (!locked && !isTouch) return true;
         const z = settings.sens || 1;
         SM.cam.yaw = Math.atan2(Math.sin(SM.cam.yaw + e.movementX * 0.0024 * z), Math.cos(SM.cam.yaw + e.movementX * 0.0024 * z));   // all the way round
-        SM.cam.pitch = clamp(SM.cam.pitch + e.movementY * 0.0018 * z, 0.04, 0.62);
+        SM.cam.pitch = clamp(SM.cam.pitch + e.movementY * 0.0018 * z, -0.6, 1.4);
         return true;
     },
     wheel(e) { SM.cam.dist = clamp(SM.cam.dist * (e.deltaY > 0 ? 1.08 : 1 / 1.08), 5, 11); },
