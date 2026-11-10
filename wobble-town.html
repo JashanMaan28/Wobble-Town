@@ -6,7 +6,7 @@
     <title>Wobble Town</title>
 <script>
 (function () {
-    var BUILD = 202611092327, K = 'wobbleTown.update.';
+    var BUILD = 202611100217, K = 'wobbleTown.update.';
     try {
         if (/[?&]noupdate\b/.test(location.search) || !BUILD) return;
         var b = +localStorage.getItem(K + 'build') || 0, data = b > BUILD && localStorage.getItem(K + 'html');
@@ -718,6 +718,54 @@
         .admrow img { width: 36px; height: 36px; border-radius: 8px; } .admn { flex: 1; min-width: 0; display: flex; flex-direction: column; } .admn span { color: var(--sub); font-size: 0.78rem; } .admn .mut { color: #ffb36b; font-style: normal; }
         .admb { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; } .admb button { padding: 5px 9px; border-radius: 8px; background: #4b4d52; color: #fff; font-size: 0.76rem; font-weight: 700; } .admb button:hover { background: #5a5c62; }
         .admb button.warn:hover, .obtn.warn:hover { background: #b03a3a; } .admnone { color: var(--sub); font-size: 0.85rem; padding: 4px; }
+        #xStam { position: fixed; left: 50%; bottom: 92px; width: 140px; height: 7px; margin-left: -70px; border-radius: 4px; background: rgba(0,0,0,0.45); overflow: hidden; z-index: 15; pointer-events: none; }
+        #xStam i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #5ee6ff, #7dff9a); } #xStam.low i { background: #ff9a3c; }
+        #xRun { position: fixed; right: 18px; bottom: 150px; width: 58px; height: 58px; border-radius: 50%; background: rgba(240,242,245,0.85); font-size: 1.6rem; z-index: 16; } #xRun.on { background: #7dff9a; }
+        #xRdy { display: flex; gap: 12px; align-items: center; background: rgba(46,158,91,0.14); border: 2px solid #3bd97a; border-radius: 12px; padding: 8px 12px; margin: 10px 0 4px; font-size: 0.9rem; }
+        #xRdy button { padding: 8px 14px; border-radius: 10px; background: #4b4d52; color: #fff; font-weight: 800; white-space: nowrap; } #xRdy button.on { background: #2e9e5b; } #xRdy button:hover { filter: brightness(1.15); }
+        .xrdy { margin-right: 3px; }
+        #chatLog p time { color: #8a8f98; font-size: 0.7rem; margin-right: 5px; font-variant-numeric: tabular-nums; }
+        #chatLog p.mention { background: rgba(255,210,63,0.16); border-left: 3px solid #ffd23f; padding-left: 5px; border-radius: 4px; }
+        #chat { position: fixed; } #chatNew { position: absolute; left: 50%; transform: translateX(-50%); bottom: 40px; padding: 3px 10px; border-radius: 10px; background: #2e7dd7; color: #fff; font-size: 0.74rem; font-weight: 700; z-index: 3; }
+        /* ---------- watching Wobble Brawl / Wobble Kart ---------- */
+        #wHud { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 18; display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; border-radius: 14px; background: rgba(10,12,20,0.74); color: #fff; pointer-events: none; max-width: calc(100vw - 24px); box-shadow: 0 6px 22px rgba(0,0,0,0.35); font-style: normal; }
+        #wHud .wt { font-size: 0.98rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        #wHud .wt i { font-style: normal; color: #ffd23f; letter-spacing: 1px; }
+        #wHud .wk { font-size: 0.74rem; color: rgba(255,255,255,0.78); font-weight: 600; margin-top: 4px; white-space: nowrap; }
+        #wHud .wk kbd { font-size: 0.7rem; padding: 1px 6px; }
+        #wHud .wtx { min-width: 0; overflow: hidden; }
+        #wHud button { pointer-events: auto; flex: none; padding: 9px 14px; font-size: 0.9rem; background: rgba(255,255,255,0.08); color: #fff; }
+        #wHud button:hover { background: rgba(255,80,80,0.35); }
+        #wResBox .atrow { grid-template-columns: 34px 34px 1fr 74px 50px 50px 64px; }
+        #wResBox.kr .atrow { grid-template-columns: 40px 34px 1fr 110px; }
+        #wResBox .atrow.t0 span:first-of-type { color: #8cc0ff; } #wResBox .atrow.t1 span:first-of-type { color: #ff9a9a; }
+        #wResBox .atrow.win { color: #ffd23f; }
+        .inMG-watch_brawl #bAbil, .inMG-watch_brawl #bLeft, .inMG-watch_brawl #bCross, .inMG-watch_brawl #bClick, .inMG-watch_brawl #bLockR,
+        .inMG-watch_kart #kItemBox, .inMG-watch_kart #kItemKey, .inMG-watch_kart #kHint, .inMG-watch_kart #kTouch, .inMG-watch_kart #kWrong, .inMG-watch_kart #kDrift { display: none !important; }
+        @media (max-width: 760px) { #wHud .wk { display: none; } }
+        /* ---------- watching Wobble Strike ---------- */
+        .tWatch #xhair, .tWatch #scope, .tWatch #hitmark, .tWatch #aVignette, .tWatch #tStun, .tWatch #tDark, .tWatch #tFlash, .tWatch #tAbil, .tWatch #aReload, .tWatch #aClick, .tWatch #tUseBar, .tWatch #ammoNum, .tWatch #slots, .tWatch #tBuy, .tWatch #aTouch, .tWatch #arenaResults { display: none !important; }
+        .tWatch #tScore b.ally { background: rgba(255,107,90,0.42); } .tWatch #tScore b.foe { background: rgba(95,184,255,0.42); }
+        .tWatch.wsDM #tScore b.ally, .tWatch.wsDM #tScore b.foe { background: rgba(255,255,255,0.12); }
+        .tWatch #tTeamL .tp { border-bottom-color: #ff6b5a; } .tWatch #tTeamR .tp { border-bottom-color: #5fb8ff; }
+        .tWatch .tp.wsF { box-shadow: inset 0 0 0 2px #ffd23f; }
+        .tWatch.wsNoF #aHealth, .tWatch.wsNoF #aAmmo { display: none; }
+        .tWatch #aHealth, .tWatch #aAmmo { bottom: 84px; }
+        .tWatch #tHint { color: #ffb0ef; bottom: 150px; }
+        .tWatch #nades .wsr { color: var(--sub); font-size: 0.78rem; font-weight: 600; }
+        .tWatch #wName { font-size: 1.15rem; color: #fff; }
+        .tsep.ws0 { background: rgba(255,107,90,0.25); } .tsep.ws1 { background: rgba(95,184,255,0.25); }
+        #wsInfo { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 16; display: flex; gap: 22px; font-size: 0.68rem; letter-spacing: 1px; font-weight: 800; pointer-events: none; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+        #wsInfo:empty { display: none; }
+        #wsBar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 17; display: flex; align-items: center; gap: 6px; background: rgba(18,18,21,0.8); border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 7px 8px 7px 14px; max-width: calc(100vw - 32px); }
+        #wsBar .wst { min-width: 0; margin-right: 8px; }
+        #wsBar .wsl { font-size: 0.9rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        #wsBar .wsl > b:first-child { color: #ffd23f; letter-spacing: 1px; }
+        #wsBar .wsl i { color: #ff7b7b; font-style: normal; } #wsBar .wsc { color: #dfe6ee; }
+        #wsBar .wsk { font-size: 0.7rem; color: var(--sub); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        #wsBar .wsk kbd { font-size: 0.62rem; padding: 0 4px; }
+        #wsBar button { flex: none; padding: 7px 11px; }
+        @media (max-width: 760px) { #wsBar { bottom: 8px; padding: 6px; } #wsBar .wsk { display: none; } .tWatch #aHealth { width: 160px; } .tWatch #aHealth, .tWatch #aAmmo { bottom: 64px; } #wsInfo { top: 52px; gap: 10px; font-size: 0.6rem; } }
         /* title + loading */
         #title { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(180deg, rgba(0,0,0,0.15), rgba(0,0,0,0.55)); }
         .logo { font-size: 4.2rem; font-weight: 900; letter-spacing: 2px; line-height: 0.95; text-align: center; text-shadow: 0 6px 0 rgba(0,0,0,0.35); transform: rotate(-3deg); }
@@ -745,7 +793,7 @@
     <div id="netChip" class="net-off"><i></i>single player</div><button id="admChip" class="hidden" title="Admin panel">🛡️ Admin</button>
     <div id="clock"><b id="clockTime">08:00 AM</b><span id="clockDay">Monday</span></div>
     <div id="placeName">WOBBLE TOWN</div>
-    <div id="chat"><div id="chatLog"></div><input id="chatIn" maxlength="120" placeholder="To chat click here or press / key"><button id="chatChan" class="hidden">All</button></div>
+    <div id="chat"><div id="chatLog"></div><input id="chatIn" maxlength="120" placeholder="To chat click here or press / key"><button id="chatChan" class="hidden">All</button><button id="chatNew" class="hidden">↓ New messages</button></div>
     <div id="players"><div id="partyBox" class="hidden"></div><h5>People</h5><div id="plist"></div></div>
     <div id="side">
         <button class="sidebtn" id="sbGames" title="All games (G)"><svg viewBox="0 0 24 24" fill="#333"><path d="M7 7h10a5 5 0 015 5v2.5a3.5 3.5 0 01-6.3 2.1L14.5 15h-5l-1.2 1.6A3.5 3.5 0 012 14.5V12a5 5 0 015-5zm-.5 3v1.5H5V13h1.5v1.5H8V13h1.5v-1.5H8V10zm9.8.2a1.1 1.1 0 100 2.2 1.1 1.1 0 000-2.2zm-2.2 2.3a1.1 1.1 0 100 2.2 1.1 1.1 0 000-2.2z"/></svg>Games</button>
@@ -1056,6 +1104,37 @@
         <div class="edfoot"><button class="obtn" id="admClear">Clear everyone's chat</button><button class="obtn" id="admRefresh">Refresh</button><button class="obtn warn" id="admOut">Log out</button></div>
     </div>
 </div>
+<!-- sprint stamina, touch run button, ready bar -->
+<div id="xStam" class="hidden"><i></i></div>
+<button id="xRun" class="hidden" title="Run">🏃</button>
+<div id="xRdy" class="hidden"></div>
+<!-- Watching Wobble Brawl / Wobble Kart (spectator HUD + results) -->
+<div id="wHud" class="hidden">
+    <div class="wtx">
+        <div class="wt"><i>👁 WATCHING</i> <b id="wGame">Wobble Brawl</b> · <span id="wWho"></span></div>
+        <div class="wk"><kbd>←</kbd> <kbd>→</kbd> / <kbd>Click</kbd> switch player · <kbd>V</kbd> camera: <b id="wCam">Follow</b><span id="wDrag"> · drag to look</span> · <kbd>Esc</kbd> menu</div>
+    </div>
+    <button class="obtn" id="wLeave">Leave ✕</button>
+</div>
+<div id="wRes" class="overlay hidden">
+    <div class="lobby" id="wResBox">
+        <h2 id="wResT"></h2>
+        <p id="wResS"></p>
+        <div id="wResTable"></div>
+        <div class="edfoot"><button class="obtn solid" id="wResTown">Back to Town <small>Enter</small></button></div>
+    </div>
+</div>
+<!-- watching Wobble Strike -->
+<div id="wsInfo" class="hidden"></div>
+<div id="wsBar" class="hidden"><div class="wst"><div class="wsl"><b>👁 WATCHING</b> Wobble Strike · <span id="wsWho"></span></div><div class="wsk" id="wsKeys"></div></div><button class="obtn" id="wsPrev" title="Previous player">◀</button><button class="obtn" id="wsNextB" title="Next player">▶</button><button class="obtn" id="wsViewB" title="Change view">👁</button><button class="obtn solid" id="wsLeave">Leave</button></div>
+<div id="wsResults" class="overlay hidden">
+    <div class="lobby results">
+        <h2 id="wsResTitle">MATCH OVER</h2>
+        <p id="wsResSub"></p>
+        <div id="wsResTable"></div>
+        <div class="edfoot"><button class="obtn solid" id="wsResTown">Back to town</button></div>
+    </div>
+</div>
 <div id="toast"></div>
 <div id="socNotes"></div>
 
@@ -1152,12 +1231,35 @@ const SKEY = 'wobbleTown.settings.v1', AKEY = 'wobbleTown.avatar.v1';
 const settings = { sens: 1, camMode: 'classic', shiftLock: true, quality: 'high', volume: 0.7, fps: false, dayCycle: true, leftDrag: true };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) { /* ignore */ }
 const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) { /* ignore */ } };
+// performance state (perf_js.txt has the rest)
+const PERF = { prMax: 99, ceil: 99, last: 0, hold: 4000, wT: 0, wN: 0, bad: 0, good: 0, upAt: -1e9, upFrom: 99, told: false, pending: null, avg: 0, tier: '', gpu: '', clk: '', day: '' };
+(() => {
+    let saved = {}; try { saved = JSON.parse(localStorage.getItem(SKEY) || '{}') || {}; } catch (e) { /* ignore */ }
+    if (settings.autoRes === undefined) settings.autoRes = true;
+    // older saves wrote every setting, so only a quality other than the default 'high' was surely the player's own pick
+    if (settings.qualityUser === undefined) settings.qualityUser = !!saved.quality && saved.quality !== 'high';
+    if (settings.autoRes !== false && settings.perfPR > 0) PERF.prMax = settings.perfPR;
+    if (settings.qualityUser || settings.qualityAuto) return;   // decided before (by the player, or by this on an earlier visit)
+    let gpu = '';
+    try {
+        const c = document.createElement('canvas'), gl = c.getContext('webgl');
+        if (gl) { const e = gl.getExtension('WEBGL_debug_renderer_info'); gpu = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || ''); const l = gl.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); }
+    } catch (e) { /* ignore */ }
+    const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 8, cros = /CrOS/.test(navigator.userAgent || '');
+    const soft = /swiftshader|llvmpipe|softpipe|software/i.test(gpu);
+    const weakGpu = /mali|powervr|adreno|videocore|intel.*\b(hd|uhd) graphics\b/i.test(gpu) && !/iris/i.test(gpu);
+    const small = Math.min(screen.width || 9999, screen.height || 9999) < 500;
+    const tier = soft || cores <= 2 || mem <= 2 || (cros && (cores <= 4 || weakGpu)) || (isTouch && small) ? 'low'
+        : weakGpu || cores <= 4 || mem <= 4 || cros || isTouch ? 'medium' : 'high';
+    PERF.tier = tier; PERF.gpu = gpu;
+    settings.qualityAuto = true; if (tier !== 'high') settings.quality = tier; saveSettings();
+})();
 
 // =====================================================================
 //  RENDERER + SCENE
 // =====================================================================
 const canvas = $('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: settings.quality !== 'low', powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1167,12 +1269,14 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.Fog('#cfe8fb', 180, 700);
 const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 2000);
 function applyQuality() {
-    const q = settings.quality;
-    renderer.setPixelRatio(Math.min(q === 'low' ? 1 : q === 'medium' ? 1.5 : 2, window.devicePixelRatio || 1));
-    renderer.shadowMap.enabled = q !== 'low';
-    sun.shadow.mapSize.set(q === 'high' ? 2048 : 1024, q === 'high' ? 2048 : 1024);
-    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-    scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(m => { m.needsUpdate = true; }); } });
+    // Low: 1 px per CSS px at most, no shadows, no bloom, shorter fog (so less is drawn). Medium: 1.25, 1024 shadows, 2x MSAA bloom. High: 2, 2048, 4x.
+    const q = settings.quality, sh = q !== 'low', sz = q === 'high' ? 2048 : 1024;
+    renderer.setPixelRatio(perfPR());
+    const recompile = renderer.shadowMap.enabled !== sh;
+    renderer.shadowMap.enabled = sh;
+    if (sun.shadow.mapSize.x !== sz) { sun.shadow.mapSize.set(sz, sz); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+    if (Bloom.rt) { const ns = q === 'high' ? 4 : 2; if (Bloom.rt.samples !== ns) { Bloom.rt.dispose(); Bloom.rt.samples = ns; } }
+    if (recompile) scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(m => { m.needsUpdate = true; }); } });
     resize();
 }
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
@@ -1341,17 +1445,31 @@ function pushBox(m, cx, cy, cz, w, h, d, rot = 0) {
         }
     }
 }
+const PERF_CELL = 700;   // centred on the town (which spans about -300..300)
 function flushBatches() {
     for (const [m, b] of batches) {
         if (!b.pos.length) continue;
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-        g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
-        g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
-        g.computeBoundingSphere();
-        const mesh = new THREE.Mesh(g, m);
-        mesh.castShadow = !m.userData.noShadow && !m.transparent; mesh.receiveShadow = true;
-        scene.add(mesh);
+        const P = new Float32Array(b.pos), N = new Float32Array(b.nor), U = new Float32Array(b.uv), nv = P.length / 3;
+        const cells = new Map();
+        if (nv % 36 === 0) for (let v = 0; v < nv; v += 36) {   // pushBox writes 36 vertices per box: bucket boxes by their centre
+            let cx = 0, cz = 0; for (let i = v; i < v + 36; i++) { cx += P[i * 3]; cz += P[i * 3 + 2]; }
+            const k = Math.floor((cx / 36 + PERF_CELL / 2) / PERF_CELL) * 65536 + Math.floor((cz / 36 + PERF_CELL / 2) / PERF_CELL);
+            let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(v);
+        } else cells.set(0, null);
+        for (const list of cells.values()) {
+            const g = new THREE.BufferGeometry();
+            if (!list) { g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); }
+            else {
+                const n = list.length * 36, pp = new Float32Array(n * 3), nn = new Float32Array(n * 3), uu = new Float32Array(n * 2);
+                list.forEach((v, j) => { pp.set(P.subarray(v * 3, (v + 36) * 3), j * 108); nn.set(N.subarray(v * 3, (v + 36) * 3), j * 108); uu.set(U.subarray(v * 2, (v + 36) * 2), j * 72); });
+                g.setAttribute('position', new THREE.BufferAttribute(pp, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uu, 2));
+            }
+            g.computeBoundingSphere();
+            const mesh = new THREE.Mesh(g, m);
+            mesh.castShadow = !m.userData.noShadow && !m.transparent; mesh.receiveShadow = true;
+            mesh.matrixAutoUpdate = false;
+            scene.add(mesh);
+        }
     }
     batches.clear();
 }
@@ -1869,6 +1987,14 @@ const GEO = {
     face: new THREE.PlaneGeometry(1.15, 1.15), hairCap: roundedBox(1.44, 0.5, 1.44, 0.2, 3), hairBack: roundedBox(1.44, 1.0, 0.42, 0.18, 3),
     sphere: new THREE.SphereGeometry(1, 16, 12), cone: new THREE.ConeGeometry(1, 1, 8), cyl: new THREE.CylinderGeometry(1, 1, 1, 18)
 };
+function perfRegroup(src, key) {   // key[i] = which material face group i uses; faces with the same one become one group
+    const g = src.clone(), idx = src.index.array, out = [], ks = [...new Set(key)];
+    g.clearGroups();
+    for (const k of ks) { const st = out.length; src.groups.forEach((gr, i) => { if (key[i] === k) for (let j = gr.start; j < gr.start + gr.count; j++) out.push(idx[j]); }); g.addGroup(st, out.length - st, k); }
+    g.setIndex(out); g.userData.full = src;
+    return g;
+}
+const GEO_M = { torso: perfRegroup(GEO.torso, [0, 0, 0, 0, 4, 5]), limb: perfRegroup(GEO.limb, [0, 0, 2, 3, 0, 0]) };
 const faceCache = new Map();
 function faceTex(id) {
     if (faceCache.has(id)) return faceCache.get(id);
@@ -1938,12 +2064,12 @@ function buildAvatar(cfg) {
     const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
     const parts = [];
     const add = (parent, mesh) => { mesh.castShadow = true; parent.add(mesh); parts.push(mesh); return mesh; };
-    const torso = add(body, new THREE.Mesh(GEO.torso, [shirtSide, shirtSide, shirtSide, shirtSide, front, backM])); torso.position.y = 3;
+    const torso = add(body, new THREE.Mesh(GEO_M.torso, [shirtSide, shirtSide, shirtSide, shirtSide, front, backM])); torso.position.y = 3;
     const headPivot = new THREE.Group(); headPivot.position.y = 4; body.add(headPivot);
     const head = add(headPivot, new THREE.Mesh(GEO.head, skin)); head.position.y = 0.68;
     const faceM = keep(new THREE.MeshStandardMaterial({ map: faceTex(cfg.face), transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }));
     const face = new THREE.Mesh(GEO.face, faceM); face.position.set(0, 0.66, 0.652); headPivot.add(face); parts.push(face);
-    const limb = (x, y, matsArr) => { const piv = new THREE.Group(); piv.position.set(x, y, 0); body.add(piv); const m = add(piv, new THREE.Mesh(GEO.limb, matsArr)); m.position.y = -1; return piv; };
+    const limb = (x, y, matsArr) => { const piv = new THREE.Group(); piv.position.set(x, y, 0); body.add(piv); const m = add(piv, new THREE.Mesh(GEO_M.limb, matsArr)); m.position.y = -1; return piv; };
     const armMats = [armSide, armSide, armTop, skin, armSide, armSide];
     const armL = limb(1.5, 4, armMats), armR = limb(-1.5, 4, armMats);
     const legMats = [legSide, legSide, legTop, legBottom, legSide, legSide];
@@ -2434,13 +2560,15 @@ function findPrompt(me) {
 const NAME_COLORS = ['#ff6b6b', '#4dabf7', '#51cf66', '#fcc419', '#cc5de8', '#ff922b', '#22b8cf', '#f06595'];
 const nameColor = (n) => { let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) | 0; return NAME_COLORS[Math.abs(h) % NAME_COLORS.length]; };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-function chatLine(html) {
-    const log = $('chatLog'), p = document.createElement('p'); p.innerHTML = html; log.appendChild(p);
-    while (log.children.length > 80) log.removeChild(log.firstChild);
-    log.scrollTop = log.scrollHeight;
+function chatLine(html, cls) {
+    const log = $('chatLog'), p = document.createElement('p'), atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
+    if (cls) p.className = cls;
+    p.innerHTML = `<time>${xTime()}</time>` + html; log.appendChild(p);
+    while (log.children.length > 200) log.removeChild(log.firstChild);
+    if (atEnd) log.scrollTop = log.scrollHeight; else $('chatNew').classList.remove('hidden');
     if ($('chat').classList.contains('hidden')) $('chatBtn').querySelector('.dot').style.display = 'block';
 }
-function chatMsg(ch, text) { chatLine(`<b style="color:${nameColor(ch.user)}">${esc(ch.cfg.name)}:</b> ${esc(cleanText(text))}`); }
+function chatMsg(ch, text) { const mn = ch !== me && ch.isRemote && xMentions(text); chatLine(`<b style="color:${nameColor(ch.user)}">${esc(ch.cfg.name)}:</b> ${esc(cleanText(text))}`, mn ? 'mention' : ''); if (mn) Sound.pop(); }
 function systemMsg(text) { chatLine(`<span class="sys">${esc(text)}</span>`); }
 const EMOTES = ['wave', 'dance', 'cheer', 'point', 'laugh'];
 function sendChat(text) {
@@ -2470,7 +2598,8 @@ const chatFocused = () => document.activeElement === $('chatIn');
 addEventListener('keydown', (e) => {
     if (chatFocused()) {
         if (e.key === 'Tab') { e.preventDefault(); if (xInParty()) xSetChan(X.chan === 'party' ? 'all' : 'party'); return; }
-        if (e.key === 'Enter') { sendChat($('chatIn').value); $('chatIn').value = ''; $('chatIn').blur(); canvas.focus(); }
+        if (xChatHist(e)) return;
+        if (e.key === 'Enter') { xRemember($('chatIn').value); sendChat($('chatIn').value); $('chatIn').value = ''; $('chatIn').blur(); canvas.focus(); }
         else if (e.key === 'Escape') { $('chatIn').blur(); canvas.focus(); }
         return;
     }
@@ -2501,7 +2630,7 @@ addEventListener('keydown', (e) => {
     if (e.code === 'Slash') { $('chat').classList.remove('hidden'); $('chatIn').focus(); }
     else if (e.code === 'KeyE') { if (curPrompt) { curPrompt.act(); Sound.click(); } }
     else if (e.code === 'KeyH' && me.car) Sound.horn();
-    else if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && settings.shiftLock && !me.car) setShiftLock(!cam.shiftLock);
+    else if ((e.code === 'ControlLeft' || e.code === 'ControlRight') && !e.repeat && settings.shiftLock && !me.car) setShiftLock(!cam.shiftLock);
     else if (e.code === 'Tab') $('players').classList.toggle('hidden');
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -2511,6 +2640,7 @@ const cam = { yaw: Math.PI, pitch: 0.35, dist: 16, distT: 16, shiftLock: false, 
 let dragBtn = -1, dragMoved = 0, dragLocked = false;
 // Lock the pointer (hides it and keeps it where it is). Newer browsers return a promise that can reject.
 function lockPointer() {
+    if (wNoLock()) return;   // watching a match (watch_brawl_kart)
     try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { /* fall back to plain dragging */ }); } catch (er) { /* ignore */ }
 }
 const alwaysLocked = () => cam.first || (cam.shiftLock && me && !me.car);
@@ -2670,7 +2800,7 @@ function updateDay(dt) {
     if (MG.cur && MG.cur.light && MG.cur.light()) { updateClockText(); return; }
     if (brawl.active) { applyTrackLight(TRACK_LIGHT[BSTAGES[brawl.cfg.stage].light], new V3(BX, BY, BZ)); updateClockText(); return; }
     if (kart.active && KT.id) { applyTrackLight(TRACK_LIGHT[TRACKS[KT.id].theme], kart.player ? kart.player.pos : new V3(KX, 0, KZ)); updateClockText(); return; }
-    scene.fog.near = 180; scene.fog.far = 700;
+    if (settings.quality === 'low') { scene.fog.near = 140; scene.fog.far = 480; } else { scene.fog.near = 180; scene.fog.far = 700; }
     sunDisc.material.color.set('#fff4d6').multiplyScalar(2.2);
     const lightMin = arena.active ? 14 * 60 : clockMin;   // the arena is always sunny, the kart track always golden hour
     const phi = (lightMin - 360) / 1440 * Math.PI * 2, el = Math.sin(phi);
@@ -2698,8 +2828,9 @@ function updateDay(dt) {
 }
 function updateClockText() {
     const h = Math.floor(clockMin / 60), m = Math.floor(clockMin % 60);
-    $('clockTime').textContent = `${String(h % 12 || 12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
-    $('clockDay').textContent = DAYS[dayIndex];
+    const ct = `${String(h % 12 || 12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+    if (ct !== PERF.clk) { PERF.clk = ct; $('clockTime').textContent = ct; }
+    if (DAYS[dayIndex] !== PERF.day) { PERF.day = DAYS[dayIndex]; $('clockDay').textContent = PERF.day; }
 }
 
 // =====================================================================
@@ -2760,7 +2891,7 @@ function clearTrackEnv() { scene.environment = null; if (trackEnvRT) { trackEnvR
 const Bloom = { rt: null, w: 0, h: 0 };
 function bloomSetup() {
     if (Bloom.rt) return;
-    Bloom.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+    Bloom.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: settings.quality === 'high' ? 4 : 2 });
     const lo = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     Bloom.a = lo(); Bloom.b = lo(); Bloom.c = lo(); Bloom.d = lo();
     Bloom.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); Bloom.scene = new THREE.Scene();
@@ -2923,7 +3054,7 @@ function renderPeople() {
     for (const p of [...people].sort((a, b) => (b.isPlayer ? 1 : 0) - (a.isPlayer ? 1 : 0))) {
         const row = document.createElement('div'); row.className = 'prow';
         if (!p.thumb) p.thumb = thumbnail(p.cfg, 'head');
-        row.innerHTML = `<img src="${p.thumb}" alt=""><div class="nm"><b>${esc(p.cfg.name)}${p.isPlayer ? ' (you)' : ''}${p.isRemote ? ' <span class="netbadge">🌐 online</span>' : ''}</b><span>@${esc(p.user)}${p.isRemote && p.netZone && p.netZone !== 'town' ? ' · playing ' + ({ brawl: 'Wobble Brawl', kart: 'Wobble Kart', arena: 'Wobble Strike', soccer: 'Wobbly Soccer' }[p.netZone] || (MG.list[p.netZone] || {}).name || p.netZone) : ''}</span></div>`;
+        row.innerHTML = `<img src="${p.thumb}" alt=""><div class="nm"><b>${esc(p.cfg.name)}${p.isPlayer ? ' (you)' : ''}${p.isRemote ? ' <span class="netbadge">🌐 online</span>' : ''}</b><span>@${esc(p.user)}${p.isRemote && Net.on ? ' · ' + xWhereTxt(p.netId) : ''}</span></div>`;
         if (!p.isPlayer) {
             const ins = document.createElement('button'); ins.className = 'ibtn'; ins.innerHTML = SVG.zoom; ins.title = 'Inspect';
             ins.onclick = () => openInspect(p);
@@ -2936,22 +3067,23 @@ function renderPeople() {
                 p.friend = 1; renderPeople(); Sound.click();
                 setTimeout(() => { p.friend = 2; socRefresh(); systemMsg(`You are now friends with ${p.cfg.name}!`); if (!$('menu').classList.contains('hidden')) renderPeople(); p.say(pick(['yay friends!', 'accepted :)', 'hi friend!'])); }, 1500 + Math.random() * 2500);
             };
-            if (p.isRemote) row.append(ins, blk, ...socPeopleBtns(p)); else row.append(ins, blk, fr);
+            if (p.isRemote) row.append(ins, blk, ...xPeopleBtns(p), ...socPeopleBtns(p)); else row.append(ins, blk, fr);
         }
         box.appendChild(row);
     }
     renderPlayerList();
 }
-function renderPlayerList() { $('plist').innerHTML = [...people].sort((a, b) => (b.isPlayer ? 2 : b.isRemote ? 1 : 0) - (a.isPlayer ? 2 : a.isRemote ? 1 : 0)).map(p => { const pt = p.isRemote && socInParty(p.netId); return `<div class="${p.isPlayer ? 'me' : pt ? 'party' : p.friend === 2 ? 'friend' : ''}"><span>${p.isRemote ? '🌐 ' : ''}${esc(p.cfg.name)}</span>${pt ? '<span style="color:#5ee6ff">🎉</span>' : p.friend === 2 ? '<span style="color:#7cff8a">★</span>' : ''}</div>`; }).join(''); }
+function renderPlayerList() { $('plist').innerHTML = [...people].sort((a, b) => (b.isPlayer ? 2 : b.isRemote ? 1 : 0) - (a.isPlayer ? 2 : a.isRemote ? 1 : 0)).map(p => { const pt = p.isRemote && socInParty(p.netId); return `<div class="${p.isPlayer ? 'me' : pt ? 'party' : p.friend === 2 ? 'friend' : ''}"><span title="${p.isRemote ? esc(xWhereTxt(p.netId)) : ''}">${p.isRemote ? xIcon(p.netId) + ' ' : p.isPlayer && X.afk ? '💤 ' : ''}${esc(p.cfg.name)}</span>${pt ? '<span style="color:#5ee6ff">🎉</span>' : p.friend === 2 ? '<span style="color:#7cff8a">★</span>' : ''}</div>`; }).join(''); }
 function renderSettings() {
     const P = $('pane-settings');
     const seg = (key, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-k="${key}" data-v="${v}" class="${String(settings[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     P.innerHTML = `
         <div class="setrow"><div>Camera Sensitivity<small>Mouse, arrow keys, first person and Wobble Strike all use this</small></div><div style="display:flex;gap:10px;align-items:center"><input type="range" id="sSens" min="0.1" max="5" step="0.01" value="${settings.sens}"><input type="number" id="sSensN" class="namein" min="0.01" max="10" step="0.01" value="${settings.sens}" style="width:86px;padding:6px 8px"></div></div>
         <div class="setrow"><div>Camera Mode<small>Follow swings the camera behind you as you walk (handy without a mouse)</small></div>${seg('camMode', [['classic', 'Classic'], ['follow', 'Follow']])}</div>
-        <div class="setrow"><div>Shift Lock Switch<small>Shift locks the mouse and keeps you facing forward</small></div>${seg('shiftLock', [[true, 'On'], [false, 'Off']])}</div>
+        <div class="setrow"><div>Shift Lock Switch<small>Tap Ctrl to lock the mouse and keep facing forward · hold Shift to sprint</small></div>${seg('shiftLock', [[true, 'On'], [false, 'Off']])}</div>
         <div class="setrow"><div>Left-drag turns camera<small>Right-drag always works</small></div>${seg('leftDrag', [[true, 'On'], [false, 'Off']])}</div>
-        <div class="setrow"><div>Graphics Quality<small>Lower it if things feel slow</small></div>${seg('quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']])}</div>
+        <div class="setrow"><div>Graphics Quality<small>${settings.qualityUser ? 'Lower it if things feel slow' : 'Picked for this device · lower it if things feel slow'}</small></div>${seg('quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']])}</div>
+        <div class="setrow"><div>Auto Resolution<small>Draws fewer pixels when the game runs slowly${renderer.getPixelRatio() < Math.min(PERF_PR[settings.quality] || 1, window.devicePixelRatio || 1) - 0.01 ? ` · now ${Math.round(renderer.getPixelRatio() / Math.min(PERF_PR[settings.quality] || 1, window.devicePixelRatio || 1) * 100)}%` : ''}</small></div>${seg('autoRes', [[true, 'On'], [false, 'Off']])}</div>
         <div class="setrow"><div>Volume</div><input type="range" id="sVol" min="0" max="1" step="0.05" value="${settings.volume}"></div>
         <div class="setrow"><div>Day / Night Cycle<small>A full day takes 12 minutes</small></div>${seg('dayCycle', [[true, 'On'], [false, 'Off']])}</div>
         <div class="setrow"><div>Show FPS</div>${seg('fps', [[true, 'On'], [false, 'Off']])}</div>
@@ -2959,7 +3091,8 @@ function renderSettings() {
         ${updSettingsHtml()}`;
     P.querySelectorAll('.seg button[data-k]').forEach(b => b.addEventListener('click', () => {
         const k = b.dataset.k, v = b.dataset.v; settings[k] = v === 'true' ? true : v === 'false' ? false : v; saveSettings(); Sound.click();
-        if (k === 'quality') applyQuality();
+        if (k === 'quality') { perfUserQuality(); applyQuality(); }
+        if (k === 'autoRes') perfAutoRes();
         if (k === 'shiftLock' && !settings.shiftLock) cam.shiftLock = false;
         $('fps').classList.toggle('hidden', !settings.fps);
         renderSettings();
@@ -2975,8 +3108,8 @@ function renderSettings() {
 }
 function renderHelp() {
     const rows = [['Move', '<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>'], ['Jump', '<kbd>Space</kbd> (hold to keep jumping)'], ['Turn camera', 'Right-drag · <kbd>←</kbd> <kbd>→</kbd>'], ['Zoom', 'Mouse wheel · <kbd>I</kbd> <kbd>O</kbd> · zoom all the way in for first person'],
-        ['Shift Lock', '<kbd>Shift</kbd>'], ['Interact (drive, sit)', '<kbd>E</kbd>'], ['Chat', '<kbd>/</kbd> then <kbd>Enter</kbd>'], ['Emotes', 'Type /e dance, /e wave, /e cheer, /e point, /e laugh'],
-        ['People list', '<kbd>Tab</kbd>'], ['Wobble Kart', 'Start arch south of the parking lot → <kbd>E</kbd>'], ['Wobble Brawl', 'Purple dome east of the parking lot → <kbd>E</kbd>'], ['Multiplayer', 'Settings → Multiplayer server · the chip at the top shows who\'s online'], ['Friends & parties', 'Esc → Friends · add friends, invite them to a party · when the leader opens a minigame the party follows'], ['Party chat', '/p message, or Tab in the chat box to switch between everyone and your party'], ['Games menu', 'G or the Games button · every game in town, who\'s playing, and a ride there'], ['Prop Hunt', 'Striped stall on the lawn west of the shops → <kbd>E</kbd>'], ['Wobble Bluff', 'Bluff Café at the east end of Main Street → sit at the table (<kbd>E</kbd>) · <kbd>1</kbd>–<kbd>5</kbd> pick cards · <kbd>Enter</kbd> play · <kbd>B</kbd> call bluff · <kbd>Space</kbd> stand up'], ['Paint & Seek', 'Paint pavilion at the east end of Main Street → <kbd>E</kbd>'], ['Wobble Strike', 'Pixel Arcade → cabinet at the back → <kbd>E</kbd>'], ['Wobbly Soccer', 'Pixel Arcade → green cabinet on the right → <kbd>E</kbd>'], ['Menu', '<kbd>Esc</kbd>'], ['Car', '<kbd>W</kbd>/<kbd>S</kbd> drive · <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>H</kbd> horn'], ['Gamepad', 'Sticks · A jump · X interact']];
+        ['Sprint', 'hold <kbd>Shift</kbd>'], ['Shift Lock', 'tap <kbd>Ctrl</kbd>'], ['Interact (drive, sit)', '<kbd>E</kbd>'], ['Chat', '<kbd>/</kbd> then <kbd>Enter</kbd>'], ['Emotes', 'Type /e dance, /e wave, /e cheer, /e point, /e laugh'],
+        ['People list', '<kbd>Tab</kbd>'], ['Wobble Kart', 'Start arch south of the parking lot → <kbd>E</kbd>'], ['Wobble Brawl', 'Purple dome east of the parking lot → <kbd>E</kbd>'], ['Multiplayer', 'Settings → Multiplayer server · the chip at the top shows who\'s online'], ['Friends & parties', 'Esc → Friends · add friends, invite them to a party · when the leader opens a minigame the party follows'], ['Party chat', '/p message, or Tab in the chat box to switch between everyone and your party'], ['Games menu', 'G or the Games button · every game in town, who\'s playing, and a ride there · 👁 Watch a match that\'s on'], ['Where people are', 'Esc → People shows where everyone is: in town, in a lobby, playing or watching · Go to, Join, Watch or Ask to join them'], ['Ready up', 'In an online lobby press R or click Ready · when everyone is ready the game starts'], ['Away', 'After 3 minutes without input you\'re marked 💤 away and leave lobbies that haven\'t started'], ['Chat', '↑/↓ in the chat box: your last messages · your name in someone\'s message is highlighted'], ['Prop Hunt', 'Striped stall on the lawn west of the shops → <kbd>E</kbd>'], ['Wobble Bluff', 'Bluff Café at the east end of Main Street → sit at the table (<kbd>E</kbd>) · <kbd>1</kbd>–<kbd>5</kbd> pick cards · <kbd>Enter</kbd> play · <kbd>B</kbd> call bluff · <kbd>Space</kbd> stand up'], ['Paint & Seek', 'Paint pavilion at the east end of Main Street → <kbd>E</kbd>'], ['Wobble Strike', 'Pixel Arcade → cabinet at the back → <kbd>E</kbd>'], ['Wobbly Soccer', 'Pixel Arcade → green cabinet on the right → <kbd>E</kbd>'], ['Menu', '<kbd>Esc</kbd>'], ['Car', '<kbd>W</kbd>/<kbd>S</kbd> drive · <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>H</kbd> horn'], ['Gamepad', 'Sticks · A jump · X interact']];
     $('pane-help').innerHTML = `<div class="helpgrid">${rows.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>
         <p style="color:var(--sub);margin-top:14px;font-size:.88rem">Places to find: the shops along Main Street (walk in through the doors), the rooftop (fire-escape stairs at the east end), the park and playground, the obby west of the park, the parking lot and the houses down Park Avenue.</p>`;
 }
@@ -5790,7 +5923,7 @@ function buildKartModel(color, cfg, label) {
     scene.add(root);
     return { root, body, wheels, flames, shield, av, mats };
 }
-const SHARED_GEOS = () => [GEO.torso, GEO.limb, GEO.head, GEO.face, GEO.hairCap, GEO.hairBack, GEO.sphere, GEO.cone, GEO.cyl];
+const SHARED_GEOS = () => [GEO.torso, GEO.limb, GEO.head, GEO.face, GEO.hairCap, GEO.hairBack, GEO.sphere, GEO.cone, GEO.cyl, GEO_M.torso, GEO_M.limb];
 function disposeKartModel(m) {
     scene.remove(m.root);
     const keep = SHARED_GEOS();
@@ -5969,6 +6102,7 @@ function startKart(net) {
         kart.racers.push(k);
         kartVisual(k, 0);
     }
+    if (!kart.player) kart.player = kart.racers[0];   // watching: the kart the camera follows
     kart.net = net ? { host: net.host, sendT: 0 } : null;
     if (TRACKS[kart.cfg.track].theme === 'neon') {
         // real headlights so the road ahead lights up as you drive
@@ -5997,6 +6131,7 @@ function kShowResults() {
 }
 function leaveKart(keepLobby) {
     if (!kart.active) return;
+    if (wIntercept('kart')) return;   // watching: leave watch mode instead
     const wasNet = kart.net; kart.net = null;
     if (wasNet && keepLobby !== true) Net.mleave('kart');
     kart.active = false; kart.phase = 'idle';
@@ -7275,7 +7410,8 @@ function buildBrawlHud() {
     const card = (f) => `<div class="bcard ${f.isPlayer ? 'me' : ''} ${solo ? '' : f.ally || f.isPlayer ? 'ally' : 'enemy'}" id="bc${brawl.fighters.indexOf(f)}" style="--c:${f.color}"><img src="${thumbnail(f.cfg, 'head')}" alt=""><div class="el" style="color:${f.el}">${f.C.icon}</div><div class="tg">${f.isPlayer ? 'YOU' : solo ? '' : f.ally ? 'ALLY' : 'ENEMY'}</div><div class="nm">${esc(f.name)}</div><div class="pc">0<small>%</small></div><div class="st"></div></div>`;
     const mine = brawl.fighters.filter(f => f.isPlayer || f.ally), others = brawl.fighters.filter(f => !(f.isPlayer || f.ally));
     $('bCards').innerHTML = solo ? brawl.fighters.map(card).join('') : `<div class="bside ally"><div class="bsl">YOUR TEAM</div>${mine.map(card).join('')}</div><div class="bvs">VS</div><div class="bside enemy"><div class="bsl">ENEMY TEAM</div>${others.map(card).join('')}</div>`;
-    const P = brawl.player, C = P.C, el = BEL[C.el];
+    const P = brawl.player; if (!P) { wBrawlHudBuilt(); return; }   // watching
+    const C = P.C, el = BEL[C.el];
     $('bAbil').innerHTML = C.moves.map((m, i) => `<div class="bab" id="bab${i}" style="--c:${el}"><kbd>${i + 1}</kbd>${m.icon}<div class="cd"></div><div class="cdn"></div><div class="nm">${m.name}</div></div>`).join('') +
         `<div class="bab ult" id="babU" style="--c:${el}"><div class="fill"></div><kbd>G</kbd>${C.ult.icon}<div class="nm">${C.ult.name}</div></div>`;
     $('bTop').textContent = solo ? `${BSTAGES[brawl.cfg.stage].name} · Free for all · last one standing wins` : `${BSTAGES[brawl.cfg.stage].name} · ${brawl.cfg.mode} · last team standing wins`;
@@ -7511,6 +7647,7 @@ function startBrawl(net) {
 }
 function leaveBrawl(keepLobby) {
     if (!brawl.active) return;
+    if (wIntercept('brawl')) return;   // watching: leave watch mode instead
     const wasNet = brawl.net; brawl.net = null;
     if (wasNet && keepLobby !== true) Net.mleave('brawl');
     brawl.active = false; brawl.phase = 'idle';
@@ -7528,6 +7665,7 @@ function leaveBrawl(keepLobby) {
     toast('Back in Wobble Town');
 }
 function bShowResults() {
+    if (!brawl.player) { wBrawlResults(); return; }   // watching
     const P = brawl.player, solo = brawl.cfg.mode === 'solo';
     const won = solo ? brawl.winner === P : brawl.winTeam === P.team;
     const rows = [...brawl.fighters].sort((a, b) => (solo ? (b === brawl.winner) - (a === brawl.winner) : (b.team === brawl.winTeam) - (a.team === brawl.winTeam)) || (a.out - b.out) || (b.outAt - a.outAt) || (b.kos - a.kos) || (b.dealt - a.dealt));
@@ -7604,7 +7742,7 @@ function mpWsUrl(u) {
     return u;
 }
 const Net = {
-    ws: null, id: null, status: 'off', remotes: new Map(), matches: {}, h: { match: {}, mstart: {}, g: {}, mleft: {}, mend: {} },
+    ws: null, id: null, status: 'off', remotes: new Map(), matches: {}, h: { match: {}, mstart: {}, g: {}, mleft: {}, mend: {}, mwatch: {}, mwatcher: {} },
     lost: [], retry: 0, retryT: null, ping: 0, pingSent: 0, sendT: 0, lastSt: '', lastStT: 0, err: '',
     get on() { return this.status === 'on'; },
     connect() {
@@ -7649,12 +7787,16 @@ const Net = {
             case 'st': { const r = this.remotes.get(m.id); if (r) remoteState(r, m.s, m.z); break; }
             case 'chat': { const r = this.remotes.get(m.id); if (r && r.ch && !r.ch.blocked) { if (r.zone === 'town') r.ch.say(m.text); chatMsg(r.ch, m.text); } break; }
             case 'av': { const r = this.remotes.get(m.id); if (r) { r.av = fixAvatar(m.av); r.name = r.av.name; r.user = m.user || r.av.user; if (r.ch) { r.ch.cfg = r.av; r.ch.user = r.user; r.ch.rebuild(); } socRefresh(); } break; }
-            case 'match': this.matches[m.g] = m.m; this.fire('match', m.g, m.m); updateNetChip(); break;
+            case 'match': this.matches[m.g] = m.m; this.fire('match', m.g, m.m); updateNetChip(); xPresenceDirty(); break;
             case 'mstart': this.fire('mstart', m.g, m); break;
             case 'g': this.fire('g', m.g, m.d, m.f); break;
             case 'mleft': this.fire('mleft', m.g, m.id); break;
             case 'mend': this.fire('mend', m.g, m.res); break;
-            case 'dm': case 'party': case 'pinv': case 'pdecline': case 'perr': case 'pfollow': socHandle(m); break;
+            case 'dm': if (m.d && typeof m.d.k === 'string' && m.d.k.startsWith('ask')) { xAskGot(m); break; } // falls through
+            case 'party': case 'pinv': case 'pdecline': case 'perr': case 'pfollow': socHandle(m); break;
+            case 'mwatch': xWatchGot(m); break;
+            case 'mwatcher': this.fire('mwatcher', m.g, m.id); break;
+            case 'afk': case 'afkout': xHandle(m); break;
             case 'pchat': case 'announce': case 'clearchat': case 'sys': case 'rename': case 'tp': case 'kicked': case 'banned': case 'admin': xHandle(m); break;
         }
     },
@@ -7676,7 +7818,7 @@ const Net = {
     addRemote(p) {
         if (this.remotes.has(p.id)) return;
         const av = fixAvatar(p.av ? JSON.parse(JSON.stringify(p.av)) : randomAvatar(p.name)); av.name = p.name; av.user = p.user;
-        const r = { id: p.id, pid: typeof p.pid === 'string' ? p.pid : null, name: p.name, user: p.user, av, buf: [], zone: p.zone || 'town', ch: null, car: null };
+        const r = { id: p.id, afk: !!p.afk, pid: typeof p.pid === 'string' ? p.pid : null, name: p.name, user: p.user, av, buf: [], zone: p.zone || 'town', ch: null, car: null };
         r.ch = new Character(av, { user: p.user }); r.ch.isRemote = true; r.ch.netId = p.id;
         r.ch.pos.set(0, -500, 0); r.ch.netHidden = true;
         this.remotes.set(p.id, r);
@@ -8160,7 +8302,7 @@ $('socClose').addEventListener('click', () => socClose());
 //  This file checks it in the background; a newer build is downloaded, saved in the browser,
 //  and from then on this file starts the newer build instead (see the boot script in <head>).
 // =====================================================================
-const BUILD = 202611092327;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
+const BUILD = 202611100217;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
 const UPD = { status: 'idle', latest: 0, notes: '', html: null, shown: false, err: '' };
 const UPD_KEY = 'wobbleTown.update.';
 const hostedHere = () => /^https?:$/.test(location.protocol) && !!location.host;
@@ -8269,7 +8411,8 @@ function socWhere(r) {   // what someone online is up to, in words
 }
 // lobby chips (every minigame's online lobby uses these)
 const socChipCls = (id) => id !== Net.id && socInParty(id) ? ' party' : id !== Net.id && socIsFriend(id) ? ' friend' : '';
-const socChipMark = (id) => id !== Net.id && socInParty(id) ? '<b class="socmk party" title="In your party">🎉</b>' : id !== Net.id && socIsFriend(id) ? '<b class="socmk friend" title="Friend">★</b>' : '';
+const socChipMark = (id) => xReadyMark(id) + socChipMark0(id);
+const socChipMark0 = (id) => id !== Net.id && socInParty(id) ? '<b class="socmk party" title="In your party">🎉</b>' : id !== Net.id && socIsFriend(id) ? '<b class="socmk friend" title="Friend">★</b>' : '';
 
 // ---------- keeping everything that shows friends up to date ----------
 function socRetag(ch, mark, col) {
@@ -9277,6 +9420,7 @@ function caMakePaint(e) {
             arr.push(m); pt.ctx.push(cv.getContext('2d')); pt.tex.push(t); pt.mats.push(m);
         }
         M.main[p].material = arr; M.main[p].receiveShadow = true;
+        if (M.main[p].geometry.userData.full) M.main[p].geometry = M.main[p].geometry.userData.full;
     }
     pt.acc = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.65, side: THREE.DoubleSide }); pt.mats.push(pt.acc);
     for (const o of M.acc) { o.material = pt.acc; o.receiveShadow = true; }
@@ -9407,7 +9551,7 @@ function caSetupRound() {
         const k = e.role === 'seeker' ? sk2++ : hk++;
         if (e.ctl !== 'peer') caPlace(e, k, e.role === 'seeker');
     }
-    CA.paintMode = false; CA.spectating = false; CA.pose = 'stand'; CA.col = '#ffffff'; CA.sw = []; CA.brush = 1; CA.hov = null; CA.tagCd = 0;
+    CA.paintMode = false; CA.spectating = !!(CA.me && CA.me.watcher); CA.pose = 'stand'; CA.col = '#ffffff'; CA.sw = []; CA.brush = 1; CA.hov = null; CA.tagCd = 0;
     canvas.style.cursor = '';
     caClearMarks();
     const e = CA.me;
@@ -9419,12 +9563,13 @@ function caEnterPhase(ph, r, sk, t) {
     if (r !== CA.round) { CA.round = r; CA.sk = sk.slice(); if (ph !== 'over') caSetupRound(); }
     const was = CA.phase; CA.phase = ph; CA.t = t;
     if (was === ph) return;
-    const me_ = CA.me, seeker = me_ && me_.role === 'seeker';
-    if (ph === 'intro') {
+    const me_ = CA.me, seeker = me_ && me_.role === 'seeker', W = !!(me_ && me_.watcher);
+    if (ph === 'intro' && W) { caMsg(`ROUND ${r + 1}${CA.rounds ? ' / ' + CA.rounds : ''}`, '👁 Watching · <kbd>Click</kbd> next player', 3); Sound.spawn(); }
+    else if (ph === 'intro') {
         caMsg(`ROUND ${r + 1}${CA.rounds ? ' / ' + CA.rounds : ''}`, seeker ? '👁 You\'re a <b style="color:#ff6b6b">SEEKER</b> this round · wait in the booth, eyes shut' : '🎨 You\'re a <b style="color:#7dffb0">HIDER</b> · paint yourself to match the room, then keep still', 3.6);
         Sound.spawn();
     } else if (ph === 'hide') {
-        if (!seeker) caMsg('PAINT & HIDE!', `<kbd>Q</kbd> mirror mode · click a wall to pick its colour · click yourself to paint · <kbd>R</kbd> pose`, 3);
+        if (!seeker && !W) caMsg('PAINT & HIDE!', `<kbd>Q</kbd> mirror mode · click a wall to pick its colour · click yourself to paint · <kbd>R</kbd> pose`, 3);
         if (CA.host) for (const e of CA.ents) if (e.ctl === 'bot' && e.role === 'hider' && !e.gone) caBotHideStart(e);
     } else if (ph === 'hunt') {
         caMsg(seeker ? 'GO FIND THEM!' : 'HERE THEY COME!', seeker ? 'Click a hider up close to tag them · misses cost 2 s and 10 points' : 'Keep still · moving leaves paint puffs behind you', 2.6);
@@ -9716,7 +9861,7 @@ function caStart(net) {
     if (CA.active) caLeave(true, true);
     const cf = CA.cfg;
     if (net && net.cfg) for (const k of CA_SHARED) if (net.cfg[k] !== undefined) cf[k] = net.cfg[k];
-    CA.net = net ? { host: net.host, members: net.members || [] } : null;
+    CA.net = net ? { host: net.host, members: net.members || [] } : null; CA.watch = !!(net && net.watch);
     CA.host = !net || net.host === Net.id;
     caMakeSpots();
     let roster;
@@ -9728,6 +9873,8 @@ function caStart(net) {
     }
     CA.ents = roster.slice(0, 12).map((r, i) => caMakeEnt(r, i, CA.host));
     CA.me = CA.ents.find(e => e.ctl === 'me') || null;
+    // watching: a spectator who isn't in the match
+    if (CA.watch) CA.me = { i: -1, watcher: true, human: true, name: myAvatar.name, role: 'hider', found: true, spect: true, gone: false, score: 0, finds: 0, misses: 0, hidT: 0, ch: me, ctl: 'watch', paint: caWhite(), pose: 'stand' };
     // seeking order: one bot first, then the people, then the other bots
     const hum = CA.ents.filter(e => e.human).map(e => e.i), bts = CA.ents.filter(e => e.bot).map(e => e.i);
     CA.order = bts.length ? [bts[0], ...hum, ...bts.slice(1)] : hum;
@@ -9739,6 +9886,7 @@ function caStart(net) {
     $('camoHud').classList.remove('hidden');
     $('caFeed').innerHTML = ''; $('caMsg').innerHTML = '';
     camera.fov = 70; camera.updateProjectionMatrix();
+    if (CA.watch) { CA.spectating = true; CA.spec = -1; caMsg('👁 WATCHING PAINT & SEEK', '<kbd>Click</kbd> next player · <kbd>Esc</kbd> → Stop watching', 3.5); }
     if (CA.host) caNextRound();
     else { for (const e of CA.ents) if (e.ctl !== 'me') e.ch.pos.set(CAX, -500, CAZ); me.pos.set(CAX, 0, CAZ + 18); }
     recalcUi();
@@ -9753,8 +9901,9 @@ function caClearAll() {
 }
 function caLeave(keepLobby, quiet) {
     if (!CA.active) return;
-    const wasNet = CA.net; CA.net = null;
-    if (wasNet && keepLobby !== true) Net.mleave('camo');
+    const wasNet = CA.net, wasWatch = CA.watch; CA.net = null; CA.watch = false;
+    if (wasWatch) { Net.munwatch('camo'); if (keepLobby === true) keepLobby = false; }
+    else if (wasNet && keepLobby !== true) Net.mleave('camo');
     CA.active = false; CA.phase = 'idle'; CA.paintMode = false; CA.spectating = false;
     caClearAll();
     $('camoHud').classList.add('hidden'); $('camoResults').classList.add('hidden'); $('camoLobby').classList.add('hidden');
@@ -9783,7 +9932,7 @@ function caShowResults() {
     $('carSub').textContent = top ? `${top.name} wins with ${Math.round(top.score)} points` : '';
     $('carTable').innerHTML = `<div class="atrow h"><span>#</span><span></span><span>Player</span><span>Finds</span><span>Hidden</span><span>Misses</span><span>Score</span></div>` +
         rows.map((e, i) => `<div class="atrow ${e === meE ? 'me' : ''} ${e.gone ? 'gone' : ''}"><b>${i + 1}</b><img src="${e.thumb}" alt=""><span>${esc(e.name)}${e.bot ? ' <i class="cabot">bot</i>' : ''}</span><span>${e.finds}</span><span>${caFmt(e.hidT)}</span><span>${e.misses}</span><span><b>${Math.round(e.score)}</b></span></div>`).join('');
-    $('carAgain').innerHTML = CA.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
+    $('carAgain').innerHTML = CA.watch ? 'Back to town <small>Enter</small>' : CA.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
     $('camoResults').classList.remove('hidden'); recalcUi();
     if (document.pointerLockElement) document.exitPointerLock();
     if (top === meE) Sound.win();
@@ -10049,7 +10198,8 @@ function caHud(dt) {
     const phN = { pre: 'Get ready', intro: 'Get ready', hide: seeker ? 'Hiders are painting' : 'Paint & hide', hunt: seeker ? 'Find the hiders' : 'Keep still', reveal: 'Round over', over: 'Game over' }[CA.phase] || '';
     caSetHtml('caTop', `<span>Round ${Math.max(1, CA.round + 1)}/${CA.rounds}</span><b class="${CA.phase === 'hunt' && CA.t < 15 ? 'low' : ''}">${caFmt(CA.t)}</b><span>${phN}</span>`);
     const left = CA.ents.filter(o => o.role === 'hider' && !o.found && !o.gone).length;
-    caSetHtml('caRole', e.spect ? '<b class="sp">👀 WATCHING</b><small>You were found · <kbd>Click</kbd> next player</small>' : seeker ? `<b class="sk">👁 SEEKER</b><small>${left} hider${left === 1 ? '' : 's'} left</small>` : `<b class="hd">🎨 HIDER</b><small>${left} hider${left === 1 ? '' : 's'} still hidden</small>`);
+    const watching = CA.spec >= 0 && CA.ents[CA.spec] ? CA.ents[CA.spec].name : '';
+    caSetHtml('caRole', e.watcher ? `<b class="sp">👁 WATCHING</b><small>${watching ? esc(watching) + ' · ' : ''}<kbd>Click</kbd> next player</small>` : e.spect ? '<b class="sp">👀 WATCHING</b><small>You were found · <kbd>Click</kbd> next player</small>' : seeker ? `<b class="sk">👁 SEEKER</b><small>${left} hider${left === 1 ? '' : 's'} left</small>` : `<b class="hd">🎨 HIDER</b><small>${left} hider${left === 1 ? '' : 's'} still hidden</small>`);
     const blind = seeker && (CA.phase === 'hide' || CA.phase === 'intro');
     $('caBlind').classList.toggle('hidden', !blind);
     if (blind) caSetHtml('caBlindT', caFmt(CA.phase === 'intro' ? CA.cfg.hide : CA.t));
@@ -10205,6 +10355,7 @@ function caCloseLobby() {
     if (Net.inLobby('camo') && !CA.active) Net.mleave('camo');
 }
 function caLobbyStart() {
+    if (CA.watch) { caLeave(); return; }
     if (!$('camoResults').classList.contains('hidden')) { if (CA.net) caLeave(true); else { caLeave(true, true); caStart(); } return; }
     if (caOnline()) { const m = Net.match('camo'); if (m.host === Net.id && m.state === 'lobby') caOnlineStart(); return; }
     caStart();
@@ -10232,7 +10383,8 @@ mgRegister({
     pointerLock: true,
     lockPaused: () => CA.paintMode || CA.phase === 'over' || !$('camoResults').classList.contains('hidden'),
     preventKeys: ['KeyQ', 'KeyR', 'KeyF', 'KeyC', 'KeyZ', 'KeyX'],
-    leave: () => caLeave(), reset: () => caReset(), leaveLabel: 'Leave Paint & Seek',
+    leave: () => caLeave(), reset: () => caReset(), get leaveLabel() { return CA.watch ? 'Stop watching' : 'Leave Paint & Seek'; },
+    watch: (m) => { if (CA.active) caLeave(true, true); caStart({ roster: m.roster, cfg: m.cfg, host: m.host, members: m.members, watch: true }); },
     get hideMe() { return CA.spectating || caFirst(); },
     light() { applyTrackLight(CA_LIGHT, me ? me.pos : new V3(CAX, 0, CAZ)); return true; },
     bloom: () => null,
@@ -11911,7 +12063,7 @@ function phLocalRoster() {
 }
 function phMakeEnt(r, i, net) {
     const mine = net ? (r.human && r.id === Net.id) : !!r.me;
-    const e = { i, id: r.human ? r.id : null, human: !!(r.human || r.me), name: String(r.name || 'Player').slice(0, 24), side: r.side === undefined ? 1 : r.side,
+    const e = { i, id: r.human ? r.id : null, human: !!(r.human || r.me), name: String(r.name || 'Player').slice(0, 24), party: typeof r.party === 'string' ? r.party : null,
         role: 'hider', caught: false, autoT: 0, prop: -1, pyaw: 0, locked: false, hp: 100, stunT: 0, score: 0, finds: 0, surv: 0, taunts: 0, seekN: 0, rk: 0,
         mesh: null, gun: null, tag: null, moveT: 9, lp: new V3(), fireCd: 0, tauntCd: 0, changeCd: 0, gone: false, local: false, peer: null, brain: null, mine, thumb: null };
     if (mine) { e.ch = me; e.local = true; e.cfg = myAvatar; PH.me = e; }
@@ -12197,9 +12349,17 @@ const phSnd = {
 function phHostStartRound(n) {
     const live = PH.ents.filter(e => !e.gone);
     const S = Math.max(1, Math.round(live.length / 3));
-    for (const e of live) e.rk = Math.random();
-    const order = [...live].sort((a, b) => (a.seekN - b.seekN) || (n === 1 ? a.side - b.side : 0) || (a.rk - b.rk));
-    const seekers = new Set(order.slice(0, S));
+    // who seeks: whoever has sought least; ties are random (round 1 is random for everyone, the host too),
+    // except that a party draws one shared number, so it seeks (or hides) together
+    const pk = {};
+    for (const e of live) { e.rk = Math.random(); if (e.party && pk[e.party] === undefined) pk[e.party] = Math.random(); }
+    const key = (e) => e.party ? pk[e.party] : e.rk;
+    const order = [...live].sort((a, b) => (a.seekN - b.seekN) || (key(a) - key(b)) || (a.rk - b.rk));
+    // fill the seeker spots group by group, so a party is never split (a party bigger than the spots seeks on its own)
+    const groups = []; for (const e of order) { const g = e.party && groups.find(x => x.party === e.party); if (g) g.list.push(e); else groups.push({ party: e.party, list: [e] }); }
+    const seekers = new Set();
+    for (const g of groups) if (seekers.size + g.list.length <= S) g.list.forEach(e => seekers.add(e));
+    if (!seekers.size) groups[0].list.forEach(e => seekers.add(e));
     for (const e of seekers) e.seekN++;
     const d = { k: 'rs', n, ro: PH.ents.map(e => e.gone ? 'x' : seekers.has(e) ? 's' : 'h').join(''), t: PH.cfg.hide, sc: PH.ents.map(e => e.score) };
     phSend(d); phApplyRound(d);
@@ -12216,7 +12376,8 @@ function phApplyRound(d) {
     for (const e of PH.ents) if (!e.gone && e.local) { phSetProp(e, -1); e.locked = false; phPlace(e); if (e.brain) e.brain = phBrain(e); }
     phShutter(false);
     const r = PH.me && PH.me.role;
-    if (r === 'seeker') phBanner(`ROUND ${d.n} · YOU SEEK`, 'Wait in the staff room while the hiders hide…', 3);
+    if (PH.watch) { PH.me.role = 'spec'; phBanner(`ROUND ${d.n}`, 'The hiders are turning into props…', 2.5); }
+    else if (r === 'seeker') phBanner(`ROUND ${d.n} · YOU SEEK`, 'Wait in the staff room while the hiders hide…', 3);
     else phBanner(`ROUND ${d.n} · YOU HIDE`, 'Aim at a prop and press <kbd>E</kbd> to become it', 3.5);
     Sound.spawn();
 }
@@ -12234,7 +12395,8 @@ function phApplyHunt(d) {
         if (e === PH.me) toast('Time\'s up: you were turned into the nearest prop!', 2600);
     }
     const r = PH.me && PH.me.role;
-    if (r === 'seeker') phBanner('GO!', 'Find the props that aren\'t really props · real props cost you health', 2.5);
+    if (PH.watch) phBanner('THE HUNT IS ON!', 'Watch the seekers search', 2);
+    else if (r === 'seeker') phBanner('GO!', 'Find the props that aren\'t really props · real props cost you health', 2.5);
     else phBanner('HERE THEY COME!', 'Stay still · <kbd>T</kbd> taunt for points', 2.5);
     Sound.horn();
 }
@@ -12280,6 +12442,11 @@ function phHostStep(dt) {
     }
 }
 function phApplySync(d) {
+    if (PH.watch && d.n !== PH.round) {
+        PH.round = d.n; PH.phase = d.ph; PH.t = d.t; phShutter(d.ph !== 'hide', true);
+        PH.ents.forEach((e, i) => { const c = d.ro[i]; if (c === 'x') { if (!e.gone) phGone(e); return; } e.role = c === 'h' ? 'hider' : c === 'v' ? 'spec' : 'seeker'; e.caught = c === 'c' || c === 'v'; });
+        PH.hTotal = PH.ents.filter((e, i) => d.ro[i] === 'h' || d.ro[i] === 'c' || d.ro[i] === 'v').length;
+    }
     if (d.n !== PH.round) return;
     if (d.ph !== PH.phase && PH.phase !== 'post') { if (d.ph === 'hunt' && PH.phase === 'hide') phApplyHunt({ t: d.t }); }
     PH.t = d.t;
@@ -12308,7 +12475,7 @@ function phShowResults(res) {
     $('prSub').textContent = `${res && res.rounds || PH.round} rounds · ${mine ? `you scored ${mine.sc} (#${rows.indexOf(mine) + 1} of ${rows.length})` : ''}`;
     $('prTable').innerHTML = `<div class="atrow h"><span>#</span><span></span><span>Player</span><span>Found</span><span>Survived</span><span>Taunts</span><span>Score</span></div>` +
         rows.map((r, k) => { const e = PH.ents[r.i]; return `<div class="atrow ${PH.me && r.i === PH.me.i ? 'me' : ''} ${r.gone ? 'gone' : ''}"><b>${k + 1}</b><img src="${e ? phThumb(e) : ''}" alt=""><span>${esc(r.name)}${r.gone ? ' <i>(left)</i>' : ''}</span><span>${r.fd}</span><span>${r.sv}</span><span>${r.ta}</span><b>${r.sc}</b></div>`; }).join('');
-    $('prAgain').innerHTML = PH.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
+    $('prAgain').innerHTML = PH.watch ? 'Back to town <small>Enter</small>' : PH.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
     $('propResults').classList.remove('hidden'); recalcUi();
     if (document.pointerLockElement) document.exitPointerLock();
     if (won) { Sound.win(); confetti(me.pos); } else Sound.door();
@@ -12672,7 +12839,7 @@ function phHud(dt) {
     const top = `<div class="ph-pill">ROUND ${Math.max(1, PH.round)}/${PH.cfg.rounds}</div><div class="ph-pill ph-time ${ph}">${phName} ${ph === 'hide' || ph === 'hunt' ? phFmt(PH.t) : ''}</div><div class="ph-pill">🙈 ${left}/${PH.hTotal || left} hiding</div>`;
     if (top !== PH.topKey) { $('phTop').innerHTML = top; PH.topKey = top; }
     const sTg = e.role === 'spec' && !PH.specFree ? phSpecTarget() : null, sT = sTg && sTg.prop >= 0 ? PH.types[sTg.prop] : null;
-    const role = e.role === 'spec' ? `<span class="ph-role spec">👻 SPECTATING</span><span class="ph-as">${sTg ? `${sTg.role === 'hider' ? '🙈' : '🎯'} ${esc(sTg.name)}${sT ? ' · ' + sT.icon + ' ' + sT.name : ''}` : 'free camera'}</span>` : e.role === 'hider' ? `<span class="ph-role hider">🙈 HIDER</span>${T ? `<span class="ph-as">${T.icon} ${T.name}${e.locked ? ' 🔒' : ''}</span>` : '<span class="ph-as warn">not a prop yet!</span>'}` : `<span class="ph-role seeker">🎯 SEEKER</span>${e.caught ? '<span class="ph-as">found · now seeking</span>' : ''}${e.stunT > 0 ? '<span class="ph-as warn">💫 dizzy</span>' : ''}`;
+    const role = e.role === 'spec' ? `<span class="ph-role spec">${PH.watch ? '👁 WATCHING' : '👻 SPECTATING'}</span><span class="ph-as">${sTg ? `${sTg.role === 'hider' ? '🙈' : '🎯'} ${esc(sTg.name)}${sT ? ' · ' + sT.icon + ' ' + sT.name : ''}` : 'free camera'}</span>` : e.role === 'hider' ? `<span class="ph-role hider">🙈 HIDER</span>${T ? `<span class="ph-as">${T.icon} ${T.name}${e.locked ? ' 🔒' : ''}</span>` : '<span class="ph-as warn">not a prop yet!</span>'}` : `<span class="ph-role seeker">🎯 SEEKER</span>${e.caught ? '<span class="ph-as">found · now seeking</span>' : ''}${e.stunT > 0 ? '<span class="ph-as warn">💫 dizzy</span>' : ''}`;
     const hpE = sTg || e, mx = phMaxHp(hpE), hpk = clamp(hpE.hp / mx, 0, 1);
     const rk = role + Math.round(hpE.hp) + '/' + mx + e.score;
     if (rk !== PH.roleKey) {
@@ -12755,7 +12922,7 @@ function phStart(net) {
     if (PH.active) phClear();
     $('propLobby').classList.add('hidden'); $('propResults').classList.add('hidden');
     mgFreeMe(); if (me.dead) { me.deadT = 99; me.updateDead(0); }
-    PH.net = net ? { host: net.host } : null;
+    PH.net = net ? { host: net.host } : null; PH.watch = !!(net && net.watch);
     PH.active = true; PH.over = false; PH.phase = 'idle'; PH.round = 0; PH.t = 0; PH.feed = []; PH.marks = []; PH.hTotal = 0; PH.syncT = 0; PH.zoom = 1; PH.fireHeld = false;
     PH.topKey = PH.roleKey = PH.hintKey = PH.aimKey = PH.feedKey = PH.tagKey = PH.boardKey = '';
     if (!PH.saved) PH.saved = { shift: cam.shiftLock };
@@ -12763,6 +12930,9 @@ function phStart(net) {
     const roster = net ? net.roster : phLocalRoster();
     PH.me = null;
     PH.ents = roster.map((r, i) => phMakeEnt(r, i, net));
+    // watching: you're a spectator who isn't in the match (not in PH.ents)
+    if (PH.watch) PH.me = { i: -1, id: Net.id, human: true, watcher: true, name: myAvatar.name, role: 'spec', caught: true, prop: -1, pyaw: 0, locked: false, hp: 100, stunT: 0, score: 0, finds: 0, surv: 0, taunts: 0, seekN: 0, autoT: 0,
+        gone: false, local: false, ch: me, cfg: myAvatar, fireCd: 0, tauntCd: 0, changeCd: 0, moveT: 0, lp: new V3() };
     if (!PH.me) { PH.active = false; toast('Could not join that game'); return; }
     PH.group.visible = true;
     me.spawnFn = () => phSpawnOf(PH.me || { role: 'hider' }); me.spawnYaw = 0;
@@ -12771,7 +12941,8 @@ function phStart(net) {
     $('propHud').classList.remove('hidden');
     for (const e of PH.ents) if (e.local) phPlace(e);
     phShutter(false, true);
-    if (phHost()) phHostStartRound(1); else phBanner('PROP HUNT', 'Waiting for the host to start the round…', 3);
+    if (PH.watch) { me.pos.set(PHX - 30, 0, PHZ + 40); me.vel.set(0, 0, 0); PH.specPos = new V3(PHX - 30, 30, PHZ + 70); cam.pitch = 0.45; phBanner('👁 WATCHING PROP HUNT', '<kbd>Click</kbd> / <kbd>←</kbd> <kbd>→</kbd> switch player · <kbd>F</kbd> free camera · <kbd>Esc</kbd> → Stop watching', 3.5); }
+    else if (phHost()) phHostStartRound(1); else phBanner('PROP HUNT', 'Waiting for the host to start the round…', 3);
     recalcUi();
     if (!isTouch) lockPointer();
 }
@@ -12785,8 +12956,9 @@ function phClear() {
 }
 function phLeave(keepLobby) {
     if (!PH.active) return;
-    const wasNet = PH.net; PH.net = null;
-    if (wasNet && keepLobby !== true) Net.mleave('prop');
+    const wasNet = PH.net, wasWatch = PH.watch; PH.net = null; PH.watch = false;
+    if (wasWatch) { Net.munwatch('prop'); keepLobby = false; }
+    else if (wasNet && keepLobby !== true) Net.mleave('prop');
     phClear();
     PH.active = false; PH.over = false; PH.phase = 'idle'; PH.fireHeld = false;
     PH.group.visible = false; phShutter(false, true);
@@ -12810,6 +12982,7 @@ function phReset() {
     me.vel.set(0, 0, 0);
 }
 function phAgain() {
+    if (PH.watch) { phLeave(); return; }
     if (PH.net || (Net.on && Net.inLobby('prop'))) { phLeave(true); return; }
     phStart();
 }
@@ -12862,10 +13035,10 @@ function phLobbyStart() {
 }
 function phOnlineStart() {
     const m = Net.match('prop'), humans = m.members.slice(0, 12), n = clamp(Math.max(PH.cfg.n, humans.length), 2, 12);
-    const split = socTeamSplit(humans, m, Math.ceil(humans.length / 2));
-    const roster = humans.map(id => ({ id, human: 1, name: Net.nameOf(id), user: Net.avOf(id).user, side: split[id] || 0 }));
+    const parties = m.parties || {};
+    const roster = humans.map(id => ({ id, human: 1, name: Net.nameOf(id), user: Net.avOf(id).user, party: parties[id] || null }));
     const names = PH_NAMES.filter(([nm]) => !roster.some(r => r.name === nm)).sort(() => Math.random() - 0.5);
-    while (roster.length < n) { const [name, user] = names.pop() || ['Bot', 'bot']; roster.push({ bot: 1, name, user, av: randomAvatar(name), side: 1 }); }
+    while (roster.length < n) { const [name, user] = names.pop() || ['Bot', 'bot']; roster.push({ bot: 1, name, user, av: randomAvatar(name) }); }
     Net.mstart('prop', roster, phShared());
 }
 $('plStart').addEventListener('click', () => phLobbyStart());
@@ -12971,7 +13144,8 @@ mgRegister({
     wheel(e) { PH.zoom = clamp(PH.zoom * (e.deltaY > 0 ? 1.12 : 1 / 1.12), 0.55, 1.8); },
     pointerLock: true,
     lockPaused: () => PH.over,
-    leave: () => phLeave(), reset: () => phReset(), leaveLabel: 'Leave Prop Hunt',
+    leave: () => phLeave(), reset: () => phReset(), get leaveLabel() { return PH.watch ? 'Stop watching' : 'Leave Prop Hunt'; },
+    watch: (m) => phStart({ roster: m.roster, cfg: m.cfg, host: m.host, watch: true }),
     get hideMe() { return PH.active && !!PH.me && (PH.me.prop >= 0 || PH.me.role === 'seeker' || PH.me.role === 'spec'); },
     light() { if (!PH.active) return false; applyTrackLight(PH_LIGHT, me ? me.pos : new V3(PHX, 0, PHZ)); return true; },
     bloom: () => PH_LIGHT.bloom,
@@ -13193,9 +13367,9 @@ function xPartySay(text) {
     text = cleanText(text.trim().slice(0, 200)); if (!text) return;
     if (!xInParty()) { systemMsg('You\'re not in a party · invite friends from Esc → Friends'); xSetChan('all'); return; }
     Net.send({ t: 'pchat', text });
-    xPartyLine(myAvatar.name, text); Sound.pop();
+    xPartyLine(myAvatar.name, text, true); Sound.pop();
 }
-function xPartyLine(name, text) { chatLine(`<span class="pchat">🎉 <b>[Party] ${esc(name)}:</b> ${esc(cleanText(text))}</span>`); }
+function xPartyLine(name, text, mine) { const mn = !mine && xMentions(text); chatLine(`<span class="pchat">🎉 <b>[Party] ${esc(name)}:</b> ${esc(cleanText(text))}</span>`, mn ? 'mention' : ''); }
 function xSetChan(c) {
     if (c === 'party' && !xInParty()) { systemMsg('Party chat needs a party · invite friends from Esc → Friends'); c = 'all'; }
     X.chan = c; xChanUi();
@@ -13245,9 +13419,13 @@ function xHandle(m) {
             break;
         }
         case 'admin': admGot(m); break;
+        case 'afk': { const r = Net.remotes.get(m.id); if (r) { r.afk = !!m.on; xAfkSprite(r); } xPresenceDirty(); break; }
+        case 'afkout': systemMsg(`💤 You were away, so you left the ${xGameName(m.g)} lobby`); xPresenceDirty(); break;
     }
 }
 function xOnWelcome(m) {
+    if (X.afk) Net.send({ t: 'afk', on: true });
+    xPresenceDirty();
     if (m.motd && m.motd !== X.motdSeen) { X.motdSeen = m.motd; chatLine(`<span class="motd">📌 ${esc(m.motd)}</span>`); xAnnounce(m.motd, 7, '📌 Message of the day'); }
     if (ADM.pw) Net.send({ t: 'alogin', pw: ADM.pw });   // logged in as admin before the connection dropped
 }
@@ -13289,18 +13467,20 @@ function xPlaying(g) {
     const bits = [];
     if (here.length) bits.push(`<b>${here.length}</b> playing`);
     else if (lob) bits.push(`<b>${lob}</b> in the lobby`);
-    const fr = here.filter(r => socInParty(r.id) || Social.friends.some(f => f.pid && f.pid === r.pid));
-    if (fr.length) bits.push(fr.slice(0, 3).map(r => `<span class="${socInParty(r.id) ? 'pt' : 'fr'}">${socInParty(r.id) ? '🎉' : '★'} ${esc(r.name)}</span>`).join(' '));
+    const all = [...Net.remotes.values()].filter(r => { const w = xWhere(r.id); return w.g === g.id && w.kind !== 'town'; })
+        .sort((a, b) => (socInParty(b.id) - socInParty(a.id)) || (socIsFriend(b.id) - socIsFriend(a.id)));
+    if (all.length) bits.push(all.slice(0, 4).map(r => { const c = socInParty(r.id) ? 'pt' : socIsFriend(r.id) ? 'fr' : ''; return `<span class="${c}">${c === 'pt' ? '🎉 ' : c === 'fr' ? '★ ' : ''}${esc(r.name)}${xWhere(r.id).kind === 'watch' ? ' 👁' : ''}</span>`; }).join(', ') + (all.length > 4 ? ` +${all.length - 4}` : ''));
     return bits.join(' · ');
 }
 function xGamesRender() {
     $('gmList').innerHTML = XG.map((g, i) => {
         const pl = xPlaying(g);
         return `<div class="gmcard"><div class="gmi">${g.icon}</div><div class="gmt"><b>${g.name}</b><span>${g.desc}</span><small>📍 ${g.where}${pl ? ' · ' + pl : ''}</small></div>
-            <div class="gmb"><button class="obtn" data-go="${i}">Go there</button>${g.pos ? '' : `<button class="obtn solid" data-play="${i}">${g.id === 'cards' ? 'Sit down' : 'Play'}</button>`}</div></div>`;
+            <div class="gmb"><button class="obtn" data-go="${i}">Go there</button>${g.pos ? '' : `<button class="obtn solid" data-play="${i}">${g.id === 'cards' ? 'Sit down' : 'Play'}</button>`}${xWatchable(g.id) ? `<button class="obtn gmw" data-watch="${i}">👁 Watch</button>` : ''}</div></div>`;
     }).join('');
     $('gmList').querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => xGoTo(XG[+b.dataset.go], false)));
     $('gmList').querySelectorAll('[data-play]').forEach(b => b.addEventListener('click', () => xGoTo(XG[+b.dataset.play], true)));
+    $('gmList').querySelectorAll('[data-watch]').forEach(b => b.addEventListener('click', () => xWatch(XG[+b.dataset.watch].id)));
 }
 function xGamesOpen() {
     if (!gameActive) return;
@@ -13312,7 +13492,7 @@ function xGamesClose() { $('gmPanel').classList.add('hidden'); recalcUi(); }
 function xGoTo(g, play) {
     if (mgBusy()) { toast('Leave your game first (Esc → Leave)', 2200); return; }
     const S = xGameSpot(g); if (!S) { toast('Couldn\'t find that game'); return; }
-    xGamesClose();
+    xGamesClose(); xCloseAllLobbies();
     mgFreeMe(); if (me.dead) { me.deadT = 99; me.updateDead(0); }
     me.pos.set(S.pos.x, Math.max(0, S.pos.y) + 0.2, S.pos.z); me.vel.set(0, 0, 0);
     cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
@@ -13329,6 +13509,1129 @@ addEventListener('keydown', (e) => { if (e.code === 'KeyG' && !e.repeat && gameA
 // overlay-only registry entries: Esc closes them and they count as "a menu is open"
 mgRegister({ id: '_games', overlays: ['gmPanel'], closeLobby: () => xGamesClose() });
 mgRegister({ id: '_boot', overlays: ['xBoot'], closeLobby: () => { $('xBoot').classList.add('hidden'); recalcUi(); } });
+
+// =====================================================================
+//  WATCHING a match that's on (any player can, from the Games menu or the People list)
+//  Protocol (server/src/index.js):
+//    Net.mwatch(g)            ask to watch game g. Reply: Net.h.mwatch[g](m) with m = { g, roster, cfg, host, members, at, seed }
+//                             (or a toast if nothing is on). While watching you get every in-match message that isn't
+//                             addressed to one player: Net.h.g[g](data, fromId), Net.h.mleft[g](id), Net.h.mend[g](res).
+//                             Watchers can't send in-match messages. Net.watching(g) says whether you're watching.
+//    Net.h.mwatcher[g](id)    (host only) someone started watching: send them a full picture with Net.gsend(g, data, id).
+//    Net.munwatch(g)          stop watching.
+//    A game that supports it registers a handler: mgRegister({ ..., watch(m) {...} }) or Net.h.mwatch[g] = (m) => {...}.
+// =====================================================================
+Net.mwatch = (g) => Net.send({ t: 'mwatch', g });
+Net.munwatch = (g) => Net.send({ t: 'munwatch', g });
+Net.mready = (g, on) => Net.send({ t: 'mready', g, on: !!on });
+Net.watching = (g) => { const m = Net.matches[g]; return !!m && (m.watchers || []).includes(Net.id); };
+const xCanWatch = (g) => !!((MG.list[g] && MG.list[g].watch) || Net.h.mwatch[g] || g === 'cards');
+function xWatch(g) {
+    if (!Net.on) { toast('Watching needs the multiplayer server'); return; }
+    if (mgBusy()) { toast('Leave your game first (Esc → Leave)', 2200); return; }
+    if (g === 'cards') { const S = xGameSpot(XG.find(x => x.id === 'cards')); xGamesClose(); mgFreeMe(); me.pos.set(S.pos.x, 0.2, S.pos.z); me.vel.set(0, 0, 0); cam.target.copy(me.pos).add(new V3(0, 4.6, 0)); toast('🃏 Watching from the café', 1600); return; }
+    if (!xCanWatch(g)) { toast('Watching isn\'t available for that game yet'); return; }
+    xGamesClose(); X.watchReq = g; Net.mwatch(g);
+}
+function xWatchGot(m) {
+    if (!m.ok) { toast(m.e || 'Nothing to watch right now', 2400); X.watchReq = null; return; }
+    X.watchReq = null;
+    if (mgBusy()) { Net.munwatch(m.g); return; }
+    xCloseAllLobbies(); mgFreeMe(); closePops();
+    const d = MG.list[m.g];
+    if (d && d.watch) { try { d.watch(m); } catch (e) { console.error('watch', m.g, e); Net.munwatch(m.g); } }
+    else if (Net.h.mwatch[m.g]) Net.fire('mwatch', m.g, m);
+    else { Net.munwatch(m.g); toast('Watching isn\'t available for that game yet'); }
+}
+
+// =====================================================================
+//  SPRINT: hold Shift in town (Shift Lock moved to a tap of Ctrl). Stamina lasts ~5 s and refills.
+// =====================================================================
+X.stam = 1; X.stamWait = 0; X.runTouch = false; X.sprinting = false;
+const XSPRINT = 1.6;
+function xSprintSpeed(dt, wish) {
+    const want = (keys.ShiftLeft || keys.ShiftRight || X.runTouch) && wish.lengthSq() > 0.05 && !me.car && !(MG.cur && !MG.cur.inTown);
+    const run = want && X.stam > 0.02;
+    if (run) { X.stam = Math.max(0, X.stam - dt / 5); X.stamWait = 0.7; }
+    else if (X.stamWait > 0) X.stamWait -= dt;
+    else X.stam = Math.min(1, X.stam + dt / 3);
+    X.sprinting = run;
+    return run ? WALK * XSPRINT : WALK;
+}
+function xStamUi() {
+    const el = $('xStam'), show = X.stam < 0.995 && gameActive && !(MG.cur && !MG.cur.inTown) && !brawl.active && !kart.active && !arena.active;
+    el.classList.toggle('hidden', !show);
+    if (show) { el.firstChild.style.width = (X.stam * 100).toFixed(1) + '%'; el.classList.toggle('low', X.stam < 0.25); }
+}
+$('xRun').addEventListener('click', () => { X.runTouch = !X.runTouch; $('xRun').classList.toggle('on', X.runTouch); });
+if (isTouch) $('xRun').classList.remove('hidden');
+
+// =====================================================================
+//  AFK: 3 minutes without input marks you away (💤 for everyone) and takes you out of lobbies that haven't started
+// =====================================================================
+X.lastIn = performance.now(); X.afk = false;
+const XAFK = 3 * 60 * 1000;
+for (const ev of ['keydown', 'mousedown', 'mousemove', 'wheel', 'touchstart']) addEventListener(ev, () => { X.lastIn = performance.now(); if (X.afk) xSetAfk(false); }, { passive: true, capture: true });
+function xSetAfk(on) {
+    if (X.afk === on) return;
+    X.afk = on;
+    if (Net.on) Net.send({ t: 'afk', on });
+    if (on) systemMsg('💤 You\'re marked as away · move or press a key to come back'); else systemMsg('👋 Welcome back');
+    renderPlayerList();
+}
+setInterval(() => { if (gameActive && !X.afk && performance.now() - X.lastIn > XAFK) xSetAfk(true); }, 5000);
+function xAfkSprite(r) {
+    if (!r.ch) return;
+    if (r.afk && !r.zzz) { r.zzz = textSprite((g, w, h) => { g.font = '48px "Segoe UI Emoji", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('💤', w / 2, h / 2); }, 64, 64, 2.2, 2.2); r.zzz.position.y = 11.4; r.ch.av.root.add(r.zzz); }
+    else if (!r.afk && r.zzz) { r.zzz.parent && r.zzz.parent.remove(r.zzz); r.zzz.material.map.dispose(); r.zzz.material.dispose(); r.zzz = null; }
+}
+
+// =====================================================================
+//  WHERE EVERYONE IS: in town, in a lobby, playing, watching, waiting, away
+// =====================================================================
+const xGameName = (g) => (SOC_GAMES[g] || (MG.list[g] || {}).name || { brawl: 'Wobble Brawl', kart: 'Wobble Kart', arena: 'Wobble Strike', soccer: 'Wobbly Soccer' }[g] || g);
+function xWhere(id) {
+    const r = id === Net.id ? null : Net.remotes.get(id);
+    const afk = id === Net.id ? X.afk : !!(r && r.afk);
+    for (const g in Net.matches) {
+        const m = Net.matches[g]; if (!m) continue;
+        if (m.members.includes(id)) return { kind: m.state === 'playing' || g === 'soccer' ? 'play' : 'lobby', g, afk };
+        if (m.waiting.includes(id)) return { kind: 'wait', g, afk };
+        if ((m.watchers || []).includes(id)) return { kind: 'watch', g, afk };
+    }
+    const z = r ? r.zone : myZone();
+    return z && z !== 'town' ? { kind: 'play', g: z, afk } : { kind: 'town', g: null, afk };
+}
+const XW_ICON = { town: '🏠', lobby: '⏳', play: '🎮', wait: '⌛', watch: '👁' };
+function xWhereTxt(id) {
+    const w = xWhere(id), n = w.g ? xGameName(w.g) : '';
+    const t = { town: 'In town', lobby: `In the ${n} lobby`, play: `Playing ${n}`, wait: `Waiting for the next ${n}`, watch: `Watching ${n}` }[w.kind];
+    return `${XW_ICON[w.kind]} ${t}${w.afk ? ' · 💤 away' : ''}`;
+}
+const xIcon = (id) => { const w = xWhere(id); return w.afk ? '💤' : w.kind === 'town' ? '🌐' : XW_ICON[w.kind]; };
+let xPresT = null;
+function xPresenceDirty() {
+    if (xPresT) return;
+    xPresT = setTimeout(() => {
+        xPresT = null; renderPlayerList();
+        for (const r of Net.remotes.values()) xAfkSprite(r);
+        if (!$('menu').classList.contains('hidden') && !$('pane-people').classList.contains('hidden')) renderPeople();
+        if (!$('gmPanel').classList.contains('hidden')) xGamesRender();
+        xReadyUi();
+    }, 250);
+}
+// People tab buttons for a real player: go to them, join their lobby, watch, or ask to join them
+function xPeopleBtns(p) {
+    const id = p.netId; if (!id || !Net.on) return [];
+    const w = xWhere(id), out = [];
+    const btn = (label, title, fn, cls = '') => { const b = document.createElement('button'); b.className = 'sbtn ' + cls; b.textContent = label; b.title = title; b.onclick = () => { Sound.click(); fn(); }; out.push(b); };
+    if (w.kind === 'town') btn('Go to', 'Teleport next to them', () => xGoToPlayer(id));
+    else if (w.kind === 'lobby' && w.g !== 'cards') btn('Join', `Open the ${xGameName(w.g)} lobby`, () => { toggleMenu(false); xJoinGame(w.g); }, 'on');
+    else if (w.kind === 'watch' || (w.kind === 'play' && w.g !== 'soccer')) { if (xCanWatch(w.g)) btn('Watch', `Watch their ${xGameName(w.g)} match`, () => { toggleMenu(false); xWatch(w.g); }); }
+    if (w.kind !== 'town' || !socInParty(id)) btn('Ask to join', 'Ask to join them: if they say yes, you join their party and go where they are', () => xAsk(id), 'on');
+    return out;
+}
+function xGoToPlayer(id) {
+    const r = Net.remotes.get(id); if (!r || !r.ch) return;
+    if (r.zone !== 'town') { toast(`${r.name} isn't in town right now`); return; }
+    if (mgBusy()) { toast('Leave your game first (Esc → Leave)', 2200); return; }
+    toggleMenu(false); mgFreeMe(); if (me.dead) { me.deadT = 99; me.updateDead(0); }
+    me.pos.copy(r.ch.pos).add(new V3(3, 0.2, 0)); me.vel.set(0, 0, 0); cam.target.copy(me.pos).add(new V3(0, 4.6, 0)); Sound.spawn();
+}
+function xJoinGame(g) {
+    if (mgBusy()) { toast('Leave your game first (Esc → Leave)', 2200); return; }
+    const G = XG.find(x => x.id === g);
+    if (G) { xGoTo(G, true); return; }
+}
+
+// ---------- ask to join: they say yes → you join their party and go where they are ----------
+X.asked = new Map();
+function xAsk(id) {
+    if (!Net.on) return;
+    const t = X.asked.get(id) || 0; if (Date.now() - t < 30000) { toast('You already asked · give them a moment', 1800); return; }
+    X.asked.set(id, Date.now());
+    Net.send({ t: 'dm', to: id, d: { k: 'ask' } });
+    toast(`Asked ${Net.nameOf(id)} to join them`, 2000);
+}
+function xAskGot(m) {
+    const d = m.d, r = Net.remotes.get(m.f); if (!r || (r.ch && r.ch.blocked)) return;
+    if (d.k === 'ask') {
+        socNote('ask:' + m.f, `<b>${esc(r.name)}</b> wants to join you${socIsFriend(m.f) ? ' ★' : ''}`, [['Let them in', () => {
+            Net.send({ t: 'pinv', to: m.f });
+            Net.send({ t: 'dm', to: m.f, d: { k: 'askok' } });
+        }, 1], ['No thanks', () => Net.send({ t: 'dm', to: m.f, d: { k: 'askno' } })]], 45);
+    } else if (d.k === 'askok') {
+        X.askJoin = { id: m.f, t: Date.now() };   // their party invite arrives next: accept it, then go to them
+        systemMsg(`🎉 ${r.name} said yes!`);
+        setTimeout(() => xAskFollow(m.f), 900);
+    } else if (d.k === 'askno') systemMsg(`${r.name} can't take you right now`);
+}
+function xAskFollow(id) {
+    if (Social.invites.has(id)) socJoinParty(id);
+    const w = xWhere(id);
+    if (w.kind === 'town') xGoToPlayer(id);
+    else if (w.kind === 'lobby' || w.kind === 'wait' || w.kind === 'play') {
+        if (w.kind === 'play' && w.g !== 'soccer' && w.g !== 'cards') toast(`They're mid-game: you're in the next ${xGameName(w.g)} · you can watch meanwhile from the Games menu`, 4000);
+        xJoinGame(w.g);
+    } else if (w.kind === 'watch') xWatch(w.g);
+}
+
+// =====================================================================
+//  READY UP: in an online lobby, click Ready (or press R); when everyone's ready the game starts by itself
+// =====================================================================
+const XRDY = { brawl: ['brawlLobby', () => bLobbyStart()], kart: ['kartLobby', () => kLobbyStart()], arena: ['arenaLobby', () => startArena()], prop: ['propLobby', () => phLobbyStart()], camo: ['camoLobby', () => caLobbyStart()] };
+X.rdyT = 0; X.rdyG = null;
+function xReadyMark(id) {
+    for (const g in XRDY) { const m = Net.matches[g]; if (m && m.state === 'lobby' && (m.ready || []).includes(id) && m.members.includes(id)) return '<b class="xrdy" title="Ready">✅</b>'; }
+    return '';
+}
+function xMyLobby() {
+    if (!Net.on) return null;
+    for (const g in XRDY) { const m = Net.matches[g]; if (m && m.state === 'lobby' && m.members.includes(Net.id) && !$(XRDY[g][0]).classList.contains('hidden')) return g; }
+    return null;
+}
+function xReadyUi() {
+    const g = xMyLobby(), el = $('xRdy');
+    if (!g) { el.classList.add('hidden'); X.rdyG = null; X.rdyT = 0; return; }
+    const m = Net.matches[g], n = m.members.length, rd = (m.ready || []).filter(id => m.members.includes(id)), mine = rd.includes(Net.id);
+    const all = n >= 2 && rd.length === n;
+    if (all && X.rdyG !== g) { X.rdyG = g; X.rdyT = 3.5; }
+    if (!all) { X.rdyG = null; X.rdyT = 0; }
+    el.classList.remove('hidden');
+    // it lives inside the open lobby card, just above its Start button
+    const card = $(XRDY[g][0]).querySelector('.lobby'), foot = card && card.querySelector('.edfoot');
+    if (card && el.parentNode !== card) { if (foot) card.insertBefore(el, foot); else card.appendChild(el); }
+    el.innerHTML = `<button id="xRdyB" class="${mine ? 'on' : ''}">${mine ? '✅ Ready' : 'Ready up'} <kbd>R</kbd></button><span>${n < 2 ? 'Waiting for more players · the host can start any time' : all ? `Everyone's ready · starting in <b>${Math.max(1, Math.ceil(X.rdyT))}</b>` : `<b>${rd.length}/${n}</b> ready · it starts by itself when everyone is`}</span>`;
+    $('xRdyB').onclick = () => xReadyToggle();
+}
+function xReadyToggle() {
+    const g = xMyLobby(); if (!g) return;
+    const m = Net.matches[g], mine = (m.ready || []).includes(Net.id);
+    Net.mready(g, !mine); Sound.click();
+}
+setInterval(() => {
+    if (X.rdyG && X.rdyT > 0) {
+        X.rdyT -= 0.25; xReadyUi();
+        const g = X.rdyG, m = Net.matches[g];
+        if (X.rdyT <= 0 && m && m.state === 'lobby' && m.host === Net.id && xMyLobby() === g) { X.rdyG = null; try { XRDY[g][1](); } catch (e) { console.error('ready start', g, e); } }
+    } else if (xMyLobby() || !$('xRdy').classList.contains('hidden')) xReadyUi();
+}, 250);
+addEventListener('keydown', (e) => { if (e.code === 'KeyR' && !e.repeat && xMyLobby() && document.activeElement.tagName !== 'INPUT' && !chatFocused()) { e.preventDefault(); xReadyToggle(); } });
+
+// =====================================================================
+//  CHAT: timestamps, mentions, history (↑/↓ in the chat box), "new messages" when scrolled up
+// =====================================================================
+X.hist = []; X.histI = -1;
+const xTime = () => { const d = new Date(); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+function xMentions(text) {
+    const t = String(text).toLowerCase(), n = String(myAvatar.name || '').toLowerCase(), u = String(myAvatar.user || '').toLowerCase();
+    return (n.length >= 3 && new RegExp('(^|[^a-z0-9])' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^a-z0-9])').test(t)) || (u.length >= 3 && t.includes('@' + u));
+}
+function xChatHist(e) {
+    const inp = $('chatIn');
+    if (e.key === 'ArrowUp' && X.hist.length) { X.histI = Math.min(X.hist.length - 1, X.histI + 1); inp.value = X.hist[X.hist.length - 1 - X.histI]; e.preventDefault(); return true; }
+    if (e.key === 'ArrowDown' && X.histI >= 0) { X.histI--; inp.value = X.histI >= 0 ? X.hist[X.hist.length - 1 - X.histI] : ''; e.preventDefault(); return true; }
+    return false;
+}
+function xRemember(text) { text = String(text || '').trim(); if (!text) return; if (X.hist[X.hist.length - 1] !== text) X.hist.push(text); if (X.hist.length > 30) X.hist.shift(); X.histI = -1; }
+$('chatNew').addEventListener('click', () => { const l = $('chatLog'); l.scrollTop = l.scrollHeight; $('chatNew').classList.add('hidden'); });
+$('chatLog').addEventListener('scroll', () => { const l = $('chatLog'); if (l.scrollHeight - l.scrollTop - l.clientHeight < 24) $('chatNew').classList.add('hidden'); }, { passive: true });
+
+setInterval(xStamUi, 100);
+
+// a match is on that you could watch
+function xWatchable(g) { const m = Net.on && Net.matches[g]; return !!m && m.state === 'playing' && g !== 'soccer' && xCanWatch(g) && !m.members.includes(Net.id); }
+setInterval(() => { if (Net.on) xPresenceDirty(); }, 3000);
+
+// close every game's lobby (and leave its online lobby) before going somewhere else
+function xCloseAllLobbies() {
+    for (const id of ['arenaLobby', 'kartLobby', 'brawlLobby', 'socLobby', 'arenaResults', 'kartResults', 'brawlResults']) { const el = $(id); if (el) el.classList.add('hidden'); }
+    for (const d of Object.values(MG.list)) if (d.overlays && d.overlays.some(id => { const el = $(id); return el && !el.classList.contains('hidden'); }) && d.closeLobby && d.id[0] !== '_') d.closeLobby();
+    mgCloseLobbies();
+    if (Net.on) for (const g in Net.matches) { const m = Net.matches[g]; if (m && m.state === 'lobby' && m.members.includes(Net.id)) Net.mleave(g); }
+    recalcUi();
+}
+
+// =====================================================================
+//  WATCHING Wobble Brawl and Wobble Kart (spectator mode; the protocol is "WATCHING" in the extras above)
+//  A watcher's game runs the same match screen as a player's (startBrawl / startKart from the match's roster),
+//  but every fighter or kart in it is remote: the players' and the host's regular broadcasts move them, and the
+//  watcher sends nothing into the match. When someone starts watching, the host sends them (only them) a snapshot
+//  of what isn't broadcast all the time: the phase and clock, stocks / KOs / falls / who's out (Brawl), finishes,
+//  who left, item boxes and oil (Kart). The watch screen itself is a registry game (mgStart('watch_brawl' /
+//  'watch_kart')), so the town's input, Esc menu, HUD hiding and avatar hiding work the usual way.
+//  Leaving puts you back in town exactly where you were (position, camera, FOV, lighting, settings).
+// =====================================================================
+const W = { g: null, saved: null, i: 0, cam: 'follow', userT: 0, dist: 20, drag: null, endT: 0, shown: false, leaving: false, whoKey: '', outT: 0 };
+const W_NAME = { brawl: 'Wobble Brawl', kart: 'Wobble Kart' };
+const W_CAMS = { brawl: [['follow', 'Follow'], ['over', 'Overview']], kart: [['follow', 'Chase'], ['high', 'High']] };
+function wNoLock() { return !!W.g; }   // lockPointer() asks: a spectator keeps the mouse pointer (click switches player)
+// leaveBrawl() / leaveKart() while watching (Esc menu, lost connection, results buttons) leave watch mode instead
+function wIntercept(g) { if (W.g !== g || W.leaving) return false; wLeave(); return true; }
+
+// ---------- start / stop ----------
+function wBegin(g, m) {
+    if (W.g) wLeave();
+    if (mgBusy() || !m || !Array.isArray(m.roster) || !m.roster.length) { Net.munwatch(g); return; }
+    if (document.pointerLockElement) document.exitPointerLock();
+    W.saved = {
+        pos: me.pos.clone(), vel: me.vel.clone(), yaw: me.yaw, spawnFn: me.spawnFn, spawnYaw: me.spawnYaw,
+        cam: { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, distT: cam.distT, first: cam.first, shiftLock: cam.shiftLock, user: cam.user, target: cam.target.clone() },
+        fov: camera.fov, cfg: JSON.parse(JSON.stringify(g === 'brawl' ? brawl.cfg : kart.cfg)), kartRet: kart.ret
+    };
+    Object.assign(W, { g, i: 0, cam: 'follow', userT: 0, dist: 20, drag: null, endT: 0, shown: false, whoKey: '', outT: 0 });
+    const net = { roster: m.roster, cfg: m.cfg || {}, host: m.host, members: m.members || [] };
+    const el = m.at ? (Date.now() - m.at) / 1000 : 0, since = el > 0 && el < 3600 ? el : 0;   // a first guess at the clock: the host's snapshot corrects it
+    try {
+        mgStart('watch_' + g);
+        if (g === 'brawl') wBrawlStart(net, since); else wKartStart(net, since);
+    } catch (e) { console.error('watch', g, e); wLeave(); toast('Couldn\'t watch that game'); return; }
+    $('wGame').textContent = W_NAME[g];
+    $('wDrag').style.display = g === 'brawl' ? '' : 'none';
+    wCamLabel();
+    $('wHud').classList.remove('hidden'); $('wRes').classList.add('hidden');
+    recalcUi(); Sound.pop();
+    toast(`👁 Watching ${W_NAME[g]} · ← → to switch player`, 2200);
+}
+function wLeave() {
+    const g = W.g; if (!g || W.leaving) return;
+    W.leaving = true;
+    try {
+        Net.munwatch(g);
+        if (g === 'brawl') { brawl.net = null; leaveBrawl(); } else { kart.net = null; leaveKart(); }
+        const S = W.saved;
+        if (S) {
+            Object.assign(g === 'brawl' ? brawl.cfg : kart.cfg, S.cfg);
+            me.pos.copy(S.pos); me.vel.copy(S.vel); me.yaw = S.yaw; me.spawnFn = S.spawnFn; me.spawnYaw = S.spawnYaw;
+            const C = S.cam; cam.yaw = C.yaw; cam.pitch = C.pitch; cam.dist = C.dist; cam.distT = C.distT; cam.first = C.first; cam.shiftLock = C.shiftLock; cam.user = C.user; cam.target.copy(C.target);
+            camera.fov = S.fov; camera.updateProjectionMatrix();
+            kart.ret = S.kartRet;
+        }
+    } catch (e) { console.error('watch leave', g, e); }
+    $('wHud').classList.add('hidden'); $('wRes').classList.add('hidden');
+    W.g = null; W.saved = null; W.drag = null; W.leaving = false;
+    mgStop();
+    recalcUi();
+}
+function wEnd(res) {
+    if (!W.g || W.shown) return;
+    if (W.g === 'brawl') wBrawlResults(res); else wKartResults(res);
+}
+
+// ---------- who you follow ----------
+function wList() {
+    if (W.g === 'brawl') { const F = brawl.fighters, on = F.filter(f => !f.out); return on.length ? on : F; }
+    const R = kart.racers.filter(k => !k.left); return [...(R.length ? R : kart.racers)].sort((a, b) => a.place - b.place);
+}
+const wCur = () => W.g === 'brawl' ? brawl.fighters[W.i] : kart.racers[W.i];
+function wSwitch(dir, quiet) {
+    const L = wList(); if (!L.length) return;
+    const j = L.indexOf(wCur());
+    wFollow(L[j < 0 ? 0 : (j + dir + L.length) % L.length]);
+    if (!quiet) Sound.click();
+}
+function wFollow(x) {
+    if (!x) return;
+    if (W.g === 'brawl') { W.i = brawl.fighters.indexOf(x); W.outT = 0; return; }
+    const old = kart.player; W.i = kart.racers.indexOf(x); kart.player = x;
+    if (old && old !== x) {
+        // the neon track's headlight goes with the kart you follow
+        for (const o of [...old.m.root.children]) if (o.isSpotLight) { x.m.root.add(o); x.m.root.add(o.target); }
+        kart.cam.pos.copy(x.pos).add(new V3(-Math.sin(x.h) * 13, 7, -Math.cos(x.h) * 13));
+    }
+}
+function wToggleCam() {
+    const L = W_CAMS[W.g], i = L.findIndex(c => c[0] === W.cam);
+    W.cam = L[(i + 1) % L.length][0]; W.userT = 0;
+    if (W.g === 'brawl') cam.pitch = W.cam === 'over' ? 0.62 : 0.3;
+    wCamLabel(); Sound.click();
+}
+function wCamLabel() { const c = (W_CAMS[W.g] || []).find(c => c[0] === W.cam); $('wCam').textContent = c ? c[1] : ''; }
+function wWho(key, html) { if (W.whoKey !== key) { W.whoKey = key; $('wWho').innerHTML = html; } }
+function wTick(dt) {
+    if (!W.shown) return;
+    W.endT -= dt;
+    const b = $('wResTown'), n = Math.max(0, Math.ceil(W.endT)), t = `Back to Town (${n}) <small>Enter</small>`;
+    if (b.dataset.n !== String(n)) { b.dataset.n = n; b.innerHTML = t; }
+    if (W.endT <= 0) wLeave();
+}
+function wShowRes(cls, title, sub, table) {
+    W.shown = true; W.endT = 20;
+    $('wResBox').className = 'lobby ' + cls;
+    $('wResT').innerHTML = title; $('wResS').textContent = sub; $('wResTable').innerHTML = table;
+    $('wResTown').dataset.n = ''; $('wRes').classList.remove('hidden'); recalcUi();
+    Sound.spawn();
+}
+
+// ---------- Wobble Brawl ----------
+function wBrawlStart(net, since) {
+    startBrawl(net);   // no fighter is ours: the players move theirs, the host's game moves the bots
+    const F = brawl.fighters, solo = brawl.cfg.mode === 'solo', t0 = F[0] ? F[0].team : 0;
+    for (const f of F) {
+        if (solo && f.olM) f.olM.color.copy(hdr(f.color, 1.4));   // free for all: everyone outlined in their own colour, nobody is "the enemy"
+        if (f.tag) { f.tag.className = 'btag' + (solo ? '' : f.team === t0 ? ' ally' : ' enemy'); f.tag.querySelector('span').textContent = f.name; }
+    }
+    const first = F.findIndex(f => f.human); W.i = first >= 0 ? first : 0;
+    brawl.cd = 3.4 - since;
+    if (brawl.cd <= 0) { brawl.phase = 'fight'; brawl.cd = 0; }
+    const f = F[W.i]; if (f) { cam.yaw = f.yaw + Math.PI; cam.pitch = 0.3; cam.target.copy(chest(f, 4.4)); }
+    brawlMsg('👁 WATCHING', `${BSTAGES[brawl.cfg.stage].name} · ${F.filter(f => f.human).length} players online`, 1.8);
+}
+// buildBrawlHud() with no fighter of our own (the cards are built; the powers bar is for players only)
+function wBrawlHudBuilt() {
+    $('bAbil').innerHTML = '';
+    const solo = brawl.cfg.mode === 'solo';
+    $('bTop').textContent = `👁 ${BSTAGES[brawl.cfg.stage].name} · ${solo ? 'Free for all · last one standing wins' : brawl.cfg.mode + ' · last team standing wins'}`;
+    $('bCards').querySelectorAll('.bsl').forEach((el, i) => { el.textContent = i ? 'RED TEAM' : 'BLUE TEAM'; });
+    $('bCards').querySelectorAll('.tg').forEach(el => { el.textContent = ''; });
+}
+function wBrawlCenter() {
+    const on = brawl.fighters.filter(f => !f.dead), c = new V3(BX, BY + 4, BZ);
+    if (!on.length) return c;
+    const m = on.reduce((a, f) => a.add(f.pos), new V3()).multiplyScalar(1 / on.length);
+    return c.lerp(m, 0.45).setY(BY + 4);
+}
+function wBrawlCam(dt) {
+    const F = brawl.fighters; let f = F[W.i]; if (!f || !brawl.S) return;
+    // the one you follow is out of lives: move on to someone still fighting
+    if (f.out && brawl.phase !== 'over' && F.some(o => !o.out)) { W.outT += dt; if (W.outT > 1.6) { wSwitch(1, true); f = F[W.i]; } } else W.outT = 0;
+    const over = W.cam === 'over';
+    const focus = over ? wBrawlCenter() : f.dead ? new V3(BX, BY + 6, BZ) : chest(f, 4.4);
+    cam.target.lerp(focus, 1 - Math.pow(over ? 0.05 : 1e-6, dt));
+    W.userT -= dt;
+    if (!uiOpen) {
+        if (keys.ArrowUp) cam.pitch = clamp(cam.pitch - dt * 1.3, -0.4, 1.35);
+        if (keys.ArrowDown) cam.pitch = clamp(cam.pitch + dt * 1.3, -0.4, 1.35);
+    }
+    // follow: the camera sits out past the fighter, looking in across the stage (where the fight usually is)
+    if (W.userT <= 0) {
+        const fx = f.pos.x - BX, fz = f.pos.z - BZ;
+        if (over) cam.yaw += dt * 0.1;
+        else if (!f.dead && Math.hypot(fx, fz) > 5) cam.yaw = angLerp(cam.yaw, Math.atan2(fx, fz), Math.min(1, dt * 1.4));
+    }
+    const dist = over ? brawl.S.R * 1.35 + W.dist * 1.4 : W.dist;
+    const off = new V3(Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch));
+    const tgt = over ? cam.target.clone() : cam.target.clone().add(new V3(Math.cos(cam.yaw) * 2.2, 0, -Math.sin(cam.yaw) * 2.2));
+    camera.position.copy(tgt).addScaledVector(off, dist);
+    for (const Q of brawl.S.plats) if (!Q.thin && bInPlat(Q, camera.position.x, camera.position.z, 0) && camera.position.y < Q.top + 1.5 && camera.position.y > Q.bot) camera.position.y = Q.top + 1.5;
+    camera.lookAt(tgt);
+    if (brawl.shake > 0) { const s = brawl.shake * 0.5; camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; brawl.shake = Math.max(0, brawl.shake - dt * 2.5); }
+    camera.fov = lerp(camera.fov, over ? 60 : 72, Math.min(1, dt * 5)); camera.updateProjectionMatrix();
+    sky.position.copy(camera.position);
+}
+function wBrawlHud(dt) {
+    brawl.msgT -= dt; if (brawl.msgT <= 0 && $('bMsg').innerHTML) $('bMsg').innerHTML = '';
+    brawl.fighters.forEach((f, i) => { const el = $('bc' + i); if (el && el.classList.contains('me') !== (i === W.i)) el.classList.toggle('me', i === W.i); });
+    const f = brawl.fighters[W.i]; if (!f) return;
+    if (f.tag && W.cam === 'follow') f.tag.style.display = 'none';   // the bar below says who it is
+    const st = f.out ? 'OUT' : f.dead ? 'respawning…' : Math.round(f.pct) + '%';
+    wWho(`${W.i}|${st}|${f.stocks}`, `${f.C.icon} <b style="color:${f.color}">${esc(f.name)}</b> · ${f.C.name} · ${st} · ${'❤'.repeat(Math.max(0, f.stocks)) || 'no lives left'}`);
+}
+// the host's picture for a new watcher: everything that isn't in the regular updates
+function wBrawlSnap() {
+    return { k: 'wsnap', ph: brawl.phase, cd: nr2(brawl.cd || 0), t: nr2(brawl.t), w: brawl.winner ? brawl.winner.idx : -1, wt: brawl.winTeam ?? -1,
+        f: brawl.fighters.map(f => [f.stocks, f.out ? 1 : 0, f.dead ? 1 : 0, f.kos, f.falls, Math.round(f.dealt), Math.round(f.pct)]) };
+}
+function wBrawlApply(d) {
+    if (W.g !== 'brawl' || !brawl.active) return;
+    (d.f || []).forEach((s, i) => {
+        const f = brawl.fighters[i]; if (!f || !Array.isArray(s)) return;
+        f.stocks = s[0] | 0; f.kos = s[3] | 0; f.falls = s[4] | 0; f.dealt = +s[5] || 0; f.pct = +s[6] || 0;
+        if (s[1] && !f.out) { f.out = true; f.outAt = brawl.t; }
+        if ((s[1] || s[2]) && !f.dead) { f.dead = true; f.av.root.visible = false; }
+    });
+    if (typeof d.t === 'number') brawl.t = d.t;
+    if (d.ph === 'countdown' && brawl.phase === 'countdown') brawl.cd = +d.cd || 0;
+    else if (d.ph === 'fight' && brawl.phase === 'countdown') { brawl.phase = 'fight'; brawl.cd = 0; }
+    else if (d.ph === 'over' && brawl.phase !== 'over') { brawl.phase = 'over'; brawl.overT = 0; brawl.winner = d.w >= 0 ? brawl.fighters[d.w] || null : null; brawl.winTeam = d.wt; }
+    if (brawl.fighters[W.i] && brawl.fighters[W.i].out) wSwitch(1, true);
+}
+// bShowResults() with no fighter of our own (3 s after GAME!), or the server's end of the match
+function wBrawlResults(res) {
+    if (W.g !== 'brawl' || W.shown) return;
+    const F = brawl.fighters, solo = brawl.cfg.mode === 'solo', t0 = F[0] ? F[0].team : 0, over = brawl.phase === 'over';
+    const won = (f) => over && (solo ? f === brawl.winner : f.team === brawl.winTeam);
+    const rows = [...F].sort((a, b) => (won(b) - won(a)) || (a.out - b.out) || (b.outAt - a.outAt) || (b.kos - a.kos) || (b.dealt - a.dealt));
+    const W1 = over ? brawl.winner : res && res.w ? F.find(f => f.name === res.w) || null : null;   // (brawl.winner can be left over from an earlier match)
+    const title = over && !solo && brawl.winTeam >= 0 ? `🏆 ${brawl.winTeam === t0 ? 'BLUE' : 'RED'} TEAM WINS` : W1 ? `🏆 ${esc(W1.name)} WINS` : 'MATCH OVER';
+    const sub = !over && !res ? 'Everyone left the match' : solo ? (W1 ? `${W1.name} wins as ${W1.C.name}` : 'Nobody survived!') : W1 ? `Last one standing: ${W1.name}` : '';
+    wShowRes('bres', title, `${BSTAGES[brawl.cfg.stage].name} · ${sub}`, `<div class="atrow h"><span>#</span><span></span><span>Fighter</span><span>Champion</span><span>KOs</span><span>Falls</span><span>Damage</span></div>` +
+        rows.map((f, i) => `<div class="atrow ${won(f) ? 'win' : ''} ${solo ? '' : 't' + (f.team === t0 ? 0 : 1)}"><b>${i + 1}</b><img src="${thumbnail(f.cfg, 'head')}" alt=""><span>${esc(f.name)}${f.human ? ' 🌐' : ''}</span><span style="color:${f.el}">${f.C.icon} ${f.C.name}</span><span>${f.kos}</span><span>${f.falls}</span><span>${Math.round(f.dealt)}%</span></div>`).join(''));
+}
+
+// ---------- Wobble Kart ----------
+function wKartStart(net, since) {
+    startKart(net);   // no kart is ours; kart.player is the kart the camera follows
+    const R = kart.racers, first = R.findIndex(k => k.human);
+    wFollow(R[first >= 0 ? first : 0]);
+    $('kTrackName').textContent = '👁 ' + $('kTrackName').textContent;
+    kart.cd = 3.6 - since;
+    if (kart.cd <= 0) wKartGo(-kart.cd);
+}
+function wKartGo(t) {   // the race is already on: skip the countdown
+    kart.phase = 'race'; kart.raceT = Math.max(0, t || 0); kart.cd = 0;
+    $('kLights').classList.add('hidden');
+    KT.lights.forEach(l => { l.material.emissive.set('#19e04a'); l.material.emissiveIntensity = 2; });
+    for (const k of kart.racers) k.lapStart = 0;
+    KMusic.start();
+}
+function wKartHigh(dt) {
+    const P = kart.player; if (!P) return;
+    const fwd = new V3(Math.sin(P.h), 0, Math.cos(P.h));
+    const want = P.pos.clone().addScaledVector(fwd, -24).add(new V3(0, 30, 0));
+    kart.cam.pos.lerp(want, 1 - Math.pow(0.02, dt));
+    camera.position.copy(kart.cam.pos); camera.lookAt(P.pos.clone().addScaledVector(fwd, 12));
+    camera.fov = lerp(camera.fov, 64, Math.min(1, dt * 4)); camera.updateProjectionMatrix();
+    sky.position.copy(camera.position);
+}
+function wKartHud() {
+    let P = kart.player; if (!P) return;
+    if (P.left && kart.racers.some(k => !k.left)) { wSwitch(1, true); P = kart.player; }   // they left the race: follow someone else
+    // the kart you follow: a ring on the minimap
+    if (KT.mp) { const g = $('kMap').getContext('2d'), [x, y] = KT.mp(P.pos); g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.beginPath(); g.arc(x, y, 15, 0, 7); g.stroke(); }
+    const st = P.left ? 'left the race' : P.finished ? `🏁 finished ${P.finishOrder || P.place}${kOrdinal(P.finishOrder || P.place)}` : kart.phase === 'countdown' ? 'on the grid' : `lap ${clamp(P.lap + 1, 1, kart.cfg.laps)}/${kart.cfg.laps}`;
+    wWho(`${W.i}|${P.place}|${st}`, `<b>${P.place}${kOrdinal(P.place)}</b> · <b style="color:${P.color}">${esc(P.name)}</b>${P.human ? ' 🌐' : ''} · ${st}`);
+}
+function wKartSnap() {
+    return { k: 'wsnap', ph: kart.phase === 'countdown' ? 'countdown' : 'race', cd: nr2(kart.cd || 0), t: nr3(kart.raceT),
+        fin: kart.racers.filter(k => k.finished && !k.left).map(k => [k.ridx, nr3(k.finishT), k.finishOrder]),
+        left: kart.racers.filter(k => k.left).map(k => k.ridx),
+        box: KT.boxes.map((b, i) => b.active ? -1 : i).filter(i => i >= 0),
+        oil: kart.oils.filter(o => o.id).slice(-30).map(o => ({ id: o.id, p: [nr2(o.p.x), nr2(o.p.y), nr2(o.p.z)], idx: o.idx })) };
+}
+function wKartApply(d) {
+    if (W.g !== 'kart' || !kart.active) return;
+    if (d.ph === 'race' && kart.phase === 'countdown') wKartGo(+d.t || 0);
+    else if (d.ph === 'race') kart.raceT = +d.t || kart.raceT;
+    else if (kart.phase === 'countdown') kart.cd = +d.cd || 0;
+    for (const s of d.fin || []) { const k = kart.racers[s[0]]; if (k && !k.finished) { k.finished = true; k.finishT = +s[1] || 0; k.finishOrder = s[2] | 0; kart.finishCount = Math.max(kart.finishCount, k.finishOrder); } }
+    for (const i of d.left || []) { const k = kart.racers[i]; if (k && !k.left) { k.left = true; k.m.root.visible = false; k.finished = true; k.finishT = 9999; k.finishOrder = 99; } }
+    for (const i of d.box || []) { const b = KT.boxes[i]; if (b && b.active) { b.active = false; b.t = 2.5; b.m.visible = false; } }
+    for (const o of d.oil || []) if (o && o.id && Array.isArray(o.p) && !kart.oils.some(x => x.id === o.id)) kSpawnHazard({ k: 'oil', id: o.id, p: o.p, idx: o.idx | 0 });
+    if (kart.player && kart.player.left) wSwitch(1, true);
+}
+function wKartResults(res) {
+    if (W.g !== 'kart' || W.shown) return;
+    const est = (k) => k.finished ? k.finishT : kart.raceT + Math.max(0, kart.cfg.laps * KT.len - k.progress) / (kTop() * 0.85 * (k.skill || 1));
+    const rows = [...kart.racers].sort((a, b) => est(a) - est(b)), win = rows[0];
+    const t = (k, i) => k.left ? 'left' : i === 0 ? kTime(est(k)) : (k.finished ? '+' : '~ +') + (est(k) - est(win)).toFixed(3);
+    wShowRes('kr', win ? `🏆 ${esc(win.name)} WINS` : 'RACE OVER', `${TRACKS[kart.cfg.track].name} · ${kart.cfg.laps} laps` + (!res && !kart.racers.some(k => k.finished && !k.left) ? ' · everyone left the race' : ''),
+        `<div class="atrow h"><span>#</span><span></span><span>Racer</span><span>Time</span></div>` +
+        rows.map((k, i) => `<div class="atrow ${i === 0 ? 'win' : ''}"><b>${i + 1}</b><img src="${thumbnail(k.cfg, 'head')}" alt=""><span>${esc(k.name)}${k.human ? ' 🌐' : ''}</span><span>${t(k, i)}</span></div>`).join(''));
+}
+
+// ---------- the watch screens (registry games: input, Esc menu and HUD hiding go through MG) ----------
+const wMouse = {
+    mouseDown(e) { W.drag = { b: e.button, moved: 0 }; return true; },
+    mouseMove(e) {
+        const d = W.drag; if (!d) return true;
+        const dx = e.movementX || 0, dy = e.movementY || 0; d.moved += Math.abs(dx) + Math.abs(dy);
+        if (W.g === 'brawl' && d.moved > 6) { cam.yaw -= dx * 0.0045 * settings.sens; cam.pitch = clamp(cam.pitch + dy * 0.0035 * settings.sens, -0.4, 1.35); W.userT = 3; }
+        return true;
+    },
+    mouseUp() { const d = W.drag; W.drag = null; if (d && d.moved <= 6 && !uiOpen && !W.shown) wSwitch(d.b === 2 ? -1 : 1); return true; },
+    wheel(e) { if (W.g === 'brawl') W.dist = clamp(W.dist + Math.sign(e.deltaY) * 2, 10, 44); },
+    key(e) {
+        const c = e.code;
+        if (c === 'ArrowRight' || c === 'KeyD' || c === 'Tab') wSwitch(1);
+        else if (c === 'ArrowLeft' || c === 'KeyA') wSwitch(-1);
+        else if (c === 'KeyV' || c === 'KeyC') wToggleCam();
+        return c !== 'Slash';   // nothing else does anything while you watch
+    },
+    leave: () => wLeave(), leaveLabel: 'Stop Watching', inTown: false, hideMe: true, preventKeys: ['KeyV', 'KeyC']
+};
+mgRegister({ id: 'watch_brawl', name: 'Wobble Brawl (watching)', ...wMouse,
+    step(dt) { if (brawl.active) brawlStep(dt); },
+    frame(dt) { if (!brawl.active) return; brawlVisual(dt); wBrawlCam(dt); updateBrawlHud(dt); wBrawlHud(dt); wTick(dt); } });
+mgRegister({ id: 'watch_kart', name: 'Wobble Kart (watching)', ...wMouse,
+    step(dt) { if (kart.active) kartStep(dt); },
+    frame(dt) { if (!kart.active) return; if (W.cam === 'high') wKartHigh(dt); else updateKartCamera(dt); updateKartHud(dt); wKartHud(); wTick(dt); } });
+// the results card: Esc / Enter / the button go back to town
+mgRegister({ id: '_watchres', overlays: ['wRes'], closeLobby: () => wLeave(), onEnter: () => { wLeave(); return true; } });
+$('wResTown').addEventListener('click', () => wLeave());
+$('wLeave').addEventListener('click', () => { Sound.click(); wLeave(); });
+$('wLeave').addEventListener('mousedown', (e) => e.stopPropagation());
+
+// ---------- the network ----------
+Net.h.mwatch.brawl = (m) => wBegin('brawl', m);
+Net.h.mwatch.kart = (m) => wBegin('kart', m);
+for (const g of ['brawl', 'kart']) {
+    const onG = Net.h.g[g], onEnd = Net.h.mend[g], apply = g === 'brawl' ? wBrawlApply : wKartApply;
+    Net.h.g[g] = (d, from) => { if (d && d.k === 'wsnap') { apply(d); return; } if (onG) onG(d, from); };
+    Net.h.mend[g] = (res) => { if (W.g === g) wEnd(res); else if (onEnd) onEnd(res); };
+}
+// the host's game answers a new watcher with what isn't in the regular updates (only to them; nothing changes for the players)
+Net.h.mwatcher.brawl = (id) => { if (!W.g && brawl.active && brawl.net && Net.isHost('brawl')) Net.gsend('brawl', wBrawlSnap(), id); };
+Net.h.mwatcher.kart = (id) => { if (!W.g && kart.active && kart.net && Net.isHost('kart')) Net.gsend('kart', wKartSnap(), id); };
+Net.lost.push(() => { if (W.g) { wLeave(); toast('Lost the connection to the server · stopped watching'); } });
+
+// =====================================================================
+//  WATCHING WOBBLE STRIKE (spectator mode; the protocol is under "WATCHING" above)
+//  A watcher builds the match the way a guest player does (startArena with the server's roster), but every
+//  fighter belongs to someone else: nothing is simulated for them or sent from here. Messages arrive at the
+//  same handler players use (tNetGot); a few player-centred ones (round messages, the end) are shown the
+//  watcher's way. The camera follows a player (first / third person) or flies free.
+//  New watchers get a snapshot from the host (Net.h.mwatcher.arena) of what isn't broadcast regularly:
+//  round, phase and timer, scores and sides, who's dead or gone, K/D/A, the Core.
+//  "You" stay where you were in town: hidden, not moving, and put back exactly as you were when you leave.
+// =====================================================================
+const WS_COL = ['#ff6b5a', '#5fb8ff'], WS_TEAM = ['Team 1', 'Team 2'];
+const wsTn = (t) => `<span style="color:${WS_COL[t] || '#fff'}">${WS_TEAM[t] || '?'}</span>`;
+const wsCur = () => arena.watch ? tBy(arena.watch.fi) : null;
+const wsElev = (f) => f.human ? clamp((f.aimPitch || 0) / 0.6, -1.4, 1.4) : clamp(-(f.aimPitch || 0), -1.4, 1.4);   // see tNetTick / TacBot
+const wsTime = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const wsUsing = (f) => { const B = f.nbuf; return !!(B && B.length && (B[B.length - 1].s[7] & 32)); };
+
+// ---------- the host: a full picture for someone who just started watching ----------
+Net.h.mwatcher.arena = (id) => {
+    if (!id || !arena.active || !arena.net || arena.watch || !tHost()) return;
+    const R = arena.rd, C = arena.core, P = (p) => p ? [nr2(p.x), nr2(p.y), nr2(p.z)] : null;
+    Net.gsend('arena', {
+        k: 'wsnap', sc: arena.score, sd: arena.side, ls: arena.loss, tl: nr2(arena.timeLeft || 0),
+        rd: R ? { n: R.n, ph: R.phase, t: nr2(R.t), ot: R.ot ? 1 : 0, win: R.win === undefined ? -1 : R.win } : null,
+        c: C ? { s: C.state, i: C.carrier ? C.carrier.tidx : -1, p: P(C.pos), site: C.site || null, df: C.defusing ? C.defusing.tidx : -1 } : null,
+        f: arena.fighters.map(f => [f.tidx, f.akills | 0, f.adeaths | 0, f.aassists | 0, (f.dead ? 1 : 0) | (f.gone ? 2 : 0), Math.round(f.hp), Math.round(f.shield || 0), curWid(f), nr2(f.pos.x), nr2(f.pos.y), nr2(f.pos.z), nr3(f.yaw)])
+    }, id);
+};
+
+// ---------- start watching ----------
+Net.h.mwatch.arena = (m) => {
+    try { wsStart(m); }
+    catch (e) { console.error('watch arena', e); try { wsLeave('Couldn\'t watch that match'); } catch (e2) { /* already out */ } if (Net.on) Net.munwatch('arena'); }
+};
+const WS_DEF = {
+    id: 'arena', inTown: false, hideMe: true, leaveLabel: 'Stop Watching',
+    step: (dt, inp) => wsStep(dt, inp),
+    frame: (dt) => wsFrame(dt),
+    key: (e) => wsKey(e),
+    mouseDown: (e) => wsMouseDown(e), mouseUp: () => true,
+    mouseMove: (e, locked) => wsMouseMove(e, locked),
+    wheel: (e) => { const W = arena.watch; if (W && W.mode === 'tp') W.dist = clamp(W.dist * (e.deltaY > 0 ? 1.12 : 1 / 1.12), 5, 40); },
+    lockPaused: () => arena.over,
+    leave: () => wsLeave(),
+    prompt: () => null
+};
+// the results screen counts as an open menu (Esc / Enter on it go back to town)
+mgRegister({ id: 'arenaWatch', overlays: ['wsResults'], closeLobby: () => wsLeave(), onEnter: () => { wsLeave(); return true; } });
+function wsHookNet() {
+    // everything in-match arrives at the players' handler: wrap it once (tNetRegister has set it by now)
+    if (Net.h.g.arena && !Net.h.g.arena.ws) { const o = Net.h.g.arena, f = (d, from) => arena.watch ? wsGot(d, from) : o(d, from); f.ws = 1; Net.h.g.arena = f; }
+    if (Net.h.match.arena && !Net.h.match.arena.ws) { const o = Net.h.match.arena, f = (m) => { o(m); if (arena.watch) wsMatch(m); }; f.ws = 1; Net.h.match.arena = f; }
+}
+function wsStart(m) {
+    if (!m || !Array.isArray(m.roster) || !m.roster.length) { toast('There\'s no match to watch right now'); if (Net.on) Net.munwatch('arena'); return; }
+    if (mgBusy()) { if (Net.on) Net.munwatch('arena'); return; }
+    tNetRegister(); wsHookNet();
+    if (me.dead) { me.deadT = 99; me.updateDead(0); }   // come back in town first, the normal way
+    const S = {
+        pos: me.pos.clone(), vel: me.vel.clone(), yaw: me.yaw, team: me.team, spawnFn: me.spawnFn, onRespawn: me.onRespawn,
+        armed: me.armed, aimPitch: me.aimPitch, swingT: me.swingT, crouch: me.crouch, grounded: me.grounded,
+        cam: { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, distT: cam.distT, first: cam.first, eye: cam.eye, user: cam.user, target: cam.target.clone() },
+        fov: camera.fov, pw: arena.pw, cfg: { ...arena.cfg }
+    };
+    for (const k in WS_UI) delete WS_UI[k];
+    const W = { S, mode: 'fp', last: 'fp', fi: -1, oy: 0, op: 0.32, dist: 13, userT: 0, ct: null, pitchS: 0, deadT: 0,
+        fpos: new V3(), fy: 0, fp: 0.9, snap: false, ended: false, res: null, autoT: 0, vmFor: -1, keys: {} };
+    me.team = -1;
+    startArena({ roster: m.roster, cfg: m.cfg || {}, host: m.host });
+    arena.watch = W;
+    // startArena set you up as a fighter: undo the parts that touch you
+    me.spawnFn = S.spawnFn; arena.pw = null; me.vel.set(0, 0, 0);
+    MG.cur = WS_DEF;
+    document.body.classList.add('tWatch'); document.body.classList.toggle('wsDM', !tMode().teams);
+    $('wsBar').classList.remove('hidden'); $('wsInfo').classList.remove('hidden');
+    for (const id in vm.guns) vm.guns[id].visible = false;
+    // players who left before you came are still in the roster
+    const members = Array.isArray(m.members) ? m.members : [];
+    for (const f of arena.fighters) if (f.human && members.length && !members.includes(f.owner)) wsGone(f);
+    // until the host's snapshot arrives: the clock from when the match started
+    const M = tMode();
+    if (!M.rounds && m.at) arena.timeLeft = Math.max(0, (M.time || 0) - (Date.now() - m.at) / 1000);
+    const first = arena.fighters.find(f => f.human && !f.gone) || arena.fighters.find(f => !f.gone);
+    if (first) wsFollow(first);
+    wsOverview();
+    centerMsg('👁 WATCHING', 'Wobble Strike · ' + (M.name || ''), 3);
+    recalcUi();
+    toast('👁 Watching Wobble Strike · Esc → Stop Watching', 2600);
+}
+function wsGone(f) { if (f.gone) return; f.gone = true; if (!f.dead) f.die(); f.av.root.visible = false; if (f.tag) f.tag.visible = false; }
+function wsFollow(f) {
+    const W = arena.watch; if (!W || !f) return;
+    W.fi = f.tidx; W.deadT = 0; W.userT = 0; W.ct = null;
+    W.oy = f.yaw + Math.PI; W.pitchS = wsElev(f);
+    if (W.mode === 'free') W.mode = W.last;
+}
+const wsList = (alive) => arena.fighters.filter(f => !f.gone && (!alive || !f.dead));
+function wsNext(dir) {
+    const W = arena.watch; if (!W) return;
+    let L = wsList(tMode().rounds); if (!L.length) L = wsList(false); if (!L.length) return;
+    const i = L.indexOf(wsCur());
+    if (W.mode === 'free' && i >= 0) { wsFollow(L[i]); return; }
+    wsFollow(L[i < 0 ? (dir > 0 ? 0 : L.length - 1) : (i + dir + L.length) % L.length]);
+}
+function wsOverview() {
+    const W = arena.watch, M = arena.M; if (!W || !M) return;
+    const cx = (M.x0 + M.x1) / 2, cz = (M.z0 + M.z1) / 2, span = Math.max(M.x1 - M.x0, M.z1 - M.z0);
+    W.fpos.set(cx, span * 0.7, cz + span * 0.3); W.fy = 0; W.fp = Math.atan2(span * 0.7, span * 0.3);
+}
+function wsFree(on) {
+    const W = arena.watch; if (!W) return;
+    if (on && W.mode !== 'free') {
+        W.last = W.mode; W.mode = 'free';
+        const d = new V3(); camera.getWorldDirection(d);
+        W.fpos.copy(camera.position); W.fy = Math.atan2(-d.x, -d.z); W.fp = clamp(-Math.asin(clamp(d.y, -1, 1)), -1.5, 1.5);
+    } else if (!on && W.mode === 'free') { W.mode = W.last; W.ct = null; if (!wsCur() || wsCur().gone) wsNext(1); }
+}
+function wsView() {   // first person → third person → free camera → ...
+    const W = arena.watch; if (!W) return;
+    if (W.mode === 'fp') { W.mode = 'tp'; W.ct = null; } else if (W.mode === 'tp') wsFree(true); else { W.last = 'fp'; wsFree(false); }
+}
+
+// ---------- messages ----------
+function wsGot(d) {
+    const W = arena.watch; if (!d || !W || !arena.active) return;
+    switch (d.k) {
+        case 'wsnap': wsSnap(d); return;
+        case 'end': wsEnd(d.w); return;
+        case 'sync': {
+            const R = arena.rd; if (!tMode().rounds) return;
+            if (!R || R.n !== d.n) wsMakeRound(d.n, d.ph, d.t);
+            else if (R.phase === d.ph) R.t = d.t;
+            else if (d.ph !== 'end') tSetPhase(d.ph, d.t);
+            return;
+        }
+        case 'as':   // the first time we hear of someone: put them there before they can fall apart at their spawn
+            for (const s of d.a || []) { const f = tBy(s[0]); if (f && !f.wsSeen) { f.wsSeen = true; f.pos.set(s[1], s[2], s[3]); f.yaw = s[4]; } }
+            break;
+        case 'shot': if (d.i === W.fi && W.mode === 'fp') { const w = WEAPONS[d.w] || WEAPONS.pip; vm.kick = Math.min(1.4, (w.kick || 1) * 0.5); vm.flash = 0.05; } break;
+        case 're': if (!arena.rd && Array.isArray(d.sc)) { arena.score = d.sc; if (d.ls) arena.loss = d.ls; } break;
+    }
+    tNetGot(d);
+    if (d.k === 'rs') {
+        const atk = arena.side[0] === 'atk' ? 0 : 1, car = arena.core && arena.core.carrier, pre = d.half ? 'HALFTIME · SIDES SWAPPED · ' : d.ot ? 'DECIDER ROUND · ' : '';
+        centerMsg(`ROUND ${d.n}`, `${pre}${wsTn(atk)} attacks · ${wsTn(1 - atk)} defends${car ? ` · ${esc(car.cfg.name)} carries the Core` : ''}`, 4);
+    } else if (d.k === 're') {
+        const why = { elim: `${WS_TEAM[1 - d.w]} was eliminated`, time: 'Time ran out', core: 'The Core went off', defuse: 'The Core was defused' }[d.why] || '';
+        centerMsg(`${wsTn(d.w)} WINS THE ROUND`, `${why} · ${arena.score[0]} – ${arena.score[1]}`, 4);
+    } else if (d.k === 'pl') {
+        const f = tBy(d.i);
+        centerMsg('<span style="color:#ff3bd4">CORE PLANTED</span>', `Site ${esc(String(d.s))}${f ? ' · ' + esc(f.cfg.name) : ''}`, 3);
+    } else if (d.k === 'kill' && !arena.over) {
+        const t = tBy(d.ti), a = d.ai >= 0 ? tBy(d.ai) : null;
+        if (a && a !== t && d.ai === W.fi) centerMsg(`<span class="kill">ELIMINATED</span> ${esc(t ? t.cfg.name : '')}`, d.p === 0 ? 'Headshot!' : '', 1.4);
+        else if (t && d.ti === W.fi) centerMsg(`${esc(t.cfg.name)} was eliminated`, a && a !== t ? 'by ' + esc(a.cfg.name) : '', 2);
+    }
+}
+function wsMakeRound(n, ph, t) {
+    arena.rd = { n, phase: ph, t, ot: false };
+    tBarriersUp(ph === 'buy');
+}
+function wsSnap(d) {
+    const W = arena.watch, M = tMode(); W.snap = true;
+    if (Array.isArray(d.sc)) arena.score = d.sc.slice(0, 2);
+    if (Array.isArray(d.sd)) arena.side = d.sd.slice(0, 2);
+    if (Array.isArray(d.ls)) arena.loss = d.ls.slice(0, 2);
+    if (typeof d.tl === 'number' && !M.rounds) arena.timeLeft = d.tl;
+    if (d.rd && M.rounds) { arena.rd = { n: d.rd.n, phase: d.rd.ph, t: d.rd.t, ot: !!d.rd.ot }; if (d.rd.win >= 0) arena.rd.win = d.rd.win; arena.wasOt = !!d.rd.ot; tBarriersUp(d.rd.ph === 'buy'); }
+    for (const r of d.f || []) {
+        const f = tBy(r[0]); if (!f) continue;
+        f.akills = r[1] | 0; f.adeaths = r[2] | 0; f.aassists = r[3] | 0;
+        if (!f.wsSeen && typeof r[8] === 'number') { f.wsSeen = true; f.pos.set(r[8], r[9], r[10]); f.yaw = r[11] || 0; }
+        if (r[4] & 2) { wsGone(f); continue; }
+        if (r[4] & 1) { if (!f.dead) { f.hp = 0; f.die(); } continue; }
+        f.hp = r[5]; f.shield = r[6];
+        const w = WEAPONS[r[7]]; if (w && curWid(f) !== r[7]) { if (w.melee) f.ws.cur = 'melee'; else { f.lo[w.slot] = r[7]; f.ws.cur = w.slot; } tSetGunMesh(f); }
+    }
+    const C = arena.core, c = d.c;
+    if (C && c) {
+        C.state = c.s; C.carrier = c.i >= 0 ? tBy(c.i) : null; C.pos = c.p ? new V3(...c.p) : null; C.site = c.site || C.site; C.defusing = c.df >= 0 ? tBy(c.df) : null; C.half = null;
+        C.g.visible = !!C.pos && (c.s === 'dropped' || c.s === 'planted'); if (C.pos) C.g.position.copy(C.pos);
+        if (c.s === 'defused') C.g.userData.light.intensity = 0;
+    }
+    if (!wsCur() || wsCur().gone || (M.rounds && wsCur().dead)) wsNext(1);
+}
+function wsMatch(m) {
+    // the match is over (the server is back in its lobby) but no end reached us: show what we have
+    if (m && m.state !== 'playing' && !arena.over) wsShowEnd('MATCH OVER', 'The match has ended');
+}
+Net.h.mend.arena = (res) => {
+    const W = arena.watch; if (!W) return;
+    W.ended = true;
+    if (!arena.over) wsShowEnd('MATCH OVER', res ? 'The match has ended' : 'Everybody left the match');
+};
+Net.lost.push(() => { if (arena.watch) wsLeave('Lost the connection to the server'); });
+
+// ---------- the end ----------
+function wsEnd(w) {
+    const W = arena.watch; if (!W || arena.over) return;
+    arena.over = true;
+    const M = tMode();
+    let title, sub;
+    if (M.teams) {
+        title = `${wsTn(w)} WINS`;
+        sub = M.rounds ? `${arena.score[0]} – ${arena.score[1]}` : `${tTeamKills(0)} – ${tTeamKills(1)} kills`;
+    } else {
+        const win = tBy(w);
+        title = `<span style="color:#ffd23f">${esc(win ? win.cfg.name : 'Nobody')}</span> WINS`; sub = win ? `${win.akills} kills` : '';
+    }
+    centerMsg(title, sub, 3);
+    Sound.win();
+    clearTimeout(W.res);
+    W.res = setTimeout(() => wsShowEnd(title, sub), 1800);
+}
+function wsShowEnd(title, sub) {
+    const W = arena.watch; if (!W) return;
+    arena.over = true; clearTimeout(W.res);
+    if (document.pointerLockElement) document.exitPointerLock();
+    $('wsResTitle').innerHTML = title; $('wsResSub').textContent = sub;
+    $('wsResTable').innerHTML = wsTable(true);
+    $('wsResults').classList.remove('hidden'); $('aTable').classList.add('hidden');
+    W.autoT = 20;
+    recalcUi();
+}
+$('wsResTown').addEventListener('click', () => wsLeave());
+$('wsLeave').addEventListener('click', () => wsLeave());
+$('wsPrev').addEventListener('click', () => wsNext(-1));
+$('wsNextB').addEventListener('click', () => wsNext(1));
+$('wsViewB').addEventListener('click', () => wsView());
+
+// ---------- stop watching: everything back the way it was ----------
+function wsLeave(why) {
+    const W = arena.watch; if (!W) return;
+    clearTimeout(W.res);
+    if (Net.on) Net.munwatch('arena');
+    arena.watch = null;
+    // the match (the parts of leaveArena that don't move you)
+    arena.net = null; arena.active = false; arena.over = false; arena.buyOpen = false;
+    clearArenaBots(); arena.fighters = [];
+    for (const b of arena.beams) scene.remove(b.m); arena.beams = [];
+    for (const d of arena.decals) scene.remove(d); arena.decals = [];
+    if (arena.core && arena.core.g) arena.core.g.visible = false;
+    arena.core = null; arena.rd = null; arena.feed = []; arena.center = null; arena.centerT = 0; $('aCenter').innerHTML = '';
+    tBarriersUp(false);
+    for (const id of ['arenaResults', 'arenaLobby', 'tBuy', 'aTable', 'wsResults', 'wsBar', 'wsInfo']) $(id).classList.add('hidden');
+    $('arenaHud').classList.add('hidden');
+    document.body.classList.remove('inArena', 'tWatch', 'wsDM', 'wsNoF');
+    for (const id in vm.guns) vm.guns[id].visible = false; vmFlash.intensity = 0; vm.kick = 0; vm.flash = 0;
+    // the players' HUD caches what it last drew: it has to draw again next match
+    for (const id of ['aFeed', 'tHint', 'aTable', 'nades', 'wName']) $(id).innerHTML = '';
+    tMini.feedKey = tMini.hint = tMini.tableKey = null; arena.boardKey = '';
+    if (MG.cur === WS_DEF) MG.cur = null;
+    // you
+    const S = W.S;
+    me.pos.copy(S.pos); me.vel.copy(S.vel); me.yaw = S.yaw; me.team = S.team; me.spawnFn = S.spawnFn; me.onRespawn = S.onRespawn;
+    me.armed = S.armed; me.aimPitch = S.aimPitch; me.swingT = S.swingT; me.crouch = S.crouch; me.grounded = S.grounded;
+    Object.assign(cam, { yaw: S.cam.yaw, pitch: S.cam.pitch, dist: S.cam.dist, distT: S.cam.distT, first: S.cam.first, eye: S.cam.eye, user: S.cam.user, shake: 0 });
+    cam.target.copy(S.cam.target);
+    camera.fov = S.fov; camera.updateProjectionMatrix();
+    arena.pw = S.pw; Object.assign(arena.cfg, S.cfg);
+    if (document.pointerLockElement) document.exitPointerLock();
+    recalcUi();
+    toast(why || 'Back in Wobble Town');
+}
+
+// ---------- the fixed-step sim: other people's fighters, effects, the clock (nothing of yours) ----------
+function wsStep(dt, inp) {
+    const W = arena.watch; if (!W || !arena.active) return;
+    const M = tMode();
+    if (!arena.over && !M.rounds) arena.timeLeft = Math.max(0, arena.timeLeft - dt);
+    if (!arena.over && M.rounds) tRoundStep(dt);   // for a guest this only counts down (and beeps)
+    tEntStep(dt);
+    for (const ch of arena.proxies) tProxyStep(ch, dt);
+    for (const ch of arena.proxies) if (!ch.dead && !ch.gone) tFootsteps(ch, dt);
+    if (W.mode === 'free') {
+        const k = (keys.ShiftLeft || keys.ShiftRight ? 110 : 45) * dt, cp = Math.cos(W.fp);
+        const fwd = new V3(-Math.sin(W.fy) * cp, -Math.sin(W.fp), -Math.cos(W.fy) * cp), right = new V3(Math.cos(W.fy), 0, -Math.sin(W.fy));
+        W.fpos.addScaledVector(fwd, inp.y * k).addScaledVector(right, inp.x * k);
+        if (inp.jump) W.fpos.y += k; if (keys.KeyC || keys.ControlLeft) W.fpos.y -= k;
+        const B = arena.M;
+        W.fpos.set(clamp(W.fpos.x, B.x0 - 120, B.x1 + 120), clamp(W.fpos.y, 1.5, 420), clamp(W.fpos.z, B.z0 - 120, B.z1 + 120));
+    } else {
+        const f = wsCur();
+        if (!f || f.gone) wsNext(1);
+        else if (f.dead) { W.deadT += dt; if (M.rounds && W.deadT > 2.6 && wsList(true).length) wsNext(1); }
+        else W.deadT = 0;
+    }
+    // sounds and the sun's shadows are centred on "you": keep you where the camera is looking
+    const f = wsCur();
+    if (W.mode === 'free') me.pos.copy(W.fpos); else if (f) me.pos.copy(f.pos);
+    me.vel.set(0, 0, 0);
+}
+
+// ---------- input ----------
+function wsKey(e) {
+    const W = arena.watch; if (!W) return false;
+    if (arena.over) return e.code !== 'Slash';
+    switch (e.code) {
+        case 'ArrowRight': wsNext(1); return true;
+        case 'ArrowLeft': wsNext(-1); return true;
+        case 'KeyV': if (W.mode === 'free') W.last = W.last === 'fp' ? 'tp' : 'fp'; else { W.mode = W.mode === 'fp' ? 'tp' : 'fp'; W.ct = null; } return true;
+        case 'KeyF': wsFree(W.mode !== 'free'); return true;
+        case 'KeyO': if (W.mode !== 'free') wsFree(true); wsOverview(); return true;
+    }
+    if (/^Digit[1-9]$/.test(e.code)) { const L = wsList(false), f = L[+e.code.slice(5) - 1]; if (f) wsFollow(f); return true; }
+    return e.code !== 'Slash';
+}
+function wsMouseDown(e) {
+    if (arena.over) return true;
+    if (!isTouch && document.pointerLockElement !== canvas) { lockPointer(); return true; }
+    if (e.button === 0) wsNext(1); else if (e.button === 2) wsNext(-1);
+    return true;
+}
+function wsMouseMove(e, locked) {
+    const W = arena.watch; if (!W || !locked) return true;
+    const sx = e.movementX * 0.0045 * settings.sens, sy = e.movementY * 0.0035 * settings.sens;
+    if (W.mode === 'free') { W.fy -= sx; W.fp = clamp(W.fp + sy, -1.5, 1.5); }
+    else if (W.mode === 'tp') { W.oy -= sx; W.op = clamp(W.op + sy, -0.5, 1.35); W.userT = 2.5; }
+    return true;
+}
+
+// ---------- every frame: camera, gun, HUD ----------
+function wsFrame(dt) {
+    const W = arena.watch; if (!W) return;
+    const M = tMode(), f = wsCur();
+    if (f && M.teams) me.team = f.team;   // see what their team sees (their gadgets)
+    // names over everyone; outlines in team colours (enemies of whoever you follow already got one)
+    for (const o of arena.fighters) {
+        if (o.tag) o.tag.visible = !o.dead && !o.gone && !(o === f && W.mode === 'fp');
+        if (!M.teams || !o.av || o.wsOl === o.av) continue;
+        if (!o.av.olDone && typeof bOutline === 'function') { o.olM = bOutline(o.av, WS_COL[o.team]); o.av.olDone = true; }
+        else if (o.olM) o.olM.color.copy(hdr(WS_COL[o.team], 1.4));
+        o.wsOl = o.av;
+    }
+    wsCamera(dt, f);
+    wsVM(dt, f, W.mode === 'fp' && f && !f.dead && !f.gone);
+    wsHud(dt, f);
+    if (W.autoT > 0 && !$('wsResults').classList.contains('hidden')) {
+        W.autoT -= dt; $('wsResTown').textContent = `Back to town (${Math.max(0, Math.ceil(W.autoT))})`;
+        if (W.autoT <= 0) wsLeave();
+    }
+}
+function wsCamera(dt, f) {
+    const W = arena.watch;
+    if (Math.abs(camera.fov - 70) > 0.01) { camera.fov = 70; camera.updateProjectionMatrix(); }
+    let mode = W.mode;
+    if (mode !== 'free' && !f) mode = 'free';
+    else if (mode === 'fp' && f.dead) mode = 'tp';   // watch them fall apart
+    if (mode === 'free') {
+        const cp = Math.cos(W.fp);
+        camera.position.copy(W.fpos);
+        camera.lookAt(W.fpos.clone().add(new V3(-Math.sin(W.fy) * cp, -Math.sin(W.fp), -Math.cos(W.fy) * cp)));
+    } else if (mode === 'fp') {
+        const eye = f.pos.clone().add(new V3(0, f.crouch ? 3.1 : 4.55, 0));
+        W.pitchS = lerp(W.pitchS, wsElev(f), 1 - Math.pow(0.0005, dt));
+        const cp = Math.cos(W.pitchS), dir = new V3(Math.sin(f.yaw) * cp, Math.sin(W.pitchS), Math.cos(f.yaw) * cp);
+        camera.position.copy(eye); camera.lookAt(eye.clone().add(dir));
+        f.av.root.visible = false;
+        W.ct = null;
+    } else {
+        const tgt = f.dead && f.debris.length ? f.debris[0].m.position.clone().add(new V3(0, 1.5, 0)) : f.pos.clone().add(new V3(0, f.crouch ? 3.4 : 4.4, 0));
+        if (!W.ct) W.ct = tgt.clone(); else W.ct.lerp(tgt, 1 - Math.pow(0.000001, dt));
+        W.userT -= dt;
+        if (W.userT <= 0 && !f.dead) W.oy = angLerp(W.oy, f.yaw + Math.PI, 1 - Math.pow(0.08, dt));
+        const off = new V3(Math.sin(W.oy) * Math.cos(W.op), Math.sin(W.op), Math.cos(W.oy) * Math.cos(W.op));
+        let d = W.dist; const hit = rayCast(W.ct, off, d + 0.6); if (hit < d + 0.6) d = Math.max(0.8, hit - 0.6);
+        camera.position.copy(W.ct).addScaledVector(off, d); camera.lookAt(W.ct);
+    }
+    if (cam.shake > 0) { camera.position.x += (Math.random() - 0.5) * cam.shake; camera.position.y += (Math.random() - 0.5) * cam.shake; cam.shake = Math.max(0, cam.shake - dt * 2); }
+    sky.position.copy(camera.position);
+}
+// first person: the gun of whoever you follow, in their sleeves
+function wsVM(dt, f, show) {
+    const W = arena.watch;
+    vmCam.aspect = camera.aspect; vmCam.updateProjectionMatrix();
+    if (show && W.vmFor !== f.tidx) { buildViewmodels(f.cfg); W.vmFor = f.tidx; }
+    const wid = show ? curWid(f) : '', w = WEAPONS[wid];
+    const sp = show ? Math.hypot(f.vel.x, f.vel.z) : 0, moving = show && f.grounded && sp > 1.5, runK = clamp(sp / RUN, 0, 1);
+    vm.t += dt; if (moving) vm.bobT += dt * sp * 0.5;
+    vm.kick = lerp(vm.kick, 0, Math.min(1, dt * 16)); vm.flash -= dt;
+    const busy = show && wsUsing(f), swing = show && f.swingT > 0 ? Math.sin(simT * 18) * 0.5 + 0.5 : 0;
+    for (const id in vm.guns) {
+        const g = vm.guns[id];
+        g.visible = show && id === wid && !busy;
+        if (!g.visible) continue;
+        const u = g.userData;
+        const bx = moving ? Math.sin(vm.bobT) * 0.016 * runK : Math.sin(vm.t * 1.4) * 0.003, by = moving ? -Math.abs(Math.cos(vm.bobT)) * 0.016 * runK : Math.sin(vm.t * 2) * 0.003;
+        g.position.set(u.hip.x + bx - swing * 0.3, u.hip.y + by + swing * 0.1, u.hip.z + vm.kick * 0.07);
+        g.rotation.set(vm.kick * 0.18 - swing, swing * 0.7, swing * 1.1);
+        u.flash.material.opacity = vm.flash > 0 && !w.silent ? 0.95 : 0; u.flash.scale.setScalar(0.5 + Math.random() * 0.5); u.flash.rotation.z = Math.random() * 3;
+    }
+    vmFlash.intensity = show && vm.flash > 0 && w && !w.silent ? 5 : 0;
+    if (vmFlash.intensity && vm.guns[wid]) vm.guns[wid].userData.muzzle.getWorldPosition(vmFlash.position);
+}
+// the scoreboard: both teams, K/D/A
+function wsTable(final) {
+    const M = tMode(), W = arena.watch, sort = (a, b) => b.akills - a.akills || a.adeaths - b.adeaths;
+    const row = (f) => { const ag = AGENTS[f.agent]; return `<div class="atrow t ${W && f.tidx === W.fi && !final ? 'me' : ''} ${f.dead && !final ? 'dead' : ''} ${f.gone ? 'gone' : ''}"><img src="${tThumb(f)}" alt=""><span>${M.abil ? `<b style="color:${ag.color}">${ag.icon}</b> ` : ''}${esc(f.cfg.name)}${f.human ? ' 🌐' : ''}</span><span></span><span>${f.akills}</span><span>${f.adeaths}</span><span>${f.aassists || 0}</span></div>`; };
+    const head = '<div class="atrow t h"><span></span><span>Player</span><span></span><span>K</span><span>D</span><span>A</span></div>';
+    if (!M.teams) return head + [...arena.fighters].sort(sort).map(row).join('');
+    return [0, 1].map(t => `<div class="tsep ws${t}">${WS_TEAM[t].toUpperCase()} · ${M.rounds ? arena.score[t] : tTeamKills(t)}${M.rounds && !final ? ` · ${arena.side[t] === 'atk' ? 'attacking' : 'defending'}` : ''}</div>` + head + arena.fighters.filter(f => f.team === t).sort(sort).map(row).join('')).join('');
+}
+const WS_UI = {};
+function wsSet(id, html) { if (WS_UI[id] !== html) { WS_UI[id] = html; $(id).innerHTML = html; } }
+function wsHud(dt, f) {
+    const W = arena.watch, M = tMode(), R = arena.rd, C = arena.core;
+    document.body.classList.toggle('wsNoF', W.mode === 'free' || !f);
+    // top: Team 1 · clock · Team 2
+    let L, Rt, clock, phase;
+    if (M.rounds) {
+        L = arena.score[0]; Rt = arena.score[1];
+        clock = !R ? '' : R.phase === 'planted' ? `<span class="corei">◆</span> ${wsTime(R.t)}` : R.phase === 'end' ? '' : wsTime(R.t);
+        phase = !R ? 'WAITING FOR THE ROUND' : R.phase === 'buy' ? `ROUND ${R.n} · BUY PHASE` : R.phase === 'planted' ? `ROUND ${R.n} · CORE PLANTED${C && C.site ? ' · ' + C.site : ''}` : R.phase === 'end' ? `${(WS_TEAM[R.win] || '').toUpperCase()} WON ROUND ${R.n}` : `ROUND ${R.n}`;
+    } else if (M.teams) { L = tTeamKills(0); Rt = tTeamKills(1); clock = wsTime(arena.timeLeft); phase = `FIRST TO ${M.goal}`; }
+    else { const top = [...arena.fighters].sort((a, b) => b.akills - a.akills)[0]; L = f ? f.akills : '–'; Rt = top ? top.akills : 0; clock = wsTime(arena.timeLeft); phase = `${f ? esc(f.cfg.name).toUpperCase() + ' · ' : ''}LEADER · FIRST TO ${M.goal}`; }
+    wsSet('tScA', String(L)); wsSet('tScB', String(Rt)); wsSet('tTime', clock); wsSet('tPhase', phase);
+    const port = (o) => `<div class="tp ${o.dead || o.gone ? 'dead' : ''} ${o === f ? 'wsF' : ''}" title="${esc(o.cfg.name)}"><img src="${tThumb(o)}" alt=""><b style="background:${AGENTS[o.agent].color}">${AGENTS[o.agent].icon}</b></div>`;
+    wsSet('tTeamL', M.teams ? arena.fighters.filter(o => o.team === 0).map(port).join('') : '');
+    wsSet('tTeamR', M.teams ? arena.fighters.filter(o => o.team === 1).map(port).join('') : '');
+    // under it: sides + who's alive
+    let info = '';
+    if (M.teams) {
+        const side = (t) => M.rounds ? ` · ${arena.side[t] === 'atk' ? 'ATTACK' : 'DEFEND'}` : '', alive = (t) => M.rounds ? ` · ${tAlive(t).length} ALIVE` : '';
+        info = `<span style="color:${WS_COL[0]}">${WS_TEAM[0].toUpperCase()}${side(0)}${alive(0)}</span><span style="color:${WS_COL[1]}">${alive(1).slice(3)}${alive(1) ? ' · ' : ''}${side(1).slice(3)}${side(1) ? ' · ' : ''}${WS_TEAM[1].toUpperCase()}</span>`;
+    }
+    wsSet('wsInfo', info);
+    // the kill feed, in team colours (whoever you follow is highlighted)
+    const nm = (n, t) => `<span style="color:${M.teams ? WS_COL[t] || '#fff' : '#ffe9a8'}">${esc(n)}</span>`, fn = f ? f.cfg.name : null;
+    wsSet('aFeed', arena.feed.filter(e => simT - e.t < 6).map(e => `<div class="${fn && (e.k === fn || e.v === fn) ? 'mine' : ''}">${e.k ? nm(e.k, e.kt) : ''}${e.w || e.k ? `<span class="w">${esc(e.w || '')}${e.head ? ' 🎯' : ''}</span>` : ''}${nm(e.v, e.vt)}</div>`).join(''));
+    // whoever you follow: health, shield, agent, gun
+    if (f) {
+        const hp = Math.max(0, Math.ceil(f.dead ? 0 : f.hp)), sh = f.dead ? 0 : Math.ceil(f.shield || 0), ag = AGENTS[f.agent], w = WEAPONS[curWid(f)];
+        wsSet('hpNum', String(hp)); wsSet('shNum', sh ? String(sh) : '');
+        $('hpFill').style.width = hp + '%'; $('shFill').style.width = Math.min(100, sh * 2) + '%';
+        $('hpFill').style.background = hp > 60 ? 'linear-gradient(90deg,#e8f1f8,#ffffff)' : hp > 30 ? 'linear-gradient(90deg,#f39c12,#ffd166)' : 'linear-gradient(90deg,#e74c3c,#ff7b7b)';
+        wsSet('nades', M.abil ? `<span style="color:${ag.color}">${ag.icon} ${ag.name}</span> <span class="wsr">${ag.role}</span>` : '');
+        wsSet('wName', f.dead ? 'Eliminated' : w ? w.name : '');
+    }
+    // the Core
+    let hint = '';
+    if (C && R && M.rounds) {
+        const using = (o) => o && !o.dead && wsUsing(o);
+        if (C.state === 'carried' && C.carrier) hint = using(C.carrier) && R.phase === 'live' ? `◆ ${esc(C.carrier.cfg.name)} is planting the Core…` : `◆ ${esc(C.carrier.cfg.name)} carries the Core${C.carrier.dead ? ' (down)' : ''}`;
+        else if (C.state === 'dropped') hint = '◆ The Core is on the ground';
+        else if (C.state === 'planted') hint = `◆ Core planted on ${esc(String(C.site || '?'))}` + (C.defusing && !C.defusing.dead ? ` · ${esc(C.defusing.cfg.name)} is defusing…` : '');
+        else if (C.state === 'defused') hint = '◆ The Core was defused';
+        else if (C.state === 'exploded') hint = '◆ The Core went off';
+    }
+    wsSet('tHint', hint);
+    // planted Core: pulse (as in the players' HUD)
+    if (C && C.g && C.g.visible) { const u = C.g.userData; u.core.rotation.y += dt * 2; u.ring.scale.setScalar(1 + Math.sin(simT * (C.state === 'planted' && R && R.t < 10 ? 18 : 6)) * 0.08); u.light.intensity = C.state === 'planted' ? 3 + Math.sin(simT * 8) * 2 : 1; }
+    // center message
+    arena.centerT -= dt; if (arena.centerT <= 0 && $('aCenter').innerHTML) { $('aCenter').innerHTML = ''; arena.center = null; }
+    // scoreboard while Tab is held
+    const tb = $('aTable'), showT = !!keys.Tab && !uiOpen;
+    tb.classList.toggle('hidden', !showT);
+    if (showT) wsSet('aTable', wsTable(false));
+    // the bar at the bottom
+    const who = W.mode === 'free' || !f ? '<b class="wsc">Free camera</b>' : `<b style="color:${M.teams ? WS_COL[f.team] : '#ffe9a8'}">${esc(f.cfg.name)}</b>${M.teams ? ` · ${WS_TEAM[f.team]}${M.rounds ? (arena.side[f.team] === 'atk' ? ' (attack)' : ' (defend)') : ''}` : ''}${f.dead ? ' · <i>down</i>' : ''} · ${W.mode === 'fp' ? 'first person' : 'third person'}`;
+    wsSet('wsWho', who);
+    const lock = !isTouch && document.pointerLockElement !== canvas;
+    wsSet('wsKeys', isTouch ? '◀ ▶ switch player · 👁 change view' : W.mode === 'free'
+        ? `${lock ? '<b>Click to look around</b> · ' : ''}<kbd>WASD</kbd> fly · <kbd>Space</kbd>/<kbd>C</kbd> up/down · <kbd>Shift</kbd> fast · <kbd>O</kbd> overview · <kbd>F</kbd> follow a player · <kbd>Tab</kbd> scores · <kbd>Esc</kbd> menu`
+        : `${lock ? '<b>Click to look around</b> · ' : 'Click / '}<kbd>←</kbd><kbd>→</kbd> switch player · <kbd>V</kbd> first/third person · <kbd>F</kbd> free camera · <kbd>Tab</kbd> scores · <kbd>Esc</kbd> menu`);
+    wsMini(f);
+}
+// the minimap: everyone (a spectator sees both teams), the Core, you
+function wsMini(f) {
+    const W = arena.watch, cv = $('tMini'), M = arena.M, bg = tMiniBg(arena.map), T = tMode().teams;
+    if (cv.height !== bg.height) cv.height = bg.height;
+    const g = cv.getContext('2d'), sx = cv.width / (M.x1 - M.x0), sz = cv.height / (M.z1 - M.z0), P = (p) => [(p.x - M.x0) * sx, (p.z - M.z0) * sz];
+    g.drawImage(bg, 0, 0);
+    for (const e of arena.ents) if (e.smoke && !e.dead) { const [x, y] = P(e.p); g.fillStyle = 'rgba(200,200,220,0.55)'; g.beginPath(); g.arc(x, y, e.smoke * sx * Math.min(1, e.grow || 1), 0, 7); g.fill(); }
+    const C = arena.core;
+    if (C && C.pos && (C.state === 'planted' || C.state === 'dropped')) { const [x, y] = P(C.pos); g.fillStyle = '#ff3bd4'; g.save(); g.translate(x, y); g.rotate(Math.PI / 4); g.fillRect(-4, -4, 8, 8); g.restore(); }
+    for (const o of arena.fighters) {
+        if (o.dead || o.gone) continue;
+        const [x, y] = P(o.pos), mine = o === f && W.mode !== 'free';
+        g.fillStyle = T ? WS_COL[o.team] : '#ffe9a8';
+        if (mine) {
+            g.save(); g.translate(x, y); g.rotate(-o.yaw); g.beginPath(); g.moveTo(0, 7); g.lineTo(4.8, -4); g.lineTo(-4.8, -4); g.closePath(); g.fill();
+            g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); g.restore();
+        } else { g.beginPath(); g.arc(x, y, 3.4, 0, 7); g.fill(); }
+        if (C && C.state === 'carried' && C.carrier === o) { g.strokeStyle = '#ff3bd4'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 6.5, 0, 7); g.stroke(); }
+    }
+    if (W.mode === 'free') {
+        const [x, y] = P(W.fpos);
+        g.save(); g.translate(x, y); g.rotate(-W.fy + Math.PI); g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(0, 6); g.lineTo(4.5, -4); g.lineTo(-4.5, -4); g.closePath(); g.fill(); g.restore();
+    }
+}
+
+// =====================================================================
+//  PERFORMANCE: draw distance, render resolution, and an automatic step-down when frames take too long
+// =====================================================================
+// Pixel ratio cap per quality (the screen's own ratio is the other cap). Chromebooks often report 1.25-2.
+const PERF_PR = { low: 1, medium: 1.25, high: 2 };
+const PERF_PR_MIN = 0.6;         // never render fewer than 0.6 pixels per CSS pixel
+const PERF_SLOW_MS = 26;         // a 2 s window averaging slower than this (about 38 fps) counts as slow
+const PERF_FAST_MS = 19;         // ... and faster than this (holding 60 fps) counts as smooth
+function perfPR() { return Math.max(Math.min(PERF_PR_MIN, window.devicePixelRatio || 1), Math.min(PERF_PR[settings.quality] || 1, window.devicePixelRatio || 1, PERF.prMax)); }
+function perfSetPR() {
+    const pr = perfPR();
+    if (Math.abs(renderer.getPixelRatio() - pr) > 0.001) { renderer.setPixelRatio(pr); resize(); }
+}
+addEventListener('resize', perfSetPR);   // browser zoom or another monitor changes devicePixelRatio
+// Draw distance: anything past the fog's far end is drawn in plain fog colour, so the camera's far plane stops there
+// (three.js then culls it, including the far-away minigame maps). The sky dome shrinks to fit inside it.
+function perfFar() {
+    const f = scene.fog && scene.fog.isFog ? Math.min(2000, scene.fog.far + 10) : 2000;
+    if (Math.abs(camera.far - f) > 0.5) { camera.far = f; camera.updateProjectionMatrix(); }
+    const s = Math.min(1, f * 0.9 / 1500);
+    if (sky.scale.x !== s) sky.scale.setScalar(s);
+}
+function perfNote() {   // once per session
+    if (PERF.told) return;
+    PERF.told = true; PERF.pending = 'Lowered the graphics a little so the game runs smoother · change it in Esc → Settings';
+}
+function perfStepDown(now) {
+    const pr = renderer.getPixelRatio(), canQ = !settings.qualityUser && settings.quality !== 'low', canR = settings.autoRes !== false;
+    if (now - PERF.upAt < 15000) PERF.ceil = Math.min(PERF.ceil, PERF.upFrom);   // we just went up and it got slow again: don't try that again
+    if (canR && pr > 1.01) {   // a high-DPI screen: fewer pixels first, down to one per CSS pixel
+        PERF.prMax = Math.max(1, pr * 0.75); perfSetPR();
+        perfNote();
+    } else if (canQ) {
+        settings.quality = settings.quality === 'high' ? 'medium' : 'low'; settings.qualityAuto = true;
+        applyQuality();
+        perfNote();
+    } else if (canR && pr > PERF_PR_MIN + 0.01) {
+        PERF.prMax = Math.max(PERF_PR_MIN, pr * 0.85); perfSetPR();
+        perfNote();
+    } else return;
+    settings.perfPR = PERF.prMax; saveSettings();
+    PERF.hold = 2500;
+}
+function perfStepUp(now) {
+    if (settings.autoRes === false) return;
+    const pr = renderer.getPixelRatio(), top = Math.min(PERF_PR[settings.quality] || 1, window.devicePixelRatio || 1);
+    if (pr >= top - 0.001) return;
+    let next = Math.min(top, pr / 0.85, PERF.ceil);
+    if (pr < 1 && next > 0.95) next = 1;
+    if (next <= pr + 0.01 || next > PERF.ceil + 0.001) return;
+    PERF.upFrom = pr; PERF.prMax = next; perfSetPR(); PERF.upAt = now; PERF.hold = 2500;
+    settings.perfPR = PERF.prMax; saveSettings();
+}
+// called once per frame, before drawing
+function perfFrame() {
+    perfFar();
+    const now = performance.now(), raw = now - PERF.last; PERF.last = now;
+    if (PERF.pending && gameActive) { const t = PERF.pending; PERF.pending = null; toast(t, 4500); systemMsg(t); }
+    if (settings.autoRes === false && (settings.qualityUser || settings.quality === 'low')) return;
+    if (document.hidden || soc.active || raw <= 0 || raw > 1000) return;   // background tab, the soccer window, or coming back to the tab
+    if (PERF.hold > 0) { PERF.hold -= raw; PERF.wT = 0; PERF.wN = 0; return; }
+    PERF.wT += raw; PERF.wN++;
+    if (PERF.wT < 2000) return;
+    const avg = PERF.wT / PERF.wN; PERF.wT = 0; PERF.wN = 0; PERF.avg = avg;
+    if (avg > PERF_SLOW_MS) { PERF.good = 0; if (++PERF.bad >= 2) { PERF.bad = 0; perfStepDown(now); } }
+    else if (avg < PERF_FAST_MS) { PERF.bad = 0; if (++PERF.good >= 6) { PERF.good = 0; perfStepUp(now); } }
+    else { PERF.bad = 0; PERF.good = 0; }
+}
+// the player picked a quality in Settings: it's theirs now (the resolution starts over at full)
+function perfUserQuality() {
+    settings.qualityUser = true; settings.qualityAuto = false;
+    PERF.prMax = 99; PERF.ceil = 99; settings.perfPR = 99; PERF.hold = 3000; saveSettings();
+}
+function perfAutoRes() {
+    PERF.prMax = 99; PERF.ceil = 99; settings.perfPR = 99; PERF.hold = 3000; saveSettings(); perfSetPR();
+}
 
 // =====================================================================
 //  MAIN LOOP
@@ -13351,7 +14654,7 @@ const STEPDT = 1 / 60;
 function townWalk(dt, inp) {
     const fwd = new V3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)), right = new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
     const wish = fwd.multiplyScalar(inp.y).add(right.multiplyScalar(inp.x));
-    me.physics(dt, wish, inp.jump);
+    me.physics(dt, wish, inp.jump, xSprintSpeed(dt, wish));
     if (cam.shiftLock || cam.first) me.yaw = Math.atan2(-Math.sin(cam.yaw), -Math.cos(cam.yaw));
     else if (wish.lengthSq() > 0.01) me.yaw = angLerp(me.yaw, Math.atan2(wish.x, wish.z), Math.min(1, dt * 14));
     // Follow camera: swing in behind you while you walk (pauses for a moment after you turn the camera yourself)
@@ -13404,7 +14707,7 @@ function frame(now) {
         else if (brawl.active) { brawlVisual(dt); updateBrawlCamera(dt); updateBrawlHud(dt); }
         else if (kart.active) { updateKartCamera(dt); updateKartHud(dt); }
         else updateCamera(dt);
-        if (arena.active) { updateVM(dt); updateArenaHud(dt); }
+        if (arena.active && !arena.watch) { updateVM(dt); updateArenaHud(dt); }
         curPrompt = uiOpen ? null : findPrompt(me);
         const pe = $('prompt');
         if (curPrompt) {
@@ -13426,12 +14729,13 @@ function frame(now) {
     if (!$('editor').classList.contains('hidden') || !$('inspect').classList.contains('hidden')) previewTick(dt);
     updateArenaFx(dt);
     kfxUpdate(dt);
+    perfFrame();
     const bp = soc.active ? null : bloomParams();
     if (soc.active) { /* the soccer window covers the town */ }
     else if (bp) renderBloom(bp[0], bp[1]);
     else { renderer.setRenderTarget(null); renderer.clear(); renderer.render(scene, camera); }
     if (arena.active && !me.dead) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
-    fpsN++; fpsT += dt; if (fpsT > 0.5) { $('fps').textContent = Math.round(fpsN / fpsT) + ' FPS'; fpsN = 0; fpsT = 0; }
+    fpsN++; fpsT += dt; if (fpsT > 0.5) { if (settings.fps) { const full = Math.min(PERF_PR[settings.quality] || 1, window.devicePixelRatio || 1), pr = renderer.getPixelRatio(); $('fps').textContent = Math.round(fpsN / fpsT) + ' FPS' + (pr < full - 0.01 ? ` · ${Math.round(pr / full * 100)}% res` : ''); } fpsN = 0; fpsT = 0; }
     requestAnimationFrame(frame);
 }
 
