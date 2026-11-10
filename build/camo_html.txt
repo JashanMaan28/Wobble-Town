@@ -19,6 +19,7 @@
         <div class="carow"><div id="caPick"><canvas id="caSV" width="150" height="96"></canvas><canvas id="caHue" width="16" height="96"></canvas></div>
             <div class="cacol"><div id="caCur"></div><div id="caPre"></div><div id="caSw"></div></div></div>
         <div id="caBr" class="cachips"></div>
+        <div id="caBody" class="cachips"></div>
         <div id="caPo" class="cachips"></div>
     </div>
     <div id="caHint"></div>
@@ -29,7 +30,7 @@
         <h2>PAINT <span>&amp; SEEK</span></h2>
         <p>Hiders start out plain white. Pick colours up from the walls with the eyedropper, paint yourself to match, strike a pose and keep still. Then the seekers come looking: every tag has to be up close, and every miss costs. Everyone takes a turn seeking.</p>
         <div class="cakeys">
-            <div><b>🎨 Hiding</b><kbd>Q</kbd> mirror: pick a colour and drag the brush over yourself (<kbd>1</kbd>–<kbd>3</kbd> brush size) · <kbd>Click</kbd> a wall to copy its colour · <kbd>R</kbd>/<kbd>F</kbd> pose · jump into a wall to climb it, up onto the ceiling · <kbd>V</kbd> watch the others</div>
+            <div><b>🎨 Hiding</b><kbd>Q</kbd> mirror: pick a colour and drag the brush over yourself (<kbd>1</kbd>–<kbd>3</kbd> brush size) · <kbd>B</kbd> body type: small, tiny, round, boxy, slim, flat… · <kbd>Click</kbd> a wall to copy its colour · <kbd>R</kbd>/<kbd>F</kbd> pose · jump into a wall to climb it, up onto the ceiling · <kbd>V</kbd> watch the others</div>
             <div><b>👁 Seeking</b><kbd>WASD</kbd> + <kbd>Mouse</kbd> look around · <kbd>Click</kbd> a hider to tag them · moving hiders leave paint puffs behind</div>
         </div>
         <div class="setrow"><div>Players<small>Bots fill the empty spots</small></div><div class="seg" id="cao_players"></div></div>

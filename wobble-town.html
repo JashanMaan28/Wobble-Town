@@ -6,7 +6,7 @@
     <title>Wobble Town</title>
 <script>
 (function () {
-    var BUILD = 202611100534, K = 'wobbleTown.update.';
+    var BUILD = 202611100543, K = 'wobbleTown.update.';
     try {
         if (/[?&]noupdate\b/.test(location.search) || !BUILD) return;
         var b = +localStorage.getItem(K + 'build') || 0, data = b > BUILD && localStorage.getItem(K + 'html');
@@ -513,6 +513,7 @@
         .cachips > span { font-size: 0.66rem; color: #c9d1d9; letter-spacing: 1px; text-transform: uppercase; margin-right: 4px; min-width: 64px; }
         .cachips button { font-size: 0.7rem; font-weight: 700; padding: 3px 8px; border-radius: 7px; background: rgba(255,255,255,0.1); color: #fff; }
         .cachips button.on { background: #f2f4f5; color: #111; }
+        .cachips button.off { opacity: 0.4; }
         .cachips button kbd { margin-right: 4px; font-size: 0.6rem !important; padding: 0 3px !important; }
         #caHint { position: absolute; left: 16px; bottom: 14px; max-width: 250px; font-size: 0.68rem; font-weight: 600; line-height: 1.6; background: rgba(10,12,20,0.5); padding: 6px 10px; border-radius: 9px; }
         .ca-paint #caHint { display: none; }
@@ -1063,6 +1064,7 @@
         <div class="carow"><div id="caPick"><canvas id="caSV" width="150" height="96"></canvas><canvas id="caHue" width="16" height="96"></canvas></div>
             <div class="cacol"><div id="caCur"></div><div id="caPre"></div><div id="caSw"></div></div></div>
         <div id="caBr" class="cachips"></div>
+        <div id="caBody" class="cachips"></div>
         <div id="caPo" class="cachips"></div>
     </div>
     <div id="caHint"></div>
@@ -1073,7 +1075,7 @@
         <h2>PAINT <span>&amp; SEEK</span></h2>
         <p>Hiders start out plain white. Pick colours up from the walls with the eyedropper, paint yourself to match, strike a pose and keep still. Then the seekers come looking: every tag has to be up close, and every miss costs. Everyone takes a turn seeking.</p>
         <div class="cakeys">
-            <div><b>🎨 Hiding</b><kbd>Q</kbd> mirror: pick a colour and drag the brush over yourself (<kbd>1</kbd>–<kbd>3</kbd> brush size) · <kbd>Click</kbd> a wall to copy its colour · <kbd>R</kbd>/<kbd>F</kbd> pose · jump into a wall to climb it, up onto the ceiling · <kbd>V</kbd> watch the others</div>
+            <div><b>🎨 Hiding</b><kbd>Q</kbd> mirror: pick a colour and drag the brush over yourself (<kbd>1</kbd>–<kbd>3</kbd> brush size) · <kbd>B</kbd> body type: small, tiny, round, boxy, slim, flat… · <kbd>Click</kbd> a wall to copy its colour · <kbd>R</kbd>/<kbd>F</kbd> pose · jump into a wall to climb it, up onto the ceiling · <kbd>V</kbd> watch the others</div>
             <div><b>👁 Seeking</b><kbd>WASD</kbd> + <kbd>Mouse</kbd> look around · <kbd>Click</kbd> a hider to tag them · moving hiders leave paint puffs behind</div>
         </div>
         <div class="setrow"><div>Players<small>Bots fill the empty spots</small></div><div class="seg" id="cao_players"></div></div>
@@ -3267,7 +3269,7 @@ function renderSettings() {
 function renderHelp() {
     const rows = [['Move', '<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>'], ['Jump', '<kbd>Space</kbd> (hold to keep jumping)'], ['Turn camera', 'Right-drag · <kbd>←</kbd> <kbd>→</kbd>'], ['Zoom', 'Mouse wheel · <kbd>I</kbd> <kbd>O</kbd> · zoom all the way in for first person'],
         ['Sprint', 'hold <kbd>Shift</kbd>'], ['Shift Lock', 'tap <kbd>Ctrl</kbd>'], ['Interact (drive, sit)', '<kbd>E</kbd>'], ['Chat', '<kbd>/</kbd> then <kbd>Enter</kbd>'], ['Emotes', 'Type /e dance, /e wave, /e cheer, /e point, /e laugh'],
-        ['People list', '<kbd>Tab</kbd>'], ['Wobble Kart', 'Start arch south of the parking lot → <kbd>E</kbd>'], ['Wobble Brawl', 'Purple dome east of the parking lot → <kbd>E</kbd>'], ['Multiplayer', 'Settings → Multiplayer server · the chip at the top shows who\'s online'], ['Friends & parties', 'Esc → Friends · add friends, invite them to a party · when the leader opens a minigame the party follows'], ['Party chat', '/p message, or Tab in the chat box to switch between everyone and your party'], ['Games menu', 'G or the Games button · every game in town, who\'s playing, and a ride there · 👁 Watch a match that\'s on'], ['Where people are', 'Esc → People shows where everyone is: in town, in a lobby, playing or watching · Go to, Join, Watch or Ask to join them'], ['Ready up', 'In an online lobby press R or click Ready · when everyone is ready the game starts'], ['Away', 'After 3 minutes without input you\'re marked 💤 away and leave lobbies that haven\'t started'], ['Chat', '↑/↓ in the chat box: your last messages · your name in someone\'s message is highlighted'], ['Wobbly Smash', 'Little court at the west end of Main Street → <kbd>E</kbd> · <kbd>F</kbd> / click swing (hold to smash) · <kbd>E</kbd> set · <kbd>Q</kbd> dash · <kbd>1</kbd> power · <kbd>2</kbd> ultimate'], ['Prop Hunt', 'Striped stall on the lawn west of the shops → <kbd>E</kbd> · hiders: <kbd>V</kbd> watch the others while you stay hidden'], ['Wobble Bluff', 'Bluff Café at the east end of Main Street → sit at the table (<kbd>E</kbd>) · <kbd>1</kbd>–<kbd>5</kbd> pick cards · <kbd>Enter</kbd> play · <kbd>B</kbd> call bluff · <kbd>Space</kbd> stand up'], ['Paint & Seek', 'Paint pavilion at the east end of Main Street → <kbd>E</kbd> · <kbd>Q</kbd> mirror: paint yourself with the brush · jump into a wall to climb, up onto the ceiling · <kbd>V</kbd> watch the others while you hide'], ['Wobble Strike', 'Pixel Arcade → cabinet at the back → <kbd>E</kbd>'], ['Wobbly Soccer', 'Pixel Arcade → green cabinet on the right → <kbd>E</kbd>'], ['Menu', '<kbd>Esc</kbd>'], ['Car', '<kbd>W</kbd>/<kbd>S</kbd> drive · <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>H</kbd> horn'], ['Gamepad', 'Sticks · A jump · X interact']];
+        ['People list', '<kbd>Tab</kbd>'], ['Wobble Kart', 'Start arch south of the parking lot → <kbd>E</kbd>'], ['Wobble Brawl', 'Purple dome east of the parking lot → <kbd>E</kbd>'], ['Multiplayer', 'Settings → Multiplayer server · the chip at the top shows who\'s online'], ['Friends & parties', 'Esc → Friends · add friends, invite them to a party · when the leader opens a minigame the party follows'], ['Party chat', '/p message, or Tab in the chat box to switch between everyone and your party'], ['Games menu', 'G or the Games button · every game in town, who\'s playing, and a ride there · 👁 Watch a match that\'s on'], ['Where people are', 'Esc → People shows where everyone is: in town, in a lobby, playing or watching · Go to, Join, Watch or Ask to join them'], ['Ready up', 'In an online lobby press R or click Ready · when everyone is ready the game starts'], ['Away', 'After 3 minutes without input you\'re marked 💤 away and leave lobbies that haven\'t started'], ['Chat', '↑/↓ in the chat box: your last messages · your name in someone\'s message is highlighted'], ['Wobbly Smash', 'Little court at the west end of Main Street → <kbd>E</kbd> · <kbd>F</kbd> / click swing (hold to smash) · <kbd>E</kbd> set · <kbd>Q</kbd> dash · <kbd>1</kbd> power · <kbd>2</kbd> ultimate'], ['Prop Hunt', 'Striped stall on the lawn west of the shops → <kbd>E</kbd> · hiders: <kbd>V</kbd> watch the others while you stay hidden'], ['Wobble Bluff', 'Bluff Café at the east end of Main Street → sit at the table (<kbd>E</kbd>) · <kbd>1</kbd>–<kbd>5</kbd> pick cards · <kbd>Enter</kbd> play · <kbd>B</kbd> call bluff · <kbd>Space</kbd> stand up'], ['Paint & Seek', 'Paint pavilion at the east end of Main Street → <kbd>E</kbd> · <kbd>Q</kbd> mirror: paint yourself with the brush · <kbd>B</kbd> body type · jump into a wall to climb, up onto the ceiling · <kbd>V</kbd> watch the others while you hide'], ['Wobble Strike', 'Pixel Arcade → cabinet at the back → <kbd>E</kbd>'], ['Wobbly Soccer', 'Pixel Arcade → green cabinet on the right → <kbd>E</kbd>'], ['Menu', '<kbd>Esc</kbd>'], ['Car', '<kbd>W</kbd>/<kbd>S</kbd> drive · <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>H</kbd> horn'], ['Gamepad', 'Sticks · A jump · X interact']];
     $('pane-help').innerHTML = `<div class="helpgrid">${rows.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>
         <p style="color:var(--sub);margin-top:14px;font-size:.88rem">Places to find: the shops along Main Street (walk in through the doors), the rooftop (fire-escape stairs at the east end), the park and playground, the obby west of the park, the parking lot and the houses down Park Avenue.</p>`;
 }
@@ -8460,7 +8462,7 @@ $('socClose').addEventListener('click', () => socClose());
 //  This file checks it in the background; a newer build is downloaded, saved in the browser,
 //  and from then on this file starts the newer build instead (see the boot script in <head>).
 // =====================================================================
-const BUILD = 202611100534;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
+const BUILD = 202611100543;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
 const UPD = { status: 'idle', latest: 0, notes: '', html: null, shown: false, err: '' };
 const UPD_KEY = 'wobbleTown.update.';
 const hostedHere = () => /^https?:$/.test(location.protocol) && !!location.host;
@@ -8987,9 +8989,36 @@ const CA_PT = {
     lie: { bx: -Math.PI / 2, by: 0.5, bz: 2.65, aLz: 0.05, aRz: -0.05 },
     lieF: { bx: Math.PI / 2, by: 0.5, bz: -2.65, aLz: 0.05, aRz: -0.05 }
 };
+let caBodySaved = 'small'; try { const k = localStorage.getItem('wobbleTown.camo.body'); if (k) caBodySaved = k; } catch (e) { /* ignore */ }
 const CA_BSIZE = [['Small', 0.45], ['Medium', 0.75], ['Big', 1.1]];   // brush radius (studs)
 const CA_PRESET = ['#ffffff', '#c9ccd1', '#6c757d', '#1b1b1b', '#ff4b4b', '#d62828', '#ff9f1c', '#ffd60a', '#5bd75b', '#2d6a4f', '#2ec4f1', '#3a6bff', '#1b263b', '#9b5de5', '#ff5fb4', '#bc6c25'];
 const CA_PARTN = ['Head', 'Torso', 'Left arm', 'Right arm', 'Left leg', 'Right leg'];
+// hider body types: s = overall size, t / a / l = torso / arm / leg scale (x, y, z), h = head scale
+const CA_BODY = {
+    small: { n: 'Small', s: 0.72 }, tiny: { n: 'Tiny', s: 0.5 }, normal: { n: 'Normal', s: 1 }, big: { n: 'Big', s: 1.25 },
+    round: { n: 'Round', s: 0.8, t: [1.75, 1.25, 1.75], a: [1, 0.7, 1], l: [1.1, 0.6, 1.1], h: [0.9, 0.9, 0.9] },
+    boxy: { n: 'Boxy', s: 0.8, t: [1.7, 1.7, 1.7], a: [0.9, 0.6, 0.9], l: [1.1, 0.5, 1.1], h: [0.75, 0.75, 0.75] },
+    slim: { n: 'Slim', s: 0.85, t: [0.6, 1.35, 0.6], a: [0.55, 1.25, 0.55], l: [0.6, 1.3, 0.6], h: [0.8, 0.8, 0.8] },
+    flat: { n: 'Flat', s: 0.9, t: [1.6, 1.3, 0.3], a: [0.8, 1, 0.3], l: [0.9, 1, 0.3], h: [1, 1, 0.45] }
+};
+const CA_BODIES = ['small', 'tiny', 'normal', 'big', 'round', 'boxy', 'slim', 'flat'];
+for (const k of CA_BODIES) {   // height and collision radius (studs) of each
+    const B = CA_BODY[k], t = B.t || [1, 1, 1], a = B.a || [1, 1, 1], l = B.l || [1, 1, 1], h = B.h || [1, 1, 1];
+    B.H = (2 * l[1] + 2 * t[1] + 1.36 * h[1]) * B.s; B.R = clamp(Math.max(t[0] + a[0] * 0.5, t[2] * 0.5) * B.s * 0.66, 0.35, 1.4);
+}
+// reshape an avatar: limbs move with the torso, so nothing floats or overlaps
+function caApplyBody(av, type) {
+    const B = CA_BODY[type] || CA_BODY.normal, t = B.t || [1, 1, 1], a = B.a || [1, 1, 1], l = B.l || [1, 1, 1], h = B.h || [1, 1, 1];
+    av.root.scale.setScalar(B.s);
+    const hip = 2 * l[1], sh = hip + 2 * t[1];
+    av.torso.scale.set(...t); av.torso.position.y = hip + t[1];
+    av.headPivot.position.y = sh; av.headPivot.scale.set(...h);
+    for (const [piv, sg] of [[av.armL, 1], [av.armR, -1]]) { piv.position.set(sg * (t[0] + 0.5 * a[0]), sh, 0); const m = piv.children[0]; m.scale.set(...a); m.position.y = -a[1]; }
+    for (const [piv, sg] of [[av.legL, 1], [av.legR, -1]]) { piv.position.set(sg * 0.5 * t[0], hip, 0); const m = piv.children[0]; m.scale.set(...l); m.position.y = -l[1]; }
+    av.caBody = type; av.caLegK = l[1];
+}
+const caBodyOf = (e) => e && e.role === 'hider' && !e.found ? (e.body || 'small') : 'normal';
+const caH = (e = CA.me) => CA_BODY[caBodyOf(e)].H, caR = (e = CA.me) => CA_BODY[caBodyOf(e)].R;
 const CA_FACEN = ['left side', 'right side', 'top', 'bottom', 'front', 'back'];
 const CA_G = 8, CA_FC = CA_G * CA_G, CA_PC = 6 * CA_FC;   // paint cells: 8x8 on each side of each body part
 const CA_NC = 6 * CA_PC + 1, CA_ACC = 6 * CA_PC;          // + one colour for hair, hats and back things
@@ -9009,6 +9038,7 @@ const CA_OPTS = {
 };
 const CA_SHARED = Object.keys(CA_OPTS);
 const CA = {
+    myBody: CA_BODY[caBodySaved] ? caBodySaved : 'small',
     active: false, cfg: { players: 6, rounds: 3, hide: 75, hunt: 150, seekers: 0, found: 'seek', diff: 'normal' },
     ents: [], me: null, net: null, host: true, phase: 'idle', t: 0, round: -1, rounds: 0, sk: [], order: [],
     paintMode: false, brush: 1, col: '#ffffff', sw: [], pose: 'stand', cy: 0, cp: 0.3, cd: 14, my: 0, mp: 0.2, md: 8.5, camT: new V3(),
@@ -9638,7 +9668,7 @@ function caDrawAll(e, prev) {
 // the cells a round brush covers: everything on your surface within the brush radius of the spot, facing the same way
 function caBrushCells(e, hit) {
     if (hit.idx === CA_ACC) return [CA_ACC];
-    const av = e.ch.av, P = new V3(), N = new V3(), out = [], r = CA_BSIZE[CA.bsize][1];
+    const av = e.ch.av, P = new V3(), N = new V3(), out = [], r = CA_BSIZE[CA.bsize][1] * av.root.scale.x;
     av.root.updateMatrixWorld(true);
     for (let i = 0; i < CA_ACC; i++) { caCellWorld(av, i, P, N); if (P.distanceTo(hit.p) < r && N.dot(hit.n) > -0.15) out.push(i); }
     if (!out.length) out.push(hit.idx);
@@ -9671,26 +9701,28 @@ function caDec(d) {
 // ---------- poses (applied after the walk animation, blended in when you stand still) ----------
 function caPoseApply(av, pose, w, wallOff = 0) {
     const T = CA_PT[pose] || CA_PT.stand, L = (o, ax, v) => { o.rotation[ax] = lerp(o.rotation[ax], v, w); };
+    wallOff /= av.root.scale.x || 1;
     L(av.armL, 'x', T.aLx || 0); L(av.armL, 'z', T.aLz || 0); L(av.armR, 'x', T.aRx || 0); L(av.armR, 'z', T.aRz || 0);
     L(av.legL, 'x', T.lLx || 0); L(av.legR, 'x', T.lRx || 0); L(av.headPivot, 'x', T.hx || 0); L(av.headPivot, 'z', 0);
     av.legL.rotation.z = (T.lLz || 0) * w; av.legR.rotation.z = (T.lRz || 0) * w;
     av.body.rotation.x = (T.bx || 0) * w; av.body.rotation.y = lerp(av.body.rotation.y, 0, w); av.body.rotation.z = 0;
-    av.body.position.y = lerp(av.body.position.y, T.by || 0, w); av.body.position.z = (pose === 'ball' ? (T.bz || 0) + wallOff : Math.min(T.bz || 0, pose === 'lie' || pose === 'lieF' ? wallOff : 99) + (pose === 'wall' ? wallOff : 0)) * w;
+    av.body.position.y = lerp(av.body.position.y, (T.by || 0) * (T.by < 0 ? av.caLegK || 1 : 1), w); av.body.position.z = (pose === 'ball' ? (T.bz || 0) + wallOff : Math.min(T.bz || 0, pose === 'lie' || pose === 'lieF' ? wallOff : 99) + (pose === 'wall' ? wallOff : 0)) * w;
 }
 // how far the body has to slide back so its back touches the wall behind it
 function caWallOff(ch, pose) {
+    const k = ch.av ? ch.av.root.scale.x : 1;
     if (pose === 'ball') {   // nudge the ball away from anything right in front or behind
-        const o = new V3(ch.pos.x, ch.pos.y + 1, ch.pos.z), fx = Math.sin(ch.yaw), fz = Math.cos(ch.yaw);
+        const o = new V3(ch.pos.x, ch.pos.y + 1 * k, ch.pos.z), fx = Math.sin(ch.yaw), fz = Math.cos(ch.yaw);
         const f = caRay(o, new V3(fx, 0, fz), 3), b = caRay(o, new V3(-fx, 0, -fz), 3); let adj = 0;
-        if (f && f.t < 1.55) adj -= 1.55 - f.t; if (b && b.t < 1.55) adj += 1.55 - b.t;
+        const m = 1.55 * k; if (f && f.t < m) adj -= m - f.t; if (b && b.t < m) adj += m - b.t;
         return adj;
     }
     if (pose === 'lie' || pose === 'lieF') {   // how far forward the body can lie before it would go into something
         const h = caRay(new V3(ch.pos.x, ch.pos.y + 0.6, ch.pos.z), new V3(Math.sin(ch.yaw), 0, Math.cos(ch.yaw)), 9);
-        return h ? Math.max(0, h.t - 2.9) : 99;
+        return h ? Math.max(0, h.t - 2.9 * k) : 99;
     }
-    const h = caRay(new V3(ch.pos.x, ch.pos.y + 3, ch.pos.z), new V3(-Math.sin(ch.yaw), 0, -Math.cos(ch.yaw)), 2.4);
-    return h ? -Math.max(0, h.t - 0.53) : 0;
+    const h = caRay(new V3(ch.pos.x, ch.pos.y + 3 * k, ch.pos.z), new V3(-Math.sin(ch.yaw), 0, -Math.cos(ch.yaw)), 2.4);
+    return h ? -Math.max(0, h.t - 0.53 * k) : 0;
 }
 
 // =====================================================================
@@ -9739,7 +9771,7 @@ function caSetupRound() {
     const sk = CA.sk;
     let hk = 0, sk2 = 0;
     for (const e of CA.ents) {
-        e.role = sk.includes(e.i) ? 'seeker' : 'hider'; e.found = false; e.spect = false; e.wasHider = false; e.pose = 'stand'; e.poseW = 0; e.paint = caWhite(); e.pdirty = false; e.ai = null;
+        e.role = sk.includes(e.i) ? 'seeker' : 'hider'; e.body = e.ctl === 'me' ? CA.myBody : 'small'; e.found = false; e.spect = false; e.wasHider = false; e.pose = 'stand'; e.poseW = 0; e.paint = caWhite(); e.pdirty = false; e.ai = null;
         if (!e.gone) caLook(e);
         if (e.role === 'seeker') e.rounds++;
         const k = e.role === 'seeker' ? sk2++ : hk++;
@@ -9941,6 +9973,8 @@ function caCamoFor(e) {
 function caBotStartPaint(e) {
     const A = e.ai;
     e.ch.yaw = A.spot.yaw; e.pose = A.pose; e.poseW = 1;
+    e.body = pick(A.spot.kind === 'wall' ? ['flat', 'slim', 'small'] : A.spot.kind === 'low' ? ['tiny', 'round', 'small'] : ['boxy', 'round', 'small', 'tiny']);
+    caApplyBody(e.ch.av, e.body);
     A.target = caCamoFor(e);
     A.order = Array.from({ length: CA_NC }, (_, i) => i).sort(() => Math.random() - 0.5);
     A.st = 'paint'; A.pk = 0; A.pt = 0;
@@ -10100,7 +10134,7 @@ function caLeave(keepLobby, quiet) {
     const wasNet = CA.net, wasWatch = CA.watch; CA.net = null; CA.watch = false;
     if (wasWatch) { Net.munwatch('camo'); if (keepLobby === true) keepLobby = false; }
     else if (wasNet && keepLobby !== true) Net.mleave('camo');
-    CA.active = false; CA.phase = 'idle'; CA.paintMode = false; CA.spectating = false; CA.peek = false; CA.clim = null; if (me && me.av) me.av.root.rotation.z = 0;
+    CA.active = false; CA.phase = 'idle'; CA.paintMode = false; CA.spectating = false; CA.peek = false; CA.clim = null; if (me && me.av) { me.av.root.rotation.z = 0; caApplyBody(me.av, 'normal'); }
     caClearAll();
     $('camoHud').classList.add('hidden'); $('camoResults').classList.add('hidden'); $('camoLobby').classList.add('hidden');
     canvas.style.cursor = '';
@@ -10148,25 +10182,24 @@ function caBoxHit(x0, y0, z0, x1, y1, z1) {
     for (const s of QL) if (!(x1 <= s.min.x || x0 >= s.max.x || z1 <= s.min.z || z0 >= s.max.z || y1 <= s.min.y || y0 >= s.max.y)) return s;
     return null;
 }
-const CA_BR = 0.85;   // half the width of a climbing body
-const caBodyHit = (x, y, z, inverted) => inverted ? caBoxHit(x - CA_BR, y - HGT + 0.05, z - CA_BR, x + CA_BR, y - 0.05, z + CA_BR) : caBoxHit(x - CA_BR, y + 0.05, z - CA_BR, x + CA_BR, y + HGT - 0.05, z + CA_BR);
+const caBodyHit = (x, y, z, inverted) => inverted ? caBoxHit(x - (caR() * 0.85), y - caH() + 0.05, z - (caR() * 0.85), x + (caR() * 0.85), y - 0.05, z + (caR() * 0.85)) : caBoxHit(x - (caR() * 0.85), y + 0.05, z - (caR() * 0.85), x + (caR() * 0.85), y + caH() - 0.05, z + (caR() * 0.85));
 // is there wall right behind a climber at this spot (toward -n)?
-function caWallAt(x, y, z, nx, nz) { const px = x - nx * (RAD + 0.2), pz = z - nz * (RAD + 0.2); return caBoxHit(px - 0.12, y + 1.2, pz - 0.12, px + 0.12, y + HGT - 1, pz + 0.12); }
+function caWallAt(x, y, z, nx, nz) { const px = x - nx * (caR() + 0.2), pz = z - nz * (caR() + 0.2); const h = caH(); return caBoxHit(px - 0.12, y + h * 0.25, pz - 0.12, px + 0.12, y + h * 0.8, pz + 0.12); }
 function caTryGrab(wish) {
     if ((CA.climbCd || 0) > 0) return;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         if (wish.x * dx + wish.z * dz < 0.5) continue;
         const w = caWallAt(me.pos.x, me.pos.y, me.pos.z, -dx, -dz); if (!w) continue;
         CA.clim = { m: 'wall', nx: -dx, nz: -dz };
-        if (dx > 0) me.pos.x = w.min.x - RAD - 0.02; else if (dx < 0) me.pos.x = w.max.x + RAD + 0.02;
-        if (dz > 0) me.pos.z = w.min.z - RAD - 0.02; else if (dz < 0) me.pos.z = w.max.z + RAD + 0.02;
+        if (dx > 0) me.pos.x = w.min.x - caR() - 0.02; else if (dx < 0) me.pos.x = w.max.x + caR() + 0.02;
+        if (dz > 0) me.pos.z = w.min.z - caR() - 0.02; else if (dz < 0) me.pos.z = w.max.z + caR() + 0.02;
         me.vel.set(0, 0, 0); Sound.tone(500, 0.06, 'triangle', 0.05, 380);
         return;
     }
 }
 function caLetGo(jump) {
     const C = CA.clim; CA.clim = null; CA.climbCd = 0.35; me.grounded = false; me.jumped = true;
-    if (C && C.m === 'ceil') { me.pos.y = C.y - HGT - 0.05; me.vel.set(0, -2, 0); }
+    if (C && C.m === 'ceil') { me.pos.y = C.y - caH() - 0.05; me.vel.set(0, -2, 0); }
     else if (C && jump) me.vel.set(C.nx * 22, 32, C.nz * 22);
     else me.vel.set(0, 0, 0);
 }
@@ -10188,7 +10221,7 @@ function caClimbStep(dt, inp, fr) {
         // up and down
         if (inp.y > 0.1) {
             const ny = P.y + v * inp.y;
-            const above = caBoxHit(P.x - CA_BR, P.y + HGT - 0.05, P.z - CA_BR, P.x + CA_BR, ny + HGT + 0.2, P.z + CA_BR);
+            const above = caBoxHit(P.x - (caR() * 0.85), P.y + caH() - 0.05, P.z - (caR() * 0.85), P.x + (caR() * 0.85), ny + caH() + 0.2, P.z + (caR() * 0.85));
             if (above) {   // something over the head: a ceiling to hang from, or just a ledge in the way
                 const wide = above.max.x - above.min.x > 6 && above.max.z - above.min.z > 6;
                 if (wide) { CA.clim = { m: 'ceil', y: above.min.y }; P.x += C.nx * 1.2; P.z += C.nz * 1.2; P.y = above.min.y; Sound.tone(420, 0.08, 'triangle', 0.05, 640); return; }
@@ -10196,13 +10229,13 @@ function caClimbStep(dt, inp, fr) {
             else {   // over the top of the wall: pull yourself up onto it
                 const top = caWallAt(P.x, P.y, P.z, C.nx, C.nz);
                 const ty = top ? top.max.y : P.y + 1;
-                const sx = P.x - C.nx * (RAD + 0.6), sz = P.z - C.nz * (RAD + 0.6);
+                const sx = P.x - C.nx * (caR() + 0.6), sz = P.z - C.nz * (caR() + 0.6);
                 if (!caBodyHit(sx, ty + 0.05, sz)) { P.set(sx, ty + 0.05, sz); CA.clim = null; CA.climbCd = 0.3; return; }
                 caLetGo(false); return;
             }
         } else if (inp.y < -0.1) {
             const ny = P.y + v * inp.y;
-            if (ny <= 0.02 || caBoxHit(P.x - CA_BR, ny, P.z - CA_BR, P.x + CA_BR, P.y + 0.05, P.z + CA_BR)) { CA.clim = null; CA.climbCd = 0.3; me.grounded = true; return; }
+            if (ny <= 0.02 || caBoxHit(P.x - (caR() * 0.85), ny, P.z - (caR() * 0.85), P.x + (caR() * 0.85), P.y + 0.05, P.z + (caR() * 0.85))) { CA.clim = null; CA.climbCd = 0.3; me.grounded = true; return; }
             if (caWallAt(P.x, ny, P.z, C.nx, C.nz)) P.y = ny; else { caLetGo(false); return; }
         }
         if (!caWallAt(P.x, P.y, P.z, C.nx, C.nz)) caLetGo(false);
@@ -10228,7 +10261,7 @@ function caMeMove(dt, inp) {
     if (CA.clim) { if (CA.phase === 'over' || CA.spectating) caLetGo(false); else { caClimbStep(dt, inp, fr); return; } }
     if (!fr) { const fwd = new V3(-Math.sin(CA.cy), 0, -Math.cos(CA.cy)), right = new V3(Math.cos(CA.cy), 0, -Math.sin(CA.cy)); wish.addScaledVector(fwd, inp.y).addScaledVector(right, inp.x); }
     if (inp.jump) CA.jumpHeld = true; else CA.jumpHeld = false;
-    me.physics(dt, wish, !fr && inp.jump, WALK);
+    if (caBodyOf(e) !== 'normal') phPhysics(me, dt, wish, !fr && inp.jump, caR(), caR(), caH(), WALK); else me.physics(dt, wish, !fr && inp.jump, WALK);
     if (!fr && !me.grounded && wish.lengthSq() > 0.2) caTryGrab(wish);
     if (CA.spectating || CA.peek) return;
     if (e.role === 'seeker' && CA.phase !== 'reveal') me.yaw = CA.cy + Math.PI;
@@ -10259,7 +10292,8 @@ function caCam(dt) {
             if (CA.spec >= 0) tgt = CA.ents[CA.spec].ch.pos;
         }
         const sh = CA.spectating || CA.peek ? 0 : 2.2;
-        CA.camT.lerp(new V3(tgt.x + Math.cos(CA.cy) * sh, tgt.y + 4.6, tgt.z - Math.sin(CA.cy) * sh), k);
+        const th = (CA.spectating || CA.peek) && CA.spec >= 0 && CA.ents[CA.spec] ? caH(CA.ents[CA.spec]) : caH();
+        CA.camT.lerp(new V3(tgt.x + Math.cos(CA.cy) * sh, tgt.y + th * 0.87, tgt.z - Math.sin(CA.cy) * sh), k);
         const off = new V3(Math.sin(CA.cy) * Math.cos(CA.cp), Math.sin(CA.cp), Math.cos(CA.cy) * Math.cos(CA.cp));
         let d = CA.cd; const hit = rayCast(CA.camT, off, d + 0.6); if (hit < d + 0.6) d = Math.max(0.8, hit - 0.6);
         camera.position.copy(CA.camT).addScaledVector(off, d); camera.lookAt(CA.camT);
@@ -10272,7 +10306,7 @@ function caSetPaintMode(on) {
     if (CA.paintMode === on) return;
     CA.paintMode = on; CA.hov = null; CA.hovKey = '';
     if (on) {
-        CA.my = me.yaw + 0.5; CA.mp = 0.15; CA.md = 8.5; e.ch.av.torso.getWorldPosition(CA.camT);
+        CA.my = me.yaw + 0.5; CA.mp = 0.15; CA.md = 8.5 * me.av.root.scale.x; e.ch.av.torso.getWorldPosition(CA.camT);
         canvas.style.cursor = 'crosshair';
         if (document.pointerLockElement) document.exitPointerLock();
         Sound.pop();
@@ -10350,10 +10384,20 @@ function caKey(e) {
     if (CA.peek) return c !== 'Slash';
     if (c === 'KeyQ') { caSetPaintMode(!CA.paintMode); return true; }
     if (c >= 'Digit1' && c <= 'Digit3') { CA.bsize = +c.slice(5) - 1; Sound.click(); caPanel(); if (CA.paintMode && CA.mx !== undefined) caHover(CA.mx, CA.myy); return true; }
+    if (c === 'KeyB') { const i = CA_BODIES.indexOf(CA.myBody); caSetBody(CA_BODIES[(i + 1) % CA_BODIES.length]); return true; }
     if (c === 'KeyR' || c === 'KeyF') { const i = CA_POSES.findIndex(p => p[0] === CA.pose), n = CA_POSES.length; caSetPose(CA_POSES[(i + (c === 'KeyR' ? 1 : n - 1)) % n][0]); return true; }
     if (c === 'KeyZ' || c === 'KeyX') { me.yaw += (c === 'KeyZ' ? 1 : -1) * Math.PI / 8; Sound.click(); return true; }
     if (c === 'KeyC') { if (CA.paintMode) { const r = caPointAt(CA.mx || innerWidth / 2, CA.myy || innerHeight / 2); if (r && !r.body) caPickColor(r.hex); else if (r && r.body) caPickColor(E.paint[r.idx]); } else caPickColor(caAimSample()); return true; }
     return c !== 'Slash';
+}
+function caCanReshape() { const e = CA.me; return !!e && e.role === 'hider' && !e.found && (CA.phase === 'hide' || CA.phase === 'intro' || CA.phase === 'pre'); }
+function caSetBody(k) {
+    if (!CA_BODY[k]) return;
+    if (!caCanReshape()) { caMsg('', 'You can only change your body while hiding · it locks when the hunt starts', 1.6); return; }
+    if (CA.clim) caLetGo(false);
+    CA.myBody = k; CA.me.body = k; try { localStorage.setItem('wobbleTown.camo.body', k); } catch (er) { /* ignore */ }
+    caApplyBody(me.av, k); Sound.pop(); caPanel();
+    if (CA.paintMode) CA.md = 8.5 * me.av.root.scale.x;
 }
 function caSetPose(p) { CA.pose = p; if (CA.me) CA.me.pose = p; Sound.click(); caPanel(); }
 function caMouseDown(e) {
@@ -10381,7 +10425,7 @@ function caMouseMove(e, locked) {
     CA.cy -= e.movementX * 0.0045 * s; CA.cp = clamp(CA.cp + e.movementY * 0.0035 * s, first ? -1.45 : -1.2, first ? 1.45 : 1.35);
     return true;
 }
-function caWheel(e) { if (!CA.active) return; if (CA.paintMode) CA.md = clamp(CA.md * (e.deltaY > 0 ? 1.12 : 1 / 1.12), 3, 18); else CA.cd = clamp(CA.cd * (e.deltaY > 0 ? 1.12 : 1 / 1.12), 5, 30); }
+function caWheel(e) { if (!CA.active) return; if (CA.paintMode) CA.md = clamp(CA.md * (e.deltaY > 0 ? 1.12 : 1 / 1.12), 2, 18); else CA.cd = clamp(CA.cd * (e.deltaY > 0 ? 1.12 : 1 / 1.12), 5, 30); }
 
 // =====================================================================
 //  EVERY STEP / EVERY FRAME
@@ -10409,6 +10453,7 @@ function caAnimate(dt) {
         const still = ch.state === 'idle' && ch.grounded !== false;
         const posing = e.role === 'hider' && !e.found && still && !e.gone;
         e.poseW = posing ? Math.min(1, e.poseW + dt * 6) : Math.max(0, e.poseW - dt * 8);
+        if (ch.av) { const want = caBodyOf(e); if (ch.av.caBody !== want) caApplyBody(ch.av, want); }
         const cl = e.ctl === 'me' ? (CA.clim ? (CA.clim.m === 'ceil' ? 2 : 1) : 0) : (e.peer && e.peer.last ? e.peer.last.cl || 0 : 0);
         if (e.poseW > 0 && ch.av) caPoseApply(ch.av, e.pose, e.poseW, e.pose === 'wall' || e.pose === 'lie' || e.pose === 'lieF' || e.pose === 'ball' ? caWallOff(ch, e.pose) : 0);
         if (ch.av) {
@@ -10485,6 +10530,7 @@ function caPanel() {
         caDrawPicker();
         caSetHtml('caSw', CA.sw.length ? CA.sw.map((c, i) => `<button data-c="${c}" class="${c === CA.col ? 'on' : ''}" style="background:${c}" title="${c}"></button>`).join('') : '<span class="caem">Colours you pick show up here</span>');
         caSetHtml('caBr', '<span>Brush</span>' + CA_BSIZE.map(([n], i) => `<button data-b="${i}" class="${CA.bsize === i ? 'on' : ''}"><kbd>${i + 1}</kbd>${n}</button>`).join(''));
+        caSetHtml('caBody', '<span>Body <kbd>B</kbd></span>' + CA_BODIES.map(k => `<button data-body="${k}" class="${CA.myBody === k ? 'on' : ''}${caCanReshape() ? '' : ' off'}">${CA_BODY[k].n}</button>`).join(''));
         caSetHtml('caPo', '<span>Pose <kbd>R</kbd>/<kbd>F</kbd></span>' + CA_POSES.map(([k, n]) => `<button data-p="${k}" class="${CA.pose === k ? 'on' : ''}">${n}</button>`).join(''));
     }
     const showAll = CA.phase === 'reveal' || CA.phase === 'over', iHide = hider;
@@ -10517,7 +10563,7 @@ function caHud(dt) {
     const hint = CA.peek ? '<kbd>Click</kbd> watch the next player · <kbd>V</kbd> back to hiding' : climb ? climb + (seeker ? '' : ' · <kbd>R</kbd>/<kbd>F</kbd> pose') : CA.paintMode ? '<kbd>Click</kbd> &amp; drag on yourself to paint · <kbd>1</kbd>–<kbd>3</kbd> brush size · pick a colour on the left, or <kbd>Click</kbd> a wall to copy it · drag <kbd>Right</kbd> or <kbd>A</kbd>/<kbd>D</kbd> turn the mirror · <kbd>Wheel</kbd> zoom · <kbd>Q</kbd> back to walking'
         : e.spect ? '<kbd>Click</kbd> watch the next player · <kbd>Esc</kbd> menu'
             : seeker ? (CA.phase === 'hunt' ? '<kbd>WASD</kbd> move · jump into a wall to climb · <kbd>Mouse</kbd> look · <kbd>Click</kbd> tag a hider (up close) · misses cost 2 s and 10 points · <kbd>Tab</kbd> players' : 'Eyes shut! The hiders are painting themselves…')
-                : '<kbd>WASD</kbd> move · jump into a wall to climb it · <kbd>Q</kbd> mirror: paint yourself · <kbd>Click</kbd> copy the colour at the crosshair · <kbd>R</kbd>/<kbd>F</kbd> pose · <kbd>Z</kbd>/<kbd>X</kbd> turn · <kbd>V</kbd> watch the others';
+                : '<kbd>WASD</kbd> move · jump into a wall to climb it · <kbd>Q</kbd> mirror: paint yourself · <kbd>Click</kbd> copy the colour at the crosshair · <kbd>B</kbd> body type · <kbd>R</kbd>/<kbd>F</kbd> pose · <kbd>Z</kbd>/<kbd>X</kbd> turn · <kbd>V</kbd> watch the others';
     caSetHtml('caHint', CA.phase === 'over' ? '' : hint);
     $('caHint').classList.toggle('hidden', CA.phase === 'over');
     if (CA.msgT > 0) { CA.msgT -= dt; if (CA.msgT <= 0) $('caMsg').innerHTML = ''; }
@@ -10552,6 +10598,7 @@ for (const id of ['caSV', 'caHue']) {
     el.addEventListener('pointermove', (ev) => { if (down) caPickerAt(el, ev); });
     el.addEventListener('pointerup', () => { if (down) { down = false; caPickColor(CA.col); } });
 }
+$('caBody').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-body]'); if (b) caSetBody(b.dataset.body); });
 $('caPo').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-p]'); if (b) caSetPose(b.dataset.p); });
 
 // =====================================================================
@@ -10570,7 +10617,7 @@ function caNetTick(dt) {
     if (CA.sendT <= 0 && now - (CA.sendRT || 0) > 70) {
         CA.sendT = 0.08; CA.sendRT = now;
         const a = [];
-        for (const e of CA.ents) if ((e.ctl === 'me' || e.ctl === 'bot') && !e.gone) { const c = e.ch; a.push([e.i, caR2(c.pos.x), caR2(c.pos.y), caR2(c.pos.z), Math.round(c.yaw * 1000) / 1000, Math.max(0, CA_STS.indexOf(c.state)), CA_POSES.findIndex(p => p[0] === e.pose), e.ctl === 'me' && CA.clim ? (CA.clim.m === 'ceil' ? 2 : 1) : 0]); }
+        for (const e of CA.ents) if ((e.ctl === 'me' || e.ctl === 'bot') && !e.gone) { const c = e.ch; a.push([e.i, caR2(c.pos.x), caR2(c.pos.y), caR2(c.pos.z), Math.round(c.yaw * 1000) / 1000, Math.max(0, CA_STS.indexOf(c.state)), CA_POSES.findIndex(p => p[0] === e.pose), e.ctl === 'me' && CA.clim ? (CA.clim.m === 'ceil' ? 2 : 1) : 0, Math.max(0, CA_BODIES.indexOf(e.body))]); }
         if (a.length) caSend({ k: 's', a });
     }
     for (const e of CA.ents) {
@@ -10583,7 +10630,7 @@ function caNetGot(d, from) {
     if (!CA.active || !CA.net || !d) return;
     const E = CA.ents;
     switch (d.k) {
-        case 's': for (const s of d.a || []) { const e = E[s[0]]; if (!e || e.ctl !== 'peer' || !e.peer) continue; mgPeerPush(e.peer, { x: +s[1], y: +s[2], z: +s[3], yaw: +s[4], st: CA_STS[s[5]] || 'idle', cl: +s[7] || 0 }); const p = CA_POSES[s[6]]; if (p) e.pose = p[0]; } break;
+        case 's': for (const s of d.a || []) { const e = E[s[0]]; if (!e || e.ctl !== 'peer' || !e.peer) continue; mgPeerPush(e.peer, { x: +s[1], y: +s[2], z: +s[3], yaw: +s[4], st: CA_STS[s[5]] || 'idle', cl: +s[7] || 0 }); const p = CA_POSES[s[6]]; if (p) e.pose = p[0]; if (CA_BODIES[s[8]]) e.body = CA_BODIES[s[8]]; } break;
         case 'p': { const e = E[d.i]; if (!e || e.ctl !== 'peer' || d.r !== CA.round || e.role !== 'hider' || e.found) break; const P = caDec(d.d); if (P) { e.paint = P; if (!e.pt) caLook(e); caDrawAll(e); } break; }
         case 'ph': {
             if (from !== CA.net.host) break;

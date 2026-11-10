@@ -51,6 +51,7 @@
         .cachips > span { font-size: 0.66rem; color: #c9d1d9; letter-spacing: 1px; text-transform: uppercase; margin-right: 4px; min-width: 64px; }
         .cachips button { font-size: 0.7rem; font-weight: 700; padding: 3px 8px; border-radius: 7px; background: rgba(255,255,255,0.1); color: #fff; }
         .cachips button.on { background: #f2f4f5; color: #111; }
+        .cachips button.off { opacity: 0.4; }
         .cachips button kbd { margin-right: 4px; font-size: 0.6rem !important; padding: 0 3px !important; }
         #caHint { position: absolute; left: 16px; bottom: 14px; max-width: 250px; font-size: 0.68rem; font-weight: 600; line-height: 1.6; background: rgba(10,12,20,0.5); padding: 6px 10px; border-radius: 9px; }
         .ca-paint #caHint { display: none; }
