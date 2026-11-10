@@ -1,0 +1,1232 @@
+// =====================================================================
+//  WOBBLY SMASH: arena badminton (game id 'smash'). 1v1, 2v2 or 3v3, bots fill the empty spots.
+//  The entrance is a little court on the lawn at the west end of Main Street; matches are played in a
+//  stadium far from town at (SMX, 0, SMZ). The game logic runs in metres in court space (net at z = 0,
+//  team 0 on +z); SMS converts to studs. The stadium is a group scaled by SMS.
+//  Online: everyone runs their own character; the host runs the bots and decides points. The shuttle is
+//  deterministic between hits, so a hit is one message ('L': launch state + a sequence number) and every
+//  client flies it itself. A tie on the sequence number goes to the host.
+// =====================================================================
+const SMX = 0, SMZ = 3000, SMS = 3;
+const SM_KEY = 'wobbleTown.smash.v1', SM_PKEY = 'wobbleTown.smash.prog.v1';
+const SM_L = 7.5, SM_HW = 3.8, SM_NET = 1.55;     // half length, half width (the glass side walls sit on the sidelines), net height
+const SM_G = 12, SM_K = 0.06, SM_SR = 0.07, SM_DT = 1 / 60;   // shuttle gravity, quadratic drag, radius
+const SM_SPEED = 6.6, SM_DASH_V = 18, SM_DASH_T = 0.15, SM_DASH_CD = 2.0;
+const SM_REACH = 1.55, SM_RY = 1.45, SM_SWING_WIN = 0.24, SM_CHARGE_T = 0.75;
+const SM_JUMP_APEX = (JUMP * JUMP) / (2 * GRAV) / SMS, SM_JUMP_UP = JUMP / GRAV;   // the town's (Roblox-style) jump, in metres / seconds
+const SM_COL = ['#00d2ff', '#ff3838'], SM_SIDE = [1, -1];
+const SM_POWERS = {
+    freeze: { name: 'Freeze', cd: 20, desc: 'Freeze every opponent in ice for 1.5 s' },
+    blink: { name: 'Blink', cd: 14, desc: 'Teleport to where the shuttle comes down' },
+    overdrive: { name: 'Overdrive', cd: 14, desc: 'Your next swing is a full-power smash' },
+};
+const SM_ULTS = {
+    tremor: { name: 'Tremor', desc: 'Rocks burst up on their court: knocked back and slowed for 4 s' },
+    swerve: { name: 'Swerve', desc: 'Your next 3 shots bend hard in the air' },
+    banner: { name: 'Rally Banner', desc: 'Your whole team runs 40% faster for 6 s' },
+};
+const SM_DIFF = {
+    easy: { react: 0.34, err: 1.6, speed: 0.74, whiff: 0.14, smash: 0.2, set: 0.25, power: 0.08, jump: 0.2, leave: 0.2 },
+    normal: { react: 0.2, err: 0.9, speed: 0.88, whiff: 0.05, smash: 0.55, set: 0.45, power: 0.22, jump: 0.6, leave: 0.6 },
+    hard: { react: 0.11, err: 0.45, speed: 0.98, whiff: 0.015, smash: 0.85, set: 0.6, power: 0.4, jump: 0.9, leave: 0.9 },
+};
+const SM_FORM = { 1: [[0, 4.4]], 2: [[-1.7, 4.2], [1.7, 4.2]], 3: [[0, 5.4], [-2.1, 3.0], [2.1, 3.0]] };
+const SM_NAMES = [['Shuttle Bug', 'shuttlebug'], ['Net Gain', 'netgain'], ['Drop Shot Dot', 'dropshotdot'], ['Smashley', 'smashley'], ['Birdie Sanders', 'birdie_s'],
+    ['Lob Ster', 'lobster'], ['Feather Weight', 'featherwt'], ['Rally Ralph', 'rallyralph'], ['Clear Skies', 'clearskies'], ['Deuce Wayne', 'deucewayne']];
+const SM_LIGHT = { top: '#060c26', bot: '#17296b', gnd: '#16245a', fog: '#0b1640', near: 260, far: 900, sun: '#ffffff', sunInt: 2.3, elev: 1.25, az: 0.6, hemiSky: '#d6e8ff', hemiGnd: '#24346e', hemi: 1.35, env: 0.8, exposure: 1.1, bloom: [0.35, 0.9], stars: 0.3, disc: 'moon' };
+const SM_SHARED = ['size', 'diff', 'target'];
+const SM = {
+    active: false, over: false, net: null, cfg: { size: 1, diff: 'normal', target: 11, power: 'freeze', ult: 'tremor' },
+    ents: [], me: null, state: 'idle', stateT: 0, time: 0, clock: 0, score: [0, 0], serveTeam: 0, server: [0, 0], touches: [0, 0],
+    lastHitTeam: -1, lastHitter: null, lastKind: '', lastJump: false, wallAfterHit: false, rally: 0, cdN: 4,
+    group: null, built: false, cam: { yaw: 0, pitch: 0.27, dist: 7.2, focus: new V3() }, aim: new V3(), hitStop: 0, shake: 0,
+    held: null, inp: { down: false, up: false, set: false, dash: false, power: false, ult: false }, sendT: 0, syncT: 0, saved: null, hud: {}, xp: 0, flagT: 0
+};
+try { const c = JSON.parse(localStorage.getItem(SM_KEY) || '{}'); for (const k in SM.cfg) if (c[k] !== undefined) SM.cfg[k] = c[k]; } catch (e) { /* ignore */ }
+if (![1, 2, 3].includes(SM.cfg.size)) SM.cfg.size = 1; if (!SM_DIFF[SM.cfg.diff]) SM.cfg.diff = 'normal'; if (![7, 11, 15, 21].includes(SM.cfg.target)) SM.cfg.target = 11;
+if (!SM_POWERS[SM.cfg.power]) SM.cfg.power = 'freeze'; if (!SM_ULTS[SM.cfg.ult]) SM.cfg.ult = 'tremor';
+const smSaveCfg = () => { try { localStorage.setItem(SM_KEY, JSON.stringify(SM.cfg)); } catch (e) { /* ignore */ } };
+const smShared = () => Object.fromEntries(SM_SHARED.map(k => [k, SM.cfg[k]]));
+const smHost = () => !SM.net || SM.net.host === Net.id;
+const smZc = (z, side, a, b) => side * clamp(z * side, a, b);
+const smRand = (a, b) => a + Math.random() * (b - a);
+const smGauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+const smPick = (a) => a[Math.floor(Math.random() * a.length)];
+
+// ---------- tasks + level (saved on this device) ----------
+const SM_TASKS = [
+    { id: 'play', text: 'Play matches', goal: 1 }, { id: 'charge', text: 'Charge hit (hold swing)', goal: 3 }, { id: 'set', text: 'Use set', goal: 3 },
+    { id: 'smash', text: 'Smash winners', goal: 2 }, { id: 'power', text: 'Use your power', goal: 3 }, { id: 'win', text: 'Win a match', goal: 1 },
+    { id: 'dash', text: 'Dash', goal: 15 }, { id: 'wall', text: 'Win a point off the wall', goal: 1 }, { id: 'ult', text: 'Use your ultimate', goal: 2 },
+    { id: 'jump', text: 'Jump smashes', goal: 3 }, { id: 'points', text: 'Score points', goal: 15 }, { id: 'hits', text: 'Hit the shuttle', goal: 40 },
+];
+const SMP = { lvl: 1, xp: 0, next: 3, active: [{ id: 'play', n: 0 }, { id: 'charge', n: 0 }, { id: 'set', n: 0 }] };
+try { const p = JSON.parse(localStorage.getItem(SM_PKEY) || 'null'); if (p && p.lvl >= 1 && Array.isArray(p.active) && p.active.length === 3 && p.active.every(t => SM_TASKS.some(d => d.id === t.id))) Object.assign(SMP, p); } catch (e) { /* ignore */ }
+const smSaveProg = () => { try { localStorage.setItem(SM_PKEY, JSON.stringify(SMP)); } catch (e) { /* ignore */ } };
+const smXpNeed = () => 500 + (SMP.lvl - 1) * 250;
+function smAddXp(n) {
+    SMP.xp += n; SM.xp += n;
+    while (SMP.xp >= smXpNeed()) { SMP.xp -= smXpNeed(); SMP.lvl++; toast(`🏸 Smash level up! Lvl ${SMP.lvl}`, 2400); Sound.win(); }
+    smSaveProg(); smRenderProg();
+}
+function smTask(id, n = 1) {
+    let changed = false;
+    for (let i = 0; i < SMP.active.length; i++) {
+        const t = SMP.active[i]; if (t.id !== id) continue;
+        const def = SM_TASKS.find(d => d.id === id);
+        t.n = Math.min(def.goal, t.n + n); changed = true;
+        if (t.n >= def.goal) {
+            toast(`✅ Task done: ${def.text} · +100 XP`, 2200); smAddXp(100);
+            let tries = 0;
+            do { SMP.next = (SMP.next + 1) % SM_TASKS.length; tries++; } while (SMP.active.some(a => a.id === SM_TASKS[SMP.next].id) && tries < 20);
+            SMP.active[i] = { id: SM_TASKS[SMP.next].id, n: 0 };
+        }
+    }
+    if (changed) { smSaveProg(); smRenderProg(); }
+}
+function smRenderProg() {
+    $('smLvl').textContent = `Lvl ${SMP.lvl}`;
+    $('smXpFill').style.width = `${(SMP.xp / smXpNeed()) * 100}%`;
+    $('smXpText').textContent = `${SMP.xp} / ${smXpNeed()}`;
+    $('smTaskList').innerHTML = SMP.active.map(t => {
+        const d = SM_TASKS.find(x => x.id === t.id);
+        return `<div class="smtask"><div class="t"><span>${d.text}</span><span>${t.n} / ${d.goal}</span></div><div class="bar"><i style="width:${(t.n / d.goal) * 100}%"></i></div></div>`;
+    }).join('');
+}
+
+// ---------- sounds (the town's synth) ----------
+const smSnd = {
+    whoosh() { Sound.noise(0.18, 0.09, 1400, 0.8); },
+    hit(p) { Sound.noise(0.07, 0.25 + p * 0.15, 2600 + p * 1500, 2); Sound.tone(520 + p * 300, 0.08, 'triangle', 0.12, 320 + p * 300); if (p > 0.9) { Sound.tone(140, 0.25, 'sawtooth', 0.09, 60); Sound.noise(0.3, 0.15, 400, 0.6); } },
+    set() { Sound.tone(660, 0.12, 'sine', 0.12, 960); Sound.noise(0.05, 0.12, 3000, 2); },
+    serve() { Sound.noise(0.06, 0.2, 3200, 2); Sound.tone(700, 0.06, 'triangle', 0.09); },
+    wall() { Sound.noise(0.08, 0.17, 1200, 1.2); Sound.tone(240, 0.1, 'square', 0.04); },
+    net() { Sound.noise(0.18, 0.17, 500, 0.7); },
+    land() { Sound.noise(0.1, 0.25, 300, 0.8); Sound.tone(90, 0.12, 'sine', 0.15); },
+    dash() { Sound.noise(0.15, 0.11, 1200, 1); },
+    charged() { Sound.tone(880, 0.08, 'sine', 0.09); Sound.tone(1320, 0.12, 'sine', 0.08, null, 0.06); },
+    beep(hi) { Sound.tone(hi ? 1046 : 523, hi ? 0.4 : 0.15, 'square', 0.06); },
+    whistle() { Sound.tone(2100, 0.35, 'sine', 0.1, 2180); Sound.tone(2160, 0.35, 'sine', 0.08); },
+    cheer(big) { Sound.noise(big ? 1.6 : 1.0, big ? 0.16 : 0.11, 1100, 0.4); Sound.noise(big ? 1.3 : 0.8, 0.05, 2400, 0.5, 0.1); },
+    groan() { Sound.noise(0.8, 0.1, 400, 0.5); },
+    freeze() { for (let i = 0; i < 6; i++) Sound.tone(1500 + i * 260, 0.25, 'sine', 0.04, null, i * 0.04); Sound.noise(0.4, 0.08, 6000, 3); },
+    blink() { Sound.tone(400, 0.2, 'sine', 0.1, 1600); Sound.tone(1600, 0.2, 'sine', 0.06, 600, 0.05); },
+    power() { Sound.tone(220, 0.35, 'sawtooth', 0.06, 440); Sound.tone(330, 0.35, 'sawtooth', 0.05, 660); },
+    tremor() { Sound.tone(60, 0.9, 'sawtooth', 0.15, 30); Sound.noise(1.0, 0.3, 180, 0.6); },
+    fanfare() { [523, 659, 784, 1046].forEach((f, i) => Sound.tone(f, 0.25, 'triangle', 0.09, null, i * 0.11)); },
+};
+
+// =====================================================================
+//  THE STADIUM (built the first time you play) + the entrance in town
+// =====================================================================
+function smCanvasTex(w, h, draw) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+const smStd = (color, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.6 }, o));
+const SMV = {};   // visuals: shuttle, shadow, rings, trail, particles, crowd, jumbotron...
+function smBuildArena() {
+    if (SM.built) return;
+    SM.built = true;
+    const G = new THREE.Group(); G.position.set(SMX, 0, SMZ); G.scale.setScalar(SMS); scene.add(G); SM.group = G;
+    const L = SM_L, HW = SM_HW;
+    const plane = (w, d, m, y) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); p.rotation.x = -Math.PI / 2; p.position.y = y; p.receiveShadow = true; G.add(p); return p; };
+    plane(110, 110, smStd('#16245a', { roughness: 0.85 }), 0);
+    plane(HW * 2 + 2.4, L * 2 + 7, smStd('#c9576f', { roughness: 0.7 }), 0.004);
+    plane(HW * 2, L * 2 + 5.4, smStd('#2fae9f', { roughness: 0.55 }), 0.007);
+    plane(HW * 2, L * 2, smStd('#47d3c3', { roughness: 0.5 }), 0.01);
+    const lineMat = smStd('#ffffff', { roughness: 0.4, emissive: '#ffffff', emissiveIntensity: 0.15 });
+    const line = (x0, z0, x1, z1, w = 0.07) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(Math.abs(x1 - x0) + w, Math.abs(z1 - z0) + w), lineMat); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, 0.014, (z0 + z1) / 2); m.receiveShadow = true; G.add(m); };
+    line(-HW, -L, -HW, L); line(HW, -L, HW, L);
+    for (const s of [1, -1]) {
+        line(-HW, s * L, HW, s * L); line(-HW, s * (L - 0.76), HW, s * (L - 0.76), 0.05); line(-HW, s * 2.0, HW, s * 2.0); line(0, s * 2.0, 0, s * L);
+        line(-HW + 0.46, s * 2.0, -HW + 0.46, s * L, 0.05); line(HW - 0.46, s * 2.0, HW - 0.46, s * L, 0.05);
+    }
+    // the net
+    const netTex = smCanvasTex(512, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(20,20,30,0.9)'; g.lineWidth = 1.4; for (let x = 0; x <= w; x += 8) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } for (let y = 0; y <= h; y += 8) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } });
+    netTex.wrapS = THREE.RepeatWrapping; netTex.repeat.x = 3;
+    const net = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2, 0.78), new THREE.MeshStandardMaterial({ map: netTex, transparent: true, side: THREE.DoubleSide, alphaTest: 0.05 }));
+    net.position.set(0, SM_NET - 0.39, 0); G.add(net);
+    const low = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2, SM_NET - 0.78), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
+    low.position.set(0, (SM_NET - 0.78) / 2, 0); G.add(low);
+    const tape = new THREE.Mesh(new THREE.BoxGeometry(HW * 2, 0.06, 0.03), smStd('#ffffff')); tape.position.set(0, SM_NET - 0.03, 0); G.add(tape);
+    for (const s of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, SM_NET + 0.1, 12), smStd('#e8eef5', { metalness: 0.4, roughness: 0.3 })); post.position.set(s * (HW + 0.05), (SM_NET + 0.1) / 2, 0); post.castShadow = true; G.add(post); }
+    // glass side walls with lit rails
+    const WT = 3.2;
+    const glass = new THREE.MeshStandardMaterial({ color: '#9fe8ff', transparent: true, opacity: 0.1, roughness: 0.1, metalness: 0.2, side: THREE.DoubleSide, depthWrite: false });
+    const rail = smStd('#00d2ff', { emissive: '#00b8ff', emissiveIntensity: 1.2 }), frame = smStd('#d9e3ef', { metalness: 0.5, roughness: 0.3 });
+    for (const s of [-1, 1]) {
+        const g = new THREE.Mesh(new THREE.PlaneGeometry(L * 2 + 2, WT), glass); g.rotation.y = Math.PI / 2; g.position.set(s * (HW + 0.08), WT / 2, 0); G.add(g);
+        const r = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, L * 2 + 2), rail); r.position.set(s * (HW + 0.08), WT, 0); G.add(r);
+        for (let k = 0; k <= 6; k++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.08, WT, 0.08), frame); f.position.set(s * (HW + 0.08), WT / 2, -L - 1 + k * (L * 2 + 2) / 6); G.add(f); }
+    }
+    // LED boards
+    SMV.led = smCanvasTex(1024, 64, (g, w, h) => {
+        const grd = g.createLinearGradient(0, 0, w, 0); grd.addColorStop(0, '#0a1a5c'); grd.addColorStop(0.5, '#123b9c'); grd.addColorStop(1, '#0a1a5c'); g.fillStyle = grd; g.fillRect(0, 0, w, h);
+        g.font = '900 40px Segoe UI, Roboto, sans-serif'; g.textBaseline = 'middle';
+        let x = 20; for (const wd of ['WOBBLY SMASH', '★', 'SMASH!', '★', 'WOBBLE TOWN', '★', 'NICE RALLY', '★']) { g.fillStyle = wd === '★' ? '#f1c40f' : wd === 'SMASH!' ? '#00d2ff' : '#ffffff'; g.fillText(wd, x, h / 2 + 2); x += g.measureText(wd).width + 30; }
+    });
+    SMV.led.wrapS = THREE.RepeatWrapping;
+    const ledMat = new THREE.MeshBasicMaterial({ map: SMV.led });
+    for (const s of [-1, 1]) {
+        const bm = new THREE.Mesh(new THREE.PlaneGeometry(L * 2 + 6, 0.9), ledMat); bm.position.set(s * (HW + 1.49), 0.45, 0); bm.rotation.y = -s * Math.PI / 2; G.add(bm);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.9, L * 2 + 6), smStd('#0a1a5c')); back.position.set(s * (HW + 1.6), 0.45, 0); G.add(back);
+        const e = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2 + 4, 0.9), ledMat); e.position.set(0, 0.45, s * (L + 3.6)); e.rotation.y = s > 0 ? Math.PI : 0; G.add(e);
+    }
+    // stands and a blocky crowd
+    const tierA = smStd('#1d2f78', { roughness: 0.8 }), tierB = smStd('#24398c', { roughness: 0.8 }), seats = [];
+    for (let r = 0; r < 7; r++) {
+        const y = 0.9 + r * 0.7;
+        for (const s of [-1, 1]) {
+            const x = s * (HW + 3.2 + r * 1.05);
+            const t = new THREE.Mesh(new THREE.BoxGeometry(1.05, y, 30), r % 2 ? tierA : tierB); t.position.set(x, y / 2, 0); t.receiveShadow = true; G.add(t);
+            for (let z = -14; z <= 14; z += 0.85) if (Math.random() < 0.82) seats.push([x, y, z + smRand(-0.1, 0.1), s > 0 ? -Math.PI / 2 : Math.PI / 2]);
+            const zE = s * (L + 6.2 + r * 1.05);
+            const te = new THREE.Mesh(new THREE.BoxGeometry(HW * 2 + 6 + r * 2.1, y, 1.05), r % 2 ? tierA : tierB); te.position.set(0, y / 2, zE); te.receiveShadow = true; G.add(te);
+            for (let x2 = -(HW + 3 + r); x2 <= HW + 3 + r; x2 += 0.85) if (Math.random() < 0.82) seats.push([x2 + smRand(-0.1, 0.1), y, zE, s > 0 ? Math.PI : 0]);
+        }
+    }
+    const n = seats.length, C = new THREE.Color();
+    SMV.crowd = { n, base: [], hype: 0, body: new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.6, 0.32), smStd('#ffffff'), n), head: new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.34, 0.34), smStd('#ffffff'), n) };
+    const shirts = ['#00d2ff', '#ff3838', '#2f6bff', '#ffffff', '#f1c40f', '#1e90ff', '#ff6b81', '#2ecc71'], skins = ['#ffd2a8', '#e8b48a', '#c68a5e', '#8d5a3b', '#f1c27d', '#ffe0bd'];
+    seats.forEach((st, i) => {
+        const bias = st[2] > 1 ? '#00d2ff' : st[2] < -1 ? '#ff3838' : null;
+        C.set(bias && Math.random() < 0.45 ? bias : smPick(shirts)); SMV.crowd.body.setColorAt(i, C);
+        C.set(smPick(skins)); SMV.crowd.head.setColorAt(i, C);
+        SMV.crowd.base.push({ x: st[0], y: st[1], z: st[2], ry: st[3], ph: Math.random() * 6.28, sp: smRand(0.8, 1.4) });
+    });
+    G.add(SMV.crowd.body); G.add(SMV.crowd.head);
+    // roof, lights, jumbotrons
+    const roof = new THREE.Mesh(new THREE.CylinderGeometry(42, 30, 26, 32, 1, true), smStd('#0b1640', { roughness: 0.9, side: THREE.BackSide })); roof.position.y = 13; G.add(roof);
+    const lamp = smStd('#fff8e0', { emissive: '#fff4cc', emissiveIntensity: 2.4 }), truss = smStd('#3a4a7a', { metalness: 0.6, roughness: 0.4 });
+    SMV.jumbo = smCanvasTex(512, 192, () => {});
+    const jm = new THREE.MeshBasicMaterial({ map: SMV.jumbo });
+    for (const s of [-1, 1]) {
+        const tr = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 30), truss); tr.position.set(s * 6.5, 14, 0); G.add(tr);
+        for (let z = -12; z <= 12; z += 4) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.25, 0.9), lamp); l.position.set(s * 6.5, 13.7, z); G.add(l); }
+        const sc = new THREE.Mesh(new THREE.BoxGeometry(9, 3.4, 0.4), smStd('#0a0f25')); sc.position.set(0, 9.5, s * (L + 15)); G.add(sc);
+        const j = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 3.1), jm); j.position.set(0, 9.5, s * (L + 15) - s * 0.22); j.rotation.y = s > 0 ? Math.PI : 0; G.add(j);
+    }
+    // the shuttle
+    const sh = new THREE.Group();
+    const cork = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10), smStd('#ffffff', { roughness: 0.4, emissive: '#ffffff', emissiveIntensity: 0.25 })); cork.position.z = 0.05; sh.add(cork);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.025, 14), smStd('#f1c40f')); band.rotation.x = Math.PI / 2; band.position.z = 0.02; sh.add(band);
+    const skirt = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.17, 16, 1, true), new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.92, side: THREE.DoubleSide, roughness: 0.6 }));
+    skirt.rotation.x = Math.PI / 2; skirt.position.z = -0.06; sh.add(skirt);
+    sh.traverse(o => { if (o.isMesh) o.castShadow = true; }); sh.scale.setScalar(2.2); G.add(sh); SMV.sh = sh;
+    const blob = (r, c, op) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 20), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, depthWrite: false })); m.rotation.x = -Math.PI / 2; G.add(m); return m; };
+    SMV.shadow = blob(0.22, '#000', 0.35); SMV.shadow.position.y = 0.025;
+    const ring = (a, b, c) => { const m = new THREE.Mesh(new THREE.RingGeometry(a, b, 32), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false })); m.rotation.x = -Math.PI / 2; G.add(m); return m; };
+    SMV.land = ring(0.3, 0.42, '#ffffff'); SMV.land.position.y = 0.03;
+    SMV.aim = ring(0.55, 0.75, '#f1c40f'); SMV.aim.position.y = 0.035;
+    const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(26 * 3), 3));
+    SMV.trailMat = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.55 });
+    SMV.trail = new THREE.Line(tg, SMV.trailMat); SMV.trail.frustumCulled = false; G.add(SMV.trail); SMV.trailPts = [];
+    // particles
+    const PM = 500, pg = new THREE.BufferGeometry();
+    SMV.pPos = new Float32Array(PM * 3); SMV.pCol = new Float32Array(PM * 3); SMV.parts = []; SMV.pMax = PM;
+    pg.setAttribute('position', new THREE.BufferAttribute(SMV.pPos, 3)); pg.setAttribute('color', new THREE.BufferAttribute(SMV.pCol, 3));
+    const dot = smCanvasTex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.5, 'rgba(255,255,255,0.8)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
+    SMV.pts = new THREE.Points(pg, new THREE.PointsMaterial({ size: 0.22 * SMS, map: dot, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    SMV.pts.frustumCulled = false; G.add(SMV.pts); SMV.pg = pg;
+    // Tremor rocks, the Rally Banner
+    SMV.rocks = []; SMV.rockGeo = new THREE.ConeGeometry(0.5, 1.6, 6); SMV.rockMat = smStd('#7d6a5a', { roughness: 0.9, flatShading: true });
+    const flag = new THREE.Group(); flag.visible = false; G.add(flag);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 8), smStd('#dfe6e9', { metalness: 0.6 })); pole.position.y = 1.3; flag.add(pole);
+    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.65), smStd('#f1c40f', { side: THREE.DoubleSide, emissive: '#7a5d00', emissiveIntensity: 0.4 })); cloth.position.set(0.52, 2.2, 0); flag.add(cloth);
+    SMV.flag = flag; SMV.cloth = cloth;
+    G.visible = false;
+}
+function smDrawJumbo() {
+    if (!SMV.jumbo) return;
+    const g = SMV.jumbo.image.getContext('2d'), w = 512, h = 192;
+    g.fillStyle = '#071033'; g.fillRect(0, 0, w, h);
+    g.font = '900 30px Segoe UI, Roboto, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#f1c40f'; g.fillText('WOBBLY SMASH', w / 2, 30);
+    g.font = '900 96px Segoe UI, Roboto, sans-serif';
+    g.fillStyle = '#00d2ff'; g.fillText(String(SM.score[0]), w * 0.27, 118);
+    g.fillStyle = '#ff3838'; g.fillText(String(SM.score[1]), w * 0.73, 118);
+    g.fillStyle = '#ffffff'; g.font = '900 40px Segoe UI, Roboto, sans-serif'; g.fillText('–', w / 2, 118);
+    SMV.jumbo.needsUpdate = true;
+}
+// the entrance: a little court on the lawn at the west end of Main Street
+function smBuildKiosk() {
+    const cx = -226, cz = -46;
+    deco(cx - 11, 0, cz - 15, cx + 11, 0.06, cz + 15, cmat('#c9576f'));
+    deco(cx - 9, 0.06, cz - 13, cx + 9, 0.1, cz + 13, cmat('#47d3c3'));
+    for (const [x0, z0, x1, z1] of [[-9, -13, -8.7, 13], [8.7, -13, 9, 13], [-9, -13, 9, -12.7], [-9, 12.7, 9, 13], [-9, -4.2, 9, -3.9], [-9, 3.9, 9, 4.2], [-0.15, -13, 0.15, -4.2], [-0.15, 4.2, 0.15, 13]])
+        deco(cx + x0, 0.1, cz + z0, cx + x1, 0.13, cz + z1, cmat('#ffffff'));
+    solid(cx - 9.6, 0, cz - 0.3, cx - 9.0, 5, cz + 0.3, cmat('#e8eef5')); solid(cx + 9.0, 0, cz - 0.3, cx + 9.6, 5, cz + 0.3, cmat('#e8eef5'));
+    deco(cx - 9, 2.4, cz - 0.05, cx + 9, 4.6, cz + 0.05, new THREE.MeshStandardMaterial({ color: '#1b1e25', transparent: true, opacity: 0.45, roughness: 0.8 }));
+    deco(cx - 9, 4.5, cz - 0.1, cx + 9, 4.8, cz + 0.1, cmat('#ffffff'));
+    // the scoreboard sign at the back, facing the street
+    for (const dx of [-8, 8]) solid(cx + dx - 0.4, 0, cz - 16.4, cx + dx + 0.4, 12, cz - 15.6, cmat('#3a4a7a'));
+    deco(cx - 10, 9, cz - 16.2, cx + 10, 14, cz - 15.8, cmat('#0e1a44'));
+    addSign(cx, 11.5, cz - 15.75, 19, 4.4, signTex('WOBBLY SMASH', 'PRESS E · ARENA BADMINTON', '#1d3fa8'), 0);
+    addSign(cx, 11.5, cz - 16.25, 19, 4.4, signTex('WOBBLY SMASH', '1v1 · 2v2 · 3v3', '#1d3fa8'), Math.PI);
+    // a giant shuttlecock
+    const sh = new THREE.Group();
+    const cork = new THREE.Mesh(new THREE.SphereGeometry(1.1, 20, 14), cmat('#ffffff')); cork.position.y = 1.1; sh.add(cork);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.12, 0.5, 20), cmat('#f1c40f')); band.position.y = 1.5; sh.add(band);
+    const sk = new THREE.Mesh(new THREE.ConeGeometry(2.4, 3.6, 20, 1, true), new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide, roughness: 0.6 })); sk.rotation.x = Math.PI; sk.position.y = 3.4; sh.add(sk);
+    sh.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    sh.position.set(cx + 13.5, 0, cz + 9); sh.rotation.z = 0.25; scene.add(sh);
+    solid(cx + 12.3, 0, cz + 7.8, cx + 14.7, 3, cz + 10.2, null);
+    interacts.push({ pos: new V3(cx, 0, cz + 6), r: 14, h: 6, text: 'Play', obj: 'Wobbly Smash', act: () => smOpenLobby() });
+}
+
+// =====================================================================
+//  PLAYERS: town characters with a racket, a team ring and a marker
+// =====================================================================
+function smRacket(team) {
+    const g = new THREE.Group();
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 1.3, 8), std('#222833')); handle.position.y = -2.2; g.add(handle);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.0, 6), std('#c8d0da', { metalness: 0.7 })); shaft.position.y = -3.3; g.add(shaft);
+    const fm = std(team === 0 ? '#f1c40f' : '#ffffff', { metalness: 0.3, roughness: 0.35 });
+    const head = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.1, 8, 24), fm); head.scale.set(0.8, 1, 1); head.position.y = -4.5; g.add(head);
+    const str = new THREE.Mesh(new THREE.CircleGeometry(0.75, 20), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
+    str.scale.set(0.8, 1, 1); str.position.y = -4.5; g.add(str);
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    g.userData.fm = fm;
+    return g;
+}
+function smMakeEnt(r, i, net) {
+    const mine = net ? (r.human && r.id === Net.id) : !!r.me;
+    const e = {
+        i, team: r.team, idx: r.idx, side: SM_SIDE[r.team], id: r.human ? r.id : null, human: !!(r.human || r.me), name: String(r.name || 'Player').slice(0, 24), mine,
+        local: false, ch: null, peer: null, cfg: null, p: { x: 0, y: 0, z: 0 }, home: { x: 0, z: 0 }, vy: 0,
+        power: r.power || 'freeze', ult: r.ult || 'tremor', meter: 0, powerCD: 4, dashCD: 0, dashT: 0, dashDir: { x: 0, z: 0 }, frozenT: 0, slowT: 0, boostT: 0, hitCD: 0,
+        charging: false, chargeT: 0, swingT: 0, swingCharge: 0, swingDone: true, swingAnim: 1, swingN: 0, overdrive: false, curveShots: 0,
+        bot: { thinkT: 0, plan: null, serveT: 0, decided: -1, jumpCD: 0, leaveId: -1, leave: false },
+        stats: { hits: 0, smashes: 0, sets: 0, winners: 0 }, racket: null, vis: null, thumb: null
+    };
+    const f = SM_FORM[SM.cfg.size][e.idx] || [0, 4];
+    e.home.x = f[0] * e.side; e.home.z = f[1] * e.side;
+    if (mine) { e.ch = me; e.local = true; e.cfg = myAvatar; SM.me = e; e.power = SM.cfg.power; e.ult = SM.cfg.ult; }
+    else {
+        const av = fixAvatar(JSON.parse(JSON.stringify(r.av || (r.human && net ? Net.avOf(r.id) : null) || randomAvatar(e.name)))); av.name = e.name; e.cfg = av;
+        if (!r.human && (!net || net.host === Net.id)) { e.ch = new Character(av, { user: r.user || av.name, noList: true }); e.local = true; }
+        else { e.peer = mgPeer(e.id || 'smbot' + i, av); e.ch = e.peer.ch; }
+    }
+    // team ring at the feet, marker over the head, ice block, charge glow (in the stadium group, metres)
+    const G = SM.group;
+    const ringM = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.5, 28), new THREE.MeshBasicMaterial({ color: SM_COL[e.team], transparent: true, opacity: 0.85, depthWrite: false }));
+    ringM.rotation.x = -Math.PI / 2; G.add(ringM);
+    const glow = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.05, 8, 40), new THREE.MeshBasicMaterial({ color: '#f1c40f', transparent: true, opacity: 0 })); glow.rotation.x = Math.PI / 2; G.add(glow);
+    const marker = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.2, 3), new THREE.MeshBasicMaterial({ color: SM_COL[e.team] })); marker.rotation.x = Math.PI; G.add(marker);
+    const ice = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.1, 1.0), new THREE.MeshStandardMaterial({ color: '#bfefff', transparent: true, opacity: 0.55, roughness: 0.05, emissive: '#5fc8ff', emissiveIntensity: 0.25 }));
+    ice.visible = false; G.add(ice);
+    e.vis = { ringM, glow, marker, ice };
+    smSyncP(e);
+    return e;
+}
+function smSyncP(e) { const P = e.ch.pos; e.p.x = (P.x - SMX) / SMS; e.p.y = P.y / SMS; e.p.z = (P.z - SMZ) / SMS; }
+function smPlace(e, x, z) { e.ch.pos.set(SMX + x * SMS, 0, SMZ + z * SMS); e.ch.vel.set(0, 0, 0); e.ch.yaw = e.side > 0 ? Math.PI : 0; e.ch.grounded = true; smSyncP(e); }
+function smSetRacket(e) {
+    if (!e.ch || !e.ch.av) return;
+    if (!e.racket) e.racket = smRacket(e.team);
+    if (e.racket.parent !== e.ch.av.armR) e.ch.av.armR.add(e.racket);
+}
+function smDropEnt(e) {
+    if (e.racket && e.racket.parent) e.racket.parent.remove(e.racket);
+    if (e.vis) for (const k in e.vis) { const m = e.vis[k]; if (m.parent) m.parent.remove(m); m.geometry.dispose(); m.material.dispose(); }
+    if (e === SM.me) return;
+    if (e.peer) mgPeerDrop(e.peer); else if (e.ch) mgPeerDrop({ ch: e.ch });
+}
+const smTeam = (t) => SM.ents.filter(e => e.team === t && !e.gone);
+
+// =====================================================================
+//  SHUTTLE: physics, the shot solver, prediction
+// =====================================================================
+const SMSH = { px: 0, py: 1, pz: 0, vx: 0, vy: 0, vz: 0, curve: 0, netted: false, held: null, n: 0, down: false };
+function smSimStep(s, dt) {
+    s.vy -= SM_G * dt;
+    const sp = Math.hypot(s.vx, s.vy, s.vz), f = 1 / (1 + SM_K * sp * dt);
+    s.vx *= f; s.vy *= f; s.vz *= f;
+    if (s.curve) s.vx += s.curve * dt;
+    const oz = s.pz;
+    s.px += s.vx * dt; s.py += s.vy * dt; s.pz += s.vz * dt;
+    let ev = 0;
+    if (s.px > SM_HW - SM_SR) { s.px = SM_HW - SM_SR; s.vx = -Math.abs(s.vx) * 0.7; s.curve = 0; ev = 1; }
+    else if (s.px < -SM_HW + SM_SR) { s.px = -SM_HW + SM_SR; s.vx = Math.abs(s.vx) * 0.7; s.curve = 0; ev = 1; }
+    if ((oz > 0) !== (s.pz > 0) && s.py < SM_NET && s.py > 0) { const sg = oz > 0 ? 1 : -1; s.pz = sg * 0.06; s.vz = -s.vz * 0.15; s.vx *= 0.4; s.vy = Math.min(s.vy, 0) * 0.3; s.curve = 0; s.netted = true; ev = 2; }
+    if (s.py <= SM_SR) { s.py = SM_SR; ev = 3; }
+    return ev;
+}
+const SMSIM = { px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, curve: 0, netted: false };
+function smSimLand(px, py, pz, vx, vy, vz, curve) {
+    Object.assign(SMSIM, { px, py, pz, vx, vy, vz, curve, netted: false });
+    let t = 0; while (t < 8) { t += SM_DT; if (smSimStep(SMSIM, SM_DT) === 3) break; }
+    return { x: SMSIM.px, z: SMSIM.pz, t, netted: SMSIM.netted };
+}
+function smSolveShot(fx, fy, fz, side, tx, tz, kind, charge, curve, mul = 1) {
+    let dx = tx - fx, dz = tz - fz; const D = Math.hypot(dx, dz) || 1; dx /= D; dz /= D;
+    const fire = (sp, th) => smSimLand(fx, fy, fz, dx * sp * Math.cos(th), sp * Math.sin(th), dz * sp * Math.cos(th), curve);
+    const proj = (r) => (r.x - fx) * dx + (r.z - fz) * dz;
+    const good = (r) => !r.netted && r.z * side < -0.3 && Math.abs(r.z) <= SM_L + 0.6;
+    const vel = (sp, th) => [dx * sp * Math.cos(th), sp * Math.sin(th), dz * sp * Math.cos(th)];
+    if (kind === 'smash' || kind === 'drive') {
+        const sp = (kind === 'smash' ? lerp(29, 36, charge) : lerp(16, 26, charge)) * mul;
+        let lo = -0.75, hi = 0.75;
+        for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2, r = fire(sp, m); if (r.netted || proj(r) < D) lo = m; else hi = m; }
+        if (good(fire(sp, hi))) return { v: vel(sp, hi), kind };
+    }
+    for (const th of kind === 'lift' ? [0.95, 1.1, 1.25] : [0.62, 0.8, 1.0, 1.2]) {
+        let lo = 2, hi = 32;
+        for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2, r = fire(m, th); if (r.netted || proj(r) < D) lo = m; else hi = m; }
+        if (good(fire(hi, th))) return { v: vel(hi, th), kind: kind === 'smash' || kind === 'drive' ? 'clear' : kind };
+    }
+    return { v: vel(15, 1.0), kind: 'clear' };
+}
+const SMPRED = { n: 0, xs: new Float32Array(600), ys: new Float32Array(600), zs: new Float32Array(600), t0: 0, land: { x: 0, z: 0 }, landN: 0, claim: [null, null] };
+function smPredict() {
+    const P = SMPRED;
+    Object.assign(SMSIM, { px: SMSH.px, py: SMSH.py, pz: SMSH.pz, vx: SMSH.vx, vy: SMSH.vy, vz: SMSH.vz, curve: SMSH.curve, netted: SMSH.netted });
+    let n = 0; P.xs[0] = SMSIM.px; P.ys[0] = SMSIM.py; P.zs[0] = SMSIM.pz;
+    while (n < 599) { const ev = smSimStep(SMSIM, SM_DT); n++; P.xs[n] = SMSIM.px; P.ys[n] = SMSIM.py; P.zs[n] = SMSIM.pz; if (ev === 3) break; }
+    P.n = n; P.landN = n; P.t0 = SM.time; P.land.x = SMSIM.px; P.land.z = SMSIM.pz;
+    for (let t = 0; t < 2; t++) {
+        P.claim[t] = null;
+        let k = -1;
+        for (let i = 1; i <= n; i++) if (P.zs[i] * SM_SIDE[t] > 0.2 && P.ys[i] < 1.7 && P.ys[i] < P.ys[i - 1]) { k = i; break; }
+        if (k < 0) continue;
+        let best = 1e9;
+        for (const e of smTeam(t)) { if (e.frozenT > 0.3) continue; const d = Math.hypot(e.p.x - P.xs[k], e.p.z - P.zs[k]); if (d < best) { best = d; P.claim[t] = e; } }
+    }
+}
+
+// =====================================================================
+//  EFFECTS
+// =====================================================================
+function smBurst(x, y, z, n, color, speed = 4, up = 2, life = 0.6, grav = 9) {
+    if (!SMV.parts) return;
+    const c = new THREE.Color(color);
+    for (let i = 0; i < n && SMV.parts.length < SMV.pMax; i++) {
+        const a = Math.random() * Math.PI * 2;
+        SMV.parts.push({ x, y, z, vx: Math.cos(a) * speed * smRand(0.3, 1), vy: up * smRand(0.3, 1.2) + smRand(-0.5, 1), vz: Math.sin(a) * speed * smRand(0.3, 1), life: life * smRand(0.6, 1.2), max: life, r: c.r, g: c.g, b: c.b, grav });
+    }
+}
+function smConfetti(x, z) { for (const c of ['#f1c40f', '#00d2ff', '#ff3838', '#ffffff', '#2ecc71', '#ff9ff3']) smBurst(x, 0.3, z, 12, c, 5, 9, 1.6, 7); }
+function smUpdateFx(dt) {
+    const P = SMV.parts;
+    for (let i = P.length - 1; i >= 0; i--) {
+        const p = P[i]; p.life -= dt; if (p.life <= 0) { P.splice(i, 1); continue; }
+        p.vy -= p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+        if (p.y < 0.03) { p.y = 0.03; p.vy *= -0.3; p.vx *= 0.7; p.vz *= 0.7; }
+    }
+    for (let i = 0; i < SMV.pMax; i++) {
+        const p = P[i];
+        if (p) { SMV.pPos[i * 3] = p.x; SMV.pPos[i * 3 + 1] = p.y; SMV.pPos[i * 3 + 2] = p.z; const k = Math.min(1, p.life / p.max * 2); SMV.pCol[i * 3] = p.r * k; SMV.pCol[i * 3 + 1] = p.g * k; SMV.pCol[i * 3 + 2] = p.b * k; }
+        else SMV.pPos[i * 3 + 1] = -100;
+    }
+    SMV.pg.attributes.position.needsUpdate = true; SMV.pg.attributes.color.needsUpdate = true;
+    for (let i = SMV.rocks.length - 1; i >= 0; i--) {
+        const r = SMV.rocks[i]; r.t += dt; const t = r.t; if (t < 0) continue;
+        r.m.position.y = t < 0.2 ? lerp(-1, 0.5, t / 0.2) : t < 1.8 ? 0.5 : lerp(0.5, -1.2, (t - 1.8) / 0.6);
+        if (t > 2.4) { SM.group.remove(r.m); SMV.rocks.splice(i, 1); }
+    }
+    if (SM.flagT > 0) { SM.flagT -= dt; SMV.cloth.rotation.y = Math.sin(simT * 5) * 0.3; if (SM.flagT <= 0) SMV.flag.visible = false; }
+    SMV.led.offset.x = (simT * 0.04) % 1;
+}
+function smFlash(a) { const f = $('smFlash'); f.style.transition = 'none'; f.style.opacity = a; requestAnimationFrame(() => { f.style.transition = 'opacity 0.4s'; f.style.opacity = 0; }); }
+let smBannerT = 0;
+function smBanner(big, small, color = '#fff', dur = 1.6) {
+    const b = $('smBanner'); b.querySelector('.big').textContent = big; b.querySelector('.big').style.color = color; b.querySelector('.small').textContent = small || '';
+    b.classList.remove('show', 'out'); void b.offsetWidth; b.classList.add('show');
+    clearTimeout(smBannerT); smBannerT = setTimeout(() => { b.classList.remove('show'); b.classList.add('out'); }, dur * 1000);
+}
+
+// =====================================================================
+//  ACTIONS
+// =====================================================================
+function smRacketPt(e) {
+    const yaw = e.ch.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    return { x: e.p.x + fx * 0.35 - fz * 0.25, y: e.p.y + SM_RY, z: e.p.z + fz * 0.35 + fx * 0.25 };
+}
+function smInReach(e) {
+    if (SMSH.held || e.frozenT > 0 || e.hitCD > 0 || e.gone) return false;
+    if (SMSH.pz * e.side < -0.05) return false;
+    const dx = SMSH.px - e.p.x, dz = SMSH.pz - e.p.z, dy = SMSH.py - (e.p.y + SM_RY);
+    return Math.hypot(dx, dz) < SM_REACH && dy > -SM_RY - 0.2 && dy < 1.45;
+}
+const smFaceTo = (e, x, z) => { e.ch.yaw = Math.atan2(x - e.p.x, z - e.p.z); };
+function smTouch(e) {
+    if (SM.lastHitTeam === e.team) SM.touches[e.team]++; else { SM.touches[e.team] = 1; SM.touches[1 - e.team] = 0; }
+    SM.lastHitTeam = e.team; SM.lastHitter = e; SM.wallAfterHit = false; SM.rally++;
+}
+// a launch: applied locally, then sent to everyone
+function smLaunch(e, v, kind, curve) {
+    SMSH.vx = v[0]; SMSH.vy = v[1]; SMSH.vz = v[2]; SMSH.curve = curve || 0; SMSH.netted = false; SMSH.held = null; SMSH.down = false; SMSH.n++;
+    SM.lastKind = kind; SM.lastJump = e.ch && !e.ch.grounded;
+    if (SM.state === 'serve') { SM.state = 'rally'; SM.stateT = 0; }
+    smPredict();
+    if (SM.net) Net.gsend('smash', { k: 'L', n: SMSH.n, s: [SMSH.px, SMSH.py, SMSH.pz, SMSH.vx, SMSH.vy, SMSH.vz, SMSH.curve].map(v => Math.round(v * 1000) / 1000), i: e.i, kd: kind, tm: SM.touches, lt: SM.lastHitTeam, j: SM.lastJump ? 1 : 0, ra: SM.rally });
+    if (smHost() && SM.touches[e.team] > 3) smAward(1 - e.team, 'TOO MANY TOUCHES', 'Only 3 touches per side');
+}
+function smHit(e, kind, charge, tx, tz) {
+    if (e.overdrive) { kind = 'smash'; charge = 1; }
+    if (SMSH.py < 0.75 && kind !== 'smash') kind = 'lift';
+    if (kind === 'smash' && SMSH.py < 1.6) kind = 'drive';
+    const curve = e.curveShots > 0 ? (Math.random() < 0.5 ? -1 : 1) * 11 : 0;
+    const sol = smSolveShot(SMSH.px, SMSH.py, SMSH.pz, e.side, tx, tz, kind, charge, curve, e.overdrive ? 1.22 : 1);
+    if (curve) e.curveShots--;
+    e.overdrive = false; e.hitCD = 0.3; e.swingAnim = 0; e.swingN++;
+    smTouch(e);
+    e.stats.hits++; e.meter = Math.min(100, e.meter + (sol.kind === 'smash' ? 14 : 9));
+    if (sol.kind === 'smash') e.stats.smashes++;
+    smHitFx(e, sol.kind);
+    if (e.mine) { smTask('hits'); if (charge >= 0.5) smTask('charge'); }
+    smLaunch(e, sol.v, sol.kind, curve);
+}
+function smHitFx(e, kind) {
+    const p = kind === 'smash' ? 1 : kind === 'drive' ? 0.6 : kind === 'set' ? 0 : 0.25;
+    if (kind === 'set') smSnd.set(); else if (kind === 'serve') { smSnd.serve(); smSnd.whoosh(); } else smSnd.hit(p);
+    smBurst(SMSH.px, SMSH.py, SMSH.pz, kind === 'smash' ? 26 : 12, kind === 'smash' ? '#f1c40f' : kind === 'set' ? '#ffffff' : SM_COL[e.team], kind === 'smash' ? 6 : 3.5, 2, 0.45, 2);
+    if (kind === 'smash') { SM.shake = Math.max(SM.shake, 0.35); SM.hitStop = 0.06; if (e.mine) smFlash(0.18); }
+}
+function smSet(e) {
+    let tgt = e;
+    for (const q of smTeam(e.team)) if (q !== e && q.frozenT <= 0 && Math.abs(q.p.z) < Math.abs(tgt.p.z) - 0.4) tgt = q;
+    const ahead = tgt === e ? 0.7 : 0.3;
+    const tx = clamp(tgt.p.x, -SM_HW + 0.6, SM_HW - 0.6), tz = smZc(tgt.p.z - tgt.side * ahead, tgt.side, 0.9, SM_L);
+    const vy = Math.sqrt(2 * SM_G * Math.max(0.5, 4.3 - SMSH.py)) * 1.08;
+    const tFall = smSimLand(SMSH.px, SMSH.py, SMSH.pz, 0, vy, 0, 0).t * 0.82;
+    e.hitCD = 0.45; e.swingAnim = 0; e.swingN++;
+    smTouch(e);
+    e.stats.sets++; e.meter = Math.min(100, e.meter + 6);
+    smHitFx(e, 'set');
+    if (e.mine) smTask('set');
+    smLaunch(e, [(tx - SMSH.px) / tFall, vy, (tz - SMSH.pz) / tFall], 'set', 0);
+}
+function smServe(e, tx, tz) {
+    const rp = smRacketPt(e); SMSH.px = rp.x; SMSH.py = Math.max(rp.y, 1.1); SMSH.pz = rp.z;
+    const sol = smSolveShot(SMSH.px, SMSH.py, SMSH.pz, e.side, tx, tz, 'serve', 0, 0);
+    SM.touches = [0, 0]; SM.touches[e.team] = 1; SM.lastHitTeam = e.team; SM.lastHitter = e; SM.rally = 1; SM.wallAfterHit = false;
+    e.swingAnim = 0; e.swingN++; e.hitCD = 0.4;
+    smHitFx(e, 'serve');
+    smLaunch(e, sol.v, 'serve', 0);
+}
+function smStartSwing(e, charge) { e.swingT = SM_SWING_WIN; e.swingCharge = charge; e.swingDone = false; e.swingAnim = 0; e.swingN++; smSnd.whoosh(); }
+function smDash(e, dx, dz) {
+    if (e.dashCD > 0 || e.frozenT > 0) return;
+    let l = Math.hypot(dx, dz); if (l < 0.1) { dx = 0; dz = -e.side; l = 1; }
+    e.dashDir.x = dx / l; e.dashDir.z = dz / l; e.dashT = SM_DASH_T; e.dashCD = e.boostT > 0 ? 0.5 : SM_DASH_CD;
+    if (e.mine) { smSnd.dash(); smTask('dash'); }
+    smBurst(e.p.x, 0.2, e.p.z, 10, '#ffffff', 2, 1, 0.4);
+}
+function smInterceptSpot(e, speedMul, maxY = 2.6) {
+    const P = SMPRED; if (SMSH.held || P.n === 0) return null;
+    const elapsed = Math.round((SM.time - P.t0) / SM_DT);
+    const sp = SM_SPEED * speedMul * (e.slowT > 0 ? 0.55 : 1) * (e.boostT > 0 ? 1.4 : 1);
+    let best = null, bs = -1e9;
+    for (let i = Math.max(1, elapsed + 3); i <= P.n; i += 2) {
+        const x = P.xs[i], y = P.ys[i], z = P.zs[i];
+        if (z * e.side < 0.25 || y < 0.45 || y > maxY) continue;
+        const t = (i - elapsed) * SM_DT, sx = x, sz = z + e.side * 0.35;
+        if (Math.hypot(sx - e.p.x, sz - e.p.z) / sp + 0.1 > t) continue;
+        const sc = Math.min(y, 2.9) * 1.6 - t * 0.6;
+        if (sc > bs) { bs = sc; best = { x: clamp(sx, -SM_HW + 0.4, SM_HW - 0.4), z: smZc(sz, e.side, 0.4, SM_L + 2.5), y, t, i }; }
+    }
+    if (!best && P.landN && P.land.z * e.side > 0) best = { x: clamp(P.land.x, -SM_HW + 0.4, SM_HW - 0.4), z: smZc(P.land.z + e.side * 0.35, e.side, 0.4, SM_L + 2.5), y: 0.5, t: (P.landN - elapsed) * SM_DT, i: P.landN };
+    return best;
+}
+// powers and ultimates: the effect on whoever this client runs, the show for everyone
+function smUsePower(e) {
+    if (e.powerCD > 0 || e.frozenT > 0 || (SM.state !== 'rally' && SM.state !== 'serve')) return false;
+    if (e.power === 'blink') {
+        const s = smInterceptSpot(e, 1);
+        if (!s) { if (e.mine) toast('Nothing to blink to yet'); return false; }
+        smBurst(e.p.x, 1, e.p.z, 16, '#c39bff', 3, 2, 0.5);
+        e.ch.pos.set(SMX + s.x * SMS, 0, SMZ + s.z * SMS); e.ch.vel.set(0, 0, 0); smSyncP(e);
+    } else if (e.power === 'overdrive') e.overdrive = true;
+    e.powerCD = SM_POWERS[e.power].cd;
+    if (e.mine) smTask('power');
+    smFx(e, e.power, true);
+    return true;
+}
+function smUseUlt(e) {
+    if (e.meter < 100 || e.frozenT > 0 || (SM.state !== 'rally' && SM.state !== 'serve')) return false;
+    e.meter = 0;
+    if (e.ult === 'swerve') e.curveShots = 3;
+    if (e.mine) smTask('ult');
+    smFx(e, e.ult, true);
+    return true;
+}
+function smFx(e, kind, send) {
+    if (send && SM.net) Net.gsend('smash', { k: 'FX', i: e.i, kd: kind, x: Math.round(e.p.x * 100) / 100, z: Math.round(e.p.z * 100) / 100 });
+    const opp = smTeam(1 - e.team), mates = smTeam(e.team);
+    if (kind === 'freeze') {
+        for (const q of opp) { if (q.local) { q.frozenT = 1.5; q.charging = false; q.dashT = 0; q.ch.vel.x = q.ch.vel.z = 0; } else q.frozenT = 1.5; smBurst(q.p.x, 1, q.p.z, 18, '#bfefff', 3, 3, 0.6, 3); }
+        smSnd.freeze(); smBanner('FREEZE!', '', '#9fe8ff', 0.9);
+    } else if (kind === 'blink') { smBurst(e.p.x, 1, e.p.z, 20, '#c39bff', 3, 2, 0.5); smSnd.blink(); }
+    else if (kind === 'overdrive') { smBurst(e.p.x, 1, e.p.z, 20, '#ff9f43', 3, 3, 0.6); smSnd.power(); }
+    else if (kind === 'tremor') {
+        const side = SM_SIDE[1 - e.team];
+        for (let i = 0; i < 12; i++) {
+            const m = new THREE.Mesh(SMV.rockGeo, SMV.rockMat); m.castShadow = true;
+            m.position.set(smRand(-SM_HW + 0.6, SM_HW - 0.6), -1, side * smRand(1.2, SM_L - 0.5)); m.rotation.set(smRand(-0.3, 0.3), smRand(0, 6), smRand(-0.3, 0.3)); m.scale.setScalar(smRand(0.6, 1.2));
+            SM.group.add(m); SMV.rocks.push({ m, t: -i * 0.04 }); smBurst(m.position.x, 0.1, m.position.z, 8, '#c8a27a', 3, 4, 0.7);
+        }
+        for (const q of opp) { q.slowT = 4; if (q.local) { q.ch.vel.z = side * 7 * SMS; q.ch.vel.y = 5 * SMS * 0.5; q.ch.grounded = false; q.charging = false; } }
+        smSnd.tremor(); SM.shake = Math.max(SM.shake, 0.7); smBanner('TREMOR!', '', '#e0a96d', 0.9);
+    } else if (kind === 'swerve') { smSnd.power(); smBanner('SWERVE!', '', '#c39bff', 0.9); }
+    else if (kind === 'banner') {
+        for (const q of mates) { q.boostT = 6; if (q.local) q.dashCD = 0; }
+        SMV.flag.position.set(e.p.x, 0, e.p.z); SMV.flag.visible = true; SM.flagT = 6;
+        smSnd.fanfare(); smBanner('RALLY BANNER!', '', '#f1c40f', 0.9);
+    }
+}
+
+// =====================================================================
+//  BOTS
+// =====================================================================
+function smBotTarget(e, d) {
+    const opp = smTeam(1 - e.team), s = -e.side;
+    let best = null, bs = -1e9;
+    for (let xi = 0; xi < 5; xi++) for (let zi = 0; zi < 5; zi++) {
+        const x = lerp(-SM_HW + 0.7, SM_HW - 0.7, xi / 4), z = s * lerp(1.6, SM_L - 0.6, zi / 4);
+        let md = 9; for (const q of opp) md = Math.min(md, Math.hypot(q.p.x - x, q.p.z - z) / (q.frozenT > 0 ? 3 : 1));
+        const sc = md + Math.random() * 1.2; if (sc > bs) { bs = sc; best = { x, z }; }
+    }
+    best.x = clamp(best.x + smGauss() * d.err, -SM_HW + 0.2, SM_HW - 0.2);
+    best.z = clamp(best.z + smGauss() * d.err, s > 0 ? 0.6 : -SM_L - 1.2, s > 0 ? SM_L + 1.2 : -0.6);
+    return best;
+}
+function smBotControl(e, dt) {
+    const d = SM_DIFF[SM.cfg.diff], b = e.bot, ctl = { mx: 0, mz: 0, jump: false };
+    if (e.frozenT > 0) return ctl;
+    b.thinkT -= dt; b.jumpCD -= dt;
+    let gx = e.home.x, gz = e.home.z;
+    if (SM.state === 'serve') {
+        if (SMSH.held === e) { gx = e.p.x; gz = e.p.z; b.serveT -= dt; if (b.serveT <= 0) { const t = smBotTarget(e, d); smServe(e, t.x, clamp(t.z, -SM_L + 0.8, SM_L - 0.8)); } }
+    } else if (SM.state === 'rally') {
+        const P = SMPRED, here = P.landN && P.land.z * e.side > -0.3;
+        if (b.thinkT <= 0) { b.thinkT = d.react * smRand(0.7, 1.3); b.plan = here && P.claim[e.team] === e ? smInterceptSpot(e, d.speed, Math.random() < d.jump ? 2.6 + SM_JUMP_APEX * 0.8 : 2.6) : null; }
+        const outCall = here && SM.lastHitTeam !== e.team && Math.abs(P.land.z) > SM_L + 0.25;
+        if (outCall && b.leaveId !== SMSH.n) { b.leaveId = SMSH.n; b.leave = Math.random() < d.leave; }
+        const leaving = outCall && b.leave;
+        if (b.plan && !leaving) { gx = b.plan.x; gz = b.plan.z; }
+        else if (!here) gx = lerp(e.home.x, clamp(SMSH.px, -SM_HW, SM_HW) * 0.5, 0.4);
+        if (b.plan && b.plan.y > 2.5 && b.jumpCD <= 0 && e.ch.grounded) {
+            const dist = Math.hypot(gx - e.p.x, gz - e.p.z), tUntil = b.plan.i * SM_DT - (SM.time - P.t0);
+            if (dist < 0.9 && tUntil < SM_JUMP_UP * 1.2 && tUntil > SM_JUMP_UP * 0.5) { ctl.jump = true; b.jumpCD = 1; }
+        }
+        if (smInReach(e) && !leaving) {
+            const own = SM.lastHitTeam === e.team;
+            if (own && SMSH.vy > 0.5 && SM.touches[e.team] < 3) { /* let our own set come down */ }
+            else if (b.decided !== SMSH.n) {
+                b.decided = SMSH.n;
+                if (Math.random() < d.whiff) { smStartSwing(e, 0); e.swingDone = true; e.hitCD = 0.5; }
+                else {
+                    const touches = own ? SM.touches[e.team] : 0, speed = Math.hypot(SMSH.vx, SMSH.vy, SMSH.vz);
+                    if (touches === 0 && SMSH.py < 2.3 && speed < 15 && Math.random() < d.set * (SM.cfg.size > 1 ? 1 : 0.6)) smSet(e);
+                    else {
+                        const t = smBotTarget(e, d), high = SMSH.py > 2.0;
+                        let kind = 'clear', charge = 0;
+                        if (high && Math.random() < d.smash) { kind = 'smash'; charge = smRand(0.6, 1); }
+                        else if (Math.random() < 0.45) { kind = 'drive'; charge = smRand(0.2, 0.8); }
+                        if (e.power === 'overdrive' && high && e.powerCD <= 0 && Math.random() < d.power * 2) smUsePower(e);
+                        if (e.ult === 'swerve' && e.meter >= 100) smUseUlt(e);
+                        smFaceTo(e, t.x, t.z); smHit(e, kind, charge, t.x, t.z);
+                        if (SM.state === 'rally' && e.power === 'freeze' && e.powerCD <= 0 && (kind === 'smash' || Math.random() < 0.3) && Math.random() < d.power) smUsePower(e);
+                        if (SM.state === 'rally' && e.ult !== 'swerve' && e.meter >= 100 && Math.random() < 0.5) smUseUlt(e);
+                    }
+                }
+            }
+        }
+        if (e.power === 'blink' && e.powerCD <= 0 && b.plan && here && P.claim[e.team] === e) {
+            const tUntil = b.plan.i * SM_DT - (SM.time - P.t0), dist = Math.hypot(b.plan.x - e.p.x, b.plan.z - e.p.z);
+            if (dist > tUntil * SM_SPEED * 1.05 && dist > 2.5 && Math.random() < d.power) smUsePower(e);
+        }
+    }
+    const dx = gx - e.p.x, dz = gz - e.p.z, dist = Math.hypot(dx, dz);
+    if (dist > 0.12) { const k = Math.min(1, dist / 0.8) * d.speed; ctl.mx = dx / dist * k; ctl.mz = dz / dist * k; }
+    if (dist > 3.2 && e.dashCD <= 0 && SM.state === 'rally' && b.plan && Math.random() < d.speed * 0.05) smDash(e, dx, dz);
+    return ctl;
+}
+
+// =====================================================================
+//  FLOW
+// =====================================================================
+function smResetPositions() {
+    for (const e of SM.ents) {
+        e.charging = false; e.chargeT = 0; e.swingT = 0; e.swingDone = true; e.dashT = 0; e.frozenT = 0; e.slowT = 0; e.hitCD = 0; e.bot.plan = null;
+        if (e.local) smPlace(e, e.home.x, e.home.z);
+    }
+    const srv = smServer();
+    if (srv && srv.local) smPlace(srv, srv.home.x * 0.6, srv.side * (SM_L - 1.4));
+    SMSH.held = srv; SMSH.vx = SMSH.vy = SMSH.vz = 0; SMSH.curve = 0; SMSH.netted = false; SMSH.down = false;
+    if (srv) { srv.bot.serveT = smRand(0.9, 1.5); const rp = smRacketPt(srv); SMSH.px = rp.x; SMSH.py = rp.y; SMSH.pz = rp.z; }
+    SM.touches = [0, 0]; SM.lastHitTeam = -1; SM.lastHitter = null; SM.lastKind = ''; SM.wallAfterHit = false; SM.rally = 0;
+    SMV.trailPts.length = 0; SMPRED.n = 0; SMPRED.landN = 0;
+    if (SM.me) SM.cam.yaw = 0;
+}
+function smServer() { const t = smTeam(SM.serveTeam); return t.length ? t[SM.server[SM.serveTeam] % t.length] : null; }
+// the host decides points; everyone shows them
+function smAward(winner, reason, sub) {
+    if (SM.state !== 'rally' && SM.state !== 'serve') return;
+    const sc = SM.score.slice(); sc[winner]++;
+    const lh = SM.lastHitter;
+    let big = reason || (winner === (SM.me ? SM.me.team : 0) ? 'POINT!' : 'POINT');
+    if (!reason && lh && lh.team === winner) { if (SM.lastKind === 'smash') big = 'SMASH!'; if (SM.rally <= 1 && SM.lastKind === 'serve') big = 'ACE!'; if (SM.wallAfterHit) big = 'OFF THE WALL!'; }
+    const T = SM.cfg.target, over = (Math.max(...sc) >= T && Math.abs(sc[0] - sc[1]) >= 2) || Math.max(...sc) >= T + 4;
+    let st = SM.serveTeam, sv = SM.server.slice();
+    if (st !== winner) { st = winner; sv[winner] = (sv[winner] + 1) % Math.max(1, smTeam(winner).length); }
+    const d = { k: 'P', w: winner, big, sub: sub || '', sc, st, sv, over: over ? 1 : 0, lh: lh ? lh.i : -1, lk: SM.lastKind, wall: SM.wallAfterHit ? 1 : 0, j: SM.lastJump ? 1 : 0, lx: Math.round(SMSH.px * 100) / 100, lz: Math.round(SMSH.pz * 100) / 100 };
+    if (SM.net) Net.gsend('smash', d);
+    smApplyPoint(d);
+}
+function smApplyPoint(d) {
+    const winner = d.w, myTeam = SM.me ? SM.me.team : 0, won = winner === myTeam;
+    SM.score = d.sc; SM.serveTeam = d.st; SM.server = d.sv;
+    SM.state = d.over ? 'ending' : 'point'; SM.stateT = 0;
+    const lh = SM.ents[d.lh];
+    if (lh && lh.team === winner) {
+        lh.stats.winners++; if (lh.local) lh.meter = Math.min(100, lh.meter + 8);
+        if (lh.mine) { if (d.lk === 'smash') smTask('smash'); if (d.lk === 'smash' && d.j) smTask('jump'); if (d.wall) smTask('wall'); }
+    }
+    if (won) smTask('points');
+    for (const e of smTeam(winner)) if (e.local) e.meter = Math.min(100, e.meter + 4);
+    let small = d.sub || '';
+    if (!d.over) {
+        const [a, b] = d.sc, T = SM.cfg.target;
+        if ((a >= T - 1 || b >= T - 1) && a !== b) small = (small ? small + ' · ' : '') + 'MATCH POINT';
+        else if (a === b && a >= T - 1) small = (small ? small + ' · ' : '') + 'DEUCE';
+    }
+    smBanner(d.big, small, SM_COL[winner]);
+    smSnd.whistle();
+    if (won) { smSnd.cheer(d.big !== 'POINT!'); smConfetti(d.lx, d.lz); } else smSnd.groan();
+    SMV.crowd.hype = 1.6;
+    smFlash(won ? 0.25 : 0.08);
+    SMV.land.position.set(d.lx, 0.03, d.lz); SMV.land.material.opacity = 0.9; SMV.land.material.color.set(Math.abs(d.lz) > SM_L ? '#ff6b6b' : '#ffffff');
+    const el = $(winner === 0 ? 'smHome' : 'smAway'); el.classList.add('pop'); setTimeout(() => el.classList.remove('pop'), 180);
+    smDrawJumbo();
+}
+function smLanded() {
+    const x = SMSH.px, z = SMSH.pz;
+    smSnd.land(); smBurst(x, 0.05, z, 14, '#ffffff', 2.5, 2, 0.5);
+    if (!smHost()) return;   // the host's call comes over the network
+    const sideTeam = z > 0 ? 0 : 1;
+    if (Math.abs(z) > SM_L) { const hitter = SM.lastHitTeam < 0 ? sideTeam : SM.lastHitTeam; smAward(1 - hitter, 'OUT!', hitter === sideTeam ? '' : 'Long'); }
+    else smAward(1 - sideTeam, null, SMSH.netted && SM.lastHitTeam === sideTeam ? 'Into the net' : '');
+}
+function smResRows() { return SM.ents.map(e => ({ i: e.i, name: e.name, t: e.team, h: e.stats.hits, s: e.stats.smashes, st: e.stats.sets, w: e.stats.winners, gone: e.gone ? 1 : 0 })); }
+function smHostEnd() {
+    const res = { sc: SM.score, rows: smResRows(), clock: Math.round(SM.clock) };
+    if (SM.net) Net.mend('smash', res);
+    smShowResults(res);
+}
+function smShowResults(res) {
+    if (!SM.active || SM.over) return;
+    SM.over = true; SM.state = 'over';
+    const sc = res.sc || SM.score, myTeam = SM.me ? SM.me.team : 0, won = sc[myTeam] > sc[1 - myTeam];
+    smTask('play'); if (won) smTask('win');
+    smAddXp((won ? 150 : 60) + sc[myTeam] * 5);
+    $('srTitle').innerHTML = won ? 'VICTORY' : 'DEFEAT'; $('srTitle').style.color = won ? '#f1c40f' : '#ff6b6b';
+    $('srScore').innerHTML = `<span class="h">${sc[0]}</span> – <span class="a">${sc[1]}</span>`;
+    $('srSub').textContent = `${smFmt(res.clock || SM.clock)} · +${SM.xp} XP · Smash level ${SMP.lvl}`;
+    const rows = (res.rows || smResRows()).slice().sort((a, b) => a.t - b.t || b.h - a.h);
+    $('srTable').innerHTML = `<div class="r hd"><span>PLAYER</span><span>HITS</span><span>SMASHES</span><span>SETS</span><span>WINNERS</span></div>` +
+        rows.map(r => `<div class="r t${r.t}${SM.me && r.i === SM.me.i ? ' me' : ''}"><span>${esc(r.name)}${r.gone ? ' <i>(left)</i>' : ''}</span><span>${r.h}</span><span>${r.s}</span><span>${r.st}</span><span>${r.w}</span></div>`).join('');
+    $('srAgain').innerHTML = SM.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
+    $('smashResults').classList.remove('hidden'); recalcUi();
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (won) { Sound.win(); confetti(me.pos); } else Sound.door();
+}
+const smFmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+// =====================================================================
+//  SIMULATION
+// =====================================================================
+function smCamDir() { const a = SM.cam.yaw + (SM.me && SM.me.side < 0 ? Math.PI : 0), p = SM.cam.pitch; return { x: Math.sin(a) * Math.cos(p), y: -Math.sin(p), z: -Math.cos(a) * Math.cos(p), a }; }
+function smMove(e, dt, ctl) {
+    e.hitCD = Math.max(0, e.hitCD - dt); e.dashCD = Math.max(0, e.dashCD - dt); e.powerCD = Math.max(0, e.powerCD - dt);
+    e.slowT = Math.max(0, e.slowT - dt); e.boostT = Math.max(0, e.boostT - dt);
+    const ch = e.ch;
+    const sp = SM_SPEED * SMS * (e.slowT > 0 ? 0.55 : 1) * (e.boostT > 0 ? 1.4 : 1) * (e.charging ? 0.6 : 1);
+    const wish = new V3();
+    let spd = sp;
+    if (e.frozenT > 0) { e.frozenT -= dt; ch.vel.x = ch.vel.z = 0; }
+    else if (e.dashT > 0) { e.dashT -= dt; wish.set(e.dashDir.x, 0, e.dashDir.z); spd = SM_DASH_V * SMS; ch.vel.x = wish.x * spd; ch.vel.z = wish.z * spd; if (Math.random() < 0.6) smBurst(e.p.x, 0.5, e.p.z, 1, SM_COL[e.team], 0.5, 0.5, 0.3, 0); }
+    else wish.set(ctl.mx, 0, ctl.mz);
+    const wasG = ch.grounded;
+    ch.physics(dt, wish, !!ctl.jump && e.frozenT <= 0, spd);
+    if (ctl.jump && wasG && !ch.grounded) smBurst(e.p.x, 0.1, e.p.z, 6, '#bff7ef', 2, 1, 0.35);
+    // your own half, inside the walls
+    const x = clamp((ch.pos.x - SMX) / SMS, -SM_HW + 0.4, SM_HW - 0.4), z = smZc((ch.pos.z - SMZ) / SMS, e.side, 0.35, SM_L + 3);
+    ch.pos.x = SMX + x * SMS; ch.pos.z = SMZ + z * SMS;
+    // facing: where you aim while swinging, where you go otherwise
+    const hs = Math.hypot(ch.vel.x, ch.vel.z);
+    if (!(e.charging || e.swingT > 0) && hs > 2) ch.yaw = angLerp(ch.yaw, Math.atan2(ch.vel.x, ch.vel.z), Math.min(1, dt * 12));
+    smSyncP(e);
+}
+function smMyControl(e, dt, inp) {
+    const I = SM.inp, f = smCamDir();
+    const fx = Math.sin(f.a), fz = -Math.cos(f.a), rx = Math.cos(f.a), rz = Math.sin(f.a);
+    let mx = fx * inp.y + rx * inp.x, mz = fz * inp.y + rz * inp.x; const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
+    const ctl = { mx, mz, jump: !!inp.jump };
+    // let go of the key / button / touch: release the swing
+    if (e.charging && ((SM.held === 'key' && !keys.KeyF) || SM.held === null)) I.up = true;
+    if (e.frozenT > 0 || SM.state === 'countdown' || SM.over) { for (const k in I) I[k] = false; e.charging = false; return { mx: 0, mz: 0, jump: false }; }
+    if (I.dash) smDash(e, mx, mz);
+    if (I.power) smUsePower(e);
+    if (I.ult && !smUseUlt(e) && e.meter < 100) toast(`Ultimate is at ${Math.floor(e.meter)}%`);
+    if (I.down) { e.charging = true; e.chargeT = 0; }
+    if (e.charging) {
+        const b = e.chargeT; e.chargeT += dt;
+        if (b < SM_CHARGE_T && e.chargeT >= SM_CHARGE_T) { smSnd.charged(); smBurst(e.p.x, 1.2, e.p.z, 12, '#f1c40f', 2, 2, 0.4, 0); }
+        smFaceTo(e, SM.aim.x, SM.aim.z);
+    }
+    if (I.up && e.charging) {
+        e.charging = false;
+        const c = clamp((e.chargeT - 0.12) / (SM_CHARGE_T - 0.12), 0, 1);
+        smFaceTo(e, SM.aim.x, SM.aim.z);
+        if (SM.state === 'serve' && SMSH.held === e) smServe(e, SM.aim.x, SM.aim.z);
+        else smStartSwing(e, c);
+    }
+    if (I.set && SM.state === 'rally') { if (smInReach(e)) smSet(e); else e.swingAnim = 0.4; }
+    if (e.swingT > 0) {
+        e.swingT -= dt;
+        if (!e.swingDone && SM.state === 'rally' && smInReach(e)) {
+            e.swingDone = true;
+            const c = e.swingCharge;
+            smHit(e, c >= 0.95 ? 'smash' : c >= 0.3 ? 'drive' : 'clear', c, SM.aim.x, SM.aim.z);
+        }
+    }
+    for (const k in I) I[k] = false;
+    return ctl;
+}
+function smStep(dt, inp) {
+    if (!SM.active) return;
+    if (SM.over) { me.vel.set(0, 0, 0); return; }
+    if (!SM.net && uiOpen) { me.vel.set(0, 0, 0); return; }   // offline: the Esc menu pauses the match
+    if (SM.hitStop > 0) { SM.hitStop -= dt; return; }
+    SM.time += dt; SM.stateT += dt;
+    const st = SM.state;
+    if (st === 'countdown') {
+        const n = 3 - Math.floor(SM.stateT);
+        if (n !== SM.cdN && n >= 1) { SM.cdN = n; smBanner(String(n), '', '#ffffff', 0.8); smSnd.beep(false); }
+        if (SM.stateT >= 3) { SM.state = 'serve'; SM.stateT = 0; smBanner('GO!', `FIRST TO ${SM.cfg.target}`, '#f1c40f', 0.9); smSnd.beep(true); smSnd.whistle(); }
+    }
+    if (st === 'serve' || st === 'rally') SM.clock += dt;
+    if (st === 'point' && SM.stateT > 2.2) { smResetPositions(); SM.state = 'serve'; SM.stateT = 0; }
+    if (st === 'ending' && SM.stateT > 2.4 && smHost()) smHostEnd();
+    for (const e of SM.ents) {
+        if (!e.local || e.gone) continue;
+        let ctl;
+        if (e === SM.me && !SM.auto) ctl = smMyControl(e, dt, inp);   // SM.auto: a bot plays you (tests)
+        else ctl = (st === 'serve' || st === 'rally') ? smBotControl(e, dt) : { mx: 0, mz: 0, jump: false };
+        if (st === 'countdown') { ctl.mx = ctl.mz = 0; ctl.jump = false; }
+        smMove(e, dt, ctl);
+    }
+    // teammates don't stand inside each other
+    for (const a of SM.ents) for (const b of SM.ents) {
+        if (a === b || a.team !== b.team || !a.local || a.gone || b.gone) continue;
+        const dx = a.p.x - b.p.x, dz = a.p.z - b.p.z, d = Math.hypot(dx, dz);
+        if (d < 0.8 && d > 0.001) { const k = (0.8 - d) * (b.local ? 0.5 : 1) / d; a.ch.pos.x += dx * k * SMS; a.ch.pos.z += dz * k * SMS; smSyncP(a); }
+    }
+    for (const e of SM.ents) if (!e.local && e.frozenT > 0) e.frozenT -= dt;
+    // the shuttle
+    if (SMSH.held) { const rp = smRacketPt(SMSH.held); SMSH.px = rp.x; SMSH.py = rp.y + 0.15 + Math.sin(SM.time * 3) * 0.03; SMSH.pz = rp.z; }
+    else if ((st === 'rally' && !SMSH.down) || ((st === 'point' || st === 'ending') && SMSH.py > SM_SR + 0.001)) {
+        const ev = smSimStep(SMSH, dt);
+        if (st === 'rally') {
+            if (ev === 1) { smSnd.wall(); smBurst(SMSH.px, SMSH.py, SMSH.pz, 8, '#9fe8ff', 2, 1, 0.35, 2); if (SM.lastHitTeam >= 0) SM.wallAfterHit = true; }
+            if (ev === 2) { smSnd.net(); smBurst(SMSH.px, SMSH.py, 0, 8, '#ffffff', 1.5, 1, 0.35, 2); }
+            if (ev === 3) { SMSH.vx = SMSH.vy = SMSH.vz = 0; SMSH.down = true; smLanded(); }
+        }
+    }
+    if (SM.net) smNetTick();
+}
+
+// =====================================================================
+//  ANIMATION, CAMERA, HUD
+// =====================================================================
+function smAnimate(dt) {
+    if (!SM.active) return;
+    for (const e of SM.ents) {
+        if (e.gone) continue;
+        if (e.peer) {
+            mgPeerStep(e.peer, dt); smSyncP(e);
+            const L = e.peer.last;
+            if (L) { e.charging = !!L.c; if (L.sn !== undefined && L.sn !== e.swingN) { e.swingN = L.sn; e.swingAnim = 0; } }
+        } else if (e !== SM.me) e.ch.animate(dt, simT);
+        smSetRacket(e);
+        if (e.mine && e.ch.tag) e.ch.tag.visible = false;   // your own name would sit on the reticle
+        // the racket arm: rest, wind up while charging, sweep on a swing
+        const av = e.ch.av; e.swingAnim = Math.min(1, e.swingAnim + dt * 5.5);
+        let rx, rz;
+        if (e.charging) { rx = lerp(-0.6, -3.5, Math.min(1, (e.chargeT || 0.3) * 4)); rz = 0.3; }
+        else if (e.swingAnim < 1) { const k = e.swingAnim, s = 1 - Math.pow(1 - k, 3); rx = k < 0.65 ? lerp(-3.4, -0.4, s / 0.95) : lerp(-0.4, -0.8, (k - 0.65) / 0.35); rz = lerp(0.3, -0.5, s); }
+        else { rx = -0.8 + Math.sin(simT * 2 + e.i) * 0.05; rz = 0.15; }
+        e.armX = lerp(e.armX === undefined ? rx : e.armX, rx, e.charging ? 0.25 : 0.6); e.armZ = lerp(e.armZ === undefined ? rz : e.armZ, rz, 0.5);
+        av.armR.rotation.x = e.armX; av.armR.rotation.z = e.armZ;
+        if (e.racket) { const full = (e.charging && e.chargeT >= SM_CHARGE_T) || e.overdrive; e.racket.userData.fm.emissive.set(full ? '#f1c40f' : e.curveShots > 0 ? '#9b59ff' : '#000000'); e.racket.userData.fm.emissiveIntensity = 0.9; }
+        const V = e.vis, P = e.p, ch = e.chargeT || 0;
+        V.ringM.position.set(P.x, 0.02, P.z); V.ringM.scale.setScalar(1 / (1 + P.y * 0.4));
+        V.marker.position.set(P.x, P.y + 2.55 + Math.sin(simT * 4 + e.i) * 0.05, P.z); V.marker.visible = !e.mine;
+        const full = (e.charging && ch >= SM_CHARGE_T) || e.overdrive;
+        V.glow.position.set(P.x, 0.05, P.z); V.glow.material.opacity = full ? 0.6 + Math.sin(simT * 20) * 0.3 : e.charging ? Math.min(1, ch / SM_CHARGE_T) * 0.35 : 0;
+        V.glow.material.color.set(e.overdrive ? '#ff9f43' : '#f1c40f');
+        V.ice.visible = e.frozenT > 0; V.ice.position.set(P.x, P.y + 1.0, P.z);
+    }
+    // crowd
+    const C = SMV.crowd; C.hype = Math.max(0, C.hype - dt * 0.6);
+    const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S1 = new V3(1, 1, 1), PP = new V3(), E = new THREE.Euler();
+    for (let i = 0; i < C.n; i++) {
+        const c = C.base[i], j = Math.max(0, Math.sin(simT * 7 * c.sp + c.ph)) * (0.04 + C.hype * 0.3);
+        E.set(0, c.ry, 0); Q.setFromEuler(E); PP.set(c.x, c.y + 0.3 + j, c.z); M4.compose(PP, Q, S1); C.body.setMatrixAt(i, M4);
+        PP.y += 0.47; M4.compose(PP, Q, S1); C.head.setMatrixAt(i, M4);
+    }
+    C.body.instanceMatrix.needsUpdate = true; C.head.instanceMatrix.needsUpdate = true;
+    smUpdateFx(dt);
+}
+function smFrame(dt) {
+    if (!SM.active || !SM.me) return;
+    const e = SM.me, C = SM.cam;
+    if (isTouch) {   // touch drags turn the town camera: follow its changes
+        if (SM.tcy !== undefined) { C.yaw = clamp(C.yaw - (cam.yaw - SM.tcy), -0.95, 0.95); C.pitch = clamp(C.pitch + (cam.pitch - SM.tcp), 0.04, 0.62); }
+        SM.tcy = cam.yaw; SM.tcp = cam.pitch;
+    }
+    const f = smCamDir();
+    // the camera sits behind you looking over the net; the middle of the screen is where your shot goes
+    const goal = new V3(me.pos.x, me.pos.y * 0.5 + 2.6 * SMS, me.pos.z);
+    C.focus.lerp(goal, 1 - Math.pow(0.0005, dt));
+    const d = C.dist * SMS;
+    camera.position.set(C.focus.x - f.x * d, Math.max(1.5, C.focus.y - f.y * d), C.focus.z - f.z * d);
+    camera.lookAt(C.focus.x + f.x * 6, C.focus.y + f.y * 6, C.focus.z + f.z * 6);
+    if (SM.shake > 0) { camera.position.x += (Math.random() - 0.5) * SM.shake * 0.7; camera.position.y += (Math.random() - 0.5) * SM.shake * 0.7; SM.shake = Math.max(0, SM.shake - dt * 1.6); }
+    camera.updateMatrixWorld();
+    sky.position.copy(camera.position);
+    // aim: where the centre of the screen meets the floor, kept on their court
+    const o = { x: (camera.position.x - SMX) / SMS, y: camera.position.y / SMS, z: (camera.position.z - SMZ) / SMS };
+    let ax, az; if (f.y < -0.01) { const t = -o.y / f.y; ax = o.x + f.x * t; az = o.z + f.z * t; } else { ax = o.x + f.x * 40; az = -e.side * SM_L; }
+    SM.aim.set(clamp(ax, -SM_HW + 0.35, SM_HW - 0.35), 0, smZc(az, -e.side, 0.9, SM_L - 0.3));
+    // shuttle, its shadow, trail, aim ring, landing marker
+    const S = SMSH, sh = SMV.sh, sp = Math.hypot(S.vx, S.vy, S.vz);
+    sh.position.set(S.px, S.py, S.pz);
+    if (S.held) sh.lookAt(SMX + S.px * SMS, (S.py + 1) * SMS, SMZ + S.pz * SMS);
+    else if (sp > 0.3) sh.lookAt(SMX + (S.px + S.vx) * SMS, (S.py + S.vy) * SMS, SMZ + (S.pz + S.vz) * SMS);
+    SMV.shadow.position.set(S.px, 0.025, S.pz); SMV.shadow.scale.setScalar(1 + S.py * 0.15); SMV.shadow.material.opacity = clamp(0.45 - S.py * 0.05, 0.12, 0.45);
+    const TP = SMV.trailPts;
+    if (!S.held && SM.state === 'rally') { TP.unshift(S.px, S.py, S.pz); if (TP.length > 78) TP.length = 78; } else if (TP.length) TP.length = Math.max(0, TP.length - 6);
+    const arr = SMV.trail.geometry.attributes.position.array;
+    for (let i = 0; i < 26; i++) { const j = Math.min(i, TP.length / 3 - 1); if (j < 0) { arr[i * 3] = S.px; arr[i * 3 + 1] = S.py; arr[i * 3 + 2] = S.pz; } else { arr[i * 3] = TP[j * 3]; arr[i * 3 + 1] = TP[j * 3 + 1]; arr[i * 3 + 2] = TP[j * 3 + 2]; } }
+    SMV.trail.geometry.attributes.position.needsUpdate = true;
+    SMV.trailMat.opacity = clamp((sp - 8) / 20, 0, 0.8); SMV.trailMat.color.set(SM.lastKind === 'smash' ? '#f1c40f' : S.curve ? '#c39bff' : '#ffffff');
+    const ch = e.charging ? clamp(e.chargeT / SM_CHARGE_T, 0, 1) : 0;
+    SMV.aim.position.set(SM.aim.x, 0.035, SM.aim.z); SMV.aim.scale.setScalar(1 - ch * 0.35);
+    SMV.aim.material.opacity = (SM.state === 'rally' || SM.state === 'serve') && !SM.over ? 0.55 + Math.sin(simT * 6) * 0.15 : 0;
+    SMV.aim.material.color.set(ch >= 1 || e.overdrive ? '#ff9f43' : '#f1c40f');
+    if (SM.state === 'rally' && SMPRED.landN && SMPRED.land.z * e.side > 0) { SMV.land.position.set(SMPRED.land.x, 0.03, SMPRED.land.z); SMV.land.material.color.set(Math.abs(SMPRED.land.z) > SM_L ? '#ff6b6b' : '#ffffff'); SMV.land.material.opacity = 0.35; }
+    else if (SM.state !== 'point' && SM.state !== 'ending') SMV.land.material.opacity = Math.max(0, SMV.land.material.opacity - dt * 2);
+    smHud();
+}
+function smSet$(id, v) { if (SM.hud[id] !== v) { SM.hud[id] = v; $(id).innerHTML = v; } }
+const SM_POWER_ICONS = {
+    freeze: '<path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17" stroke="#9fe8ff" stroke-width="2.4" stroke-linecap="round"/><path d="M9 4l3 2 3-2M9 20l3-2 3 2" stroke="#9fe8ff" stroke-width="1.8" fill="none" stroke-linecap="round"/>',
+    blink: '<circle cx="12" cy="12" r="7" fill="none" stroke="#c39bff" stroke-width="2.4" stroke-dasharray="4 3"/><circle cx="12" cy="12" r="2.6" fill="#c39bff"/>',
+    overdrive: '<path d="M13 2L5 14h6l-1 8 8-12h-6z" fill="#ff9f43"/>',
+};
+function smHud() {
+    const e = SM.me;
+    smSet$('smHome', String(SM.score[0])); smSet$('smAway', String(SM.score[1]));
+    smSet$('smTgt', `${SM.cfg.target} POINTS<br>TO WIN`); smSet$('smClock', smFmt(SM.clock));
+    const pct = Math.floor(e.meter);
+    smSet$('smUltPct', pct + '%'); $('smUltFill').style.width = pct + '%'; $('smUlt').classList.toggle('ready', pct >= 100);
+    const pc = $('smAPower');
+    pc.querySelector('.cd').style.setProperty('--p', `${(e.powerCD / SM_POWERS[e.power].cd) * 100}%`);
+    pc.querySelector('.cdt').textContent = e.powerCD > 0 ? Math.ceil(e.powerCD) : '';
+    pc.classList.toggle('lit', e.overdrive);
+    $('smADash').querySelector('.cd').style.setProperty('--p', `${(e.dashCD / SM_DASH_CD) * 100}%`);
+    const c = e.charging ? clamp((e.chargeT - 0.12) / (SM_CHARGE_T - 0.12), 0, 1) : 0;
+    $('smCharge').classList.toggle('on', e.charging); $('smCharge').classList.toggle('full', c >= 1); $('smCharge').firstElementChild.style.width = `${c * 100}%`;
+    $('smASwing').classList.toggle('lit', e.charging && c >= 1); $('smASet').classList.toggle('lit', SM.state === 'rally' && smInReach(e));
+    let tv = '';
+    if (SM.state === 'rally' && SM.lastHitTeam === e.team && SMSH.pz * e.side > 0) tv = 'TOUCHES ' + [1, 2, 3].map(i => `<i class="${i <= SM.touches[e.team] ? 'on' : ''}"></i>`).join('');
+    smSet$('smTouches', tv);
+    let msg = '';
+    if (SM.state === 'serve' && SMSH.held === e) msg = `Your serve<small>Aim with the ${isTouch ? 'screen' : 'mouse'} · ${isTouch ? 'tap SWING' : 'press F or click'} to serve</small>`;
+    if (e.frozenT > 0) msg = 'FROZEN!';
+    smSet$('smMsg', msg);
+    $('smFrost').style.opacity = e.frozenT > 0 ? 1 : 0;
+    $('smClick').classList.toggle('hidden', isTouch || document.pointerLockElement === canvas || SM.over || uiOpen);
+}
+
+// =====================================================================
+//  START / LEAVE / LOBBY
+// =====================================================================
+function smLocalRoster() {
+    const names = [...SM_NAMES].sort(() => Math.random() - 0.5), r = [];
+    for (let t = 0; t < 2; t++) for (let k = 0; k < SM.cfg.size; k++) {
+        if (t === 0 && k === 0) r.push({ me: 1, name: myAvatar.name, team: 0, idx: 0 });
+        else { const [name, user] = names.pop() || ['Bot', 'bot']; r.push({ bot: 1, name, user, av: randomAvatar(name), team: t, idx: k, power: smPick(Object.keys(SM_POWERS)), ult: smPick(Object.keys(SM_ULTS)) }); }
+    }
+    return r;
+}
+function smStart(net) {
+    smBuildArena();
+    if (!net || !net.roster) net = null;
+    if (net && net.cfg) for (const k of SM_SHARED) if (net.cfg[k] !== undefined) SM.cfg[k] = net.cfg[k];
+    if (SM.active) smClear();
+    $('smashLobby').classList.add('hidden'); $('smashResults').classList.add('hidden');
+    mgFreeMe(); if (me.dead) { me.deadT = 99; me.updateDead(0); }
+    SM.net = net ? { host: net.host } : null;
+    SM.active = true; SM.over = false; SM.time = 0; SM.clock = 0; SM.score = [0, 0]; SM.server = [0, 0]; SM.xp = 0; SM.hud = {}; SM.flagT = 0;
+    SM.serveTeam = net ? (net.cfg && net.cfg.first) || 0 : (Math.random() < 0.5 ? 0 : 1);
+    for (const k in SM.inp) SM.inp[k] = false; SM.held = null;
+    if (!SM.saved) SM.saved = { shift: cam.shiftLock, fov: camera.fov };
+    cam.shiftLock = false;
+    const roster = net ? net.roster : smLocalRoster();
+    SM.me = null;
+    SM.ents = roster.map((r, i) => smMakeEnt(r, i, net));
+    if (!SM.me) { SM.active = false; for (const e of SM.ents) smDropEnt(e); SM.ents = []; toast('Could not join that game'); return; }
+    SM.group.visible = true;
+    me.spawnFn = () => new V3(SMX + SM.me.home.x * SMS, 0, SMZ + SM.me.home.z * SMS); me.spawnYaw = SM.me.side > 0 ? 0 : Math.PI;
+    mgStart('smash');
+    camera.fov = 66; camera.updateProjectionMatrix();
+    $('smashHud').classList.remove('hidden');
+    $('smPowerLbl').textContent = SM_POWERS[SM.me.power].name.toLowerCase(); $('smPowerIcon').innerHTML = SM_POWER_ICONS[SM.me.power]; $('smUltName').textContent = SM_ULTS[SM.me.ult].name;
+    smRenderProg();
+    smResetPositions();
+    for (const e of SM.ents) if (!e.local) smPlace(e, e.home.x, e.home.z);
+    SM.cam.yaw = 0; SM.cam.pitch = 0.27; SM.cam.focus.set(me.pos.x, 2.6 * SMS, me.pos.z);
+    SM.state = 'countdown'; SM.stateT = 0; SM.cdN = 4;
+    smDrawJumbo();
+    recalcUi();
+    if (!isTouch) lockPointer();
+}
+function smClear() {
+    for (const e of SM.ents) smDropEnt(e);
+    SM.ents = []; SM.me = null; SMSH.held = null;
+    if (SMV.rocks) { for (const r of SMV.rocks) SM.group.remove(r.m); SMV.rocks.length = 0; SMV.parts.length = 0; SMV.flag.visible = false; }
+}
+function smLeave(keepLobby) {
+    if (!SM.active) return;
+    const wasNet = SM.net; SM.net = null;
+    if (wasNet && keepLobby !== true) Net.mleave('smash');
+    smClear();
+    SM.active = false; SM.over = false; SM.state = 'idle';
+    SM.group.visible = false;
+    $('smashHud').classList.add('hidden'); $('smashResults').classList.add('hidden'); $('smashLobby').classList.add('hidden');
+    me.spawnFn = null; me.vel.set(0, 0, 0); me.emote = null;
+    if (me.dead) { me.deadT = 99; me.updateDead(0); }
+    me.av.armR.rotation.set(0, 0, 0);
+    me.pos.set(-226, 0, -26); me.yaw = 0; me.grounded = true; if (me.tag) me.tag.visible = true;
+    cam.first = false; cam.shiftLock = SM.saved ? SM.saved.shift : cam.shiftLock;
+    camera.fov = SM.saved ? SM.saved.fov : 70; camera.updateProjectionMatrix(); SM.saved = null;
+    cam.distT = cam.dist = 14; cam.pitch = 0.3; cam.yaw = Math.PI; cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
+    mgStop();
+    recalcUi();
+    if (keepLobby === true) { smOpenLobby(); return; }
+    toast('Back in Wobble Town');
+}
+function smAgain() { if (SM.net || (Net.on && Net.inLobby('smash'))) { smLeave(true); return; } smStart(); }
+function smSeg(el, key, opts) {
+    el.innerHTML = opts.map(([v, l]) => `<button data-v="${v}" class="${String(SM.cfg[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('');
+    el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+        const shared = SM_SHARED.includes(key);
+        if (shared && smOnline() && !Net.isHost('smash')) return;
+        SM.cfg[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; Sound.click(); smSaveCfg(); smRenderLobby();
+        if (shared && smOnline() && Net.isHost('smash')) Net.mcfg('smash', smShared());
+        if (!shared && smOnline()) Net.mpick('smash', { power: SM.cfg.power, ult: SM.cfg.ult });
+    }));
+}
+const smOnline = () => Net.on && Net.inLobby('smash');
+function smRenderLobby() {
+    smSeg($('slSize'), 'size', [[1, '1v1'], [2, '2v2'], [3, '3v3']]);
+    smSeg($('slDiff'), 'diff', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
+    smSeg($('slTarget'), 'target', [[7, '7'], [11, '11'], [15, '15'], [21, '21']]);
+    smSeg($('slPower'), 'power', Object.entries(SM_POWERS).map(([k, v]) => [k, v.name]));
+    smSeg($('slUlt'), 'ult', Object.entries(SM_ULTS).map(([k, v]) => [k, v.name]));
+    $('slPowerD').textContent = SM_POWERS[SM.cfg.power].desc; $('slUltD').textContent = SM_ULTS[SM.cfg.ult].desc;
+    const el = $('slOnline'), sb = $('slStart'), m = Net.on ? Net.match('smash') : null, inL = smOnline();
+    $('smashLobby').classList.toggle('mp-guest', inL && m && m.host !== Net.id);
+    if (!inL || !m) { el.classList.add('hidden'); sb.disabled = false; sb.innerHTML = 'Start <small>Enter</small>'; return; }
+    el.classList.remove('hidden');
+    const host = m.host === Net.id, playing = m.state === 'playing', slots = SM.cfg.size * 2, bots = Math.max(0, slots - m.members.length);
+    el.innerHTML = mgOnlineHtml('smash', () => '', `You're the host: pick the settings, then start.${bots ? ` ${bots} bot${bots === 1 ? '' : 's'} will fill in.` : ''} Power and ultimate are your own pick.`);
+    sb.disabled = !host || playing;
+    sb.innerHTML = playing ? 'Game in progress…' : host ? 'Start online game <small>Enter</small>' : 'Waiting for the host…';
+}
+function smOpenLobby(rerender) {
+    if (SM.active) return;
+    if (document.pointerLockElement) document.exitPointerLock();
+    $('smashResults').classList.add('hidden');
+    $('smashLobby').classList.remove('hidden'); recalcUi();
+    if (rerender !== true) { Sound.pop(); if (Net.on) Net.mjoin('smash', { power: SM.cfg.power, ult: SM.cfg.ult }); }
+    smRenderLobby();
+}
+function smCloseLobby() {
+    if (!$('smashResults').classList.contains('hidden')) { smLeave(); return; }
+    $('smashLobby').classList.add('hidden'); recalcUi();
+    if (Net.inLobby('smash') && !SM.active) Net.mleave('smash');
+}
+function smLobbyStart() {
+    if (smOnline()) { const m = Net.match('smash'); if (m && m.host === Net.id && m.state === 'lobby') smOnlineStart(); return; }
+    smStart();
+}
+function smOnlineStart() {
+    const m = Net.match('smash'), humans = m.members.slice(0, 6), size = clamp(Math.max(SM.cfg.size, Math.ceil(humans.length / 2)), 1, 3);
+    const parties = m.parties || {}, picks = m.picks || {};
+    // humans alternate sides; party members stay together where they can
+    const order = humans.slice().sort((a, b) => String(parties[a] || a).localeCompare(String(parties[b] || b)));
+    const roster = [], cnt = [0, 0];
+    order.forEach((id, k) => {
+        let t = k % 2; if (cnt[t] >= size) t = 1 - t;
+        const pk = picks[id] || {};
+        roster.push({ id, human: 1, name: Net.nameOf(id), user: Net.avOf(id).user, team: t, idx: cnt[t]++, power: SM_POWERS[pk.power] ? pk.power : 'freeze', ult: SM_ULTS[pk.ult] ? pk.ult : 'tremor' });
+    });
+    const names = SM_NAMES.filter(([nm]) => !roster.some(r => r.name === nm)).sort(() => Math.random() - 0.5);
+    for (let t = 0; t < 2; t++) while (cnt[t] < size) { const [name, user] = names.pop() || ['Bot', 'bot']; roster.push({ bot: 1, name, user, av: randomAvatar(name), team: t, idx: cnt[t]++, power: smPick(Object.keys(SM_POWERS)), ult: smPick(Object.keys(SM_ULTS)) }); }
+    Net.mstart('smash', roster, Object.assign(smShared(), { size, first: Math.random() < 0.5 ? 0 : 1 }));
+}
+$('slStart').addEventListener('click', () => smLobbyStart());
+$('slBack').addEventListener('click', () => smCloseLobby());
+$('srAgain').addEventListener('click', () => smAgain());
+$('srTown').addEventListener('click', () => smLeave());
+$('smClick').addEventListener('click', () => lockPointer());
+// touch buttons
+{
+    const tb = (id, down, up) => {
+        const el = $(id);
+        el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); Sound.init(); try { el.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } down(); });
+        if (up) { el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); }
+    };
+    tb('smtSwing', () => { if (SM.me && SM.me.charging) return; SM.inp.down = true; SM.held = 'touch'; }, () => { if (SM.held === 'touch') SM.held = null; });
+    tb('smtSet', () => { SM.inp.set = true; });
+    tb('smtDash', () => { SM.inp.dash = true; });
+    tb('smtPower', () => { SM.inp.power = true; });
+    tb('smtUlt', () => { SM.inp.ult = true; });
+}
+
+// =====================================================================
+//  ONLINE
+// =====================================================================
+function smNetTick() {
+    const now = performance.now();
+    if (now - SM.sendT < 80) return;
+    SM.sendT = now;
+    const r2 = (v) => Math.round(v * 100) / 100, a = [];
+    for (const e of SM.ents) {
+        if (!e.local || e.gone) continue;
+        const ch = e.ch;
+        a.push([e.i, r2(ch.pos.x), r2(ch.pos.y), r2(ch.pos.z), Math.round(ch.yaw * 1000) / 1000, e === SM.me ? (me.state || 'idle') : (ch.state || 'idle'), e.charging ? 1 : 0, e.swingN]);
+    }
+    if (a.length) Net.gsend('smash', { k: 's', a });
+    if (smHost() && now - SM.syncT > 1500) { SM.syncT = now; Net.gsend('smash', { k: 'sy', sc: SM.score, st: SM.serveTeam, sv: SM.server, s: SM.state, c: Math.round(SM.clock) }); }
+}
+function smNetGot(d, from) {
+    if (!SM.active || !SM.net || !d || SM.over) return;
+    const fromHost = from === SM.net.host, host = smHost();
+    switch (d.k) {
+        case 's': for (const s of d.a || []) {
+            const e = SM.ents[s[0]]; if (!e || e.local || e.gone || !e.peer) continue;
+            if (e.human ? e.id !== from : !fromHost) continue;
+            mgPeerPush(e.peer, { x: s[1], y: s[2], z: s[3], yaw: s[4], st: s[5], c: s[6], sn: s[7] });
+        } break;
+        case 'L': {
+            // newer launch wins; on a tie the host's does
+            if (!(d.n > SMSH.n || (d.n === SMSH.n && fromHost && !host))) break;
+            if (SM.state === 'point' || SM.state === 'ending') break;
+            const e = SM.ents[d.i]; if (!e) break;
+            [SMSH.px, SMSH.py, SMSH.pz, SMSH.vx, SMSH.vy, SMSH.vz, SMSH.curve] = d.s; SMSH.n = d.n; SMSH.netted = false; SMSH.held = null; SMSH.down = false;
+            SM.touches = d.tm; SM.lastHitTeam = d.lt; SM.lastHitter = e; SM.lastKind = d.kd; SM.lastJump = !!d.j; SM.wallAfterHit = false; SM.rally = d.ra || SM.rally + 1;
+            if (SM.state === 'serve' || SM.state === 'countdown') { SM.state = 'rally'; SM.stateT = 0; }
+            e.stats[d.kd === 'set' ? 'sets' : 'hits']++; if (d.kd === 'smash') e.stats.smashes++;
+            e.swingAnim = 0;
+            smHitFx(e, d.kd);
+            smPredict();
+            if (host && SM.touches[e.team] > 3) smAward(1 - e.team, 'TOO MANY TOUCHES', 'Only 3 touches per side');
+            break;
+        }
+        case 'P': if (fromHost && !host) smApplyPoint(d); break;
+        case 'FX': { const e = SM.ents[d.i]; if (!e || e.local) break; e.p.x = d.x; e.p.z = d.z; smFx(e, d.kd, false); break; }
+        case 'sy': if (fromHost && !host) {
+            SM.score = d.sc; SM.serveTeam = d.st; SM.server = d.sv; SM.clock = d.c;
+            if (d.s === 'serve' && SM.state === 'point' && SM.stateT > 1) { smResetPositions(); SM.state = 'serve'; SM.stateT = 0; }
+        } break;
+    }
+}
+function smPlayerLeft(id) {
+    if (!SM.active || !SM.net) return;
+    for (const e of SM.ents) if (e.human && e.id === id && !e.gone) {
+        // a bot takes their place, run by the host
+        e.human = false; e.id = null; e.name += ' (bot)';
+        if (smHost()) { e.local = true; if (e.peer) { e.peer = null; } }
+        toast(`${Net.nameOf(id)} left · a bot took over`);
+    }
+}
+function smHostChange(h) {
+    const N = SM.net; if (!N || !h || h === N.host) return;
+    N.host = h;
+    if (h !== Net.id) return;
+    for (const e of SM.ents) if (!e.human && !e.local && !e.gone) { e.local = true; e.peer = null; e.ch.vel.set(0, 0, 0); }
+    toast('👑 You\'re the host now');
+}
+Net.h.match.smash = (m) => {
+    if (!$('smashLobby').classList.contains('hidden') && Net.inLobby('smash')) {
+        if (m.host !== Net.id && m.cfg) for (const k of SM_SHARED) if (m.cfg[k] !== undefined) SM.cfg[k] = m.cfg[k];
+        if (m.host === Net.id && m.state === 'lobby' && JSON.stringify(m.cfg) !== JSON.stringify(smShared())) Net.mcfg('smash', smShared());
+        smRenderLobby();
+    }
+    if (SM.active && SM.net && m && m.host) smHostChange(m.host);
+};
+Net.h.mstart.smash = (m) => {
+    if (!m.roster.some(r => r.human && r.id === Net.id)) { toast('That game is full: you\'ll be in the next one'); return; }
+    smStart({ roster: m.roster, cfg: m.cfg, host: m.host });
+};
+Net.h.g.smash = (d, from) => smNetGot(d, from);
+Net.h.mleft.smash = (id) => smPlayerLeft(id);
+Net.h.mend.smash = (res) => { if (SM.active && SM.net && !SM.over) smShowResults(res); };
+Net.lost.push(() => { if (SM.active && SM.net) { smLeave(); toast('Lost the connection to the server'); } else if (!$('smashLobby').classList.contains('hidden')) smRenderLobby(); });
+
+// =====================================================================
+//  REGISTRATION
+// =====================================================================
+function smKey(e) {
+    if (!SM.me || SM.over) return false;
+    const I = SM.inp;
+    switch (e.code) {
+        case 'KeyF': if (!e.repeat && !SM.me.charging) { I.down = true; SM.held = 'key'; } return true;
+        case 'KeyE': if (!e.repeat) I.set = true; return true;
+        case 'KeyQ': if (!e.repeat) I.dash = true; return true;
+        case 'Digit1': if (!e.repeat) I.power = true; return true;
+        case 'Digit2': if (!e.repeat) I.ult = true; return true;
+    }
+    return false;
+}
+mgRegister({
+    id: 'smash', name: 'Wobbly Smash',
+    openLobby: () => smOpenLobby(), closeLobby: () => smCloseLobby(),
+    onEnter() { if (!$('smashResults').classList.contains('hidden')) smAgain(); else if (!$('smashLobby').classList.contains('hidden')) { if (!$('slStart').disabled) smLobbyStart(); } return true; },
+    overlays: ['smashLobby', 'smashResults'],
+    buildTown: () => smBuildKiosk(),
+    step: (dt, inp) => smStep(dt, inp),
+    frame: (dt) => smFrame(dt),
+    animate: (dt) => smAnimate(dt),
+    key: (e) => smKey(e),
+    mouseDown(e) {
+        if (SM.over || !SM.me) return true;
+        if (e.button === 0 && !SM.me.charging) { SM.inp.down = true; SM.held = 'mouse'; }
+        if (e.button === 2) SM.inp.set = true;
+        return true;
+    },
+    mouseUp(e) { if (e.button === 0 && SM.held === 'mouse') SM.held = null; return true; },
+    mouseMove(e, locked) {
+        if (!locked && !isTouch) return true;
+        const z = settings.sens || 1;
+        SM.cam.yaw = clamp(SM.cam.yaw + e.movementX * 0.0024 * z, -0.95, 0.95);
+        SM.cam.pitch = clamp(SM.cam.pitch + e.movementY * 0.0018 * z, 0.04, 0.62);
+        return true;
+    },
+    wheel(e) { SM.cam.dist = clamp(SM.cam.dist * (e.deltaY > 0 ? 1.08 : 1 / 1.08), 5, 11); },
+    pointerLock: true,
+    lockPaused: () => SM.over,
+    preventKeys: ['KeyQ', 'KeyE', 'KeyF', 'Digit1', 'Digit2'],
+    leave: () => smLeave(), reset: () => { if (SM.me && SM.me.local) smPlace(SM.me, SM.me.home.x, SM.me.home.z); }, leaveLabel: 'Leave Wobbly Smash',
+    light() { if (!SM.active) return false; applyTrackLight(SM_LIGHT, me ? me.pos : new V3(SMX, 0, SMZ)); return true; },
+    bloom: () => SM_LIGHT.bloom,
+    prompt: () => null
+});

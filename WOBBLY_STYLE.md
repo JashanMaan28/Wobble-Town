@@ -170,7 +170,8 @@ Each of these is cheap and they add up. Keep all of them in every game:
 - **Abilities:** power on 1 (Freeze, Blink, Overdrive, with cooldowns), ultimate on 2 from a meter filled by hits and points (Tremor, Swerve, Rally Banner). Bots get random ones.
 - **Bots:** the teammate closest to where the shuttle drops claims it; claimers pick the highest reachable contact point on the predicted path, jump for high ones, aim at the open spot, and let obvious outs go. Difficulty is numbers in `DIFF`.
 - **Progress:** level/XP and three rotating tasks saved under `wobblySmash.progress.v1`; settings under `wobblySmash.settings.v1`. The menu runs a live CPU match behind it.
-- **Not done yet:** online play.
+- **In Wobble Town:** the same game is the `smash` minigame (`build/smash_js.txt` / `_css.txt` / `_html.txt`, `build/patch_town_game_smash.py`). There the players are town avatars holding a racket, the stadium is a group scaled by `SMS` (3 studs per metre) at (0, 3000), the entrance court is at (-226, -46), and it's online: everyone runs their own character, the host runs the bots and calls the points, and a hit is one `'L'` message (the shuttle is deterministic between hits; a tie on the sequence number goes to the host). The server lists `smash` in `GAMES`.
+- **Standalone file not done yet:** online play.
 
 ## 13. Making a new Wobbly game (checklist)
 
