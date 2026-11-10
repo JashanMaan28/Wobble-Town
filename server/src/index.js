@@ -30,7 +30,7 @@ import VERSION from '../public/version.json';
 import { cleanText, cleanName, nameIsBad } from './filter.js';
 
 const PROTO = 1;
-const GAMES = ['brawl', 'kart', 'arena', 'soccer', 'prop', 'camo', 'cards', 'smash', 'wings'];
+const GAMES = ['brawl', 'kart', 'arena', 'soccer', 'prop', 'camo', 'cards', 'smash', 'wings', 'beds'];
 // 'room' games run their own lobby inside the game: anyone can join any time and messages always flow
 const ROOM_GAMES = ['soccer'];
 const MAX_MSG = 16 * 1024;       // bytes per message
