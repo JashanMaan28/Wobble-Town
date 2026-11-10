@@ -768,7 +768,8 @@ function smMove(e, dt, ctl) {
     ch.pos.x = SMX + x * SMS; ch.pos.z = SMZ + z * SMS;
     // facing: where you aim while swinging, where you go otherwise
     const hs = Math.hypot(ch.vel.x, ch.vel.z);
-    if (!(e.charging || e.swingT > 0) && hs > 2) ch.yaw = angLerp(ch.yaw, Math.atan2(ch.vel.x, ch.vel.z), Math.min(1, dt * 12));
+    if (e.mine && SM.shift && !SM.auto) { const f = smCamDir(); ch.yaw = angLerp(ch.yaw, Math.atan2(f.x, f.z), Math.min(1, dt * 20)); }   // shift lock: face where you look
+    else if (!(e.charging || e.swingT > 0) && hs > 2) ch.yaw = angLerp(ch.yaw, Math.atan2(ch.vel.x, ch.vel.z), Math.min(1, dt * 12));
     smSyncP(e);
 }
 function smMyControl(e, dt, inp) {
@@ -903,6 +904,7 @@ function smFrame(dt) {
     const f = smCamDir();
     // the camera sits behind you looking over the net; the middle of the screen is where your shot goes
     const goal = new V3(me.pos.x, me.pos.y * 0.5 + 2.6 * SMS, me.pos.z);
+    if (SM.shift) goal.add(new V3(Math.cos(f.a) * 1.75, 0, Math.sin(f.a) * 1.75));   // shift lock: over the right shoulder
     C.focus.lerp(goal, 1 - Math.pow(0.0005, dt));
     const d = C.dist * SMS;
     camera.position.set(C.focus.x - f.x * d, Math.max(1.5, C.focus.y - f.y * d), C.focus.z - f.z * d);
@@ -1003,6 +1005,7 @@ function smStart(net) {
     SM.serveTeam = net ? (net.cfg && net.cfg.first) || 0 : (Math.random() < 0.5 ? 0 : 1);
     for (const k in SM.inp) SM.inp[k] = false; SM.held = null;
     if (!SM.saved) SM.saved = { shift: cam.shiftLock, fov: camera.fov };
+    SM.shift = !!SM.saved.shift && settings.shiftLock;   // keep your town shift lock (Ctrl toggles it here too)
     cam.shiftLock = false;
     const roster = net ? net.roster : smLocalRoster();
     SM.me = null;
@@ -1040,7 +1043,7 @@ function smLeave(keepLobby) {
     if (me.dead) { me.deadT = 99; me.updateDead(0); }
     me.av.armR.rotation.set(0, 0, 0);
     me.pos.set(-226, 0, -26); me.yaw = 0; me.grounded = true; if (me.tag) me.tag.visible = true;
-    cam.first = false; cam.shiftLock = SM.saved ? SM.saved.shift : cam.shiftLock;
+    cam.first = false; cam.shiftLock = SM.saved ? SM.shift : cam.shiftLock;
     camera.fov = SM.saved ? SM.saved.fov : 70; camera.updateProjectionMatrix(); SM.saved = null;
     cam.distT = cam.dist = 14; cam.pitch = 0.3; cam.yaw = Math.PI; cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
     mgStop();
@@ -1072,7 +1075,7 @@ function smRenderLobby() {
     if (!inL || !m) { el.classList.add('hidden'); sb.disabled = false; sb.innerHTML = 'Start <small>Enter</small>'; return; }
     el.classList.remove('hidden');
     const host = m.host === Net.id, playing = m.state === 'playing', slots = SM.cfg.size * 2, bots = Math.max(0, slots - m.members.length);
-    el.innerHTML = mgOnlineHtml('smash', () => '', `You're the host: pick the settings, then start.${bots ? ` ${bots} bot${bots === 1 ? '' : 's'} will fill in.` : ''} Power and ultimate are your own pick.`);
+    el.innerHTML = mgOnlineHtml('smash', () => '', `You're the host: pick the settings, then start.${bots ? ` ${bots} bot${bots === 1 ? '' : 's'} will fill in.` : ''} Power and ultimate are your own pick. Party members play on the same team.`);
     sb.disabled = !host || playing;
     sb.innerHTML = playing ? 'Game in progress…' : host ? 'Start online game <small>Enter</small>' : 'Waiting for the host…';
 }
@@ -1093,17 +1096,29 @@ function smLobbyStart() {
     if (smOnline()) { const m = Net.match('smash'); if (m && m.host === Net.id && m.state === 'lobby') smOnlineStart(); return; }
     smStart();
 }
+// Sides for an online match: everyone in a party plays on the same team (the match grows to fit the party, up to 3v3).
+// Biggest groups first, each onto the side with more room; a group too big for either side is split.
+function smPickTeams(humans, parties, want) {
+    const groups = {};
+    for (const id of humans) { const g = parties[id] || id; (groups[g] = groups[g] || []).push(id); }
+    const list = Object.values(groups).sort((a, b) => b.length - a.length);
+    const size = clamp(Math.max(want, Math.ceil(humans.length / 2), list.length ? list[0].length : 1), 1, 3), teams = [[], []];
+    for (const g of list) {
+        const t = teams[0].length <= teams[1].length ? 0 : 1;
+        if (teams[t].length + g.length <= size) teams[t].push(...g);
+        else for (const id of g) teams[teams[0].length <= teams[1].length ? 0 : 1].push(id);
+    }
+    if (Math.random() < 0.5) teams.reverse();   // which end each side starts on
+    return { size, teams };
+}
 function smOnlineStart() {
-    const m = Net.match('smash'), humans = m.members.slice(0, 6), size = clamp(Math.max(SM.cfg.size, Math.ceil(humans.length / 2)), 1, 3);
-    const parties = m.parties || {}, picks = m.picks || {};
-    // humans alternate sides; party members stay together where they can
-    const order = humans.slice().sort((a, b) => String(parties[a] || a).localeCompare(String(parties[b] || b)));
+    const m = Net.match('smash'), humans = m.members.slice(0, 6), parties = m.parties || {}, picks = m.picks || {};
+    const { size, teams } = smPickTeams(humans, parties, SM.cfg.size);
     const roster = [], cnt = [0, 0];
-    order.forEach((id, k) => {
-        let t = k % 2; if (cnt[t] >= size) t = 1 - t;
+    for (let t = 0; t < 2; t++) for (const id of teams[t]) {
         const pk = picks[id] || {};
         roster.push({ id, human: 1, name: Net.nameOf(id), user: Net.avOf(id).user, team: t, idx: cnt[t]++, power: SM_POWERS[pk.power] ? pk.power : 'freeze', ult: SM_ULTS[pk.ult] ? pk.ult : 'tremor' });
-    });
+    }
     const names = SM_NAMES.filter(([nm]) => !roster.some(r => r.name === nm)).sort(() => Math.random() - 0.5);
     for (let t = 0; t < 2; t++) while (cnt[t] < size) { const [name, user] = names.pop() || ['Bot', 'bot']; roster.push({ bot: 1, name, user, av: randomAvatar(name), team: t, idx: cnt[t]++, power: smPick(Object.keys(SM_POWERS)), ult: smPick(Object.keys(SM_ULTS)) }); }
     Net.mstart('smash', roster, Object.assign(smShared(), { size, first: Math.random() < 0.5 ? 0 : 1 }));
@@ -1220,6 +1235,9 @@ function smKey(e) {
         case 'KeyQ': if (!e.repeat) I.dash = true; return true;
         case 'Digit1': if (!e.repeat) I.power = true; return true;
         case 'Digit2': if (!e.repeat) I.ult = true; return true;
+        case 'ControlLeft': case 'ControlRight':
+            if (!e.repeat && settings.shiftLock) { SM.shift = !SM.shift; toast(SM.shift ? 'Shift Lock on' : 'Shift Lock off', 900); if (!isTouch && document.pointerLockElement !== canvas) lockPointer(); }
+            return true;
     }
     return false;
 }
