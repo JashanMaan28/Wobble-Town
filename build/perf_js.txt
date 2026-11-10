@@ -1,0 +1,76 @@
+// =====================================================================
+//  PERFORMANCE: draw distance, render resolution, and an automatic step-down when frames take too long
+// =====================================================================
+// Pixel ratio cap per quality (the screen's own ratio is the other cap). Chromebooks often report 1.25-2.
+const PERF_PR = { low: 1, medium: 1.25, high: 2 };
+const PERF_PR_MIN = 0.6;         // never render fewer than 0.6 pixels per CSS pixel
+const PERF_SLOW_MS = 26;         // a 2 s window averaging slower than this (about 38 fps) counts as slow
+const PERF_FAST_MS = 19;         // ... and faster than this (holding 60 fps) counts as smooth
+function perfPR() { return Math.max(Math.min(PERF_PR_MIN, window.devicePixelRatio || 1), Math.min(PERF_PR[settings.quality] || 1, window.devicePixelRatio || 1, PERF.prMax)); }
+function perfSetPR() {
+    const pr = perfPR();
+    if (Math.abs(renderer.getPixelRatio() - pr) > 0.001) { renderer.setPixelRatio(pr); resize(); }
+}
+addEventListener('resize', perfSetPR);   // browser zoom or another monitor changes devicePixelRatio
+// Draw distance: anything past the fog's far end is drawn in plain fog colour, so the camera's far plane stops there
+// (three.js then culls it, including the far-away minigame maps). The sky dome shrinks to fit inside it.
+function perfFar() {
+    const f = scene.fog && scene.fog.isFog ? Math.min(2000, scene.fog.far + 10) : 2000;
+    if (Math.abs(camera.far - f) > 0.5) { camera.far = f; camera.updateProjectionMatrix(); }
+    const s = Math.min(1, f * 0.9 / 1500);
+    if (sky.scale.x !== s) sky.scale.setScalar(s);
+}
+function perfNote() {   // once per session
+    if (PERF.told) return;
+    PERF.told = true; PERF.pending = 'Lowered the graphics a little so the game runs smoother · change it in Esc → Settings';
+}
+function perfStepDown(now) {
+    const pr = renderer.getPixelRatio(), canQ = !settings.qualityUser && settings.quality !== 'low', canR = settings.autoRes !== false;
+    if (now - PERF.upAt < 15000) PERF.ceil = Math.min(PERF.ceil, PERF.upFrom);   // we just went up and it got slow again: don't try that again
+    if (canR && pr > 1.01) {   // a high-DPI screen: fewer pixels first, down to one per CSS pixel
+        PERF.prMax = Math.max(1, pr * 0.75); perfSetPR();
+        perfNote();
+    } else if (canQ) {
+        settings.quality = settings.quality === 'high' ? 'medium' : 'low'; settings.qualityAuto = true;
+        applyQuality();
+        perfNote();
+    } else if (canR && pr > PERF_PR_MIN + 0.01) {
+        PERF.prMax = Math.max(PERF_PR_MIN, pr * 0.85); perfSetPR();
+        perfNote();
+    } else return;
+    settings.perfPR = PERF.prMax; saveSettings();
+    PERF.hold = 2500;
+}
+function perfStepUp(now) {
+    if (settings.autoRes === false) return;
+    const pr = renderer.getPixelRatio(), top = Math.min(PERF_PR[settings.quality] || 1, window.devicePixelRatio || 1);
+    if (pr >= top - 0.001) return;
+    let next = Math.min(top, pr / 0.85, PERF.ceil);
+    if (pr < 1 && next > 0.95) next = 1;
+    if (next <= pr + 0.01 || next > PERF.ceil + 0.001) return;
+    PERF.upFrom = pr; PERF.prMax = next; perfSetPR(); PERF.upAt = now; PERF.hold = 2500;
+    settings.perfPR = PERF.prMax; saveSettings();
+}
+// called once per frame, before drawing
+function perfFrame() {
+    perfFar();
+    const now = performance.now(), raw = now - PERF.last; PERF.last = now;
+    if (PERF.pending && gameActive) { const t = PERF.pending; PERF.pending = null; toast(t, 4500); systemMsg(t); }
+    if (settings.autoRes === false && (settings.qualityUser || settings.quality === 'low')) return;
+    if (document.hidden || soc.active || raw <= 0 || raw > 1000) return;   // background tab, the soccer window, or coming back to the tab
+    if (PERF.hold > 0) { PERF.hold -= raw; PERF.wT = 0; PERF.wN = 0; return; }
+    PERF.wT += raw; PERF.wN++;
+    if (PERF.wT < 2000) return;
+    const avg = PERF.wT / PERF.wN; PERF.wT = 0; PERF.wN = 0; PERF.avg = avg;
+    if (avg > PERF_SLOW_MS) { PERF.good = 0; if (++PERF.bad >= 2) { PERF.bad = 0; perfStepDown(now); } }
+    else if (avg < PERF_FAST_MS) { PERF.bad = 0; if (++PERF.good >= 6) { PERF.good = 0; perfStepUp(now); } }
+    else { PERF.bad = 0; PERF.good = 0; }
+}
+// the player picked a quality in Settings: it's theirs now (the resolution starts over at full)
+function perfUserQuality() {
+    settings.qualityUser = true; settings.qualityAuto = false;
+    PERF.prMax = 99; PERF.ceil = 99; settings.perfPR = 99; PERF.hold = 3000; saveSettings();
+}
+function perfAutoRes() {
+    PERF.prMax = 99; PERF.ceil = 99; settings.perfPR = 99; PERF.hold = 3000; saveSettings(); perfSetPR();
+}
