@@ -11,6 +11,10 @@ When you're connected:
 - **Party chat:** party members can talk privately: type `/p hello`, or press `Tab` in the chat box to switch between everyone and your party.
 - **Word filter:** chat, party chat and names go through a word filter (`src/filter.js`, which the game also uses). Bad words in chat become `####`; a bad name is swapped for a `Wobbler123`-style one.
 - **Admin:** the owner can log in to an admin panel (see below) to send announcements, set a message of the day, and mute, rename, kick or ban players.
+- **Watching:** anyone can watch a match that's on (Games menu → 👁 Watch, or Esc → People → Watch). Watchers get the match's messages but can't send any; the host sends a late watcher a snapshot. Every game supports it: Brawl, Kart, Strike, Prop Hunt, Paint & Seek, and Wobble Bluff (from the café).
+- **Ready up:** in an online lobby, press `R` or click Ready. When everyone is ready the game starts by itself.
+- **Away:** after 3 minutes without input you're marked 💤 for everyone and taken out of lobbies that haven't started.
+- **Where everyone is:** the player list, Esc → People and the Games menu show who's in town, in a lobby, playing, waiting or watching, with Go to / Join / Watch / Ask to join.
 
 ## Deploy it (about 5 minutes)
 
