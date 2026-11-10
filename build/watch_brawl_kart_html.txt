@@ -1,0 +1,16 @@
+<!-- Watching Wobble Brawl / Wobble Kart (spectator HUD + results) -->
+<div id="wHud" class="hidden">
+    <div class="wtx">
+        <div class="wt"><i>👁 WATCHING</i> <b id="wGame">Wobble Brawl</b> · <span id="wWho"></span></div>
+        <div class="wk"><kbd>←</kbd> <kbd>→</kbd> / <kbd>Click</kbd> switch player · <kbd>V</kbd> camera: <b id="wCam">Follow</b><span id="wDrag"> · drag to look</span> · <kbd>Esc</kbd> menu</div>
+    </div>
+    <button class="obtn" id="wLeave">Leave ✕</button>
+</div>
+<div id="wRes" class="overlay hidden">
+    <div class="lobby" id="wResBox">
+        <h2 id="wResT"></h2>
+        <p id="wResS"></p>
+        <div id="wResTable"></div>
+        <div class="edfoot"><button class="obtn solid" id="wResTown">Back to Town <small>Enter</small></button></div>
+    </div>
+</div>
