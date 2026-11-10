@@ -399,8 +399,8 @@ function smLookShot(e, charge, fy) {
     const f = smCamDir(), dx = Math.sin(f.a), dz = -Math.cos(f.a);
     const rel = clamp((fy - e.p.y - 0.4) / 2.6, 0, 1), smash = charge >= 0.95 || e.overdrive;
     // looking level-ish (the normal camera) arcs it up; look down to hit down, up to hit high
-    let th = smash ? -0.17 - (SM.cam.pitch - 0.27) * 0.8 + (rel - 0.4) * 0.3   // a spike already points down, and turns less as you look around
-        : 0.62 - (SM.cam.pitch - 0.27) * 1.45 + (rel - 0.4) * 0.5;
+    let th = smash ? -0.12 - (SM.cam.pitch - 0.27) * 0.8 + (rel - 0.4) * 0.3   // a spike already points down, and turns less as you look around
+        : 0.72 - (SM.cam.pitch - 0.27) * 1.45 + (rel - 0.4) * 0.5;
     th = clamp(th, -1.25, 1.45);
     const sp = smash ? lerp(29, 36, Math.min(1, charge)) * (e.overdrive ? 1.22 : 1) : lerp(10, 15.5, charge);   // tap: mid-court · full: their back line
     const kind = smash && fy > 1.6 ? 'smash' : th < 0.3 || charge > 0.5 ? 'drive' : 'lob';

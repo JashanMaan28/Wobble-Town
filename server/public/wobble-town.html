@@ -6,7 +6,7 @@
     <title>Wobble Town</title>
 <script>
 (function () {
-    var BUILD = 202611100615, K = 'wobbleTown.update.';
+    var BUILD = 202611100624, K = 'wobbleTown.update.';
     try {
         if (/[?&]noupdate\b/.test(location.search) || !BUILD) return;
         var b = +localStorage.getItem(K + 'build') || 0, data = b > BUILD && localStorage.getItem(K + 'html');
@@ -621,6 +621,10 @@
         .cs-out { background: rgba(22,14,40,0.85); padding: 10px 16px; border-radius: 12px; font-weight: 700; }
         #csHint { font-size: 0.72rem; font-weight: 600; background: rgba(22,14,40,0.6); padding: 4px 10px; border-radius: 8px; text-shadow: 0 1px 2px #000; }
         @media (max-width: 1100px) { #csLog { display: none; } #csDialBox { left: 50%; } #csPanel { width: calc(100vw - 40px); min-width: 0; } #csTop { max-width: calc(100vw - 20px); min-width: 0; top: 70px; } .cs-card { width: 76px; height: 106px; } }
+        #plHud { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 14; background: rgba(10,12,20,0.72); color: #fff; border-radius: 14px; padding: 8px 16px; display: flex; gap: 14px; align-items: center; font-weight: 800; pointer-events: none; white-space: nowrap; }
+        #plHud span { color: #c9d1d9; font-size: 0.85rem; }
+        #plHud i { display: block; width: 90px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #ffd23f var(--t), rgba(255,255,255,0.15) var(--t)); }
+        #plHud small { color: #9fe8ff; font-size: 0.75rem; font-weight: 700; }
         /* ---------- Prop Hunt ---------- */
         #propHud { position: fixed; inset: 0; z-index: 16; pointer-events: none; color: #fff; font-weight: 800; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
         #propHud kbd { background: #f2f4f5; color: #111; border-radius: 4px; padding: 0 5px; font-size: 0.72rem; box-shadow: 0 1px 0 #9aa; text-shadow: none; }
@@ -1110,6 +1114,7 @@
         <div id="csHandBox" class="hidden"><div id="csActs"></div><div id="csHand"></div><div id="csHint"></div></div>
     </div>
 </div>
+<div id="plHud" class="hidden"></div>
 <!-- Prop Hunt HUD -->
 <div id="propHud" class="hidden">
     <div id="phDmg"></div>
@@ -3269,7 +3274,7 @@ function renderSettings() {
 function renderHelp() {
     const rows = [['Move', '<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>'], ['Jump', '<kbd>Space</kbd> (hold to keep jumping)'], ['Turn camera', 'Right-drag · <kbd>←</kbd> <kbd>→</kbd>'], ['Zoom', 'Mouse wheel · <kbd>I</kbd> <kbd>O</kbd> · zoom all the way in for first person'],
         ['Sprint', 'hold <kbd>Shift</kbd>'], ['Shift Lock', 'tap <kbd>Ctrl</kbd>'], ['Interact (drive, sit)', '<kbd>E</kbd>'], ['Chat', '<kbd>/</kbd> then <kbd>Enter</kbd>'], ['Emotes', 'Type /e dance, /e wave, /e cheer, /e point, /e laugh'],
-        ['People list', '<kbd>Tab</kbd>'], ['Wobble Kart', 'Start arch south of the parking lot → <kbd>E</kbd>'], ['Wobble Brawl', 'Purple dome east of the parking lot → <kbd>E</kbd>'], ['Multiplayer', 'Settings → Multiplayer server · the chip at the top shows who\'s online'], ['Friends & parties', 'Esc → Friends · add friends, invite them to a party · when the leader opens a minigame the party follows'], ['Party chat', '/p message, or Tab in the chat box to switch between everyone and your party'], ['Games menu', 'G or the Games button · every game in town, who\'s playing, and a ride there · 👁 Watch a match that\'s on'], ['Where people are', 'Esc → People shows where everyone is: in town, in a lobby, playing or watching · Go to, Join, Watch or Ask to join them'], ['Ready up', 'In an online lobby press R or click Ready · when everyone is ready the game starts'], ['Away', 'After 3 minutes without input you\'re marked 💤 away and leave lobbies that haven\'t started'], ['Chat', '↑/↓ in the chat box: your last messages · your name in someone\'s message is highlighted'], ['Wobbly Smash', 'Little court at the west end of Main Street → <kbd>E</kbd> · <kbd>F</kbd> / click swing (hold to smash) · <kbd>E</kbd> set · <kbd>Q</kbd> dash · <kbd>1</kbd> power · <kbd>2</kbd> ultimate'], ['Prop Hunt', 'Striped stall on the lawn west of the shops → <kbd>E</kbd> · hiders: <kbd>V</kbd> watch the others while you stay hidden'], ['Wobble Bluff', 'Bluff Café at the east end of Main Street → sit at the table (<kbd>E</kbd>) · <kbd>1</kbd>–<kbd>5</kbd> pick cards · <kbd>Enter</kbd> play · <kbd>B</kbd> call bluff · <kbd>Space</kbd> stand up'], ['Paint & Seek', 'Paint pavilion at the east end of Main Street → <kbd>E</kbd> · <kbd>Q</kbd> mirror: paint yourself with the brush · <kbd>B</kbd> body type · jump into a wall to climb, up onto the ceiling · <kbd>V</kbd> watch the others while you hide'], ['Wobble Strike', 'Pixel Arcade → cabinet at the back → <kbd>E</kbd>'], ['Wobbly Soccer', 'Pixel Arcade → green cabinet on the right → <kbd>E</kbd>'], ['Menu', '<kbd>Esc</kbd>'], ['Car', '<kbd>W</kbd>/<kbd>S</kbd> drive · <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>H</kbd> horn'], ['Gamepad', 'Sticks · A jump · X interact']];
+        ['People list', '<kbd>Tab</kbd>'], ['Wobble Kart', 'Start arch south of the parking lot → <kbd>E</kbd>'], ['Wobble Brawl', 'Purple dome east of the parking lot → <kbd>E</kbd>'], ['Multiplayer', 'Settings → Multiplayer server · the chip at the top shows who\'s online'], ['Friends & parties', 'Esc → Friends · add friends, invite them to a party · when the leader opens a minigame the party follows'], ['Party chat', '/p message, or Tab in the chat box to switch between everyone and your party'], ['Games menu', 'G or the Games button · every game in town, who\'s playing, and a ride there · 👁 Watch a match that\'s on'], ['Where people are', 'Esc → People shows where everyone is: in town, in a lobby, playing or watching · Go to, Join, Watch or Ask to join them'], ['Ready up', 'In an online lobby press R or click Ready · when everyone is ready the game starts'], ['Away', 'After 3 minutes without input you\'re marked 💤 away and leave lobbies that haven\'t started'], ['Chat', '↑/↓ in the chat box: your last messages · your name in someone\'s message is highlighted'], ['Wobbly Smash', 'Little court at the west end of Main Street → <kbd>E</kbd> · <kbd>F</kbd> / click swing (hold to smash) · <kbd>E</kbd> set · <kbd>Q</kbd> dash · <kbd>1</kbd> power · <kbd>2</kbd> ultimate'], ['Prop Hunt', 'Striped stall on the lawn west of the shops → <kbd>E</kbd> · hiders: <kbd>V</kbd> watch the others while you stay hidden'], ['Plane', 'Airfield north of the shops → <kbd>E</kbd> by the plane · <kbd>W</kbd>/<kbd>S</kbd> throttle · <kbd>A</kbd>/<kbd>D</kbd> turn · <kbd>Space</kbd> climb · <kbd>Shift</kbd> dive · mouse steers · <kbd>E</kbd> get out'], ['Wobble Bluff', 'Bluff Café at the east end of Main Street → sit at the table (<kbd>E</kbd>) · <kbd>1</kbd>–<kbd>5</kbd> pick cards · <kbd>Enter</kbd> play · <kbd>B</kbd> call bluff · <kbd>Space</kbd> stand up'], ['Paint & Seek', 'Paint pavilion at the east end of Main Street → <kbd>E</kbd> · <kbd>Q</kbd> mirror: paint yourself with the brush · <kbd>B</kbd> body type · jump into a wall to climb, up onto the ceiling · <kbd>V</kbd> watch the others while you hide'], ['Wobble Strike', 'Pixel Arcade → cabinet at the back → <kbd>E</kbd>'], ['Wobbly Soccer', 'Pixel Arcade → green cabinet on the right → <kbd>E</kbd>'], ['Menu', '<kbd>Esc</kbd>'], ['Car', '<kbd>W</kbd>/<kbd>S</kbd> drive · <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>H</kbd> horn'], ['Gamepad', 'Sticks · A jump · X interact']];
     $('pane-help').innerHTML = `<div class="helpgrid">${rows.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>
         <p style="color:var(--sub);margin-top:14px;font-size:.88rem">Places to find: the shops along Main Street (walk in through the doors), the rooftop (fire-escape stairs at the east end), the park and playground, the obby west of the park, the parking lot and the houses down Park Avenue.</p>`;
 }
@@ -8006,7 +8011,7 @@ function netTick(dt) {
     Net.sendT = now;
     const c = me.car, src = c || me, r2 = (v) => Math.round(v * 100) / 100;
     const st = me.dead ? 'dead' : me.state || 'idle';
-    const s = [r2(src.pos.x), r2(c ? c.pos.y : me.pos.y), r2(src.pos.z), Math.round(src.yaw * 1000) / 1000, me.ride && !me.dead ? 'sit' : st, c ? carKey(c) : -1, c ? Math.round(c.speed) : 0,
+    const s = [r2(src.pos.x), r2(c ? c.pos.y : me.pos.y), r2(src.pos.z), Math.round(src.yaw * 1000) / 1000, PL.on ? plSt() : me.ride && !me.dead ? 'sit' : st, c ? carKey(c) : -1, c ? Math.round(c.speed) : 0,
         me.ride ? carKey(me.ride) : -1, me.ride ? me.rideSeat : 0];
     if (myCar && cars.includes(myCar)) s.push(myCar.color, r2(myCar.pos.x), r2(myCar.pos.y), r2(myCar.pos.z), Math.round(myCar.yaw * 1000) / 1000);
     const key = JSON.stringify(s) + myZone();
@@ -8462,7 +8467,7 @@ $('socClose').addEventListener('click', () => socClose());
 //  This file checks it in the background; a newer build is downloaded, saved in the browser,
 //  and from then on this file starts the newer build instead (see the boot script in <head>).
 // =====================================================================
-const BUILD = 202611100615;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
+const BUILD = 202611100624;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
 const UPD = { status: 'idle', latest: 0, notes: '', html: null, shown: false, err: '' };
 const UPD_KEY = 'wobbleTown.update.';
 const hostedHere = () => /^https?:$/.test(location.protocol) && !!location.host;
@@ -11901,6 +11906,187 @@ mgRegister({
 });
 
 // =====================================================================
+//  THE PLANE: an airfield north of the shops. Walk up to the parked plane and press E to fly your own.
+//  W/S throttle · A/D turn (it banks) · Space climb · Shift dive · the mouse steers too · E get out.
+//  Online: you send your plane's position as your own (you sit in it) and 'plane|pitch|roll' as your
+//  animation; everyone else draws a plane around you.
+// =====================================================================
+const PL_X0 = -230, PL_X1 = 210, PL_Z = -140, PL_PARK = new V3(-205, 0, -140), PL_WHEEL = 3.1;
+const PL_COLS = ['#e63946', '#3a86ff', '#ffbe0b', '#06d6a0', '#ff5fb4', '#8338ec', '#fb5607'];
+const plColor = (name) => { let h = 0; for (const c of String(name || '')) h = (h * 31 + c.charCodeAt(0)) | 0; return PL_COLS[Math.abs(h) % PL_COLS.length]; };   // bright, and the same for a player every time
+const PL = { on: false, pos: new V3(), yaw: 0, pitch: 0, roll: 0, speed: 0, thr: 0, ground: true, mesh: null, park: null, mx: 0, my: 0, remote: new Map(), crashT: 0, hudKey: '' };
+// a chunky cartoon plane; the pilot's seat is at the origin, nose toward +z
+function plMesh(col) {
+    const g = new THREE.Group(), M = (c, o) => std(c, Object.assign({ roughness: 0.45 }, o || {}));
+    const body = M(col), white = M('#f5f6f8'), dark = M('#2b2e35'), glass = new THREE.MeshStandardMaterial({ color: '#9fd8ff', transparent: true, opacity: 0.45, roughness: 0.1 });
+    const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+    box(3.4, 2.6, 7, body, 0, -0.6, 3.6);            // front fuselage
+    box(3.4, 1.4, 2.6, body, 0, -1.2, 0.2);          // under the seat
+    box(0.35, 1.6, 2.6, body, 1.55, 0.3, 0.2); box(0.35, 1.6, 2.6, body, -1.55, 0.3, 0.2);   // cockpit sides
+    box(2.8, 2.2, 7, body, 0, -0.4, -4.6);           // tail boom
+    box(2.4, 1.6, 2, white, 0, -0.4, 7.6);           // nose
+    box(18, 0.4, 3.6, white, 0, -0.9, 3.0);          // wings
+    box(18.2, 0.42, 0.8, body, 0, -0.88, 4.5);       // wing stripe
+    box(7, 0.3, 2.2, white, 0, 0.3, -7.6);           // tailplane
+    box(0.3, 3.2, 2.4, body, 0, 1.9, -7.8);          // fin
+    box(3.0, 1.3, 0.2, glass, 0, 1.15, 1.7);         // windscreen
+    const prop = new THREE.Group(); prop.position.set(0, -0.4, 8.75); g.add(prop);
+    const hub = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.0, 12), dark); hub.rotation.x = Math.PI / 2; prop.add(hub);
+    for (const a of [0, Math.PI]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.6, 0.15), dark); b.position.y = Math.cos(a) * 1.8; prop.add(b); }
+    for (const [x, z] of [[-2.6, 3.6], [2.6, 3.6], [0, -7.2]]) {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.5, 14), dark); w.rotation.z = Math.PI / 2; w.position.set(x, z < 0 ? -2.2 : -PL_WHEEL + 0.6, z); g.add(w);
+        box(0.25, 1.6, 0.25, white, x, z < 0 ? -1.4 : -1.7, z);
+    }
+    g.userData.prop = prop;
+    return g;
+}
+function plBuildTown() {
+    // runway with centre dashes and edge lights, a windsock and a sign
+    deco(PL_X0 - 10, -0.1, PL_Z - 12, PL_X1 + 10, 0.03, PL_Z + 12, M.asphalt);
+    for (let x = PL_X0; x < PL_X1; x += 16) deco(x, 0.03, PL_Z - 0.4, x + 8, 0.06, PL_Z + 0.4, M.white);
+    for (const s of [-1, 1]) { deco(PL_X0 - 10, 0.03, PL_Z + s * 11.4, PL_X1 + 10, 0.06, PL_Z + s * 11.8, M.white); for (let x = PL_X0; x <= PL_X1; x += 24) deco(x - 0.3, 0, PL_Z + s * 12.6 - 0.3, x + 0.3, 0.7, PL_Z + s * 12.6 + 0.3, cmat('#ffd23f', { emissive: '#ffb000', ei: 0.6 })); }
+    for (let k = 0; k < 6; k++) deco(PL_X0 - 6, 0.03, PL_Z - 9 + k * 3.4, PL_X0 + 2, 0.06, PL_Z - 7.6 + k * 3.4, M.white);   // threshold bars
+    solid(PL_X0 + 18, 0, PL_Z - 22, PL_X0 + 18.6, 9, PL_Z - 21.4, M.metal);
+    const sock = new THREE.Mesh(new THREE.ConeGeometry(0.9, 4, 12, 1, true), cmat('#ff7a1a')); sock.rotation.z = -Math.PI / 2; sock.position.set(PL_X0 + 20.6, 8.4, PL_Z - 21.7); scene.add(sock);
+    for (const dx of [-7, 7]) solid(PL_PARK.x + dx - 0.4, 0, PL_Z - 20.4, PL_PARK.x + dx + 0.4, 9, PL_Z - 19.6, cmat('#3a4a7a'));
+    deco(PL_PARK.x - 8, 6, PL_Z - 20.2, PL_PARK.x + 8, 10, PL_Z - 19.8, cmat('#1d3fa8'));
+    addSign(PL_PARK.x, 8, PL_Z - 19.75, 15, 3.6, signTex('AIRFIELD', 'PRESS E BY THE PLANE TO FLY', '#1d3fa8'), 0);
+    addSign(PL_PARK.x, 8, PL_Z - 20.25, 15, 3.6, signTex('AIRFIELD', 'W/S THROTTLE · A/D TURN', '#1d3fa8'), Math.PI);
+    // the parked plane
+    PL.park = plMesh('#e63946'); PL.park.position.set(PL_PARK.x, PL_WHEEL, PL_PARK.z); PL.park.rotation.y = Math.PI / 2; scene.add(PL.park);
+    solid(PL_PARK.x - 4, 0, PL_PARK.z - 2, PL_PARK.x + 9, 3.2, PL_PARK.z + 2, null);
+    interacts.push({ pos: new V3(PL_PARK.x, 0, PL_PARK.z + 5), r: 9, h: 6, get text() { return PL.on ? '' : 'Fly'; }, obj: 'Plane', act: () => plBoard() });
+}
+function plBoard() {
+    if (PL.on || mgBusy()) return;
+    mgFreeMe(); if (me.dead) return;
+    PL.on = true; PL.pos.set(PL_PARK.x, PL_WHEEL, PL_PARK.z); PL.yaw = Math.PI / 2; PL.pitch = 0; PL.roll = 0; PL.speed = 0; PL.thr = 0; PL.ground = true; PL.mx = PL.my = 0; PL.crashT = 0;
+    if (!PL.mesh) PL.mesh = plMesh(plColor(myAvatar.user || myAvatar.name));
+    scene.add(PL.mesh); PL.park.visible = false;
+    me.emote = 'sit'; me.vel.set(0, 0, 0); me.pos.copy(PL.pos); me.yaw = PL.yaw;
+    cam.target.copy(PL.pos);
+    mgStart('plane');
+    $('plHud').classList.remove('hidden');
+    Sound.engineSet(true, 0);
+    toast('✈ W throttle up · A/D turn · Space climb once you\'re fast enough', 3200);
+    if (!isTouch) lockPointer();
+}
+function plExit(crashed) {
+    if (!PL.on) return;
+    PL.on = false;
+    if (PL.mesh && PL.mesh.parent) scene.remove(PL.mesh);
+    PL.park.visible = true;
+    me.emote = null; me.av.root.rotation.set(0, me.yaw, 0); me.av.root.rotation.order = 'XYZ';
+    // step out beside the plane (or drop from where you were)
+    const side = new V3(Math.cos(PL.yaw), 0, -Math.sin(PL.yaw));
+    me.pos.copy(PL.pos).addScaledVector(side, 5); me.pos.y = Math.max(0, PL.pos.y - PL_WHEEL);
+    me.vel.set(0, 0, 0); me.grounded = me.pos.y <= 0.01;
+    $('plHud').classList.add('hidden');
+    Sound.engineSet(false, 0);
+    mgStop();
+    cam.target.copy(me.pos).add(new V3(0, 4.6, 0)); cam.distT = cam.dist = 16;
+    if (crashed) { toast('💥 Crashed! The plane is back at the airfield', 2600); Sound.die(); confetti(me.pos.clone().add(new V3(0, 3, 0))); }
+    else toast(PL.ground ? 'Parked · the plane is back at the airfield' : 'Bailed out! 🪂', 1800);
+}
+function plHitSolid(p) {
+    query(p.x - 2, p.z - 2, p.x + 2, p.z + 2, QL);
+    for (const s of QL) if (p.x > s.min.x - 1.5 && p.x < s.max.x + 1.5 && p.z > s.min.z - 1.5 && p.z < s.max.z + 1.5 && p.y - PL_WHEEL + 0.6 < s.max.y && p.y + 1 > s.min.y && s.max.y > 3.5) return s;
+    return null;
+}
+function plStep(dt, inp) {
+    if (!PL.on) return;
+    const thrIn = inp.y, turn = clamp(inp.x + PL.mx * 0.04, -1.4, 1.4), climb = (inp.jump ? 1 : 0) - (keys.ShiftLeft || keys.ShiftRight ? 1 : 0) - clamp(PL.my * 0.04, -1.2, 1.2);
+    PL.mx *= 0.8; PL.my *= 0.8;
+    PL.thr = clamp(PL.thr + thrIn * dt * 0.7, 0, 1);
+    const target = PL.thr * 110;
+    PL.speed += clamp(target - PL.speed, -30 * dt, (PL.ground ? 22 : 30) * dt);
+    if (PL.ground) {
+        PL.yaw -= turn * 1.1 * dt * clamp(PL.speed / 25, 0.3, 1);
+        PL.pitch = PL.speed > 48 ? clamp(PL.pitch + climb * 0.6 * dt, 0, 0.35) : Math.max(0, PL.pitch - dt);
+        PL.roll = lerp(PL.roll, 0, Math.min(1, dt * 6));
+    } else {
+        PL.yaw -= turn * 0.95 * dt;
+        if (Math.abs(climb) > 0.05) PL.pitch = clamp(PL.pitch + climb * 0.75 * dt, -0.75, 0.7);
+        else PL.pitch = lerp(PL.pitch, 0, Math.min(1, dt * 0.9));   // hands off: it levels out
+        PL.roll = lerp(PL.roll, -turn * 0.75, Math.min(1, dt * 4));
+        if (PL.speed < 42) PL.pitch = lerp(PL.pitch, -0.6, Math.min(1, dt * (42 - PL.speed) * 0.05));   // stalling: the nose drops
+    }
+    const cp = Math.cos(PL.pitch), f = new V3(Math.sin(PL.yaw) * cp, Math.sin(PL.pitch), Math.cos(PL.yaw) * cp);
+    const prev = PL.pos.clone();
+    PL.pos.addScaledVector(f, PL.speed * dt);
+    if (!PL.ground && PL.speed < 42) PL.pos.y -= (42 - PL.speed) * 0.45 * dt;   // not enough lift
+    // keep to the town: turn back at the edge, and a ceiling
+    const R = 265;
+    if (Math.abs(PL.pos.x) > R || Math.abs(PL.pos.z) > R) { const want = Math.atan2(-PL.pos.x, -PL.pos.z); PL.yaw = angLerp(PL.yaw, want, Math.min(1, dt * 1.5)); if (!PL.edgeT || simT - PL.edgeT > 4) { PL.edgeT = simT; toast('Turning back · that\'s the edge of town', 1500); } }
+    PL.pos.x = clamp(PL.pos.x, -283, 283); PL.pos.z = clamp(PL.pos.z, -283, 283); PL.pos.y = Math.min(PL.pos.y, 360);
+    // the ground: land gently, crash if you dive into it
+    if (PL.pos.y <= PL_WHEEL) {
+        const vy = (PL.pos.y - prev.y) / dt;
+        if (!PL.ground && (PL.pitch < -0.4 || vy < -38)) { plExit(true); return; }
+        PL.pos.y = PL_WHEEL; if (!PL.ground) Sound.land(); PL.ground = true; PL.pitch = Math.max(0, PL.pitch);
+    } else if (PL.ground && PL.pos.y > PL_WHEEL + 0.3) PL.ground = false;
+    if (plHitSolid(PL.pos) && PL.speed > 20) { plExit(true); return; }
+    // you ride in it
+    me.pos.copy(PL.pos); me.yaw = PL.yaw; me.vel.set(0, 0, 0); me.grounded = true; me.emote = 'sit';
+    Sound.engineSet(true, PL.speed * 0.45);
+}
+function plOrient(o, yaw, pitch, roll) { o.rotation.order = 'YXZ'; o.rotation.set(-pitch, yaw, roll); }
+function plAnimate(dt) {
+    if (!PL.on || !PL.mesh) return;
+    PL.mesh.position.copy(PL.pos); plOrient(PL.mesh, PL.yaw, PL.pitch, PL.roll);
+    PL.mesh.userData.prop.rotation.z += dt * (6 + PL.speed * 0.6);
+    me.av.root.position.copy(PL.pos); plOrient(me.av.root, PL.yaw, PL.pitch, PL.roll);
+}
+function plFrame(dt) {
+    if (!PL.on) return;
+    // chase camera: behind and above, looking a little ahead
+    const f = new V3(Math.sin(PL.yaw), 0, Math.cos(PL.yaw));
+    const want = PL.pos.clone().addScaledVector(f, -30).add(new V3(0, 10 - PL.pitch * 8, 0));
+    camera.position.lerp(want, 1 - Math.pow(0.002, dt));
+    if (camera.position.y < 1) camera.position.y = 1;
+    camera.lookAt(PL.pos.clone().addScaledVector(f, 14).add(new V3(0, 2 + Math.sin(PL.pitch) * 10, 0)));
+    sky.position.copy(camera.position);
+    const mph = Math.round(PL.speed * 1.4), alt = Math.round(Math.max(0, PL.pos.y - PL_WHEEL));
+    const html = `<b>✈ ${mph} mph</b><span>altitude ${alt}</span><i style="--t:${Math.round(PL.thr * 100)}%"></i><small>${PL.ground ? (PL.speed > 48 ? 'Space to lift off!' : 'W to speed up · take off at 70 mph') : PL.speed < 42 ? '⚠ STALL · W for more speed' : 'A/D turn · Space climb · Shift dive · E get out'}</small>`;
+    if (html !== PL.hudKey) { PL.hudKey = html; $('plHud').innerHTML = html; }
+}
+function plKey(e) {
+    if (!PL.on) return false;
+    if (e.code === 'KeyE' || e.code === 'KeyF') { if (!e.repeat) plExit(false); return true; }
+    return false;
+}
+// what you send online while flying
+const plSt = () => `plane|${Math.round(PL.pitch * 100) / 100}|${Math.round(PL.roll * 100) / 100}`;
+// other people's planes: seat them before they're animated, tilt them after
+function plRemotesPre(dt) {
+    for (const r of Net.remotes.values()) {
+        const ch = r.ch; if (!ch) continue;
+        const flying = typeof r.st === 'string' && r.st.startsWith('plane') && r.zone === 'town' && !ch.netHidden;
+        let P = PL.remote.get(r.id);
+        if (flying) {
+            if (!P) { P = { mesh: plMesh(plColor(r.user || r.name)) }; scene.add(P.mesh); PL.remote.set(r.id, P); }
+            const [, p, rl] = r.st.split('|'); P.pitch = lerp(P.pitch || 0, +p || 0, 0.3); P.roll = lerp(P.roll || 0, +rl || 0, 0.3);
+            P.mesh.visible = true; P.mesh.position.copy(ch.pos); plOrient(P.mesh, ch.yaw, P.pitch, P.roll); P.mesh.userData.prop.rotation.z += dt * 30;
+            ch.seat = ch.seat || { remote: true }; ch.vel.set(0, 0, 0); ch.grounded = true; P.on = true;
+        } else if (P && P.on) { P.on = false; P.mesh.visible = false; if (ch.av) { ch.av.root.rotation.order = 'XYZ'; ch.av.root.rotation.x = ch.av.root.rotation.z = 0; } }
+    }
+    for (const [id, P] of PL.remote) if (!Net.remotes.has(id)) { scene.remove(P.mesh); PL.remote.delete(id); }
+}
+function plRemotesPost() {
+    for (const [id, P] of PL.remote) { if (!P.on) continue; const r = Net.remotes.get(id); if (r && r.ch && r.ch.av) plOrient(r.ch.av.root, r.ch.yaw, P.pitch, P.roll); }
+}
+mgRegister({
+    id: 'plane', name: 'Plane', inTown: true, hud: true,
+    step: (dt, inp) => plStep(dt, inp), frame: (dt) => plFrame(dt), animate: (dt) => plAnimate(dt), key: (e) => plKey(e),
+    mouseMove(e, locked) { if (locked) { PL.mx += e.movementX * 0.15; PL.my += e.movementY * 0.15; } return true; },
+    mouseDown() { return true; },
+    pointerLock: true, preventKeys: ['KeyE'],
+    leave: () => plExit(false), reset: () => plExit(false), leaveLabel: 'Get out of the plane',
+    buildTown: () => plBuildTown(),
+    prompt: () => null
+});
+
+// =====================================================================
 //  PROP HUNT: hiders turn into props and blend in, seekers have a few minutes to find them.
 //  The map (the Knick-Knack Depot, a cluttered toy shop + warehouse) is far from town at (PHX, 0, PHZ).
 //  Roles swap every round; the best total score wins. Found hiders join the seekers for the rest of the round.
@@ -13939,8 +14125,8 @@ function smLookShot(e, charge, fy) {
     const f = smCamDir(), dx = Math.sin(f.a), dz = -Math.cos(f.a);
     const rel = clamp((fy - e.p.y - 0.4) / 2.6, 0, 1), smash = charge >= 0.95 || e.overdrive;
     // looking level-ish (the normal camera) arcs it up; look down to hit down, up to hit high
-    let th = smash ? -0.17 - (SM.cam.pitch - 0.27) * 0.8 + (rel - 0.4) * 0.3   // a spike already points down, and turns less as you look around
-        : 0.62 - (SM.cam.pitch - 0.27) * 1.45 + (rel - 0.4) * 0.5;
+    let th = smash ? -0.12 - (SM.cam.pitch - 0.27) * 0.8 + (rel - 0.4) * 0.3   // a spike already points down, and turns less as you look around
+        : 0.72 - (SM.cam.pitch - 0.27) * 1.45 + (rel - 0.4) * 0.5;
     th = clamp(th, -1.25, 1.45);
     const sp = smash ? lerp(29, 36, Math.min(1, charge)) * (e.overdrive ? 1.22 : 1) : lerp(10, 15.5, charge);   // tap: mid-court · full: their back line
     const kind = smash && fy > 1.6 ? 'smash' : th < 0.3 || charge > 0.5 ? 'drive' : 'lob';
@@ -15300,6 +15486,7 @@ const XG = [
     { id: 'smash', name: 'Wobbly Smash', icon: '🏸', desc: 'Arena badminton: set it up, jump and smash', obj: 'Wobbly Smash', where: 'West end of Main Street' },
     { id: 'camo', name: 'Paint & Seek', icon: '🎨', desc: 'Paint yourself to blend in, then don\'t move', obj: 'Paint & Seek', where: 'East end of Main Street' },
     { id: 'cards', name: 'Wobble Bluff', icon: '🃏', desc: 'Bluffing card game: sit at the table to join', obj: 'Wobble Bluff', where: 'Bluff Café, Main Street' },
+    { id: 'plane', name: 'Airfield', icon: '✈️', desc: 'Hop in a plane and fly over the town', pos: () => new V3(-205, 0, -128), where: 'North of the shops' },
     { id: 'obby', name: 'The Obby', icon: '🧗', desc: 'Parkour over the lava · checkpoints on the way', pos: () => new V3(-174, 0.8, 34), where: 'Behind the park' }
 ];
 function xGameSpot(g) {
@@ -16550,8 +16737,9 @@ function frame(now) {
     let n = 0;
     while (acc >= STEPDT && n < 6) { stepSim(STEPDT); acc -= STEPDT; n++; }
     if (n === 6) acc = 0;
-    netRender(dt); netTick(dt);
+    netRender(dt); netTick(dt); plRemotesPre(dt);
     for (const p of people) p.animate(dt, simT);
+    plRemotesPost();
     if (MG.cur && MG.cur.animate) MG.cur.animate(dt);
     if (arena.active) { for (const b of arena.bots) b.ch.animate(dt, simT); for (const ch of arena.proxies) if (!ch.gone) ch.animate(dt, simT); }
     if (gameActive) {

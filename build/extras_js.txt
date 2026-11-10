@@ -108,6 +108,7 @@ const XG = [
     { id: 'smash', name: 'Wobbly Smash', icon: '🏸', desc: 'Arena badminton: set it up, jump and smash', obj: 'Wobbly Smash', where: 'West end of Main Street' },
     { id: 'camo', name: 'Paint & Seek', icon: '🎨', desc: 'Paint yourself to blend in, then don\'t move', obj: 'Paint & Seek', where: 'East end of Main Street' },
     { id: 'cards', name: 'Wobble Bluff', icon: '🃏', desc: 'Bluffing card game: sit at the table to join', obj: 'Wobble Bluff', where: 'Bluff Café, Main Street' },
+    { id: 'plane', name: 'Airfield', icon: '✈️', desc: 'Hop in a plane and fly over the town', pos: () => new V3(-205, 0, -128), where: 'North of the shops' },
     { id: 'obby', name: 'The Obby', icon: '🧗', desc: 'Parkour over the lava · checkpoints on the way', pos: () => new V3(-174, 0.8, 34), where: 'Behind the park' }
 ];
 function xGameSpot(g) {
