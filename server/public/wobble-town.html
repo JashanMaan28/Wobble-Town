@@ -6,7 +6,7 @@
     <title>Wobble Town</title>
 <script>
 (function () {
-    var BUILD = 202611100436, K = 'wobbleTown.update.';
+    var BUILD = 202611100442, K = 'wobbleTown.update.';
     try {
         if (/[?&]noupdate\b/.test(location.search) || !BUILD) return;
         var b = +localStorage.getItem(K + 'build') || 0, data = b > BUILD && localStorage.getItem(K + 'html');
@@ -1173,8 +1173,8 @@
         <div id="smUlt"><i id="smUltFill"></i><div class="k">2</div><div class="n" id="smUltName">Tremor</div><div class="p" id="smUltPct">0%</div></div>
         <div id="smActions">
             <div class="smact" id="smADash"><div class="l">dash</div><div class="c"><svg viewBox="0 0 24 24"><path d="M5 5l7 7-7 7M12 5l7 7-7 7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="cd"></div></div><div class="k">Q</div></div>
-            <div class="smact big" id="smASwing"><div class="l">swing</div><div class="c"><svg viewBox="0 0 24 24"><ellipse cx="14.5" cy="8.5" rx="5.5" ry="6.5" transform="rotate(35 14.5 8.5)" fill="none" stroke="#fff" stroke-width="2"/><path d="M11 13l-7 7" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M11.5 6l6 5M10 9l6 5M13.5 4l5 4" stroke="#fff" stroke-width="0.9" opacity="0.7"/></svg></div><div class="k">F</div></div>
-            <div class="smact" id="smASet"><div class="l">set</div><div class="c"><svg viewBox="0 0 24 24"><path d="M12 3l-5 11h10z" fill="#fff" opacity="0.9"/><circle cx="12" cy="16.5" r="3" fill="#fff"/><path d="M4 21h16" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></div><div class="k">E</div></div>
+            <div class="smact big" id="smASwing"><div class="l">swing</div><div class="c"><svg viewBox="0 0 24 24"><ellipse cx="14.5" cy="8.5" rx="5.5" ry="6.5" transform="rotate(35 14.5 8.5)" fill="none" stroke="#fff" stroke-width="2"/><path d="M11 13l-7 7" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M11.5 6l6 5M10 9l6 5M13.5 4l5 4" stroke="#fff" stroke-width="0.9" opacity="0.7"/></svg><div class="cd"></div></div><div class="k">F</div></div>
+            <div class="smact" id="smASet"><div class="l">set</div><div class="c"><svg viewBox="0 0 24 24"><path d="M12 3l-5 11h10z" fill="#fff" opacity="0.9"/><circle cx="12" cy="16.5" r="3" fill="#fff"/><path d="M4 21h16" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg><div class="cd"></div></div><div class="k">E</div></div>
             <div class="smact" id="smAPower"><div class="l" id="smPowerLbl">freeze</div><div class="c"><svg viewBox="0 0 24 24" id="smPowerIcon"></svg><div class="cd"></div><div class="cdt"></div></div><div class="k">1</div></div>
         </div>
     </div>
@@ -8452,7 +8452,7 @@ $('socClose').addEventListener('click', () => socClose());
 //  This file checks it in the background; a newer build is downloaded, saved in the browser,
 //  and from then on this file starts the newer build instead (see the boot script in <head>).
 // =====================================================================
-const BUILD = 202611100436;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
+const BUILD = 202611100442;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
 const UPD = { status: 'idle', latest: 0, notes: '', html: null, shown: false, err: '' };
 const UPD_KEY = 'wobbleTown.update.';
 const hostedHere = () => /^https?:$/.test(location.protocol) && !!location.host;
@@ -13318,6 +13318,7 @@ const SM_G = 7, SM_K = 0.05, SM_SR = 0.07, SM_DT = 1 / 60;    // shuttle gravity
 const SM_WALL_E = 0.85, SM_SET_APEX = 6.0;                       // wall bounciness, how high a set goes
 const SM_LOB = [1.0, 1.12, 1.25, 1.35];                          // launch angles for normal hits: high and slow
 const SM_SPEED = 6.6, SM_DASH_V = 18, SM_DASH_T = 0.15, SM_DASH_CD = 2.0;
+const SM_SWING_CD = 0.5, SM_SET_CD = 0.55;   // after a swing or a set (hit or miss) you wait this long before the next
 const SM_REACH = 2.3, SM_RY = 1.45, SM_REACH_UP = 2.2, SM_SWING_WIN = 0.32, SM_CHARGE_T = 0.75;
 const SM_JUMP_K = 0.45, SM_JUMP_HANG = 0.45;   // in a match you fall at 45% gravity (and 45% of that again near the top): same height, much more air time
 const SM_JUMP_APEX = (JUMP * JUMP) / (2 * GRAV) / SMS * 1.1, SM_JUMP_UP = JUMP / (GRAV * Math.sqrt(SM_JUMP_K)) * 1.15;   // jump height (m) and time to the top (s)
@@ -14099,12 +14100,14 @@ function smMyControl(e, dt, inp) {
     if (I.dash) smDash(e, mx, mz);
     if (I.power) smUsePower(e);
     if (I.ult && !smUseUlt(e) && e.meter < 100) toast(`Ultimate is at ${Math.floor(e.meter)}%`);
+    e.swingCD = Math.max(0, (e.swingCD || 0) - dt); e.setCD = Math.max(0, (e.setCD || 0) - dt);
+    if (I.down && (e.swingCD > 0 || e.charging) && !(SM.state === 'serve' && SMSH.held === e)) I.down = false;   // still recovering from the last swing
     if (I.down) { e.charging = true; e.chargeT = 0; e.pressT = 0.2; e.pressHit = false; e.swingAnim = 0.15; }
     // pressing swing hits a shuttle that's already in reach right away; keep holding to charge a spike instead
     if (e.pressT > 0) {
         e.pressT -= dt;
         if (e.charging && !e.pressHit && SM.state === 'rally' && smInReach(e)) {
-            e.pressHit = true; e.charging = false; e.swingAnim = 0;
+            e.pressHit = true; e.charging = false; e.swingAnim = 0; e.swingCD = SM_SWING_CD;
             if (SM.aimMate && !e.overdrive) smSet(e, SM.aimMate); else smHit(e, 'lob', 0, SM.aim.x, SM.aim.z);
         }
     }
@@ -14118,10 +14121,10 @@ function smMyControl(e, dt, inp) {
         const c = clamp((e.chargeT - 0.12) / (SM_CHARGE_T - 0.12), 0, 1);
         smFaceTo(e, SM.aim.x, SM.aim.z);
         if (SM.state === 'serve' && SMSH.held === e) smServe(e, SM.aim.x, SM.aim.z);
-        else if (!e.pressHit) smStartSwing(e, c);
+        else if (!e.pressHit) { smStartSwing(e, c); e.swingCD = SM_SWING_CD; }
     }
     // set: stays ready for a moment, so pressing a little early still sets
-    if (I.set && SM.state === 'rally') { e.setT = 0.35; e.swingAnim = 0.4; }
+    if (I.set && SM.state === 'rally' && e.setCD <= 0) { e.setT = 0.35; e.setCD = SM_SET_CD; e.swingAnim = 0.4; }
     if (e.setT > 0) { e.setT -= dt; if (SM.state === 'rally' && smInReach(e)) { e.setT = 0; smSet(e); } }
     if (e.swingT > 0) {
         e.swingT -= dt;
@@ -14376,7 +14379,7 @@ function smFrame(dt) {
     if (!SM.active || !SM.me) return;
     const e = SM.me, C = SM.cam;
     if (isTouch) {   // touch drags turn the town camera: follow its changes
-        if (SM.tcy !== undefined) { C.yaw = clamp(C.yaw - (cam.yaw - SM.tcy), -0.95, 0.95); C.pitch = clamp(C.pitch + (cam.pitch - SM.tcp), 0.04, 0.62); }
+        if (SM.tcy !== undefined) { C.yaw -= cam.yaw - SM.tcy; C.pitch = clamp(C.pitch + (cam.pitch - SM.tcp), 0.04, 0.62); }
         SM.tcy = cam.yaw; SM.tcp = cam.pitch;
     }
     const f = smCamDir();
@@ -14445,6 +14448,8 @@ function smHud() {
     pc.querySelector('.cdt').textContent = e.powerCD > 0 ? Math.ceil(e.powerCD) : '';
     pc.classList.toggle('lit', e.overdrive);
     $('smADash').querySelector('.cd').style.setProperty('--p', `${(e.dashCD / SM_DASH_CD) * 100}%`);
+    $('smASwing').querySelector('.cd').style.setProperty('--p', `${((e.swingCD || 0) / SM_SWING_CD) * 100}%`);
+    $('smASet').querySelector('.cd').style.setProperty('--p', `${((e.setCD || 0) / SM_SET_CD) * 100}%`);
     const c = e.charging ? clamp((e.chargeT - 0.12) / (SM_CHARGE_T - 0.12), 0, 1) : 0;
     $('smCharge').classList.toggle('on', e.charging); $('smCharge').classList.toggle('full', c >= 1); $('smCharge').firstElementChild.style.width = `${c * 100}%`;
     $('smASwing').classList.toggle('lit', e.charging && c >= 1); $('smASet').classList.toggle('lit', SM.state === 'rally' && smInReach(e));
@@ -14739,7 +14744,7 @@ mgRegister({
     mouseMove(e, locked) {
         if (!locked && !isTouch) return true;
         const z = settings.sens || 1;
-        SM.cam.yaw = clamp(SM.cam.yaw + e.movementX * 0.0024 * z, -0.95, 0.95);
+        SM.cam.yaw = Math.atan2(Math.sin(SM.cam.yaw + e.movementX * 0.0024 * z), Math.cos(SM.cam.yaw + e.movementX * 0.0024 * z));   // all the way round
         SM.cam.pitch = clamp(SM.cam.pitch + e.movementY * 0.0018 * z, 0.04, 0.62);
         return true;
     },
