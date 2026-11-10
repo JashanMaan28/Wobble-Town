@@ -6,7 +6,7 @@
     <title>Wobble Town</title>
 <script>
 (function () {
-    var BUILD = 202611100426, K = 'wobbleTown.update.';
+    var BUILD = 202611100436, K = 'wobbleTown.update.';
     try {
         if (/[?&]noupdate\b/.test(location.search) || !BUILD) return;
         var b = +localStorage.getItem(K + 'build') || 0, data = b > BUILD && localStorage.getItem(K + 'html');
@@ -8452,7 +8452,7 @@ $('socClose').addEventListener('click', () => socClose());
 //  This file checks it in the background; a newer build is downloaded, saved in the browser,
 //  and from then on this file starts the newer build instead (see the boot script in <head>).
 // =====================================================================
-const BUILD = 202611100426;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
+const BUILD = 202611100436;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
 const UPD = { status: 'idle', latest: 0, notes: '', html: null, shown: false, err: '' };
 const UPD_KEY = 'wobbleTown.update.';
 const hostedHere = () => /^https?:$/.test(location.protocol) && !!location.host;
@@ -13791,7 +13791,7 @@ function smHit(e, kind, charge, tx, tz) {
     smTouch(e);
     e.stats.hits++; e.meter = Math.min(100, e.meter + (sol.kind === 'smash' ? 14 : 9));
     if (sol.kind === 'smash') e.stats.smashes++;
-    smHitFx(e, sol.kind);
+    smHitFx(e, sol.kind); smActForShot(e, sol.kind, rel);
     if (e.mine) { smTask('hits'); if (charge >= 0.5) smTask('charge'); }
     smLaunch(e, sol.v, sol.kind, curve);
 }
@@ -13812,7 +13812,7 @@ function smSet(e, to) {
     e.hitCD = 0.45; e.swingAnim = 0; e.swingN++;
     smTouch(e);
     e.stats.sets++; e.meter = Math.min(100, e.meter + 6);
-    smHitFx(e, 'set');
+    smHitFx(e, 'set'); smAct(e, 'set');
     if (e.mine && !to) smTask('set');
     smLaunch(e, [(tx - SMSH.px) / tFall, vy, (tz - SMSH.pz) / tFall], 'set', 0);
 }
@@ -13821,10 +13821,10 @@ function smServe(e, tx, tz) {
     const sol = smSolveShot(SMSH.px, SMSH.py, SMSH.pz, e.side, tx, tz, 'serve', 0, 0);
     SM.touches = [0, 0]; SM.touches[e.team] = 1; SM.lastHitTeam = e.team; SM.lastHitter = e; SM.rally = 1; SM.wallAfterHit = false;
     e.swingAnim = 0; e.swingN++; e.hitCD = 0.4;
-    smHitFx(e, 'serve');
+    smHitFx(e, 'serve'); smAct(e, 'serve');
     smLaunch(e, sol.v, 'serve', 0);
 }
-function smStartSwing(e, charge) { e.swingT = SM_SWING_WIN; e.swingCharge = charge; e.swingDone = false; e.swingAnim = 0; e.swingN++; smSnd.whoosh(); }
+function smStartSwing(e, charge) { smAct(e, charge >= 0.95 ? 'over' : 'side'); e.swingT = SM_SWING_WIN; e.swingCharge = charge; e.swingDone = false; e.swingAnim = 0; e.swingN++; smSnd.whoosh(); }
 function smDash(e, dx, dz) {
     if (e.dashCD > 0 || e.frozenT > 0) return;
     let l = Math.hypot(dx, dz); if (l < 0.1) { dx = 0; dz = -e.side; l = 1; }
@@ -13997,7 +13997,7 @@ function smAward(winner, reason, sub) {
 }
 function smApplyPoint(d) {
     const winner = d.w, myTeam = SM.me ? SM.me.team : 0, won = winner === myTeam;
-    SM.score = d.sc; SM.serveTeam = d.st; SM.server = d.sv;
+    SM.score = d.sc; SM.serveTeam = d.st; SM.server = d.sv; SM.ptWinner = winner;
     SM.state = d.over ? 'ending' : 'point'; SM.stateT = 0;
     const lh = SM.ents[d.lh];
     if (lh && lh.team === winner) {
@@ -14037,7 +14037,7 @@ function smHostEnd() {
 }
 function smShowResults(res) {
     if (!SM.active || SM.over) return;
-    SM.over = true; SM.state = 'over';
+    SM.over = true; SM.state = 'over'; SM.ptWinner = (res.sc || SM.score)[0] > (res.sc || SM.score)[1] ? 0 : 1;
     const sc = res.sc || SM.score, myTeam = SM.me ? SM.me.team : 0, won = sc[myTeam] > sc[1 - myTeam];
     smTask('play'); if (won) smTask('win');
     smAddXp((won ? 150 : 60) + sc[myTeam] * 5);
@@ -14181,6 +14181,127 @@ function smStep(dt, inp) {
 // =====================================================================
 //  ANIMATION, CAMERA, HUD
 // =====================================================================
+// =====================================================================
+//  ANIMATION: badminton moves on the town avatars (every limb, every player)
+//  A pose is a set of joint targets; limbs ease toward it. One-shot moves (smash, forehand, lift, set,
+//  serve) play from e.act; everything else (ready stance, sprint, shuffle, backpedal, dash lunge, jump,
+//  spike prep, wind-up, celebrate / slump) comes from what the player is doing right now.
+// =====================================================================
+const SM_ACT_DUR = { smash: 0.5, over: 0.45, side: 0.42, low: 0.45, set: 0.5, serve: 0.5 };
+function smAct(e, k) { e.act = { k, t: 0, dur: SM_ACT_DUR[k] || 0.45 }; }
+function smActForShot(e, kind, rel) { smAct(e, kind === 'smash' ? 'smash' : kind === 'set' ? 'set' : kind === 'serve' ? 'serve' : kind === 'drive' ? 'side' : rel < 0.3 ? 'low' : rel < 0.7 ? 'side' : 'over'); }
+const SM_POSE0 = { aLx: 0, aLz: 0, aRx: 0, aRz: 0, lLx: 0, lLz: 0, lRx: 0, lRz: 0, bY: 0, bX: 0, bYaw: 0, bZ: 0, hX: 0, hY: 0 };
+const smEase = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+const smPh = (p, a, b) => smEase((p - a) / (b - a));   // 0 → 1 between a and b
+function smPose(e, dt) {
+    const ch = e.ch, av = ch.av; if (!av) return;
+    const A = e.an || (e.an = Object.assign({}, SM_POSE0, { ph: 0, lx: ch.pos.x, lz: ch.pos.z, vx: 0, vz: 0, air: false, landT: 0 }));
+    // velocity from how the character actually moved (the same for remote players)
+    const ivx = dt > 0 ? (ch.pos.x - A.lx) / dt : 0, ivz = dt > 0 ? (ch.pos.z - A.lz) / dt : 0; A.lx = ch.pos.x; A.lz = ch.pos.z;
+    const kv = Math.min(1, dt * 12); A.vx = lerp(A.vx, clamp(ivx, -90, 90), kv); A.vz = lerp(A.vz, clamp(ivz, -90, 90), kv);
+    const sp = Math.hypot(A.vx, A.vz) / SMS, fy = Math.sin(ch.yaw), fz = Math.cos(ch.yaw);
+    const fwd = (A.vx * fy + A.vz * fz) / SMS, side = (A.vx * fz - A.vz * fy) / SMS;   // m/s ahead / to the left
+    const air = ch.pos.y > 0.3;
+    if (A.air && !air) A.landT = 0.18; A.air = air; A.landT = Math.max(0, A.landT - dt);
+    const t = simT + e.i * 0.7, T = Object.assign({}, SM_POSE0), ws = SM.state, show = ws === 'point' || ws === 'ending' || SM.over;
+    let k = 14;   // how quickly the limbs follow (per second)
+    const ready = () => { T.bY = -0.22 + Math.sin(t * 5) * 0.05; T.lLx = -0.35; T.lRx = 0.3; T.lLz = 0.12; T.lRz = -0.12; T.bX = 0.12; T.aRx = -1.25; T.aRz = -0.25; T.aLx = -0.75; T.aLz = 0.35; };
+    if (e.act) { e.act.t += dt; if (e.act.t > e.act.dur) e.act = null; }
+    if (e.frozenT > 0) k = 0;   // stuck in the ice, exactly as you were
+    else if (e.act) {
+        const a = e.act, p = a.t / a.dur;
+        k = 30; ready();
+        if (a.k === 'smash' || a.k === 'over') {   // overhead: cocked behind the head, whip through, follow down
+            const hit = smPh(p, 0.05, 0.3), rec = smPh(p, 0.55, 1);
+            T.aRx = lerp(lerp(-3.6, -0.5, hit), -1.2, rec); T.aRz = lerp(-0.2, 0.35, hit);
+            T.aLx = lerp(-2.8, 0.3, hit); T.aLz = 0.3;
+            T.bX = lerp(-0.25, a.k === 'smash' ? 0.45 : 0.25, hit) * (1 - rec) + 0.12 * rec;
+            T.bYaw = lerp(-0.5, 0.45, hit) * (1 - rec);
+            T.lLx = lerp(-0.5, 0.2, hit); T.lRx = lerp(0.4, -0.3, hit);
+            if (air) { T.lLx = -0.9; T.lRx = 0.5; }
+        } else if (a.k === 'side') {   // forehand: arm out, body unwinds across
+            const hit = smPh(p, 0.05, 0.35), rec = smPh(p, 0.6, 1);
+            T.aRx = -1.45; T.aRz = lerp(lerp(-1.3, 0.5, hit), -0.25, rec);
+            T.bYaw = lerp(-0.7, 0.6, hit) * (1 - rec);
+            T.aLx = -0.9; T.aLz = lerp(0.9, 0.2, hit);
+            T.lLx = -0.6; T.lRx = 0.5; T.bY = -0.42; T.bZ = lerp(0.12, -0.1, hit) * (1 - rec);
+        } else if (a.k === 'low') {   // lift: low lunge, scoop it up
+            const hit = smPh(p, 0.08, 0.4);
+            T.aRx = lerp(0.9, -2.3, hit); if (p > 0.6) T.aRx = lerp(-2.3, -1.25, smPh(p, 0.6, 1)); T.aRz = -0.15;
+            T.bY = lerp(-0.85, -0.3, hit); T.bX = lerp(0.45, 0.05, hit);
+            T.lLx = -0.95; T.lRx = 0.75; T.aLx = lerp(0.6, -1.2, hit); T.aLz = 0.4;
+        } else if (a.k === 'set') {   // two-handed push up, knees then extend
+            const up = smPh(p, 0.08, 0.35), rec = smPh(p, 0.65, 1);
+            T.aRx = T.aLx = lerp(lerp(-2.4, -3.05, up), -1.2, rec); T.aRz = 0.25 * (1 - rec); T.aLz = -0.25 * (1 - rec);
+            T.bY = lerp(-0.6, 0.15, up) * (1 - rec) - 0.25 * rec; T.bX = lerp(0.1, -0.15, up) * (1 - rec);
+            T.hX = -0.45 * (1 - rec); T.lLx = -0.2; T.lRx = 0.2;
+        } else if (a.k === 'serve') {   // drop the shuttle, underhand flick
+            const hit = smPh(p, 0.1, 0.4), rec = smPh(p, 0.6, 1);
+            T.aRx = lerp(lerp(0.9, -2.0, hit), -1.25, rec); T.aRz = -0.2;
+            T.aLx = lerp(-1.4, -0.2, smPh(p, 0, 0.15)); T.aLz = 0.2;
+            T.bX = lerp(0.25, -0.05, hit); T.bYaw = lerp(-0.35, 0.2, hit) * (1 - rec);
+            T.lLx = -0.45; T.lRx = 0.35;
+        }
+    } else if (show) {   // between points: the winners celebrate, the others slump
+        if (e.team === SM.ptWinner) { k = 12; T.bY = Math.abs(Math.sin(t * 7)) * 0.5; T.aLz = 2.7 + Math.sin(t * 9) * 0.25; T.aRz = -2.5 - Math.sin(t * 9) * 0.25; T.lLx = Math.sin(t * 7) * 0.3; T.lRx = -T.lLx; if (SM.over) T.bYaw = Math.sin(t * 3) * 0.7; T.hX = -0.2; }
+        else { k = 5; T.hX = 0.55; T.bX = 0.25; T.aLx = 0.15; T.aRx = -0.3; T.aLz = 0.05; T.aRz = -0.05; T.bY = -0.15; }
+    } else if (air) {
+        k = 16;
+        const prep = e.charging || (SMSH.py > e.p.y + 2 && Math.hypot(SMSH.px - e.p.x, SMSH.pz - e.p.z) < 3.5);
+        if (prep) { T.aRx = -3.6; T.aRz = -0.2; T.aLx = -2.9; T.aLz = 0.25; T.bX = -0.22; T.bYaw = -0.45; T.lLx = -0.9; T.lRx = 0.45; T.hX = -0.35; }   // spike prep: off-arm points up at it
+        else { const up = ch.vel.y > 0 || (e.peer && e.peer.last && e.peer.last.st === 'jump'); T.aRx = up ? -2.4 : -1.6; T.aLx = up ? -2.2 : -1.2; T.aLz = 0.6; T.aRz = -0.5; T.lLx = -0.8; T.lRx = up ? 0.2 : -0.4; T.bX = 0.1; }
+    } else if (sp > SM_SPEED * 1.6) {   // dash: a low lunge, arms trailing
+        k = 25;
+        const ahead = fwd >= Math.abs(side) * 0.6;
+        T.bY = -0.6; T.bX = ahead ? 0.55 : 0.2; T.lLx = -1.05; T.lRx = 0.9; T.aLx = 0.9; T.aRx = 0.6; T.aRz = -0.4; T.aLz = 0.3;
+        if (!ahead) { T.bZ = side > 0 ? -0.35 : 0.35; T.lLz = side > 0 ? 0.6 : 0.1; T.lRz = side > 0 ? -0.1 : -0.6; }
+    } else if (e.charging) {   // winding up: wide base, racket back, off-arm aiming
+        k = 10; const c = clamp(e.chargeT / SM_CHARGE_T, 0, 1);
+        T.bY = -0.5 + Math.sin(t * 30) * 0.02 * c; T.lLx = -0.55; T.lRx = 0.5; T.lLz = 0.2; T.lRz = -0.2;
+        T.aRx = lerp(-1.6, -3.5, c); T.aRz = -0.2; T.aLx = -2.0; T.aLz = 0.3; T.bYaw = -0.5 * c; T.bX = -0.12 * c; T.hX = -0.25;
+    } else if (SMSH.held === e && ws === 'serve') {   // serving: shuttle held out, racket back
+        ready(); T.aLx = -1.35; T.aLz = 0.15; T.aRx = 0.6; T.aRz = -0.35; T.bX = 0.2; T.bYaw = -0.25;
+    } else if (sp > 1.2) {
+        const runK = clamp(sp / SM_SPEED, 0.3, 1.3);
+        k = 18;
+        if (Math.abs(side) > Math.abs(fwd) * 1.2) {   // side shuffle
+            A.ph += dt * (6 + sp * 1.4);
+            const s = Math.sin(A.ph);
+            ready(); T.lLx = T.lRx = 0; T.lLz = 0.15 + Math.max(0, s) * 0.45; T.lRz = -0.15 - Math.max(0, -s) * 0.45;
+            T.bY = -0.4 + Math.abs(Math.cos(A.ph)) * 0.18; T.bZ = (side > 0 ? -1 : 1) * 0.12;
+        } else if (fwd < -1) {   // backpedal
+            A.ph += dt * (5 + sp * 1.2);
+            const s = Math.sin(A.ph);
+            ready(); T.lLx = s * 0.55; T.lRx = -s * 0.55; T.bX = -0.12; T.bY = -0.25 + Math.abs(s) * 0.12; T.aLx = -0.9 + s * 0.3;
+        } else {   // sprint: lean in, big strides, off-arm pumping, racket held up
+            A.ph += dt * (4 + sp * 1.25);
+            const s = Math.sin(A.ph);
+            T.lLx = s * 1.05 * runK; T.lRx = -s * 1.05 * runK;
+            T.aLx = -s * 1.2 * runK - 0.3; T.aLz = 0.15; T.aRx = -1.1 + s * 0.35 * runK; T.aRz = -0.3;
+            T.bX = 0.28 * runK; T.bY = Math.abs(Math.cos(A.ph)) * 0.3 * runK - 0.1; T.bZ = Math.sin(A.ph) * 0.04; T.hX = -0.15;
+        }
+    } else ready();
+    if (k > 0) {
+        if (A.landT > 0) T.bY -= 0.45 * (A.landT / 0.18);   // landing dip
+        if (e.slowT > 3.3) { T.aLz = 1.3 + Math.sin(t * 25) * 0.5; T.aRz = -1.3 - Math.sin(t * 25) * 0.5; T.bZ = Math.sin(t * 15) * 0.15; }   // rattled by a Tremor
+        if (!show) {   // eyes on the shuttle
+            const dx = SMSH.px - e.p.x, dz = SMSH.pz - e.p.z, rel = Math.atan2(dx, dz) - ch.yaw - T.bYaw;
+            T.hY = clamp(Math.atan2(Math.sin(rel), Math.cos(rel)), -0.9, 0.9);
+            T.hX -= clamp(Math.atan2(SMSH.py - e.p.y - 1.6, Math.hypot(dx, dz) + 0.5), -0.5, 0.7) * 0.8;
+        }
+        const f = 1 - Math.exp(-k * dt);
+        for (const key in SM_POSE0) A[key] = lerp(A[key], T[key], f);
+    }
+    av.armL.rotation.x = A.aLx; av.armL.rotation.z = A.aLz; av.armR.rotation.x = A.aRx; av.armR.rotation.z = A.aRz;
+    av.legL.rotation.x = A.lLx; av.legL.rotation.z = A.lLz; av.legR.rotation.x = A.lRx; av.legR.rotation.z = A.lRz;
+    av.body.position.y = A.bY; av.body.rotation.set(A.bX, A.bYaw, A.bZ);
+    av.headPivot.rotation.x = A.hX; av.headPivot.rotation.y = A.hY;
+}
+function smResetPose(av) {
+    if (!av) return;
+    av.body.position.y = 0; av.body.rotation.set(0, 0, 0); av.headPivot.rotation.set(0, 0, 0);
+    for (const l of [av.armL, av.armR, av.legL, av.legR]) l.rotation.set(0, 0, 0);
+}
 // charging: the racket head glows brighter, sparks fly and it starts to shake; full charge pulses gold with sparkles
 const _smV = new V3();
 function smRacketFx(e, dt) {
@@ -14192,7 +14313,7 @@ function smRacketFx(e, dt) {
     R.glow.scale.setScalar(full ? 3.4 + Math.sin(simT * 22) * 0.5 : 0.6 + c * 2.4);
     R.head.scale.set(0.8, 1, 1).multiplyScalar(full ? 1.06 + Math.sin(simT * 22) * 0.04 : 1);
     if (c > 0 || e.overdrive) {
-        if (c > 0.3 && !full) { e.armX += (Math.random() - 0.5) * 0.04 * c; }   // a little shake while it builds
+        if (c > 0.3 && !full && e.an) { e.an.aRx += (Math.random() - 0.5) * 0.04 * c; }   // a little shake while it builds
         const rate = full ? 0.9 : c * 0.45;
         if (Math.random() < rate) {
             R.head.getWorldPosition(_smV); SM.group.worldToLocal(_smV);
@@ -14225,19 +14346,12 @@ function smAnimate(dt) {
         if (e.peer) {
             mgPeerStep(e.peer, dt); smSyncP(e);
             const L = e.peer.last;
-            if (L) { if (L.c && !e.charging) e.chargeT = 0; e.charging = !!L.c; if (e.charging) e.chargeT += dt; if (L.sn !== undefined && L.sn !== e.swingN) { e.swingN = L.sn; e.swingAnim = 0; } }
+            if (L) { if (L.c && !e.charging) e.chargeT = 0; e.charging = !!L.c; if (e.charging) e.chargeT += dt; if (L.sn !== undefined && L.sn !== e.swingN) { e.swingN = L.sn; e.swingAnim = 0; if (!e.act || e.act.t > 0.15) smAct(e, 'side'); } }
         } else if (e !== SM.me) e.ch.animate(dt, simT);
         smSetRacket(e);
         if (!e.mine && e.ch.av && !e.ch.av.root.userData.smOut) { e.ch.av.root.userData.smOut = true; smOutline(e.ch.av.root, SM_COL[e.team]); }
         if (e.mine && e.ch.tag) e.ch.tag.visible = false;   // your own name would sit on the reticle
-        // the racket arm: rest, wind up while charging, sweep on a swing
-        const av = e.ch.av; e.swingAnim = Math.min(1, e.swingAnim + dt * 5.5);
-        let rx, rz;
-        if (e.charging) { rx = lerp(-0.6, -3.5, Math.min(1, (e.chargeT || 0.3) * 4)); rz = 0.3; }
-        else if (e.swingAnim < 1) { const k = e.swingAnim, s = 1 - Math.pow(1 - k, 3); rx = k < 0.65 ? lerp(-3.4, -0.4, s / 0.95) : lerp(-0.4, -0.8, (k - 0.65) / 0.35); rz = lerp(0.3, -0.5, s); }
-        else { rx = -0.8 + Math.sin(simT * 2 + e.i) * 0.05; rz = 0.15; }
-        e.armX = lerp(e.armX === undefined ? rx : e.armX, rx, e.charging ? 0.25 : 0.6); e.armZ = lerp(e.armZ === undefined ? rz : e.armZ, rz, 0.5);
-        av.armR.rotation.x = e.armX; av.armR.rotation.z = e.armZ;
+        smPose(e, dt);
         if (e.racket) smRacketFx(e, dt);
         const V = e.vis, P = e.p, ch = e.chargeT || 0;
         V.ringM.position.set(P.x, 0.02, P.z); V.ringM.scale.setScalar((SM.aimMate === e ? 1.5 : 1) / (1 + P.y * 0.4)); V.ringM.material.color.set(SM.aimMate === e ? '#f1c40f' : SM_COL[e.team]);
@@ -14405,7 +14519,7 @@ function smLeave(keepLobby) {
     $('smashHud').classList.add('hidden'); $('smashResults').classList.add('hidden'); $('smashLobby').classList.add('hidden');
     me.spawnFn = null; me.vel.set(0, 0, 0); me.emote = null;
     if (me.dead) { me.deadT = 99; me.updateDead(0); }
-    me.av.armR.rotation.set(0, 0, 0);
+    smResetPose(me.av);
     me.pos.set(-226, 0, -26); me.yaw = 0; me.grounded = true; if (me.tag) me.tag.visible = true;
     cam.first = false; cam.shiftLock = SM.saved ? SM.shift : cam.shiftLock;
     camera.fov = SM.saved ? SM.saved.fov : 70; camera.updateProjectionMatrix(); SM.saved = null;
@@ -14541,7 +14655,7 @@ function smNetGot(d, from) {
             if (SM.state === 'serve' || SM.state === 'countdown') { SM.state = 'rally'; SM.stateT = 0; }
             e.stats[d.kd === 'set' ? 'sets' : 'hits']++; if (d.kd === 'smash') e.stats.smashes++;
             e.swingAnim = 0;
-            smHitFx(e, d.kd);
+            smHitFx(e, d.kd); smActForShot(e, d.kd, clamp((SMSH.py - e.p.y - 0.4) / 2.6, 0, 1));
             smPredict();
             if (host && SM.touches[e.team] > 3) smAward(1 - e.team, 'TOO MANY TOUCHES', 'Only 3 touches per side');
             break;
