@@ -1,0 +1,51 @@
+        /* ---------- Wobble Wings ---------- */
+        #wingsHud { position: fixed; inset: 0; z-index: 16; pointer-events: none; color: #fff; font-weight: 800; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
+        #wingsHud kbd { background: #f2f4f5; color: #111; border-radius: 4px; padding: 0 4px; font-size: 0.66rem; text-shadow: none; }
+        #wgFlash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+        #wgTop { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; white-space: nowrap; }
+        #wgTop .pill { background: rgba(8,12,24,0.7); border-radius: 12px; padding: 6px 14px; font-size: 1rem; }
+        #wgTop .clk { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+        #wgTop .b { color: #4cc9ff; } #wgTop .r { color: #ff5a5a; }
+        #wgFeed { position: absolute; top: 200px; right: 14px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; font-size: 0.82rem; }
+        #wgFeed div { background: rgba(8,12,24,0.65); padding: 3px 10px; border-radius: 8px; }
+        #wgRadar { position: absolute; top: 14px; right: 14px; width: 170px; height: 170px; border-radius: 50%; background: rgba(8,20,30,0.55); border: 2px solid rgba(120,220,255,0.4); }
+        #wgMarks { position: absolute; inset: 0; }
+        .wgm { position: absolute; transform: translate(-50%, -50%); text-align: center; font-size: 0.7rem; }
+        .wgm .box { width: 34px; height: 34px; border: 2px solid #ff5a5a; border-radius: 4px; margin: 0 auto; }
+        .wgm.mate .box { border-color: #4cc9ff; border-radius: 50%; width: 18px; height: 18px; }
+        .wgm.lock .box { border-color: #ffd23f; transform: rotate(45deg); box-shadow: 0 0 12px #ffd23f; }
+        .wgm .hp { width: 34px; height: 4px; background: rgba(0,0,0,0.5); margin: 2px auto 0; border-radius: 2px; overflow: hidden; }
+        .wgm .hp i { display: block; height: 100%; background: #5bd75b; }
+        .wgm .ring { position: absolute; left: 50%; top: 17px; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: conic-gradient(#ffd23f var(--p), transparent 0); -webkit-mask: radial-gradient(circle, transparent 23px, #000 24px); mask: radial-gradient(circle, transparent 23px, #000 24px); }
+        .wgm.edge .box { width: 0; height: 0; border: 9px solid transparent; border-bottom: 16px solid #ff5a5a; border-radius: 0; }
+        #wgCross { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border: 2px solid rgba(255,255,255,0.8); border-radius: 50%; }
+        #wgCross i { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; background: #fff; border-radius: 50%; }
+        #wgHit { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; opacity: 0; background: linear-gradient(45deg, transparent 46%, #fff 46%, #fff 54%, transparent 54%), linear-gradient(-45deg, transparent 46%, #fff 46%, #fff 54%, transparent 54%); -webkit-mask: radial-gradient(circle, transparent 12px, #000 13px); mask: radial-gradient(circle, transparent 12px, #000 13px); }
+        #wgWarn { position: absolute; top: 26%; left: 50%; transform: translateX(-50%); font-size: 1.6rem; color: #ff4d4d; animation: wgBlink 0.4s steps(2) infinite; }
+        @keyframes wgBlink { 50% { opacity: 0.2; } }
+        #wgMsg { position: absolute; top: 18%; left: 0; right: 0; text-align: center; font-size: 2.4rem; letter-spacing: 2px; }
+        #wgMsg small { display: block; font-size: 1rem; color: #dfe6e9; }
+        #wgBottom { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; background: rgba(8,12,24,0.7); border-radius: 14px; padding: 8px 14px; }
+        .wgb span { display: block; font-size: 0.6rem; letter-spacing: 1px; color: #c9d1d9; }
+        .wgb .bar { width: 110px; height: 9px; background: rgba(255,255,255,0.15); border-radius: 5px; overflow: hidden; }
+        .wgb .bar i { display: block; height: 100%; }
+        .bar.hp i { background: linear-gradient(90deg, #5bd75b, #a7f070); } .bar.bo i { background: #4cc9ff; } .bar.he i { background: linear-gradient(90deg, #ffd23f, #ff5a1a); }
+        .wgk { display: flex; align-items: center; gap: 6px; opacity: 0.45; font-size: 0.72rem; max-width: 150px; } .wgk.on { opacity: 1; } .wgk b { font-size: 1.3rem; }
+        .wgk small { font-size: 0.62rem; font-weight: 700; white-space: nowrap; }
+        .wgspd { font-size: 1.1rem; min-width: 90px; text-align: right; font-variant-numeric: tabular-nums; }
+        #wgDead { position: absolute; top: 34%; left: 0; right: 0; text-align: center; font-size: 2.6rem; color: #ff6b6b; }
+        #wgDead small { display: block; font-size: 1.1rem; color: #fff; }
+        #wgClick { position: absolute; left: 50%; top: 60%; transform: translateX(-50%); background: rgba(10,12,20,0.7); padding: 10px 18px; border-radius: 12px; text-align: center; }
+        #wgClick small { display: block; font-size: 0.75rem; color: #c8d6e5; }
+        .wg-how { display: grid; gap: 6px; margin-bottom: 10px; font-size: 0.8rem; color: var(--sub); }
+        .wg-how b { color: #fff; margin-right: 6px; }
+        #wingsLobby .lobby { width: min(640px, 95vw); max-height: 96vh; overflow-y: auto; }
+        #wingsLobby .lobby h2 span, #wingsResults h2 span { color: #4cc9ff; }
+        #wingsLobby .setrow { padding: 7px 14px; margin-bottom: 7px; }
+        #wingsResults .lobby { width: min(620px, 95vw); text-align: center; }
+        #wrTable { display: grid; gap: 4px; margin: 6px 0 12px; text-align: left; font-size: 0.86rem; }
+        #wrTable .r { display: grid; grid-template-columns: 30px 1fr 70px 70px; gap: 6px; padding: 5px 10px; border-radius: 8px; background: rgba(255,255,255,0.05); }
+        #wrTable .r.hd { background: none; color: var(--sub); font-size: 0.7rem; letter-spacing: 1px; }
+        #wrTable .r.me { outline: 2px solid #ffd23f; }
+        #wrTable .t0 { border-left: 4px solid #4cc9ff; } #wrTable .t1 { border-left: 4px solid #ff5a5a; }
+        .touch #wgBottom .wgk small { display: none; }

@@ -108,6 +108,7 @@ const XG = [
     { id: 'smash', name: 'Wobbly Smash', icon: '🏸', desc: 'Arena badminton: set it up, jump and smash', obj: 'Wobbly Smash', where: 'West end of Main Street' },
     { id: 'camo', name: 'Paint & Seek', icon: '🎨', desc: 'Paint yourself to blend in, then don\'t move', obj: 'Paint & Seek', where: 'East end of Main Street' },
     { id: 'cards', name: 'Wobble Bluff', icon: '🃏', desc: 'Bluffing card game: sit at the table to join', obj: 'Wobble Bluff', where: 'Bluff Café, Main Street' },
+    { id: 'wings', name: 'Wobble Wings', icon: '🛩️', desc: 'Dogfight: lock on, fire missiles, blow up planes', obj: 'Wobble Wings', where: 'Hangar at the airfield' },
     { id: 'plane', name: 'Airfield', icon: '✈️', desc: 'Hop in a plane and fly over the town', pos: () => new V3(-205, 0, -128), where: 'North of the shops' },
     { id: 'obby', name: 'The Obby', icon: '🧗', desc: 'Parkour over the lava · checkpoints on the way', pos: () => new V3(-174, 0.8, 34), where: 'Behind the park' }
 ];
@@ -340,7 +341,7 @@ function xAskFollow(id) {
 // =====================================================================
 //  READY UP: in an online lobby, click Ready (or press R); when everyone's ready the game starts by itself
 // =====================================================================
-const XRDY = { brawl: ['brawlLobby', () => bLobbyStart()], kart: ['kartLobby', () => kLobbyStart()], arena: ['arenaLobby', () => startArena()], prop: ['propLobby', () => phLobbyStart()], smash: ['smashLobby', () => smLobbyStart()], camo: ['camoLobby', () => caLobbyStart()] };
+const XRDY = { brawl: ['brawlLobby', () => bLobbyStart()], kart: ['kartLobby', () => kLobbyStart()], arena: ['arenaLobby', () => startArena()], prop: ['propLobby', () => phLobbyStart()], smash: ['smashLobby', () => smLobbyStart()], wings: ['wingsLobby', () => wgLobbyStart()], camo: ['camoLobby', () => caLobbyStart()] };
 X.rdyT = 0; X.rdyG = null;
 function xReadyMark(id) {
     for (const g in XRDY) { const m = Net.matches[g]; if (m && m.state === 'lobby' && (m.ready || []).includes(id) && m.members.includes(id)) return '<b class="xrdy" title="Ready">✅</b>'; }

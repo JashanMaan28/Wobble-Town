@@ -266,6 +266,8 @@ function caBuildMap() {
         m.q = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => ({ x0: sx < 0 ? x0 + 0.5 : cx + 6.5, x1: sx < 0 ? cx - 6.5 : x1 - 0.5, z0: sz < 0 ? z0 + 0.5 : cz + 6.5, z1: sz < 0 ? cz - 6.5 : z1 - 0.5 }));
         CA_ROOMS.push(m);
     }
+    // invisible barriers just outside the outer walls, far above the wall tops: no climbing out of the building
+    caBlock(-98, 0, -82, -97, 150, 87); caBlock(97, 0, -82, 98, 150, 87); caBlock(-98, 0, -82, 98, 150, -81); caBlock(-98, 0, 86, 98, 150, 87);
     caCeilings();   // ceilings over every room but the atrium: things to stick to (no shadows, so the rooms stay bright)
     const [A, B, C, D, E, F, G, Hh, I] = CA_ROOMS;
     A.name = 'Rainbow Hall'; B.name = 'Checker Gallery'; C.name = 'Paint Store'; D.name = 'Confetti Room'; E.name = 'Atrium'; F.name = 'Toy Box'; G.name = 'Mural Garden'; Hh.name = 'Canvas Studio'; I.name = 'Lounge';
@@ -1289,6 +1291,7 @@ function caClimbStep(dt, inp, fr) {
 }
 function caMeMove(dt, inp) {
     const e = CA.me, fr = caFrozen(), wish = new V3();
+    me.pos.x = clamp(me.pos.x, CAX - 96 * CA_S + 0.6, CAX + 96 * CA_S - 0.6); me.pos.z = clamp(me.pos.z, CAZ - 80 * CA_S + 0.6, CAZ + 85 * CA_S - 0.6);   // never outside the map
     CA.climbCd = Math.max(0, (CA.climbCd || 0) - dt);
     if (CA.clim) { if (CA.phase === 'over' || CA.spectating) caLetGo(false); else { caClimbStep(dt, inp, fr); return; } }
     if (!fr) { const fwd = new V3(-Math.sin(CA.cy), 0, -Math.cos(CA.cy)), right = new V3(Math.cos(CA.cy), 0, -Math.sin(CA.cy)); wish.addScaledVector(fwd, inp.y).addScaledVector(right, inp.x); }

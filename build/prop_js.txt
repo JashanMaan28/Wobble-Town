@@ -186,6 +186,9 @@ function phBuildTown() {
     S(90, 0, -70, 91, 28, -50, mOut); S(90, 0, -30, 91, 28, 70, mOut); S(90, 14, -50, 91, 28, -30, mOut);
     D(89.6, 14, -50.6, 91.6, 15.4, -29.4, mRailT); D(90.2, 15.4, -50, 91.8, 17, -30, cmat('#c0c6cc', { metal: 0.4 }));
     S(-91, 28, -71, 91, 29.5, 71, mRoof);
+    // invisible barriers: the building and the loading dock are the whole map
+    solid(PHX - 92, 0, PHZ - 72, PHX - 91, 200, PHZ + 72, null); solid(PHX + 152, 0, PHZ - 72, PHX + 153, 200, PHZ + 72, null);
+    solid(PHX - 92, 0, PHZ - 73, PHX + 153, 200, PHZ - 71, null); solid(PHX - 92, 0, PHZ + 71, PHX + 153, 200, PHZ + 73, null);
     for (let x = -80; x <= 80; x += 20) for (let z = -60; z <= 60; z += 20) D(x - 3, 27.4, z - 0.8, x + 3, 28, z + 0.8, mLight);
     D(-20.5, 10.6, 69.9, 0.5, 11.4, 71.1, mRailT); D(-10.3, 0, 70, -9.7, 11, 70.8, mRailT); D(-20.5, 0, 69.9, -19.9, 11, 71.1, mRailT); D(-0.1, 0, 69.9, 0.5, 11, 71.1, mRailT);
     // inside walls (with doorways), the staff room where the seekers wait
@@ -1136,6 +1139,7 @@ function phSeekerThink(e, dt) {
 const phCamDir = () => new V3(0, 0, -1).applyQuaternion(camera.quaternion);
 function phStepMe(dt, inp) {
     const e = PH.me; if (!e || e.gone) return;
+    me.pos.x = clamp(me.pos.x, PHX - 89.5, PHX + 151); me.pos.z = clamp(me.pos.z, PHZ - 69.5, PHZ + 70);   // never outside the map
     if (e.role !== 'hider') PH.peek = false;
     if (e.role === 'spec' || PH.peek) {
         me.vel.set(0, 0, 0); cam.first = false;

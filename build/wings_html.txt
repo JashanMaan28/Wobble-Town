@@ -1,0 +1,47 @@
+<!-- Wobble Wings HUD -->
+<div id="wingsHud" class="hidden">
+    <div id="wgFlash"></div>
+    <div id="wgTop"></div>
+    <div id="wgFeed"></div>
+    <canvas id="wgRadar" width="170" height="170"></canvas>
+    <div id="wgMarks"></div>
+    <div id="wgCross"><i></i></div>
+    <div id="wgHit"></div>
+    <div id="wgWarn" class="hidden">⚠ MISSILE ⚠</div>
+    <div id="wgMsg"></div>
+    <div id="wgBottom">
+        <div class="wgb"><span>HULL</span><div class="bar hp"><i id="wgHp"></i></div></div>
+        <div class="wgb"><span>BOOST</span><div class="bar bo"><i id="wgBoost"></i></div></div>
+        <div class="wgb"><span>GUNS</span><div class="bar he"><i id="wgHeat"></i></div></div>
+        <div class="wgk" id="wgMis"><b>🚀</b><small>Missile <kbd>RMB</kbd>/<kbd>Q</kbd></small></div>
+        <div class="wgk" id="wgFl"><b>✨</b><small>Flares <kbd>E</kbd></small></div>
+        <div class="wgspd" id="wgSpd"></div>
+    </div>
+    <div id="wgDead" class="hidden"></div>
+    <div id="wgClick" class="hidden">Click to fly with the mouse<small><kbd>Esc</kbd> menu</small></div>
+</div>
+<div id="wingsLobby" class="overlay hidden">
+    <div class="lobby">
+        <h2>WOBBLE <span>WINGS</span></h2>
+        <p>Dogfight over huge maps. Keep your nose on an enemy to lock on, then fire a homing missile, or shred them with the guns. Fly through rings for boost and repairs, drop flares when a missile is on your tail, and don't fly into the scenery.</p>
+        <div class="wg-how">
+            <div><b>✈ Fly</b><kbd>Mouse</kbd> steer · <kbd>A</kbd>/<kbd>D</kbd> turn · <kbd>W</kbd>/<kbd>S</kbd> throttle · <kbd>Shift</kbd> boost</div>
+            <div><b>🔫 Fight</b><kbd>Click</kbd> / <kbd>F</kbd> guns (hold) · <kbd>Right click</kbd> / <kbd>Q</kbd> missile when locked · <kbd>E</kbd> flares</div>
+        </div>
+        <div class="setrow"><div>Mode</div><div class="seg" id="wlMode"></div></div>
+        <div class="setrow"><div>Map</div><div class="seg" id="wlMap"></div></div>
+        <div class="setrow"><div>Kills to win<small>Teams: double, for the whole team</small></div><div class="seg" id="wlKills"></div></div>
+        <div class="setrow"><div>Pilots<small>Bots fill the empty spots</small></div><div class="seg" id="wlN"></div></div>
+        <div class="setrow"><div>Bot skill</div><div class="seg" id="wlDiff"></div></div>
+        <div id="wlOnline" class="mpPanel hidden"></div>
+        <div class="edfoot"><button class="obtn" id="wlBack">Back <small style="color:var(--sub)">Esc</small></button><button class="obtn solid" id="wlStart">Take off! <small>Enter</small></button></div>
+    </div>
+</div>
+<div id="wingsResults" class="overlay hidden">
+    <div class="lobby">
+        <h2 id="wrTitle">VICTORY</h2>
+        <p id="wrSub"></p>
+        <div id="wrTable"></div>
+        <div class="edfoot"><button class="obtn" id="wrTown">Back to Town <small style="color:var(--sub)">Esc</small></button><button class="obtn solid" id="wrAgain">Rematch <small>Enter</small></button></div>
+    </div>
+</div>
