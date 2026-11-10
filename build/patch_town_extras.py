@@ -97,5 +97,14 @@ sub("            case 'match': this.matches[m.g] = m.m; this.fire('match', m.g, 
 sub("            case 'dm': case 'party':", "            case 'dm': if (m.d && typeof m.d.k === 'string' && m.d.k.startsWith('ask')) { xAskGot(m); break; } // falls through\n            case 'party':")
 sub("['Games menu', 'G or the Games button · every game in town, who\\'s playing, and a ride there'],", "['Games menu', 'G or the Games button · every game in town, who\\'s playing, and a ride there · 👁 Watch a match that\\'s on'], ['Where people are', 'Esc → People shows where everyone is: in town, in a lobby, playing or watching · Go to, Join, Watch or Ask to join them'], ['Ready up', 'In an online lobby press R or click Ready · when everyone is ready the game starts'], ['Away', 'After 3 minutes without input you\\'re marked 💤 away and leave lobbies that haven\\'t started'], ['Chat', '↑/↓ in the chat box: your last messages · your name in someone\\'s message is highlighted'],")
 
+# ---------- Settings → Bot chat: hide the bots' small talk (chat lines and speech bubbles) ----------
+sub("leftDrag: true };", "leftDrag: true, botChat: true };")
+sub("const line = pick(BOT_LINES); ch.say(line); if (!ch.blocked) chatMsg(ch, line);", "const line = pick(BOT_LINES); if (settings.botChat) { ch.say(line); if (!ch.blocked) chatMsg(ch, line); }")
+sub("setTimeout(() => { b.ch.say(reply); chatMsg(b.ch, reply); }, 900 + Math.random() * 1800);", "setTimeout(() => { if (!settings.botChat) return; b.ch.say(reply); chatMsg(b.ch, reply); }, 900 + Math.random() * 1800);")
+sub("p.say(pick(['yay friends!', 'accepted :)', 'hi friend!']));", "if (settings.botChat) p.say(pick(['yay friends!', 'accepted :)', 'hi friend!']));")
+sub("target.say(l); chatMsg(target, l);", "if (settings.botChat) { target.say(l); chatMsg(target, l); }")
+sub("""        <div class="setrow"><div>Show FPS</div>${seg('fps', [[true, 'On'], [false, 'Off']])}</div>""",
+    """        <div class="setrow"><div>Show FPS</div>${seg('fps', [[true, 'On'], [false, 'Off']])}</div>
+        <div class="setrow"><div>Bot chat<small>Off hides the bots' chat messages and speech bubbles · real players are never hidden</small></div>${seg('botChat', [[true, 'On'], [false, 'Off']])}</div>""")
 open(p, 'w', encoding='utf-8').write(s)
 print('patched extras', len(s))

@@ -6,7 +6,7 @@
     <title>Wobble Town</title>
 <script>
 (function () {
-    var BUILD = 202611100532, K = 'wobbleTown.update.';
+    var BUILD = 202611100534, K = 'wobbleTown.update.';
     try {
         if (/[?&]noupdate\b/.test(location.search) || !BUILD) return;
         var b = +localStorage.getItem(K + 'build') || 0, data = b > BUILD && localStorage.getItem(K + 'html');
@@ -1385,7 +1385,7 @@ const WALK = 16, JUMP = 50, GRAV = 196.2, STEP = 1.2, RAD = 1.0, HGT = 5.3;
 //  SETTINGS (saved)
 // =====================================================================
 const SKEY = 'wobbleTown.settings.v1', AKEY = 'wobbleTown.avatar.v1';
-const settings = { sens: 1, camMode: 'classic', shiftLock: true, quality: 'high', volume: 0.7, fps: false, dayCycle: true, leftDrag: true };
+const settings = { sens: 1, camMode: 'classic', shiftLock: true, quality: 'high', volume: 0.7, fps: false, dayCycle: true, leftDrag: true, botChat: true };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) { /* ignore */ }
 const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) { /* ignore */ } };
 // performance state (perf_js.txt has the rest)
@@ -2658,7 +2658,7 @@ class Bot {
         let jump = false;
         if (ch.dead) return { wish, jump };
         this.chatT -= dt;
-        if (this.chatT <= 0) { this.chatT = 20 + Math.random() * 40; if (!arena.active) { const line = pick(BOT_LINES); ch.say(line); if (!ch.blocked) chatMsg(ch, line); } }
+        if (this.chatT <= 0) { this.chatT = 20 + Math.random() * 40; if (!arena.active) { const line = pick(BOT_LINES); if (settings.botChat) { ch.say(line); if (!ch.blocked) chatMsg(ch, line); } } }
         if (ch.seat) { this.wait -= dt; if (this.wait <= 0) { standUp(ch); this.wait = 0; } return { wish, jump }; }
         if (this.wait > 0) {
             this.wait -= dt;
@@ -2742,7 +2742,7 @@ function sendChat(text) {
     if (near.length && Math.random() < 0.6) {
         const b = pick(near);
         const reply = /\b(hi|hey|hello|yo|sup)\b/i.test(text) ? pick(['hiii', 'hey!', 'yo', 'hello :)']) : /\?$/.test(text) ? pick(['idk', 'maybe', 'yes!', 'nah', 'hmm good question']) : pick(['lol', 'true', 'same', 'ok', 'haha', 'fr', 'cool']);
-        setTimeout(() => { b.ch.say(reply); chatMsg(b.ch, reply); }, 900 + Math.random() * 1800);
+        setTimeout(() => { if (!settings.botChat) return; b.ch.say(reply); chatMsg(b.ch, reply); }, 900 + Math.random() * 1800);
     }
 }
 
@@ -3222,7 +3222,7 @@ function renderPeople() {
             fr.onclick = () => {
                 if (p.friend) return;
                 p.friend = 1; renderPeople(); Sound.click();
-                setTimeout(() => { p.friend = 2; socRefresh(); systemMsg(`You are now friends with ${p.cfg.name}!`); if (!$('menu').classList.contains('hidden')) renderPeople(); p.say(pick(['yay friends!', 'accepted :)', 'hi friend!'])); }, 1500 + Math.random() * 2500);
+                setTimeout(() => { p.friend = 2; socRefresh(); systemMsg(`You are now friends with ${p.cfg.name}!`); if (!$('menu').classList.contains('hidden')) renderPeople(); if (settings.botChat) p.say(pick(['yay friends!', 'accepted :)', 'hi friend!'])); }, 1500 + Math.random() * 2500);
             };
             if (p.isRemote) row.append(ins, blk, ...xPeopleBtns(p), ...socPeopleBtns(p)); else row.append(ins, blk, fr);
         }
@@ -3244,6 +3244,7 @@ function renderSettings() {
         <div class="setrow"><div>Volume</div><input type="range" id="sVol" min="0" max="1" step="0.05" value="${settings.volume}"></div>
         <div class="setrow"><div>Day / Night Cycle<small>A full day takes 12 minutes</small></div>${seg('dayCycle', [[true, 'On'], [false, 'Off']])}</div>
         <div class="setrow"><div>Show FPS</div>${seg('fps', [[true, 'On'], [false, 'Off']])}</div>
+        <div class="setrow"><div>Bot chat<small>Off hides the bots' chat messages and speech bubbles · real players are never hidden</small></div>${seg('botChat', [[true, 'On'], [false, 'Off']])}</div>
         ${mpSettingsHtml()}
         ${updSettingsHtml()}`;
     P.querySelectorAll('.seg button[data-k]').forEach(b => b.addEventListener('click', () => {
@@ -3779,7 +3780,7 @@ function tKill(target, attacker, part, wid, local) {
         const rs = tMode().rounds;
         centerMsg(attacker && attacker !== me ? `Eliminated by ${esc(attacker.cfg.name)}` : 'You were eliminated', rs ? 'Spectating your team until the round ends' : 'Respawning…', rs ? 3 : 3);
     }
-    if (!target.isPlayer && !target.human && Math.random() < 0.12) { const l = pick(['bruh', 'nice shot', 'lag 😭', 'how', 'ok ok', 'gg', 'they\'re on me']); target.say(l); chatMsg(target, l); }
+    if (!target.isPlayer && !target.human && Math.random() < 0.12) { const l = pick(['bruh', 'nice shot', 'lag 😭', 'how', 'ok ok', 'gg', 'they\'re on me']); if (settings.botChat) { target.say(l); chatMsg(target, l); } }
     if (local && arena.net) tNetSend({ k: 'kill', ti: target.tidx, ai: attacker ? attacker.tidx : -1, p: part, w: wid });
     if (!target.dead) target.die();
     tDropCoreIfCarrier(target);
@@ -8459,7 +8460,7 @@ $('socClose').addEventListener('click', () => socClose());
 //  This file checks it in the background; a newer build is downloaded, saved in the browser,
 //  and from then on this file starts the newer build instead (see the boot script in <head>).
 // =====================================================================
-const BUILD = 202611100532;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
+const BUILD = 202611100534;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
 const UPD = { status: 'idle', latest: 0, notes: '', html: null, shown: false, err: '' };
 const UPD_KEY = 'wobbleTown.update.';
 const hostedHere = () => /^https?:$/.test(location.protocol) && !!location.host;
