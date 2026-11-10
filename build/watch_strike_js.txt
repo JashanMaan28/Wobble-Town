@@ -1,0 +1,490 @@
+// =====================================================================
+//  WATCHING WOBBLE STRIKE (spectator mode; the protocol is under "WATCHING" above)
+//  A watcher builds the match the way a guest player does (startArena with the server's roster), but every
+//  fighter belongs to someone else: nothing is simulated for them or sent from here. Messages arrive at the
+//  same handler players use (tNetGot); a few player-centred ones (round messages, the end) are shown the
+//  watcher's way. The camera follows a player (first / third person) or flies free.
+//  New watchers get a snapshot from the host (Net.h.mwatcher.arena) of what isn't broadcast regularly:
+//  round, phase and timer, scores and sides, who's dead or gone, K/D/A, the Core.
+//  "You" stay where you were in town: hidden, not moving, and put back exactly as you were when you leave.
+// =====================================================================
+const WS_COL = ['#ff6b5a', '#5fb8ff'], WS_TEAM = ['Team 1', 'Team 2'];
+const wsTn = (t) => `<span style="color:${WS_COL[t] || '#fff'}">${WS_TEAM[t] || '?'}</span>`;
+const wsCur = () => arena.watch ? tBy(arena.watch.fi) : null;
+const wsElev = (f) => f.human ? clamp((f.aimPitch || 0) / 0.6, -1.4, 1.4) : clamp(-(f.aimPitch || 0), -1.4, 1.4);   // see tNetTick / TacBot
+const wsTime = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const wsUsing = (f) => { const B = f.nbuf; return !!(B && B.length && (B[B.length - 1].s[7] & 32)); };
+
+// ---------- the host: a full picture for someone who just started watching ----------
+Net.h.mwatcher.arena = (id) => {
+    if (!id || !arena.active || !arena.net || arena.watch || !tHost()) return;
+    const R = arena.rd, C = arena.core, P = (p) => p ? [nr2(p.x), nr2(p.y), nr2(p.z)] : null;
+    Net.gsend('arena', {
+        k: 'wsnap', sc: arena.score, sd: arena.side, ls: arena.loss, tl: nr2(arena.timeLeft || 0),
+        rd: R ? { n: R.n, ph: R.phase, t: nr2(R.t), ot: R.ot ? 1 : 0, win: R.win === undefined ? -1 : R.win } : null,
+        c: C ? { s: C.state, i: C.carrier ? C.carrier.tidx : -1, p: P(C.pos), site: C.site || null, df: C.defusing ? C.defusing.tidx : -1 } : null,
+        f: arena.fighters.map(f => [f.tidx, f.akills | 0, f.adeaths | 0, f.aassists | 0, (f.dead ? 1 : 0) | (f.gone ? 2 : 0), Math.round(f.hp), Math.round(f.shield || 0), curWid(f), nr2(f.pos.x), nr2(f.pos.y), nr2(f.pos.z), nr3(f.yaw)])
+    }, id);
+};
+
+// ---------- start watching ----------
+Net.h.mwatch.arena = (m) => {
+    try { wsStart(m); }
+    catch (e) { console.error('watch arena', e); try { wsLeave('Couldn\'t watch that match'); } catch (e2) { /* already out */ } if (Net.on) Net.munwatch('arena'); }
+};
+const WS_DEF = {
+    id: 'arena', inTown: false, hideMe: true, leaveLabel: 'Stop Watching',
+    step: (dt, inp) => wsStep(dt, inp),
+    frame: (dt) => wsFrame(dt),
+    key: (e) => wsKey(e),
+    mouseDown: (e) => wsMouseDown(e), mouseUp: () => true,
+    mouseMove: (e, locked) => wsMouseMove(e, locked),
+    wheel: (e) => { const W = arena.watch; if (W && W.mode === 'tp') W.dist = clamp(W.dist * (e.deltaY > 0 ? 1.12 : 1 / 1.12), 5, 40); },
+    lockPaused: () => arena.over,
+    leave: () => wsLeave(),
+    prompt: () => null
+};
+// the results screen counts as an open menu (Esc / Enter on it go back to town)
+mgRegister({ id: 'arenaWatch', overlays: ['wsResults'], closeLobby: () => wsLeave(), onEnter: () => { wsLeave(); return true; } });
+function wsHookNet() {
+    // everything in-match arrives at the players' handler: wrap it once (tNetRegister has set it by now)
+    if (Net.h.g.arena && !Net.h.g.arena.ws) { const o = Net.h.g.arena, f = (d, from) => arena.watch ? wsGot(d, from) : o(d, from); f.ws = 1; Net.h.g.arena = f; }
+    if (Net.h.match.arena && !Net.h.match.arena.ws) { const o = Net.h.match.arena, f = (m) => { o(m); if (arena.watch) wsMatch(m); }; f.ws = 1; Net.h.match.arena = f; }
+}
+function wsStart(m) {
+    if (!m || !Array.isArray(m.roster) || !m.roster.length) { toast('There\'s no match to watch right now'); if (Net.on) Net.munwatch('arena'); return; }
+    if (mgBusy()) { if (Net.on) Net.munwatch('arena'); return; }
+    tNetRegister(); wsHookNet();
+    if (me.dead) { me.deadT = 99; me.updateDead(0); }   // come back in town first, the normal way
+    const S = {
+        pos: me.pos.clone(), vel: me.vel.clone(), yaw: me.yaw, team: me.team, spawnFn: me.spawnFn, onRespawn: me.onRespawn,
+        armed: me.armed, aimPitch: me.aimPitch, swingT: me.swingT, crouch: me.crouch, grounded: me.grounded,
+        cam: { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, distT: cam.distT, first: cam.first, eye: cam.eye, user: cam.user, target: cam.target.clone() },
+        fov: camera.fov, pw: arena.pw, cfg: { ...arena.cfg }
+    };
+    for (const k in WS_UI) delete WS_UI[k];
+    const W = { S, mode: 'fp', last: 'fp', fi: -1, oy: 0, op: 0.32, dist: 13, userT: 0, ct: null, pitchS: 0, deadT: 0,
+        fpos: new V3(), fy: 0, fp: 0.9, snap: false, ended: false, res: null, autoT: 0, vmFor: -1, keys: {} };
+    me.team = -1;
+    startArena({ roster: m.roster, cfg: m.cfg || {}, host: m.host });
+    arena.watch = W;
+    // startArena set you up as a fighter: undo the parts that touch you
+    me.spawnFn = S.spawnFn; arena.pw = null; me.vel.set(0, 0, 0);
+    MG.cur = WS_DEF;
+    document.body.classList.add('tWatch'); document.body.classList.toggle('wsDM', !tMode().teams);
+    $('wsBar').classList.remove('hidden'); $('wsInfo').classList.remove('hidden');
+    for (const id in vm.guns) vm.guns[id].visible = false;
+    // players who left before you came are still in the roster
+    const members = Array.isArray(m.members) ? m.members : [];
+    for (const f of arena.fighters) if (f.human && members.length && !members.includes(f.owner)) wsGone(f);
+    // until the host's snapshot arrives: the clock from when the match started
+    const M = tMode();
+    if (!M.rounds && m.at) arena.timeLeft = Math.max(0, (M.time || 0) - (Date.now() - m.at) / 1000);
+    const first = arena.fighters.find(f => f.human && !f.gone) || arena.fighters.find(f => !f.gone);
+    if (first) wsFollow(first);
+    wsOverview();
+    centerMsg('👁 WATCHING', 'Wobble Strike · ' + (M.name || ''), 3);
+    recalcUi();
+    toast('👁 Watching Wobble Strike · Esc → Stop Watching', 2600);
+}
+function wsGone(f) { if (f.gone) return; f.gone = true; if (!f.dead) f.die(); f.av.root.visible = false; if (f.tag) f.tag.visible = false; }
+function wsFollow(f) {
+    const W = arena.watch; if (!W || !f) return;
+    W.fi = f.tidx; W.deadT = 0; W.userT = 0; W.ct = null;
+    W.oy = f.yaw + Math.PI; W.pitchS = wsElev(f);
+    if (W.mode === 'free') W.mode = W.last;
+}
+const wsList = (alive) => arena.fighters.filter(f => !f.gone && (!alive || !f.dead));
+function wsNext(dir) {
+    const W = arena.watch; if (!W) return;
+    let L = wsList(tMode().rounds); if (!L.length) L = wsList(false); if (!L.length) return;
+    const i = L.indexOf(wsCur());
+    if (W.mode === 'free' && i >= 0) { wsFollow(L[i]); return; }
+    wsFollow(L[i < 0 ? (dir > 0 ? 0 : L.length - 1) : (i + dir + L.length) % L.length]);
+}
+function wsOverview() {
+    const W = arena.watch, M = arena.M; if (!W || !M) return;
+    const cx = (M.x0 + M.x1) / 2, cz = (M.z0 + M.z1) / 2, span = Math.max(M.x1 - M.x0, M.z1 - M.z0);
+    W.fpos.set(cx, span * 0.7, cz + span * 0.3); W.fy = 0; W.fp = Math.atan2(span * 0.7, span * 0.3);
+}
+function wsFree(on) {
+    const W = arena.watch; if (!W) return;
+    if (on && W.mode !== 'free') {
+        W.last = W.mode; W.mode = 'free';
+        const d = new V3(); camera.getWorldDirection(d);
+        W.fpos.copy(camera.position); W.fy = Math.atan2(-d.x, -d.z); W.fp = clamp(-Math.asin(clamp(d.y, -1, 1)), -1.5, 1.5);
+    } else if (!on && W.mode === 'free') { W.mode = W.last; W.ct = null; if (!wsCur() || wsCur().gone) wsNext(1); }
+}
+function wsView() {   // first person → third person → free camera → ...
+    const W = arena.watch; if (!W) return;
+    if (W.mode === 'fp') { W.mode = 'tp'; W.ct = null; } else if (W.mode === 'tp') wsFree(true); else { W.last = 'fp'; wsFree(false); }
+}
+
+// ---------- messages ----------
+function wsGot(d) {
+    const W = arena.watch; if (!d || !W || !arena.active) return;
+    switch (d.k) {
+        case 'wsnap': wsSnap(d); return;
+        case 'end': wsEnd(d.w); return;
+        case 'sync': {
+            const R = arena.rd; if (!tMode().rounds) return;
+            if (!R || R.n !== d.n) wsMakeRound(d.n, d.ph, d.t);
+            else if (R.phase === d.ph) R.t = d.t;
+            else if (d.ph !== 'end') tSetPhase(d.ph, d.t);
+            return;
+        }
+        case 'as':   // the first time we hear of someone: put them there before they can fall apart at their spawn
+            for (const s of d.a || []) { const f = tBy(s[0]); if (f && !f.wsSeen) { f.wsSeen = true; f.pos.set(s[1], s[2], s[3]); f.yaw = s[4]; } }
+            break;
+        case 'shot': if (d.i === W.fi && W.mode === 'fp') { const w = WEAPONS[d.w] || WEAPONS.pip; vm.kick = Math.min(1.4, (w.kick || 1) * 0.5); vm.flash = 0.05; } break;
+        case 're': if (!arena.rd && Array.isArray(d.sc)) { arena.score = d.sc; if (d.ls) arena.loss = d.ls; } break;
+    }
+    tNetGot(d);
+    if (d.k === 'rs') {
+        const atk = arena.side[0] === 'atk' ? 0 : 1, car = arena.core && arena.core.carrier, pre = d.half ? 'HALFTIME · SIDES SWAPPED · ' : d.ot ? 'DECIDER ROUND · ' : '';
+        centerMsg(`ROUND ${d.n}`, `${pre}${wsTn(atk)} attacks · ${wsTn(1 - atk)} defends${car ? ` · ${esc(car.cfg.name)} carries the Core` : ''}`, 4);
+    } else if (d.k === 're') {
+        const why = { elim: `${WS_TEAM[1 - d.w]} was eliminated`, time: 'Time ran out', core: 'The Core went off', defuse: 'The Core was defused' }[d.why] || '';
+        centerMsg(`${wsTn(d.w)} WINS THE ROUND`, `${why} · ${arena.score[0]} – ${arena.score[1]}`, 4);
+    } else if (d.k === 'pl') {
+        const f = tBy(d.i);
+        centerMsg('<span style="color:#ff3bd4">CORE PLANTED</span>', `Site ${esc(String(d.s))}${f ? ' · ' + esc(f.cfg.name) : ''}`, 3);
+    } else if (d.k === 'kill' && !arena.over) {
+        const t = tBy(d.ti), a = d.ai >= 0 ? tBy(d.ai) : null;
+        if (a && a !== t && d.ai === W.fi) centerMsg(`<span class="kill">ELIMINATED</span> ${esc(t ? t.cfg.name : '')}`, d.p === 0 ? 'Headshot!' : '', 1.4);
+        else if (t && d.ti === W.fi) centerMsg(`${esc(t.cfg.name)} was eliminated`, a && a !== t ? 'by ' + esc(a.cfg.name) : '', 2);
+    }
+}
+function wsMakeRound(n, ph, t) {
+    arena.rd = { n, phase: ph, t, ot: false };
+    tBarriersUp(ph === 'buy');
+}
+function wsSnap(d) {
+    const W = arena.watch, M = tMode(); W.snap = true;
+    if (Array.isArray(d.sc)) arena.score = d.sc.slice(0, 2);
+    if (Array.isArray(d.sd)) arena.side = d.sd.slice(0, 2);
+    if (Array.isArray(d.ls)) arena.loss = d.ls.slice(0, 2);
+    if (typeof d.tl === 'number' && !M.rounds) arena.timeLeft = d.tl;
+    if (d.rd && M.rounds) { arena.rd = { n: d.rd.n, phase: d.rd.ph, t: d.rd.t, ot: !!d.rd.ot }; if (d.rd.win >= 0) arena.rd.win = d.rd.win; arena.wasOt = !!d.rd.ot; tBarriersUp(d.rd.ph === 'buy'); }
+    for (const r of d.f || []) {
+        const f = tBy(r[0]); if (!f) continue;
+        f.akills = r[1] | 0; f.adeaths = r[2] | 0; f.aassists = r[3] | 0;
+        if (!f.wsSeen && typeof r[8] === 'number') { f.wsSeen = true; f.pos.set(r[8], r[9], r[10]); f.yaw = r[11] || 0; }
+        if (r[4] & 2) { wsGone(f); continue; }
+        if (r[4] & 1) { if (!f.dead) { f.hp = 0; f.die(); } continue; }
+        f.hp = r[5]; f.shield = r[6];
+        const w = WEAPONS[r[7]]; if (w && curWid(f) !== r[7]) { if (w.melee) f.ws.cur = 'melee'; else { f.lo[w.slot] = r[7]; f.ws.cur = w.slot; } tSetGunMesh(f); }
+    }
+    const C = arena.core, c = d.c;
+    if (C && c) {
+        C.state = c.s; C.carrier = c.i >= 0 ? tBy(c.i) : null; C.pos = c.p ? new V3(...c.p) : null; C.site = c.site || C.site; C.defusing = c.df >= 0 ? tBy(c.df) : null; C.half = null;
+        C.g.visible = !!C.pos && (c.s === 'dropped' || c.s === 'planted'); if (C.pos) C.g.position.copy(C.pos);
+        if (c.s === 'defused') C.g.userData.light.intensity = 0;
+    }
+    if (!wsCur() || wsCur().gone || (M.rounds && wsCur().dead)) wsNext(1);
+}
+function wsMatch(m) {
+    // the match is over (the server is back in its lobby) but no end reached us: show what we have
+    if (m && m.state !== 'playing' && !arena.over) wsShowEnd('MATCH OVER', 'The match has ended');
+}
+Net.h.mend.arena = (res) => {
+    const W = arena.watch; if (!W) return;
+    W.ended = true;
+    if (!arena.over) wsShowEnd('MATCH OVER', res ? 'The match has ended' : 'Everybody left the match');
+};
+Net.lost.push(() => { if (arena.watch) wsLeave('Lost the connection to the server'); });
+
+// ---------- the end ----------
+function wsEnd(w) {
+    const W = arena.watch; if (!W || arena.over) return;
+    arena.over = true;
+    const M = tMode();
+    let title, sub;
+    if (M.teams) {
+        title = `${wsTn(w)} WINS`;
+        sub = M.rounds ? `${arena.score[0]} – ${arena.score[1]}` : `${tTeamKills(0)} – ${tTeamKills(1)} kills`;
+    } else {
+        const win = tBy(w);
+        title = `<span style="color:#ffd23f">${esc(win ? win.cfg.name : 'Nobody')}</span> WINS`; sub = win ? `${win.akills} kills` : '';
+    }
+    centerMsg(title, sub, 3);
+    Sound.win();
+    clearTimeout(W.res);
+    W.res = setTimeout(() => wsShowEnd(title, sub), 1800);
+}
+function wsShowEnd(title, sub) {
+    const W = arena.watch; if (!W) return;
+    arena.over = true; clearTimeout(W.res);
+    if (document.pointerLockElement) document.exitPointerLock();
+    $('wsResTitle').innerHTML = title; $('wsResSub').textContent = sub;
+    $('wsResTable').innerHTML = wsTable(true);
+    $('wsResults').classList.remove('hidden'); $('aTable').classList.add('hidden');
+    W.autoT = 20;
+    recalcUi();
+}
+$('wsResTown').addEventListener('click', () => wsLeave());
+$('wsLeave').addEventListener('click', () => wsLeave());
+$('wsPrev').addEventListener('click', () => wsNext(-1));
+$('wsNextB').addEventListener('click', () => wsNext(1));
+$('wsViewB').addEventListener('click', () => wsView());
+
+// ---------- stop watching: everything back the way it was ----------
+function wsLeave(why) {
+    const W = arena.watch; if (!W) return;
+    clearTimeout(W.res);
+    if (Net.on) Net.munwatch('arena');
+    arena.watch = null;
+    // the match (the parts of leaveArena that don't move you)
+    arena.net = null; arena.active = false; arena.over = false; arena.buyOpen = false;
+    clearArenaBots(); arena.fighters = [];
+    for (const b of arena.beams) scene.remove(b.m); arena.beams = [];
+    for (const d of arena.decals) scene.remove(d); arena.decals = [];
+    if (arena.core && arena.core.g) arena.core.g.visible = false;
+    arena.core = null; arena.rd = null; arena.feed = []; arena.center = null; arena.centerT = 0; $('aCenter').innerHTML = '';
+    tBarriersUp(false);
+    for (const id of ['arenaResults', 'arenaLobby', 'tBuy', 'aTable', 'wsResults', 'wsBar', 'wsInfo']) $(id).classList.add('hidden');
+    $('arenaHud').classList.add('hidden');
+    document.body.classList.remove('inArena', 'tWatch', 'wsDM', 'wsNoF');
+    for (const id in vm.guns) vm.guns[id].visible = false; vmFlash.intensity = 0; vm.kick = 0; vm.flash = 0;
+    // the players' HUD caches what it last drew: it has to draw again next match
+    for (const id of ['aFeed', 'tHint', 'aTable', 'nades', 'wName']) $(id).innerHTML = '';
+    tMini.feedKey = tMini.hint = tMini.tableKey = null; arena.boardKey = '';
+    if (MG.cur === WS_DEF) MG.cur = null;
+    // you
+    const S = W.S;
+    me.pos.copy(S.pos); me.vel.copy(S.vel); me.yaw = S.yaw; me.team = S.team; me.spawnFn = S.spawnFn; me.onRespawn = S.onRespawn;
+    me.armed = S.armed; me.aimPitch = S.aimPitch; me.swingT = S.swingT; me.crouch = S.crouch; me.grounded = S.grounded;
+    Object.assign(cam, { yaw: S.cam.yaw, pitch: S.cam.pitch, dist: S.cam.dist, distT: S.cam.distT, first: S.cam.first, eye: S.cam.eye, user: S.cam.user, shake: 0 });
+    cam.target.copy(S.cam.target);
+    camera.fov = S.fov; camera.updateProjectionMatrix();
+    arena.pw = S.pw; Object.assign(arena.cfg, S.cfg);
+    if (document.pointerLockElement) document.exitPointerLock();
+    recalcUi();
+    toast(why || 'Back in Wobble Town');
+}
+
+// ---------- the fixed-step sim: other people's fighters, effects, the clock (nothing of yours) ----------
+function wsStep(dt, inp) {
+    const W = arena.watch; if (!W || !arena.active) return;
+    const M = tMode();
+    if (!arena.over && !M.rounds) arena.timeLeft = Math.max(0, arena.timeLeft - dt);
+    if (!arena.over && M.rounds) tRoundStep(dt);   // for a guest this only counts down (and beeps)
+    tEntStep(dt);
+    for (const ch of arena.proxies) tProxyStep(ch, dt);
+    for (const ch of arena.proxies) if (!ch.dead && !ch.gone) tFootsteps(ch, dt);
+    if (W.mode === 'free') {
+        const k = (keys.ShiftLeft || keys.ShiftRight ? 110 : 45) * dt, cp = Math.cos(W.fp);
+        const fwd = new V3(-Math.sin(W.fy) * cp, -Math.sin(W.fp), -Math.cos(W.fy) * cp), right = new V3(Math.cos(W.fy), 0, -Math.sin(W.fy));
+        W.fpos.addScaledVector(fwd, inp.y * k).addScaledVector(right, inp.x * k);
+        if (inp.jump) W.fpos.y += k; if (keys.KeyC || keys.ControlLeft) W.fpos.y -= k;
+        const B = arena.M;
+        W.fpos.set(clamp(W.fpos.x, B.x0 - 120, B.x1 + 120), clamp(W.fpos.y, 1.5, 420), clamp(W.fpos.z, B.z0 - 120, B.z1 + 120));
+    } else {
+        const f = wsCur();
+        if (!f || f.gone) wsNext(1);
+        else if (f.dead) { W.deadT += dt; if (M.rounds && W.deadT > 2.6 && wsList(true).length) wsNext(1); }
+        else W.deadT = 0;
+    }
+    // sounds and the sun's shadows are centred on "you": keep you where the camera is looking
+    const f = wsCur();
+    if (W.mode === 'free') me.pos.copy(W.fpos); else if (f) me.pos.copy(f.pos);
+    me.vel.set(0, 0, 0);
+}
+
+// ---------- input ----------
+function wsKey(e) {
+    const W = arena.watch; if (!W) return false;
+    if (arena.over) return e.code !== 'Slash';
+    switch (e.code) {
+        case 'ArrowRight': wsNext(1); return true;
+        case 'ArrowLeft': wsNext(-1); return true;
+        case 'KeyV': if (W.mode === 'free') W.last = W.last === 'fp' ? 'tp' : 'fp'; else { W.mode = W.mode === 'fp' ? 'tp' : 'fp'; W.ct = null; } return true;
+        case 'KeyF': wsFree(W.mode !== 'free'); return true;
+        case 'KeyO': if (W.mode !== 'free') wsFree(true); wsOverview(); return true;
+    }
+    if (/^Digit[1-9]$/.test(e.code)) { const L = wsList(false), f = L[+e.code.slice(5) - 1]; if (f) wsFollow(f); return true; }
+    return e.code !== 'Slash';
+}
+function wsMouseDown(e) {
+    if (arena.over) return true;
+    if (!isTouch && document.pointerLockElement !== canvas) { lockPointer(); return true; }
+    if (e.button === 0) wsNext(1); else if (e.button === 2) wsNext(-1);
+    return true;
+}
+function wsMouseMove(e, locked) {
+    const W = arena.watch; if (!W || !locked) return true;
+    const sx = e.movementX * 0.0045 * settings.sens, sy = e.movementY * 0.0035 * settings.sens;
+    if (W.mode === 'free') { W.fy -= sx; W.fp = clamp(W.fp + sy, -1.5, 1.5); }
+    else if (W.mode === 'tp') { W.oy -= sx; W.op = clamp(W.op + sy, -0.5, 1.35); W.userT = 2.5; }
+    return true;
+}
+
+// ---------- every frame: camera, gun, HUD ----------
+function wsFrame(dt) {
+    const W = arena.watch; if (!W) return;
+    const M = tMode(), f = wsCur();
+    if (f && M.teams) me.team = f.team;   // see what their team sees (their gadgets)
+    // names over everyone; outlines in team colours (enemies of whoever you follow already got one)
+    for (const o of arena.fighters) {
+        if (o.tag) o.tag.visible = !o.dead && !o.gone && !(o === f && W.mode === 'fp');
+        if (!M.teams || !o.av || o.wsOl === o.av) continue;
+        if (!o.av.olDone && typeof bOutline === 'function') { o.olM = bOutline(o.av, WS_COL[o.team]); o.av.olDone = true; }
+        else if (o.olM) o.olM.color.copy(hdr(WS_COL[o.team], 1.4));
+        o.wsOl = o.av;
+    }
+    wsCamera(dt, f);
+    wsVM(dt, f, W.mode === 'fp' && f && !f.dead && !f.gone);
+    wsHud(dt, f);
+    if (W.autoT > 0 && !$('wsResults').classList.contains('hidden')) {
+        W.autoT -= dt; $('wsResTown').textContent = `Back to town (${Math.max(0, Math.ceil(W.autoT))})`;
+        if (W.autoT <= 0) wsLeave();
+    }
+}
+function wsCamera(dt, f) {
+    const W = arena.watch;
+    if (Math.abs(camera.fov - 70) > 0.01) { camera.fov = 70; camera.updateProjectionMatrix(); }
+    let mode = W.mode;
+    if (mode !== 'free' && !f) mode = 'free';
+    else if (mode === 'fp' && f.dead) mode = 'tp';   // watch them fall apart
+    if (mode === 'free') {
+        const cp = Math.cos(W.fp);
+        camera.position.copy(W.fpos);
+        camera.lookAt(W.fpos.clone().add(new V3(-Math.sin(W.fy) * cp, -Math.sin(W.fp), -Math.cos(W.fy) * cp)));
+    } else if (mode === 'fp') {
+        const eye = f.pos.clone().add(new V3(0, f.crouch ? 3.1 : 4.55, 0));
+        W.pitchS = lerp(W.pitchS, wsElev(f), 1 - Math.pow(0.0005, dt));
+        const cp = Math.cos(W.pitchS), dir = new V3(Math.sin(f.yaw) * cp, Math.sin(W.pitchS), Math.cos(f.yaw) * cp);
+        camera.position.copy(eye); camera.lookAt(eye.clone().add(dir));
+        f.av.root.visible = false;
+        W.ct = null;
+    } else {
+        const tgt = f.dead && f.debris.length ? f.debris[0].m.position.clone().add(new V3(0, 1.5, 0)) : f.pos.clone().add(new V3(0, f.crouch ? 3.4 : 4.4, 0));
+        if (!W.ct) W.ct = tgt.clone(); else W.ct.lerp(tgt, 1 - Math.pow(0.000001, dt));
+        W.userT -= dt;
+        if (W.userT <= 0 && !f.dead) W.oy = angLerp(W.oy, f.yaw + Math.PI, 1 - Math.pow(0.08, dt));
+        const off = new V3(Math.sin(W.oy) * Math.cos(W.op), Math.sin(W.op), Math.cos(W.oy) * Math.cos(W.op));
+        let d = W.dist; const hit = rayCast(W.ct, off, d + 0.6); if (hit < d + 0.6) d = Math.max(0.8, hit - 0.6);
+        camera.position.copy(W.ct).addScaledVector(off, d); camera.lookAt(W.ct);
+    }
+    if (cam.shake > 0) { camera.position.x += (Math.random() - 0.5) * cam.shake; camera.position.y += (Math.random() - 0.5) * cam.shake; cam.shake = Math.max(0, cam.shake - dt * 2); }
+    sky.position.copy(camera.position);
+}
+// first person: the gun of whoever you follow, in their sleeves
+function wsVM(dt, f, show) {
+    const W = arena.watch;
+    vmCam.aspect = camera.aspect; vmCam.updateProjectionMatrix();
+    if (show && W.vmFor !== f.tidx) { buildViewmodels(f.cfg); W.vmFor = f.tidx; }
+    const wid = show ? curWid(f) : '', w = WEAPONS[wid];
+    const sp = show ? Math.hypot(f.vel.x, f.vel.z) : 0, moving = show && f.grounded && sp > 1.5, runK = clamp(sp / RUN, 0, 1);
+    vm.t += dt; if (moving) vm.bobT += dt * sp * 0.5;
+    vm.kick = lerp(vm.kick, 0, Math.min(1, dt * 16)); vm.flash -= dt;
+    const busy = show && wsUsing(f), swing = show && f.swingT > 0 ? Math.sin(simT * 18) * 0.5 + 0.5 : 0;
+    for (const id in vm.guns) {
+        const g = vm.guns[id];
+        g.visible = show && id === wid && !busy;
+        if (!g.visible) continue;
+        const u = g.userData;
+        const bx = moving ? Math.sin(vm.bobT) * 0.016 * runK : Math.sin(vm.t * 1.4) * 0.003, by = moving ? -Math.abs(Math.cos(vm.bobT)) * 0.016 * runK : Math.sin(vm.t * 2) * 0.003;
+        g.position.set(u.hip.x + bx - swing * 0.3, u.hip.y + by + swing * 0.1, u.hip.z + vm.kick * 0.07);
+        g.rotation.set(vm.kick * 0.18 - swing, swing * 0.7, swing * 1.1);
+        u.flash.material.opacity = vm.flash > 0 && !w.silent ? 0.95 : 0; u.flash.scale.setScalar(0.5 + Math.random() * 0.5); u.flash.rotation.z = Math.random() * 3;
+    }
+    vmFlash.intensity = show && vm.flash > 0 && w && !w.silent ? 5 : 0;
+    if (vmFlash.intensity && vm.guns[wid]) vm.guns[wid].userData.muzzle.getWorldPosition(vmFlash.position);
+}
+// the scoreboard: both teams, K/D/A
+function wsTable(final) {
+    const M = tMode(), W = arena.watch, sort = (a, b) => b.akills - a.akills || a.adeaths - b.adeaths;
+    const row = (f) => { const ag = AGENTS[f.agent]; return `<div class="atrow t ${W && f.tidx === W.fi && !final ? 'me' : ''} ${f.dead && !final ? 'dead' : ''} ${f.gone ? 'gone' : ''}"><img src="${tThumb(f)}" alt=""><span>${M.abil ? `<b style="color:${ag.color}">${ag.icon}</b> ` : ''}${esc(f.cfg.name)}${f.human ? ' 🌐' : ''}</span><span></span><span>${f.akills}</span><span>${f.adeaths}</span><span>${f.aassists || 0}</span></div>`; };
+    const head = '<div class="atrow t h"><span></span><span>Player</span><span></span><span>K</span><span>D</span><span>A</span></div>';
+    if (!M.teams) return head + [...arena.fighters].sort(sort).map(row).join('');
+    return [0, 1].map(t => `<div class="tsep ws${t}">${WS_TEAM[t].toUpperCase()} · ${M.rounds ? arena.score[t] : tTeamKills(t)}${M.rounds && !final ? ` · ${arena.side[t] === 'atk' ? 'attacking' : 'defending'}` : ''}</div>` + head + arena.fighters.filter(f => f.team === t).sort(sort).map(row).join('')).join('');
+}
+const WS_UI = {};
+function wsSet(id, html) { if (WS_UI[id] !== html) { WS_UI[id] = html; $(id).innerHTML = html; } }
+function wsHud(dt, f) {
+    const W = arena.watch, M = tMode(), R = arena.rd, C = arena.core;
+    document.body.classList.toggle('wsNoF', W.mode === 'free' || !f);
+    // top: Team 1 · clock · Team 2
+    let L, Rt, clock, phase;
+    if (M.rounds) {
+        L = arena.score[0]; Rt = arena.score[1];
+        clock = !R ? '' : R.phase === 'planted' ? `<span class="corei">◆</span> ${wsTime(R.t)}` : R.phase === 'end' ? '' : wsTime(R.t);
+        phase = !R ? 'WAITING FOR THE ROUND' : R.phase === 'buy' ? `ROUND ${R.n} · BUY PHASE` : R.phase === 'planted' ? `ROUND ${R.n} · CORE PLANTED${C && C.site ? ' · ' + C.site : ''}` : R.phase === 'end' ? `${(WS_TEAM[R.win] || '').toUpperCase()} WON ROUND ${R.n}` : `ROUND ${R.n}`;
+    } else if (M.teams) { L = tTeamKills(0); Rt = tTeamKills(1); clock = wsTime(arena.timeLeft); phase = `FIRST TO ${M.goal}`; }
+    else { const top = [...arena.fighters].sort((a, b) => b.akills - a.akills)[0]; L = f ? f.akills : '–'; Rt = top ? top.akills : 0; clock = wsTime(arena.timeLeft); phase = `${f ? esc(f.cfg.name).toUpperCase() + ' · ' : ''}LEADER · FIRST TO ${M.goal}`; }
+    wsSet('tScA', String(L)); wsSet('tScB', String(Rt)); wsSet('tTime', clock); wsSet('tPhase', phase);
+    const port = (o) => `<div class="tp ${o.dead || o.gone ? 'dead' : ''} ${o === f ? 'wsF' : ''}" title="${esc(o.cfg.name)}"><img src="${tThumb(o)}" alt=""><b style="background:${AGENTS[o.agent].color}">${AGENTS[o.agent].icon}</b></div>`;
+    wsSet('tTeamL', M.teams ? arena.fighters.filter(o => o.team === 0).map(port).join('') : '');
+    wsSet('tTeamR', M.teams ? arena.fighters.filter(o => o.team === 1).map(port).join('') : '');
+    // under it: sides + who's alive
+    let info = '';
+    if (M.teams) {
+        const side = (t) => M.rounds ? ` · ${arena.side[t] === 'atk' ? 'ATTACK' : 'DEFEND'}` : '', alive = (t) => M.rounds ? ` · ${tAlive(t).length} ALIVE` : '';
+        info = `<span style="color:${WS_COL[0]}">${WS_TEAM[0].toUpperCase()}${side(0)}${alive(0)}</span><span style="color:${WS_COL[1]}">${alive(1).slice(3)}${alive(1) ? ' · ' : ''}${side(1).slice(3)}${side(1) ? ' · ' : ''}${WS_TEAM[1].toUpperCase()}</span>`;
+    }
+    wsSet('wsInfo', info);
+    // the kill feed, in team colours (whoever you follow is highlighted)
+    const nm = (n, t) => `<span style="color:${M.teams ? WS_COL[t] || '#fff' : '#ffe9a8'}">${esc(n)}</span>`, fn = f ? f.cfg.name : null;
+    wsSet('aFeed', arena.feed.filter(e => simT - e.t < 6).map(e => `<div class="${fn && (e.k === fn || e.v === fn) ? 'mine' : ''}">${e.k ? nm(e.k, e.kt) : ''}${e.w || e.k ? `<span class="w">${esc(e.w || '')}${e.head ? ' 🎯' : ''}</span>` : ''}${nm(e.v, e.vt)}</div>`).join(''));
+    // whoever you follow: health, shield, agent, gun
+    if (f) {
+        const hp = Math.max(0, Math.ceil(f.dead ? 0 : f.hp)), sh = f.dead ? 0 : Math.ceil(f.shield || 0), ag = AGENTS[f.agent], w = WEAPONS[curWid(f)];
+        wsSet('hpNum', String(hp)); wsSet('shNum', sh ? String(sh) : '');
+        $('hpFill').style.width = hp + '%'; $('shFill').style.width = Math.min(100, sh * 2) + '%';
+        $('hpFill').style.background = hp > 60 ? 'linear-gradient(90deg,#e8f1f8,#ffffff)' : hp > 30 ? 'linear-gradient(90deg,#f39c12,#ffd166)' : 'linear-gradient(90deg,#e74c3c,#ff7b7b)';
+        wsSet('nades', M.abil ? `<span style="color:${ag.color}">${ag.icon} ${ag.name}</span> <span class="wsr">${ag.role}</span>` : '');
+        wsSet('wName', f.dead ? 'Eliminated' : w ? w.name : '');
+    }
+    // the Core
+    let hint = '';
+    if (C && R && M.rounds) {
+        const using = (o) => o && !o.dead && wsUsing(o);
+        if (C.state === 'carried' && C.carrier) hint = using(C.carrier) && R.phase === 'live' ? `◆ ${esc(C.carrier.cfg.name)} is planting the Core…` : `◆ ${esc(C.carrier.cfg.name)} carries the Core${C.carrier.dead ? ' (down)' : ''}`;
+        else if (C.state === 'dropped') hint = '◆ The Core is on the ground';
+        else if (C.state === 'planted') hint = `◆ Core planted on ${esc(String(C.site || '?'))}` + (C.defusing && !C.defusing.dead ? ` · ${esc(C.defusing.cfg.name)} is defusing…` : '');
+        else if (C.state === 'defused') hint = '◆ The Core was defused';
+        else if (C.state === 'exploded') hint = '◆ The Core went off';
+    }
+    wsSet('tHint', hint);
+    // planted Core: pulse (as in the players' HUD)
+    if (C && C.g && C.g.visible) { const u = C.g.userData; u.core.rotation.y += dt * 2; u.ring.scale.setScalar(1 + Math.sin(simT * (C.state === 'planted' && R && R.t < 10 ? 18 : 6)) * 0.08); u.light.intensity = C.state === 'planted' ? 3 + Math.sin(simT * 8) * 2 : 1; }
+    // center message
+    arena.centerT -= dt; if (arena.centerT <= 0 && $('aCenter').innerHTML) { $('aCenter').innerHTML = ''; arena.center = null; }
+    // scoreboard while Tab is held
+    const tb = $('aTable'), showT = !!keys.Tab && !uiOpen;
+    tb.classList.toggle('hidden', !showT);
+    if (showT) wsSet('aTable', wsTable(false));
+    // the bar at the bottom
+    const who = W.mode === 'free' || !f ? '<b class="wsc">Free camera</b>' : `<b style="color:${M.teams ? WS_COL[f.team] : '#ffe9a8'}">${esc(f.cfg.name)}</b>${M.teams ? ` · ${WS_TEAM[f.team]}${M.rounds ? (arena.side[f.team] === 'atk' ? ' (attack)' : ' (defend)') : ''}` : ''}${f.dead ? ' · <i>down</i>' : ''} · ${W.mode === 'fp' ? 'first person' : 'third person'}`;
+    wsSet('wsWho', who);
+    const lock = !isTouch && document.pointerLockElement !== canvas;
+    wsSet('wsKeys', isTouch ? '◀ ▶ switch player · 👁 change view' : W.mode === 'free'
+        ? `${lock ? '<b>Click to look around</b> · ' : ''}<kbd>WASD</kbd> fly · <kbd>Space</kbd>/<kbd>C</kbd> up/down · <kbd>Shift</kbd> fast · <kbd>O</kbd> overview · <kbd>F</kbd> follow a player · <kbd>Tab</kbd> scores · <kbd>Esc</kbd> menu`
+        : `${lock ? '<b>Click to look around</b> · ' : 'Click / '}<kbd>←</kbd><kbd>→</kbd> switch player · <kbd>V</kbd> first/third person · <kbd>F</kbd> free camera · <kbd>Tab</kbd> scores · <kbd>Esc</kbd> menu`);
+    wsMini(f);
+}
+// the minimap: everyone (a spectator sees both teams), the Core, you
+function wsMini(f) {
+    const W = arena.watch, cv = $('tMini'), M = arena.M, bg = tMiniBg(arena.map), T = tMode().teams;
+    if (cv.height !== bg.height) cv.height = bg.height;
+    const g = cv.getContext('2d'), sx = cv.width / (M.x1 - M.x0), sz = cv.height / (M.z1 - M.z0), P = (p) => [(p.x - M.x0) * sx, (p.z - M.z0) * sz];
+    g.drawImage(bg, 0, 0);
+    for (const e of arena.ents) if (e.smoke && !e.dead) { const [x, y] = P(e.p); g.fillStyle = 'rgba(200,200,220,0.55)'; g.beginPath(); g.arc(x, y, e.smoke * sx * Math.min(1, e.grow || 1), 0, 7); g.fill(); }
+    const C = arena.core;
+    if (C && C.pos && (C.state === 'planted' || C.state === 'dropped')) { const [x, y] = P(C.pos); g.fillStyle = '#ff3bd4'; g.save(); g.translate(x, y); g.rotate(Math.PI / 4); g.fillRect(-4, -4, 8, 8); g.restore(); }
+    for (const o of arena.fighters) {
+        if (o.dead || o.gone) continue;
+        const [x, y] = P(o.pos), mine = o === f && W.mode !== 'free';
+        g.fillStyle = T ? WS_COL[o.team] : '#ffe9a8';
+        if (mine) {
+            g.save(); g.translate(x, y); g.rotate(-o.yaw); g.beginPath(); g.moveTo(0, 7); g.lineTo(4.8, -4); g.lineTo(-4.8, -4); g.closePath(); g.fill();
+            g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); g.restore();
+        } else { g.beginPath(); g.arc(x, y, 3.4, 0, 7); g.fill(); }
+        if (C && C.state === 'carried' && C.carrier === o) { g.strokeStyle = '#ff3bd4'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 6.5, 0, 7); g.stroke(); }
+    }
+    if (W.mode === 'free') {
+        const [x, y] = P(W.fpos);
+        g.save(); g.translate(x, y); g.rotate(-W.fy + Math.PI); g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(0, 6); g.lineTo(4.5, -4); g.lineTo(-4.5, -4); g.closePath(); g.fill(); g.restore();
+    }
+}
