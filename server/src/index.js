@@ -13,6 +13,8 @@
 //   - party chat: messages only the party sees
 //   - a word filter on chat and names (filter.js)
 //   - an admin login (the ADMIN_PASSWORD secret): announcements, a message of the day, kick, mute, ban, rename, bring
+//   - accounts (accounts.js, /api/...): log in, saved progress, stats, leaderboards, Gmail recovery.
+//     Guests play as Wobbler#### and can't chat, pick a name, add friends or invite people.
 //
 // Each player's own game simulates their own character and sends its state. The host of a match also
 // simulates the bots. The server only checks who may do what (only the host can change settings or
@@ -28,6 +30,7 @@ import { DurableObject } from 'cloudflare:workers';
 import GAME_HTML from '../public/wobble-town.html';   // the newest build of the game (publish.sh puts it there)
 import VERSION from '../public/version.json';
 import { cleanText, cleanName, nameIsBad } from './filter.js';
+import { handleApi, acctFromToken, adminAccount, adminResetPassword } from './accounts.js';
 
 const PROTO = 1;
 const GAMES = ['brawl', 'kart', 'arena', 'soccer', 'prop', 'camo', 'cards', 'smash', 'wings', 'beds'];
@@ -54,6 +57,7 @@ export default {
             return world.fetch(req);
         }
         if (url.pathname === '/status') return world.fetch(new Request(new URL('/status', url), { method: 'GET' }));
+        if (url.pathname.startsWith('/api/')) return world.fetch(req);
         // the game: open the address in a browser to play, or let downloaded copies update themselves from it
         if (['/', '/index.html', '/wobble-town', '/wobble-town.html'].includes(url.pathname))
             return new Response(GAME_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...CORS } });
@@ -85,6 +89,7 @@ export class World extends DurableObject {
 
     async fetch(req) {
         const url = new URL(req.url);
+        if (url.pathname.startsWith('/api/')) return handleApi(this, req, url, json);
         if (url.pathname === '/status') {
             const players = this.players().map(p => ({ name: p.name, zone: p.zone }));
             const games = Object.fromEntries(GAMES.map(g => [g, { state: this.matches[g].state, players: this.matches[g].members.length }]));
@@ -114,7 +119,7 @@ export class World extends DurableObject {
             this.send(ws, s);
         }
     }
-    public(p) { return { id: p.id, pid: p.pid || null, name: p.name, user: p.user, av: p.av, st: p.st || null, zone: p.zone || 'town', afk: !!p.afk }; }
+    public(p) { return { id: p.id, pid: p.pid || null, name: p.name, user: p.user, av: p.av, st: p.st || null, zone: p.zone || 'town', afk: !!p.afk, guest: !!p.guest }; }
     matchView(g) {
         const m = this.matches[g], parties = {};
         for (const id of [...m.members, ...m.waiting]) { const P = this.partyOf(id); if (P) parties[id] = P.id; }
@@ -191,7 +196,7 @@ export class World extends DurableObject {
         return {
             motd: this.motd, online: this.players().length,
             bans: this.bans.map(b => ({ k: b.k, name: b.name, until: b.until, reason: b.reason, at: b.at, net: !!b.ip, kick: !!b.kick })),
-            players: this.players().map(p => ({ id: p.id, name: p.name, user: p.user, zone: p.zone || 'town', muted: this.mutedFor(p) || 0, admin: !!p.admin }))
+            players: this.players().map(p => ({ id: p.id, name: p.name, user: p.user, zone: p.zone || 'town', muted: this.mutedFor(p) || 0, admin: !!p.admin, acct: p.acct || '' }))
         };
     }
     async checkPassword(pw) {
@@ -259,6 +264,8 @@ export class World extends DurableObject {
                 this.send(tw, { t: 'tp', x: +me.st[0] || 0, y: +me.st[1] || 0, z: +me.st[2] || 0, by: me.name });
                 reply(`Brought ${tp.name} to you`); return;
             }
+            case 'apw': adminResetPassword(this, str(msg.u, 16), typeof msg.p === 'string' ? msg.p : '').then(e => reply(e || `New password set for ${str(msg.u, 16)}`)); return;
+            case 'ainfo': adminAccount(this, str(msg.u, 16)).then(a => reply(a ? `@${a.u} · Gmail: ${a.em || 'none'}${a.em ? (a.emv ? ' (verified)' : ' (not verified)') : ''} · joined ${new Date(a.created).toISOString().slice(0, 10)} · last seen ${new Date(a.last || a.created).toISOString().slice(0, 10)}${a.locked ? ' · locked' : ''}` : 'No account called that')); return;
             case 'logout': me.admin = false; this.save(ws, me); this.send(ws, { t: 'admin', ok: false, out: true }); return;
         }
     }
@@ -274,25 +281,33 @@ export class World extends DurableObject {
         if (!this.rateOk(ws)) return;
         let msg; try { msg = JSON.parse(raw); } catch (e) { return; }
         if (!msg || typeof msg !== 'object') return;
-        const me = this.info(ws);
+        let me = this.info(ws);
 
         if (msg.t === 'hello') {
             if (me.hello) return;
-            me.pid = str(msg.pid, 40) || null;
+            // logged in: the account decides your username and player key · otherwise you're a guest
+            const acct = msg.tok ? await acctFromToken(this, msg.tok) : null;
+            me = this.info(ws); if (me.hello) return;
+            me.acct = acct ? acct.u : ''; me.guest = !acct;
+            me.pid = acct ? acct.pid : (str(msg.pid, 40) || null);
             const ban = this.banFor(me);
             if (ban) { this.send(ws, { t: ban.kick ? 'kicked' : 'banned', reason: ban.reason || '', until: ban.until }); try { ws.close(4003, 'banned'); } catch (e) { /* closed */ } return; }
             me.hello = true; me.name = str(msg.name, 24) || 'Player'; me.user = str(msg.user, 24) || me.name;
             me.av = msg.av && typeof msg.av === 'object' && JSON.stringify(msg.av).length < 4000 ? msg.av : null;
             // names go through the word filter: a bad one is swapped and the player is told
-            const renamed = nameIsBad(me.name), reuser = nameIsBad(me.user);
+            let renamed = nameIsBad(me.name), reuser = nameIsBad(me.user);
             if (renamed) me.name = cleanName(me.name);
             if (reuser) me.user = 'wobbler' + (1000 + Math.floor(Math.random() * 9000));
-            if (me.av && (renamed || reuser)) me.av = { ...me.av, name: me.name, user: me.user };
+            if (me.guest) {   // guests are Wobbler and a number, nothing else
+                const gn = /^Wobbler\d{4}$/.test(str(msg.name, 24)) ? str(msg.name, 24) : 'Wobbler' + (1000 + Math.floor(Math.random() * 9000));
+                renamed = renamed || gn !== str(msg.name, 24) || str(msg.user, 24) !== gn; me.name = gn; me.user = gn; reuser = false;
+            } else if (me.user !== me.acct) { me.user = me.acct; reuser = true; }
+            if (me.av && (renamed || reuser || me.av.name !== me.name || me.av.user !== me.user)) me.av = { ...me.av, name: me.name, user: me.user };
             me.zone = 'town'; me.st = null; me.chatT = 0;
             this.save(ws, me);
             const others = this.players().filter(p => p.id !== me.id).map(p => this.public(p));
-            this.send(ws, { t: 'welcome', id: me.id, proto: PROTO, players: others, matches: Object.fromEntries(GAMES.map(g => [g, this.matchView(g)])), motd: this.motd || '' });
-            if (renamed || reuser) this.send(ws, { t: 'rename', name: me.name, user: me.user, filter: 1 });
+            this.send(ws, { t: 'welcome', id: me.id, proto: PROTO, players: others, matches: Object.fromEntries(GAMES.map(g => [g, this.matchView(g)])), motd: this.motd || '', acct: me.acct || '', guest: !!me.guest, name: me.name, user: me.user, pid: me.pid });
+            if ((renamed || reuser) && !me.guest) this.send(ws, { t: 'rename', name: me.name, user: me.user, filter: 1 });
             this.broadcast({ t: 'join', p: this.public(me) }, ws);
             return;
         }
@@ -307,6 +322,7 @@ export class World extends DurableObject {
                 return;
             }
             case 'chat': case 'pchat': {
+                if (me.guest) { const now = Date.now(); if (now - (me.muteNote || 0) > 3000) { me.muteNote = now; this.save(ws, me); this.send(ws, { t: 'sys', text: 'Guests can\'t chat · make a free account to talk' }); } return; }
                 const text = cleanText(str(msg.text, 200)); if (!text) return;
                 const now = Date.now(); if (now - (me.chatT || 0) < 400) return;
                 if (this.muteCheck(ws, me)) return;
@@ -339,10 +355,13 @@ export class World extends DurableObject {
             case 'dm': {   // a small private message to one player (friend requests)
                 const w = typeof msg.to === 'string' && msg.to !== me.id ? this.byId(msg.to) : null;
                 if (!w || !this.info(w).hello || !msg.d || typeof msg.d !== 'object' || JSON.stringify(msg.d).length > 1000) return;
+                // guests can't send anything to anyone, and nobody can friend a guest
+                if (me.guest || (this.info(w).guest && /^f/.test(String(msg.d.k || '')))) return;
                 this.send(w, { t: 'dm', f: me.id, d: msg.d });
                 return;
             }
             case 'pinv': {   // invite someone to my party (makes one if I'm not in one yet)
+                if (me.guest) { this.send(ws, { t: 'perr', e: 'Guests can\'t invite people · make a free account' }); return; }
                 const w = typeof msg.to === 'string' && msg.to !== me.id ? this.byId(msg.to) : null;
                 if (!w || !this.info(w).hello) return;
                 let P = this.partyOf(me.id);
@@ -383,6 +402,8 @@ export class World extends DurableObject {
                 if (!msg.av || typeof msg.av !== 'object' || JSON.stringify(msg.av).length > 4000) return;
                 const nn = str(msg.av.name, 24);
                 me.av = msg.av; me.name = me.forcedName || (nn && !nameIsBad(nn) ? nn : me.name); me.user = nameIsBad(msg.av.user) ? me.user : str(msg.av.user, 24) || me.user;   // a bad new name keeps the old one
+                if (me.guest) { me.name = me.forcedName || (/^Wobbler\d{4}$/.test(me.name) ? me.name : this.info(ws).name); me.user = me.name; }   // guests keep their number
+                else me.user = me.acct;
                 if (me.av.name !== me.name || me.av.user !== me.user) me.av = { ...me.av, name: me.name, user: me.user };
                 this.save(ws, me);
                 this.broadcast({ t: 'av', id: me.id, av: me.av, name: me.name, user: me.user }, ws);

@@ -32,9 +32,9 @@
 </div>
 <div id="bedsResults" class="overlay hidden">
     <div class="lobby">
-        <h2 id="brTitle">VICTORY</h2>
-        <p id="brSub"></p>
-        <div id="brTable"></div>
-        <div class="edfoot"><button class="obtn" id="brTown">Back to Town <small style="color:var(--sub)">Esc</small></button><button class="obtn solid" id="brAgain">Play again <small>Enter</small></button></div>
+        <h2 id="bwrTitle">VICTORY</h2>
+        <p id="bwrSub"></p>
+        <div id="bwrTable"></div>
+        <div class="edfoot"><button class="obtn" id="bwrTown">Back to Town <small style="color:var(--sub)">Esc</small></button><button class="obtn solid" id="bwrAgain">Play again <small>Enter</small></button></div>
     </div>
 </div>

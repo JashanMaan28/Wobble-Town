@@ -404,10 +404,10 @@ function bwShowResults(res) {
     $('bwShop').classList.add('hidden');
     const rows = (res.rows || bwRows()).slice().sort((a, b) => (a.t - b.t) || (b.f + b.k - a.f - a.k)), W = res.w;
     const won = W >= 0 && BW.me && BW.me.team === W;
-    $('brTitle').textContent = won ? '🏆 VICTORY' : W >= 0 ? 'GAME OVER' : 'DRAW'; $('brTitle').style.color = won ? '#ffd23f' : '#fff';
-    $('brSub').innerHTML = W >= 0 ? `<b style="color:${BW_TEAMS[W].col}">Team ${BW_TEAMS[W].n}</b> wins!` : 'Time ran out with no clear winner';
-    $('brTable').innerHTML = `<div class="r hd"><span></span><span>PLAYER</span><span>KILLS</span><span>FINALS</span><span>BEDS</span><span>DEATHS</span></div>` + rows.map(r => `<div class="r ${BW.me && r.i === BW.me.i ? 'me' : ''}" style="border-left:4px solid ${BW_TEAMS[r.t].col}"><b>${r.t === W ? '👑' : ''}</b><span>${esc(r.name)}</span><span>${r.k}</span><span>${r.f}</span><span>${r.b}</span><span>${r.d}</span></div>`).join('');
-    $('brAgain').innerHTML = BW.net ? 'Back to lobby <small>Enter</small>' : 'Play again <small>Enter</small>';
+    $('bwrTitle').textContent = won ? '🏆 VICTORY' : W >= 0 ? 'GAME OVER' : 'DRAW'; $('bwrTitle').style.color = won ? '#ffd23f' : '#fff';
+    $('bwrSub').innerHTML = W >= 0 ? `<b style="color:${BW_TEAMS[W].col}">Team ${BW_TEAMS[W].n}</b> wins!` : 'Time ran out with no clear winner';
+    $('bwrTable').innerHTML = `<div class="r hd"><span></span><span>PLAYER</span><span>KILLS</span><span>FINALS</span><span>BEDS</span><span>DEATHS</span></div>` + rows.map(r => `<div class="r ${BW.me && r.i === BW.me.i ? 'me' : ''}" style="border-left:4px solid ${BW_TEAMS[r.t].col}"><b>${r.t === W ? '👑' : ''}</b><span>${esc(r.name)}</span><span>${r.k}</span><span>${r.f}</span><span>${r.b}</span><span>${r.d}</span></div>`).join('');
+    $('bwrAgain').innerHTML = BW.net ? 'Back to lobby <small>Enter</small>' : 'Play again <small>Enter</small>';
     $('bedsResults').classList.remove('hidden'); recalcUi();
     if (document.pointerLockElement) document.exitPointerLock();
     if (won) Sound.win(); else Sound.door();
@@ -473,8 +473,8 @@ function bwOnlineStart() {
 }
 $('blStart').addEventListener('click', () => bwLobbyStart());
 $('blBack').addEventListener('click', () => bwCloseLobby());
-$('brAgain').addEventListener('click', () => bwAgain());
-$('brTown').addEventListener('click', () => bwLeave());
+$('bwrAgain').addEventListener('click', () => bwAgain());
+$('bwrTown').addEventListener('click', () => bwLeave());
 $('bwClick').addEventListener('click', () => lockPointer());
 // touch buttons
 (() => {
