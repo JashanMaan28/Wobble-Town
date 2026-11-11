@@ -17,7 +17,7 @@ sub("        /* title + loading */", rd('camo_css.txt').rstrip('\n') + "\n      
 sub('<div id="toast"></div>', rd('camo_html.txt').rstrip('\n') + '\n<div id="toast"></div>')
 sub("// =====================================================================\n//  MAIN LOOP", rd('camo_js.txt').rstrip('\n') + "\n\n// =====================================================================\n//  MAIN LOOP")
 sub("['Friends & parties', 'Esc → Friends · add friends, invite them to a party · when the leader opens a minigame the party follows'],",
-    "['Friends & parties', 'Esc → Friends · add friends, invite them to a party · when the leader opens a minigame the party follows'], ['Paint & Seek', 'Paint pavilion at the east end of Main Street → <kbd>E</kbd>'],")
+    "['Friends & parties', 'Esc → Friends · add friends, invite them to a party · when the leader opens a minigame the party follows'], ['Paint & Seek', 'Paint pavilion at the east end of Main Street → <kbd>E</kbd> · <kbd>Q</kbd> mirror: paint yourself with the brush · <kbd>B</kbd> body type · jump into a wall to climb, up onto the ceiling · <kbd>V</kbd> watch the others while you hide'],")
 
 open(p, 'w', encoding='utf-8').write(s)
 print('patched paint & seek', len(s))

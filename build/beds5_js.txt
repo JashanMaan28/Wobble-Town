@@ -1,0 +1,708 @@
+
+// =====================================================================
+//  EVERY STEP
+// =====================================================================
+function bwEntTick(e, dt, ctl) {
+    e.swingCD -= dt; e.swingT -= dt; e.hurtT -= dt; e.spawnT -= dt; e.placeCD -= dt; e.useCD -= dt; e.flashT = (e.flashT || 0) - dt;
+    if (e.eatT > 0) { e.eatT -= dt; if (e.eatT <= 0) bwEatDone(e); }
+    e.sneak = !!ctl.sneak; e.sprint = !!ctl.sprint && !ctl.sneak;
+    bwPhys(e, dt, ctl.wx, ctl.wz, !!ctl.jump, e.sneak, e.sprint);
+    if (!e.alive) return;
+    if (e.pos.y < BW_VOID) { bwKill(e, 'void'); return; }
+    // healing: slowly after a few quiet seconds, faster in your heal pool
+    const T = BW.teams[e.team];
+    e.regenT += dt;
+    let rate = e.regenT > 4 ? 1 / 3 : 0;
+    if (T.up.heal && Math.hypot(e.pos.x - T.center.x, e.pos.z - T.center.z) < 11) rate += 0.7;
+    if (rate && e.hp < BW_HP) e.hp = Math.min(BW_HP, e.hp + rate * dt);
+    // walking onto an island with an alarm trap
+    for (const U of BW.teams) {
+        if (U.t === e.team || !U.up.trap || Math.hypot(e.pos.x - U.center.x, e.pos.z - U.center.z) > 9 || Math.abs(e.pos.y - BW_Y) > 4) continue;
+        const d = { k: 'tr', t: U.t, i: e.i };
+        if (BW.net) Net.gsend('beds', d);
+        bwOnTrap(d);
+    }
+}
+function bwOnTrap(d) {
+    const U = BW.teams[d.t], e = BW.ents[d.i]; if (!U || !e) return;
+    U.up.trap = 0;
+    if (e.local) e.slowT = 6;
+    if (BW.me && BW.me.team === U.t) { bwMsg('⚠ ALARM TRAP', `${esc(e.name)} is on your island!`, 2.6, '#ff6b6b'); [988, 740, 988].forEach((f, q) => Sound.tone(f, 0.15, 'square', 0.06, null, q * 0.17)); }
+    if (e.mine) bwMsg('IT\'S A TRAP', 'You\'re slowed for a few seconds', 2, '#ffd23f');
+}
+function bwMyControl(e, dt, inp) {
+    const I = BW.inp, ctl = { wx: 0, wz: 0, jump: false, sneak: false, sprint: false };
+    if (BW.state !== 'play' || BW.over) { for (const k of ['lclick', 'rclick']) I[k] = false; return ctl; }
+    const fx = Math.sin(BW.yaw), fz = Math.cos(BW.yaw), rx = -Math.cos(BW.yaw), rz = Math.sin(BW.yaw);
+    let wx = fx * inp.y + rx * inp.x, wz = fz * inp.y + rz * inp.x; const wl = Math.hypot(wx, wz); if (wl > 1) { wx /= wl; wz /= wl; }
+    ctl.wx = wx; ctl.wz = wz; ctl.jump = !!inp.jump;
+    ctl.sneak = !uiOpen && !chatFocused() && (!!keys.ShiftLeft || !!keys.ShiftRight || BW.sneakT);
+    // sprint: hold Ctrl (or double-tap W) while going forward; it lasts until you stop going forward
+    if (inp.y <= 0.3 || ctl.sneak) BW.sprinting = false;
+    else if (keys.ControlLeft || keys.ControlRight || BW.wTap || (isTouch && inp.y > 0.85)) BW.sprinting = true;
+    BW.wTap = false;
+    ctl.sprint = BW.sprinting;
+    e.yaw = BW.yaw; e.pitch = BW.pitch;
+    if (!bwHas(e, BW.sel)) BW.sel = 'sword';
+    if (e.drawT <= 0 && e.eatT <= 0) e.held = BW.sel;
+    const L = bwLook(e); BW.look = L;
+    const busy = uiOpen || chatFocused();
+    // left: hit whoever's in front of you, or dig
+    if (I.lclick && !busy) { if (L.ent && bwEnemy(e, L.ent)) bwAttack(e, L.ent); else if (e.swingCD <= 0) { e.swingT = 0.25; e.swingN++; } BW.lholdT = 0; }
+    if (I.lmb && !busy) {
+        BW.lholdT = (BW.lholdT || 0) + dt;
+        if (L.ent && bwEnemy(e, L.ent)) { e.mineC = -1; if (BW.lholdT > 0.3 && e.swingCD <= 0) bwAttack(e, L.ent); }
+        else if (L.block && e.eatT <= 0 && e.drawT <= 0) bwMineStep(e, dt, L.block);
+        else { e.mineC = -1; e.mineT = 0; }
+    } else { e.mineC = -1; e.mineT = 0; }
+    // right: place, throw, draw, eat
+    const h = e.held;
+    if (h === 'bow') {
+        if (I.rmb && !busy && e.inv.arrows > 0) e.drawT = Math.min(1.2, e.drawT + dt);
+        else if (e.drawT > 0) { if (e.drawT > 0.15 && !busy) bwShootArrow(e, Math.min(1, e.drawT)); e.drawT = 0; }
+        if (I.rclick && e.inv.arrows <= 0) toast('No arrows · buy some in the shop', 1200);
+    } else { e.drawT = 0; if (I.rmb && !busy && (I.rclick || BW_ITEM_BLOCK[h])) bwUse(e, L); }
+    I.lclick = false; I.rclick = false;
+    return ctl;
+}
+function bwStep(dt, inp) {
+    if (!BW.active) return;
+    if (BW.state === 'intro') { BW.introT -= dt; if (BW.introT <= 0) { BW.state = 'play'; bwMsg('GO!', 'Protect your bed · break theirs', 1.4, '#ffd23f'); Sound.tone(880, 0.25, 'triangle', 0.08, 1320); } }
+    if (BW.state === 'play' && !BW.over) { BW.time += dt; bwEvents(); }
+    for (const e of BW.ents) {
+        if (!e.local) continue;
+        if (!e.alive) { if (!e.out && !e.gone && BW.state === 'play') { e.respawnT -= dt; if (e.respawnT <= 0) bwRespawn(e); } continue; }
+        if (e.mine && BW.auto && !e.bot) { e.bot = bwNewBot(); e.bot.role = 'solo'; e.bot.rushAt = 30; }
+        const ctl = e.mine && !BW.auto ? bwMyControl(e, dt, inp) : (BW.state === 'play' && !BW.over ? bwBotStep(e, dt) : { wx: 0, wz: 0 });
+        if (BW.state !== 'play') { ctl.wx = ctl.wz = 0; ctl.jump = false; }
+        bwEntTick(e, dt, ctl);
+    }
+    // you, while you're out: fly around and watch
+    if (BW.watch && BW.follow >= 0 && (inp.x || inp.y || inp.jump)) { BW.follow = -1; BW.hudKey = {}; }
+    if (BW.me && !BW.me.alive && BW.me.out && BW.spec && !(BW.watch && BW.follow >= 0)) {
+        const S = BW.spec, f = bwDir(BW.yaw, BW.pitch), rx = -Math.cos(BW.yaw), rz = Math.sin(BW.yaw), sp = 14 * dt;
+        S.x += (f.x * inp.y + rx * inp.x) * sp; S.y += (f.y * inp.y) * sp + ((inp.jump ? 1 : 0) - (keys.ShiftLeft || keys.ShiftRight ? 1 : 0)) * sp; S.z += (f.z * inp.y + rz * inp.x) * sp;
+        S.x = clamp(S.x, -10, BW_N + 10); S.y = clamp(S.y, 5, 80); S.z = clamp(S.z, -10, BW_N + 10);
+    }
+    bwProjStep(dt); bwTntStep(dt); bwGenStep(dt);
+    if (BW.me && BW.me.alive) { const p = BW.me.pos; me.pos.copy(bwW(p.x, p.y, p.z)); me.vel.set(BW.me.vel.x * BS, BW.me.vel.y * BS, BW.me.vel.z * BS); me.grounded = BW.me.grounded; me.yaw = BW.me.yaw; }
+    if (BW.net) bwNetTick();
+}
+
+// =====================================================================
+//  DRAWING: characters, the camera, the HUD
+// =====================================================================
+function bwRemoteStep(e, dt) {
+    const B = e.buf; if (!B.length) return;
+    const now = performance.now() - 110;
+    let a = B[0], b = B[B.length - 1];
+    if (now <= a.t) b = a; else for (let q = 0; q < B.length - 1; q++) if (B[q].t <= now && B[q + 1].t >= now) { a = B[q]; b = B[q + 1]; break; }
+    const k = b.t > a.t ? clamp((now - a.t) / (b.t - a.t), 0, 1) : 1;
+    const ox = e.pos.x, oy = e.pos.y, oz = e.pos.z;
+    e.pos.set(lerp(a.x, b.x, k), lerp(a.y, b.y, k), lerp(a.z, b.z, k));
+    if (dt > 0) e.vel.set((e.pos.x - ox) / dt, (e.pos.y - oy) / dt, (e.pos.z - oz) / dt);
+    e.yaw = a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * k; e.pitch = lerp(a.pitch, b.pitch, k);
+    const s = b; e.sneak = !!(s.f & 1); e.drawT = s.f & 2 ? 0.5 : 0; e.eatT = s.f & 4 ? 0.5 : 0; e.spawnT = s.f & 8 ? 1 : 0; e.grounded = !!(s.f & 16);
+    if (s.h !== undefined && BW_HOT[s.h]) e.held = BW_HOT[s.h];
+    if (s.tier !== undefined) { if (e.held === 'sword') e.inv.sword = s.tier; else if (e.held === 'pick') e.inv.pick = s.tier; else if (e.held === 'axe') e.inv.axe = s.tier; }
+    if (s.ar !== e.armor) { e.armor = s.ar; bwDressArmor(e); }
+    e.hp = s.hp;
+    if (s.sw !== e.remSwing) { e.remSwing = s.sw; e.swingT = 0.25; }
+}
+function bwPoseEnt(e, dt) {
+    const ch = e.ch, av = ch && ch.av; if (!av) return;
+    if (!e.mine) {
+        ch.pos.copy(bwW(e.pos.x, e.pos.y - (e.sneak ? 0.12 : 0), e.pos.z)); ch.yaw = e.yaw;
+        ch.vel.set(e.vel.x * BS, e.vel.y * BS, e.vel.z * BS); ch.grounded = e.grounded || Math.abs(e.vel.y) < 0.5; ch.emote = null; ch.netHidden = !e.alive;
+        ch.animate(dt, simT);
+    }
+    if (!e.alive) return;
+    bwSetHeld(e);
+    if (e.armorM.length === 0) bwDressArmor(e);
+    const sw = e.swingT > 0 ? 1 - e.swingT / 0.25 : -1;
+    if (e.drawT > 0) { av.armR.rotation.set(-1.5, 0, 0.1); av.armL.rotation.set(-1.5, 0, -0.5); }
+    else if (e.eatT > 0) { av.armR.rotation.set(-2.2 + Math.sin(simT * 18) * 0.15, 0, 0.5); }
+    else if (sw >= 0) { av.armR.rotation.set(-1.0 - Math.sin(sw * Math.PI) * 1.5, 0, Math.sin(sw * Math.PI) * 0.4); }
+    else av.armR.rotation.x = Math.min(av.armR.rotation.x, -0.35);
+    av.headPivot.rotation.x = -e.pitch * 0.8;
+    av.body.rotation.x = e.sneak ? 0.32 : 0;
+    // hit flash
+    const fl = (e.flashT || 0) > 0;
+    if (fl !== !!e.flashOn) { e.flashOn = fl; for (const m of av.parts) if (m.material && m.material.emissive) { m.material.emissive.set(fl ? '#ff2020' : '#000000'); m.material.emissiveIntensity = fl ? 0.6 : 0; } }
+    if (e.tag) { const key = Math.ceil(e.hp) + '|' + e.team; if (key !== e.tagKey) { e.tagKey = key; e.tag.userData.redraw(e.name, e.hp, BW_TEAMS[e.team].col); } }
+}
+function bwAnimate(dt) {
+    if (!BW.active) return;
+    for (const e of BW.ents) {
+        if (!e.local) bwRemoteStep(e, dt);
+        if (!e.local || e.mine) { e.swingT -= dt; e.flashT = (e.flashT || 0) - dt; }
+        bwPoseEnt(e, dt);
+    }
+    for (const T of BW.teams) for (const ch of T.npcs) { ch.vel.set(0, 0, 0); ch.grounded = true; ch.animate(dt, simT); }
+    for (const G of BW.gens) bwGenAnim(G, simT);
+    bwFlushDirty();
+    bwFxStep(dt);
+}
+function bwCamera(dt) {
+    const e = BW.me;
+    // touch: the town's drag-to-look turns cam.yaw/cam.pitch; take the change
+    if (BW.touchCam) { BW.yaw += cam.yaw - BW.touchCam.y; BW.pitch = clamp(BW.pitch - (cam.pitch - BW.touchCam.p), -1.55, 1.55); }
+    cam.pitch = 0.3; BW.touchCam = { y: cam.yaw, p: cam.pitch };
+    BW.shake = Math.max(0, BW.shake - dt * 1.8);
+    const sh = BW.shake * BW.shake, jx = (Math.random() - 0.5) * sh * 0.5, jy = (Math.random() - 0.5) * sh * 0.5;
+    const f = bwDir(BW.yaw + jx * 0.05, BW.pitch + jy * 0.05);
+    // a little wider while you sprint
+    const fov = 75 + (e && e.alive && BW.sprinting && Math.hypot(e.vel.x, e.vel.z) > BW_WALK + 0.3 ? 8 : 0);
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = lerp(camera.fov, fov, Math.min(1, dt * 8)); camera.updateProjectionMatrix(); }
+    let eye;
+    const fol = BW.watch && BW.follow >= 0 ? BW.ents[BW.follow] : null;
+    if (fol && !fol.alive && !fol.out && !fol.gone) { /* waiting for them to respawn: hold the view */ eye = BW.spec ? new V3(BW.spec.x, BW.spec.y, BW.spec.z) : new V3(BW_MID, BW_Y + 20, BW_MID); }
+    else if (fol && fol.alive) {
+        const back = bwDir(BW.yaw, BW.pitch).multiplyScalar(-1), e0 = bwEye(fol), r = bwRay(e0, back, 4.6);
+        eye = e0.clone().addScaledVector(back, r.hit ? Math.max(0.3, r.t - 0.3) : 4.6);
+        if (BW.spec) { BW.spec.x = eye.x; BW.spec.y = eye.y; BW.spec.z = eye.z; }
+    } else if (e && e.alive) {
+        eye = bwEye(e);
+        if (BW.third) {
+            const back = bwDir(BW.yaw, BW.pitch).multiplyScalar(-1), r = bwRay(eye, back, 4.2);
+            eye = eye.clone().addScaledVector(back, r.hit ? Math.max(0.3, r.t - 0.3) : 4.2);
+        }
+        BW.bobT = (BW.bobT || 0) + (e.grounded ? Math.hypot(e.vel.x, e.vel.z) : 0) * dt * 1.9;
+        if (!BW.third && settings.bob !== false) eye.y += Math.abs(Math.sin(BW.bobT)) * 0.045;
+    } else if (e && e.out && BW.spec) eye = new V3(BW.spec.x, BW.spec.y, BW.spec.z);
+    else {   // waiting to respawn: float over where you fell
+        const d = BW.deathPos || new V3(BW_MID, BW_Y, BW_MID);
+        BW.deadYaw = (BW.deadYaw || 0) + dt * 0.3;
+        eye = new V3(d.x + Math.sin(BW.deadYaw) * 9, Math.max(d.y, BW_Y) + 7, d.z + Math.cos(BW.deadYaw) * 9);
+        const to = new V3(d.x - eye.x, Math.max(d.y, BW_Y) - eye.y, d.z - eye.z).normalize();
+        BW.yaw = Math.atan2(to.x, to.z); BW.pitch = Math.asin(clamp(to.y, -1, 1)); f.copy(to);
+    }
+    if (BW.watch && e) e.pos.copy(eye);   // sounds are heard from where you're watching
+    const W = bwW(eye.x, eye.y, eye.z);
+    camera.position.copy(W);
+    camera.lookAt(W.x + f.x, W.y + f.y, W.z + f.z);
+    camera.up.set(0, 1, 0);
+    sky.position.copy(camera.position);
+    // the block you're looking at: outline and cracks
+    const L = e && e.alive ? BW.look : null, r = L && !L.ent ? L.block : null;
+    if (r) { BW.hl.visible = true; BW.hl.position.set(r.i + 0.5, r.j + BWB[r.id].h / 2, r.k + 0.5); BW.hl.scale.set(1, BWB[r.id].h, 1); } else BW.hl.visible = false;
+    if (r && e.mineC === r.c && e.mineT > 0) { BW.crack.visible = true; BW.crack.position.copy(BW.hl.position); BW.crack.scale.copy(BW.hl.scale); BW.crack.material.map.offset.x = Math.min(7, Math.floor(e.mineT / e.mineNeed * 8)) / 8; } else BW.crack.visible = false;
+}
+// the hand in front of you
+function bwVmUpdate(dt) {
+    const e = BW.me; if (!e || !e.alive) return;
+    bwVmSetItem(e.held + ':' + (e.held === 'sword' ? e.inv.sword : e.held === 'pick' ? e.inv.pick : e.held === 'axe' ? e.inv.axe : e.held === 'wool' ? e.team : ''), e);
+    BWV.t += dt;
+    const sp = Math.hypot(e.vel.x, e.vel.z), mv = e.grounded && sp > 0.5;
+    if (mv) BWV.bob += dt * sp * 1.7;
+    const bx = mv ? Math.sin(BWV.bob) * 0.025 : 0, by = mv ? -Math.abs(Math.cos(BWV.bob)) * 0.025 : Math.sin(BWV.t * 2) * 0.004;
+    const sw = e.swingT > 0 ? Math.sin((1 - e.swingT / 0.25) * Math.PI) : 0;
+    const draw = e.drawT > 0 ? Math.min(1, e.drawT) : 0, eat = e.eatT > 0 ? 1 : 0;
+    const R = BWV.root;
+    R.position.set(0.42 + bx - sw * 0.14 - draw * 0.24, -0.4 + by + sw * 0.1 + eat * (0.14 + Math.sin(BWV.t * 20) * 0.02), -0.82 - sw * 0.12 + draw * 0.1);
+    R.rotation.set(-sw * 1.0 + eat * 0.6, sw * 0.5 + draw * 0.4, sw * 0.3);
+    if (BWV.arm) { BWV.arm.position.set(0.06, -0.12, 0.12); BWV.arm.rotation.set(0.45, 0.35, 0); }
+    if (BWV.item) {
+        const k = BWV.itemKey.split(':')[0];
+        if (BW_ITEM_BLOCK[k] || k === 'tnt') { BWV.item.position.set(0.02, -0.02, -0.12); BWV.item.rotation.set(0.1, 0.7, 0); }
+        else if (k === 'bow') { BWV.item.position.set(-0.08, -0.08, -0.15); BWV.item.rotation.set(0, 0.15, 0.6); if (BWV.item.userData.string) BWV.item.userData.string.position.x = -draw * 0.18; }
+        else if (k === 'fireball' || k === 'apple' || k === 'pearl') { BWV.item.position.set(0.0, -0.07, -0.08); BWV.item.rotation.set(0, 0, 0); BWV.item.scale.setScalar(0.26); }
+        else { BWV.item.position.set(0.02, -0.1, -0.1); BWV.item.rotation.set(-0.55, -0.2, 0.25); }
+    }
+}
+function bwVmRender() {
+    if (!BW.active || !BW.me || !BW.me.alive || BW.third || BW.over) return;
+    BWV.cam.aspect = camera.aspect; BWV.cam.fov = 70; BWV.cam.updateProjectionMatrix();
+    renderer.clearDepth(); renderer.render(BWV.scene, BWV.cam);
+}
+function bwMsg(big, small, t = 1.6, col = '#fff') { BW.msg = { big, small, col }; BW.msgT = t; BW.hudKey.msg = ''; }
+function bwFeed(html) { BW.feed.unshift({ html, t: 7 }); if (BW.feed.length > 6) BW.feed.length = 6; BW.hudKey.feed = ''; }
+const bwFmt = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
+function bwSet$(id, h) { if (BW.hudKey[id] !== h) { BW.hudKey[id] = h; $(id).innerHTML = h; } }
+const BW_ICON = { sword: '⚔️', stick: '🪄', pick: '⛏️', axe: '🪓', shears: '✂️', bow: '🏹', fireball: '🔥', tnt: '🧨', apple: '🍏', pearl: '🔮' };
+const BW_BLOCK_ICON = { planks: '#b8904f', brick: '#d6d2bb', glass: '#bfe6fa', obsidian: '#2b1b42' };
+function bwSlotHtml(e, k, sel, n) {
+    let icon, count = '';
+    if (k === 'wool') icon = `<i class="bwblk" style="background:${BW_TEAMS[e.team].col}"></i>`;
+    else if (BW_BLOCK_ICON[k]) icon = `<i class="bwblk" style="background:${BW_BLOCK_ICON[k]}"></i>`;
+    else icon = BW_ICON[k] || '?';
+    if (!['sword', 'stick', 'pick', 'axe', 'shears', 'bow'].includes(k)) count = `<b>${e.inv[k]}</b>`;
+    if (k === 'bow') count = `<b>${e.inv.arrows}➶</b>`;
+    const tier = k === 'sword' ? `<s style="background:${BW_TIER_COL[e.inv.sword]}"></s>` : k === 'pick' ? `<s style="background:${BW_TOOL_COL[e.inv.pick]}"></s>` : k === 'axe' ? `<s style="background:${BW_AXE_COL[e.inv.axe]}"></s>` : '';
+    return `<div class="bws${sel ? ' on' : ''}" data-k="${k}"><u>${n}</u>${icon}${tier}${count}</div>`;
+}
+function bwHud(dt) {
+    const e = BW.me; if (!e) return;
+    // top: time and the next event
+    const nx = BW_EVENTS[BW.evI];
+    bwSet$('bwTop', `<div class="pill clk">${bwFmt(BW.time)}</div>${nx ? `<div class="pill">${nx.n} in <b>${bwFmt(nx.t - BW.time)}</b></div>` : ''}`);
+    // teams
+    const tk = BW.teams.map(T => `${T.bedAlive ? 1 : 0}${T.elim ? 1 : 0}${BW.ents.filter(x => x.team === T.t && x.alive).length}`).join('|') + e.team;
+    if (tk !== BW.hudKey.teamsK) {
+        BW.hudKey.teamsK = tk;
+        $('bwTeams').innerHTML = BW.teams.map(T => { const n = BW.ents.filter(x => x.team === T.t && !x.out && !x.gone).length, a = BW.ents.filter(x => x.team === T.t && x.alive).length; return `<div class="${T.elim ? 'dead' : ''}${T.t === e.team ? ' mine' : ''}"><i style="background:${T.col}"></i><span>${T.n}</span><b>${T.elim ? '✖' : T.bedAlive ? '🛏' : a}</b>${!T.elim && !T.bedAlive ? '' : ''}<small>${T.elim ? '' : n + ' left'}</small></div>`; }).join('');
+    }
+    // feed
+    for (const f of BW.feed) f.t -= dt;
+    const live = BW.feed.filter(f => f.t > 0); if (live.length !== BW.feed.length) { BW.feed = live; BW.hudKey.feed = ''; }
+    if (BW.hudKey.feed !== '1') { BW.hudKey.feed = '1'; $('bwFeed').innerHTML = BW.feed.map(f => `<div>${f.html}</div>`).join(''); }
+    // centre message
+    if (BW.msgT > 0) { BW.msgT -= dt; if (BW.hudKey.msg !== 'on') { BW.hudKey.msg = 'on'; $('bwMsg').innerHTML = `<b style="color:${BW.msg.col}">${BW.msg.big}</b>${BW.msg.small ? `<small>${BW.msg.small}</small>` : ''}`; } $('bwMsg').style.opacity = Math.min(1, BW.msgT * 2); }
+    else if (BW.hudKey.msg !== 'off') { BW.hudKey.msg = 'off'; $('bwMsg').innerHTML = ''; }
+    if (BW.state === 'intro') bwSet$('bwMsg', `<b>${Math.ceil(BW.introT)}</b><small>${BW_THEMES[BW.themeId].n} · ${BW.teams.length} teams · get ready</small>`), BW.hudKey.msg = 'intro';
+    // hotbar, health, resources
+    if (BW.watch) { $('bwCross').style.opacity = 0; }
+    const hb = BW.watch ? [] : bwHotbar(e), hkey = hb.map(k => k + (e.inv[k] || 0) + (k === 'sword' ? e.inv.sword : '')).join(',') + '|' + BW.sel + '|' + e.inv.arrows + e.team;
+    if (hkey !== BW.hudKey.hot) { BW.hudKey.hot = hkey; $('bwHot').innerHTML = hb.map((k, n) => bwSlotHtml(e, k, k === BW.sel, n < 9 ? n + 1 : '')).join(''); }
+    const hp = Math.max(0, Math.ceil(e.alive ? e.hp : 0)), ab = Math.ceil(e.abs || 0);
+    bwSet$('bwHp', `<div class="bwbar"><i style="width:${hp / BW_HP * 100}%"></i>${ab ? `<em style="width:${ab / BW_HP * 100}%"></em>` : ''}</div><span>❤ ${hp}${ab ? ` <b>+${ab}</b>` : ''}</span><span class="bwarm">🛡 ${BW_ARMOR_N[e.armor]}</span>${BW.sprinting ? '<span class="bwsprint">🏃 Sprint</span>' : ''}`);
+    bwSet$('bwRes', ['iron', 'gold', 'dia', 'em'].map(r => `<div class="bwr ${r}${e.res[r] ? '' : ' zero'}"><i></i>${e.res[r]}</div>`).join(''));
+    // dead / out / click to play
+    let dead = '';
+    if (BW.watch && !BW.over) {
+        const w = BW.follow >= 0 ? BW.ents[BW.follow] : null;
+        dead = `<b class="bwwatch">👁 WATCHING${w ? ` · <span style="color:${BW_TEAMS[w.team].col}">${esc(w.name)}</span>${w.alive ? '' : w.out ? ' (out)' : ' (respawning)'}` : ' · free camera'}</b><small>${isTouch ? 'Tap' : '<kbd>Click</kbd>'} follow the next player · <kbd>Right click</kbd> free camera · <kbd>WASD</kbd> fly · <kbd>Esc</kbd> → Stop watching</small>`;
+    } else if (!e.alive && !BW.over) dead = e.out ? `<b>ELIMINATED</b><small>Spectating · <kbd>WASD</kbd> fly · <kbd>Space</kbd>/<kbd>Shift</kbd> up and down</small>` : `<b>YOU DIED!</b><small>Back in ${Math.max(1, Math.ceil(e.respawnT))}…</small>`;
+    bwSet$('bwDead', dead); $('bwDead').classList.toggle('hidden', !dead);
+    const shopOpen = !$('bwShop').classList.contains('hidden');
+    $('bwClick').classList.toggle('hidden', isTouch || document.pointerLockElement === canvas || BW.over || uiOpen || shopOpen);
+    $('bwCross').style.opacity = e.alive ? 1 : 0;
+    $('bwCross').classList.toggle('foe', !!(BW.look && BW.look.ent && bwEnemy(e, BW.look.ent)));
+    $('bwHurt').style.opacity = Math.max(0, (BW.hurtFx || 0) * 2); BW.hurtFx = Math.max(0, (BW.hurtFx || 0) - dt);
+    // a hint near the shopkeepers
+    const near = bwNearNpc(e);
+    bwSet$('bwHint', near ? `<kbd>E</kbd> ${near === 'shop' ? 'Item Shop' : 'Team Upgrades'}` : (e.alive && e.held === 'bow' ? `Hold <kbd>Right click</kbd> to draw · ${e.inv.arrows} arrows` : ''));
+    if (!$('bwShop').classList.contains('hidden')) bwRenderShop();
+}
+function bwFrame(dt) { if (!BW.active) return; bwCamera(dt); bwVmUpdate(dt); bwHud(dt); }
+function bwNearNpc(e) {
+    if (!e || !e.alive) return null;
+    const T = BW.teams[e.team];
+    if (Math.hypot(e.pos.x - T.shop.x, e.pos.z - T.shop.z) < 3 && Math.abs(e.pos.y - T.shop.y) < 2.5) return 'shop';
+    if (Math.hypot(e.pos.x - T.upg.x, e.pos.z - T.upg.z) < 3 && Math.abs(e.pos.y - T.upg.y) < 2.5) return 'upg';
+    return null;
+}
+
+// =====================================================================
+//  THE SHOP
+// =====================================================================
+function bwOpenShop(kind) {
+    if (!BW.me || !BW.me.alive || BW.over) return;
+    BW.shopKind = kind; if (!BW.shopCat) BW.shopCat = 'Blocks';
+    BW.inp.lmb = BW.inp.rmb = false;
+    $('bwShop').classList.remove('hidden'); recalcUi();
+    if (document.pointerLockElement) document.exitPointerLock();
+    BW.shopKey = ''; bwRenderShop(); Sound.pop();
+}
+function bwCloseShop() { $('bwShop').classList.add('hidden'); recalcUi(); if (BW.active && !isTouch && !BW.over) lockPointer(); }
+const bwCost = (c) => `<span class="bwc ${c[0]}">${c[1]} ${BW_RES[c[0]].n}${c[1] > 1 && c[0] !== 'iron' && c[0] !== 'gold' ? 's' : ''}</span>`;
+function bwRenderShop() {
+    const e = BW.me; if (!e) return;
+    const T = BW.teams[e.team];
+    const key = [BW.shopKind, BW.shopCat, JSON.stringify(e.res), JSON.stringify(e.inv), e.armor, JSON.stringify(T.up)].join('|');
+    if (key === BW.shopKey) return; BW.shopKey = key;
+    const res = ['iron', 'gold', 'dia', 'em'].map(r => `<div class="bwr ${r}"><i></i>${e.res[r]}</div>`).join('');
+    let body;
+    if (BW.shopKind === 'upg') {
+        body = `<div class="bwgrid">${BW_UPG.map(u => { const p = bwUpgPrice(T, u), l = T.up[u.k]; return `<button class="bwit${p === null ? ' own' : e.res.dia >= p ? '' : ' poor'}" data-u="${u.k}"><b>${u.n}${u.max > 1 ? ` ${Math.min(u.max, l + 1)}` : ''}</b><small>${u.d}</small><span>${p === null ? (u.k === 'trap' ? 'Set' : 'Maxed') : `<span class="bwc dia">${p} Diamond${p > 1 ? 's' : ''}</span>`}</span>${u.max > 1 ? `<em>${'●'.repeat(l)}${'○'.repeat(u.max - l)}</em>` : ''}</button>`; }).join('')}</div>`;
+    } else {
+        const cat = BW_SHOP.find(c => c.cat === BW.shopCat) || BW_SHOP[0];
+        body = `<div class="bwtabs">${BW_SHOP.map(c => `<button data-cat="${c.cat}" class="${c === cat ? 'on' : ''}">${c.icon} ${c.cat}</button>`).join('')}</div>
+            <div class="bwgrid">${cat.items.map(it => { const p = bwPrice(e, it); return `<button class="bwit${p === null ? ' own' : e.res[p[0]] >= p[1] ? '' : ' poor'}" data-id="${it.id}"><b>${bwShopName(e, it)}${it.give > 1 ? ` ×${it.give}` : ''}</b><small>${it.d}</small><span>${p === null ? 'Owned' : bwCost(p)}</span></button>`; }).join('')}</div>`;
+    }
+    $('bwShopBox').innerHTML = `<h2>${BW.shopKind === 'upg' ? 'TEAM <span>UPGRADES</span>' : 'ITEM <span>SHOP</span>'}</h2><div class="bwres">${res}</div>${body}<div class="edfoot"><button class="obtn" id="bwShopX">Close <small style="color:var(--sub)">Esc</small></button></div>`;
+    $('bwShopBox').querySelectorAll('[data-cat]').forEach(b => b.addEventListener('click', () => { BW.shopCat = b.dataset.cat; Sound.click(); bwRenderShop(); }));
+    $('bwShopBox').querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', () => { const err = bwBuy(BW.me, b.dataset.id); if (err) { toast(err, 1300); Sound.tone(220, 0.08, 'square', 0.04); } else Sound.buy ? Sound.buy() : Sound.pop(); BW.hudKey.hot = ''; bwRenderShop(); }));
+    $('bwShopBox').querySelectorAll('[data-u]').forEach(b => b.addEventListener('click', () => { const err = bwBuyUpg(BW.me, b.dataset.u); if (err) { toast(err, 1300); Sound.tone(220, 0.08, 'square', 0.04); } else Sound.pop(); bwRenderShop(); }));
+    $('bwShopX').addEventListener('click', () => bwCloseShop());
+}
+
+// =====================================================================
+//  START / LEAVE / LOBBY / RESULTS
+// =====================================================================
+function bwLocalRoster() {
+    const names = [...BW_NAMES].sort(() => Math.random() - 0.5), r = [];
+    for (let t = 0; t < BW.cfg.teams; t++) for (let s = 0; s < BW.cfg.size; s++) {
+        if (t === 0 && s === 0) r.push({ me: 1, name: myAvatar.name, team: 0 });
+        else { const [name, user] = names.pop() || ['Sleepy', 'sleepy']; r.push({ bot: 1, name, user, av: randomAvatar(name), team: t }); }
+    }
+    return r;
+}
+function bwStart(net) {
+    if (!net || !net.roster) net = null;
+    if (net && net.cfg) for (const k of BW_SHARED) if (net.cfg[k] !== undefined) BW.cfg[k] = net.cfg[k];
+    if (BW.active) bwClear();
+    $('bedsLobby').classList.add('hidden'); $('bedsResults').classList.add('hidden'); $('bwShop').classList.add('hidden');
+    mgFreeMe(); if (me.dead) { me.deadT = 99; me.updateDead(0); }
+    bwMats(); bwMakeFx(); bwVmInit();
+    BW.themeId = net && net.cfg && net.cfg.pick ? net.cfg.pick : BW.cfg.map === 'random' ? pick(Object.keys(BW_THEMES)) : BW.cfg.map;
+    if (!BW_THEMES[BW.themeId]) BW.themeId = 'meadow';
+    const roster = net ? net.roster : bwLocalRoster();
+    const nTeams = BW.cfg.teams === 2 ? 2 : 4;
+    // the world
+    BW.group = new THREE.Group(); BW.group.position.copy(BW_O); BW.group.scale.setScalar(BS); scene.add(BW.group);
+    BW.group.add(BW.fx.im);
+    BW.hl = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)), BW.mats.line); BW.hl.visible = false; BW.group.add(BW.hl);
+    BW.crack = new THREE.Mesh(new THREE.BoxGeometry(1.006, 1.006, 1.006), BW.mats.crack); BW.crack.visible = false; BW.group.add(BW.crack);
+    const L = bwGenMap(BW.themeId, nTeams);
+    bwRemeshAll();
+    BW.teams = L.teams.map(T => Object.assign(T, { n: BW_TEAMS[T.t].n, col: BW_TEAMS[T.t].col, bedAlive: true, elim: false, up: { sharp: 0, prot: 0, forge: 0, haste: 0, heal: 0, trap: 0 }, npcs: [] }));
+    for (const T of BW.teams) { T.bedMesh = bwBedMesh(T); T.npcs.push(bwShopkeeper(T.shop, 'ITEM SHOP', 'shopkeep' + T.t, T), bwShopkeeper(T.upg, 'TEAM UPGRADES', 'upgrader' + T.t, T)); }
+    BW.gens = [];
+    for (const T of BW.teams) BW.gens.push({ kind: 'team', team: T.t, x: T.gen.x, y: T.gen.y, z: T.gen.z, kinds: ['iron', 'gold'] });
+    for (const G of L.gens) BW.gens.push(Object.assign(G, { kinds: [G.kind] }));
+    BW.gens.forEach((G, n) => { G.id = n; G.r = {}; G.t = {}; for (const r of G.kinds) { G.r[r] = 0; G.t[r] = 0; } bwGenVisual(G); });
+    // people
+    BW.net = net ? { host: net.host } : null;
+    BW.watch = !!(net && net.watch); BW.follow = -1;
+    document.body.classList.toggle('bwWatching', BW.watch);
+    BW.active = true; BW.over = false; BW.time = 0; BW.evI = 0; BW.feed = []; BW.hudKey = {}; BW.projs = []; BW.tnts = []; BW.blockQ = []; BW.spec = null; BW.deathPos = null; BW.msgT = 0;
+    BW.inp = { lmb: false, rmb: false, lclick: false, rclick: false }; BW.sel = 'sword'; BW.third = false; BW.shake = 0; BW.touchCam = null; BW.sneakT = false; BW.genKey = ''; BW.shopCat = 'Blocks';
+    BW.me = null;
+    BW.ents = roster.filter(r => r.team < nTeams).map((r, i) => bwMakeEnt(r, i, net));
+    BW.me = BW.ents.find(e => e.mine) || null;
+    if (!BW.me && BW.watch) {   // a spectator: an 'eliminated' you that isn't in the match, flying around the map
+        BW.me = { i: -2, team: -1, human: true, id: Net.id, mine: false, watcher: true, name: myAvatar.name, local: false,
+            pos: new V3(BW_MID, BW_Y + 16, BW_MID), vel: new V3(), yaw: 0, pitch: 0, grounded: false, hp: 0, abs: 0, alive: false, out: true, gone: false, respawnT: 0,
+            inv: bwNewInv(), armor: 0, res: { iron: 0, gold: 0, dia: 0, em: 0 }, held: 'sword', swingT: 0, drawT: 0, eatT: 0, mineC: -1, mineT: 0, kills: 0, finals: 0, beds: 0, deaths: 0, ch: me, buf: [], armorM: [] };
+    }
+    if (!BW.me) { BW.active = false; bwClear(); toast('Could not join that game'); return; }
+    const D = BW_DIFF[BW.cfg.diff];
+    for (const T of BW.teams) {
+        const bots = BW.ents.filter(e => e.team === T.t && e.bot), size = BW.ents.filter(e => e.team === T.t).length;
+        bots.forEach((e, n) => { e.bot.role = size >= 2 && n === 0 ? 'defender' : size >= 2 ? 'rusher' : 'solo'; e.bot.rushAt = e.bot.role === 'defender' ? 0 : D.rush + Math.random() * 20 + (e.bot.role === 'solo' ? 12 : 0); });
+    }
+    for (const e of BW.ents) { bwRespawn(e); e.spawnT = 0; bwDressArmor(e); }
+    BW.yaw = BW.me.yaw; BW.pitch = 0;
+    BW.state = 'intro'; BW.introT = 3;
+    if (BW.watch) {   // the match is already going: the host sends the map as it is now, then the scores
+        BW.state = 'play'; BW.introT = 0; BW.time = Math.max(0, (Date.now() - (net.at || Date.now())) / 1000 - 3);
+        while (BW_EVENTS[BW.evI] && BW_EVENTS[BW.evI].t <= BW.time) BW.evI++;
+        BW.spec = { x: BW_MID, y: BW_Y + 22, z: BW_MID - 30 }; BW.pitch = -0.45;
+        const h = BW.ents.findIndex(x => x.human); BW.follow = h >= 0 ? h : 0;
+        bwMsg('👁 WATCHING', `${BW_THEMES[BW.themeId].n} · catching up…`, 2.2, '#ffd23f');
+    }
+    if (!BW.saved) BW.saved = { far: camera.far, fov: camera.fov, near: camera.near };
+    camera.far = 2600; camera.fov = 75; camera.near = 0.1; camera.updateProjectionMatrix();
+    me.spawnFn = () => bwW(BW.me.pos.x, BW.me.pos.y, BW.me.pos.z); me.spawnYaw = 0;
+    me.pos.copy(bwW(BW.me.pos.x, BW.me.pos.y, BW.me.pos.z)); me.vel.set(0, 0, 0); me.netHidden = !!BW.watch;
+    mgStart('beds');
+    $('bedsHud').classList.remove('hidden');
+    document.body.classList.toggle('bwTouch', !!isTouch);
+    recalcUi();
+    if (!isTouch) lockPointer();
+}
+function bwClear() {
+    for (const e of BW.ents) bwDropEnt(e);
+    BW.ents = []; BW.me = null;
+    for (const T of BW.teams) { bwDisposeGroup(T.bedMesh); for (const ch of T.npcs) mgPeerDrop({ ch }); }
+    BW.teams = [];
+    for (const P of BW.projs) bwProjDrop(P); BW.projs = [];
+    for (const T of BW.tnts) bwDisposeGroup(T.m); BW.tnts = [];
+    for (const G of BW.gens) if (G.vis) { if (G.vis.lab) bwSpriteDrop(G.vis.lab); bwDisposeGroup(G.vis.grp); }
+    BW.gens = [];
+    if (BW.fx) { BW.fx.list.length = 0; for (const b of BW.fx.booms) { b.m.geometry.dispose(); b.m.material.dispose(); } BW.fx.booms = []; BW.fx.im.count = 0; }
+    for (const [, ms] of BW.chunks) for (const m of ms) m.geometry.dispose();
+    BW.chunks.clear(); BW.dirty.clear();
+    if (BW.hl) BW.hl.geometry.dispose(); if (BW.crack) BW.crack.geometry.dispose();
+    if (BW.group) { if (BW.fx) BW.group.remove(BW.fx.im); scene.remove(BW.group); BW.group = null; }
+    bwDisposeGroup(BWV.item); bwDisposeGroup(BWV.arm); BWV.item = BWV.arm = null; BWV.itemKey = '';
+}
+function bwLeave(keepLobby) {
+    if (!BW.active) return;
+    const wasNet = BW.net, wasWatch = BW.watch; BW.net = null; BW.watch = false;
+    document.body.classList.remove('bwWatching');
+    if (wasWatch) { Net.munwatch('beds'); keepLobby = false; }
+    else if (wasNet && keepLobby !== true) Net.mleave('beds');
+    bwClear();
+    BW.active = false; BW.over = false;
+    $('bedsHud').classList.add('hidden'); $('bedsResults').classList.add('hidden'); $('bedsLobby').classList.add('hidden'); $('bwShop').classList.add('hidden');
+    if (BW.saved) { camera.far = BW.saved.far; camera.fov = BW.saved.fov; camera.near = BW.saved.near; camera.updateProjectionMatrix(); BW.saved = null; }
+    me.spawnFn = null; me.vel.set(0, 0, 0); me.netHidden = false;
+    me.pos.set(BW_TOWN.x - 16, 0, BW_TOWN.z); me.yaw = -Math.PI / 2; me.grounded = true;
+    cam.distT = cam.dist = 16; cam.pitch = 0.3; cam.yaw = Math.PI / 2; cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
+    bwFullscreenOff();
+    mgStop(); recalcUi();
+    if (keepLobby === true) { bwOpenLobby(); return; }
+    toast('Back in town');
+}
+function bwAgain() { if (BW.watch) { bwLeave(); return; } if (BW.net || (Net.on && Net.inLobby('beds'))) { bwLeave(true); return; } bwStart(); }
+function bwRows() { return BW.ents.map(e => ({ i: e.i, name: e.name, t: e.team, k: e.kills, f: e.finals, b: e.beds, d: e.deaths })); }
+function bwHostEnd(winner) {
+    if (BW.over) return;
+    const res = { w: winner, rows: bwRows() };
+    if (BW.net) Net.mend('beds', res);
+    bwShowResults(res);
+}
+function bwShowResults(res) {
+    if (!BW.active || BW.over) return;
+    BW.over = true; BW.inp.lmb = BW.inp.rmb = false;
+    $('bwShop').classList.add('hidden');
+    const rows = (res.rows || bwRows()).slice().sort((a, b) => (a.t - b.t) || (b.f + b.k - a.f - a.k)), W = res.w;
+    const won = W >= 0 && BW.me && BW.me.team === W;
+    $('bwrTitle').textContent = won ? '🏆 VICTORY' : W >= 0 ? 'GAME OVER' : 'DRAW'; $('bwrTitle').style.color = won ? '#ffd23f' : '#fff';
+    $('bwrSub').innerHTML = W >= 0 ? `<b style="color:${BW_TEAMS[W].col}">Team ${BW_TEAMS[W].n}</b> wins!` : 'Time ran out with no clear winner';
+    $('bwrTable').innerHTML = `<div class="r hd"><span></span><span>PLAYER</span><span>KILLS</span><span>FINALS</span><span>BEDS</span><span>DEATHS</span></div>` + rows.map(r => `<div class="r ${BW.me && r.i === BW.me.i ? 'me' : ''}" style="border-left:4px solid ${BW_TEAMS[r.t].col}"><b>${r.t === W ? '👑' : ''}</b><span>${esc(r.name)}</span><span>${r.k}</span><span>${r.f}</span><span>${r.b}</span><span>${r.d}</span></div>`).join('');
+    if (BW.watch) { $('bwrTitle').textContent = W >= 0 ? `🏆 ${BW_TEAMS[W].n.toUpperCase()} WINS` : 'DRAW'; $('bwrTitle').style.color = W >= 0 ? BW_TEAMS[W].col : '#fff'; }
+    $('bwrAgain').innerHTML = BW.watch ? 'Back to town <small>Enter</small>' : BW.net ? 'Back to lobby <small>Enter</small>' : 'Play again <small>Enter</small>';
+    $('bedsResults').classList.remove('hidden'); recalcUi();
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (won) Sound.win(); else Sound.door();
+}
+function bwSeg(el, key, opts) {
+    el.innerHTML = opts.map(([v, l]) => `<button data-v="${v}" class="${String(BW.cfg[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('');
+    el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+        const own = !BW_SHARED.includes(key);   // your own settings (fullscreen) aren't the host's to pick
+        if (!own && bwOnline() && !Net.isHost('beds')) return;
+        BW.cfg[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; Sound.click(); bwSaveCfg(); bwRenderLobby();
+        if (!own && bwOnline() && Net.isHost('beds')) Net.mcfg('beds', bwShared());
+    }));
+}
+const bwOnline = () => Net.on && Net.inLobby('beds');
+function bwRenderLobby() {
+    bwSeg($('blMap'), 'map', [...Object.entries(BW_THEMES).map(([k, m]) => [k, m.n]), ['random', 'Random']]);
+    bwSeg($('blTeams'), 'teams', [[2, '2 teams'], [4, '4 teams']]);
+    bwSeg($('blSize'), 'size', [[1, 'Solo'], [2, 'Duos'], [3, 'Trios']]);
+    bwSeg($('blDiff'), 'diff', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
+    bwSeg($('blFs'), 'fs', [[1, 'On'], [0, 'Off']]);
+    const el = $('blOnline'), sb = $('blStart'), m = Net.on ? Net.match('beds') : null, inL = bwOnline();
+    $('bedsLobby').classList.toggle('mp-guest', inL && m && m.host !== Net.id);
+    if (!inL || !m) { el.classList.add('hidden'); sb.disabled = false; sb.innerHTML = 'Start <small>Enter</small>'; return; }
+    el.classList.remove('hidden');
+    const host = m.host === Net.id, playing = m.state === 'playing', slots = BW.cfg.teams * BW.cfg.size, bots = Math.max(0, slots - m.members.length);
+    el.innerHTML = mgOnlineHtml('beds', () => '', `You're the host: pick the settings, then start.${bots ? ` ${bots} bot${bots === 1 ? '' : 's'} will fill in.` : ''}${m.members.length > slots ? ` Only ${slots} players fit these settings.` : ''} Party members play on the same team.`);
+    sb.disabled = !host || playing;
+    sb.innerHTML = playing ? 'Game in progress…' : host ? 'Start online game <small>Enter</small>' : 'Waiting for the host…';
+}
+function bwOpenLobby(rerender) {
+    if (BW.active) return;
+    if (document.pointerLockElement) document.exitPointerLock();
+    $('bedsResults').classList.add('hidden');
+    $('bedsLobby').classList.remove('hidden'); recalcUi();
+    if (rerender !== true) { Sound.pop(); if (Net.on) Net.mjoin('beds', {}); }
+    bwRenderLobby();
+}
+function bwCloseLobby() {
+    if (!$('bwShop').classList.contains('hidden')) { bwCloseShop(); return; }
+    if (!$('bedsResults').classList.contains('hidden')) { bwLeave(); return; }
+    $('bedsLobby').classList.add('hidden'); recalcUi();
+    if (Net.inLobby('beds') && !BW.active) Net.mleave('beds');
+}
+function bwLobbyStart() {
+    bwFullscreen();
+    if (bwOnline()) { const m = Net.match('beds'); if (m && m.host === Net.id && m.state === 'lobby') bwOnlineStart(); return; }
+    bwStart();
+}
+function bwOnlineStart() {
+    const m = Net.match('beds'), nT = BW.cfg.teams, size = BW.cfg.size, parties = m.parties || {};
+    const humans = m.members.slice(0, nT * size);
+    const groups = {}; for (const id of humans) { const g = parties[id] || id; (groups[g] = groups[g] || []).push(id); }
+    const teams = Array.from({ length: nT }, () => []);
+    for (const g of Object.values(groups).sort((a, b) => b.length - a.length)) for (const id of g) {
+        // keep a party together while there's room; otherwise the emptiest team
+        const mates = teams.findIndex(t => t.some(x => g.includes(x)) && t.length < size);
+        const t = mates >= 0 ? mates : teams.map((t, n) => [t.length, n]).filter(([l]) => l < size).sort((a, b) => a[0] - b[0])[0][1];
+        teams[t].push(id);
+    }
+    const roster = [], names = BW_NAMES.filter(([nm]) => !humans.some(id => Net.nameOf(id) === nm)).sort(() => Math.random() - 0.5);
+    teams.forEach((ids, t) => {
+        for (const id of ids) roster.push({ id, human: 1, name: Net.nameOf(id), user: Net.avOf(id).user, team: t });
+        for (let s = ids.length; s < size; s++) { const [name, user] = names.pop() || ['Sleepy', 'sleepy']; roster.push({ bot: 1, name, user, av: randomAvatar(name), team: t }); }
+    });
+    Net.mstart('beds', roster, Object.assign(bwShared(), { pick: BW.cfg.map === 'random' ? pick(Object.keys(BW_THEMES)) : BW.cfg.map }));
+}
+$('blStart').addEventListener('click', () => bwLobbyStart());
+$('blBack').addEventListener('click', () => bwCloseLobby());
+$('bwrAgain').addEventListener('click', () => bwAgain());
+$('bwrTown').addEventListener('click', () => bwLeave());
+$('bwClick').addEventListener('click', () => { bwFullscreen(); lockPointer(); });
+// Fullscreen with the keyboard locked is the only way a web page gets keys like Ctrl+W (sprint + walk
+// forward), so Wobble Beds goes fullscreen when you start (turn it off in the lobby). Hold Esc to leave it.
+function bwFullscreen() {
+    if (!BW.cfg.fs || isTouch || document.fullscreenElement) return;
+    const el = document.documentElement; if (!el.requestFullscreen) return;
+    try {
+        el.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+            BW.fsMine = true;
+            if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock().catch(() => { /* not supported */ });
+        }).catch(() => { /* the browser said no */ });
+    } catch (e) { /* no fullscreen here */ }
+}
+function bwFullscreenOff() {
+    try { if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock(); } catch (e) { /* ignore */ }
+    if (BW.fsMine && document.fullscreenElement) document.exitFullscreen().catch(() => { /* ignore */ });
+    BW.fsMine = false;
+}
+canvas.addEventListener('mousedown', () => { if (BW.active && !BW.over && !document.fullscreenElement) bwFullscreen(); }, true);
+// while you play, Ctrl+key does nothing in the browser (no bookmark pop-up on Ctrl+D, no save page on Ctrl+S...)
+addEventListener('keydown', (e) => { if (BW.active && !BW.over && (e.ctrlKey || e.metaKey) && !chatFocused()) e.preventDefault(); }, true);
+// and closing the tab by accident (Ctrl+W can't be blocked outside fullscreen) asks first
+addEventListener('beforeunload', (e) => { if (gameActive && !window.__wtLeaving) { e.preventDefault(); e.returnValue = ''; } });
+// touch buttons
+(() => {
+    const hold = (id, k) => { const el = $(id); el.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); BW.inp[k] = true; BW.inp[k === 'lmb' ? 'lclick' : 'rclick'] = true; }); for (const t of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(t, () => { BW.inp[k] = false; }); };
+    hold('bwtHit', 'lmb'); hold('bwtUse', 'rmb');
+    $('bwtSneak').addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); BW.sneakT = !BW.sneakT; $('bwtSneak').classList.toggle('on', BW.sneakT); });
+    $('bwtShop').addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); const n = bwNearNpc(BW.me); bwOpenShop(n === 'upg' ? 'upg' : 'shop'); });
+    $('bwHot').addEventListener('pointerdown', (ev) => { const s = ev.target.closest('.bws'); if (s) { BW.sel = s.dataset.k; BW.hudKey.hot = ''; Sound.click(); } });
+})();
+// the entrance in town: a little floating island with a bed on it
+const BW_TOWN = { x: 210, z: 260 };
+function bwBuildTown() {
+    const cx = BW_TOWN.x, cz = BW_TOWN.z;
+    solid(cx - 13, 0, cz - 9, cx + 13, 0.7, cz + 9, cmat('#62ac40'));
+    deco(cx - 13.2, -0.2, cz - 9.2, cx + 13.2, 0.45, cz + 9.2, cmat('#86603f'));
+    // the bed
+    deco(cx - 3, 0.7, cz - 6, cx + 3, 1.6, cz + 6, cmat('#8a5a2b'));
+    deco(cx - 2.8, 1.6, cz - 5.8, cx + 2.8, 2.6, cz + 5.8, cmat('#ff4d4d'));
+    deco(cx - 2.4, 2.6, cz + 2.4, cx + 2.4, 3.2, cz + 5.4, cmat('#ffffff'));
+    // blocks in team colours
+    const blk = (x, y, z, c) => solid(x, y, z, x + 3, y + 3, z + 3, cmat(c));
+    blk(cx + 7, 0.7, cz - 7, '#3d8bff'); blk(cx + 7, 3.7, cz - 7, '#3d8bff'); blk(cx + 9, 0.7, cz + 4, '#3ddc5c'); blk(cx - 11, 0.7, cz + 5, '#ffd23f'); blk(cx - 11, 0.7, cz - 7, '#ff4d4d'); blk(cx - 11, 3.7, cz - 7, '#ff4d4d');
+    // the sign faces the street to the west
+    solid(cx - 13.5, 0, cz - 7, cx - 12.5, 9, cz - 6, cmat('#5d4037')); solid(cx - 13.5, 0, cz + 6, cx - 12.5, 9, cz + 7, cmat('#5d4037'));
+    deco(cx - 13.6, 8, cz - 7.5, cx - 12.6, 12.6, cz + 7.5, cmat('#1b2a4a'));
+    addSign(cx - 13.65, 10.3, cz, 14.5, 4.2, signTex('WOBBLE BEDS', 'PRESS E · BREAK THEIR BED', '#1b2a4a'), -Math.PI / 2);
+    interacts.push({ pos: new V3(cx - 17, 0, cz), r: 10, h: 6, text: 'Play', obj: 'Wobble Beds', act: () => bwOpenLobby() });
+}
+
+// =====================================================================
+//  ONLINE
+// =====================================================================
+function bwNetTick() {
+    const now = performance.now();
+    if (BW.blockQ.length) { Net.gsend('beds', { k: 'b', a: BW.blockQ }); BW.blockQ = []; }
+    if (now - BW.sendT < 80) return; BW.sendT = now;
+    const a = [], r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
+    for (const e of BW.ents) {
+        if (!e.local || !e.alive) continue;
+        const f = (e.sneak ? 1 : 0) | (e.drawT > 0 ? 2 : 0) | (e.eatT > 0 ? 4 : 0) | (e.spawnT > 0 ? 8 : 0) | (e.grounded ? 16 : 0);
+        const tier = e.held === 'sword' ? e.inv.sword : e.held === 'pick' ? e.inv.pick : e.held === 'axe' ? e.inv.axe : 0;
+        a.push([e.i, r2(e.pos.x), r2(e.pos.y), r2(e.pos.z), r3(e.yaw), r3(e.pitch), f, BW_HOT.indexOf(e.held), tier, e.armor, Math.round(e.hp * 10) / 10, e.swingN % 1000]);
+    }
+    if (a.length) Net.gsend('beds', { k: 's', a });
+}
+function bwNetGot(d, from) {
+    if (!BW.active || !BW.net || !d || BW.over) return;
+    const fromHost = from === BW.net.host, E = BW.ents;
+    const owns = (e) => e && (e.human ? e.id === from : fromHost);
+    switch (d.k) {
+        case 's': for (const s of d.a || []) {
+            const e = E[s[0]]; if (!e || e.local || !owns(e)) continue;
+            e.buf.push({ t: performance.now(), x: s[1], y: s[2], z: s[3], yaw: s[4], pitch: s[5], f: s[6], h: s[7], tier: s[8], ar: s[9], hp: s[10], sw: s[11] }); if (e.buf.length > 20) e.buf.shift();
+            if (!e.alive && !e.out) { e.alive = true; if (e.ch) e.ch.netHidden = false; }
+        } break;
+        case 'b': for (const [c, id] of d.a || []) { const [i, j, k] = bwCellOf(c), old = bwGet(i, j, k); if (old === id) continue; if (old && BWB[old].kind === 'bed') continue; if (!id && old) bwBlockBits(i, j, k, old); bwSet(i, j, k, id); } break;
+        case 'h': { const t = E[d.t]; if (t && t.local) bwHurt(t, +d.d || 0, d.by, d.kd || 'melee', +d.kx || 0, +d.ky || 0, +d.kz || 0); else if (t) { t.flashT = 0.25; } break; }
+        case 'x': { const e = E[d.i]; if (e && !e.local && owns(e)) bwOnDeath(d); break; }
+        case 'r': { const e = E[d.i]; if (e && !e.local && owns(e)) bwRespawn(e); break; }
+        case 'bed': bwBedBroken(d.t, d.by, false); break;
+        case 'p': { const e = E[d.i]; if (e && !e.local) bwShoot(e, d.kd, new V3(...d.p), new V3(...d.v), d.c || 1, d.id); break; }
+        case 'pd': { const P = BW.projs.find(q => q.id === d.id); if (!P) break; if (d.s && d.p) { P.p.set(...d.p); P.m.position.copy(P.p); P.stuck = 4; } else { bwProjDrop(P); BW.projs.splice(BW.projs.indexOf(P), 1); } break; }
+        case 't': { const e = E[d.i]; if (e && !e.local && d.p) bwTnt(e, d.p[0], d.p[1], d.p[2], d.id); break; }
+        case 'ex': bwOnExplode(d); break;
+        case 'gc': if (fromHost && !bwHost()) (d.a || []).forEach((v, n) => { const G = BW.gens[n]; if (G) G.kinds.forEach((r, q) => { G.r[r] = v[q] | 0; }); }); break;
+        case 'pk': if (bwHost()) { const G = BW.gens[d.g], e = E[d.i]; if (G && e && e.alive && owns(e) && Math.abs(e.pos.x - G.x) < 3 && Math.abs(e.pos.z - G.z) < 3) bwGenTake(G, e); } break;
+        case 'pg': if (fromHost) { const e = E[d.i]; if (e && e.local) bwGotRes(e, d.r || {}); const G = BW.gens[d.g]; if (G) for (const r in d.r) G.r[r] = 0; } break;
+        case 'up': { const T = BW.teams[d.t]; if (T && T.up[d.u] !== undefined) { T.up[d.u] = d.l; const e = E.find(x => x.human ? x.id === from : !x.human); bwUpgFeed(d.t, d.u, e && e.team === d.t && e.human ? e.name : 'A teammate'); } break; }
+        case 'tr': bwOnTrap(d); break;
+        case 'snapb': if (BW.watch && fromHost) for (const q of String(d.a || '').split(',')) { if (!q) continue; const [c, id] = q.split('.').map(x => parseInt(x, 36)); if (!(c >= 0) || !(id >= 0) || !BWB[id] && id) continue; const [i, j, k] = bwCellOf(c); bwSet(i, j, k, id); } break;
+        case 'snap': if (BW.watch && fromHost) {
+            if (d.t !== undefined) { BW.time = d.t; BW.evI = d.ev | 0; }
+            (d.teams || []).forEach((v, n) => {
+                const T = BW.teams[n]; if (!T) return;
+                if (!v[0] && T.bedAlive) { T.bedAlive = false; if (T.bedMesh) { bwDisposeGroup(T.bedMesh); T.bedMesh = null; } for (const c of T.bed) { const [i, j, k] = bwCellOf(c); if (BWB[bwGet(i, j, k)] && BWB[bwGet(i, j, k)].kind === 'bed') bwSet(i, j, k, 0); } }
+                T.elim = !!v[1]; if (v[2]) Object.assign(T.up, v[2]);
+            });
+            (d.ents || []).forEach((v, n) => {
+                const e = E[n]; if (!e) return;
+                [e.kills, e.finals, e.beds, e.deaths] = v; e.armor = v[7] | 0;
+                if (!v[4]) { e.alive = false; if (e.ch) e.ch.netHidden = true; }
+                e.out = !!v[5]; if (v[6]) { e.gone = true; e.alive = false; e.out = true; if (e.ch) e.ch.netHidden = true; }
+                if (e.inv && v[8]) e.inv.sword = v[8];
+            });
+            BW.hudKey = {};
+        } break;
+        case 'el': if (fromHost) { const T = BW.teams[d.t]; if (T && !T.elim) { T.elim = true; bwFeed(`💀 <b style="color:${T.col}">Team ${T.n}</b> has been eliminated!`); } } break;
+    }
+}
+function bwPlayerLeft(id) {
+    if (!BW.active || !BW.net) return;
+    for (const e of BW.ents) if (e.human && e.id === id && !e.gone) { e.gone = true; e.alive = false; e.out = true; if (e.ch) e.ch.netHidden = true; bwFeed(`${esc(e.name)} left`); }
+    if (bwHost()) bwCheckTeams();
+}
+function bwHostChange(h) {
+    const N = BW.net; if (!N || !h || h === N.host) return;
+    N.host = h; if (h !== Net.id) return;
+    for (const e of BW.ents) if (!e.human && !e.local) { e.local = true; e.buf = []; e.bot = e.bot || bwNewBot(); e.bot.think = 0; }
+    toast('👑 You\'re the host now');
+    bwCheckTeams();
+}
+Net.h.match.beds = (m) => {
+    if (!$('bedsLobby').classList.contains('hidden') && Net.inLobby('beds')) {
+        if (m.host !== Net.id && m.cfg) for (const k of BW_SHARED) if (m.cfg[k] !== undefined) BW.cfg[k] = m.cfg[k];
+        if (m.host === Net.id && m.state === 'lobby' && JSON.stringify(m.cfg) !== JSON.stringify(bwShared())) Net.mcfg('beds', bwShared());
+        bwRenderLobby();
+    }
+    if (BW.active && BW.net && m && m.host) bwHostChange(m.host);
+};
+Net.h.mstart.beds = (m) => { if (!m.roster.some(r => r.human && r.id === Net.id)) { toast('That game is full: you\'ll be in the next one'); return; } bwStart({ roster: m.roster, cfg: m.cfg, host: m.host }); };
+Net.h.g.beds = (d, from) => bwNetGot(d, from);
+// someone started watching: send them every block that changed since the start, then the scores
+Net.h.mwatcher.beds = (id) => {
+    if (!BW.active || !BW.net || BW.watch || BW.over || !bwHost()) return;
+    const cur = BW.V, dirty = new Set(BW.dirty), init = new Uint8Array(cur.length);
+    BW.V = init; try { bwGenMap(BW.themeId, BW.teams.length); } catch (err) { /* ignore */ } BW.V = cur;
+    BW.dirty.clear(); for (const x of dirty) BW.dirty.add(x);
+    let a = [];
+    const flush = () => { if (a.length) Net.gsend('beds', { k: 'snapb', a: a.join(',') }, id); a = []; };
+    for (let c = 0; c < cur.length; c++) if (cur[c] !== init[c]) { a.push(c.toString(36) + '.' + cur[c].toString(36)); if (a.length >= 900) flush(); }
+    flush();
+    Net.gsend('beds', { k: 'snap', t: Math.round(BW.time * 10) / 10, ev: BW.evI, teams: BW.teams.map(T => [T.bedAlive ? 1 : 0, T.elim ? 1 : 0, T.up]),
+        ents: BW.ents.map(e => [e.kills, e.finals, e.beds, e.deaths, e.alive ? 1 : 0, e.out ? 1 : 0, e.gone ? 1 : 0, e.armor | 0, e.inv ? e.inv.sword : 0]) }, id);
+};
+Net.h.mleft.beds = (id) => bwPlayerLeft(id);
+Net.h.mend.beds = (res) => { if (BW.active && BW.net && !BW.over) bwShowResults(res); };
+Net.lost.push(() => { if (BW.active && BW.net) { bwLeave(); toast('Lost the connection to the server'); } else if (!$('bedsLobby').classList.contains('hidden')) bwRenderLobby(); });
+
+mgRegister({
+    id: 'beds', name: 'Wobble Beds',
+    openLobby: () => bwOpenLobby(), closeLobby: () => bwCloseLobby(),
+    onEnter() { if (!$('bedsResults').classList.contains('hidden')) bwAgain(); else if (!$('bedsLobby').classList.contains('hidden')) { if (!$('blStart').disabled) bwLobbyStart(); } return true; },
+    overlays: ['bedsLobby', 'bedsResults', 'bwShop'],
+    buildTown: () => bwBuildTown(),
+    step: (dt, inp) => bwStep(dt, inp), frame: (dt) => bwFrame(dt), animate: (dt) => bwAnimate(dt),
+    key(e) {
+        if (!BW.me || BW.over) return false;
+        const c = e.code;
+        if (BW.watch) return ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space', 'Tab'].includes(c);
+        if (c.startsWith('Digit')) { const n = +c.slice(5) - 1, hb = bwHotbar(BW.me); if (n >= 0 && hb[n]) { BW.sel = hb[n]; Sound.click(); } return true; }
+        if (c === 'KeyE') { if (!e.repeat) { const n = bwNearNpc(BW.me); if (n) bwOpenShop(n); } return true; }
+        if (c === 'KeyB') { if (!e.repeat) { const T = BW.teams[BW.me.team]; if (BW.me.alive && Math.hypot(BW.me.pos.x - T.center.x, BW.me.pos.z - T.center.z) < 10) bwOpenShop('shop'); else toast('Shop at your island · or find the shopkeeper', 1300); } return true; }
+        if (c === 'KeyV') { if (!e.repeat) { BW.third = !BW.third; Sound.click(); } return true; }
+        if (c === 'KeyW') { const now = performance.now(); if (now - (BW.lastW || 0) < 280) BW.wTap = true; BW.lastW = now; return true; }
+        if (c === 'ControlLeft' || c === 'ControlRight') return true;
+        return ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyQ', 'KeyF', 'KeyR', 'KeyC', 'Tab'].includes(c);
+    },
+    mouseDown(e) {
+        if (BW.over) return true;
+        if (BW.watch) {
+            if (document.pointerLockElement !== canvas && !isTouch) { lockPointer(); return true; }
+            if (e.button === 2) { BW.follow = -1; BW.hudKey = {}; return true; }
+            const L = BW.ents.filter(x => !x.gone && !x.out); if (!L.length) return true;
+            const k = L.findIndex(x => x.i === BW.follow); BW.follow = L[(k + 1) % L.length].i; BW.hudKey = {}; Sound.click(); return true;
+        }
+        if (e.button === 0) { BW.inp.lmb = true; BW.inp.lclick = true; } if (e.button === 2) { BW.inp.rmb = true; BW.inp.rclick = true; } return true; },
+    mouseUp(e) { if (e.button === 0) BW.inp.lmb = false; if (e.button === 2) BW.inp.rmb = false; return true; },
+    mouseMove(e, locked) { if (locked && !BW.over) { const k = 0.0022 * ((settings && settings.sens) || 1); BW.yaw -= e.movementX * k; BW.pitch = clamp(BW.pitch - e.movementY * k, -1.55, 1.55); } return true; },
+    wheel(e) { if (!BW.me || BW.watch) return; const hb = bwHotbar(BW.me), n = hb.indexOf(BW.sel); BW.sel = hb[(n + (e.deltaY > 0 ? 1 : -1) + hb.length) % hb.length]; },
+    pointerLock: true, lockPaused: () => BW.over || !$('bwShop').classList.contains('hidden'),
+    preventKeys: ['KeyQ', 'KeyE', 'KeyF', 'KeyB', 'KeyV', 'Tab', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'],
+    leave: () => bwLeave(), reset: () => { if (BW.me && BW.me.alive) { BW.me.lastHitT = -99; bwKill(BW.me, 'reset'); } }, get leaveLabel() { return BW.watch ? 'Stop watching' : 'Leave Wobble Beds'; },
+    watch: (m) => { if (BW.active) bwLeave(true); $('bedsLobby').classList.add('hidden'); bwStart({ roster: m.roster, cfg: m.cfg, host: m.host, watch: true, at: m.at }); },
+    get hideMe() { return !BW.third || !BW.me || !BW.me.alive; },
+    vmRender: () => bwVmRender(),
+    light() { if (!BW.active) return false; applyTrackLight(BW_THEMES[BW.themeId].light, camera.position.clone()); return true; },
+    bloom: () => BW_THEMES[BW.themeId] ? BW_THEMES[BW.themeId].light.bloom : null,
+    prompt: () => null
+});

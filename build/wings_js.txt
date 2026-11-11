@@ -1,0 +1,792 @@
+// =====================================================================
+//  WOBBLE WINGS: a dogfight (game id 'wings'). Free-for-all or two teams, bots fill the sky.
+//  The entrance is the hangar at the airfield; the fights happen over huge maps far north of town,
+//  centred on (WGX, 0, WGZ). Keep your nose on an enemy to lock on, then fire a homing missile;
+//  guns have a little aim assist. Fly through rings for boost and repairs.
+//  Online: everyone flies their own plane; the host flies the bots. Whoever fires decides what their
+//  own bullets and missiles hit and tells the target's owner, who applies the damage and announces
+//  the kill (so everyone's score is the same).
+// =====================================================================
+const WGX = 0, WGZ = -7000, WG_R = 2000, WG_CEIL = 1500;
+const WG_KEY = 'wobbleTown.wings.v1';
+const WG_SHARED = ['mode', 'map', 'kills', 'n', 'diff'];
+const WG_SPEED = 125, WG_MIN = 85, WG_MAX = 160, WG_BOOST = 240;
+const WG_HP = 100, WG_GUN_DMG = 6, WG_MIS_DMG = 48, WG_FIRE = 0.075, WG_BUL_V = 1150, WG_BUL_LIFE = 1.25, WG_HIT_R = 10;
+const WG_LOCK_T = 0.9, WG_LOCK_ANG = 0.27, WG_LOCK_RANGE = 1300, WG_MIS_CD = 5, WG_FLARE_CD = 9, WG_RESPAWN = 4;
+const WG_TEAM_COL = ['#4cc9ff', '#ff5a5a'];
+const WG_DIFF = { easy: { turn: 0.55, aim: 0.12, fire: 0.5, flare: 0.25, react: 0.5 }, normal: { turn: 0.78, aim: 0.06, fire: 0.75, flare: 0.5, react: 0.3 }, hard: { turn: 0.95, aim: 0.025, fire: 0.95, flare: 0.8, react: 0.15 } };
+const WG_NAMES = [['Ace Wobbles', 'acewobbles'], ['Captain Loop', 'capnloop'], ['Barrel Roll Bob', 'barrelbob'], ['Sky Noodle', 'skynoodle'], ['Red Baron Bean', 'baronbean'],
+    ['Wing Ding', 'wingding'], ['Turbo Toast', 'turbotoast'], ['Cloud Hopper', 'cloudhop'], ['Maverick Muffin', 'mavmuffin'], ['Zoom Zoom', 'zoomzoom'], ['Propeller Pete', 'proppete']];
+const WG_MAPS = {
+    isles: { n: 'Archipelago', light: { top: '#3f8ee6', bot: '#cfeaff', gnd: '#1f6fbf', fog: '#bfe1fb', near: 900, far: 5200, sun: '#fff4dc', sunInt: 2.4, elev: 1.0, az: 0.8, hemiSky: '#e6f4ff', hemiGnd: '#2f7fc0', hemi: 1.05, env: 0.8, exposure: 1.0, bloom: [0.25, 1.0], stars: 0, disc: 'sun' }, ground: '#2a86d6' },
+    canyon: { n: 'Red Canyon', light: { top: '#5a86d8', bot: '#ffd9a8', gnd: '#b5652f', fog: '#f2c99a', near: 800, far: 4800, sun: '#ffd8a0', sunInt: 2.7, elev: 0.55, az: -0.7, hemiSky: '#ffe6c8', hemiGnd: '#8a4a26', hemi: 0.85, env: 0.8, exposure: 1.05, bloom: [0.3, 1.0], stars: 0, disc: 'sun' }, ground: '#d79a5c' },
+    peaks: { n: 'Frost Peaks', light: { top: '#3b6fc4', bot: '#e8f3ff', gnd: '#c8d6e5', fog: '#dcebf8', near: 900, far: 5000, sun: '#ffffff', sunInt: 2.2, elev: 0.75, az: 2.1, hemiSky: '#f2f8ff', hemiGnd: '#9fb3c8', hemi: 1.0, env: 0.85, exposure: 1.0, bloom: [0.25, 1.0], stars: 0, disc: 'sun' }, ground: '#eef4fa' }
+};
+const WG = {
+    active: false, over: false, net: null, cfg: { mode: 'ffa', map: 'isles', kills: 15, n: 6, diff: 'normal' },
+    ents: [], me: null, time: 0, clock: 0, limit: 360, mapId: null, group: null, shapes: [], rings: [], clouds: [],
+    bullets: [], missiles: [], parts: [], debris: [], booms: [], sendT: 0, hudKey: {}, inp: { fire: false, mis: false, flare: false }, mx: 0, my: 0, shake: 0,
+    warnT: 0, hitT: 0, feed: [], camPos: new V3(), saved: null, misN: 0, score: [0, 0]
+};
+try { const c = JSON.parse(localStorage.getItem(WG_KEY) || '{}'); for (const k in WG.cfg) if (c[k] !== undefined) WG.cfg[k] = c[k]; } catch (e) { /* ignore */ }
+if (!['ffa', 'teams'].includes(WG.cfg.mode)) WG.cfg.mode = 'ffa'; if (!WG_MAPS[WG.cfg.map] && WG.cfg.map !== 'random') WG.cfg.map = 'isles';
+if (![10, 15, 25].includes(WG.cfg.kills)) WG.cfg.kills = 15; if (![4, 6, 8].includes(WG.cfg.n)) WG.cfg.n = 6; if (!WG_DIFF[WG.cfg.diff]) WG.cfg.diff = 'normal';
+const wgSaveCfg = () => { try { localStorage.setItem(WG_KEY, JSON.stringify(WG.cfg)); } catch (e) { /* ignore */ } };
+const wgShared = () => Object.fromEntries(WG_SHARED.map(k => [k, WG.cfg[k]]));
+const wgHost = () => !WG.net || WG.net.host === Net.id;
+const wgRng = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+const wgFwd = (yaw, pitch, out = new V3()) => out.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+const wgEnemy = (a, b) => a !== b && (WG.cfg.mode === 'ffa' || a.team !== b.team);
+
+// =====================================================================
+//  THE MAPS: low-poly islands, mesas or mountains over a huge floor; terrain height is a list of shapes
+// =====================================================================
+function wgHeight(x, z) {
+    let h = 0;
+    for (const s of WG.shapes) {
+        const dx = x - s.x, dz = z - s.z; if (Math.abs(dx) > s.r || Math.abs(dz) > s.r) continue;
+        const d = Math.hypot(dx, dz); if (d >= s.r) continue;
+        const v = s.k === 'cone' ? s.y0 + s.h * (1 - d / s.r) : s.y0 + s.h;
+        if (v > h) h = v;
+    }
+    return h;
+}
+function wgBuildMap(id) {
+    if (WG.mapId === id && WG.group) { WG.group.visible = true; return; }
+    if (WG.group) { scene.remove(WG.group); WG.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+    const G = new THREE.Group(); G.position.set(WGX, 0, WGZ); scene.add(G); WG.group = G; WG.mapId = id;
+    WG.shapes = []; WG.rings = []; WG.clouds = [];
+    const R = wgRng(id === 'isles' ? 101 : id === 'canyon' ? 202 : 303), rr = (a, b) => a + R() * (b - a), M = WG_MAPS[id];
+    const mats = {}, mat = (c) => mats[c] || (mats[c] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(WG_R * 6, WG_R * 6), new THREE.MeshStandardMaterial({ color: M.ground, roughness: id === 'isles' ? 0.35 : 0.95, metalness: id === 'isles' ? 0.1 : 0 }));
+    floor.rotation.x = -Math.PI / 2; G.add(floor);
+    const cone = (x, z, r, h, c, y0 = 0, seg = 8) => { const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, seg), mat(c)); m.position.set(x, y0 + h / 2, z); m.rotation.y = R() * 6; G.add(m); WG.shapes.push({ k: 'cone', x: WGX + x, z: WGZ + z, r, h, y0 }); return m; };
+    const mesa = (x, z, r, h, c, y0 = 0, seg = 9) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.92, r, h, seg), mat(c)); m.position.set(x, y0 + h / 2, z); m.rotation.y = R() * 6; G.add(m); WG.shapes.push({ k: 'mesa', x: WGX + x, z: WGZ + z, r, h, y0 }); return m; };
+    const spot = (minD = 250) => { for (let k = 0; k < 40; k++) { const a = R() * Math.PI * 2, d = rr(minD, WG_R * 0.95), x = Math.cos(a) * d, z = Math.sin(a) * d; return [x, z]; } return [0, 0]; };
+    if (id === 'isles') {
+        // a volcano in the middle, islands all around
+        cone(0, 0, 420, 520, '#5b4a42'); cone(0, 0, 150, 560, '#3a2f2a', 0, 9);
+        const lava = new THREE.Mesh(new THREE.CylinderGeometry(70, 70, 4, 16), new THREE.MeshStandardMaterial({ color: '#ff5a1a', emissive: '#ff3300', emissiveIntensity: 1.2 })); lava.position.y = 520; G.add(lava);
+        for (let i = 0; i < 34; i++) {
+            const [x, z] = spot(520), r = rr(70, 190);
+            mesa(x, z, r, 7, '#f0d79a', 0, 12);
+            for (let k = 0, n = 1 + ((R() * 3) | 0); k < n; k++) cone(x + rr(-r, r) * 0.5, z + rr(-r, r) * 0.5, rr(r * 0.45, r * 0.8), rr(70, 330), R() < 0.5 ? '#4f9d4a' : '#3d8a46', 6);
+            if (R() < 0.5) for (let k = 0; k < 5; k++) { const tx = x + rr(-r, r) * 0.6, tz = z + rr(-r, r) * 0.6; const t = new THREE.Mesh(new THREE.ConeGeometry(9, 26, 6), mat('#2d6a4f')); t.position.set(tx, 7 + 13, tz); G.add(t); }
+        }
+        for (let i = 0; i < 10; i++) { const [x, z] = spot(400); mesa(x, z, rr(18, 34), rr(180, 420), '#7a6a5a', 0, 7); }   // sea stacks to weave through
+    } else if (id === 'canyon') {
+        const bands = ['#c4562b', '#d9733a', '#b8452a', '#e08a4c'];
+        for (let i = 0; i < 70; i++) { const [x, z] = spot(180), r = rr(50, 170), h = rr(90, 300); const m = mesa(x, z, r, h, bands[i % 4]); mesa(x, z, r * 0.94, 12, '#f2c38f', h - 6); void m; }
+        // two long ridges with a canyon to fly down
+        for (const side of [-1, 1]) for (let k = -14; k <= 14; k++) mesa(side * 230 + rr(-30, 30), k * 120, rr(90, 130), rr(220, 340), bands[(k + 20) % 4]);
+        for (let i = 0; i < 16; i++) { const [x, z] = spot(300); mesa(x, z, rr(14, 26), rr(240, 460), '#a34224', 0, 6); }   // hoodoos
+        for (let i = 0; i < 40; i++) { const [x, z] = spot(100); const c = new THREE.Mesh(new THREE.DodecahedronGeometry(rr(8, 20)), mat('#9c5a3c')); c.position.set(x, 6, z); G.add(c); }
+    } else {
+        for (let i = 0; i < 46; i++) {
+            const [x, z] = spot(260), r = rr(170, 420), h = rr(320, 900);
+            cone(x, z, r, h, '#7d8794', 0, 7);
+            const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.38, h * 0.38, 7), mat('#ffffff')); cap.position.set(x, h * 0.81, z); G.add(cap);
+        }
+        cone(0, 0, 360, 1100, '#6b7684', 0, 8); const cap = new THREE.Mesh(new THREE.ConeGeometry(140, 430, 8), mat('#ffffff')); cap.position.set(0, 885, 0); G.add(cap);
+        for (let i = 0; i < 18; i++) { const [x, z] = spot(300); mesa(x, z, rr(12, 22), rr(200, 420), '#a8d8ff', 0, 6); }   // ice spires
+    }
+    // clouds
+    const cm = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, transparent: true, opacity: 0.92 });
+    for (let i = 0; i < 46; i++) {
+        const c = new THREE.Group(), [x, z] = spot(0); c.position.set(x, rr(420, 1050), z);
+        for (let k = 0; k < 6; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(rr(30, 70), 9, 7), cm); b.position.set(rr(-80, 80), rr(-15, 20), rr(-40, 40)); c.add(b); }
+        G.add(c); WG.clouds.push({ g: c, v: rr(4, 10) });
+    }
+    // rings: boost (blue) and repair (green), each rebuilt a few seconds after someone uses it
+    for (let i = 0; i < 16; i++) {
+        const [x, z] = spot(300), y = wgHeightLocal(x, z) + rr(110, 360), kind = i % 3 === 2 ? 'fix' : 'boost';
+        const m = new THREE.Mesh(new THREE.TorusGeometry(26, 2.6, 8, 32), new THREE.MeshStandardMaterial({ color: kind === 'fix' ? '#5bd75b' : '#4cc9ff', emissive: kind === 'fix' ? '#2a8a2a' : '#1a7acc', emissiveIntensity: 1.1 }));
+        m.position.set(x, y, z); m.rotation.y = R() * Math.PI; G.add(m);
+        WG.rings.push({ m, kind, p: new V3(WGX + x, y, WGZ + z), n: new V3(Math.sin(m.rotation.y), 0, Math.cos(m.rotation.y)), off: 0 });
+    }
+    // the pools of effects live in the world, not the map group
+    if (!WG.fx) wgMakeFx();
+}
+function wgHeightLocal(x, z) { return wgHeight(WGX + x, WGZ + z); }
+
+// =====================================================================
+//  EFFECTS: tracers, fire + smoke particles, debris, fireballs
+// =====================================================================
+function wgMakeFx() {
+    const F = WG.fx = {};
+    F.bul = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.5, 9), new THREE.MeshBasicMaterial({ color: '#ffe680' }), 700); F.bul.frustumCulled = false; F.bul.count = 0; scene.add(F.bul);
+    const dot = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.5, 'rgba(255,255,255,0.7)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); return t; })();
+    const pts = (n, add, size) => { const cs = add ? 3 : 4, g = new THREE.BufferGeometry(), P = new Float32Array(n * 3), C = new Float32Array(n * cs); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, cs)); const o = new THREE.Points(g, new THREE.PointsMaterial({ size, map: dot, vertexColors: true, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, sizeAttenuation: true })); o.frustumCulled = false; scene.add(o); return { o, g, P, C, n, cs, list: [] }; };
+    F.fire = pts(1400, true, 9); F.smoke = pts(900, false, 16);
+    F.ball = new THREE.SphereGeometry(1, 14, 10);
+}
+function wgPart(sys, p, v, life, col, grav = 0) { const S = WG.fx[sys]; if (S.list.length >= S.n) S.list.shift(); const c = new THREE.Color(col); S.list.push({ x: p.x, y: p.y, z: p.z, vx: v.x, vy: v.y, vz: v.z, life, max: life, r: c.r, g: c.g, b: c.b, grav }); }
+function wgBurst(p, n, col, spd, life, sys = 'fire', grav = 0) { for (let i = 0; i < n; i++) { const v = new V3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(spd * (0.3 + Math.random() * 0.8)); wgPart(sys, p, v, life * (0.6 + Math.random() * 0.6), Array.isArray(col) ? col[(Math.random() * col.length) | 0] : col, grav); } }
+// a plane blows up: fireball, sparks, smoke, flying pieces, a boom and a shake that scale with distance
+function wgExplode(p, col, big = true) {
+    const F = WG.fx;
+    const ball = new THREE.Mesh(F.ball, new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }));
+    ball.position.copy(p); scene.add(ball); WG.booms.push({ m: ball, t: 0, max: big ? 0.7 : 0.35, s: big ? 34 : 14 });
+    wgBurst(p, big ? 150 : 40, ['#ffd23f', '#ff7a1a', '#ff3b1a', '#ffffff'], big ? 90 : 50, big ? 1.1 : 0.6);
+    wgBurst(p, big ? 70 : 20, ['#6b6b6b', '#8a8a8a', '#565656'], big ? 30 : 18, big ? 2.6 : 1.4, 'smoke', -6);
+    if (big) for (let i = 0; i < 10; i++) {
+        const d = new THREE.Mesh(new THREE.BoxGeometry(1 + Math.random() * 3, 0.6 + Math.random(), 1 + Math.random() * 4), std(i % 3 ? col : '#2b2e35'));
+        d.position.copy(p); scene.add(d);
+        WG.debris.push({ m: d, v: new V3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).multiplyScalar(110), w: new V3(Math.random() * 8, Math.random() * 8, Math.random() * 8), t: 0 });
+    }
+    const dist = camera.position.distanceTo(p), k = clamp(1 - dist / 900, 0, 1);
+    WG.shake = Math.max(WG.shake, (big ? 3.5 : 1.2) * k);
+    if (k > 0.05) { Sound.noise(big ? 1.6 : 0.6, (big ? 0.55 : 0.25) * k, 110, 0.6); Sound.tone(70, big ? 0.9 : 0.4, 'sawtooth', 0.25 * k, 35); Sound.noise(0.35, 0.4 * k, 900, 0.8); }
+    if (big && dist < 260) { const f = $('wgFlash'); f.style.transition = 'none'; f.style.opacity = 0.6 * k; requestAnimationFrame(() => { f.style.transition = 'opacity 0.5s'; f.style.opacity = 0; }); }
+}
+function wgFxStep(dt) {
+    const F = WG.fx; if (!F) return;
+    for (const key of ['fire', 'smoke']) {
+        const S = F[key], L = S.list;
+        for (let i = L.length - 1; i >= 0; i--) { const p = L[i]; p.life -= dt; if (p.life <= 0) { L.splice(i, 1); continue; } p.vy -= p.grav * dt; const d = Math.pow(0.5, dt); p.vx *= d; p.vy *= d; p.vz *= d; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; }
+        for (let i = 0; i < S.n; i++) { const p = L[i]; if (p) { S.P[i * 3] = p.x; S.P[i * 3 + 1] = p.y; S.P[i * 3 + 2] = p.z; const c = i * S.cs; if (S.cs === 3) { const k = Math.min(1, p.life / p.max * 1.6); S.C[c] = p.r * k; S.C[c + 1] = p.g * k; S.C[c + 2] = p.b * k; } else { S.C[c] = p.r; S.C[c + 1] = p.g; S.C[c + 2] = p.b; S.C[c + 3] = Math.min(1, p.life / p.max * 1.5) * 0.55; } } else S.P[i * 3 + 1] = -9999; }
+        S.g.attributes.position.needsUpdate = true; S.g.attributes.color.needsUpdate = true;
+    }
+    for (let i = WG.booms.length - 1; i >= 0; i--) { const b = WG.booms[i]; b.t += dt; const k = b.t / b.max; b.m.scale.setScalar(b.s * (0.3 + k)); b.m.material.opacity = 1 - k; if (k >= 1) { scene.remove(b.m); b.m.material.dispose(); WG.booms.splice(i, 1); } }
+    for (let i = WG.debris.length - 1; i >= 0; i--) {
+        const d = WG.debris[i]; d.t += dt; d.v.y -= 60 * dt; d.m.position.addScaledVector(d.v, dt); d.m.rotation.x += d.w.x * dt; d.m.rotation.y += d.w.y * dt;
+        if (Math.random() < 0.5) wgPart('smoke', d.m.position, new V3(0, 6, 0), 1.2, '#5a5a5a');
+        if (d.t > 3 || d.m.position.y < wgHeight(d.m.position.x, d.m.position.z)) { scene.remove(d.m); d.m.geometry.dispose(); d.m.material.dispose(); WG.debris.splice(i, 1); }
+    }
+    // tracers
+    const O = new THREE.Object3D(); let n = 0;
+    for (const b of WG.bullets) { if (n >= 700) break; O.position.copy(b.p); O.lookAt(b.p.x + b.v.x, b.p.y + b.v.y, b.p.z + b.v.z); O.updateMatrix(); F.bul.setMatrixAt(n++, O.matrix); }
+    F.bul.count = n; F.bul.instanceMatrix.needsUpdate = true;
+}
+
+// =====================================================================
+//  PILOTS
+// =====================================================================
+function wgPilot(cfg) {   // a little copy of someone's avatar sitting in the cockpit
+    const av = buildAvatar(fixAvatar(JSON.parse(JSON.stringify(cfg))));
+    av.legL.rotation.x = av.legR.rotation.x = -1.57; av.body.position.y = -2; av.armL.rotation.x = av.armR.rotation.x = -0.9;
+    if (av.tag) av.tag.visible = false;
+    return av;
+}
+function wgMakeEnt(r, i, net) {
+    const mine = net ? (r.human && r.id === Net.id) : !!r.me;
+    const e = {
+        i, team: r.team || 0, human: !!(r.human || r.me), id: r.human ? r.id : null, mine, name: String(r.name || 'Pilot').slice(0, 24),
+        local: mine || (!r.human && (!net || net.host === Net.id)), cfg: mine ? myAvatar : (r.av || (r.human && net ? Net.avOf(r.id) : null) || randomAvatar(r.name || 'Pilot')),
+        pos: new V3(), vel: new V3(), yaw: 0, pitch: 0, roll: 0, speed: WG_SPEED, thr: 0.5, hp: WG_HP, alive: true, respawnT: 0, invT: 0,
+        boost: 1, heat: 0, overheat: false, fireCd: 0, gunSide: 1, misCd: 2, flareCd: 0, flaresT: 0, firing: false, boosting: false,
+        lockC: null, lockT: 0, kills: 0, deaths: 0, lastHitBy: -1, buf: [], bot: { t: 0, target: null, turn: 0, pitch: 0, burst: 0 }
+    };
+    const col = WG.cfg.mode === 'teams' ? WG_TEAM_COL[e.team] : plColor(e.name);
+    e.mesh = plMesh(col); e.mesh.scale.setScalar(1.15); scene.add(e.mesh);
+    e.pilot = wgPilot(e.cfg); e.mesh.add(e.pilot.root); e.pilot.root.position.set(0, -0.4, 0);
+    e.col = col;
+    return e;
+}
+function wgDropEnt(e) { if (e.mesh) { scene.remove(e.mesh); disposeAvatar(e.pilot); } }
+function wgSpawnAt(e) {
+    const k = e.i / Math.max(1, WG.ents.length), a = k * Math.PI * 2 + (WG.cfg.mode === 'teams' ? (e.team ? Math.PI : 0) * 0 : 0) + Math.random() * 0.4;
+    const base = WG.cfg.mode === 'teams' ? (e.team ? Math.PI : 0) + (Math.random() - 0.5) * 1.2 : a;
+    const d = WG_R * 0.72, x = WGX + Math.sin(base) * d, z = WGZ + Math.cos(base) * d;
+    e.pos.set(x, Math.max(wgHeight(x, z) + 260, 420 + Math.random() * 200), z);
+    e.yaw = Math.atan2(WGX - x, WGZ - z) + (Math.random() - 0.5) * 0.5; e.pitch = 0; e.roll = 0; e.speed = WG_SPEED; e.thr = 0.5;
+    e.hp = WG_HP; e.alive = true; e.invT = 2.5; e.boost = 1; e.heat = 0; e.overheat = false; e.lockC = null; e.lockT = 0; e.lastHitBy = -1;
+    e.mesh.visible = true;
+}
+
+// =====================================================================
+//  FLYING
+// =====================================================================
+const _wgF = new V3(), _wgV = new V3();
+function wgFly(e, dt, turn, pitchIn, thrIn, boost) {
+    e.thr = clamp(e.thr + thrIn * dt * 0.8, 0, 1);
+    e.boosting = boost && e.boost > 0.02;
+    e.boost = clamp(e.boost + (e.boosting ? -0.35 : 0.12) * dt, 0, 1);
+    const target = e.boosting ? WG_BOOST : lerp(WG_MIN, WG_MAX, e.thr);
+    e.speed += clamp(target - e.speed, -60 * dt, 90 * dt);
+    const tk = e.boosting ? 0.7 : 1;
+    e.yaw -= turn * 1.15 * tk * dt;
+    if (Math.abs(pitchIn) > 0.03) e.pitch = clamp(e.pitch + pitchIn * 1.25 * tk * dt, -1.25, 1.25);
+    else e.pitch = lerp(e.pitch, 0, Math.min(1, dt * 0.5));
+    e.roll = lerp(e.roll, -turn * 0.9, Math.min(1, dt * 5));
+    wgFwd(e.yaw, e.pitch, _wgF);
+    e.vel.copy(_wgF).multiplyScalar(e.speed);
+    e.pos.addScaledVector(e.vel, dt);
+    if (e.pos.y > WG_CEIL) { e.pos.y = WG_CEIL; e.pitch = Math.min(e.pitch, -0.05); }
+    // out past the edge: the plane turns itself back
+    const dx = e.pos.x - WGX, dz = e.pos.z - WGZ, d = Math.hypot(dx, dz);
+    if (d > WG_R) { e.yaw = angLerp(e.yaw, Math.atan2(-dx, -dz), Math.min(1, dt * 1.6)); if (e.mine && (!WG.edgeT || WG.time - WG.edgeT > 3)) { WG.edgeT = WG.time; wgMsg('', 'Leaving the battle area · turning back', 1.4); } }
+    // the scenery
+    if (e.pos.y < wgHeight(e.pos.x, e.pos.z) + 2.5 && e.local) wgDie(e, -1);
+}
+// a shot from a plane: two wing guns taking turns; a little aim assist toward whatever you're locked onto / near your crosshair
+function wgShoot(e) {
+    wgFwd(e.yaw, e.pitch, _wgF);
+    const right = new V3(Math.cos(e.yaw), 0, -Math.sin(e.yaw));
+    e.gunSide = -e.gunSide;
+    const o = e.pos.clone().addScaledVector(_wgF, 9).addScaledVector(right, e.gunSide * 7).add(new V3(0, -1, 0));
+    const dir = _wgF.clone();
+    const t = e.lockC && e.lockC.alive ? e.lockC : wgBest(e, 0.12, 1000);
+    if (t) { const tt = t.pos.distanceTo(o) / WG_BUL_V, lead = t.pos.clone().addScaledVector(t.vel, tt), want = lead.sub(o).normalize(); if (want.dot(dir) > Math.cos(0.12)) dir.lerp(want, e.human ? 0.7 : 0.85).normalize(); }
+    if (!e.human) dir.add(new V3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(WG_DIFF[WG.cfg.diff].aim)).normalize();
+    WG.bullets.push({ p: o, v: dir.multiplyScalar(WG_BUL_V).add(e.vel), life: WG_BUL_LIFE, by: e, check: e.local });
+    if (camera.position.distanceTo(o) < 500) Sound.noise(0.05, e.mine ? 0.07 : 0.03, 1800 + Math.random() * 500, 1.5);
+}
+// the enemy closest to a plane's nose (within ang radians and range)
+function wgBest(e, ang, range) {
+    wgFwd(e.yaw, e.pitch, _wgF); let best = null, bs = Math.cos(ang);
+    for (const o of WG.ents) { if (!o.alive || !wgEnemy(e, o)) continue; _wgV.subVectors(o.pos, e.pos); const d = _wgV.length(); if (d > range || d < 1) continue; const c = _wgV.dot(_wgF) / d; if (c > bs) { bs = c; best = o; } }
+    return best;
+}
+function wgMissile(e, t, id) {
+    wgFwd(e.yaw, e.pitch, _wgF);
+    const m = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 6, 8), std('#e8eef5')); body.rotation.x = Math.PI / 2; m.add(body);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.8, 8), std('#ff4b4b')); tip.rotation.x = Math.PI / 2; tip.position.z = 3.9; m.add(tip);
+    m.position.copy(e.pos).addScaledVector(_wgF, 8).add(new V3(0, -3, 0)); scene.add(m);
+    WG.missiles.push({ id: id || (e.i + ':' + (++WG.misN)), m, v: _wgF.clone().multiplyScalar(Math.max(e.speed + 60, 280)), by: e, t, life: 7, check: e.local, dumb: false });
+    Sound.noise(0.6, 0.18, 700, 0.6); Sound.tone(300, 0.5, 'sawtooth', 0.06, 900);
+}
+// damage someone: the target's owner applies it (and announces a kill)
+function wgDamage(t, dmg, by) {
+    if (!t.alive || t.invT > 0) return;
+    if (t.local) wgApplyDamage(t, dmg, by.i);
+    else if (WG.net) Net.gsend('wings', { k: 'h', t: t.i, d: dmg, by: by.i });
+    if (by.mine) { WG.hitT = 0.15; Sound.tone(1400, 0.04, 'square', 0.03); }
+}
+function wgApplyDamage(t, dmg, byI) {
+    if (!t.alive || t.invT > 0) return;
+    t.hp -= dmg; t.lastHitBy = byI;
+    if (t.mine) { WG.shake = Math.max(WG.shake, dmg > 20 ? 1.4 : 0.35); Sound.noise(0.08, 0.12, 400, 1); }
+    if (t.hp <= 0) wgDie(t, byI);
+}
+function wgDie(e, byI) {
+    if (!e.alive) return;
+    if (byI < 0 && e.lastHitBy >= 0) byI = e.lastHitBy;   // flew into a mountain while someone was shooting at you: their kill
+    const d = { k: 'x', i: e.i, by: byI, p: [e.pos.x, e.pos.y, e.pos.z].map(v => Math.round(v)) };
+    if (WG.net) Net.gsend('wings', d);
+    wgOnDeath(d);
+}
+function wgOnDeath(d) {
+    const e = WG.ents[d.i]; if (!e || !e.alive) return;
+    e.alive = false; e.respawnT = WG_RESPAWN; e.mesh.visible = false; e.deaths++; e.firing = false;
+    wgExplode(new V3(...d.p), e.col, true);
+    const k = WG.ents[d.by];
+    if (k && k !== e) { k.kills++; if (WG.cfg.mode === 'teams') WG.score[k.team]++; }
+    wgFeed(k && k !== e ? `<b style="color:${k.col}">${esc(k.name)}</b> 💥 <b style="color:${e.col}">${esc(e.name)}</b>` : `<b style="color:${e.col}">${esc(e.name)}</b> crashed`);
+    if (k && k.mine && k !== e) { wgMsg('SPLASH ONE!', `You shot down ${esc(e.name)}`, 1.6); Sound.tone(880, 0.12, 'triangle', 0.08); Sound.tone(1320, 0.18, 'triangle', 0.08, null, 0.1); }
+    if (e.mine) { WG.deathPos = new V3(...d.p); WG.killer = k && k !== e ? k.name : null; }
+    if (wgHost()) wgCheckEnd();
+}
+function wgCheckEnd() {
+    if (WG.over) return;
+    const T = WG.cfg.mode === 'teams' ? WG.cfg.kills * 2 : WG.cfg.kills;
+    const top = WG.cfg.mode === 'teams' ? Math.max(...WG.score) : Math.max(...WG.ents.map(e => e.kills));
+    if (top >= T || WG.clock >= WG.limit) wgHostEnd();
+}
+
+// =====================================================================
+//  BOTS (the host flies them)
+// =====================================================================
+function wgBotThink(e, dt) {
+    const D = WG_DIFF[WG.cfg.diff], B = e.bot;
+    B.t -= dt;
+    if (B.t <= 0 || !B.target || !B.target.alive) {
+        B.t = D.react + Math.random() * 0.5;
+        let best = null, bd = 1e9;
+        for (const o of WG.ents) { if (!o.alive || !wgEnemy(e, o)) continue; let d = o.pos.distanceTo(e.pos); if (o.i === e.lastHitBy) d *= 0.5; if (d < bd) { bd = d; best = o; } }
+        B.target = best;
+    }
+    let want = null;
+    const t = B.target;
+    if (t) { const tt = t.pos.distanceTo(e.pos) / WG_BUL_V; want = t.pos.clone().addScaledVector(t.vel, tt).sub(e.pos); }
+    else want = new V3(WGX - e.pos.x, 0, WGZ - e.pos.z);
+    // stay away from the ground and the edge: look ahead along where the plane is really going
+    wgFwd(e.yaw, e.pitch, _wgF);
+    let danger = false;
+    for (const k of [0.6, 1.2, 2, 3]) {
+        const p = e.pos.clone().addScaledVector(e.vel, k), g = wgHeight(p.x, p.z);
+        if (p.y < g + 90 + e.speed * 0.25) { danger = true; break; }
+    }
+    if (e.pos.y < wgHeight(e.pos.x, e.pos.z) + 110) danger = true;
+    if (Math.hypot(e.pos.x - WGX, e.pos.z - WGZ) > WG_R * 0.88) want = new V3(WGX - e.pos.x, 0, WGZ - e.pos.z);
+    if (want.y < 0) want.y *= 0.6;   // don't dive straight at someone
+    const wy = Math.atan2(want.x, want.z), wp = clamp(Math.atan2(want.y, Math.hypot(want.x, want.z)), -0.6, 0.9);
+    const dy = Math.atan2(Math.sin(wy - e.yaw), Math.cos(wy - e.yaw));
+    let turn = clamp(-dy * 2.2, -1, 1) * D.turn, pitch = clamp((wp - e.pitch) * 2.2, -1, 1) * D.turn;
+    if (danger) {   // pull up, and turn toward whichever side has lower ground; everything else can wait
+        const side = (sgn) => { const a = e.yaw + sgn * 0.7; return wgHeight(e.pos.x + Math.sin(a) * e.speed * 1.5, e.pos.z + Math.cos(a) * e.speed * 1.5); };
+        pitch = 1.5; turn = side(1) < side(-1) ? -1 : 1;
+    }
+    const dist = t ? t.pos.distanceTo(e.pos) : 9999;
+    wgFly(e, dt, turn, pitch, danger ? -1 : dist > 700 ? 1 : dist < 250 ? -1 : 0, !danger && dist > 900 && e.boost > 0.4);
+    if (!e.alive) return;
+    // guns in bursts when the nose is on them
+    const aligned = t && want.clone().normalize().dot(_wgF) > Math.cos(0.09) && dist < 950;
+    if (aligned && Math.random() < D.fire * 0.08) B.burst = 0.6 + Math.random() * 0.8;
+    B.burst -= dt; e.firing = B.burst > 0 && !e.overheat;
+    // missiles once locked; flares when one is coming
+    if (e.lockC && e.lockT >= 1 && e.misCd <= 0 && Math.random() < 0.02 + D.fire * 0.03) wgFireMissile(e);
+    if (e.flareCd <= 0 && WG.missiles.some(m => m.t === e && !m.dumb && m.m.position.distanceTo(e.pos) < 450) && Math.random() < D.flare * 0.2) wgFlares(e);
+}
+
+// =====================================================================
+//  EVERY STEP
+// =====================================================================
+function wgFireMissile(e) {
+    if (!e.lockC || e.lockT < 1 || e.misCd > 0 || !e.alive) return false;
+    e.misCd = WG_MIS_CD;
+    const id = e.i + ':' + (++WG.misN);
+    wgMissile(e, e.lockC, id);
+    if (WG.net) Net.gsend('wings', { k: 'm', i: e.i, t: e.lockC.i, id });
+    return true;
+}
+function wgFlares(e) {
+    if (e.flareCd > 0 || !e.alive) return false;
+    e.flareCd = WG_FLARE_CD; e.flaresT = 2;
+    if (WG.net && e.local) Net.gsend('wings', { k: 'fl', i: e.i });
+    if (camera.position.distanceTo(e.pos) < 700) Sound.noise(0.4, 0.12, 2400, 0.8);
+    return true;
+}
+function wgEntStep(e, dt) {
+    e.invT = Math.max(0, e.invT - dt); e.misCd = Math.max(0, e.misCd - dt); e.flareCd = Math.max(0, e.flareCd - dt); e.flaresT = Math.max(0, e.flaresT - dt);
+    if (!e.alive) { e.respawnT -= dt; if (e.respawnT <= 0 && e.local && !WG.over) { wgSpawnAt(e); if (WG.net) Net.gsend('wings', { k: 'r', i: e.i }); } return; }
+    if (e.mine && !WG.auto) {   // WG.auto: a bot flies you (tests)
+        const I = WG.inp, k = settings.sens || 1;
+        const turn = clamp((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + WG.mx * 0.03 * k, -1.3, 1.3), pitch = clamp(-WG.my * 0.03 * k, -1.3, 1.3);
+        WG.mx *= Math.pow(0.0005, dt); WG.my *= Math.pow(0.0005, dt);
+        wgFly(e, dt, turn, pitch, (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), !!(keys.ShiftLeft || keys.ShiftRight));
+        e.firing = (I.fire || keys.KeyF) && !e.overheat && e.alive;
+        if (I.mis) { I.mis = false; if (!wgFireMissile(e)) { if (e.misCd > 0) wgMsg('', `Missile ready in ${Math.ceil(e.misCd)} s`, 0.9); else wgMsg('', 'Lock on first: keep an enemy in the circle', 1.1); } }
+        if (I.flare) { I.flare = false; if (!wgFlares(e)) wgMsg('', `Flares ready in ${Math.ceil(e.flareCd)} s`, 0.9); }
+    } else if (e.local) wgBotThink(e, dt);
+    if (!e.alive) return;
+    // lock-on: keep an enemy near your nose
+    const c = wgBest(e, WG_LOCK_ANG, WG_LOCK_RANGE);
+    if (c && c === e.lockC) { const was = e.lockT; e.lockT = Math.min(1, e.lockT + dt / WG_LOCK_T); if (e.mine && was < 1 && e.lockT >= 1) { Sound.tone(1200, 0.25, 'square', 0.05); } else if (e.mine && e.lockT < 1 && Math.floor(e.lockT * 6) !== Math.floor(was * 6)) Sound.tone(800, 0.04, 'square', 0.03); }
+    else { e.lockC = c; e.lockT = 0; }
+    // guns + heat
+    e.fireCd -= dt;
+    if (e.firing && e.fireCd <= 0) { e.fireCd = WG_FIRE; wgShoot(e); e.heat += 0.045; if (e.heat >= 1) { e.overheat = true; if (e.mine) wgMsg('', '🔥 Guns overheated', 1); } }
+    e.heat = Math.max(0, e.heat - dt * (e.firing ? 0.12 : 0.45)); if (e.overheat && e.heat < 0.35) e.overheat = false;
+    if (e.flaresT > 0 && Math.random() < 0.7) wgPart('fire', e.pos.clone().add(new V3(0, -3, 0)), new V3((Math.random() - 0.5) * 60, -30 - Math.random() * 30, (Math.random() - 0.5) * 60).sub(e.vel.clone().multiplyScalar(0.2)), 1.4, '#fff3b0', 25);
+    if (e.boosting && Math.random() < 0.6) wgPart('fire', e.pos.clone().addScaledVector(wgFwd(e.yaw, e.pitch, _wgF), -9), new V3(0, 0, 0), 0.3, '#7fd8ff');
+    if (e.hp < 40 && Math.random() < 0.5) wgPart('smoke', e.pos, new V3(0, 4, 0), 1.6, '#666666');
+    // rings
+    for (const r of WG.rings) {
+        if (r.off > 0) continue;
+        const dp = e.pos.clone().sub(r.p); if (dp.length() > 26) continue;
+        r.off = 8; r.m.visible = false;
+        if (r.kind === 'fix') { e.hp = Math.min(WG_HP, e.hp + 40); if (e.mine) { wgMsg('', '🔧 Repaired +40', 1.1); Sound.tone(660, 0.2, 'triangle', 0.08, 990); } }
+        else { e.boost = 1; e.speed = WG_BOOST; if (e.mine) { wgMsg('', '⚡ Boost!', 0.8); Sound.tone(500, 0.25, 'sine', 0.08, 1400); } }
+    }
+}
+function wgBulletStep(dt) {
+    for (let i = WG.bullets.length - 1; i >= 0; i--) {
+        const b = WG.bullets[i]; b.life -= dt;
+        const a = b.p.clone(); b.p.addScaledVector(b.v, dt);
+        let dead = b.life <= 0 || b.p.y < wgHeight(b.p.x, b.p.z);
+        if (!dead && b.check) {
+            for (const t of WG.ents) {
+                if (!t.alive || !wgEnemy(b.by, t)) continue;
+                // segment a→b against a sphere around the plane
+                const ab = b.p.clone().sub(a), ap = t.pos.clone().sub(a), k = clamp(ap.dot(ab) / ab.lengthSq(), 0, 1);
+                if (a.clone().addScaledVector(ab, k).distanceTo(t.pos) < WG_HIT_R) { wgDamage(t, WG_GUN_DMG, b.by); wgBurst(b.p, 6, ['#ffd23f', '#ffffff'], 30, 0.25); dead = true; break; }
+            }
+        }
+        if (dead) { if (b.p.y < wgHeight(b.p.x, b.p.z) + 3 && Math.random() < 0.3) wgBurst(b.p, 3, '#d9c7a0', 15, 0.4, 'smoke'); WG.bullets.splice(i, 1); }
+    }
+    for (let i = WG.missiles.length - 1; i >= 0; i--) {
+        const M = WG.missiles[i]; M.life -= dt;
+        const t = M.t;
+        if (!M.dumb && t && t.alive) {
+            if (t.flaresT > 0 && M.m.position.distanceTo(t.pos) < 700 && Math.random() < 0.08) { M.dumb = true; if (t.mine) wgMsg('', '✨ Flares worked!', 1); }
+            const want = t.pos.clone().sub(M.m.position).normalize().multiplyScalar(M.v.length());
+            M.v.lerp(want, Math.min(1, dt * 2.4)); M.v.setLength(Math.min(M.v.length() + 120 * dt, 520));
+        }
+        M.m.position.addScaledVector(M.v, dt); M.m.lookAt(M.m.position.clone().add(M.v));
+        wgPart('smoke', M.m.position, new V3((Math.random() - 0.5) * 4, 2, (Math.random() - 0.5) * 4), 1.6, '#d8d8d8'); wgPart('fire', M.m.position, new V3(0, 0, 0), 0.15, '#ffb347');
+        let boom = M.life <= 0 || M.m.position.y < wgHeight(M.m.position.x, M.m.position.z);
+        if (!boom && t && t.alive && M.m.position.distanceTo(t.pos) < 13) { boom = true; if (M.check) wgDamage(t, WG_MIS_DMG, M.by); }
+        if (boom) { wgExplode(M.m.position.clone(), '#ffffff', false); scene.remove(M.m); M.m.traverse(o => { if (o.geometry) o.geometry.dispose(); }); WG.missiles.splice(i, 1); }
+    }
+    for (const r of WG.rings) if (r.off > 0) { r.off -= dt; if (r.off <= 0) r.m.visible = true; }
+}
+function wgStep(dt) {
+    if (!WG.active) return;
+    me.vel.set(0, 0, 0);
+    if (WG.over) return;
+    if (!WG.net && uiOpen) return;   // offline: the Esc menu pauses
+    WG.time += dt;
+    if (WG.state === 'intro') { WG.introT -= dt; if (WG.introT <= 0) { WG.state = 'fight'; wgMsg('FIGHT!', `${WG.cfg.mode === 'teams' ? 'Team' : 'Free-for-all'} · first to ${WG.cfg.mode === 'teams' ? WG.cfg.kills * 2 : WG.cfg.kills} kills`, 2); Sound.tone(523, 0.15, 'square', 0.06); Sound.tone(1046, 0.4, 'square', 0.06, null, 0.15); } }
+    if (WG.state === 'fight') WG.clock += dt;
+    for (const e of WG.ents) {
+        if (e.local) { if (WG.state === 'intro') continue; wgEntStep(e, dt); }   // the countdown: everyone holds position
+        else wgRemoteStep(e, dt);
+    }
+    wgBulletStep(dt);
+    for (const c of WG.clouds) { c.g.position.x += c.v * dt; if (c.g.position.x > WG_R) c.g.position.x = -WG_R; }
+    if (wgHost() && WG.state === 'fight' && WG.clock >= WG.limit) wgCheckEnd();
+    if (WG.net) wgNetTick();
+    // you stay in the sky with the plane (as far as the town knows)
+    if (WG.me) me.pos.set(WG.me.pos.x, 0, WG.me.pos.z);
+}
+// someone else's plane: drawn ~100 ms in the past between their last two updates
+function wgRemoteStep(e, dt) {
+    const B = e.buf; if (!B.length) return;
+    const now = performance.now() - 110;
+    let a = B[0], b = B[B.length - 1];
+    if (now <= a.t) b = a; else for (let i = 0; i < B.length - 1; i++) if (B[i].t <= now && B[i + 1].t >= now) { a = B[i]; b = B[i + 1]; break; }
+    const k = b.t > a.t ? clamp((now - a.t) / (b.t - a.t), 0, 1) : 1;
+    const px = e.pos.x, py = e.pos.y, pz = e.pos.z;
+    e.pos.set(lerp(a.x, b.x, k), lerp(a.y, b.y, k), lerp(a.z, b.z, k));
+    const ang = (u, v) => u + Math.atan2(Math.sin(v - u), Math.cos(v - u)) * k;
+    e.yaw = ang(a.yaw, b.yaw); e.pitch = lerp(a.pitch, b.pitch, k); e.roll = lerp(a.roll, b.roll, k);
+    if (dt > 0) e.vel.set((e.pos.x - px) / dt, (e.pos.y - py) / dt, (e.pos.z - pz) / dt);
+    const L = B[B.length - 1]; e.hp = L.hp; e.firing = !!(L.f & 1); e.boosting = !!(L.f & 4);
+    if (L.f & 2 && e.flaresT <= 0) e.flaresT = 2;
+    e.flaresT = Math.max(0, e.flaresT - dt);
+    if (e.alive && e.firing) { e.fireCd -= dt; if (e.fireCd <= 0) { e.fireCd = WG_FIRE; wgShoot(e); } }
+    if (e.alive && e.flaresT > 0 && Math.random() < 0.6) wgPart('fire', e.pos.clone().add(new V3(0, -3, 0)), new V3((Math.random() - 0.5) * 60, -30, (Math.random() - 0.5) * 60), 1.2, '#fff3b0', 25);
+    if (e.alive && e.hp < 40 && Math.random() < 0.5) wgPart('smoke', e.pos, new V3(0, 4, 0), 1.6, '#666666');
+}
+
+// =====================================================================
+//  DRAWING, CAMERA, HUD
+// =====================================================================
+function wgAnimate(dt) {
+    if (!WG.active) return;
+    for (const e of WG.ents) {
+        if (!e.mesh) continue;
+        e.mesh.visible = e.alive;
+        if (!e.alive) continue;
+        e.mesh.position.copy(e.pos); plOrient(e.mesh, e.yaw, e.pitch, e.roll);
+        e.mesh.userData.prop.rotation.z += dt * (20 + e.speed * 0.3);
+        if (e.invT > 0) e.mesh.visible = Math.floor(e.invT * 10) % 2 === 0;
+    }
+    wgFxStep(dt);
+}
+// who the camera and HUD are about: you, or the plane you're watching
+const wgEye = () => WG.me || (WG.watch ? WG.ents[WG.follow] || null : null);
+function wgWatchNext(dir) {
+    const L = WG.ents.filter(q => !(q.human && q.respawnT > 1e8)); if (!L.length) return;
+    const k = L.findIndex(q => q.i === WG.follow);
+    WG.follow = L[(k + dir + L.length) % L.length].i; WG.camInit = false; WG.hudKey = {}; Sound.click();
+}
+function wgCamera(dt) {
+    const e = wgEye(); if (!e) return;
+    if (!e.alive && (WG.deathPos || WG.watch)) {   // circle the wreck while you wait
+        const a = WG.time * 0.4, p = WG.watch ? e.pos : WG.deathPos;
+        camera.position.set(p.x + Math.cos(a) * 90, p.y + 40, p.z + Math.sin(a) * 90); camera.lookAt(p);
+    } else {
+        const f = wgFwd(e.yaw, e.pitch, new V3()), up = new V3(0, 1, 0);
+        const want = e.pos.clone().addScaledVector(f, -34).addScaledVector(up, 9 + Math.max(0, -e.pitch) * 6);
+        if (!WG.camInit) { WG.camPos.copy(want); WG.camInit = true; }
+        WG.camPos.lerp(want, 1 - Math.pow(0.0002, dt));
+        camera.position.copy(WG.camPos);
+        const g = wgHeight(camera.position.x, camera.position.z) + 3; if (camera.position.y < g) camera.position.y = g;
+        camera.up.set(Math.sin(-e.roll * 0.25) * Math.cos(e.yaw), 1, -Math.sin(-e.roll * 0.25) * Math.sin(e.yaw)).normalize();
+        camera.lookAt(e.pos.clone().addScaledVector(f, 60));
+    }
+    if (WG.shake > 0) { camera.position.x += (Math.random() - 0.5) * WG.shake; camera.position.y += (Math.random() - 0.5) * WG.shake; WG.shake = Math.max(0, WG.shake - dt * 3); }
+    camera.updateMatrixWorld();
+    sky.position.copy(camera.position);
+}
+function wgMsg(big, small, t = 1.5) { $('wgMsg').innerHTML = (big ? `<b>${big}</b>` : '') + (small ? `<small>${small}</small>` : ''); WG.msgT = t; }
+function wgFeed(html) { WG.feed.unshift({ html, t: 6 }); if (WG.feed.length > 6) WG.feed.length = 6; WG.feedKey = ''; }
+const wgFmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function wgSet(id, h) { if (WG.hudKey[id] !== h) { WG.hudKey[id] = h; $(id).innerHTML = h; } }
+function wgHud(dt) {
+    const e = wgEye(); if (!e) return;
+    const left = Math.max(0, WG.limit - WG.clock), T = WG.cfg.mode === 'teams' ? WG.cfg.kills * 2 : WG.cfg.kills;
+    const lead = [...WG.ents].sort((a, b) => b.kills - a.kills)[0];
+    wgSet('wgTop', WG.cfg.mode === 'teams'
+        ? `<span class="pill b">BLUE ${WG.score[0]}</span><span class="pill clk">${wgFmt(left)}</span><span class="pill r">${WG.score[1]} RED</span><span class="pill">to ${T}</span>`
+        : `<span class="pill">${WG.watch ? esc(e.name) : 'You'} ${e.kills}</span><span class="pill clk">${wgFmt(left)}</span><span class="pill">Leader: ${esc(lead ? lead.name : '-')} ${lead ? lead.kills : 0}/${T}</span>`);
+    $('wgHp').style.width = Math.max(0, e.hp) + '%'; $('wgBoost').style.width = (e.boost * 100) + '%'; $('wgHeat').style.width = (e.heat * 100) + '%';
+    $('wgMis').classList.toggle('on', e.misCd <= 0 && e.lockT >= 1); $('wgFl').classList.toggle('on', e.flareCd <= 0);
+    wgSet('wgSpd', `${Math.round(e.speed * 1.4)} mph<br><small>alt ${Math.round(e.pos.y - wgHeight(e.pos.x, e.pos.z))}</small>`);
+    // marks on enemies (and team-mates)
+    let html = '';
+    const W = innerWidth, H = innerHeight, v = new V3();
+    for (const o of WG.ents) {
+        if (o === e || !o.alive) continue;
+        v.copy(o.pos); const dist = Math.round(o.pos.distanceTo(e.pos)); v.project(camera);
+        const enemy = wgEnemy(e, o), lockOn = e.lockC === o;
+        if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) {
+            if (!enemy) continue;   // arrows at the screen edge for enemies off screen
+            let x = v.x, y = v.y; if (v.z > 1) { x = -x; y = -y; } const m = Math.max(Math.abs(x), Math.abs(y)) || 1; x /= m; y /= m;
+            const sx = (x * 0.92 + 1) / 2 * W, sy = (1 - y * 0.88) / 2 * H, ang = Math.atan2(x, y);
+            html += `<div class="wgm edge" style="left:${sx}px;top:${sy}px"><div class="box" style="transform:rotate(${ang}rad)"></div></div>`;
+            continue;
+        }
+        const sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * H;
+        html += `<div class="wgm ${enemy ? '' : 'mate'} ${lockOn && e.lockT >= 1 ? 'lock' : ''}" style="left:${sx}px;top:${sy}px"><div class="box"></div>${lockOn && e.lockT < 1 ? `<div class="ring" style="--p:${Math.round(e.lockT * 100)}%"></div>` : ''}<div class="hp"><i style="width:${Math.max(0, o.hp)}%"></i></div>${esc(o.name)} · ${dist}</div>`;
+    }
+    $('wgMarks').innerHTML = html;
+    // radar: everyone around you, turned so up is where you're heading
+    const rc = $('wgRadar').getContext('2d'), RS = 170, rr = RS / 2 - 6, sc = rr / 1800;
+    rc.clearRect(0, 0, RS, RS); rc.strokeStyle = 'rgba(120,220,255,0.25)'; rc.beginPath(); rc.arc(RS / 2, RS / 2, rr * 0.5, 0, 7); rc.stroke();
+    rc.fillStyle = '#fff'; rc.beginPath(); rc.moveTo(RS / 2, RS / 2 - 7); rc.lineTo(RS / 2 - 5, RS / 2 + 5); rc.lineTo(RS / 2 + 5, RS / 2 + 5); rc.fill();
+    for (const o of WG.ents) {
+        if (o === e || !o.alive) continue;
+        const dx = o.pos.x - e.pos.x, dz = o.pos.z - e.pos.z, c = Math.cos(-e.yaw), s = Math.sin(-e.yaw);
+        let rx = -(dx * c + dz * s) * sc, ry = -(-dx * s + dz * c) * sc; const l = Math.hypot(rx, ry); if (l > rr) { rx *= rr / l; ry *= rr / l; }
+        rc.fillStyle = wgEnemy(e, o) ? (e.lockC === o ? '#ffd23f' : '#ff5a5a') : '#4cc9ff'; rc.beginPath(); rc.arc(RS / 2 + rx, RS / 2 + ry, 4, 0, 7); rc.fill();
+    }
+    for (const r of WG.rings) { if (r.off > 0) continue; const dx = r.p.x - e.pos.x, dz = r.p.z - e.pos.z, c = Math.cos(-e.yaw), s = Math.sin(-e.yaw); const rx = -(dx * c + dz * s) * sc, ry = -(-dx * s + dz * c) * sc; if (Math.hypot(rx, ry) < rr) { rc.strokeStyle = r.kind === 'fix' ? '#5bd75b' : '#4cc9ff'; rc.beginPath(); rc.arc(RS / 2 + rx, RS / 2 + ry, 3, 0, 7); rc.stroke(); } }
+    // incoming missile, hit marker, feed, messages, death screen
+    const warn = !WG.watch && e.alive && WG.missiles.some(m => m.t === e && !m.dumb && m.m.position.distanceTo(e.pos) < 900);
+    $('wgWarn').classList.toggle('hidden', !warn);
+    if (warn) { WG.warnT -= dt; if (WG.warnT <= 0) { WG.warnT = 0.25; Sound.tone(1500, 0.08, 'square', 0.05); } }
+    WG.hitT = Math.max(0, WG.hitT - dt); $('wgHit').style.opacity = WG.hitT > 0 ? 1 : 0;
+    for (const f of WG.feed) f.t -= dt; const live = WG.feed.filter(f => f.t > 0); const fk = live.map(f => f.html).join('|');
+    if (fk !== WG.feedKey) { WG.feedKey = fk; $('wgFeed').innerHTML = live.map(f => `<div>${f.html}</div>`).join(''); }
+    if (WG.msgT > 0) { WG.msgT -= dt; if (WG.msgT <= 0) $('wgMsg').innerHTML = ''; }
+    $('wgDead').classList.toggle('hidden', e.alive || WG.over || WG.watch);
+    if (WG.watch) wgSet('wgWatch', `👁 WATCHING <b style="color:${e.col}">${esc(e.name)}</b>${e.alive ? '' : ' · shot down'}<small>${isTouch ? 'Tap' : '<kbd>Click</kbd>'} next pilot · <kbd>Esc</kbd> → Stop watching</small>`);
+    if (!e.alive) wgSet('wgDead', `💥 SHOT DOWN${WG.killer ? ` by ${esc(WG.killer)}` : ''}<small>Back in the air in ${Math.max(1, Math.ceil(e.respawnT))}…</small>`);
+    $('wgClick').classList.toggle('hidden', isTouch || document.pointerLockElement === canvas || WG.over || uiOpen);
+    $('wgCross').style.opacity = e.alive && !WG.watch ? 1 : 0;
+}
+function wgFrame(dt) { if (!WG.active) return; wgCamera(dt); wgHud(dt); }
+
+// =====================================================================
+//  START / LEAVE / LOBBY / RESULTS
+// =====================================================================
+function wgLocalRoster() {
+    const n = WG.cfg.n, names = [...WG_NAMES].sort(() => Math.random() - 0.5), r = [{ me: 1, name: myAvatar.name, team: 0 }];
+    while (r.length < n) { const [name, user] = names.pop() || ['Pilot', 'pilot']; r.push({ bot: 1, name, user, av: randomAvatar(name), team: r.length % 2 }); }
+    return r;
+}
+function wgStart(net) {
+    if (!net || !net.roster) net = null;
+    if (net && net.cfg) for (const k of WG_SHARED) if (net.cfg[k] !== undefined) WG.cfg[k] = net.cfg[k];
+    if (WG.active) wgClear();
+    $('wingsLobby').classList.add('hidden'); $('wingsResults').classList.add('hidden');
+    mgFreeMe(); if (me.dead) { me.deadT = 99; me.updateDead(0); }
+    const mapId = net && net.cfg && net.cfg.pick ? net.cfg.pick : WG.cfg.map === 'random' ? pick(Object.keys(WG_MAPS)) : WG.cfg.map;
+    wgBuildMap(mapId);
+    WG.net = net ? { host: net.host } : null;
+    WG.watch = !!(net && net.watch); WG.follow = 0;
+    document.body.classList.toggle('wgWatching', WG.watch);
+    WG.active = true; WG.over = false; WG.time = 0; WG.clock = 0; WG.score = [0, 0]; WG.feed = []; WG.hudKey = {}; WG.camInit = false; WG.deathPos = null; WG.mx = WG.my = 0;
+    for (const k in WG.inp) WG.inp[k] = false;
+    if (!WG.saved) WG.saved = { far: camera.far, fov: camera.fov };
+    camera.far = 9000; camera.fov = 72; camera.updateProjectionMatrix();
+    const roster = net ? net.roster : wgLocalRoster();
+    WG.me = null;
+    WG.ents = roster.map((r, i) => wgMakeEnt(r, i, net));
+    WG.me = WG.ents.find(e => e.mine) || null;
+    if (!WG.me && !WG.watch) { WG.active = false; for (const e of WG.ents) wgDropEnt(e); WG.ents = []; toast('Could not join that game'); return; }
+    for (const e of WG.ents) { wgSpawnAt(e); if (!e.local) e.buf = []; }
+    WG.state = 'intro'; WG.introT = 3;
+    wgMsg('WOBBLE WINGS', `${WG_MAPS[WG.mapId].n} · ${WG.cfg.mode === 'teams' ? 'Teams' : 'Free-for-all'} · get ready…`, 3);
+    if (WG.watch) {   // joining mid-match: the host sends the scores, the planes' updates bring them to the right place
+        WG.state = 'fight'; WG.introT = 0; WG.clock = Math.max(0, (Date.now() - (net.at || Date.now())) / 1000 - 3);
+        wgMsg('👁 WATCHING', `${WG_MAPS[WG.mapId].n} · ${WG.cfg.mode === 'teams' ? 'Teams' : 'Free-for-all'}`, 2.5);
+    }
+    me.spawnFn = () => new V3(WGX, 0, WGZ);
+    mgStart('wings');
+    $('wingsHud').classList.remove('hidden');
+    recalcUi();
+    if (!isTouch) lockPointer();
+}
+function wgClear() {
+    for (const e of WG.ents) wgDropEnt(e);
+    WG.ents = []; WG.me = null;
+    for (const m of WG.missiles) scene.remove(m.m); WG.missiles = []; WG.bullets = [];
+    for (const d of WG.debris) scene.remove(d.m); WG.debris = []; for (const b of WG.booms) scene.remove(b.m); WG.booms = [];
+    if (WG.fx) { WG.fx.fire.list.length = 0; WG.fx.smoke.list.length = 0; WG.fx.bul.count = 0; }
+}
+function wgLeave(keepLobby) {
+    if (!WG.active) return;
+    const wasNet = WG.net, wasWatch = WG.watch; WG.net = null; WG.watch = false;
+    document.body.classList.remove('wgWatching');
+    if (wasWatch) { Net.munwatch('wings'); keepLobby = false; }
+    else if (wasNet && keepLobby !== true) Net.mleave('wings');
+    wgClear(); if (WG.fx) wgFxStep(0);
+    WG.active = false; WG.over = false;
+    if (WG.group) WG.group.visible = false;
+    $('wingsHud').classList.add('hidden'); $('wingsResults').classList.add('hidden'); $('wingsLobby').classList.add('hidden');
+    if (WG.saved) { camera.far = WG.saved.far; camera.fov = WG.saved.fov; camera.updateProjectionMatrix(); WG.saved = null; }
+    camera.up.set(0, 1, 0);
+    me.spawnFn = null; me.vel.set(0, 0, 0);
+    me.pos.set(-150, 0, -160); me.yaw = 0; me.grounded = true;
+    cam.distT = cam.dist = 16; cam.pitch = 0.3; cam.yaw = Math.PI; cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
+    mgStop(); recalcUi();
+    if (keepLobby === true) { wgOpenLobby(); return; }
+    toast('Back at the airfield');
+}
+function wgAgain() { if (WG.watch) { wgLeave(); return; } if (WG.net || (Net.on && Net.inLobby('wings'))) { wgLeave(true); return; } wgStart(); }
+function wgRows() { return WG.ents.map(e => ({ i: e.i, name: e.name, t: e.team, k: e.kills, d: e.deaths })); }
+function wgHostEnd() {
+    const res = { rows: wgRows(), score: WG.score };
+    if (WG.net) Net.mend('wings', res);
+    wgShowResults(res);
+}
+function wgShowResults(res) {
+    if (!WG.active || WG.over) return;
+    WG.over = true; WG.inp.fire = false;
+    const rows = (res.rows || wgRows()).slice().sort((a, b) => b.k - a.k || a.d - b.d), meR = rows.find(r => WG.me && r.i === WG.me.i);
+    let won;
+    if (WG.cfg.mode === 'teams') { const sc = res.score || WG.score, mt = WG.me ? WG.me.team : 0; won = !WG.watch && sc[mt] > sc[1 - mt]; $('wrSub').textContent = `Blue ${sc[0]} · Red ${sc[1]}`; }
+    else { won = rows[0] && meR && rows[0].k === meR.k; $('wrSub').textContent = `${esc(rows[0] ? rows[0].name : '?')} wins with ${rows[0] ? rows[0].k : 0} kills · you got ${meR ? meR.k : 0}`; }
+    if (WG.watch) { won = false; const sc = res.score || WG.score; if (WG.cfg.mode !== 'teams') $('wrSub').textContent = `${rows[0] ? rows[0].name : '?'} wins with ${rows[0] ? rows[0].k : 0} kills`; }
+    $('wrTitle').textContent = won ? '🏆 VICTORY' : 'GAME OVER'; $('wrTitle').style.color = won ? '#ffd23f' : '#fff';
+    if (WG.watch) { const sc = res.score || WG.score; $('wrTitle').textContent = WG.cfg.mode === 'teams' ? (sc[0] === sc[1] ? 'DRAW' : sc[0] > sc[1] ? 'BLUE WINS' : 'RED WINS') : `🏆 ${rows[0] ? rows[0].name : ''}`; }
+    $('wrTable').innerHTML = `<div class="r hd"><span>#</span><span>PILOT</span><span>KILLS</span><span>DEATHS</span></div>` + rows.map((r, k) => `<div class="r ${WG.cfg.mode === 'teams' ? 't' + r.t : ''} ${meR && r.i === meR.i ? 'me' : ''}"><b>${k + 1}</b><span>${esc(r.name)}</span><span>${r.k}</span><span>${r.d}</span></div>`).join('');
+    $('wrAgain').innerHTML = WG.watch ? 'Back to town <small>Enter</small>' : WG.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
+    $('wingsResults').classList.remove('hidden'); recalcUi();
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (won) { Sound.win(); } else Sound.door();
+}
+function wgSeg(el, key, opts) {
+    el.innerHTML = opts.map(([v, l]) => `<button data-v="${v}" class="${String(WG.cfg[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('');
+    el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+        if (wgOnline() && !Net.isHost('wings')) return;
+        WG.cfg[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; Sound.click(); wgSaveCfg(); wgRenderLobby();
+        if (wgOnline() && Net.isHost('wings')) Net.mcfg('wings', wgShared());
+    }));
+}
+const wgOnline = () => Net.on && Net.inLobby('wings');
+function wgRenderLobby() {
+    wgSeg($('wlMode'), 'mode', [['ffa', 'Free-for-all'], ['teams', 'Teams']]);
+    wgSeg($('wlMap'), 'map', [...Object.entries(WG_MAPS).map(([k, m]) => [k, m.n]), ['random', 'Random']]);
+    wgSeg($('wlKills'), 'kills', [[10, '10'], [15, '15'], [25, '25']]);
+    wgSeg($('wlN'), 'n', [[4, '4'], [6, '6'], [8, '8']]);
+    wgSeg($('wlDiff'), 'diff', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
+    const el = $('wlOnline'), sb = $('wlStart'), m = Net.on ? Net.match('wings') : null, inL = wgOnline();
+    $('wingsLobby').classList.toggle('mp-guest', inL && m && m.host !== Net.id);
+    if (!inL || !m) { el.classList.add('hidden'); sb.disabled = false; sb.innerHTML = 'Take off! <small>Enter</small>'; return; }
+    el.classList.remove('hidden');
+    const host = m.host === Net.id, playing = m.state === 'playing', bots = Math.max(0, WG.cfg.n - m.members.length);
+    el.innerHTML = mgOnlineHtml('wings', () => '', `You're the host: pick the settings, then start.${bots ? ` ${bots} bot${bots === 1 ? '' : 's'} will fill in.` : ''} Party members fly on the same team.`);
+    sb.disabled = !host || playing;
+    sb.innerHTML = playing ? 'Game in progress…' : host ? 'Start online game <small>Enter</small>' : 'Waiting for the host…';
+}
+function wgOpenLobby(rerender) {
+    if (WG.active) return;
+    if (document.pointerLockElement) document.exitPointerLock();
+    $('wingsResults').classList.add('hidden');
+    $('wingsLobby').classList.remove('hidden'); recalcUi();
+    if (rerender !== true) { Sound.pop(); if (Net.on) Net.mjoin('wings', {}); }
+    wgRenderLobby();
+}
+function wgCloseLobby() {
+    if (!$('wingsResults').classList.contains('hidden')) { wgLeave(); return; }
+    $('wingsLobby').classList.add('hidden'); recalcUi();
+    if (Net.inLobby('wings') && !WG.active) Net.mleave('wings');
+}
+function wgLobbyStart() {
+    if (wgOnline()) { const m = Net.match('wings'); if (m && m.host === Net.id && m.state === 'lobby') wgOnlineStart(); return; }
+    wgStart();
+}
+function wgOnlineStart() {
+    const m = Net.match('wings'), humans = m.members.slice(0, 8), parties = m.parties || {};
+    // teams: parties stay together, otherwise alternate
+    const groups = {}; for (const id of humans) { const g = parties[id] || id; (groups[g] = groups[g] || []).push(id); }
+    const roster = [], cnt = [0, 0];
+    for (const g of Object.values(groups).sort((a, b) => b.length - a.length)) { const t = cnt[0] <= cnt[1] ? 0 : 1; for (const id of g) { roster.push({ id, human: 1, name: Net.nameOf(id), user: Net.avOf(id).user, team: t }); cnt[t]++; } }
+    const names = WG_NAMES.filter(([nm]) => !roster.some(r => r.name === nm)).sort(() => Math.random() - 0.5);
+    while (roster.length < Math.max(WG.cfg.n, roster.length)) { const [name, user] = names.pop() || ['Pilot', 'pilot']; const t = cnt[0] <= cnt[1] ? 0 : 1; cnt[t]++; roster.push({ bot: 1, name, user, av: randomAvatar(name), team: t }); }
+    Net.mstart('wings', roster, Object.assign(wgShared(), { pick: WG.cfg.map === 'random' ? pick(Object.keys(WG_MAPS)) : WG.cfg.map }));
+}
+$('wlStart').addEventListener('click', () => wgLobbyStart());
+$('wlBack').addEventListener('click', () => wgCloseLobby());
+$('wrAgain').addEventListener('click', () => wgAgain());
+$('wrTown').addEventListener('click', () => wgLeave());
+$('wgClick').addEventListener('click', () => lockPointer());
+// the hangar at the airfield
+function wgBuildTown() {
+    const cx = -140, cz = -182;
+    solid(cx - 18, 0, cz - 12, cx + 18, 0.4, cz + 10, cmat('#c9ccd1'));
+    for (const sx of [-1, 1]) solid(cx + sx * 17.5 - 0.5, 0.4, cz - 12, cx + sx * 17.5 + 0.5, 14, cz + 10, cmat('#8d99ae'));
+    solid(cx - 18, 0.4, cz - 12.5, cx + 18, 14, cz - 11.5, cmat('#8d99ae'));
+    for (let k = 0; k < 9; k++) deco(cx - 18.5 + k * 4.1, 14 + Math.sin(k / 8 * Math.PI) * 4, cz - 12.5, cx - 14.4 + k * 4.1, 15 + Math.sin(k / 8 * Math.PI) * 4, cz + 10.5, cmat('#5c677d'));
+    deco(cx - 12, 15, cz + 10.2, cx + 12, 19.5, cz + 10.6, cmat('#0b2f6b'));
+    addSign(cx, 17.2, cz + 10.65, 23, 4.2, signTex('WOBBLE WINGS', 'PRESS E · DOGFIGHT', '#0b2f6b'), 0);
+    const p = plMesh('#3a86ff'); p.position.set(cx - 4, PL_WHEEL + 0.4, cz - 2); p.rotation.y = Math.PI * 0.85; scene.add(p);
+    const q = plMesh('#ff5a5a'); q.position.set(cx + 8, PL_WHEEL + 0.4, cz - 4); q.rotation.y = -Math.PI * 0.8; scene.add(q);
+    interacts.push({ pos: new V3(cx, 0, cz + 14), r: 12, h: 6, text: 'Dogfight', obj: 'Wobble Wings', act: () => wgOpenLobby() });
+}
+
+// =====================================================================
+//  ONLINE
+// =====================================================================
+function wgNetTick() {
+    const now = performance.now(); if (now - WG.sendT < 80) return; WG.sendT = now;
+    const a = [], r1 = (v) => Math.round(v * 10) / 10, r3 = (v) => Math.round(v * 1000) / 1000;
+    for (const e of WG.ents) if (e.local && e.alive) a.push([e.i, r1(e.pos.x), r1(e.pos.y), r1(e.pos.z), r3(e.yaw), r3(e.pitch), r3(e.roll), Math.round(e.hp), (e.firing ? 1 : 0) | (e.flaresT > 0 ? 2 : 0) | (e.boosting ? 4 : 0)]);
+    if (a.length) Net.gsend('wings', { k: 's', a });
+}
+function wgNetGot(d, from) {
+    if (!WG.active || !WG.net || !d || WG.over) return;
+    const fromHost = from === WG.net.host, E = WG.ents;
+    switch (d.k) {
+        case 's': for (const s of d.a || []) {
+            const e = E[s[0]]; if (!e || e.local) continue; if (e.human ? e.id !== from : !fromHost) continue;
+            e.buf.push({ t: performance.now(), x: s[1], y: s[2], z: s[3], yaw: s[4], pitch: s[5], roll: s[6], hp: s[7], f: s[8] }); if (e.buf.length > 20) e.buf.shift();
+            if (!e.alive && e.respawnT <= 0) { e.alive = true; e.mesh.visible = true; }
+        } break;
+        case 'h': { const t = E[d.t]; if (t && t.local) wgApplyDamage(t, +d.d || 0, d.by); break; }
+        case 'x': wgOnDeath(d); break;
+        case 'r': { const e = E[d.i]; if (e && !e.local) { e.alive = true; e.hp = WG_HP; e.buf = []; e.invT = 2.5; } break; }
+        case 'm': { const e = E[d.i], t = E[d.t]; if (e && t && !e.local) wgMissile(e, t, d.id); break; }
+        case 'fl': { const e = E[d.i]; if (e && !e.local) e.flaresT = 2; break; }
+        case 'snap': if (WG.watch && fromHost) {
+            if (d.sc) WG.score = d.sc; if (d.c !== undefined) WG.clock = d.c;
+            (d.e || []).forEach((v, i) => { const e = E[i]; if (!e) return; e.kills = v[0]; e.deaths = v[1]; if (!v[2]) { e.alive = false; e.mesh.visible = false; e.respawnT = 3; } if (v[3]) { e.respawnT = 1e9; } });
+            WG.hudKey = {};
+        } break;
+    }
+}
+function wgPlayerLeft(id) {
+    if (!WG.active || !WG.net) return;
+    for (const e of WG.ents) if (e.human && e.id === id) { e.alive = false; e.mesh.visible = false; e.respawnT = 1e9; wgFeed(`${esc(e.name)} left`); }
+}
+function wgHostChange(h) {
+    const N = WG.net; if (!N || !h || h === N.host) return;
+    N.host = h; if (h !== Net.id) return;
+    for (const e of WG.ents) if (!e.human && !e.local) { e.local = true; e.buf = []; }
+    toast('👑 You\'re the host now');
+}
+Net.h.match.wings = (m) => {
+    if (!$('wingsLobby').classList.contains('hidden') && Net.inLobby('wings')) {
+        if (m.host !== Net.id && m.cfg) for (const k of WG_SHARED) if (m.cfg[k] !== undefined) WG.cfg[k] = m.cfg[k];
+        if (m.host === Net.id && m.state === 'lobby' && JSON.stringify(m.cfg) !== JSON.stringify(wgShared())) Net.mcfg('wings', wgShared());
+        wgRenderLobby();
+    }
+    if (WG.active && WG.net && m && m.host) wgHostChange(m.host);
+};
+Net.h.mstart.wings = (m) => { if (!m.roster.some(r => r.human && r.id === Net.id)) { toast('That game is full: you\'ll be in the next one'); return; } wgStart({ roster: m.roster, cfg: m.cfg, host: m.host }); };
+Net.h.g.wings = (d, from) => wgNetGot(d, from);
+Net.h.mwatcher.wings = (id) => { if (WG.active && WG.net && !WG.watch && wgHost()) Net.gsend('wings', { k: 'snap', sc: WG.score, c: Math.round(WG.clock), e: WG.ents.map(e => [e.kills, e.deaths, e.alive ? 1 : 0, e.human && e.respawnT > 1e8 ? 1 : 0]) }, id); };
+Net.h.mleft.wings = (id) => wgPlayerLeft(id);
+Net.h.mend.wings = (res) => { if (WG.active && WG.net && !WG.over) wgShowResults(res); };
+Net.lost.push(() => { if (WG.active && WG.net) { wgLeave(); toast('Lost the connection to the server'); } else if (!$('wingsLobby').classList.contains('hidden')) wgRenderLobby(); });
+
+mgRegister({
+    id: 'wings', name: 'Wobble Wings',
+    openLobby: () => wgOpenLobby(), closeLobby: () => wgCloseLobby(),
+    onEnter() { if (!$('wingsResults').classList.contains('hidden')) wgAgain(); else if (!$('wingsLobby').classList.contains('hidden')) { if (!$('wlStart').disabled) wgLobbyStart(); } return true; },
+    overlays: ['wingsLobby', 'wingsResults'],
+    buildTown: () => wgBuildTown(),
+    step: (dt) => wgStep(dt), frame: (dt) => wgFrame(dt), animate: (dt) => wgAnimate(dt),
+    key(e) {
+        if (!WG.me || WG.over) return false;
+        if (e.code === 'KeyQ') { if (!e.repeat) WG.inp.mis = true; return true; }
+        if (e.code === 'KeyE') { if (!e.repeat) WG.inp.flare = true; return true; }
+        return ['KeyF', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space'].includes(e.code);
+    },
+    mouseDown(e) { if (WG.over) return true; if (WG.watch) { if (document.pointerLockElement !== canvas && !isTouch) lockPointer(); else wgWatchNext(e.button === 2 ? -1 : 1); return true; } if (e.button === 0) WG.inp.fire = true; if (e.button === 2) WG.inp.mis = true; return true; },
+    mouseUp(e) { if (e.button === 0) WG.inp.fire = false; return true; },
+    mouseMove(e, locked) { if (locked) { WG.mx += e.movementX; WG.my += e.movementY; } return true; },
+    pointerLock: true, lockPaused: () => WG.over, preventKeys: ['KeyQ', 'KeyE', 'KeyF', 'Space'],
+    leave: () => wgLeave(), reset: () => { if (WG.me && WG.me.alive) wgDie(WG.me, -1); }, get leaveLabel() { return WG.watch ? 'Stop watching' : 'Leave Wobble Wings'; },
+    watch: (m) => { if (WG.active) wgLeave(true); $('wingsLobby').classList.add('hidden'); wgStart({ roster: m.roster, cfg: m.cfg, host: m.host, watch: true, at: m.at }); },
+    hideMe: true,
+    light() { if (!WG.active) return false; applyTrackLight(WG_MAPS[WG.mapId].light, wgEye() ? wgEye().pos : new V3(WGX, 0, WGZ)); return true; },
+    bloom: () => WG_MAPS[WG.mapId] ? WG_MAPS[WG.mapId].light.bloom : null,
+    prompt: () => null
+});

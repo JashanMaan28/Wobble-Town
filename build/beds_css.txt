@@ -1,0 +1,74 @@
+        /* ---------- Wobble Beds ---------- */
+        #bedsHud { position: fixed; inset: 0; z-index: 16; pointer-events: none; color: #fff; font-weight: 800; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
+        #bedsHud kbd { background: #f2f4f5; color: #111; border-radius: 4px; padding: 0 4px; font-size: 0.66rem; text-shadow: none; }
+        #bwHurt { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(255,30,30,0.55)); }
+        #bwTop { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; white-space: nowrap; }
+        #bwTop .pill { background: rgba(10,14,26,0.72); border-radius: 12px; padding: 6px 14px; font-size: 0.9rem; }
+        #bwTop .clk { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+        #bwTeams { position: absolute; top: 12px; right: 12px; display: grid; gap: 4px; background: rgba(10,14,26,0.62); padding: 8px 10px; border-radius: 12px; font-size: 0.82rem; min-width: 150px; }
+        #bwTeams div { display: grid; grid-template-columns: 14px 1fr auto; gap: 7px; align-items: center; }
+        #bwTeams div small { grid-column: 2 / 4; font-size: 0.62rem; color: #c8d0da; margin-top: -4px; }
+        #bwTeams i { width: 12px; height: 12px; border-radius: 3px; }
+        #bwTeams .dead { opacity: 0.4; text-decoration: line-through; }
+        #bwTeams .mine span { text-decoration: underline; }
+        #bwFeed { position: absolute; top: 175px; right: 12px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; font-size: 0.78rem; max-width: 46vw; }
+        #bwFeed div { background: rgba(10,14,26,0.66); padding: 3px 10px; border-radius: 8px; }
+        .bwfinal { color: #ffd23f; }
+        #bwCross { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; }
+        #bwCross::before, #bwCross::after { content: ''; position: absolute; background: rgba(255,255,255,0.9); box-shadow: 0 0 2px rgba(0,0,0,0.8); }
+        #bwCross::before { left: 8px; top: 0; width: 2px; height: 18px; } #bwCross::after { top: 8px; left: 0; height: 2px; width: 18px; }
+        #bwCross.foe::before, #bwCross.foe::after { background: #ff5a5a; }
+        #bwMsg { position: absolute; top: 22%; left: 0; right: 0; text-align: center; font-size: 2.5rem; letter-spacing: 2px; }
+        #bwMsg small { display: block; font-size: 1rem; color: #e6ebf0; letter-spacing: 0; }
+        #bwHint { position: absolute; left: 50%; bottom: 122px; transform: translateX(-50%); font-size: 0.9rem; white-space: nowrap; }
+        #bwBottom { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+        #bwHp { display: flex; gap: 10px; align-items: center; font-size: 0.85rem; background: rgba(10,14,26,0.62); padding: 4px 12px; border-radius: 10px; }
+        #bwHp .bwbar { position: relative; width: 170px; height: 10px; background: rgba(255,255,255,0.15); border-radius: 5px; overflow: hidden; }
+        #bwHp .bwbar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #ff4d4d, #ff8a8a); }
+        #bwHp .bwbar em { position: absolute; right: 0; top: 0; bottom: 0; background: #ffd23f; opacity: 0.9; }
+        #bwHp span b { color: #ffd23f; } #bwHp .bwsprint { color: #7dff9a; font-size: 0.75rem; } #bwHp .bwarm { color: #c8d6e5; font-size: 0.75rem; }
+        #bwHot { display: flex; gap: 4px; pointer-events: auto; background: rgba(10,14,26,0.55); padding: 4px; border-radius: 12px; max-width: 96vw; flex-wrap: wrap; justify-content: center; }
+        .bws { position: relative; width: 50px; height: 50px; border-radius: 9px; background: rgba(255,255,255,0.1); border: 2px solid transparent; display: grid; place-items: center; font-size: 1.45rem; }
+        .bws.on { border-color: #fff; background: rgba(255,255,255,0.24); transform: translateY(-3px); }
+        .bws u { position: absolute; left: 4px; top: 1px; font-size: 0.58rem; text-decoration: none; color: #c8d0da; }
+        .bws b { position: absolute; right: 4px; bottom: 1px; font-size: 0.7rem; }
+        .bws s { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 3px; border-radius: 2px; }
+        .bwblk { width: 24px; height: 24px; border-radius: 3px; box-shadow: inset 0 -4px 0 rgba(0,0,0,0.22), inset 0 3px 0 rgba(255,255,255,0.3); }
+        #bwRes { position: absolute; left: 12px; bottom: 12px; display: grid; gap: 4px; background: rgba(10,14,26,0.62); padding: 8px 12px; border-radius: 12px; font-size: 0.95rem; }
+        .bwr { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+        .bwr.zero { opacity: 0.45; }
+        .bwr i { width: 14px; height: 14px; border-radius: 3px; transform: rotate(45deg); }
+        .bwr.iron i { background: #e6e8eb; } .bwr.gold i { background: #ffd23f; } .bwr.dia i { background: #5ce1e6; } .bwr.em i { background: #3ddc5c; }
+        #bwDead { position: absolute; top: 36%; left: 0; right: 0; text-align: center; font-size: 2.6rem; color: #ff6b6b; }
+        #bwDead small { display: block; font-size: 1rem; color: #fff; }
+        #bwClick { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); background: rgba(10,12,20,0.7); padding: 10px 18px; border-radius: 12px; text-align: center; pointer-events: auto; cursor: pointer; }
+        #bwClick small { display: block; font-size: 0.75rem; color: #c8d6e5; }
+        #bwTouch { display: none; }
+        .bwTouch #bwTouch { display: grid; position: absolute; right: 16px; bottom: 120px; grid-template-columns: 74px 74px; gap: 10px; pointer-events: auto; }
+        .bwtb { width: 74px; height: 74px; border-radius: 50%; background: rgba(10,14,26,0.6); border: 2px solid rgba(255,255,255,0.5); display: grid; place-items: center; font-size: 0.8rem; user-select: none; touch-action: none; }
+        .bwtb.on { background: rgba(255,210,63,0.6); }
+        #bwShop .lobby { width: min(760px, 96vw); max-height: 94vh; overflow-y: auto; }
+        #bwShop h2 span, #bedsLobby .lobby h2 span { color: #ffd23f; }
+        .bwres { display: flex; gap: 14px; justify-content: center; margin: 4px 0 10px; font-weight: 800; }
+        .bwtabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; justify-content: center; }
+        .bwtabs button { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #fff; border-radius: 10px; padding: 6px 12px; font-weight: 700; cursor: pointer; }
+        .bwtabs button.on { background: #ffd23f; color: #1b1b1b; }
+        .bwgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+        .bwit { position: relative; text-align: left; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 10px 12px; color: #fff; cursor: pointer; display: grid; gap: 3px; }
+        .bwit:hover { background: rgba(255,255,255,0.14); }
+        .bwit b { font-size: 0.95rem; } .bwit small { color: var(--sub); font-size: 0.72rem; } .bwit > span { font-size: 0.8rem; font-weight: 800; }
+        .bwit em { position: absolute; right: 10px; top: 8px; font-style: normal; color: #5ce1e6; font-size: 0.7rem; letter-spacing: 1px; }
+        .bwit.poor { opacity: 0.55; } .bwit.own { opacity: 0.45; cursor: default; }
+        .bwc.iron { color: #e6e8eb; } .bwc.gold { color: #ffd23f; } .bwc.dia { color: #5ce1e6; } .bwc.em { color: #3ddc5c; }
+        .bw-how { display: grid; gap: 6px; margin-bottom: 10px; font-size: 0.8rem; color: var(--sub); }
+        .bw-how b { color: #fff; margin-right: 6px; }
+        #bedsLobby .lobby { width: min(640px, 95vw); max-height: 96vh; overflow-y: auto; }
+        #bedsLobby .setrow { padding: 7px 14px; margin-bottom: 7px; }
+        #bedsResults .lobby { width: min(660px, 95vw); text-align: center; }
+        #bwrTable { display: grid; gap: 4px; margin: 6px 0 12px; text-align: left; font-size: 0.84rem; max-height: 50vh; overflow-y: auto; }
+        #bwrTable .r { display: grid; grid-template-columns: 26px 1fr 52px 56px 46px 58px; gap: 6px; padding: 5px 10px; border-radius: 8px; background: rgba(255,255,255,0.05); }
+        #bwrTable .r.hd { background: none; color: var(--sub); font-size: 0.66rem; letter-spacing: 1px; border-left: none !important; }
+        #bwrTable .r.me { outline: 2px solid #ffd23f; }
+        body.bwWatching #bwBottom, body.bwWatching #bwRes, body.bwWatching #bwCross, body.bwWatching #bwHint { display: none !important; }
+        #bwDead .bwwatch { color: #ffd23f; font-size: 1.3rem; }
+        body.bwWatching #bwDead { top: auto; bottom: 26px; }

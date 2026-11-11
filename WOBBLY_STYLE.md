@@ -161,6 +161,18 @@ Each of these is cheap and they add up. Keep all of them in every game:
   - In the air, Up + attack doesn't burn the double jump.
 - **Fighters:** one move template scaled by power, reach and speed, plus four specials each. Every move names a `limb` for the art. New fighters need a `rec` (recovery height) so CPUs know when to use their up special.
 
+## 12b. Wobbly Smash (3D arena badminton)
+- **File:** `wobbly-smash.html`, built by `python3 -I build/build_smash.py build/node_modules/three/build/three.min.js wobbly-smash.html [--test]` from `build/smash_template.html` (three.js r160 inlined, like Wobble World 3D). `--test` adds `window.__ws` (`tick(n)`, `setAuto(true)` for CPU-vs-CPU, `solveShot`, `simLand`).
+- **Court:** metres, net at z = 0, your team on +z. Half length `L` 7.5, half width `HW` 3.8, net 1.55. Glass side walls sit on the sidelines and bounce the shuttle; only past the back line is out.
+- **Shuttle:** gravity 12 with quadratic drag `K` 0.06 (terminal speed ~14 m/s), so smashes are fast then float. `simStep` is the one physics step; the shot solver and the bots' prediction both run it, so predictions are exact.
+- **Shots:** where the camera looks is where it goes (gold ring on their court). `solveShot` finds the launch for a target: clears and lifts search speed at fixed angles; drives and smashes search angle at fixed speed. Tap = clear, part charge = drive, full charge (0.75 s) on a high shuttle = smash.
+- **Rules:** first to 7/11/15/21, win by 2 (cap +4); winner serves; 3 touches per side; set (E) pops it up toward the teammate nearest the net (or yourself).
+- **Abilities:** power on 1 (Freeze, Blink, Overdrive, with cooldowns), ultimate on 2 from a meter filled by hits and points (Tremor, Swerve, Rally Banner). Bots get random ones.
+- **Bots:** the teammate closest to where the shuttle drops claims it; claimers pick the highest reachable contact point on the predicted path, jump for high ones, aim at the open spot, and let obvious outs go. Difficulty is numbers in `DIFF`.
+- **Progress:** level/XP and three rotating tasks saved under `wobblySmash.progress.v1`; settings under `wobblySmash.settings.v1`. The menu runs a live CPU match behind it.
+- **In Wobble Town:** the same game is the `smash` minigame (`build/smash_js.txt` / `_css.txt` / `_html.txt`, `build/patch_town_game_smash.py`). There the players are town avatars holding a racket, the stadium is a group scaled by `SMS` (3 studs per metre) at (0, 3000), the entrance court is at (-226, -46), and it's online: everyone runs their own character, the host runs the bots and calls the points, and a hit is one `'L'` message (the shuttle is deterministic between hits; a tie on the sequence number goes to the host). The server lists `smash` in `GAMES`.
+- **Standalone file not done yet:** online play.
+
 ## 13. Making a new Wobbly game (checklist)
 
 1. Copy `wobbly-soccer.html`. Rename the title, the `<span>` word, `STORAGE_KEY`, `NET_STORE` and `GAME_ID`.

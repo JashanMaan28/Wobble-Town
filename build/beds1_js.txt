@@ -1,0 +1,310 @@
+// =====================================================================
+//  WOBBLE BEDS: island bed defence (game id 'beds').
+//  Every team starts on its own island with a bed and a generator. Mine and place blocks, bridge across
+//  the void, buy gear with what the generators make, guard your bed and break everyone else's.
+//  While your bed stands you come back after dying; once it's broken, dying knocks you out.
+//  The world is a block grid. Everything in the game works in blocks (1 block = BS world units) and is
+//  drawn at BW_O + blocks * BS. The map floats far east of town.
+//  Online: everyone moves their own character; the host runs the bots and the generators. Whoever places,
+//  breaks, hits or blows something up decides it and tells everyone.
+// =====================================================================
+const BWX = 3600, BWZ = 3000, BS = 3, BW_N = 128, BW_H = 64, BW_C = 16, BW_CN = BW_N / BW_C, BW_CH = BW_H / BW_C;
+const BW_O = new V3(BWX - BW_N * BS / 2, 0, BWZ - BW_N * BS / 2);
+const BW_KEY = 'wobbleTown.beds.v1';
+const BW_SHARED = ['map', 'teams', 'size', 'diff'];
+const BW_Y = 30;                       // everyone stands at y 30 on the islands (the top blocks are at y 29)
+const BW_MINB = 8, BW_MAXB = 52;       // blocks can go from y 8 up to y 51
+const BW_VOID = 4;                     // fall below this and you're gone
+const BW_W = 0.3, BW_HT = 1.8, BW_EYE = 1.62, BW_SNEAK_DY = 0.18;
+const BW_GRAV = 30, BW_JUMP = 8.7, BW_WALK = 4.5, BW_SPRINT = 5.9, BW_SNEAK_V = 1.7;
+const BW_REACH = 4.8, BW_HIT_REACH = 3.5, BW_HP = 20, BW_RESPAWN = 5;
+const BW_SWING_CD = 0.22, BW_HURT_T = 0.42, BW_PLACE_CD = 0.16;
+const BW_TEAMS = [
+    { n: 'Red', col: '#ff4d4d', dark: '#b3261e' }, { n: 'Blue', col: '#3d8bff', dark: '#1f4fb3' },
+    { n: 'Green', col: '#3ddc5c', dark: '#1e8a35' }, { n: 'Yellow', col: '#ffd23f', dark: '#b38a00' }
+];
+const BW_DIFF = {
+    easy: { aim: 0.35, cd: 0.62, react: 0.75, place: 0.42, rush: 150, defend: 0.5, mine: 1.5 },
+    normal: { aim: 0.18, cd: 0.42, react: 0.45, place: 0.28, rush: 100, defend: 0.8, mine: 1.15 },
+    hard: { aim: 0.07, cd: 0.3, react: 0.25, place: 0.19, rush: 60, defend: 1, mine: 1 }
+};
+const BW_NAMES = [['Pillow Fighter', 'pillowfight'], ['Bed Bug', 'bedbug'], ['Sir Sleepsalot', 'sleepsalot'], ['Duvet Dan', 'duvetdan'], ['Snooze Button', 'snoozebtn'],
+    ['Bridge Builder', 'bridgebob'], ['Wool Wizard', 'woolwiz'], ['Nap Queen', 'napqueen'], ['Blanket Bandit', 'blanketb'], ['Mattress Max', 'mattmax'],
+    ['Lullaby Lou', 'lullabylou'], ['Dream Team Tim', 'dreamtim'], ['Sheep Counter', 'sheepcount'], ['Bunk Buddy', 'bunkbuddy'], ['Comfy Carl', 'comfycarl'],
+    ['Pajama Pam', 'pajamapam'], ['Midnight Mo', 'midnightmo'], ['Quilt Quinn', 'quiltquinn']];
+
+// ---------- blocks ----------
+// tex: atlas tiles [top, side, bottom]; kind: what can break it (map blocks can't be broken)
+const B_ = { AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, LOG: 4, LEAVES: 5, SAND: 6, SNOW: 7, ICE: 8, SANDSTONE: 9, CLAY: 10, METAL: 11, GOLDB: 12, DIAB: 13, EMB: 14, PINE: 15,
+    WOOL: 20, PLANKS: 24, BRICK: 25, GLASS: 26, OBSIDIAN: 27, BED: 30, RIM: 34 };
+const BWB = [];
+const bwDef = (id, n, tex, kind, o = {}) => { BWB[id] = Object.assign({ id, n, tex, kind, opaque: true, h: 1, tint: null }, o); };
+bwDef(1, 'Grass', [0, 1, 2], 'map'); bwDef(2, 'Dirt', [2, 2, 2], 'map'); bwDef(3, 'Stone', [3, 3, 3], 'map');
+bwDef(4, 'Log', [5, 4, 5], 'map'); bwDef(5, 'Leaves', [6, 6, 6], 'map'); bwDef(6, 'Sand', [7, 7, 7], 'map');
+bwDef(7, 'Snow', [8, 9, 2], 'map'); bwDef(8, 'Ice', [10, 10, 10], 'map'); bwDef(9, 'Sandstone', [11, 11, 11], 'map');
+bwDef(10, 'Clay', [12, 12, 12], 'map'); bwDef(11, 'Metal', [13, 13, 13], 'map'); bwDef(12, 'Gold Block', [14, 14, 14], 'map');
+bwDef(13, 'Diamond Block', [15, 15, 15], 'map'); bwDef(14, 'Emerald Block', [16, 16, 16], 'map'); bwDef(15, 'Pine Leaves', [17, 17, 17], 'map');
+for (let t = 0; t < 4; t++) {
+    bwDef(B_.WOOL + t, BW_TEAMS[t].n + ' Wool', [18, 18, 18], 'wool', { tint: BW_TEAMS[t].col, team: t });
+    bwDef(B_.BED + t, BW_TEAMS[t].n + ' Bed', [19, 19, 19], 'bed', { opaque: false, h: 0.5625, team: t, hidden: true });
+    bwDef(B_.RIM + t, BW_TEAMS[t].n + ' Stone', [23, 23, 23], 'map', { tint: BW_TEAMS[t].col });
+}
+bwDef(B_.PLANKS, 'Planks', [19, 19, 19], 'planks'); bwDef(B_.BRICK, 'Stone Brick', [20, 20, 20], 'brick');
+bwDef(B_.GLASS, 'Blast Glass', [21, 21, 21], 'glass', { opaque: false, glass: true }); bwDef(B_.OBSIDIAN, 'Obsidian', [22, 22, 22], 'obsidian');
+const BW_ITEM_BLOCK = { wool: B_.WOOL, planks: B_.PLANKS, brick: B_.BRICK, glass: B_.GLASS, obsidian: B_.OBSIDIAN };
+// how long (seconds) breaking a block takes: by hand, or with the right tool (tiers 1-4)
+const BW_BREAK = {
+    wool: { hand: 1.0, sword: 0.6, tool: 'shears', t: [0.22, 0.22, 0.22, 0.22] },
+    planks: { hand: 2.6, tool: 'axe', t: [1.2, 0.85, 0.55, 0.35] },
+    brick: { hand: 7.5, tool: 'pick', t: [1.6, 1.05, 0.7, 0.45] },
+    glass: { hand: 0.45 },
+    obsidian: { hand: 60, tool: 'pick', t: [30, 22, 16, 9] },
+    bed: { hand: 0.8 }
+};
+const BW_FIREBALL_BREAKS = { wool: 1, planks: 1 }, BW_TNT_BREAKS = { wool: 1, planks: 1, brick: 1 };
+
+// ---------- the grid ----------
+const bwIdx = (i, j, k) => i + BW_N * (k + BW_N * j);
+const bwIn = (i, j, k) => i >= 0 && j >= 0 && k >= 0 && i < BW_N && j < BW_H && k < BW_N;
+function bwGet(i, j, k) { return bwIn(i, j, k) ? BW.V[bwIdx(i, j, k)] : 0; }
+function bwCellOf(c) { const i = c % BW_N, k = Math.floor(c / BW_N) % BW_N, j = Math.floor(c / (BW_N * BW_N)); return [i, j, k]; }
+// solid height of a cell for collisions (0 = nothing there)
+function bwSolidH(i, j, k) { const id = bwGet(i, j, k); return id ? BWB[id].h : 0; }
+function bwSet(i, j, k, id, quiet) {
+    if (!bwIn(i, j, k)) return;
+    const c = bwIdx(i, j, k); if (BW.V[c] === id) return;
+    BW.V[c] = id;
+    if (quiet) return;
+    const ci = Math.floor(i / BW_C), cj = Math.floor(j / BW_C), ck = Math.floor(k / BW_C);
+    const mark = (a, b, d) => { if (a >= 0 && b >= 0 && d >= 0 && a < BW_CN && b < BW_CH && d < BW_CN) BW.dirty.add(a + BW_CN * (d + BW_CN * b)); };
+    mark(ci, cj, ck);
+    // a block on a chunk edge changes the faces (and the shading) of the next chunk too
+    const li = i % BW_C, lj = j % BW_C, lk = k % BW_C;
+    if (li === 0) mark(ci - 1, cj, ck); if (li === BW_C - 1) mark(ci + 1, cj, ck);
+    if (lj === 0) mark(ci, cj - 1, ck); if (lj === BW_C - 1) mark(ci, cj + 1, ck);
+    if (lk === 0) mark(ci, cj, ck - 1); if (lk === BW_C - 1) mark(ci, cj, ck + 1);
+}
+
+// ---------- textures: a little 16px atlas drawn at load time ----------
+function bwAtlas() {
+    const W = 128, H = 64, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d'), img = g.createImageData(W, H), D = img.data;
+    let seed = 12345; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    const px = (t, x, y, c) => { const X = (t % 8) * 16 + x, Y = Math.floor(t / 8) * 16 + y, o = (Y * W + X) * 4; D[o] = clamp(c[0], 0, 255); D[o + 1] = clamp(c[1], 0, 255); D[o + 2] = clamp(c[2], 0, 255); D[o + 3] = c[3] === undefined ? 255 : c[3]; };
+    const noisy = (b, n) => { const v = (rnd() - 0.5) * 2 * n; return [b[0] + v, b[1] + v, b[2] + v]; };
+    const tile = (t, fn) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) px(t, x, y, fn(x, y)); };
+    const dirt = [134, 96, 67], grass = [98, 172, 64];
+    tile(0, () => { const r = rnd(); return r < 0.12 ? [74, 140, 48] : r > 0.9 ? [120, 192, 80] : noisy(grass, 10); });
+    const edge = []; for (let x = 0; x < 16; x++) edge[x] = 2 + Math.floor(rnd() * 3);
+    tile(1, (x, y) => y < edge[x] ? noisy(grass, 10) : y === edge[x] ? [80, 120, 50] : rnd() < 0.1 ? [110, 78, 52] : noisy(dirt, 9));
+    tile(2, () => rnd() < 0.12 ? [108, 76, 50] : rnd() < 0.06 ? [156, 118, 86] : noisy(dirt, 9));
+    tile(3, () => rnd() < 0.1 ? [100, 100, 104] : noisy([128, 128, 132], 9));
+    tile(4, (x) => (x % 4 === 0 ? [74, 54, 32] : noisy([108, 80, 48], 8)));
+    tile(5, (x, y) => { const d = Math.hypot(x - 7.5, y - 7.5); return d > 7 ? [92, 68, 40] : Math.floor(d) % 2 ? noisy([168, 132, 84], 5) : noisy([140, 104, 62], 5); });
+    tile(6, () => rnd() < 0.16 ? [34, 84, 30] : noisy([62, 138, 46], 14));
+    tile(7, () => noisy([222, 208, 150], 9));
+    tile(8, () => noisy([240, 246, 252], 5));
+    const sedge = []; for (let x = 0; x < 16; x++) sedge[x] = 3 + Math.floor(rnd() * 3);
+    tile(9, (x, y) => y < sedge[x] ? noisy([240, 246, 252], 5) : noisy(dirt, 9));
+    tile(10, (x, y) => (x + y) % 7 === 0 ? [214, 238, 255] : noisy([150, 198, 238], 6));
+    tile(11, (x, y) => y % 5 === 4 ? [184, 162, 110] : noisy([216, 196, 142], 7));
+    tile(12, () => noisy([168, 96, 66], 8));
+    tile(13, (x, y) => (x === 0 || y === 0) ? [238, 240, 244] : (x === 15 || y === 15) ? [150, 154, 160] : noisy([206, 209, 214], 5));
+    tile(14, (x, y) => (x === 0 || y === 0) ? [255, 240, 150] : (x === 15 || y === 15) ? [200, 150, 30] : noisy([250, 206, 60], 8));
+    tile(15, (x, y) => (x === 0 || y === 0) ? [190, 255, 255] : (x === 15 || y === 15) ? [40, 160, 170] : noisy([96, 226, 232], 8));
+    tile(16, (x, y) => (x === 0 || y === 0) ? [150, 255, 170] : (x === 15 || y === 15) ? [20, 130, 60] : noisy([60, 204, 104], 8));
+    tile(17, () => rnd() < 0.15 ? [22, 60, 36] : noisy([42, 98, 60], 10));
+    tile(18, (x, y) => ((x + y) % 4 === 0 || (x - y + 16) % 4 === 0) ? noisy([222, 222, 222], 4) : noisy([246, 246, 246], 4));
+    tile(19, (x, y) => y % 4 === 3 ? [118, 86, 48] : ((x + (Math.floor(y / 4) * 5)) % 16 === 0 ? [128, 96, 56] : noisy([184, 144, 88], 8)));
+    tile(20, (x, y) => (y % 8 === 7 || (x + (Math.floor(y / 8) % 2) * 8) % 16 === 0) ? [150, 146, 128] : noisy([214, 210, 186], 6));
+    tile(21, (x, y) => (x === 0 || y === 0 || x === 15 || y === 15) ? [214, 240, 252, 255] : (x - y === 3 || x - y === 4 || x - y === 9) ? [255, 255, 255, 150] : [205, 232, 248, 40]);
+    tile(22, () => rnd() < 0.12 ? [92, 62, 140] : noisy([30, 20, 46], 6));
+    tile(23, (x, y) => (x === 0 || y === 0 || x === 15 || y === 15) ? [190, 190, 190] : noisy([236, 236, 236], 6));
+    g.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(cv); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+}
+// crack overlay, 8 stages
+function bwCrackTex() {
+    const cv = document.createElement('canvas'); cv.width = 16 * 8; cv.height = 16;
+    const g = cv.getContext('2d'); let seed = 99; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const lines = []; for (let i = 0; i < 26; i++) { const a = rnd() * Math.PI * 2, x = 8 + Math.cos(a) * rnd() * 3, y = 8 + Math.sin(a) * rnd() * 3; lines.push([x, y, x + Math.cos(a) * (2 + rnd() * 6), y + Math.sin(a) * (2 + rnd() * 6)]); }
+    for (let s = 0; s < 8; s++) {
+        g.strokeStyle = 'rgba(0,0,0,0.75)'; g.lineWidth = 1;
+        const n = Math.floor((s + 1) / 8 * lines.length);
+        for (let i = 0; i < n; i++) { const l = lines[i]; g.beginPath(); g.moveTo(s * 16 + l[0], l[1]); g.lineTo(s * 16 + l[2], l[3]); g.stroke(); }
+    }
+    const tex = new THREE.CanvasTexture(cv); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+    tex.repeat.set(1 / 8, 1);
+    return tex;
+}
+
+// ---------- chunk meshes: visible faces only, with corner shading (ambient occlusion) ----------
+const BW_FACES = [
+    { d: [1, 0, 0], c: [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]], sh: 0.8, s: 1 },
+    { d: [-1, 0, 0], c: [[0, 0, 1], [0, 1, 1], [0, 1, 0], [0, 0, 0]], sh: 0.8, s: 1 },
+    { d: [0, 1, 0], c: [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]], sh: 1.0, s: 0 },
+    { d: [0, -1, 0], c: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], sh: 0.55, s: 2 },
+    { d: [0, 0, 1], c: [[1, 0, 1], [1, 1, 1], [0, 1, 1], [0, 0, 1]], sh: 0.9, s: 1 },
+    { d: [0, 0, -1], c: [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]], sh: 0.9, s: 1 }
+];
+const BW_AO = [0.52, 0.7, 0.85, 1];
+const bwOpq = (id) => id && BWB[id].opaque;
+const bwHash = (i, j, k) => { let h = (i * 374761393 + j * 668265263 + k * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+function bwFaceUV(f, cx, cy, cz) {
+    const d = f.d;
+    if (d[1]) return [cx, cz];
+    if (d[0] > 0) return [1 - cz, cy]; if (d[0] < 0) return [cz, cy];
+    if (d[2] > 0) return [cx, cy]; return [1 - cx, cy];
+}
+function bwMeshChunk(key) {
+    const ci = key % BW_CN, ck = Math.floor(key / BW_CN) % BW_CN, cj = Math.floor(key / (BW_CN * BW_CN));
+    const out = [{ p: [], n: [], u: [], c: [], ix: [] }, { p: [], n: [], u: [], c: [], ix: [] }];
+    const tint = new THREE.Color(), col = new THREE.Color();
+    const TU = 1 / 8, TV = 1 / 4, IN = 0.5 / 128, INV = 0.5 / 64;
+    for (let j = cj * BW_C; j < (cj + 1) * BW_C; j++) for (let k = ck * BW_C; k < (ck + 1) * BW_C; k++) for (let i = ci * BW_C; i < (ci + 1) * BW_C; i++) {
+        const id = BW.V[bwIdx(i, j, k)]; if (!id) continue;
+        const B = BWB[id]; if (B.hidden) continue;
+        const o = out[B.glass ? 1 : 0];
+        if (B.tint) tint.set(B.tint); else tint.setRGB(1, 1, 1);
+        const vary = 0.94 + bwHash(i, j, k) * 0.1;
+        for (const f of BW_FACES) {
+            const ni = i + f.d[0], nj = j + f.d[1], nk = k + f.d[2], nid = bwGet(ni, nj, nk);
+            if (bwOpq(nid)) continue;
+            if (B.glass && nid === id) continue;
+            const t = B.tex[f.s], tu = (t % 8) * TU, tv = Math.floor(t / 8) * TV;
+            const base = o.p.length / 3, ao = [];
+            // the two axes along the face
+            const ax = f.d[0] ? [1, 2] : f.d[1] ? [0, 2] : [0, 1];
+            for (const cc of f.c) {
+                o.p.push(i + cc[0], j + cc[1], k + cc[2]);
+                o.n.push(f.d[0], f.d[1], f.d[2]);
+                const uv = bwFaceUV(f, cc[0], cc[1], cc[2]);
+                o.u.push(tu + IN + uv[0] * (TU - 2 * IN), 1 - (tv + INV + (1 - uv[1]) * (TV - 2 * INV)));
+                let a = 3;
+                if (B.opaque) {
+                    const p = [ni, nj, nk], s1 = [0, 0, 0], s2 = [0, 0, 0];
+                    s1[ax[0]] = cc[ax[0]] ? 1 : -1; s2[ax[1]] = cc[ax[1]] ? 1 : -1;
+                    const A = bwOpq(bwGet(p[0] + s1[0], p[1] + s1[1], p[2] + s1[2])) ? 1 : 0;
+                    const Bb = bwOpq(bwGet(p[0] + s2[0], p[1] + s2[1], p[2] + s2[2])) ? 1 : 0;
+                    const C = bwOpq(bwGet(p[0] + s1[0] + s2[0], p[1] + s1[1] + s2[1], p[2] + s1[2] + s2[2])) ? 1 : 0;
+                    a = A && Bb ? 0 : 3 - (A + Bb + C);
+                }
+                ao.push(a);
+                const k2 = f.sh * BW_AO[a] * vary;
+                col.copy(tint).multiplyScalar(k2);
+                o.c.push(col.r, col.g, col.b);
+            }
+            if (ao[0] + ao[2] < ao[1] + ao[3]) o.ix.push(base, base + 1, base + 3, base + 1, base + 2, base + 3);
+            else o.ix.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        }
+    }
+    // replace the old meshes of this chunk
+    const old = BW.chunks.get(key);
+    if (old) for (const m of old) { BW.group.remove(m); m.geometry.dispose(); }
+    const meshes = [];
+    out.forEach((o, gi) => {
+        if (!o.ix.length) return;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3));
+        g.setAttribute('normal', new THREE.Float32BufferAttribute(o.n, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(o.u, 2));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(o.c, 3));
+        g.setIndex(o.ix);
+        g.computeBoundingSphere();
+        const m = new THREE.Mesh(g, gi ? BW.mats.glass : BW.mats.solid);
+        m.castShadow = !gi; m.receiveShadow = true;
+        if (gi) m.renderOrder = 2;
+        BW.group.add(m); meshes.push(m);
+    });
+    if (meshes.length) BW.chunks.set(key, meshes); else BW.chunks.delete(key);
+}
+function bwRemeshAll() { for (const [, ms] of BW.chunks) for (const m of ms) { BW.group.remove(m); m.geometry.dispose(); } BW.chunks.clear(); for (let c = 0; c < BW_CN * BW_CN * BW_CH; c++) bwMeshChunk(c); BW.dirty.clear(); }
+function bwFlushDirty() { if (!BW.dirty.size) return; for (const c of BW.dirty) bwMeshChunk(c); BW.dirty.clear(); }
+
+// ---------- the maps: four team islands, four diamond islands and a big middle ----------
+const BW_THEMES = {
+    meadow: { n: 'Sky Meadow', top: B_.GRASS, mid: B_.DIRT, low: B_.STONE, leaf: B_.LEAVES, rock: B_.STONE,
+        light: { top: '#3a8ef0', bot: '#cfe8ff', gnd: '#6aa7e8', fog: '#bfdcf7', near: 260, far: 1100, sun: '#fff6e0', sunInt: 2.5, elev: 0.95, az: 0.7, hemiSky: '#e8f4ff', hemiGnd: '#5d7f4a', hemi: 1.1, env: 0.8, exposure: 1.0, bloom: null, stars: 0, disc: 'sun' } },
+    frost: { n: 'Frost Isles', top: B_.SNOW, mid: B_.DIRT, low: B_.STONE, leaf: B_.PINE, rock: B_.ICE,
+        light: { top: '#5f8fd8', bot: '#eaf3ff', gnd: '#c8d6e5', fog: '#dce9f7', near: 240, far: 1000, sun: '#ffffff', sunInt: 2.2, elev: 0.7, az: 2.2, hemiSky: '#f2f8ff', hemiGnd: '#8fa3b8', hemi: 1.15, env: 0.85, exposure: 1.0, bloom: null, stars: 0, disc: 'sun' } },
+    mesa: { n: 'Sunset Mesa', top: B_.SAND, mid: B_.SANDSTONE, low: B_.CLAY, leaf: null, rock: B_.CLAY,
+        light: { top: '#5b6fc8', bot: '#ffcf9e', gnd: '#c07a4a', fog: '#f4c9a0', near: 240, far: 1050, sun: '#ffcf96', sunInt: 2.7, elev: 0.42, az: -0.8, hemiSky: '#ffe2c4', hemiGnd: '#8a4a26', hemi: 0.95, env: 0.8, exposure: 1.05, bloom: [0.25, 0.8], stars: 0, disc: 'sun' } }
+};
+const BW_MID = 64, BW_TEAM_R = 46, BW_DIA_R = 27;
+function bwTeamDirs(n) { return n === 2 ? [[0, 1], [0, -1]] : [[0, 1], [1, 0], [0, -1], [-1, 0]]; }
+// a slab of island: top layer, two layers of filler, then a rocky underside that narrows as it goes down
+function bwIsland(x0, z0, x1, z1, depth, th, rnd) {
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, hx = (x1 - x0) / 2 + 0.5, hz = (z1 - z0) / 2 + 0.5;
+    for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+        const corner = (x === x0 || x === x1) && (z === z0 || z === z1);
+        if (corner) { bwSet(x, 28, z, th.mid, true); bwSet(x, 27, z, th.low, true); continue; }
+        bwSet(x, 29, z, th.top, true); bwSet(x, 28, z, th.mid, true); bwSet(x, 27, z, th.mid, true);
+        // underside: how far in from the edge decides how deep it hangs
+        const inX = hx - Math.abs(x + 0.5 - cx - 0.5), inZ = hz - Math.abs(z + 0.5 - cz - 0.5), inn = Math.min(inX, inZ);
+        const d = Math.min(depth, Math.floor(inn * 1.1 + rnd() * 1.6));
+        for (let y = 26; y > 26 - d; y--) bwSet(x, y, z, th.low, true);
+    }
+}
+function bwTree(x, z, th, rnd) {
+    if (!th.leaf) {   // the mesa gets little rock pillars instead
+        const h = 2 + Math.floor(rnd() * 2);
+        for (let y = 30; y < 30 + h; y++) bwSet(x, y, z, B_.SANDSTONE, true);
+        bwSet(x, 30 + h, z, B_.CLAY, true);
+        return;
+    }
+    const h = 4 + Math.floor(rnd() * 2);
+    for (let y = 30; y < 30 + h; y++) bwSet(x, y, z, B_.LOG, true);
+    if (th.leaf === B_.PINE) {
+        const rs = [2, 2, 1, 1, 0];
+        rs.forEach((r, L) => { const y = 30 + h - 3 + L; for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) { if (r === 2 && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue; if (dx === 0 && dz === 0 && y < 30 + h) continue; bwSet(x + dx, y, z + dz, B_.PINE, true); } });
+    } else {
+        for (let y = 30 + h - 2; y <= 30 + h + 1; y++) { const r = y >= 30 + h ? 1 : 2; for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) { if (Math.abs(dx) === r && Math.abs(dz) === r && (r === 2 || y === 30 + h + 1)) continue; if (dx === 0 && dz === 0 && y < 30 + h) continue; bwSet(x + dx, y, z + dz, B_.LEAVES, true); } }
+    }
+}
+// builds the map into BW.V and returns its layout: team islands (bed, spawn, generator, shops) and the other generators
+function bwGenMap(themeId, nTeams) {
+    const th = BW_THEMES[themeId]; BW.V.fill(0);
+    let seed = 777 + nTeams * 31 + themeId.length; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const L = { teams: [], gens: [] }, M = BW_MID;
+    // the middle: emeralds, trees and a bit of cover (the straight lines through the middle stay clear)
+    bwIsland(M - 8, M - 8, M + 8, M + 8, 7, th, rnd);
+    for (const [ex, ez] of [[-3, -3], [3, 3]]) { bwSet(M + ex, 29, M + ez, B_.EMB, true); L.gens.push({ kind: 'em', x: M + ex + 0.5, y: BW_Y, z: M + ez + 0.5 }); }
+    for (const [tx, tz] of [[-6, -6], [6, 6], [-6, 6], [6, -6]]) bwTree(M + tx, M + tz, th, rnd);
+    for (const [rx, rz] of [[4, -5], [-5, 4]]) { for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) bwSet(M + rx + a, 30, M + rz + b, th.rock, true); bwSet(M + rx, 31, M + rz, th.rock, true); }
+    // diamond islands on the diagonals
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const cx = M + sx * BW_DIA_R, cz = M + sz * BW_DIA_R;
+        bwIsland(cx - 3, cz - 3, cx + 3, cz + 3, 5, th, rnd);
+        bwSet(cx, 29, cz, B_.DIAB, true);
+        bwTree(cx + sx * 2, cz - sz * 2, th, rnd);
+        L.gens.push({ kind: 'dia', x: cx + 0.5, y: BW_Y, z: cz + 0.5 });
+    }
+    // team islands: generator at the back, spawn in the middle, the bed facing the middle island
+    const dirs = bwTeamDirs(nTeams);
+    dirs.forEach(([dx, dz], t) => {
+        const cx = M + dx * BW_TEAM_R, cz = M + dz * BW_TEAM_R, lx = dz, lz = -dx;   // lateral axis
+        const hu = 7, hv = 6;
+        const x0 = cx - Math.abs(dx) * hu - Math.abs(lx) * hv, x1 = cx + Math.abs(dx) * hu + Math.abs(lx) * hv;
+        const z0 = cz - Math.abs(dz) * hu - Math.abs(lz) * hv, z1 = cz + Math.abs(dz) * hu + Math.abs(lz) * hv;
+        bwIsland(x0, z0, x1, z1, 8, th, rnd);
+        // a team-coloured rim
+        for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) if ((x === x0 || x === x1 || z === z0 || z === z1) && bwGet(x, 29, z)) bwSet(x, 29, z, B_.RIM + t, true);
+        const gx = cx + dx * 5, gz = cz + dz * 5;
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) bwSet(gx + a, 29, gz + b, B_.METAL, true);
+        const b1 = [cx - dx * 4, cz - dz * 4], b2 = [cx - dx * 5, cz - dz * 5];
+        bwSet(b1[0], BW_Y, b1[1], B_.BED + t, true); bwSet(b2[0], BW_Y, b2[1], B_.BED + t, true);
+        L.teams.push({
+            t, dir: { x: dx, z: dz }, lat: { x: lx, z: lz }, center: { x: cx + 0.5, z: cz + 0.5 },
+            bed: [bwIdx(b1[0], BW_Y, b1[1]), bwIdx(b2[0], BW_Y, b2[1])],
+            bedPos: { x: (b1[0] + b2[0]) / 2 + 0.5, y: BW_Y, z: (b1[1] + b2[1]) / 2 + 0.5 },
+            spawn: { x: cx + dx * 1 + 0.5, y: BW_Y, z: cz + dz * 1 + 0.5, yaw: Math.atan2(-dx, -dz) },
+            gen: { x: gx + 0.5, y: BW_Y, z: gz + 0.5 },
+            shop: { x: cx + dx * 2 - lx * 5 + 0.5, y: BW_Y, z: cz + dz * 2 - lz * 5 + 0.5 },
+            upg: { x: cx + dx * 2 + lx * 5 + 0.5, y: BW_Y, z: cz + dz * 2 + lz * 5 + 0.5 },
+            edge: { x: cx - dx * 7 + 0.5, z: cz - dz * 7 + 0.5 }
+        });
+    });
+    return L;
+}

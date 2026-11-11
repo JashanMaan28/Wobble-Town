@@ -20,7 +20,7 @@ A_HELP = "['Friends & parties', 'Esc → Friends · add friends, invite them to 
 sub(A_CSS, rd('prop_css.txt') + A_CSS)
 sub(A_HTML, rd('prop_html.txt') + A_HTML)
 sub(A_JS, rd('prop_js.txt') + "\n" + A_JS)
-sub(A_HELP, A_HELP + " ['Prop Hunt', 'Striped stall on the lawn west of the shops → <kbd>E</kbd>'],")
+sub(A_HELP, A_HELP + " ['Prop Hunt', 'Striped stall on the lawn west of the shops → <kbd>E</kbd> · hiders: <kbd>V</kbd> watch the others while you stay hidden'],")
 
 open(p, 'w', encoding='utf-8').write(s)
 print('patched prop hunt', len(s))

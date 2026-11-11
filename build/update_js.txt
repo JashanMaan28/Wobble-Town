@@ -48,6 +48,7 @@ async function updCheck(manual) {
     }
 }
 function updRestart() {
+    window.__wtLeaving = true;
     if (hostedHere()) { location.reload(); return; }
     if (UPD.err === 'nospace') { updDownload(); return; }
     location.reload();   // the boot script starts the saved newer build

@@ -1,0 +1,673 @@
+
+// =====================================================================
+//  STATE
+// =====================================================================
+const BW = {
+    active: false, over: false, net: null, cfg: { map: 'meadow', teams: 4, size: 1, diff: 'normal', fs: 1 }, sprinting: false, wTap: false, lastW: 0, fsMine: false,
+    V: new Uint8Array(BW_N * BW_N * BW_H), chunks: new Map(), dirty: new Set(), group: null, mats: null, fx: null,
+    themeId: 'meadow', teams: [], ents: [], me: null, gens: [], projs: [], tnts: [], time: 0, sendT: 0, blockQ: [], pid: 0,
+    yaw: 0, pitch: 0, third: false, inp: { lmb: false, rmb: false, lmbT: 0, rmbT: 0, lclick: false, rclick: false }, sel: 'sword',
+    hudKey: {}, feed: [], msgT: 0, look: null, mineC: -1, mineT: 0, mineNeed: 1, crack: null, hl: null, spec: null, saved: null,
+    evI: 0, shake: 0, camPos: new V3(), touchCam: null, sneakT: false, genSendT: 0, genKey: '', aliveKey: '', endT: 0
+};
+try { const c = JSON.parse(localStorage.getItem(BW_KEY) || '{}'); for (const k in BW.cfg) if (c[k] !== undefined) BW.cfg[k] = c[k]; } catch (e) { /* ignore */ }
+if (!BW_THEMES[BW.cfg.map] && BW.cfg.map !== 'random') BW.cfg.map = 'meadow';
+if (![2, 4].includes(BW.cfg.teams)) BW.cfg.teams = 4; if (BW.cfg.fs !== 0) BW.cfg.fs = 1; if (![1, 2, 3].includes(BW.cfg.size)) BW.cfg.size = 1; if (!BW_DIFF[BW.cfg.diff]) BW.cfg.diff = 'normal';
+const bwSaveCfg = () => { try { localStorage.setItem(BW_KEY, JSON.stringify(BW.cfg)); } catch (e) { /* ignore */ } };
+const bwShared = () => Object.fromEntries(BW_SHARED.map(k => [k, BW.cfg[k]]));
+const bwHost = () => !BW.net || BW.net.host === Net.id;
+const BW_EVENTS = [{ t: 180, k: 'dia2', n: 'Diamond II' }, { t: 360, k: 'em2', n: 'Emerald II' }, { t: 540, k: 'dia3', n: 'Diamond III' }, { t: 720, k: 'em3', n: 'Emerald III' }, { t: 1080, k: 'beds', n: 'Beds break' }, { t: 1440, k: 'end', n: 'Game over' }];
+
+// ---------- inventory, shop, upgrades ----------
+const BW_HOT = ['sword', 'stick', 'pick', 'axe', 'shears', 'bow', 'wool', 'planks', 'brick', 'glass', 'obsidian', 'fireball', 'tnt', 'apple', 'pearl'];
+const bwNewInv = () => ({ sword: 0, stick: 0, pick: 0, axe: 0, shears: 0, bow: 0, arrows: 0, wool: 0, planks: 0, brick: 0, glass: 0, obsidian: 0, fireball: 0, tnt: 0, apple: 0, pearl: 0 });
+const bwHas = (e, k) => k === 'sword' || e.inv[k] > 0;
+const bwHotbar = (e) => BW_HOT.filter(k => bwHas(e, k));
+const BW_SWORD_N = ['Wood Sword', 'Stone Sword', 'Iron Sword', 'Diamond Sword'], BW_PICK_N = ['', 'Wood Pickaxe', 'Iron Pickaxe', 'Gold Pickaxe', 'Diamond Pickaxe'], BW_AXE_N = ['', 'Wood Axe', 'Stone Axe', 'Iron Axe', 'Diamond Axe'];
+const BW_ARMOR_N = ['Leather', 'Chain', 'Iron', 'Diamond'];
+const BW_TOOL_COST = [null, ['iron', 10], ['iron', 10], ['gold', 3], ['gold', 6]];
+const BW_SHOP = [
+    { cat: 'Blocks', icon: '🧱', items: [
+        { id: 'wool', k: 'wool', give: 16, cost: ['iron', 4], n: 'Wool', d: 'Quick to place, quick to break' },
+        { id: 'planks', k: 'planks', give: 16, cost: ['gold', 4], n: 'Planks', d: 'Tougher · axes chop it fast' },
+        { id: 'brick', k: 'brick', give: 12, cost: ['iron', 24], n: 'Stone Brick', d: 'Needs a pickaxe · only TNT blows it up' },
+        { id: 'glass', k: 'glass', give: 4, cost: ['iron', 12], n: 'Blast Glass', d: 'Explosions can\'t break it or reach past it' },
+        { id: 'obsidian', k: 'obsidian', give: 4, cost: ['em', 4], n: 'Obsidian', d: 'Takes ages to mine, even with diamond' }] },
+    { cat: 'Melee', icon: '⚔️', items: [
+        { id: 'sword1', k: 'sword', tier: 1, cost: ['iron', 10], n: 'Stone Sword', d: '5 damage' },
+        { id: 'sword2', k: 'sword', tier: 2, cost: ['gold', 7], n: 'Iron Sword', d: '6 damage' },
+        { id: 'sword3', k: 'sword', tier: 3, cost: ['em', 4], n: 'Diamond Sword', d: '7 damage' },
+        { id: 'stick', k: 'stick', give: 1, cost: ['gold', 5], n: 'Bonk Stick', d: 'Barely hurts, sends them flying' }] },
+    { cat: 'Armor', icon: '🛡️', items: [
+        { id: 'armor1', k: 'armor', tier: 1, cost: ['iron', 24], n: 'Chain Armor', d: 'Kept when you die' },
+        { id: 'armor2', k: 'armor', tier: 2, cost: ['gold', 12], n: 'Iron Armor', d: 'Kept when you die' },
+        { id: 'armor3', k: 'armor', tier: 3, cost: ['em', 6], n: 'Diamond Armor', d: 'Kept when you die' }] },
+    { cat: 'Tools', icon: '⛏️', items: [
+        { id: 'pick', k: 'pick', tool: 1, n: 'Pickaxe', d: 'Stone brick and obsidian · drops a tier when you die' },
+        { id: 'axe', k: 'axe', tool: 1, n: 'Axe', d: 'Planks · drops a tier when you die' },
+        { id: 'shears', k: 'shears', give: 1, cost: ['iron', 20], n: 'Shears', d: 'Snip through wool · kept when you die' }] },
+    { cat: 'Ranged', icon: '🏹', items: [
+        { id: 'bow', k: 'bow', give: 1, cost: ['gold', 12], n: 'Bow', d: 'Hold right click to draw' },
+        { id: 'arrows', k: 'arrows', give: 8, cost: ['gold', 2], n: 'Arrows', d: '8 arrows' }] },
+    { cat: 'Utility', icon: '🧨', items: [
+        { id: 'apple', k: 'apple', give: 1, cost: ['gold', 3], n: 'Golden Apple', d: 'Heal 8 and get 4 extra health' },
+        { id: 'fireball', k: 'fireball', give: 1, cost: ['iron', 40], n: 'Fireball', d: 'Blows up wool and planks · knocks people flying' },
+        { id: 'tnt', k: 'tnt', give: 1, cost: ['gold', 4], n: 'TNT', d: 'Place it, run · breaks wool, planks and brick' },
+        { id: 'pearl', k: 'pearl', give: 1, cost: ['em', 4], n: 'Warp Pearl', d: 'Throw it and teleport where it lands' }] }
+];
+const BW_SHOP_BY = {}; for (const c of BW_SHOP) for (const it of c.items) BW_SHOP_BY[it.id] = it;
+const BW_UPG = [
+    { k: 'sharp', n: 'Sharp Blades', max: 1, cost: [4], d: '+1 damage on every sword your team swings' },
+    { k: 'prot', n: 'Reinforced Armor', max: 3, cost: [2, 4, 8], d: 'Your team takes 8% less damage per level' },
+    { k: 'forge', n: 'Forge', max: 3, cost: [2, 4, 6], d: 'Your island generator runs 50% · 100% · 160% faster' },
+    { k: 'haste', n: 'Quick Hands', max: 2, cost: [2, 4], d: 'Your team mines 25% faster per level' },
+    { k: 'heal', n: 'Heal Pool', max: 1, cost: [1], d: 'Heal faster while you\'re on your island' },
+    { k: 'trap', n: 'Alarm Trap', max: 1, cost: [1], d: 'The next enemy on your island gets slowed and you get warned' }
+];
+const BW_FORGE = [1, 1.5, 2, 2.6];
+// what an item in the shop costs you right now (null = can't buy: you have it already / maxed)
+function bwPrice(e, it) {
+    if (it.k === 'sword') return e.inv.sword >= it.tier ? null : it.cost;
+    if (it.k === 'armor') return e.armor >= it.tier ? null : it.cost;
+    if (it.tool) { const t = e.inv[it.k]; return t >= 4 ? null : BW_TOOL_COST[t + 1]; }
+    if (it.k === 'shears' || it.k === 'bow' || it.k === 'stick') return e.inv[it.k] ? null : it.cost;
+    return it.cost;
+}
+function bwShopName(e, it) { if (it.tool) { const t = Math.min(4, e.inv[it.k] + 1); return (it.k === 'pick' ? BW_PICK_N : BW_AXE_N)[t]; } return it.n; }
+// spend and give; returns '' or why not
+function bwBuy(e, id) {
+    const it = BW_SHOP_BY[id]; if (!it || !e.alive) return 'Can\'t buy that';
+    const price = bwPrice(e, it); if (!price) return 'You already have that';
+    const [r, n] = price; if (e.res[r] < n) return `You need ${n - e.res[r]} more ${BW_RES[r].n.toLowerCase()}`;
+    e.res[r] -= n;
+    if (it.k === 'sword') e.inv.sword = it.tier;
+    else if (it.k === 'armor') { e.armor = it.tier; bwDressArmor(e); }
+    else if (it.tool) e.inv[it.k] = Math.min(4, e.inv[it.k] + 1);
+    else if (it.k === 'shears' || it.k === 'bow' || it.k === 'stick') e.inv[it.k] = 1;
+    else e.inv[it.k] += it.give;
+    if (e.mine && (it.k === 'sword' || it.tool)) BW.sel = it.k;
+    return '';
+}
+function bwUpgPrice(T, u) { const l = T.up[u.k]; return l >= u.max ? null : u.cost[l]; }
+function bwBuyUpg(e, k) {
+    const u = BW_UPG.find(x => x.k === k), T = BW.teams[e.team]; if (!u || !e.alive) return 'Can\'t buy that';
+    const p = bwUpgPrice(T, u); if (p === null) return 'Already maxed';
+    if (e.res.dia < p) return `You need ${p - e.res.dia} more diamond${p - e.res.dia === 1 ? '' : 's'}`;
+    e.res.dia -= p; T.up[k]++;
+    if (BW.net) Net.gsend('beds', { k: 'up', t: e.team, u: k, l: T.up[k] });
+    bwUpgFeed(e.team, k, e.name);
+    return '';
+}
+function bwUpgFeed(t, k, who) { if (BW.me && BW.me.team === t) { const u = BW_UPG.find(x => x.k === k); bwFeed(`⬆ ${esc(who)} bought <b>${u.n}${u.max > 1 ? ' ' + BW.teams[t].up[k] : ''}</b>`); Sound.tone(880, 0.12, 'triangle', 0.06, 1320); } }
+
+// ---------- combat numbers ----------
+const BW_SWORD_DMG = [4, 5, 6, 7];
+function bwMeleeDmg(e) { const h = e.held; if (h === 'sword') return BW_SWORD_DMG[e.inv.sword] + BW.teams[e.team].up.sharp; return 1; }
+function bwArmorRed(e) { return Math.min(0.85, [0.2, 0.36, 0.5, 0.62][e.armor] + 0.08 * BW.teams[e.team].up.prot); }
+const bwEnemy = (a, b) => a !== b && a.team !== b.team;
+
+// =====================================================================
+//  ENTITIES
+// =====================================================================
+function bwMakeEnt(r, i, net) {
+    const mine = net ? (r.human && r.id === Net.id) : !!r.me;
+    const e = {
+        i, team: r.team, human: !!(r.human || r.me), id: r.human ? r.id : null, mine, name: String(r.name || 'Player').slice(0, 24),
+        local: mine || (!r.human && (!net || net.host === Net.id)),
+        pos: new V3(), vel: new V3(), yaw: 0, pitch: 0, grounded: true, sneak: false, sprint: false, kbT: 0, fallTop: 0,
+        hp: BW_HP, abs: 0, alive: false, out: false, gone: false, respawnT: 0, hurtT: 0, regenT: 0, spawnT: 0, slowT: 0,
+        lastHit: -1, lastHitT: -99, lastHitKind: '', inv: bwNewInv(), armor: 0, res: { iron: 0, gold: 0, dia: 0, em: 0 },
+        held: 'sword', swingT: 0, swingN: 0, swingCD: 0, drawT: 0, eatT: 0, useCD: 0, placeCD: 0, mineC: -1, mineT: 0,
+        kills: 0, finals: 0, beds: 0, deaths: 0, ch: null, tag: null, tagKey: '', heldMesh: null, heldKey: '', armorM: [], buf: [], remSwing: 0,
+        bot: null
+    };
+    if (mine) { e.ch = me; e.cfg = myAvatar; }
+    else {
+        const av = fixAvatar(JSON.parse(JSON.stringify(r.av || (r.human && net ? Net.avOf(r.id) : null) || randomAvatar(e.name)))); av.name = e.name; e.cfg = av;
+        e.ch = new Character(av, { user: r.user || av.name, noList: true });
+        if (e.ch.tag) e.ch.tag.visible = false;
+        e.tag = bwSprite(256, 72, (g, w, h, name, hp, col) => {
+            g.font = '800 30px "Segoe UI", Arial, sans-serif'; g.textAlign = 'center'; g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,0.7)';
+            g.strokeText(name || '', w / 2, 30); g.fillStyle = col || '#fff'; g.fillText(name || '', w / 2, 30);
+            g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(w / 2 - 60, 46, 120, 14);
+            const k = clamp((hp || 0) / BW_HP, 0, 1); g.fillStyle = k > 0.5 ? '#5bd75b' : k > 0.25 ? '#ffd23f' : '#ff5a5a'; g.fillRect(w / 2 - 58, 48, 116 * k, 10);
+        }, 4.8, 1.35);
+        e.tag.position.y = 7.4; e.ch.av.root.add(e.tag);
+    }
+    if (!e.human || (net && !mine)) e.bot = e.human ? null : bwNewBot();
+    return e;
+}
+function bwDropEnt(e) {
+    bwDisposeGroup(e.heldMesh); e.heldMesh = null;
+    for (const m of e.armorM) bwDisposeGroup(m); e.armorM = [];
+    if (e.mine) { me.netHidden = false; return; }
+    bwSpriteDrop(e.tag);
+    if (e.ch) mgPeerDrop({ ch: e.ch });
+}
+// armour pieces over the torso and legs, coloured by tier (leather takes your team colour)
+function bwDressArmor(e) {
+    for (const m of e.armorM) bwDisposeGroup(m); e.armorM = [];
+    const av = e.ch && e.ch.av; if (!av) return;
+    const col = e.armor ? BW_ARMOR_COL[e.armor] : BW_TEAMS[e.team].col;
+    const mat = new THREE.MeshLambertMaterial({ color: col, emissive: e.armor === 3 ? '#0b4447' : '#000000' });
+    const add = (parent, geo, sx, sy, sz, y) => { const g = new THREE.Group(); const m = new THREE.Mesh(geo, mat.clone()); m.scale.set(sx, sy, sz); m.position.y = y; g.add(m); parent.add(g); e.armorM.push(g); };
+    const torso = av.torso; torso.geometry.computeBoundingBox(); const tb = torso.geometry.boundingBox, ts = new V3(); tb.getSize(ts);
+    add(av.body, new THREE.BoxGeometry(ts.x * 1.08, ts.y * 0.9, ts.z * 1.18), 1, 1, 1, torso.position.y + 0.08);
+    for (const leg of [av.legL, av.legR]) { const lm = leg.children[0]; if (!lm) continue; lm.geometry.computeBoundingBox(); const s = new V3(); lm.geometry.boundingBox.getSize(s); add(leg, new THREE.BoxGeometry(s.x * 1.12, s.y * 0.42, s.z * 1.12), 1, 1, 1, lm.position.y - s.y * 0.3); }
+    mat.dispose();
+}
+function bwSetHeld(e) {
+    const key = e.held + ':' + (e.held === 'sword' ? e.inv.sword : e.held === 'pick' ? e.inv.pick : e.held === 'axe' ? e.inv.axe : e.held === 'wool' ? e.team : '');
+    if (key === e.heldKey && e.heldMesh) return;
+    e.heldKey = key; bwDisposeGroup(e.heldMesh); e.heldMesh = null;
+    if (!e.ch || !e.ch.av) return;
+    const m = bwItemMesh(e.held, e); m.scale.setScalar(BS * 0.62);
+    m.position.set(0, -2.05, 0.25); m.rotation.set(Math.PI / 2 + 0.25, 0, 0);
+    e.ch.av.armR.add(m); e.heldMesh = m;
+}
+
+// =====================================================================
+//  MOVING: an upright box against the block grid
+// =====================================================================
+function bwBoxFree(x0, y0, z0, x1, y1, z1) {
+    for (let j = Math.floor(y0); j <= Math.floor(y1 - 1e-6); j++) for (let k = Math.floor(z0); k <= Math.floor(z1 - 1e-6); k++) for (let i = Math.floor(x0); i <= Math.floor(x1 - 1e-6); i++) {
+        const h = bwSolidH(i, j, k); if (h && y0 < j + h - 1e-6 && y1 > j + 1e-6) return false;
+    }
+    return true;
+}
+function bwSupported(p) {   // is something under your feet?
+    const j = Math.floor(p.y - 0.05);
+    for (let k = Math.floor(p.z - BW_W + 1e-4); k <= Math.floor(p.z + BW_W - 1e-4); k++) for (let i = Math.floor(p.x - BW_W + 1e-4); i <= Math.floor(p.x + BW_W - 1e-4); i++) { const h = bwSolidH(i, j, k); if (h && j + h >= p.y - 0.06) return true; }
+    return false;
+}
+// move along one axis and stop at whatever's in the way (things you were already inside don't stop you)
+function bwSweep(e, ax, d, canStep, edgeSafe) {
+    if (!d) return false;
+    const p = e.pos, W = BW_W, H = BW_HT;
+    const old = ax === 0 ? p.x : ax === 1 ? p.y : p.z;
+    if (ax === 0) p.x += d; else if (ax === 1) p.y += d; else p.z += d;
+    const x0 = p.x - W, x1 = p.x + W, y0 = p.y, y1 = p.y + H, z0 = p.z - W, z1 = p.z + W;
+    let lim = null, stepTop = -1;
+    for (let j = Math.floor(y0); j <= Math.floor(y1 - 1e-6); j++) for (let k = Math.floor(z0); k <= Math.floor(z1 - 1e-6); k++) for (let i = Math.floor(x0); i <= Math.floor(x1 - 1e-6); i++) {
+        const h = bwSolidH(i, j, k); if (!h) continue;
+        if (y0 >= j + h - 1e-6 || y1 <= j + 1e-6) continue;
+        if (ax === 1) {
+            if (d < 0) { if (y0 - d >= j + h - 1e-3) lim = Math.max(lim === null ? -1e9 : lim, j + h); }
+            else if (y1 - d <= j + 1e-3) lim = Math.min(lim === null ? 1e9 : lim, j - H);
+        } else {
+            const lo = ax === 0 ? i : k, pre0 = (ax === 0 ? x0 : z0) - d, pre1 = (ax === 0 ? x1 : z1) - d;
+            if (d > 0) { if (pre1 <= lo + 1e-3) { lim = Math.min(lim === null ? 1e9 : lim, lo - W); stepTop = Math.max(stepTop, j + h); } }
+            else if (pre0 >= lo + 1 - 1e-3) { lim = Math.max(lim === null ? -1e9 : lim, lo + 1 + W); stepTop = Math.max(stepTop, j + h); }
+        }
+    }
+    if (ax === 1) {
+        if (lim === null) return false;
+        p.y = lim + (d > 0 ? -1e-4 : 0); e.vel.y = 0; if (d < 0) e.grounded = true;
+        return true;
+    }
+    if (lim !== null) {
+        // little ledges (a bed) you just walk up onto
+        if (canStep && stepTop > 0 && stepTop - p.y <= 0.6 && bwBoxFree(x0, stepTop + 1e-3, z0, x1, stepTop + H, z1)) { p.y = stepTop; }
+        else { if (ax === 0) p.x = lim + (d > 0 ? -1e-5 : 1e-5); else p.z = lim + (d > 0 ? -1e-5 : 1e-5); if (ax === 0) e.vel.x = 0; else e.vel.z = 0; return true; }
+    }
+    // sneaking: don't step off the edge
+    if (edgeSafe && !bwSupported(p)) { if (ax === 0) { p.x = old; e.vel.x = 0; } else { p.z = old; e.vel.z = 0; } return true; }
+    return false;
+}
+function bwPhys(e, dt, wx, wz, jump, sneak, sprint) {
+    if (e.kbT > 0) e.kbT -= dt; if (e.slowT > 0) e.slowT -= dt;
+    const spd = (sneak ? BW_SNEAK_V : sprint ? BW_SPRINT : BW_WALK) * (e.slowT > 0 ? 0.6 : 1) * (e.drawT > 0 || e.eatT > 0 ? 0.55 : 1);
+    const acc = e.grounded ? (e.kbT > 0 ? 2.5 : 15) : (e.kbT > 0 ? 0.5 : 3);
+    const k = 1 - Math.exp(-acc * dt);
+    e.vel.x += (wx * spd - e.vel.x) * k; e.vel.z += (wz * spd - e.vel.z) * k;
+    if (jump && e.grounded) { e.vel.y = BW_JUMP; e.grounded = false; }
+    e.vel.y = Math.max(-48, e.vel.y - BW_GRAV * dt);
+    const wasG = e.grounded; e.grounded = false;
+    const n = Math.max(1, Math.ceil(Math.max(Math.abs(e.vel.x), Math.abs(e.vel.y), Math.abs(e.vel.z)) * dt / 0.4)), h = dt / n;
+    for (let s = 0; s < n; s++) {
+        bwSweep(e, 1, e.vel.y * h);
+        const g = e.grounded || (wasG && e.vel.y <= 0);
+        bwSweep(e, 0, e.vel.x * h, g, sneak && g);
+        bwSweep(e, 2, e.vel.z * h, g, sneak && g);
+    }
+    if (!e.grounded && wasG && e.vel.y <= 0 && bwSupported(e.pos)) e.grounded = true;
+    // falling: a long drop hurts
+    if (e.grounded) {
+        if (!wasG && e.local && e.alive) { const fall = e.fallTop - e.pos.y; if (fall > 3.4) bwHurt(e, Math.floor(fall - 3), -1, 'fall', 0, 0, 0); }
+        e.fallTop = e.pos.y;
+    } else e.fallTop = Math.max(e.fallTop, e.pos.y);
+}
+
+// =====================================================================
+//  LOOKING: rays through the grid and at people
+// =====================================================================
+const bwDir = (yaw, pitch, out = new V3()) => out.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+const bwEye = (e, out = new V3()) => out.set(e.pos.x, e.pos.y + BW_EYE - (e.sneak ? BW_SNEAK_DY : 0), e.pos.z);
+// ray vs box; returns the distance or -1
+function bwRayBox(ox, oy, oz, dx, dy, dz, x0, y0, z0, x1, y1, z1, maxD) {
+    let tmin = 0, tmax = maxD;
+    const o = [ox, oy, oz], d = [dx, dy, dz], lo = [x0, y0, z0], hi = [x1, y1, z1];
+    for (let a = 0; a < 3; a++) {
+        if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] > hi[a]) return -1; continue; }
+        let t1 = (lo[a] - o[a]) / d[a], t2 = (hi[a] - o[a]) / d[a]; if (t1 > t2) { const q = t1; t1 = t2; t2 = q; }
+        tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2); if (tmin > tmax) return -1;
+    }
+    return tmin;
+}
+// step through the grid cells along a ray: the first block hit, the air cell just before it, and the face
+function bwRay(o, d, maxD) {
+    let i = Math.floor(o.x), j = Math.floor(o.y), k = Math.floor(o.z);
+    const si = d.x > 0 ? 1 : -1, sj = d.y > 0 ? 1 : -1, sk = d.z > 0 ? 1 : -1;
+    const tdx = Math.abs(1 / (d.x || 1e-9)), tdy = Math.abs(1 / (d.y || 1e-9)), tdz = Math.abs(1 / (d.z || 1e-9));
+    let tx = (d.x > 0 ? i + 1 - o.x : o.x - i) * tdx, ty = (d.y > 0 ? j + 1 - o.y : o.y - j) * tdy, tz = (d.z > 0 ? k + 1 - o.z : o.z - k) * tdz;
+    let t = 0, n = [0, 0, 0], pi = i, pj = j, pk = k;
+    for (let s = 0; s < 64 && t <= maxD; s++) {
+        const id = bwGet(i, j, k);
+        if (id) {
+            const B = BWB[id];
+            const th = B.h < 1 ? bwRayBox(o.x, o.y, o.z, d.x, d.y, d.z, i, j, k, i + 1, j + B.h, k + 1, maxD) : t;
+            if (th >= 0 && th <= maxD) return { hit: true, i, j, k, c: bwIdx(i, j, k), id, n, t: th, pi, pj, pk };
+        }
+        pi = i; pj = j; pk = k;
+        if (tx < ty && tx < tz) { t = tx; tx += tdx; i += si; n = [-si, 0, 0]; }
+        else if (ty < tz) { t = ty; ty += tdy; j += sj; n = [0, -sj, 0]; }
+        else { t = tz; tz += tdz; k += sk; n = [0, 0, -sk]; }
+    }
+    return { hit: false, t: maxD };
+}
+function bwRayEnt(e, o, d, maxD, pad = 0.12) {
+    let best = null, bt = maxD;
+    for (const t of BW.ents) {
+        if (t === e || !t.alive || t.gone) continue;
+        const r = bwRayBox(o.x, o.y, o.z, d.x, d.y, d.z, t.pos.x - BW_W - pad, t.pos.y - 0.05, t.pos.z - BW_W - pad, t.pos.x + BW_W + pad, t.pos.y + BW_HT + 0.1, t.pos.z + BW_W + pad, bt);
+        if (r >= 0 && r < bt) { bt = r; best = t; }
+    }
+    return best ? { ent: best, t: bt } : null;
+}
+// is a cell free to put a block in?
+function bwProtected(i, j, k) {
+    for (const G of BW.gens) if (Math.abs(i + 0.5 - G.x) < 1.6 && Math.abs(k + 0.5 - G.z) < 1.6 && j >= BW_Y && j <= BW_Y + 3) return true;
+    for (const T of BW.teams) if (Math.abs(i + 0.5 - T.spawn.x) < 1 && Math.abs(k + 0.5 - T.spawn.z) < 1 && j >= BW_Y && j <= BW_Y + 2) return true;
+    return false;
+}
+function bwHasNeighbor(i, j, k) { return !!(bwGet(i + 1, j, k) || bwGet(i - 1, j, k) || bwGet(i, j + 1, k) || bwGet(i, j - 1, k) || bwGet(i, j, k + 1) || bwGet(i, j, k - 1)); }
+function bwCanPlace(i, j, k) {
+    if (!bwIn(i, j, k) || j < BW_MINB || j >= BW_MAXB || bwGet(i, j, k) || bwProtected(i, j, k) || !bwHasNeighbor(i, j, k)) return false;
+    for (const t of BW.ents) if (t.alive && !t.gone && t.pos.x + BW_W > i + 0.001 && t.pos.x - BW_W < i + 0.999 && t.pos.z + BW_W > k + 0.001 && t.pos.z - BW_W < k + 0.999 && t.pos.y + BW_HT > j + 0.001 && t.pos.y < j + 0.999) return false;
+    for (const T of BW.tnts) if (Math.floor(T.x) === i && Math.floor(T.y) === j && Math.floor(T.z) === k) return false;
+    return true;
+}
+// what e is looking at: a person in reach, a block (to mine) and where a block would go
+function bwLook(e) {
+    const o = bwEye(e), d = bwDir(e.yaw, e.pitch);
+    const r = bwRay(o, d, BW_REACH), en = bwRayEnt(e, o, d, Math.min(BW_HIT_REACH, r.hit ? r.t : BW_HIT_REACH));
+    const L = { o, d, ent: en ? en.ent : null, block: r.hit ? r : null, place: null };
+    const jj = Math.ceil(e.pos.y - 0.6) - 1;
+    // looking down at the floor you stand on (but not straight down, that's for building up): bridge.
+    // The block goes at floor level just past the edge in front of you, never onto the floor itself.
+    const bridging = e.pitch < -0.5 && e.pitch > -1.3 && (!r.hit || (r.n[1] === 1 && r.j === jj) || r.t > 2.2);
+    if (bridging) {
+        const fx = Math.sin(e.yaw), fz = Math.cos(e.yaw);
+        for (const reach of [0, 0.4, 0.8, 1.2, 1.6]) {
+            const i = Math.floor(e.pos.x + fx * reach), k = Math.floor(e.pos.z + fz * reach);
+            if (bwCanPlace(i, jj, k)) { L.place = [i, jj, k]; break; }
+        }
+        if (!L.place && r.hit && !(r.n[1] === 1 && r.j === jj) && bwCanPlace(r.pi, r.pj, r.pk)) L.place = [r.pi, r.pj, r.pk];
+    } else if (r.hit && bwCanPlace(r.pi, r.pj, r.pk)) L.place = [r.pi, r.pj, r.pk];
+    L.std = r.hit && bwCanPlace(r.pi, r.pj, r.pk) ? [r.pi, r.pj, r.pk] : null;   // TNT just goes where you point
+    return L;
+}
+
+// =====================================================================
+//  DOING THINGS (for whoever controls e: you, or the host for bots)
+// =====================================================================
+function bwQueue(c, id) { if (BW.net) BW.blockQ.push([c, id]); }
+function bwPlace(e, i, j, k, key) {
+    if (e.inv[key] <= 0 || !bwCanPlace(i, j, k)) return false;
+    const id = key === 'wool' ? B_.WOOL + e.team : BW_ITEM_BLOCK[key]; if (!id) return false;
+    e.inv[key]--; bwSet(i, j, k, id); bwQueue(bwIdx(i, j, k), id);
+    e.swingT = 0.2; e.swingN++;
+    if (e.mine || bwNear(i, j, k)) Sound.tone(e.mine ? 300 : 260, 0.05, 'square', e.mine ? 0.035 : 0.02, 200);
+    return true;
+}
+const bwNear = (x, y, z) => BW.me && Math.hypot(BW.me.pos.x - x, BW.me.pos.y - y, BW.me.pos.z - z) < 24;
+// seconds to break a block with what e is holding (Infinity = can't)
+function bwBreakTime(e, id) {
+    const B = BWB[id]; if (!B || B.kind === 'map') return Infinity;
+    if (B.kind === 'bed' && B.team === e.team) return Infinity;
+    const R = BW_BREAK[B.kind]; let t = R.hand;
+    if (R.tool && e.held === R.tool) { const tier = R.tool === 'shears' ? 1 : e.inv[R.tool]; if (tier > 0) t = R.t[tier - 1]; }
+    else if (R.sword && e.held === 'sword') t = R.sword;
+    return t / (1 + 0.25 * BW.teams[e.team].up.haste);
+}
+function bwBreak(e, i, j, k) {
+    const id = bwGet(i, j, k); if (!id) return;
+    const B = BWB[id];
+    if (B.kind === 'bed') { bwBedBroken(B.team, e.i, true); return; }
+    bwSet(i, j, k, 0); bwQueue(bwIdx(i, j, k), 0); bwBlockBits(i, j, k, id);
+    if (bwNear(i, j, k)) Sound.noise(0.09, 0.08, 700 + Math.random() * 300, 1.4);
+}
+// mining step: keep hitting the same block until it gives
+function bwMineStep(e, dt, r) {
+    if (!r) { e.mineC = -1; e.mineT = 0; return; }
+    const tm = bwBreakTime(e, r.id);
+    if (!isFinite(tm)) { e.mineC = -1; e.mineT = 0; return; }
+    if (e.mineC !== r.c) { e.mineC = r.c; e.mineT = 0; }
+    e.mineT += dt; e.mineNeed = tm;
+    if (e.swingT <= 0) { e.swingT = 0.25; e.swingN++; if (e.mine || bwNear(r.i, r.j, r.k)) Sound.noise(0.04, 0.03, 500 + Math.random() * 300, 2); }
+    if (e.mineT >= tm) { bwBreak(e, r.i, r.j, r.k); e.mineC = -1; e.mineT = 0; }
+}
+// hit someone in front of you
+function bwAttack(e, t) {
+    if (e.swingCD > 0 || !t || !t.alive || !bwEnemy(e, t)) { if (e.swingCD <= 0) { e.swingT = 0.25; e.swingN++; e.swingCD = BW_SWING_CD; } return false; }
+    e.swingT = 0.25; e.swingN++; e.swingCD = BW_SWING_CD;
+    let dmg = bwMeleeDmg(e), crit = false;
+    if (!e.grounded && e.vel.y < -1) { dmg *= 1.5; crit = true; }
+    const dx = t.pos.x - e.pos.x, dz = t.pos.z - e.pos.z, dl = Math.hypot(dx, dz) || 1;
+    let kb = 7.0 + (e.sprint ? 2.6 : 0), up = 6.2;
+    if (e.held === 'stick') { kb = 17; up = 8.5; }
+    bwHit(t, dmg, e.i, 'melee', dx / dl * kb, up, dz / dl * kb, crit);
+    return true;
+}
+// damage someone: whoever controls them applies it
+function bwHit(t, dmg, byI, kind, kx, ky, kz, crit) {
+    if (crit) bwBurst(t.pos.x, t.pos.y + 1.4, t.pos.z, 8, '#bfe9ff', 3, 0.4, 0.08, 4);
+    if (t.local) bwHurt(t, dmg, byI, kind, kx, ky, kz);
+    else if (BW.net) Net.gsend('beds', { k: 'h', t: t.i, d: Math.round(dmg * 100) / 100, by: byI, kd: kind, kx: Math.round(kx * 100) / 100, ky: Math.round(ky * 100) / 100, kz: Math.round(kz * 100) / 100 });
+    if (t.alive) { t.flashT = 0.25; bwBurst(t.pos.x, t.pos.y + 1.2, t.pos.z, 5, '#ff4d4d', 2.5, 0.35, 0.09, 6); }
+    if (byI === (BW.me && BW.me.i)) Sound.tone(crit ? 520 : 380, 0.06, 'square', 0.05, crit ? 260 : 180);
+}
+function bwHurt(t, dmg, byI, kind, kx, ky, kz) {
+    if (!t.alive || !t.local) return;
+    if (t.spawnT > 0 && kind !== 'void') return;
+    if (kind === 'melee' && t.hurtT > 0) return;
+    let d = kind === 'fall' || kind === 'void' ? dmg : dmg * (1 - bwArmorRed(t));
+    if (t.abs > 0) { const a = Math.min(t.abs, d); t.abs -= a; d -= a; }
+    t.hp -= d; t.hurtT = BW_HURT_T; t.regenT = 0; t.flashT = 0.25;
+    if (kx || ky || kz) { t.vel.x = t.vel.x * 0.2 + kx; t.vel.z = t.vel.z * 0.2 + kz; t.vel.y = Math.max(t.vel.y, ky); t.kbT = 0.42; t.grounded = false; }
+    if (byI >= 0 && byI !== t.i) { t.lastHit = byI; t.lastHitT = BW.time; t.lastHitKind = kind; }
+    if (t.mine) { Sound.noise(0.1, 0.12, 380, 1); BW.hurtFx = 0.35; if (kind !== 'fall') BW.shake = Math.max(BW.shake, 0.25); }
+    if (t.bot) t.bot.hurtBy = byI;
+    if (t.hp <= 0.01) bwKill(t, kind);
+}
+// e died: tell everyone (only whoever controls e calls this)
+function bwKill(e, cause) {
+    if (!e.alive || !e.local) return;
+    let by = -1;
+    if (e.lastHit >= 0 && BW.time - e.lastHitT < 12) by = e.lastHit;
+    if (cause === 'void' && by >= 0) cause = 'knock';
+    const final = !BW.teams[e.team].bedAlive;
+    const d = { k: 'x', i: e.i, by, c: cause, f: final ? 1 : 0, res: [e.res.iron, e.res.gold, e.res.dia, e.res.em], x: Math.round(e.pos.x * 10) / 10, y: Math.round(Math.max(e.pos.y, 0) * 10) / 10, z: Math.round(e.pos.z * 10) / 10 };
+    if (BW.net) Net.gsend('beds', d);
+    bwOnDeath(d);
+}
+function bwOnDeath(d) {
+    const e = BW.ents[d.i]; if (!e || (!e.alive && !e.local)) { if (e && !e.alive) return; }
+    if (!e) return;
+    const wasAlive = e.alive;
+    e.alive = false; e.deaths++; e.mineC = -1; e.drawT = 0; e.eatT = 0;
+    if (wasAlive && d.y > BW_VOID) bwBurst(d.x, d.y + 1, d.z, 26, ['#ffffff', '#dddddd', BW_TEAMS[e.team].col], 4, 0.8, 0.14, 6);
+    const k = d.by >= 0 ? BW.ents[d.by] : null;
+    if (k && k !== e) { if (d.f) k.finals++; else k.kills++; }
+    // the killer takes everything you were carrying
+    if (k && k.local && k !== e && d.res) { k.res.iron += d.res[0] | 0; k.res.gold += d.res[1] | 0; k.res.dia += d.res[2] | 0; k.res.em += d.res[3] | 0; if (k.mine && (d.res[0] || d.res[1] || d.res[2] || d.res[3])) bwFeed(`+ ${d.res.map((n, q) => n ? n + ' ' + ['iron', 'gold', 'diamonds', 'emeralds'][q] : '').filter(Boolean).join(', ')}`); }
+    const K = k ? `<b style="color:${BW_TEAMS[k.team].col}">${esc(k.name)}</b>` : '', V = `<b style="color:${BW_TEAMS[e.team].col}">${esc(e.name)}</b>`;
+    const how = { melee: `was slain by ${K}`, knock: `was knocked into the void by ${K}`, void: 'fell into the void', fall: k ? `was knocked off a ledge by ${K}` : 'hit the ground too hard', arrow: `was shot by ${K}`, boom: k ? `was blown up by ${K}` : 'blew up', reset: 'gave up' }[d.c] || (k ? `was killed by ${K}` : 'died');
+    bwFeed(`${V} ${how}${d.f ? ' <b class="bwfinal">FINAL KILL!</b>' : ''}`);
+    if (k && k.mine && k !== e) { Sound.tone(d.f ? 990 : 760, 0.14, 'triangle', 0.08, d.f ? 1480 : 1140); if (d.f) bwMsg('FINAL KILL!', esc(e.name), 1.6, '#ffd23f'); }
+    if (d.f) { e.out = true; e.respawnT = 0; }
+    else e.respawnT = BW_RESPAWN;
+    if (e.ch) e.ch.netHidden = true;
+    if (e.mine) {
+        Sound.die();
+        if (!$('bwShop').classList.contains('hidden')) bwCloseShop();
+        if (d.f) BW.spec = { x: d.x, y: Math.max(d.y, BW_Y) + 8, z: d.z };
+        BW.deathPos = new V3(d.x, Math.max(d.y, BW_Y), d.z);
+        if (d.f) bwMsg('ELIMINATED', 'Your bed is gone, so you\'re out. You can watch the rest.', 4, '#ff6b6b');
+    }
+    if (e.local) {
+        // what you keep: armour, shears, and one tier less of each tool
+        const I = e.inv;
+        e.inv = Object.assign(bwNewInv(), { pick: Math.max(I.pick > 1 ? I.pick - 1 : I.pick, 0), axe: I.axe > 1 ? I.axe - 1 : I.axe, shears: I.shears });
+        e.res = { iron: 0, gold: 0, dia: 0, em: 0 }; e.held = 'sword'; if (e.mine) BW.sel = 'sword';
+        e.abs = 0;
+    }
+    if (bwHost()) bwCheckTeams();
+}
+function bwRespawn(e) {
+    const T = BW.teams[e.team], s = T.spawn;
+    e.pos.set(s.x, s.y, s.z); e.vel.set(0, 0, 0); e.yaw = s.yaw; e.pitch = 0; e.grounded = true; e.fallTop = s.y;
+    e.hp = BW_HP; e.abs = 0; e.alive = true; e.spawnT = 1.5; e.hurtT = 0; e.lastHit = -1; e.kbT = 0; e.slowT = 0; e.respawnT = 0;
+    if (e.ch) { e.ch.netHidden = false; e.ch.pos.copy(bwW(e.pos.x, e.pos.y, e.pos.z)); }
+    e.buf = [];
+    if (e.mine) { BW.yaw = s.yaw; BW.pitch = 0; Sound.spawn(); }
+    if (e.bot) Object.assign(e.bot, { path: [], pi: 0, mode: 'idle', think: 0, wander: 0, foe: null, stuckT: 0, chaseT: 0 });
+    if (e.local && BW.net) Net.gsend('beds', { k: 'r', i: e.i });
+}
+
+// ---------- beds ----------
+function bwBedBroken(t, byI, send) {
+    const T = BW.teams[t]; if (!T || !T.bedAlive) return;
+    T.bedAlive = false;
+    for (const c of T.bed) { const [i, j, k] = bwCellOf(c); if (BWB[bwGet(i, j, k)] && BWB[bwGet(i, j, k)].kind === 'bed') bwSet(i, j, k, 0); }
+    if (T.bedMesh) { bwDisposeGroup(T.bedMesh); T.bedMesh = null; }
+    bwBurst(T.bedPos.x, T.bedPos.y + 0.4, T.bedPos.z, 40, [T.col, '#ffffff', BW_TEAMS[t].dark], 5, 0.9, 0.14, 8);
+    const by = byI >= 0 ? BW.ents[byI] : null;
+    if (by) by.beds++;
+    if (send && BW.net) Net.gsend('beds', { k: 'bed', t, by: byI });
+    const who = by ? ` by <b style="color:${BW_TEAMS[by.team].col}">${esc(by.name)}</b>` : '';
+    bwFeed(`🛏 <b style="color:${T.col}">${T.n}'s bed</b> was destroyed${who}`);
+    if (BW.me && BW.me.team === t) { bwMsg('YOUR BED IS GONE!', 'You won\'t come back if you die now', 3.2, '#ff6b6b'); [880, 660, 880, 660].forEach((f, q) => Sound.tone(f, 0.18, 'square', 0.06, null, q * 0.2)); }
+    else if (by && by.mine) { bwMsg('BED DESTROYED!', `You broke ${T.n}'s bed`, 2.4, T.col); Sound.tone(523, 0.2, 'triangle', 0.09, 1046); }
+    else Sound.tone(300, 0.25, 'sawtooth', 0.04, 150);
+    if (bwHost()) bwCheckTeams();
+}
+
+// ---------- items you use ----------
+function bwUse(e, L) {
+    const h = e.held;
+    if (BW_ITEM_BLOCK[h]) { if (e.placeCD <= 0 && L.place) { if (bwPlace(e, L.place[0], L.place[1], L.place[2], h)) e.placeCD = e.mine ? BW_PLACE_CD : e.bot ? BW_DIFF[BW.cfg.diff].place : BW_PLACE_CD; } return; }
+    if (e.useCD > 0) return;
+    if (h === 'fireball' && e.inv.fireball > 0) { e.inv.fireball--; e.useCD = 0.5; e.swingT = 0.3; e.swingN++; const o = bwEye(e), d = bwDir(e.yaw, e.pitch); bwShoot(e, 'fire', o.addScaledVector(d, 0.6), d.multiplyScalar(17)); Sound.noise(0.25, 0.08, 400, 0.8); }
+    else if (h === 'pearl' && e.inv.pearl > 0) { e.inv.pearl--; e.useCD = 1; e.swingT = 0.3; e.swingN++; const o = bwEye(e), d = bwDir(e.yaw, e.pitch); bwShoot(e, 'pearl', o.addScaledVector(d, 0.5), d.multiplyScalar(26)); Sound.tone(500, 0.12, 'sine', 0.05, 900); }
+    else if (h === 'tnt' && e.inv.tnt > 0 && (L.std || L.place)) { const c = L.std || L.place; e.inv.tnt--; e.useCD = 0.35; e.swingT = 0.2; e.swingN++; bwTnt(e, c[0] + 0.5, c[1], c[2] + 0.5, null); }
+    else if (h === 'apple' && e.inv.apple > 0 && e.eatT <= 0) { e.eatT = 0.9; e.useCD = 1.2; }
+}
+function bwEatDone(e) { if (e.inv.apple <= 0 || !e.alive) return; e.inv.apple--; e.hp = Math.min(BW_HP, e.hp + 8); e.abs = 4; if (e.mine) Sound.tone(660, 0.15, 'triangle', 0.07, 990); bwBurst(e.pos.x, e.pos.y + 1.5, e.pos.z, 10, '#ffd23f', 2, 0.6, 0.08, -2); }
+function bwShootArrow(e, charge) {
+    if (e.inv.arrows <= 0) return;
+    e.inv.arrows--;
+    const o = bwEye(e), d = bwDir(e.yaw, e.pitch);
+    bwShoot(e, 'arrow', o.addScaledVector(d, 0.5), d.multiplyScalar(18 + 34 * charge), charge);
+    Sound.noise(0.12, 0.08, 2200, 1.5);
+}
+// projectiles: everyone draws them, whoever threw it decides what it hits
+function bwShoot(e, kind, p, v, charge = 1, id) {
+    const P = { id: id || (e.i * 100000 + (++BW.pid)), kind, by: e.i, team: e.team, p: p.clone(), v: v.clone(), t: 0, charge, local: e.local, m: null };
+    const L = (c, o = {}) => new THREE.MeshLambertMaterial(Object.assign({ color: c }, o));
+    if (kind === 'arrow') { P.m = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.7), L('#d9c7a0')); }
+    else if (kind === 'fire') { P.m = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8), L('#ff7b1a', { emissive: '#ff4d00', emissiveIntensity: 1 })); }
+    else { P.m = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), L('#1abc9c', { emissive: '#0b4f43', emissiveIntensity: 0.8 })); }
+    P.m.position.copy(P.p); BW.group.add(P.m); BW.projs.push(P);
+    if (e.local && BW.net && !id) Net.gsend('beds', { k: 'p', id: P.id, kd: kind, i: e.i, p: [p.x, p.y, p.z].map(n => Math.round(n * 100) / 100), v: [v.x, v.y, v.z].map(n => Math.round(n * 100) / 100), c: Math.round(charge * 100) / 100 });
+    return P;
+}
+function bwProjDrop(P) { BW.group.remove(P.m); P.m.geometry.dispose(); P.m.material.dispose(); P.dead = true; }
+function bwProjStep(dt) {
+    for (let n = BW.projs.length - 1; n >= 0; n--) {
+        const P = BW.projs[n];
+        P.t += dt;
+        const g = P.kind === 'arrow' ? 18 : P.kind === 'pearl' ? 22 : 0;
+        P.v.y -= g * dt;
+        const steps = Math.max(1, Math.ceil(P.v.length() * dt / 0.25)), h = dt / steps;
+        let done = false;
+        for (let s = 0; s < steps && !done; s++) {
+            const np = P.p.clone().addScaledVector(P.v, h);
+            // people
+            if (P.local) {
+                for (const t of BW.ents) {
+                    if (!t.alive || t.gone || (t.i === P.by && P.t < 0.3) || (t.team === P.team && t.i !== P.by)) continue;
+                    if (np.x > t.pos.x - BW_W - 0.15 && np.x < t.pos.x + BW_W + 0.15 && np.z > t.pos.z - BW_W - 0.15 && np.z < t.pos.z + BW_W + 0.15 && np.y > t.pos.y - 0.1 && np.y < t.pos.y + BW_HT + 0.1) {
+                        bwProjHit(P, np, t, null); done = true; break;
+                    }
+                }
+            }
+            if (done) break;
+            const id = bwGet(Math.floor(np.x), Math.floor(np.y), Math.floor(np.z));
+            if (id && np.y < Math.floor(np.y) + BWB[id].h) { if (P.local) bwProjHit(P, P.p.clone(), null, [Math.floor(np.x), Math.floor(np.y), Math.floor(np.z)]); else if (P.kind === 'arrow') { P.stuck = 4; } else bwProjDrop(P); done = true; break; }
+            P.p.copy(np);
+        }
+        if (P.dead) { BW.projs.splice(n, 1); continue; }
+        if (P.stuck !== undefined) { P.v.set(0, 0, 0); P.stuck -= dt; if (P.stuck <= 0) { bwProjDrop(P); BW.projs.splice(n, 1); } continue; }
+        if (done && !P.dead && P.kind !== 'arrow') { bwProjDrop(P); BW.projs.splice(n, 1); continue; }
+        if (P.p.y < -20 || P.t > (P.kind === 'fire' ? 4 : 8)) { if (P.kind === 'fire' && P.local && P.p.y > 0) bwExplode(P.p.x, P.p.y, P.p.z, 'fire', P.by); bwProjDrop(P); BW.projs.splice(n, 1); continue; }
+        P.m.position.copy(P.p);
+        if (P.kind === 'arrow') P.m.lookAt(P.p.x + P.v.x, P.p.y + P.v.y, P.p.z + P.v.z);
+        if (P.kind === 'fire' && Math.random() < 0.6) bwPart(P.p.x, P.p.y, P.p.z, 0, 0.5, 0, 0.5, 0.18, Math.random() < 0.5 ? '#ff9a3c' : '#777777', -1);
+        if (P.kind === 'pearl' && Math.random() < 0.4) bwPart(P.p.x, P.p.y, P.p.z, 0, 0, 0, 0.35, 0.07, '#7ff5dc', 0, 1);
+    }
+}
+function bwProjHit(P, at, t, cell) {
+    const by = BW.ents[P.by];
+    if (P.kind === 'arrow') {
+        if (t) { const sp = Math.hypot(P.v.x, P.v.z) || 1; bwHit(t, Math.round(2 + 5 * P.charge), P.by, 'arrow', P.v.x / sp * 3, 3.5, P.v.z / sp * 3); if (by && by.mine) Sound.tone(1200, 0.05, 'sine', 0.06); }
+        P.stuck = t ? 0 : 4; if (t) bwProjDrop(P);
+        if (BW.net) Net.gsend('beds', { k: 'pd', id: P.id, s: t ? 0 : 1, p: [at.x, at.y, at.z].map(n => Math.round(n * 100) / 100) });
+        return;
+    }
+    if (P.kind === 'fire') { bwExplode(at.x, at.y, at.z, 'fire', P.by); bwProjDrop(P); if (BW.net) Net.gsend('beds', { k: 'pd', id: P.id }); return; }
+    // the pearl: you land where it hit
+    if (by && by.alive && by.local) {
+        let x = at.x, y = at.y, z = at.z;
+        if (cell) { y = Math.max(y, cell[1] + 1); if (!bwBoxFree(x - BW_W, y, z - BW_W, x + BW_W, y + BW_HT, z + BW_W)) { x = cell[0] + 0.5; z = cell[2] + 0.5; y = cell[1] + 1; } }
+        if (bwBoxFree(x - BW_W, y, z - BW_W, x + BW_W, y + BW_HT, z + BW_W)) { by.pos.set(x, y, z); by.vel.set(0, 0, 0); by.fallTop = y; bwHurt(by, 2, -1, 'fall', 0, 0, 0); }
+        bwBurst(x, y + 1, z, 16, '#7ff5dc', 3, 0.5, 0.08, 0);
+        if (by.mine) Sound.tone(900, 0.15, 'sine', 0.06, 400);
+    }
+    bwProjDrop(P); if (BW.net) Net.gsend('beds', { k: 'pd', id: P.id });
+}
+// TNT: lit as soon as it's down
+function bwTnt(e, x, y, z, id) {
+    const T = { id: id || (e.i * 100000 + (++BW.pid)), x, y, z, t: 3, by: e.i, local: e.local, m: null };
+    const g = new THREE.Group(), L = (c) => new THREE.MeshLambertMaterial({ color: c });
+    const a = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.96, 0.96), L('#d63031')); a.position.y = 0.48; g.add(a);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.34, 0.98), L('#f5f5f5')); b.position.y = 0.48; g.add(b);
+    g.position.set(x, y, z); BW.group.add(g); T.m = g; T.mats = [a.material, b.material];
+    BW.tnts.push(T);
+    if (e.local && BW.net && !id) Net.gsend('beds', { k: 't', id: T.id, i: e.i, p: [x, y, z] });
+    Sound.noise(0.6, 0.05, 2500, 3);
+    return T;
+}
+function bwTntStep(dt) {
+    for (let n = BW.tnts.length - 1; n >= 0; n--) {
+        const T = BW.tnts[n]; T.t -= dt;
+        const fl = Math.sin(T.t * (T.t < 1 ? 30 : 12)) > 0;
+        T.mats[0].emissive.set(fl ? '#ffffff' : '#000000'); T.mats[0].emissiveIntensity = fl ? 0.6 : 0;
+        T.m.scale.setScalar(T.t < 0.4 ? 1 + (0.4 - T.t) * 0.4 : 1);
+        if (Math.random() < 0.3) bwPart(T.x, T.y + 1.05, T.z, (Math.random() - 0.5) * 0.4, 1.2, (Math.random() - 0.5) * 0.4, 0.4, 0.06, '#dddddd', -1);
+        if (T.t <= 0 && (T.local || T.t < -3)) { if (T.local) bwExplode(T.x, T.y + 0.5, T.z, 'tnt', T.by, T.id); bwDisposeGroup(T.m); BW.tnts.splice(n, 1); }
+    }
+}
+// an explosion: whoever caused it works out which blocks go and tells everyone; everyone works out
+// the damage and the push for the people they control
+function bwExplode(x, y, z, kind, by, tid) {
+    const R = kind === 'tnt' ? 3.4 : 2.3, breaks = kind === 'tnt' ? BW_TNT_BREAKS : BW_FIREBALL_BREAKS, cells = [];
+    for (let j = Math.floor(y - R); j <= Math.floor(y + R); j++) for (let k = Math.floor(z - R); k <= Math.floor(z + R); k++) for (let i = Math.floor(x - R); i <= Math.floor(x + R); i++) {
+        const id = bwGet(i, j, k); if (!id || !breaks[BWB[id].kind]) continue;
+        const cx = i + 0.5, cy = j + 0.5, cz = k + 0.5, d = Math.hypot(cx - x, cy - y, cz - z); if (d > R) continue;
+        // blast glass, obsidian and the map itself shield what's behind them
+        let shielded = false;
+        const n = Math.ceil(d / 0.3);
+        for (let s = 1; s < n; s++) { const f = s / n, a = Math.floor(x + (cx - x) * f), b = Math.floor(y + (cy - y) * f), c = Math.floor(z + (cz - z) * f); if (a === i && b === j && c === k) continue; const q = bwGet(a, b, c); if (q && !breaks[BWB[q].kind]) { shielded = true; break; } }
+        if (!shielded) cells.push(bwIdx(i, j, k));
+    }
+    const d = { k: 'ex', x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, z: Math.round(z * 100) / 100, kd: kind, by, cells, tid: tid || 0 };
+    if (BW.net) Net.gsend('beds', d);
+    bwOnExplode(d);
+}
+function bwOnExplode(d) {
+    for (const c of d.cells || []) { const [i, j, k] = bwCellOf(c), id = bwGet(i, j, k); if (id && BWB[id].kind !== 'bed' && BWB[id].kind !== 'map') { bwSet(i, j, k, 0); if (Math.random() < 0.5) bwBlockBits(i, j, k, id); } }
+    if (d.tid) { const n = BW.tnts.findIndex(T => T.id === d.tid); if (n >= 0) { bwDisposeGroup(BW.tnts[n].m); BW.tnts.splice(n, 1); } }
+    const R = d.kd === 'tnt' ? 4.2 : 3.2, maxD = d.kd === 'tnt' ? 9 : 3, kb = d.kd === 'tnt' ? 17 : 13, up = d.kd === 'tnt' ? 11 : 10;
+    bwBoom(d.x, d.y, d.z, d.kd === 'tnt' ? 2.6 : 1.8);
+    for (const e of BW.ents) {
+        if (!e.local || !e.alive) continue;
+        const dx = e.pos.x - d.x, dy = e.pos.y + 0.9 - d.y, dz = e.pos.z - d.z, dist = Math.hypot(dx, dy, dz); if (dist > R) continue;
+        const f = 1 - dist / R, own = e.i === d.by, hl = Math.hypot(dx, dz) || 1;
+        if (!own && BW.ents[d.by] && BW.ents[d.by].team === e.team) continue;   // no hurting your own team
+        e.spawnT = 0;
+        bwHurt(e, maxD * f * (own ? 0.3 : 1), own ? -1 : d.by, 'boom', dx / hl * kb * f, up * Math.max(0.45, f), dz / hl * kb * f);
+        if (own) e.hurtT = 0;
+    }
+    const near = BW.me ? Math.hypot(BW.me.pos.x - d.x, BW.me.pos.y - d.y, BW.me.pos.z - d.z) : 99, k = clamp(1 - near / 40, 0, 1);
+    if (k > 0) { Sound.noise(d.kd === 'tnt' ? 1.1 : 0.7, 0.4 * k, 120, 0.6); Sound.tone(70, 0.6, 'sawtooth', 0.15 * k, 35); BW.shake = Math.max(BW.shake, (d.kd === 'tnt' ? 0.9 : 0.6) * k); }
+}
+
+// ---------- generators (the host runs them) ----------
+function bwGenRate(G, r) {
+    if (G.kind === 'team') { const f = BW_FORGE[BW.teams[G.team].up.forge]; return r === 'iron' ? 1.0 / f : 5.5 / f; }
+    const tier = G.kind === 'dia' ? (BW.time >= 540 ? 2 : BW.time >= 180 ? 1 : 0) : (BW.time >= 720 ? 2 : BW.time >= 360 ? 1 : 0);
+    return G.kind === 'dia' ? [28, 21, 14][tier] : [52, 40, 28][tier];
+}
+const BW_GEN_CAP = { iron: 48, gold: 12, dia: 4, em: 2 };
+function bwGenStep(dt) {
+    const host = bwHost();
+    for (const G of BW.gens) {
+        if (host) for (const r of G.kinds) {
+            G.t[r] += dt;
+            const every = bwGenRate(G, r);
+            if (G.t[r] >= every) { G.t[r] -= every; if (G.r[r] < BW_GEN_CAP[r]) G.r[r]++; }
+        }
+        // pick up: walk onto the pad
+        for (const e of BW.ents) {
+            if (!e.local || !e.alive) continue;
+            if (Math.abs(e.pos.x - G.x) > 1.6 || Math.abs(e.pos.z - G.z) > 1.6 || Math.abs(e.pos.y - G.y) > 1.8) continue;
+            if (!G.kinds.some(r => G.r[r] > 0)) continue;
+            if (host) bwGenTake(G, e);
+            else if (!G.reqT || performance.now() - G.reqT > 300) { G.reqT = performance.now(); Net.gsend('beds', { k: 'pk', g: G.id, i: e.i }); }
+        }
+    }
+    if (host && BW.net) {
+        const key = BW.gens.map(G => G.kinds.map(r => G.r[r]).join('.')).join(',');
+        if (key !== BW.genKey && performance.now() - BW.genSendT > 250) { BW.genKey = key; BW.genSendT = performance.now(); Net.gsend('beds', { k: 'gc', a: BW.gens.map(G => G.kinds.map(r => G.r[r])) }); }
+    }
+}
+// the host hands out a pile: on a team's island everyone of that team standing on the pad gets it
+function bwGenTake(G, e) {
+    const got = {};
+    for (const r of G.kinds) if (G.r[r] > 0) { got[r] = G.r[r]; G.r[r] = 0; }
+    if (!Object.keys(got).length) return;
+    const to = G.kind === 'team' ? BW.ents.filter(t => t.alive && !t.gone && t.team === e.team && Math.abs(t.pos.x - G.x) < 2.2 && Math.abs(t.pos.z - G.z) < 2.2 && Math.abs(t.pos.y - G.y) < 2) : [e];
+    if (!to.includes(e)) to.push(e);
+    for (const t of to) {
+        if (t.local) bwGotRes(t, got);
+        else if (BW.net) Net.gsend('beds', { k: 'pg', g: G.id, i: t.i, r: got });
+    }
+}
+function bwGotRes(e, got) {
+    for (const r in got) e.res[r] = (e.res[r] || 0) + (got[r] | 0);
+    if (e.mine) { const big = got.dia || got.em; Sound.tone(big ? 1320 : got.gold ? 1046 : 880, 0.06, 'sine', big ? 0.08 : 0.04, big ? 1760 : null); }
+}
+
+// ---------- teams, events, the end ----------
+function bwTeamAlive(T) { return T.bedAlive || BW.ents.some(e => e.team === T.t && !e.out && !e.gone); }
+function bwCheckTeams() {
+    if (!BW.active || BW.over || BW.state !== 'play') return;
+    for (const T of BW.teams) if (!T.elim && !bwTeamAlive(T)) {
+        T.elim = true;
+        bwFeed(`💀 <b style="color:${T.col}">Team ${T.n}</b> has been eliminated!`);
+        if (BW.net && bwHost()) Net.gsend('beds', { k: 'el', t: T.t });
+    }
+    const left = BW.teams.filter(T => !T.elim);
+    if (left.length <= 1 && bwHost()) bwHostEnd(left.length ? left[0].t : -1);
+}
+function bwEvents() {
+    const ev = BW_EVENTS[BW.evI]; if (!ev || BW.time < ev.t) return;
+    BW.evI++;
+    if (ev.k === 'beds') {
+        bwMsg('BEDS ARE GONE', 'Sudden death: nobody comes back from here', 3, '#ff6b6b');
+        if (bwHost()) for (const T of BW.teams) if (T.bedAlive) bwBedBroken(T.t, -1, true);
+    } else if (ev.k === 'end') {
+        if (bwHost()) { const left = BW.teams.filter(T => !T.elim).map(T => ({ t: T.t, n: BW.ents.filter(e => e.team === T.t && e.alive && !e.out && !e.gone).length })).sort((a, b) => b.n - a.n); bwHostEnd(left.length && (left.length === 1 || left[0].n > left[1].n) ? left[0].t : -1); }
+    } else { bwFeed(`✨ <b>${ev.n}</b> · generators speed up`); Sound.tone(660, 0.2, 'triangle', 0.05, 990); }
+}

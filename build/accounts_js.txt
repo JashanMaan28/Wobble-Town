@@ -1,0 +1,357 @@
+
+// =====================================================================
+//  ACCOUNTS: log in to keep your progress on the server; guests play as Wobbler#### and can't chat,
+//  pick a name, add friends or invite people (the server enforces the same). While you're logged in,
+//  everything the game saves in this browser (avatar, settings, friends, unlocks...) is copied to your
+//  account a couple of seconds after it changes, and comes back when you log in somewhere else.
+//  Wins, kills, beds and time played go to the leaderboards.
+// =====================================================================
+const ACCT_KEY = 'wobbleTown.acct.v1', GUEST_KEY = 'wobbleTown.guest.v1';
+const ACCT = { tok: '', u: '', pid: '', em: '', emv: false, rev: 0, stats: {}, google: '', created: 0 };
+try { const a = JSON.parse(localStorage.getItem(ACCT_KEY) || '{}'); for (const k in ACCT) if (a[k] !== undefined) ACCT[k] = a[k]; } catch (e) { /* ignore */ }
+if (typeof ACCT.tok !== 'string' || !/^[0-9a-f]{48}$/.test(ACCT.tok)) { ACCT.tok = ''; ACCT.u = ''; }
+const acctIn = () => !!ACCT.tok;
+const _lsSet = Storage.prototype.setItem;
+const acctStore = () => { try { _lsSet.call(localStorage, ACCT_KEY, JSON.stringify({ tok: ACCT.tok, u: ACCT.u, pid: ACCT.pid, em: ACCT.em, emv: ACCT.emv, rev: ACCT.rev, stats: ACCT.stats, google: ACCT.google, created: ACCT.created })); } catch (e) { /* ignore */ } };
+let GUEST_NO = '';
+try { GUEST_NO = localStorage.getItem(GUEST_KEY) || ''; } catch (e) { /* ignore */ }
+if (!/^\d{4}$/.test(GUEST_NO)) { GUEST_NO = String(1000 + Math.floor(Math.random() * 9000)); try { _lsSet.call(localStorage, GUEST_KEY, GUEST_NO); } catch (e) { /* ignore */ } }
+const GUEST_NAME = 'Wobbler' + GUEST_NO;
+const ACCT_STAT_N = { wins: 'Wins', kills: 'Kills', beds: 'Beds broken', mins: 'Time played', w_beds: 'Wobble Beds', w_wings: 'Wobble Wings', w_smash: 'Wobbly Smash', w_arena: 'Wobble Strike', w_kart: 'Wobble Kart', w_brawl: 'Wobble Brawl', w_prop: 'Prop Hunt', w_camo: 'Paint & Seek', w_cards: 'Wobble Bluff' };
+const acctFmtStat = (k, v) => k === 'mins' ? (v >= 60 ? `${Math.floor(v / 60)}h ${v % 60}m` : `${v}m`) : String(v);
+
+// ---------- talking to the server ----------
+function acctBase() {
+    const u = String(MP.url || '').trim(); if (!u) return '';
+    const local = /^(https?:\/\/|wss?:\/\/)?(localhost|127\.|192\.168\.|10\.)/i.test(u);
+    let b = u.replace(/^wss:\/\//i, 'https://').replace(/^ws:\/\//i, 'http://');
+    if (!/^https?:\/\//i.test(b)) b = (local ? 'http://' : 'https://') + b;
+    return b.replace(/\/+$/, '').replace(/\/ws$/, '');
+}
+async function acctApi(what, body = {}) {
+    const base = acctBase(); if (!base) return { ok: false, e: 'No server set · play as a guest', off: true };
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 9000);
+    try {
+        const r = await fetch(base + '/api/' + what, { method: 'POST', body: JSON.stringify(body), signal: ctl.signal });
+        const j = await r.json().catch(() => null);
+        return j || { ok: false, e: 'The server sent something odd' };
+    } catch (e) { return { ok: false, e: 'Can\'t reach the server right now', off: true }; }
+    finally { clearTimeout(timer); }
+}
+function acctTake(a) {   // the account as the server sees it
+    if (!a) return;
+    ACCT.u = a.u; ACCT.pid = a.pid || ACCT.pid; ACCT.em = a.em || ''; ACCT.emv = !!a.emv; ACCT.stats = a.stats || {}; ACCT.created = a.created || ACCT.created;
+    if (a.rev !== undefined) ACCT.rev = a.rev;
+    acctStore();
+}
+
+// ---------- your saved progress ----------
+const acctSyncKey = (k) => (k.startsWith('wobbleTown.') && !/^wobbleTown\.(acct|guest|mp)\.v1$/.test(k) && !k.startsWith('wobbleTown.update.')) || k === 'wt_brawl_cfg';
+function acctCollect() {
+    const o = {};
+    for (let n = 0; n < localStorage.length; n++) { const k = localStorage.key(n); if (k && acctSyncKey(k)) o[k] = localStorage.getItem(k); }
+    return o;
+}
+let acctPushT = null, acctLast = '';
+function acctDirty() { if (!acctIn()) return; clearTimeout(acctPushT); acctPushT = setTimeout(acctPush, 2500); }
+async function acctPush() {
+    acctPushT = null; if (!acctIn()) return;
+    const save = acctCollect(), s = JSON.stringify(save); if (s === acctLast) return;
+    const r = await acctApi('save', { tok: ACCT.tok, save });
+    if (r.ok) { acctLast = s; ACCT.rev = r.rev; acctStore(); }
+    else if (r.e === 'Logged out') acctExpired();
+    else if (r.off) acctDirty();   // try again later
+}
+// every change to the game's saved data gets copied to your account
+Storage.prototype.setItem = function (k, v) { _lsSet.call(this, k, v); if (this === localStorage && acctIn() && acctSyncKey(String(k))) acctDirty(); };
+addEventListener('pagehide', () => {
+    if (!acctIn() || !acctPushT) return;
+    const base = acctBase(); if (!base || !navigator.sendBeacon) return;
+    try { navigator.sendBeacon(base + '/api/save', JSON.stringify({ tok: ACCT.tok, save: acctCollect() })); } catch (e) { /* ignore */ }
+});
+// put an account's progress into this browser (then the page reloads so everything picks it up)
+function acctLoadSave(save) {
+    for (const k of Object.keys(acctCollect())) localStorage.removeItem(k);
+    for (const [k, v] of Object.entries(save || {})) if (acctSyncKey(k) && typeof v === 'string') _lsSet.call(localStorage, k, v);
+    acctLast = JSON.stringify(acctCollect());
+}
+function acctReload(note) { try { sessionStorage.setItem('wt.note', note || ''); } catch (e) { /* ignore */ } window.__wtLeaving = true; setTimeout(() => location.reload(), 150); }
+
+// ---------- who you are ----------
+function acctApplyIdentity() {
+    if (acctIn()) {
+        myAvatar.user = ACCT.u;
+        if (!myAvatar.name || /^Wobbler\d{4}$/.test(myAvatar.name)) myAvatar.name = ACCT.u;
+        if (ACCT.pid && Social.pid !== ACCT.pid) { Social.pid = ACCT.pid; saveSocial(); }
+    } else { myAvatar.name = GUEST_NAME; myAvatar.user = GUEST_NAME; }
+    saveAvatar();
+    if (me) { me.cfg = myAvatar; me.user = myAvatar.user; me.rebuild(); }
+    acctChatUi();
+}
+function acctExpired() {
+    if (!acctIn()) return;
+    ACCT.tok = ''; acctStore();
+    toast('You were logged out · log in again to keep saving', 3500);
+    systemMsg('You were logged out. Log in again from Esc → Account to keep your progress.');
+    acctApplyIdentity(); acctTitle();
+}
+async function acctLogout() {
+    if (!acctIn()) return;
+    if (acctPushT) { clearTimeout(acctPushT); await acctPush(); }
+    await acctApi('logout', { tok: ACCT.tok });
+    // the next person on this computer starts fresh
+    for (const k of Object.keys(acctCollect())) localStorage.removeItem(k);
+    ACCT.tok = ''; ACCT.u = ''; ACCT.pid = ''; ACCT.em = ''; ACCT.emv = false; ACCT.stats = {}; ACCT.rev = 0; acctStore();
+    acctReload('Logged out');
+}
+async function acctLogin(u, p) {
+    const r = await acctApi('login', { u, p });
+    if (!r.ok) return r.e;
+    ACCT.tok = r.tok; acctTake(r.acct); acctLoadSave(r.acct.save);
+    acctReload('Welcome back, ' + r.acct.u + '!');
+    return '';
+}
+async function acctSignup(u, p, em) {
+    const save = acctCollect();
+    try { const av = JSON.parse(save['wobbleTown.avatar.v1'] || '{}'); av.name = u; av.user = u; save['wobbleTown.avatar.v1'] = JSON.stringify(av); } catch (e) { /* ignore */ }
+    const r = await acctApi('signup', { u, p, em, save });
+    if (!r.ok) return r.e;
+    ACCT.tok = r.tok; acctTake(r.acct);
+    myAvatar.name = r.acct.u; acctApplyIdentity();
+    acctLast = '';
+    if (Net.ws) { Net.retry = 0; Net.connect(); }   // come back online as yourself
+    toast(`🎉 Welcome, ${r.acct.u}! Your progress saves from now on`, 3500); Sound.win();
+    return '';
+}
+// on load: are we still logged in, and is there newer progress from another device?
+async function acctCheck() {
+    if (!acctIn()) return;
+    acctConfig();
+    const r = await acctApi('me', { tok: ACCT.tok });
+    if (!r.ok) { if (r.e === 'Logged out') acctExpired(); return; }   // offline: keep playing, it syncs later
+    const srv = r.acct.rev || 0;
+    // another device saved newer progress: take it (only before you start playing, once per visit)
+    if (srv > (ACCT.rev || 0) && !gameActive) {
+        let seen = false; try { seen = sessionStorage.getItem('wt.synced') === String(srv); sessionStorage.setItem('wt.synced', String(srv)); } catch (e) { /* ignore */ }
+        if (!seen) { acctTake(r.acct); acctLoadSave(r.acct.save); acctReload('Loaded your progress'); return; }
+    }
+    acctTake(Object.assign({}, r.acct, { rev: Math.max(srv, ACCT.rev || 0) }));
+    acctApplyIdentity(); acctTitle();
+}
+async function acctConfig() { const r = await acctApi('config'); if (r.ok) { ACCT.google = r.google || ''; acctStore(); } return ACCT.google; }
+
+// ---------- stats ----------
+const acctRecent = {};
+function acctGame(g, won, extra = {}) {
+    try {
+        if (!acctIn()) return;
+        // spectators didn't play
+        if ((g === 'smash' && typeof SM !== 'undefined' && SM.watch) || (g === 'wings' && typeof WG !== 'undefined' && WG.watch) || (g === 'beds' && typeof BW !== 'undefined' && BW.watch)) return;
+        const now = Date.now(); if (now - (acctRecent[g] || 0) < 8000) return; acctRecent[g] = now;
+        const add = {}; if (won) { add.wins = 1; add['w_' + g] = 1; }
+        if (extra.kills > 0) add.kills = Math.round(extra.kills); if (extra.beds > 0) add.beds = Math.round(extra.beds);
+        if (!Object.keys(add).length) return;
+        acctApi('stat', { tok: ACCT.tok, add }).then(r => { if (r.ok) { ACCT.stats = r.stats || ACCT.stats; acctStore(); ACCT.lbAt = 0; } });
+        if (won) setTimeout(() => toast('🏆 +1 win on the leaderboards', 2200), 900);
+    } catch (e) { /* stats never break a game */ }
+}
+let acctMinN = 0;
+setInterval(() => {
+    if (!acctIn() || !gameActive || document.hidden || (typeof X !== 'undefined' && X.afk)) return;
+    if (++acctMinN >= 5) { acctMinN = 0; acctApi('stat', { tok: ACCT.tok, add: { mins: 5 } }).then(r => { if (r.ok) { ACCT.stats = r.stats || ACCT.stats; acctStore(); } }); }
+}, 60000);
+
+// ---------- Google (only to prove you own the Gmail on your account) ----------
+let acctGsi = null;
+function acctGoogle(el, cb) {
+    el.innerHTML = '<span class="acsub">Loading Google…</span>';
+    const go = () => {
+        try {
+            google.accounts.id.initialize({ client_id: ACCT.google, callback: (resp) => cb(resp.credential), ux_mode: 'popup', auto_select: false });
+            el.innerHTML = ''; google.accounts.id.renderButton(el, { theme: 'filled_black', size: 'large', text: 'continue_with', shape: 'pill' });
+        } catch (e) { el.innerHTML = '<span class="acerr">Google sign-in isn\'t available here</span>'; }
+    };
+    if (window.google && google.accounts) { go(); return; }
+    if (!acctGsi) acctGsi = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+    acctGsi.then(go, () => { acctGsi = null; el.innerHTML = '<span class="acerr">Couldn\'t load Google sign-in</span>'; });
+}
+
+// ---------- the login / sign-up form (title screen and the Account tab) ----------
+// mode: login · signup · forgot
+function acctForm(box, mode, onDone) {
+    const esc2 = (s) => esc(String(s || ''));
+    const ask = (id, label, type, ph, extra = '') => `<label class="acf"><span>${label}</span><input id="${id}" type="${type}" placeholder="${ph}" autocomplete="${type === 'password' ? (mode === 'signup' ? 'new-password' : 'current-password') : 'username'}" ${extra}></label>`;
+    let html = `<div class="actabs"><button data-m="login" class="${mode === 'login' ? 'on' : ''}">Log in</button><button data-m="signup" class="${mode === 'signup' ? 'on' : ''}">Sign up</button></div>`;
+    if (mode === 'login') html += ask('acU', 'Username', 'text', 'your username', 'maxlength="16"') + ask('acP', 'Password', 'password', 'password', 'maxlength="72"') + `<button class="bigbtn acgo" id="acGo">Log in</button><button class="aclink" id="acForgot">Forgot your password?</button>`;
+    else if (mode === 'signup') html += ask('acU', 'Username', 'text', '3-16 letters, numbers or _', 'maxlength="16"') + ask('acP', 'Password', 'password', 'at least 6 characters', 'maxlength="72"') + ask('acP2', 'Password again', 'password', 'same again', 'maxlength="72"') + ask('acE', 'Gmail <small>optional · only to get back in if you forget your password</small>', 'email', 'you@gmail.com', 'maxlength="80"') + `<button class="bigbtn acgo" id="acGo">Create account</button><p class="acsub">Your username is your name in town. It can't be changed later.</p>`;
+    else html += `<p class="acsub">Forgot your password? If your account has a Gmail on it, continue with that Google account and pick a new password.</p><div id="acG" class="acgbox"></div><div id="acNew" class="hidden"></div><button class="aclink" id="acBack">Back to log in</button>`;
+    html += `<div class="acmsg" id="acMsg"></div>`;
+    box.innerHTML = html;
+    const msg = (t, ok) => { const m = box.querySelector('#acMsg'); m.textContent = t || ''; m.className = 'acmsg' + (ok ? ' ok' : t ? ' err' : ''); };
+    box.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => { Sound.click(); acctForm(box, b.dataset.m, onDone); }));
+    box.querySelectorAll('input').forEach(i => i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { const g = box.querySelector('#acGo'); if (g) g.click(); } }));
+    let busy = false;
+    const go = box.querySelector('#acGo');
+    if (go) go.addEventListener('click', async () => {
+        if (busy) return;
+        const u = box.querySelector('#acU').value.trim(), p = box.querySelector('#acP').value;
+        if (!u || !p) { msg('Fill in your username and password'); return; }
+        if (mode === 'signup') {
+            if (!/^[A-Za-z0-9_]{3,16}$/.test(u)) { msg('Usernames are 3-16 letters, numbers or _'); return; }
+            if (nameIsBad(u)) { msg('That username isn\'t allowed'); return; }
+            if (p.length < 6) { msg('Passwords need at least 6 characters'); return; }
+            if (p !== box.querySelector('#acP2').value) { msg('The two passwords don\'t match'); return; }
+            const em = box.querySelector('#acE').value.trim().toLowerCase();
+            if (em && !/^[a-z0-9][a-z0-9.+_-]{0,63}@(gmail|googlemail)\.com$/.test(em)) { msg('Only Gmail addresses (@gmail.com) work'); return; }
+            busy = true; go.disabled = true; msg('Creating your account…', true);
+            const e = await acctSignup(u, p, em);
+            busy = false; go.disabled = false;
+            if (e) { msg(e); return; }
+            msg('Account created!', true); if (onDone) onDone();
+            if (em && ACCT.google) setTimeout(() => toast('Verify your Gmail in Esc → Account so it can rescue you', 3500), 2500);
+            return;
+        }
+        busy = true; go.disabled = true; msg('Logging in…', true);
+        const e = await acctLogin(u, p);
+        busy = false; go.disabled = false;
+        if (e) msg(e); else msg('Loading your progress…', true);
+    });
+    const fg = box.querySelector('#acForgot'); if (fg) fg.addEventListener('click', () => { Sound.click(); acctForm(box, 'forgot', onDone); });
+    const bk = box.querySelector('#acBack'); if (bk) bk.addEventListener('click', () => { Sound.click(); acctForm(box, 'login', onDone); });
+    if (mode === 'forgot') (async () => {
+        const gbox = box.querySelector('#acG');
+        const cid = ACCT.google || await acctConfig();
+        if (!cid) { gbox.innerHTML = '<span class="acsub">Password recovery isn\'t switched on for this server yet. Ask an admin to set a new password for you.</span>'; return; }
+        acctGoogle(gbox, async (cred) => {
+            msg('Checking…', true);
+            const r = await acctApi('recover', { cred });
+            if (!r.ok) { msg(r.e); return; }
+            gbox.classList.add('hidden');
+            const nb = box.querySelector('#acNew'); nb.classList.remove('hidden');
+            nb.innerHTML = `<p class="acsub">Found your account: <b>@${esc2(r.u)}</b></p>${ask('acNP', 'New password', 'password', 'at least 6 characters', 'maxlength="72"')}<button class="bigbtn acgo" id="acNGo">Save and log in</button>`;
+            msg('');
+            nb.querySelector('input').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') nb.querySelector('#acNGo').click(); });
+            nb.querySelector('#acNGo').addEventListener('click', async () => {
+                const p = nb.querySelector('#acNP').value; if (p.length < 6) { msg('Passwords need at least 6 characters'); return; }
+                msg('Saving…', true);
+                const r2 = await acctApi('recover', { cred, p });
+                if (!r2.ok) { msg(r2.e); return; }
+                ACCT.tok = r2.tok; acctTake(r2.acct); acctLoadSave(r2.acct.save);
+                acctReload('Password changed · welcome back!');
+            });
+        });
+    })();
+    setTimeout(() => { const f = box.querySelector('input'); if (f && !isTouch) f.focus(); }, 50);
+}
+
+// ---------- the title screen ----------
+const TITLE = { mode: acctIn() ? 'ready' : 'auth', form: 'login' };
+function acctTitle() {
+    const auth = $('tAuth'), ready = $('tReady'); if (!auth) return;
+    const showReady = acctIn() || TITLE.mode === 'ready';
+    auth.classList.toggle('hidden', showReady); ready.classList.toggle('hidden', !showReady);
+    $('tWho').innerHTML = acctIn() ? `Logged in as <b>@${esc(ACCT.u)}</b> <button class="aclink" id="tOut">Log out</button>` : `Playing as a guest · <b>${esc(GUEST_NAME)}</b> <button class="aclink" id="tIn">Log in or sign up</button>`;
+    const out = $('tOut'); if (out) out.onclick = () => { Sound.click(); acctLogout(); };
+    const inn = $('tIn'); if (inn) inn.onclick = () => { Sound.click(); TITLE.mode = 'auth'; acctTitle(); };
+    if (!showReady) acctForm($('tForm'), TITLE.form, () => { TITLE.mode = 'ready'; acctTitle(); });
+}
+$('tGuest').addEventListener('click', () => { Sound.click(); TITLE.mode = 'ready'; acctApplyIdentity(); acctTitle(); });
+
+// ---------- guests: no chat, no name ----------
+function acctNeedAccount(what) {
+    systemMsg(`Guests can't ${what} · make a free account in Esc → Account`);
+    toast(`🔒 Make a free account to ${what}`, 2200);
+}
+function acctChatUi() {
+    const ci = $('chatIn'); if (!ci) return;
+    ci.placeholder = acctIn() ? 'To chat click here or press / key' : 'Guests can\'t chat · log in to talk (Esc → Account)';
+}
+
+// ---------- the menu: header, Leaderboards and Account tabs ----------
+function acctHead() {
+    const h = $('mHead'); if (!h) return;
+    const s = ACCT.stats || {};
+    if (!me) { h.innerHTML = ''; return; }
+    if (!me.thumb) me.thumb = thumbnail(me.cfg, 'head');
+    h.innerHTML = `<img src="${me.thumb}" alt=""><div class="mhn"><b>${esc(myAvatar.name)}</b><span>${acctIn() ? '@' + esc(ACCT.u) : '<i class="mguest">GUEST</i> · no chat, no saving'}</span></div>
+        ${acctIn() ? `<div class="mhs"><div><b>${s.wins || 0}</b><span>wins</span></div><div><b>${s.kills || 0}</b><span>kills</span></div><div><b>${acctFmtStat('mins', s.mins || 0)}</b><span>played</span></div></div>` : `<button class="obtn solid" id="mHeadJoin">Make an account</button>`}`;
+    const j = $('mHeadJoin'); if (j) j.onclick = () => { Sound.click(); showTab('account'); };
+}
+const LB = { k: 'wins', cache: {} };
+async function renderLb() {
+    const P = $('pane-lb');
+    const keys = Object.keys(ACCT_STAT_N);
+    const draw = (d) => {
+        const list = d && d.list ? d.list : [];
+        const medal = (n) => n === 1 ? '🥇' : n === 2 ? '🥈' : n === 3 ? '🥉' : n;
+        P.innerHTML = `<div class="lbcats">${keys.map(k => `<button data-lb="${k}" class="${LB.k === k ? 'on' : ''}">${ACCT_STAT_N[k]}</button>`).join('')}</div>
+            <div class="lbhead"><span>#</span><span>Player</span><span>${LB.k.startsWith('w_') ? 'Wins' : ACCT_STAT_N[LB.k]}</span></div>
+            <div class="lblist">${d === null ? '<div class="lbnote">Loading…</div>' : d.e ? `<div class="lbnote">${esc(d.e)}</div>` : list.length ? list.map((e, n) => `<div class="lbrow${acctIn() && e[0].toLowerCase() === ACCT.u.toLowerCase() ? ' me' : ''}${n < 3 ? ' top' : ''}"><b>${medal(n + 1)}</b><span>${esc(e[0])}</span><em>${acctFmtStat(LB.k, e[1])}</em></div>`).join('') : '<div class="lbnote">Nobody yet · be the first!</div>'}</div>
+            <div class="lbme">${acctIn() ? (d && d.mine ? `You: <b>${d.mine.rank ? '#' + d.mine.rank : 'not in the top 50 yet'}</b> · ${acctFmtStat(LB.k, d.mine.v)}` : '') : '🔒 Guests aren\'t on the leaderboards · <button class="aclink" id="lbJoin">make an account</button>'}</div>`;
+        P.querySelectorAll('[data-lb]').forEach(b => b.addEventListener('click', () => { LB.k = b.dataset.lb; Sound.click(); renderLb(); }));
+        const j = $('lbJoin'); if (j) j.onclick = () => { Sound.click(); showTab('account'); };
+    };
+    const c = LB.cache[LB.k];
+    if (c && Date.now() - c.at < 30000 && ACCT.lbAt !== 0) { draw(c.d); return; }
+    draw(c ? c.d : null);
+    const k = LB.k, r = await acctApi('lb', { k, tok: ACCT.tok || undefined });
+    const d = r.ok ? r : { e: r.e }; LB.cache[k] = { at: Date.now(), d }; ACCT.lbAt = Date.now();
+    if (LB.k === k && !$('pane-lb').classList.contains('hidden')) draw(d);
+}
+function renderAccountPane() {
+    const P = $('pane-account');
+    if (!acctIn()) {
+        P.innerHTML = `<div class="acguest"><div class="acgi">🔒</div><div><h3>You're playing as a guest</h3><p>Guests are <b>${esc(GUEST_NAME)}</b>, can't chat, can't pick a name, can't add friends and aren't on the leaderboards. Nothing you do is saved to an account.</p><p>Make a free account to keep your avatar, friends and progress on any computer.</p></div></div><div class="accard" id="acPaneForm"></div>`;
+        acctForm($('acPaneForm'), 'signup', () => renderAccountPane());
+        return;
+    }
+    const s = ACCT.stats || {}, gm = Object.keys(ACCT_STAT_N).filter(k => k.startsWith('w_'));
+    P.innerHTML = `<div class="acgrid">
+        <div class="accard"><h3>@${esc(ACCT.u)}</h3><p class="acsub">Account since ${ACCT.created ? new Date(ACCT.created).toLocaleDateString() : '-'} · progress saves automatically</p>
+            <div class="acstats">${['wins', 'kills', 'beds', 'mins'].map(k => `<div><b>${acctFmtStat(k, s[k] || 0)}</b><span>${ACCT_STAT_N[k]}</span></div>`).join('')}</div>
+            <div class="acgames">${gm.map(k => `<div><span>${ACCT_STAT_N[k]}</span><b>${s[k] || 0}</b></div>`).join('')}</div>
+            <button class="obtn" id="acOut">Log out</button></div>
+        <div class="accard"><h3>🔐 Recovery Gmail</h3><p class="acsub">If you forget your password, continue with this Google account to set a new one. Gmail only. It's never shown to anyone.</p>
+            <div class="acem">${ACCT.em ? `<b>${esc(ACCT.em)}</b> ${ACCT.emv ? '<i class="acok">✓ verified</i>' : '<i class="acwarn">not verified yet</i>'}` : '<span class="acsub">No Gmail on this account</span>'}</div>
+            <div id="acEmBox"></div><div class="acmsg" id="acEmMsg"></div>
+            <h3 style="margin-top:16px">🔑 Change password</h3>
+            <label class="acf"><span>Current password</span><input id="acOld" type="password" maxlength="72" autocomplete="current-password"></label>
+            <label class="acf"><span>New password</span><input id="acNew1" type="password" maxlength="72" autocomplete="new-password"></label>
+            <button class="obtn solid" id="acPwGo">Change password</button><div class="acmsg" id="acPwMsg"></div></div></div>`;
+    P.querySelectorAll('input').forEach(i => i.addEventListener('keydown', (e) => e.stopPropagation()));
+    $('acOut').onclick = () => { Sound.click(); acctLogout(); };
+    const emMsg = (t, ok) => { const m = $('acEmMsg'); if (m) { m.textContent = t || ''; m.className = 'acmsg' + (ok ? ' ok' : t ? ' err' : ''); } };
+    const box = $('acEmBox');
+    const removeBtn = ACCT.em ? `<button class="obtn" id="acEmDel">Remove</button>` : '';
+    (async () => {
+        const cid = ACCT.google || await acctConfig();
+        if (!$('acEmBox')) return;
+        if (cid) {
+            box.innerHTML = `<div class="acrow"><div id="acEmG"></div>${removeBtn}</div>`;
+            acctGoogle($('acEmG'), async (cred) => { emMsg('Checking…', true); const r = await acctApi('email', { tok: ACCT.tok, cred }); if (!r.ok) { emMsg(r.e); return; } acctTake(r.acct); renderAccountPane(); toast('🔐 Your Gmail is verified', 2500); });
+        } else {
+            box.innerHTML = `<div class="acrow"><input id="acEmIn" type="email" maxlength="80" placeholder="you@gmail.com" value="${esc(ACCT.em)}"><button class="obtn solid" id="acEmSave">Save</button>${removeBtn}</div><p class="acsub">Recovery with Google isn't switched on for this server yet; your Gmail is kept for when it is.</p>`;
+            $('acEmIn').addEventListener('keydown', (e) => e.stopPropagation());
+            $('acEmSave').onclick = async () => { const em = $('acEmIn').value.trim().toLowerCase(); if (!/^[a-z0-9][a-z0-9.+_-]{0,63}@(gmail|googlemail)\.com$/.test(em)) { emMsg('Only Gmail addresses (@gmail.com) work'); return; } const r = await acctApi('email', { tok: ACCT.tok, em }); if (!r.ok) { emMsg(r.e); return; } acctTake(r.acct); renderAccountPane(); };
+        }
+        const del = $('acEmDel'); if (del) del.onclick = async () => { const r = await acctApi('email', { tok: ACCT.tok }); if (r.ok) { acctTake(r.acct); renderAccountPane(); } else emMsg(r.e); };
+    })();
+    $('acPwGo').onclick = async () => {
+        const m = $('acPwMsg'), old = $('acOld').value, p = $('acNew1').value;
+        if (p.length < 6) { m.textContent = 'Passwords need at least 6 characters'; m.className = 'acmsg err'; return; }
+        const r = await acctApi('password', { tok: ACCT.tok, old, p });
+        m.textContent = r.ok ? 'Password changed' : r.e; m.className = 'acmsg ' + (r.ok ? 'ok' : 'err');
+        if (r.ok) { $('acOld').value = ''; $('acNew1').value = ''; }
+    };
+}
+
+// ---------- the admin panel: accounts ----------
+$('admAcInfo').addEventListener('click', () => { const u = $('admAcU').value.trim(); if (u) admAct('ainfo', { u }); });
+$('admAcSet').addEventListener('click', () => { const u = $('admAcU').value.trim(), p = $('admAcP').value; if (!u || p.length < 6) { toast('Username, and a password of 6+ characters'); return; } if (confirm(`Set a new password for @${u}?`)) { admAct('apw', { u, p }); $('admAcP').value = ''; } });
+for (const id of ['admAcU', 'admAcP']) $(id).addEventListener('keydown', (e) => e.stopPropagation());
+
+// ---------- start ----------
+acctApplyIdentity();
+acctTitle();
+try { const n = sessionStorage.getItem('wt.note'); if (n) { sessionStorage.removeItem('wt.note'); setTimeout(() => toast(n, 2600), 600); } } catch (e) { /* ignore */ }
+if (acctIn()) acctCheck(); else acctConfig();
