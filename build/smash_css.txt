@@ -87,3 +87,5 @@
         #srTable .r.me { outline: 2px solid #f1c40f; }
         #srTable .t0 { border-left: 4px solid #00d2ff; } #srTable .t1 { border-left: 4px solid #ff3838; }
         @media (max-height: 520px) { #smScore .num { font-size: 1.8rem; } #smBanner .big { font-size: 3.4rem; } }
+        body.smWatching #smBottom, body.smWatching #smReticle, body.smWatching #smCharge, body.smWatching #smTasks, body.smWatching #smLevel, body.smWatching #smTouch { display: none !important; }
+        .smWatchTag { font-size: 1.05rem; background: rgba(0,0,0,0.45); padding: 4px 14px; border-radius: 999px; }

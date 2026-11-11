@@ -18,6 +18,7 @@
         <div class="wgspd" id="wgSpd"></div>
     </div>
     <div id="wgDead" class="hidden"></div>
+    <div id="wgWatch"></div>
     <div id="wgClick" class="hidden">Click to fly with the mouse<small><kbd>Esc</kbd> menu</small></div>
 </div>
 <div id="wingsLobby" class="overlay hidden">

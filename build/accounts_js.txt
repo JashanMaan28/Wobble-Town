@@ -145,6 +145,8 @@ const acctRecent = {};
 function acctGame(g, won, extra = {}) {
     try {
         if (!acctIn()) return;
+        // spectators didn't play
+        if ((g === 'smash' && typeof SM !== 'undefined' && SM.watch) || (g === 'wings' && typeof WG !== 'undefined' && WG.watch) || (g === 'beds' && typeof BW !== 'undefined' && BW.watch)) return;
         const now = Date.now(); if (now - (acctRecent[g] || 0) < 8000) return; acctRecent[g] = now;
         const add = {}; if (won) { add.wins = 1; add['w_' + g] = 1; }
         if (extra.kills > 0) add.kills = Math.round(extra.kills); if (extra.beds > 0) add.beds = Math.round(extra.beds);

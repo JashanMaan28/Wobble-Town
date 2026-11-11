@@ -11,7 +11,8 @@ const TV = { x: 151, y: 10.35, z: -54.86, w: 12.8, h: 7.2, ch: 1, t: 0, drawT: 0
 const TV_CH = [
     { id: 'soccer', n: 'Wobbly Soccer', col: '#f1c40f' },
     { id: 'brawl', n: 'Wobble Brawl', col: '#b56cff' },
-    { id: 'kart', n: 'Wobble Kart', col: '#ff5a3c' }
+    { id: 'kart', n: 'Wobble Kart', col: '#ff5a3c' },
+    { id: 'live', n: 'Live: Players', col: '#2ee6a6' }
 ];
 const TV_KEY = 'wobbleTown.tv.v1';
 try { const c = +localStorage.getItem(TV_KEY); if (c >= 0 && c < TV_CH.length) TV.ch = c; } catch (e) { /* ignore */ }
@@ -31,7 +32,7 @@ function tvBuildTown() {
     deco(cx - 6.5, 2.2, sz + 0.9, cx + 6.5, 5.2, sz + 1.6, cush);
     solid(cx - 7.3, 0.5, sz - 1.6, cx - 6.5, 3.4, sz + 1.6, wood); solid(cx + 6.5, 0.5, sz - 1.6, cx + 7.3, 3.4, sz + 1.6, wood);
     for (const dx of [-4.2, 0, 4.2]) { addSeat(cx + dx, 2.2, sz - 0.2, Math.PI, 'Sofa'); seats[seats.length - 1].tv = true; }
-    interacts.push({ pos: new V3(cx, 0.5, z + 4), r: 7.5, h: 4, text: 'Change channel', obj: 'Wobble TV', act: () => tvNext() });
+    interacts.push({ pos: new V3(cx, 0.5, z + 4), r: 7.5, h: 4, text: 'Watch TV', obj: 'Wobble TV', act: () => tvZoomOpen() });
 }
 function tvInit() {
     if (TV.built) return; TV.built = true;
@@ -49,14 +50,15 @@ function tvInit() {
     const sun = new THREE.DirectionalLight('#fff3dc', 2.2); sun.position.set(120, 200, 90); TV.scene.add(sun);
     TV.lights = { sun };
 }
-function tvNext() {
-    TV.ch = (TV.ch + 1) % TV_CH.length;
+function tvNext(dir = 1) {
+    TV.ch = (TV.ch + dir + TV_CH.length) % TV_CH.length; TV.liveSel = 0;
     try { localStorage.setItem(TV_KEY, String(TV.ch)); } catch (e) { /* ignore */ }
     TV.switchT = 1.6; TV.drawT = 0;
     Sound.tone(220, 0.05, 'square', 0.03); Sound.noise(0.25, 0.04, 3000, 0.5);
     tvStopAll(true);
+    if (TV.zoom) tvZoomUi();
 }
-function tvPrompt() { return { text: 'Change channel', obj: 'Wobble TV · ' + TV_CH[TV.ch].n, act: () => tvNext(), anchor: new V3(TV.x, TV.y + TV.h / 2 + 1, TV.z) }; }
+function tvPrompt() { return { text: 'Watch TV', obj: 'Wobble TV · ' + TV_CH[TV.ch].n, act: () => tvZoomOpen(), anchor: new V3(TV.x, TV.y + TV.h / 2 + 1, TV.z) }; }
 
 // ---------- channel 1: the real soccer game, CPU vs CPU ----------
 const TV_SOCCER_HOOK = `
@@ -320,7 +322,8 @@ function tvOverlay() {
     if (Math.floor(simT * 1.6) % 2) { g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(W - 120, 45, 9, 0, 7); g.fill(); }
     g.fillStyle = '#fff'; g.font = '900 26px "Segoe UI", Arial, sans-serif'; g.fillText('LIVE', W - 100, 46);
     g.font = '800 22px "Segoe UI", Arial, sans-serif';
-    if (C.id === 'soccer') {
+    if (C.id === 'live') tvLiveDraw(g, W, H);
+    else if (C.id === 'soccer') {
         const I = tvSoccerInfo();
         if (I) {
             const txt = `${I.a}  –  ${I.b}`; pill(W / 2 - 150, H - 74, 300, 50, 'rgba(0,0,0,0.65)');
@@ -374,6 +377,7 @@ function tvStopAll(keepCur) {
 }
 function tvFrame(dt) {
     if (!gameActive || !me || TV.x === undefined) return;
+    tvReturn(dt);
     const near = !mgBusy() && !soc.active && Math.hypot(me.pos.x - TV.x, me.pos.z - TV.z) < 95 && me.pos.y < 40;
     const toTv = new V3(TV.x - camera.position.x, TV.y - camera.position.y, TV.z - camera.position.z), fwd = new V3(); camera.getWorldDirection(fwd);
     const seen = near && toTv.dot(fwd) > 0 && camera.position.z > TV.z;
@@ -385,11 +389,14 @@ function tvFrame(dt) {
     tvInit();
     TV.idleT = 0; TV.live = true; TV.t += dt;
     // sitting on the sofa: look at the TV
-    if (me.seat && me.seat.tv) { if (!TV.sat) { TV.sat = true; cam.yaw = 0; cam.pitch = 0.08; cam.distT = 8; toast('📺 Watching Wobble TV · E changes the channel', 2200); } } else TV.sat = false;
+    if (me.seat && me.seat.tv) { if (!TV.sat) { TV.sat = true; cam.yaw = 0; cam.pitch = 0.08; cam.distT = 8; toast('📺 Wobble TV · E to watch up close', 2200); } } else TV.sat = false;
     TV.switchT = Math.max(0, TV.switchT - dt);
     const C = TV_CH[TV.ch];
     const M = TV.screen.material;
-    if (C.id === 'soccer') {
+    if (C.id === 'live') {
+        tvSoccerStop(); for (const id of Object.keys(TV.sims)) tvDropSim(id);
+        if (M.map) { M.map = null; M.needsUpdate = true; } M.color.set('#0a1424');
+    } else if (C.id === 'soccer') {
         tvSoccerStart();
         const S = TV.soccer;
         if (S && S.tex) { if (M.map !== S.tex) { M.map = S.tex; M.color.set('#ffffff'); M.needsUpdate = true; } }
@@ -412,5 +419,123 @@ function tvFrame(dt) {
         }
     }
     TV.ovT -= dt; if (TV.ovT <= 0 || TV.switchT > 0) { TV.ovT = 1 / 10; tvOverlay(); }
+    if (TV.zoom) { TV.uiT = (TV.uiT || 0) - dt; if (TV.uiT <= 0) { TV.uiT = 1; tvZoomUi(); } }
 }
 mgRegister({ id: '_tv', buildTown: () => tvBuildTown() });
+
+// =====================================================================
+//  WATCHING UP CLOSE: E at the TV fills the screen with it. ◀ ▶ (or A / D) change the channel,
+//  Esc closes it. Channel 4 is the live board: every match people are playing right now, with a
+//  Spectate button. Spectating from here brings you back to the TV when you stop watching.
+// =====================================================================
+const TV_GAMES = { arena: ['🎯', 'Wobble Strike'], kart: ['🏎️', 'Wobble Kart'], brawl: ['🥊', 'Wobble Brawl'], prop: ['🪑', 'Prop Hunt'], camo: ['🎨', 'Paint & Seek'], smash: ['🏸', 'Wobbly Smash'], wings: ['✈️', 'Wobble Wings'], beds: ['🛏️', 'Wobble Beds'], soccer: ['⚽', 'Wobbly Soccer'], cards: ['🃏', 'Bluff Café cards'] };
+const TVZ = { pos: new V3(), look: new V3() };
+// every match being played by people right now
+function tvLiveList() {
+    const L = [];
+    if (!Net.on) return L;
+    for (const g in Net.rooms) {
+        if (!TV_GAMES[g]) continue;
+        for (const r of Net.rooms[g] || []) if (r.state === 'playing' && r.members && r.members.length) L.push({ g, room: r.id, members: r.members, at: r.at, watchers: r.watchers || 0, mine: r.members.includes(Net.id) });
+    }
+    return L.sort((a, b) => b.members.length - a.members.length || (a.at || 0) - (b.at || 0));
+}
+const tvAge = (at) => { const s = Math.max(0, Math.floor((Date.now() - (at || Date.now())) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+function tvLiveDraw(g, W, H) {
+    const L = tvLiveList();
+    g.textAlign = 'left';
+    g.fillStyle = '#2ee6a6'; g.font = '900 40px "Segoe UI", Arial, sans-serif'; g.fillText('LIVE IN WOBBLE TOWN', 40, 118);
+    g.fillStyle = '#9fb3c8'; g.font = '700 21px "Segoe UI", Arial, sans-serif';
+    g.fillText(!Net.on ? 'Not connected to the multiplayer server' : L.length ? `${L.length} match${L.length === 1 ? '' : 'es'} on · ${TV.zoom ? 'pick one below to spectate' : 'press E at the TV to spectate'}` : 'No matches on right now · start one and you\'re on TV!', 42, 156);
+    const sel = TV.zoom ? clamp(TV.liveSel || 0, 0, Math.max(0, L.length - 1)) : -1;
+    L.slice(0, 6).forEach((r, n) => {
+        const y = 186 + n * 62, G = TV_GAMES[r.g];
+        g.fillStyle = n === sel ? 'rgba(46,230,166,0.28)' : 'rgba(255,255,255,0.07)'; g.beginPath(); g.roundRect(36, y, W - 72, 52, 14); g.fill();
+        if (n === sel) { g.strokeStyle = '#2ee6a6'; g.lineWidth = 3; g.stroke(); }
+        g.font = '30px "Segoe UI Emoji", "Apple Color Emoji", sans-serif'; g.fillStyle = '#fff'; g.fillText(G[0], 52, y + 27);
+        g.font = '900 23px "Segoe UI", Arial, sans-serif'; g.fillText(G[1], 100, y + 18);
+        const who = r.members.slice(0, 4).map(id => Net.nameOf(id)).join(', ') + (r.members.length > 4 ? ` +${r.members.length - 4}` : '');
+        g.fillStyle = '#c8d6e5'; g.font = '700 17px "Segoe UI", Arial, sans-serif'; g.fillText(who.length > 58 ? who.slice(0, 56) + '…' : who, 100, y + 39);
+        g.textAlign = 'right'; g.fillStyle = '#ffd23f'; g.font = '900 22px "Segoe UI", Arial, sans-serif'; g.fillText(tvAge(r.at), W - 56, y + 18);
+        g.fillStyle = '#9fb3c8'; g.font = '700 16px "Segoe UI", Arial, sans-serif'; g.fillText(`${r.members.length} playing${r.watchers ? ` · 👁 ${r.watchers}` : ''}`, W - 56, y + 39); g.textAlign = 'left';
+    });
+    if (L.length > 6) { g.fillStyle = '#9fb3c8'; g.font = '700 18px "Segoe UI", Arial, sans-serif'; g.fillText(`+${L.length - 6} more`, 42, 186 + 6 * 62 + 14); }
+}
+function tvZoomOpen() {
+    if (mgBusy() || TV.zoom) return;
+    TV.zoom = true; TV.liveSel = 0; TV.uiT = 0;
+    TVZ.pos.copy(camera.position);
+    const fwd = new V3(); camera.getWorldDirection(fwd); TVZ.look.copy(camera.position).addScaledVector(fwd, 10);
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (TV.rt) TV.rt.setSize(1280, 720);
+    $('tvZoom').classList.remove('hidden'); document.body.classList.add('tvZoomed'); recalcUi();
+    tvZoomUi(); Sound.pop();
+}
+function tvZoomClose() {
+    if (!TV.zoom) return;
+    TV.zoom = false;
+    if (TV.rt) TV.rt.setSize(768, 432);
+    $('tvZoom').classList.add('hidden'); document.body.classList.remove('tvZoomed'); recalcUi();
+}
+// the camera fills the view with the screen (the bar sits under it)
+function tvZoomCam(dt) {
+    // the screen at the top of the view with a little margin, room for the controls underneath
+    const t = Math.tan(camera.fov * Math.PI / 360), d = Math.max(TV.h * 0.61 / t, TV.w * 0.53 / (t * camera.aspect));
+    const yc = TV.y + TV.h * 0.53 - d * t;
+    const want = new V3(TV.x, yc, TV.z + d), look = new V3(TV.x, yc, TV.z);
+    const k = 1 - Math.pow(0.0015, dt);
+    TVZ.pos.lerp(want, k); TVZ.look.lerp(look, k);
+    camera.position.copy(TVZ.pos); camera.lookAt(TVZ.look);
+    sky.position.copy(camera.position);
+}
+function tvZoomUi() {
+    const C = TV_CH[TV.ch];
+    $('tvzName').innerHTML = `<b style="color:${C.col}">CH ${TV.ch + 1}</b> ${esc(C.n)}`;
+    const box = $('tvzLive');
+    if (C.id !== 'live') { box.innerHTML = ''; box.classList.add('hidden'); return; }
+    const L = tvLiveList(); box.classList.remove('hidden');
+    TV.liveSel = clamp(TV.liveSel || 0, 0, Math.max(0, L.length - 1));
+    const key = JSON.stringify(L.map(r => [r.g, r.room, r.members.length, r.watchers])) + TV.liveSel + Net.on;
+    if (key === TV.uiKey && box.innerHTML) return; TV.uiKey = key;
+    if (!L.length) { box.innerHTML = `<div class="tvznone">${Net.on ? 'Nothing on right now. Start a match and it shows up here.' : 'Not connected to the multiplayer server.'}</div>`; return; }
+    box.innerHTML = L.slice(0, 6).map((r, n) => `<button class="obtn${n === TV.liveSel ? ' solid' : ''}" data-n="${n}" ${r.mine ? 'disabled' : ''}>${TV_GAMES[r.g][0]} ${esc(TV_GAMES[r.g][1])} · ${r.members.length} <small>${r.mine ? 'you\'re in it' : '👁 Spectate'}</small></button>`).join('');
+    box.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { Sound.click(); tvSpectate(+b.dataset.n); });
+}
+function tvSpectate(n) {
+    const r = tvLiveList()[n]; if (!r || r.mine) return;
+    if (!xCanWatch(r.g)) { toast('Watching isn\'t available for that game yet'); return; }
+    tvZoomClose();
+    TV.ret = { t: 0, armed: false };
+    if (r.g === 'cards') { TV.ret = null; xWatch('cards'); return; }
+    xWatch(r.g, r.room);
+}
+// you spectated from the TV: when you stop watching, you're back on the sofa side of the TV
+function tvReturn(dt) {
+    const R = TV.ret; if (!R) return;
+    R.t += dt;
+    if (mgBusy()) { R.armed = true; return; }
+    if (!R.armed) { if (R.t > 8) TV.ret = null; return; }
+    if (R.t < 0.3) return;
+    TV.ret = null;
+    mgFreeMe(); me.pos.set(TV.x, 0.6, TV.z + 6.5); me.vel.set(0, 0, 0); me.yaw = Math.PI;
+    cam.yaw = 0; cam.pitch = 0.12; cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
+    setTimeout(() => { if (!mgBusy()) tvZoomOpen(); }, 400);
+}
+$('tvzPrev').addEventListener('click', () => { Sound.click(); tvNext(-1); });
+$('tvzNext').addEventListener('click', () => { Sound.click(); tvNext(1); });
+$('tvzClose').addEventListener('click', () => { Sound.click(); tvZoomClose(); });
+// keys while it's up: arrows / A D change the channel, up / down pick a match, Enter spectates, E or Esc close
+window.addEventListener('keydown', (e) => {
+    if (!TV.zoom || e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    const c = e.code, live = TV_CH[TV.ch].id === 'live';
+    let done = true;
+    if (c === 'ArrowLeft' || c === 'KeyA') { if (!e.repeat) { Sound.click(); tvNext(-1); } }
+    else if (c === 'ArrowRight' || c === 'KeyD') { if (!e.repeat) { Sound.click(); tvNext(1); } }
+    else if (live && (c === 'ArrowUp' || c === 'KeyW')) { TV.liveSel = Math.max(0, (TV.liveSel || 0) - 1); tvZoomUi(); TV.ovT = 0; }
+    else if (live && (c === 'ArrowDown' || c === 'KeyS')) { TV.liveSel = (TV.liveSel || 0) + 1; tvZoomUi(); TV.ovT = 0; }
+    else if (c === 'Enter' && live) { if (!e.repeat) tvSpectate(TV.liveSel || 0); }
+    else if (c === 'KeyE' || c === 'Escape') { if (!e.repeat) tvZoomClose(); }
+    else done = false;
+    if (done) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+mgRegister({ id: '_tvzoom', overlays: ['tvZoom'], closeLobby: () => tvZoomClose(), onEnter: () => { if (TV_CH[TV.ch].id === 'live') tvSpectate(TV.liveSel || 0); return true; } });

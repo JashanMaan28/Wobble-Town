@@ -49,3 +49,8 @@
         #wrTable .r.me { outline: 2px solid #ffd23f; }
         #wrTable .t0 { border-left: 4px solid #4cc9ff; } #wrTable .t1 { border-left: 4px solid #ff5a5a; }
         .touch #wgBottom .wgk small { display: none; }
+        #wgWatch { display: none; position: absolute; bottom: 28px; left: 0; right: 0; text-align: center; font-size: 1.15rem; text-shadow: 0 2px 0 rgba(0,0,0,0.5); }
+        #wgWatch small { display: block; font-size: 0.9rem; color: #dfe6e9; margin-top: 3px; }
+        body.wgWatching #wgWatch { display: block; }
+        body.wgWatching .wgk, body.wgWatching .wgb:not(:first-child), body.wgWatching #wgCross { display: none !important; }
+        body.wgWatching #wgBottom { bottom: 86px; }

@@ -74,6 +74,7 @@ function smAddXp(n) {
     smSaveProg(); smRenderProg();
 }
 function smTask(id, n = 1) {
+    if (SM.watch) return;
     let changed = false;
     for (let i = 0; i < SMP.active.length; i++) {
         const t = SMP.active[i]; if (t.id !== id) continue;
@@ -751,14 +752,15 @@ function smShowResults(res) {
     SM.over = true; SM.state = 'over'; SM.ptWinner = (res.sc || SM.score)[0] > (res.sc || SM.score)[1] ? 0 : 1;
     const sc = res.sc || SM.score, myTeam = SM.me ? SM.me.team : 0, won = sc[myTeam] > sc[1 - myTeam];
     smTask('play'); if (won) smTask('win');
-    smAddXp((won ? 150 : 60) + sc[myTeam] * 5);
+    if (!SM.watch) smAddXp((won ? 150 : 60) + sc[myTeam] * 5);
     $('srTitle').innerHTML = won ? 'VICTORY' : 'DEFEAT'; $('srTitle').style.color = won ? '#f1c40f' : '#ff6b6b';
+    if (SM.watch) { $('srTitle').innerHTML = sc[0] > sc[1] ? 'HOME WINS' : 'AWAY WINS'; $('srTitle').style.color = SM_COL[sc[0] > sc[1] ? 0 : 1]; }
     $('srScore').innerHTML = `<span class="h">${sc[0]}</span> – <span class="a">${sc[1]}</span>`;
     $('srSub').textContent = `${smFmt(res.clock || SM.clock)} · +${SM.xp} XP · Smash level ${SMP.lvl}`;
     const rows = (res.rows || smResRows()).slice().sort((a, b) => a.t - b.t || b.h - a.h);
     $('srTable').innerHTML = `<div class="r hd"><span>PLAYER</span><span>HITS</span><span>SMASHES</span><span>SETS</span><span>WINNERS</span></div>` +
         rows.map(r => `<div class="r t${r.t}${SM.me && r.i === SM.me.i ? ' me' : ''}"><span>${esc(r.name)}${r.gone ? ' <i>(left)</i>' : ''}</span><span>${r.h}</span><span>${r.s}</span><span>${r.st}</span><span>${r.w}</span></div>`).join('');
-    $('srAgain').innerHTML = SM.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
+    $('srAgain').innerHTML = SM.watch ? 'Back to town <small>Enter</small>' : SM.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
     $('smashResults').classList.remove('hidden'); recalcUi();
     if (document.pointerLockElement) document.exitPointerLock();
     if (won) { Sound.win(); confetti(me.pos); } else Sound.door();
@@ -768,7 +770,8 @@ const smFmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Ma
 // =====================================================================
 //  SIMULATION
 // =====================================================================
-function smCamDir() { const a = SM.cam.yaw + (SM.me && SM.me.side < 0 ? Math.PI : 0), p = SM.cam.pitch; return { x: Math.sin(a) * Math.cos(p), y: -Math.sin(p), z: -Math.cos(a) * Math.cos(p), a }; }
+const smEye = () => SM.me || (SM.watch ? SM.ents[SM.follow] || null : null);
+function smCamDir() { const E = smEye(), a = SM.cam.yaw + (E && E.side < 0 ? Math.PI : 0), p = SM.cam.pitch; return { x: Math.sin(a) * Math.cos(p), y: -Math.sin(p), z: -Math.cos(a) * Math.cos(p), a }; }
 function smMove(e, dt, ctl) {
     e.hitCD = Math.max(0, e.hitCD - dt); e.dashCD = Math.max(0, e.dashCD - dt); e.powerCD = Math.max(0, e.powerCD - dt);
     e.slowT = Math.max(0, e.slowT - dt); e.boostT = Math.max(0, e.boostT - dt);
@@ -847,7 +850,7 @@ function smStep(dt, inp) {
     if (SM.hitStop > 0) { SM.hitStop -= dt; return; }
     SM.time += dt; SM.stateT += dt;
     const st = SM.state;
-    if (st === 'countdown') {
+    if (st === 'countdown' && !SM.watch) {
         const n = 3 - Math.floor(SM.stateT);
         if (n !== SM.cdN && n >= 1) { SM.cdN = n; smBanner(String(n), '', '#ffffff', 0.8); smSnd.beep(false); }
         if (SM.stateT >= 3) { SM.state = 'serve'; SM.stateT = 0; smBanner('GO!', `FIRST TO ${SM.cfg.target}`, '#f1c40f', 0.9); smSnd.beep(true); smSnd.whistle(); }
@@ -1077,7 +1080,29 @@ function smAnimate(dt) {
     C.body.instanceMatrix.needsUpdate = true; C.head.instanceMatrix.needsUpdate = true;
     smUpdateFx(dt);
 }
+// spectators: ride along behind one player (click for the next one)
+function smWatchFrame(dt) {
+    const L = SM.ents.filter(q => !q.gone); if (!L.length) return;
+    if (!SM.ents[SM.follow] || SM.ents[SM.follow].gone) SM.follow = L[0].i;
+    const e = SM.ents[SM.follow], C = SM.cam, f = smCamDir();
+    const goal = new V3(e.ch.pos.x, e.ch.pos.y * 0.5 + 2.6 * SMS, e.ch.pos.z);
+    C.focus.lerp(goal, 1 - Math.pow(0.002, dt));
+    const d = C.dist * SMS * 1.25;
+    camera.position.set(C.focus.x - f.x * d, Math.max(1.5, C.focus.y - f.y * d), C.focus.z - f.z * d);
+    camera.lookAt(C.focus.x + f.x * 6, C.focus.y + f.y * 6, C.focus.z + f.z * 6);
+    if (SM.shake > 0) { camera.position.x += (Math.random() - 0.5) * SM.shake * 0.7; camera.position.y += (Math.random() - 0.5) * SM.shake * 0.7; SM.shake = Math.max(0, SM.shake - dt * 1.6); }
+    camera.updateMatrixWorld(); sky.position.copy(camera.position);
+    SMV.aim.material.opacity = 0; SMV.wallMark.material.opacity = 0; SMV.land.material.opacity = Math.max(0, SMV.land.material.opacity - dt * 2);
+    smShuttleVis();
+    smHud();
+}
+function smWatchNext(dir) {
+    const L = SM.ents.filter(q => !q.gone); if (!L.length) return;
+    const k = L.findIndex(q => q.i === SM.follow);
+    SM.follow = L[(k + dir + L.length) % L.length].i; SM.hud = {}; Sound.click();
+}
 function smFrame(dt) {
+    if (SM.active && SM.watch) { smWatchFrame(dt); return; }
     if (!SM.active || !SM.me) return;
     const e = SM.me, C = SM.cam;
     if (isTouch) {   // touch drags turn the town camera: follow its changes
@@ -1110,7 +1135,23 @@ function smFrame(dt) {
     SM.aimWall = !!r.wall; SM.aimWallP = r.wall; SM.aimBad = r.netted || r.z * e.side > -0.05 || Math.abs(r.z) > SM_L;
     SM.aim.set(e.p.x + Math.sin(f.a) * 10, 0, e.p.z - Math.cos(f.a) * 10);   // which way you face while swinging
     SM.aimShow = { x: clamp(r.x, -SM_HW, SM_HW), z: r.z };
-    // shuttle, its shadow, trail, aim ring, landing marker
+    smShuttleVis();
+    // aim ring, landing marker
+    const S = SMSH, sp = Math.hypot(S.vx, S.vy, S.vz);
+    SMV.trailMat.opacity = clamp((sp - 8) / 20, 0, 0.8); SMV.trailMat.color.set(SM.lastKind === 'smash' ? '#f1c40f' : S.curve ? '#c39bff' : '#ffffff');
+    const ch = e.charging ? clamp(e.chargeT / SM_CHARGE_T, 0, 1) : 0;
+    SMV.aim.position.set(SM.aimShow.x, 0.035, SM.aimShow.z); SMV.aim.scale.setScalar(1 - ch * 0.35);
+    SMV.aim.material.opacity = (SM.state === 'rally' || SM.state === 'serve') && !SM.over && !(SM.aimMate && ch < 1) ? 0.55 + Math.sin(simT * 6) * 0.15 : 0;
+    SMV.aim.material.color.set(SM.aimBad ? '#ff4d4d' : ch >= 1 || e.overdrive ? '#ff9f43' : SM.aimWall ? '#00e5ff' : '#f1c40f');
+    if (SM.aimWall && SM.aimWallP && SMV.aim.material.opacity > 0) {
+        const W = SM.aimWallP; SMV.wallMark.position.set(Math.sign(W.x) * (SM_HW + 0.02), W.y, W.z); SMV.wallMark.material.opacity = 0.85;
+    } else SMV.wallMark.material.opacity = 0;
+    if (SM.state === 'rally' && SMPRED.landN && SMPRED.land.z * e.side > 0) { SMV.land.position.set(SMPRED.land.x, 0.03, SMPRED.land.z); SMV.land.material.color.set(Math.abs(SMPRED.land.z) > SM_L ? '#ff6b6b' : '#ffffff'); SMV.land.material.opacity = 0.35; }
+    else if (SM.state !== 'point' && SM.state !== 'ending') SMV.land.material.opacity = Math.max(0, SMV.land.material.opacity - dt * 2);
+    smHud();
+}
+// the shuttle, its shadow and trail
+function smShuttleVis() {
     const S = SMSH, sh = SMV.sh, sp = Math.hypot(S.vx, S.vy, S.vz);
     sh.position.set(S.px, S.py, S.pz);
     if (S.held) sh.lookAt(SMX + S.px * SMS, (S.py + 1) * SMS, SMZ + S.pz * SMS);
@@ -1124,17 +1165,6 @@ function smFrame(dt) {
     const arr = SMV.trail.geometry.attributes.position.array;
     for (let i = 0; i < 26; i++) { const j = Math.min(i, TP.length / 3 - 1); if (j < 0) { arr[i * 3] = S.px; arr[i * 3 + 1] = S.py; arr[i * 3 + 2] = S.pz; } else { arr[i * 3] = TP[j * 3]; arr[i * 3 + 1] = TP[j * 3 + 1]; arr[i * 3 + 2] = TP[j * 3 + 2]; } }
     SMV.trail.geometry.attributes.position.needsUpdate = true;
-    SMV.trailMat.opacity = clamp((sp - 8) / 20, 0, 0.8); SMV.trailMat.color.set(SM.lastKind === 'smash' ? '#f1c40f' : S.curve ? '#c39bff' : '#ffffff');
-    const ch = e.charging ? clamp(e.chargeT / SM_CHARGE_T, 0, 1) : 0;
-    SMV.aim.position.set(SM.aimShow.x, 0.035, SM.aimShow.z); SMV.aim.scale.setScalar(1 - ch * 0.35);
-    SMV.aim.material.opacity = (SM.state === 'rally' || SM.state === 'serve') && !SM.over && !(SM.aimMate && ch < 1) ? 0.55 + Math.sin(simT * 6) * 0.15 : 0;
-    SMV.aim.material.color.set(SM.aimBad ? '#ff4d4d' : ch >= 1 || e.overdrive ? '#ff9f43' : SM.aimWall ? '#00e5ff' : '#f1c40f');
-    if (SM.aimWall && SM.aimWallP && SMV.aim.material.opacity > 0) {
-        const W = SM.aimWallP; SMV.wallMark.position.set(Math.sign(W.x) * (SM_HW + 0.02), W.y, W.z); SMV.wallMark.material.opacity = 0.85;
-    } else SMV.wallMark.material.opacity = 0;
-    if (SM.state === 'rally' && SMPRED.landN && SMPRED.land.z * e.side > 0) { SMV.land.position.set(SMPRED.land.x, 0.03, SMPRED.land.z); SMV.land.material.color.set(Math.abs(SMPRED.land.z) > SM_L ? '#ff6b6b' : '#ffffff'); SMV.land.material.opacity = 0.35; }
-    else if (SM.state !== 'point' && SM.state !== 'ending') SMV.land.material.opacity = Math.max(0, SMV.land.material.opacity - dt * 2);
-    smHud();
 }
 function smSet$(id, v) { if (SM.hud[id] !== v) { SM.hud[id] = v; $(id).innerHTML = v; } }
 const SM_POWER_ICONS = {
@@ -1146,6 +1176,13 @@ function smHud() {
     const e = SM.me;
     smSet$('smHome', String(SM.score[0])); smSet$('smAway', String(SM.score[1]));
     smSet$('smTgt', `${SM.cfg.target} POINTS<br>TO WIN`); smSet$('smClock', smFmt(SM.clock));
+    if (!e) {   // spectating
+        const w = SM.ents[SM.follow];
+        smSet$('smMsg', `<span class="smWatchTag">👁 WATCHING${w ? ` · <b style="color:${SM_COL[w.team]}">${esc(w.name)}</b>` : ''}</span><small>${isTouch ? 'Tap' : '<kbd>Click</kbd>'} next player · <kbd>Esc</kbd> → Stop watching</small>`);
+        smSet$('smTouches', ''); $('smFrost').style.opacity = 0;
+        $('smClick').classList.toggle('hidden', isTouch || document.pointerLockElement === canvas || SM.over || uiOpen);
+        return;
+    }
     const pct = Math.floor(e.meter);
     smSet$('smUltPct', pct + '%'); $('smUltFill').style.width = pct + '%'; $('smUlt').classList.toggle('ready', pct >= 100);
     const pc = $('smAPower');
@@ -1189,6 +1226,8 @@ function smStart(net) {
     $('smashLobby').classList.add('hidden'); $('smashResults').classList.add('hidden');
     mgFreeMe(); if (me.dead) { me.deadT = 99; me.updateDead(0); }
     SM.net = net ? { host: net.host } : null;
+    SM.watch = !!(net && net.watch); SM.follow = 0;
+    document.body.classList.toggle('smWatching', SM.watch);
     SM.active = true; SM.over = false; SM.time = 0; SM.clock = 0; SM.score = [0, 0]; SM.server = [0, 0]; SM.xp = 0; SM.hud = {}; SM.flagT = 0;
     SM.serveTeam = net ? (net.cfg && net.cfg.first) || 0 : (Math.random() < 0.5 ? 0 : 1);
     for (const k in SM.inp) SM.inp[k] = false; SM.held = null;
@@ -1198,18 +1237,24 @@ function smStart(net) {
     const roster = net ? net.roster : smLocalRoster();
     SM.me = null;
     SM.ents = roster.map((r, i) => smMakeEnt(r, i, net));
-    if (!SM.me) { SM.active = false; for (const e of SM.ents) smDropEnt(e); SM.ents = []; toast('Could not join that game'); return; }
+    if (!SM.me && !SM.watch) { SM.active = false; for (const e of SM.ents) smDropEnt(e); SM.ents = []; toast('Could not join that game'); return; }
     SM.group.visible = true;
-    me.spawnFn = () => new V3(SMX + SM.me.home.x * SMS, 0, SMZ + SM.me.home.z * SMS); me.spawnYaw = SM.me.side > 0 ? 0 : Math.PI;
+    if (SM.watch) { me.vel.set(0, 0, 0); if (me.tag) me.tag.visible = false; }
+    else { me.spawnFn = () => new V3(SMX + SM.me.home.x * SMS, 0, SMZ + SM.me.home.z * SMS); me.spawnYaw = SM.me.side > 0 ? 0 : Math.PI; }
     mgStart('smash');
     camera.fov = 66; camera.updateProjectionMatrix();
     $('smashHud').classList.remove('hidden');
-    $('smPowerLbl').textContent = SM_POWERS[SM.me.power].name.toLowerCase(); $('smPowerIcon').innerHTML = SM_POWER_ICONS[SM.me.power]; $('smUltName').textContent = SM_ULTS[SM.me.ult].name;
+    if (SM.me) { $('smPowerLbl').textContent = SM_POWERS[SM.me.power].name.toLowerCase(); $('smPowerIcon').innerHTML = SM_POWER_ICONS[SM.me.power]; $('smUltName').textContent = SM_ULTS[SM.me.ult].name; }
     smRenderProg();
     smResetPositions();
     for (const e of SM.ents) if (!e.local) smPlace(e, e.home.x, e.home.z);
     SM.cam.yaw = 0; SM.cam.pitch = 0.27; SM.cam.focus.set(me.pos.x, 2.6 * SMS, me.pos.z);
     SM.state = 'countdown'; SM.stateT = 0; SM.cdN = 4;
+    if (SM.watch) {   // the match is already going: skip the countdown (the host's sync brings the score within a second or two)
+        const e0 = SM.ents[0]; if (e0) SM.cam.focus.set(e0.ch.pos.x, 2.6 * SMS, e0.ch.pos.z);
+        SM.clock = Math.max(0, (Date.now() - (net.at || Date.now())) / 1000 - 3); SM.state = 'serve'; SM.stateT = 0; SM.cdN = 0;
+        smBanner('👁 WATCHING', 'Wobbly Smash', '#f1c40f', 1.6);
+    }
     smDrawJumbo();
     recalcUi();
     if (!isTouch) lockPointer();
@@ -1221,8 +1266,10 @@ function smClear() {
 }
 function smLeave(keepLobby) {
     if (!SM.active) return;
-    const wasNet = SM.net; SM.net = null;
-    if (wasNet && keepLobby !== true) Net.mleave('smash');
+    const wasNet = SM.net, wasWatch = SM.watch; SM.net = null; SM.watch = false;
+    document.body.classList.remove('smWatching');
+    if (wasWatch) { Net.munwatch('smash'); keepLobby = false; }
+    else if (wasNet && keepLobby !== true) Net.mleave('smash');
     smClear();
     SM.active = false; SM.over = false; SM.state = 'idle';
     SM.group.visible = false;
@@ -1239,7 +1286,7 @@ function smLeave(keepLobby) {
     if (keepLobby === true) { smOpenLobby(); return; }
     toast('Back in Wobble Town');
 }
-function smAgain() { if (SM.net || (Net.on && Net.inLobby('smash'))) { smLeave(true); return; } smStart(); }
+function smAgain() { if (SM.watch) { smLeave(); return; } if (SM.net || (Net.on && Net.inLobby('smash'))) { smLeave(true); return; } smStart(); }
 function smSeg(el, key, opts) {
     el.innerHTML = opts.map(([v, l]) => `<button data-v="${v}" class="${String(SM.cfg[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('');
     el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
@@ -1440,6 +1487,7 @@ mgRegister({
     animate: (dt) => smAnimate(dt),
     key: (e) => smKey(e),
     mouseDown(e) {
+        if (SM.watch && !SM.over) { if (document.pointerLockElement !== canvas && !isTouch) lockPointer(); else smWatchNext(e.button === 2 ? -1 : 1); return true; }
         if (SM.over || !SM.me) return true;
         if (e.button === 0 && !SM.me.charging) { SM.inp.down = true; SM.held = 'mouse'; }
         if (e.button === 2) SM.inp.set = true;
@@ -1457,7 +1505,9 @@ mgRegister({
     pointerLock: true,
     lockPaused: () => SM.over,
     preventKeys: ['KeyQ', 'KeyE', 'KeyF', 'Digit1', 'Digit2'],
-    leave: () => smLeave(), reset: () => { if (SM.me && SM.me.local) smPlace(SM.me, SM.me.home.x, SM.me.home.z); }, leaveLabel: 'Leave Wobbly Smash',
+    leave: () => smLeave(), reset: () => { if (SM.me && SM.me.local) smPlace(SM.me, SM.me.home.x, SM.me.home.z); }, get leaveLabel() { return SM.watch ? 'Stop watching' : 'Leave Wobbly Smash'; },
+    get hideMe() { return !!SM.watch; },
+    watch: (m) => { if (SM.active) smLeave(true); $('smashLobby').classList.add('hidden'); smStart({ roster: m.roster, cfg: m.cfg, host: m.host, watch: true, at: m.at }); },
     light() { if (!SM.active) return false; applyTrackLight(SM_LIGHT, me ? me.pos : new V3(SMX, 0, SMZ)); return true; },
     bloom: () => SM_LIGHT.bloom,
     prompt: () => null

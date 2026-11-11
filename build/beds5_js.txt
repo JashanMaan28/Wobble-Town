@@ -78,7 +78,8 @@ function bwStep(dt, inp) {
         bwEntTick(e, dt, ctl);
     }
     // you, while you're out: fly around and watch
-    if (BW.me && !BW.me.alive && BW.me.out && BW.spec) {
+    if (BW.watch && BW.follow >= 0 && (inp.x || inp.y || inp.jump)) { BW.follow = -1; BW.hudKey = {}; }
+    if (BW.me && !BW.me.alive && BW.me.out && BW.spec && !(BW.watch && BW.follow >= 0)) {
         const S = BW.spec, f = bwDir(BW.yaw, BW.pitch), rx = -Math.cos(BW.yaw), rz = Math.sin(BW.yaw), sp = 14 * dt;
         S.x += (f.x * inp.y + rx * inp.x) * sp; S.y += (f.y * inp.y) * sp + ((inp.jump ? 1 : 0) - (keys.ShiftLeft || keys.ShiftRight ? 1 : 0)) * sp; S.z += (f.z * inp.y + rz * inp.x) * sp;
         S.x = clamp(S.x, -10, BW_N + 10); S.y = clamp(S.y, 5, 80); S.z = clamp(S.z, -10, BW_N + 10);
@@ -154,7 +155,13 @@ function bwCamera(dt) {
     const fov = 75 + (e && e.alive && BW.sprinting && Math.hypot(e.vel.x, e.vel.z) > BW_WALK + 0.3 ? 8 : 0);
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = lerp(camera.fov, fov, Math.min(1, dt * 8)); camera.updateProjectionMatrix(); }
     let eye;
-    if (e && e.alive) {
+    const fol = BW.watch && BW.follow >= 0 ? BW.ents[BW.follow] : null;
+    if (fol && !fol.alive && !fol.out && !fol.gone) { /* waiting for them to respawn: hold the view */ eye = BW.spec ? new V3(BW.spec.x, BW.spec.y, BW.spec.z) : new V3(BW_MID, BW_Y + 20, BW_MID); }
+    else if (fol && fol.alive) {
+        const back = bwDir(BW.yaw, BW.pitch).multiplyScalar(-1), e0 = bwEye(fol), r = bwRay(e0, back, 4.6);
+        eye = e0.clone().addScaledVector(back, r.hit ? Math.max(0.3, r.t - 0.3) : 4.6);
+        if (BW.spec) { BW.spec.x = eye.x; BW.spec.y = eye.y; BW.spec.z = eye.z; }
+    } else if (e && e.alive) {
         eye = bwEye(e);
         if (BW.third) {
             const back = bwDir(BW.yaw, BW.pitch).multiplyScalar(-1), r = bwRay(eye, back, 4.2);
@@ -170,6 +177,7 @@ function bwCamera(dt) {
         const to = new V3(d.x - eye.x, Math.max(d.y, BW_Y) - eye.y, d.z - eye.z).normalize();
         BW.yaw = Math.atan2(to.x, to.z); BW.pitch = Math.asin(clamp(to.y, -1, 1)); f.copy(to);
     }
+    if (BW.watch && e) e.pos.copy(eye);   // sounds are heard from where you're watching
     const W = bwW(eye.x, eye.y, eye.z);
     camera.position.copy(W);
     camera.lookAt(W.x + f.x, W.y + f.y, W.z + f.z);
@@ -243,14 +251,18 @@ function bwHud(dt) {
     else if (BW.hudKey.msg !== 'off') { BW.hudKey.msg = 'off'; $('bwMsg').innerHTML = ''; }
     if (BW.state === 'intro') bwSet$('bwMsg', `<b>${Math.ceil(BW.introT)}</b><small>${BW_THEMES[BW.themeId].n} · ${BW.teams.length} teams · get ready</small>`), BW.hudKey.msg = 'intro';
     // hotbar, health, resources
-    const hb = bwHotbar(e), hkey = hb.map(k => k + (e.inv[k] || 0) + (k === 'sword' ? e.inv.sword : '')).join(',') + '|' + BW.sel + '|' + e.inv.arrows + e.team;
+    if (BW.watch) { $('bwCross').style.opacity = 0; }
+    const hb = BW.watch ? [] : bwHotbar(e), hkey = hb.map(k => k + (e.inv[k] || 0) + (k === 'sword' ? e.inv.sword : '')).join(',') + '|' + BW.sel + '|' + e.inv.arrows + e.team;
     if (hkey !== BW.hudKey.hot) { BW.hudKey.hot = hkey; $('bwHot').innerHTML = hb.map((k, n) => bwSlotHtml(e, k, k === BW.sel, n < 9 ? n + 1 : '')).join(''); }
     const hp = Math.max(0, Math.ceil(e.alive ? e.hp : 0)), ab = Math.ceil(e.abs || 0);
     bwSet$('bwHp', `<div class="bwbar"><i style="width:${hp / BW_HP * 100}%"></i>${ab ? `<em style="width:${ab / BW_HP * 100}%"></em>` : ''}</div><span>❤ ${hp}${ab ? ` <b>+${ab}</b>` : ''}</span><span class="bwarm">🛡 ${BW_ARMOR_N[e.armor]}</span>${BW.sprinting ? '<span class="bwsprint">🏃 Sprint</span>' : ''}`);
     bwSet$('bwRes', ['iron', 'gold', 'dia', 'em'].map(r => `<div class="bwr ${r}${e.res[r] ? '' : ' zero'}"><i></i>${e.res[r]}</div>`).join(''));
     // dead / out / click to play
     let dead = '';
-    if (!e.alive && !BW.over) dead = e.out ? `<b>ELIMINATED</b><small>Spectating · <kbd>WASD</kbd> fly · <kbd>Space</kbd>/<kbd>Shift</kbd> up and down</small>` : `<b>YOU DIED!</b><small>Back in ${Math.max(1, Math.ceil(e.respawnT))}…</small>`;
+    if (BW.watch && !BW.over) {
+        const w = BW.follow >= 0 ? BW.ents[BW.follow] : null;
+        dead = `<b class="bwwatch">👁 WATCHING${w ? ` · <span style="color:${BW_TEAMS[w.team].col}">${esc(w.name)}</span>${w.alive ? '' : w.out ? ' (out)' : ' (respawning)'}` : ' · free camera'}</b><small>${isTouch ? 'Tap' : '<kbd>Click</kbd>'} follow the next player · <kbd>Right click</kbd> free camera · <kbd>WASD</kbd> fly · <kbd>Esc</kbd> → Stop watching</small>`;
+    } else if (!e.alive && !BW.over) dead = e.out ? `<b>ELIMINATED</b><small>Spectating · <kbd>WASD</kbd> fly · <kbd>Space</kbd>/<kbd>Shift</kbd> up and down</small>` : `<b>YOU DIED!</b><small>Back in ${Math.max(1, Math.ceil(e.respawnT))}…</small>`;
     bwSet$('bwDead', dead); $('bwDead').classList.toggle('hidden', !dead);
     const shopOpen = !$('bwShop').classList.contains('hidden');
     $('bwClick').classList.toggle('hidden', isTouch || document.pointerLockElement === canvas || BW.over || uiOpen || shopOpen);
@@ -342,11 +354,18 @@ function bwStart(net) {
     BW.gens.forEach((G, n) => { G.id = n; G.r = {}; G.t = {}; for (const r of G.kinds) { G.r[r] = 0; G.t[r] = 0; } bwGenVisual(G); });
     // people
     BW.net = net ? { host: net.host } : null;
+    BW.watch = !!(net && net.watch); BW.follow = -1;
+    document.body.classList.toggle('bwWatching', BW.watch);
     BW.active = true; BW.over = false; BW.time = 0; BW.evI = 0; BW.feed = []; BW.hudKey = {}; BW.projs = []; BW.tnts = []; BW.blockQ = []; BW.spec = null; BW.deathPos = null; BW.msgT = 0;
     BW.inp = { lmb: false, rmb: false, lclick: false, rclick: false }; BW.sel = 'sword'; BW.third = false; BW.shake = 0; BW.touchCam = null; BW.sneakT = false; BW.genKey = ''; BW.shopCat = 'Blocks';
     BW.me = null;
     BW.ents = roster.filter(r => r.team < nTeams).map((r, i) => bwMakeEnt(r, i, net));
     BW.me = BW.ents.find(e => e.mine) || null;
+    if (!BW.me && BW.watch) {   // a spectator: an 'eliminated' you that isn't in the match, flying around the map
+        BW.me = { i: -2, team: -1, human: true, id: Net.id, mine: false, watcher: true, name: myAvatar.name, local: false,
+            pos: new V3(BW_MID, BW_Y + 16, BW_MID), vel: new V3(), yaw: 0, pitch: 0, grounded: false, hp: 0, abs: 0, alive: false, out: true, gone: false, respawnT: 0,
+            inv: bwNewInv(), armor: 0, res: { iron: 0, gold: 0, dia: 0, em: 0 }, held: 'sword', swingT: 0, drawT: 0, eatT: 0, mineC: -1, mineT: 0, kills: 0, finals: 0, beds: 0, deaths: 0, ch: me, buf: [], armorM: [] };
+    }
     if (!BW.me) { BW.active = false; bwClear(); toast('Could not join that game'); return; }
     const D = BW_DIFF[BW.cfg.diff];
     for (const T of BW.teams) {
@@ -356,10 +375,17 @@ function bwStart(net) {
     for (const e of BW.ents) { bwRespawn(e); e.spawnT = 0; bwDressArmor(e); }
     BW.yaw = BW.me.yaw; BW.pitch = 0;
     BW.state = 'intro'; BW.introT = 3;
+    if (BW.watch) {   // the match is already going: the host sends the map as it is now, then the scores
+        BW.state = 'play'; BW.introT = 0; BW.time = Math.max(0, (Date.now() - (net.at || Date.now())) / 1000 - 3);
+        while (BW_EVENTS[BW.evI] && BW_EVENTS[BW.evI].t <= BW.time) BW.evI++;
+        BW.spec = { x: BW_MID, y: BW_Y + 22, z: BW_MID - 30 }; BW.pitch = -0.45;
+        const h = BW.ents.findIndex(x => x.human); BW.follow = h >= 0 ? h : 0;
+        bwMsg('👁 WATCHING', `${BW_THEMES[BW.themeId].n} · catching up…`, 2.2, '#ffd23f');
+    }
     if (!BW.saved) BW.saved = { far: camera.far, fov: camera.fov, near: camera.near };
     camera.far = 2600; camera.fov = 75; camera.near = 0.1; camera.updateProjectionMatrix();
     me.spawnFn = () => bwW(BW.me.pos.x, BW.me.pos.y, BW.me.pos.z); me.spawnYaw = 0;
-    me.pos.copy(bwW(BW.me.pos.x, BW.me.pos.y, BW.me.pos.z)); me.vel.set(0, 0, 0); me.netHidden = false;
+    me.pos.copy(bwW(BW.me.pos.x, BW.me.pos.y, BW.me.pos.z)); me.vel.set(0, 0, 0); me.netHidden = !!BW.watch;
     mgStart('beds');
     $('bedsHud').classList.remove('hidden');
     document.body.classList.toggle('bwTouch', !!isTouch);
@@ -384,8 +410,10 @@ function bwClear() {
 }
 function bwLeave(keepLobby) {
     if (!BW.active) return;
-    const wasNet = BW.net; BW.net = null;
-    if (wasNet && keepLobby !== true) Net.mleave('beds');
+    const wasNet = BW.net, wasWatch = BW.watch; BW.net = null; BW.watch = false;
+    document.body.classList.remove('bwWatching');
+    if (wasWatch) { Net.munwatch('beds'); keepLobby = false; }
+    else if (wasNet && keepLobby !== true) Net.mleave('beds');
     bwClear();
     BW.active = false; BW.over = false;
     $('bedsHud').classList.add('hidden'); $('bedsResults').classList.add('hidden'); $('bedsLobby').classList.add('hidden'); $('bwShop').classList.add('hidden');
@@ -398,7 +426,7 @@ function bwLeave(keepLobby) {
     if (keepLobby === true) { bwOpenLobby(); return; }
     toast('Back in town');
 }
-function bwAgain() { if (BW.net || (Net.on && Net.inLobby('beds'))) { bwLeave(true); return; } bwStart(); }
+function bwAgain() { if (BW.watch) { bwLeave(); return; } if (BW.net || (Net.on && Net.inLobby('beds'))) { bwLeave(true); return; } bwStart(); }
 function bwRows() { return BW.ents.map(e => ({ i: e.i, name: e.name, t: e.team, k: e.kills, f: e.finals, b: e.beds, d: e.deaths })); }
 function bwHostEnd(winner) {
     if (BW.over) return;
@@ -415,7 +443,8 @@ function bwShowResults(res) {
     $('bwrTitle').textContent = won ? '🏆 VICTORY' : W >= 0 ? 'GAME OVER' : 'DRAW'; $('bwrTitle').style.color = won ? '#ffd23f' : '#fff';
     $('bwrSub').innerHTML = W >= 0 ? `<b style="color:${BW_TEAMS[W].col}">Team ${BW_TEAMS[W].n}</b> wins!` : 'Time ran out with no clear winner';
     $('bwrTable').innerHTML = `<div class="r hd"><span></span><span>PLAYER</span><span>KILLS</span><span>FINALS</span><span>BEDS</span><span>DEATHS</span></div>` + rows.map(r => `<div class="r ${BW.me && r.i === BW.me.i ? 'me' : ''}" style="border-left:4px solid ${BW_TEAMS[r.t].col}"><b>${r.t === W ? '👑' : ''}</b><span>${esc(r.name)}</span><span>${r.k}</span><span>${r.f}</span><span>${r.b}</span><span>${r.d}</span></div>`).join('');
-    $('bwrAgain').innerHTML = BW.net ? 'Back to lobby <small>Enter</small>' : 'Play again <small>Enter</small>';
+    if (BW.watch) { $('bwrTitle').textContent = W >= 0 ? `🏆 ${BW_TEAMS[W].n.toUpperCase()} WINS` : 'DRAW'; $('bwrTitle').style.color = W >= 0 ? BW_TEAMS[W].col : '#fff'; }
+    $('bwrAgain').innerHTML = BW.watch ? 'Back to town <small>Enter</small>' : BW.net ? 'Back to lobby <small>Enter</small>' : 'Play again <small>Enter</small>';
     $('bedsResults').classList.remove('hidden'); recalcUi();
     if (document.pointerLockElement) document.exitPointerLock();
     if (won) Sound.win(); else Sound.door();
@@ -577,6 +606,23 @@ function bwNetGot(d, from) {
         case 'pg': if (fromHost) { const e = E[d.i]; if (e && e.local) bwGotRes(e, d.r || {}); const G = BW.gens[d.g]; if (G) for (const r in d.r) G.r[r] = 0; } break;
         case 'up': { const T = BW.teams[d.t]; if (T && T.up[d.u] !== undefined) { T.up[d.u] = d.l; const e = E.find(x => x.human ? x.id === from : !x.human); bwUpgFeed(d.t, d.u, e && e.team === d.t && e.human ? e.name : 'A teammate'); } break; }
         case 'tr': bwOnTrap(d); break;
+        case 'snapb': if (BW.watch && fromHost) for (const q of String(d.a || '').split(',')) { if (!q) continue; const [c, id] = q.split('.').map(x => parseInt(x, 36)); if (!(c >= 0) || !(id >= 0) || !BWB[id] && id) continue; const [i, j, k] = bwCellOf(c); bwSet(i, j, k, id); } break;
+        case 'snap': if (BW.watch && fromHost) {
+            if (d.t !== undefined) { BW.time = d.t; BW.evI = d.ev | 0; }
+            (d.teams || []).forEach((v, n) => {
+                const T = BW.teams[n]; if (!T) return;
+                if (!v[0] && T.bedAlive) { T.bedAlive = false; if (T.bedMesh) { bwDisposeGroup(T.bedMesh); T.bedMesh = null; } for (const c of T.bed) { const [i, j, k] = bwCellOf(c); if (BWB[bwGet(i, j, k)] && BWB[bwGet(i, j, k)].kind === 'bed') bwSet(i, j, k, 0); } }
+                T.elim = !!v[1]; if (v[2]) Object.assign(T.up, v[2]);
+            });
+            (d.ents || []).forEach((v, n) => {
+                const e = E[n]; if (!e) return;
+                [e.kills, e.finals, e.beds, e.deaths] = v; e.armor = v[7] | 0;
+                if (!v[4]) { e.alive = false; if (e.ch) e.ch.netHidden = true; }
+                e.out = !!v[5]; if (v[6]) { e.gone = true; e.alive = false; e.out = true; if (e.ch) e.ch.netHidden = true; }
+                if (e.inv && v[8]) e.inv.sword = v[8];
+            });
+            BW.hudKey = {};
+        } break;
         case 'el': if (fromHost) { const T = BW.teams[d.t]; if (T && !T.elim) { T.elim = true; bwFeed(`💀 <b style="color:${T.col}">Team ${T.n}</b> has been eliminated!`); } } break;
     }
 }
@@ -602,6 +648,19 @@ Net.h.match.beds = (m) => {
 };
 Net.h.mstart.beds = (m) => { if (!m.roster.some(r => r.human && r.id === Net.id)) { toast('That game is full: you\'ll be in the next one'); return; } bwStart({ roster: m.roster, cfg: m.cfg, host: m.host }); };
 Net.h.g.beds = (d, from) => bwNetGot(d, from);
+// someone started watching: send them every block that changed since the start, then the scores
+Net.h.mwatcher.beds = (id) => {
+    if (!BW.active || !BW.net || BW.watch || BW.over || !bwHost()) return;
+    const cur = BW.V, dirty = new Set(BW.dirty), init = new Uint8Array(cur.length);
+    BW.V = init; try { bwGenMap(BW.themeId, BW.teams.length); } catch (err) { /* ignore */ } BW.V = cur;
+    BW.dirty.clear(); for (const x of dirty) BW.dirty.add(x);
+    let a = [];
+    const flush = () => { if (a.length) Net.gsend('beds', { k: 'snapb', a: a.join(',') }, id); a = []; };
+    for (let c = 0; c < cur.length; c++) if (cur[c] !== init[c]) { a.push(c.toString(36) + '.' + cur[c].toString(36)); if (a.length >= 900) flush(); }
+    flush();
+    Net.gsend('beds', { k: 'snap', t: Math.round(BW.time * 10) / 10, ev: BW.evI, teams: BW.teams.map(T => [T.bedAlive ? 1 : 0, T.elim ? 1 : 0, T.up]),
+        ents: BW.ents.map(e => [e.kills, e.finals, e.beds, e.deaths, e.alive ? 1 : 0, e.out ? 1 : 0, e.gone ? 1 : 0, e.armor | 0, e.inv ? e.inv.sword : 0]) }, id);
+};
 Net.h.mleft.beds = (id) => bwPlayerLeft(id);
 Net.h.mend.beds = (res) => { if (BW.active && BW.net && !BW.over) bwShowResults(res); };
 Net.lost.push(() => { if (BW.active && BW.net) { bwLeave(); toast('Lost the connection to the server'); } else if (!$('bedsLobby').classList.contains('hidden')) bwRenderLobby(); });
@@ -616,6 +675,7 @@ mgRegister({
     key(e) {
         if (!BW.me || BW.over) return false;
         const c = e.code;
+        if (BW.watch) return ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space', 'Tab'].includes(c);
         if (c.startsWith('Digit')) { const n = +c.slice(5) - 1, hb = bwHotbar(BW.me); if (n >= 0 && hb[n]) { BW.sel = hb[n]; Sound.click(); } return true; }
         if (c === 'KeyE') { if (!e.repeat) { const n = bwNearNpc(BW.me); if (n) bwOpenShop(n); } return true; }
         if (c === 'KeyB') { if (!e.repeat) { const T = BW.teams[BW.me.team]; if (BW.me.alive && Math.hypot(BW.me.pos.x - T.center.x, BW.me.pos.z - T.center.z) < 10) bwOpenShop('shop'); else toast('Shop at your island · or find the shopkeeper', 1300); } return true; }
@@ -624,13 +684,22 @@ mgRegister({
         if (c === 'ControlLeft' || c === 'ControlRight') return true;
         return ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyQ', 'KeyF', 'KeyR', 'KeyC', 'Tab'].includes(c);
     },
-    mouseDown(e) { if (BW.over) return true; if (e.button === 0) { BW.inp.lmb = true; BW.inp.lclick = true; } if (e.button === 2) { BW.inp.rmb = true; BW.inp.rclick = true; } return true; },
+    mouseDown(e) {
+        if (BW.over) return true;
+        if (BW.watch) {
+            if (document.pointerLockElement !== canvas && !isTouch) { lockPointer(); return true; }
+            if (e.button === 2) { BW.follow = -1; BW.hudKey = {}; return true; }
+            const L = BW.ents.filter(x => !x.gone && !x.out); if (!L.length) return true;
+            const k = L.findIndex(x => x.i === BW.follow); BW.follow = L[(k + 1) % L.length].i; BW.hudKey = {}; Sound.click(); return true;
+        }
+        if (e.button === 0) { BW.inp.lmb = true; BW.inp.lclick = true; } if (e.button === 2) { BW.inp.rmb = true; BW.inp.rclick = true; } return true; },
     mouseUp(e) { if (e.button === 0) BW.inp.lmb = false; if (e.button === 2) BW.inp.rmb = false; return true; },
     mouseMove(e, locked) { if (locked && !BW.over) { const k = 0.0022 * ((settings && settings.sens) || 1); BW.yaw -= e.movementX * k; BW.pitch = clamp(BW.pitch - e.movementY * k, -1.55, 1.55); } return true; },
-    wheel(e) { if (!BW.me) return; const hb = bwHotbar(BW.me), n = hb.indexOf(BW.sel); BW.sel = hb[(n + (e.deltaY > 0 ? 1 : -1) + hb.length) % hb.length]; },
+    wheel(e) { if (!BW.me || BW.watch) return; const hb = bwHotbar(BW.me), n = hb.indexOf(BW.sel); BW.sel = hb[(n + (e.deltaY > 0 ? 1 : -1) + hb.length) % hb.length]; },
     pointerLock: true, lockPaused: () => BW.over || !$('bwShop').classList.contains('hidden'),
     preventKeys: ['KeyQ', 'KeyE', 'KeyF', 'KeyB', 'KeyV', 'Tab', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'],
-    leave: () => bwLeave(), reset: () => { if (BW.me && BW.me.alive) { BW.me.lastHitT = -99; bwKill(BW.me, 'reset'); } }, leaveLabel: 'Leave Wobble Beds',
+    leave: () => bwLeave(), reset: () => { if (BW.me && BW.me.alive) { BW.me.lastHitT = -99; bwKill(BW.me, 'reset'); } }, get leaveLabel() { return BW.watch ? 'Stop watching' : 'Leave Wobble Beds'; },
+    watch: (m) => { if (BW.active) bwLeave(true); $('bedsLobby').classList.add('hidden'); bwStart({ roster: m.roster, cfg: m.cfg, host: m.host, watch: true, at: m.at }); },
     get hideMe() { return !BW.third || !BW.me || !BW.me.alive; },
     vmRender: () => bwVmRender(),
     light() { if (!BW.active) return false; applyTrackLight(BW_THEMES[BW.themeId].light, camera.position.clone()); return true; },

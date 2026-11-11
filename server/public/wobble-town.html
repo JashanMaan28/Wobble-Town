@@ -6,7 +6,7 @@
     <title>Wobble Town</title>
 <script>
 (function () {
-    var BUILD = 202611110238, K = 'wobbleTown.update.';
+    var BUILD = 202611110311, K = 'wobbleTown.update.';
     try {
         if (/[?&]noupdate\b/.test(location.search) || !BUILD) return;
         var b = +localStorage.getItem(K + 'build') || 0, data = b > BUILD && localStorage.getItem(K + 'html');
@@ -531,6 +531,9 @@
         #bwrTable .r { display: grid; grid-template-columns: 26px 1fr 52px 56px 46px 58px; gap: 6px; padding: 5px 10px; border-radius: 8px; background: rgba(255,255,255,0.05); }
         #bwrTable .r.hd { background: none; color: var(--sub); font-size: 0.66rem; letter-spacing: 1px; border-left: none !important; }
         #bwrTable .r.me { outline: 2px solid #ffd23f; }
+        body.bwWatching #bwBottom, body.bwWatching #bwRes, body.bwWatching #bwCross, body.bwWatching #bwHint { display: none !important; }
+        #bwDead .bwwatch { color: #ffd23f; font-size: 1.3rem; }
+        body.bwWatching #bwDead { top: auto; bottom: 26px; }
         /* ---------- Paint & Seek ---------- */
         #camoHud { position: fixed; inset: 0; z-index: 16; pointer-events: none; color: #fff; font-weight: 800; }
         #camoHud kbd { background: #f2f4f5; color: #111; border-radius: 4px; padding: 0 4px; font-size: 0.7rem; box-shadow: 0 1px 0 #9aa; }
@@ -856,6 +859,8 @@
         #srTable .r.me { outline: 2px solid #f1c40f; }
         #srTable .t0 { border-left: 4px solid #00d2ff; } #srTable .t1 { border-left: 4px solid #ff3838; }
         @media (max-height: 520px) { #smScore .num { font-size: 1.8rem; } #smBanner .big { font-size: 3.4rem; } }
+        body.smWatching #smBottom, body.smWatching #smReticle, body.smWatching #smCharge, body.smWatching #smTasks, body.smWatching #smLevel, body.smWatching #smTouch { display: none !important; }
+        .smWatchTag { font-size: 1.05rem; background: rgba(0,0,0,0.45); padding: 4px 14px; border-radius: 999px; }
         /* ---------- Wobble Wings ---------- */
         #wingsHud { position: fixed; inset: 0; z-index: 16; pointer-events: none; color: #fff; font-weight: 800; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
         #wingsHud kbd { background: #f2f4f5; color: #111; border-radius: 4px; padding: 0 4px; font-size: 0.66rem; text-shadow: none; }
@@ -907,6 +912,11 @@
         #wrTable .r.me { outline: 2px solid #ffd23f; }
         #wrTable .t0 { border-left: 4px solid #4cc9ff; } #wrTable .t1 { border-left: 4px solid #ff5a5a; }
         .touch #wgBottom .wgk small { display: none; }
+        #wgWatch { display: none; position: absolute; bottom: 28px; left: 0; right: 0; text-align: center; font-size: 1.15rem; text-shadow: 0 2px 0 rgba(0,0,0,0.5); }
+        #wgWatch small { display: block; font-size: 0.9rem; color: #dfe6e9; margin-top: 3px; }
+        body.wgWatching #wgWatch { display: block; }
+        body.wgWatching .wgk, body.wgWatching .wgb:not(:first-child), body.wgWatching #wgCross { display: none !important; }
+        body.wgWatching #wgBottom { bottom: 86px; }
         /* ---------- extras: party chat, announcements, games menu, admin ---------- */
         #chatChan { position: absolute; right: 6px; bottom: 5px; padding: 3px 9px; border-radius: 8px; background: #4b4d52; color: #fff; font-size: 0.72rem; font-weight: 700; z-index: 2; }
         #chatChan.party { background: #1d6f80; color: #bff4ff; } #chatIn.party { box-shadow: inset 0 0 0 2px #5ee6ff; padding-right: 80px; }
@@ -1077,6 +1087,16 @@
         .tourHi { position: relative; z-index: 46 !important; box-shadow: 0 0 0 3px #ffd23f, 0 0 24px #ffd23f !important; animation: tourPulse 1s infinite alternate; }
         @keyframes tourPulse { to { box-shadow: 0 0 0 5px #ffd23f, 0 0 34px #ffd23f; } }
         body.touring #hud .topbtn:not(.tourHi), body.touring #side > *:not(.tourHi) { opacity: 0.5; }
+        /* ---------- rooms: what's on in a game ---------- */
+        #roomPick .lobby { width: min(620px, 95vw); }
+        #roomPick h2 span { color: #ffd23f; }
+        #xrList { display: grid; gap: 8px; margin: 10px 0 14px; max-height: 52vh; overflow-y: auto; }
+        .xrrow { display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,0.06); border-radius: 14px; padding: 10px 12px; }
+        .xrrow.on { background: linear-gradient(90deg, rgba(94,230,255,0.12), rgba(255,255,255,0.05)); }
+        .xri { font-size: 1.5rem; } .xrn { flex: 1; min-width: 0; } .xrn b { display: block; } .xrn span { color: var(--sub); font-size: 0.82rem; }
+        .xrb { display: flex; gap: 6px; } .xrb .obtn { flex: 0 0 auto; padding: 8px 12px; font-size: 0.85rem; }
+        .xrnone { color: var(--sub); text-align: center; padding: 18px; }
+        .xrfoot { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; } .xrfoot .obtn { padding: 10px; }
         /* title + loading */
         #title { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(180deg, rgba(0,0,0,0.15), rgba(0,0,0,0.55)); }
         .logo { font-size: 4.2rem; font-weight: 900; letter-spacing: 2px; line-height: 0.95; text-align: center; text-shadow: 0 6px 0 rgba(0,0,0,0.35); transform: rotate(-3deg); }
@@ -1092,7 +1112,18 @@
         .touch #players { display: none; }
         @media (max-height: 500px) { #chatLog { height: 84px; font-size: 0.78rem; } #chat { width: 300px; } #placeName { display: none; } .sidebtn { width: 52px; height: 52px; font-size: 0.55rem; } .sidebtn svg { width: 22px; height: 22px; } #side { transform: translateY(-70%); } #jumpBtn { width: 78px; height: 78px; right: 26px; bottom: 22px; } }
         @media (max-width: 700px) { .logo { font-size: 2.6rem; } .logo span { font-size: 3.2rem; } .stage { width: 38%; } #chat { width: 260px; } #chatLog { height: 110px; } #players { display: none; } }
-    </style>
+            #tvZoom { position: fixed; left: 0; right: 0; bottom: 14px; z-index: 40; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+        #tvZoom.hidden { display: none; }
+        body.tvZoomed #hud, body.tvZoomed #side, body.tvZoomed #chat, body.tvZoomed #plist { opacity: 0 !important; pointer-events: none !important; }
+        #tvZoom .tvzbar, #tvzLive { pointer-events: auto; }
+        #tvZoom .tvzbar { display: flex; align-items: center; gap: 8px; background: rgba(10,14,24,0.82); border: 1px solid rgba(255,255,255,0.12); border-radius: 999px; padding: 6px 8px; backdrop-filter: blur(6px); }
+        #tvzName { min-width: 210px; text-align: center; font-weight: 800; color: #fff; }
+        #tvzName b { margin-right: 6px; }
+        #tvzLive { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: min(900px, calc(100vw - 32px)); }
+        #tvzLive.hidden { display: none; }
+        #tvzLive .obtn small { margin-left: 6px; opacity: 0.85; }
+        .tvznone { background: rgba(10,14,24,0.82); color: #c8d6e5; border-radius: 12px; padding: 8px 14px; font-weight: 700; }
+</style>
 </head>
 <body>
 <canvas id="view" tabindex="0"></canvas>
@@ -1501,6 +1532,7 @@
         <div class="wgspd" id="wgSpd"></div>
     </div>
     <div id="wgDead" class="hidden"></div>
+    <div id="wgWatch"></div>
     <div id="wgClick" class="hidden">Click to fly with the mouse<small><kbd>Esc</kbd> menu</small></div>
 </div>
 <div id="wingsLobby" class="overlay hidden">
@@ -1599,6 +1631,15 @@
         <p id="wsResSub"></p>
         <div id="wsResTable"></div>
         <div class="edfoot"><button class="obtn solid" id="wsResTown">Back to town</button></div>
+    </div>
+</div>
+<div id="tvZoom" class="hidden"><div class="tvzbar"><button class="obtn" id="tvzPrev" title="Previous channel (A)">◀</button><div id="tvzName"></div><button class="obtn" id="tvzNext" title="Next channel (D)">▶</button><button class="obtn" id="tvzClose">Close <small>Esc</small></button></div><div id="tvzLive" class="hidden"></div></div>
+<div id="roomPick" class="overlay hidden">
+    <div class="lobby">
+        <h2 id="xrTitle">GAMES</h2>
+        <p>Others are playing this right now. Watch a game that's going, join a lobby, or start your own.</p>
+        <div id="xrList"></div>
+        <div class="xrfoot"><button class="obtn" id="xrBack">Back <small style="color:var(--sub)">Esc</small></button><button class="obtn" id="xrSolo">Play offline vs bots</button><button class="obtn solid" id="xrNew">Start a new lobby <small>Enter</small></button></div>
     </div>
 </div>
 <div id="toast"></div>
@@ -2813,7 +2854,7 @@ class Character {
         }
         this.sync();
         if (this.ff > 0 && !arena.active) this.ff -= dt;
-        this.av.root.visible = !this.blocked && !(this.isPlayer && cam.first && !this.car) && !(this.isPlayer && (kart.active || brawl.active || (MG.cur && MG.cur.hideMe))) && !this.netHidden;
+        this.av.root.visible = !this.blocked && !(this.isPlayer && cam.first && !this.car) && !(this.isPlayer && (kart.active || brawl.active || (MG.cur && MG.cur.hideMe) || TV.zoom)) && !this.netHidden;
         if (this.bubble) { this.bubbleT -= dt; if (this.bubbleT <= 0) { this.av.root.remove(this.bubble); this.bubble.material.map.dispose(); this.bubble.material.dispose(); this.bubble = null; } }
     }
 }
@@ -3584,7 +3625,7 @@ function renderSettings() {
 function renderHelp() {
     const rows = [['Move', '<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>'], ['Jump', '<kbd>Space</kbd> (hold to keep jumping)'], ['Turn camera', 'Right-drag · <kbd>←</kbd> <kbd>→</kbd>'], ['Zoom', 'Mouse wheel · <kbd>I</kbd> <kbd>O</kbd> · zoom all the way in for first person'],
         ['Sprint', 'hold <kbd>Shift</kbd>'], ['Shift Lock', 'tap <kbd>Ctrl</kbd>'], ['Interact (drive, sit)', '<kbd>E</kbd>'], ['Chat', '<kbd>/</kbd> then <kbd>Enter</kbd>'], ['Emotes', 'Type /e dance, /e wave, /e cheer, /e point, /e laugh'],
-        ['People list', '<kbd>Tab</kbd>'], ['Wobble Kart', 'Start arch south of the parking lot → <kbd>E</kbd>'], ['Wobble Brawl', 'Purple dome east of the parking lot → <kbd>E</kbd>'], ['Multiplayer', 'Settings → Multiplayer server · the chip at the top shows who\'s online'], ['Friends & parties', 'Esc → Friends · add friends, invite them to a party · when the leader opens a minigame the party follows'], ['Wobble TV', 'Jelly Bar at the back of the Bluff Café · <kbd>E</kbd> changes the channel · sit on the sofa to watch'], ['Party chat', '/p message, or Tab in the chat box to switch between everyone and your party'], ['Games menu', 'G or the Games button · every game in town, who\'s playing, and a ride there · 👁 Watch a match that\'s on'], ['Where people are', 'Esc → People shows where everyone is: in town, in a lobby, playing or watching · Go to, Join, Watch or Ask to join them'], ['Ready up', 'In an online lobby press R or click Ready · when everyone is ready the game starts'], ['Away', 'After 3 minutes without input you\'re marked 💤 away and leave lobbies that haven\'t started'], ['Chat', '↑/↓ in the chat box: your last messages · your name in someone\'s message is highlighted'], ['Wobble Wings', 'Hangar at the airfield → <kbd>E</kbd> · <kbd>Mouse</kbd> steer · <kbd>W</kbd>/<kbd>S</kbd> throttle · <kbd>Shift</kbd> boost · <kbd>Click</kbd> guns · lock on, then <kbd>Right click</kbd> missile · <kbd>E</kbd> flares'], ['Wobbly Smash', 'Little court at the west end of Main Street → <kbd>E</kbd> · <kbd>F</kbd> / click swing (hold to smash) · <kbd>E</kbd> set · <kbd>Q</kbd> dash · <kbd>1</kbd> power · <kbd>2</kbd> ultimate'], ['Prop Hunt', 'Striped stall on the lawn west of the shops → <kbd>E</kbd> · hiders: <kbd>V</kbd> watch the others while you stay hidden'], ['Plane', 'Airfield north of the shops → <kbd>E</kbd> by the plane · <kbd>W</kbd>/<kbd>S</kbd> throttle · <kbd>A</kbd>/<kbd>D</kbd> turn · <kbd>Space</kbd> climb · <kbd>Shift</kbd> dive · mouse steers · <kbd>E</kbd> get out'], ['Wobble Bluff', 'Bluff Café at the east end of Main Street → sit at the table (<kbd>E</kbd>) · <kbd>1</kbd>–<kbd>5</kbd> pick cards · <kbd>Enter</kbd> play · <kbd>B</kbd> call bluff · <kbd>Space</kbd> stand up'], ['Paint & Seek', 'Paint pavilion at the east end of Main Street → <kbd>E</kbd> · <kbd>Q</kbd> mirror: paint yourself with the brush · <kbd>B</kbd> body type · jump into a wall to climb, up onto the ceiling · <kbd>V</kbd> watch the others while you hide'], ['Wobble Beds', 'East lawn → <kbd>E</kbd> · <kbd>Click</kbd> hit / hold to mine · <kbd>Right click</kbd> place · <kbd>Shift</kbd> sneak (no falling off) · <kbd>Ctrl</kbd> + <kbd>W</kbd> sprint · <kbd>1</kbd>-<kbd>9</kbd> items · <kbd>E</kbd> shop · <kbd>V</kbd> third person'], ['Wobble Strike', 'Pixel Arcade → cabinet at the back → <kbd>E</kbd>'], ['Wobbly Soccer', 'Pixel Arcade → green cabinet on the right → <kbd>E</kbd>'], ['Menu', '<kbd>Esc</kbd>'], ['Car', '<kbd>W</kbd>/<kbd>S</kbd> drive · <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>H</kbd> horn'], ['Gamepad', 'Sticks · A jump · X interact']];
+        ['People list', '<kbd>Tab</kbd>'], ['Wobble Kart', 'Start arch south of the parking lot → <kbd>E</kbd>'], ['Wobble Brawl', 'Purple dome east of the parking lot → <kbd>E</kbd>'], ['Multiplayer', 'Settings → Multiplayer server · the chip at the top shows who\'s online'], ['Friends & parties', 'Esc → Friends · add friends, invite them to a party · when the leader opens a minigame the party follows'], ['Wobble TV', 'Jelly Bar at the back of the Bluff Café · <kbd>E</kbd> watches it up close · <kbd>A</kbd>/<kbd>D</kbd> change the channel · channel 4 shows live matches you can spectate'], ['Party chat', '/p message, or Tab in the chat box to switch between everyone and your party'], ['Games menu', 'G or the Games button · every game in town, who\'s playing, and a ride there · 👁 Watch a match that\'s on'], ['Where people are', 'Esc → People shows where everyone is: in town, in a lobby, playing or watching · Go to, Join, Watch or Ask to join them'], ['Ready up', 'In an online lobby press R or click Ready · when everyone is ready the game starts'], ['Away', 'After 3 minutes without input you\'re marked 💤 away and leave lobbies that haven\'t started'], ['Chat', '↑/↓ in the chat box: your last messages · your name in someone\'s message is highlighted'], ['Wobble Wings', 'Hangar at the airfield → <kbd>E</kbd> · <kbd>Mouse</kbd> steer · <kbd>W</kbd>/<kbd>S</kbd> throttle · <kbd>Shift</kbd> boost · <kbd>Click</kbd> guns · lock on, then <kbd>Right click</kbd> missile · <kbd>E</kbd> flares'], ['Wobbly Smash', 'Little court at the west end of Main Street → <kbd>E</kbd> · <kbd>F</kbd> / click swing (hold to smash) · <kbd>E</kbd> set · <kbd>Q</kbd> dash · <kbd>1</kbd> power · <kbd>2</kbd> ultimate'], ['Prop Hunt', 'Striped stall on the lawn west of the shops → <kbd>E</kbd> · hiders: <kbd>V</kbd> watch the others while you stay hidden'], ['Plane', 'Airfield north of the shops → <kbd>E</kbd> by the plane · <kbd>W</kbd>/<kbd>S</kbd> throttle · <kbd>A</kbd>/<kbd>D</kbd> turn · <kbd>Space</kbd> climb · <kbd>Shift</kbd> dive · mouse steers · <kbd>E</kbd> get out'], ['Wobble Bluff', 'Bluff Café at the east end of Main Street → sit at the table (<kbd>E</kbd>) · <kbd>1</kbd>–<kbd>5</kbd> pick cards · <kbd>Enter</kbd> play · <kbd>B</kbd> call bluff · <kbd>Space</kbd> stand up'], ['Paint & Seek', 'Paint pavilion at the east end of Main Street → <kbd>E</kbd> · <kbd>Q</kbd> mirror: paint yourself with the brush · <kbd>B</kbd> body type · jump into a wall to climb, up onto the ceiling · <kbd>V</kbd> watch the others while you hide'], ['Wobble Beds', 'East lawn → <kbd>E</kbd> · <kbd>Click</kbd> hit / hold to mine · <kbd>Right click</kbd> place · <kbd>Shift</kbd> sneak (no falling off) · <kbd>Ctrl</kbd> + <kbd>W</kbd> sprint · <kbd>1</kbd>-<kbd>9</kbd> items · <kbd>E</kbd> shop · <kbd>V</kbd> third person'], ['Wobble Strike', 'Pixel Arcade → cabinet at the back → <kbd>E</kbd>'], ['Wobbly Soccer', 'Pixel Arcade → green cabinet on the right → <kbd>E</kbd>'], ['Menu', '<kbd>Esc</kbd>'], ['Car', '<kbd>W</kbd>/<kbd>S</kbd> drive · <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>H</kbd> horn'], ['Gamepad', 'Sticks · A jump · X interact']];
     $('pane-help').innerHTML = `<div class="helpgrid">${rows.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>
         <p style="color:var(--sub);margin-top:14px;font-size:.88rem">Places to find: the shops along Main Street (walk in through the doors), the rooftop (fire-escape stairs at the east end), the park and playground, the obby west of the park, the parking lot and the houses down Park Avenue.</p>`;
 }
@@ -8263,7 +8304,7 @@ const Net = {
                 this.id = m.id; this.retry = 0; this.err = '';
                 if (typeof acctOnWelcome === 'function') acctOnWelcome(m);
                 for (const p of m.players) this.addRemote(p);
-                this.matches = m.matches || {};
+                this.matches = m.matches || {}; this.rooms = m.rooms || {};
                 this.setStatus('on'); this.lastSt = '';
                 systemMsg(`Connected to the multiplayer server · ${this.remotes.size + 1} online`);
                 socOnWelcome(); xOnWelcome(m);
@@ -8274,6 +8315,7 @@ const Net = {
             case 'st': { const r = this.remotes.get(m.id); if (r) remoteState(r, m.s, m.z); break; }
             case 'chat': { const r = this.remotes.get(m.id); if (r && r.ch && !r.ch.blocked) { if (r.zone === 'town') r.ch.say(m.text); chatMsg(r.ch, m.text); } break; }
             case 'av': { const r = this.remotes.get(m.id); if (r) { r.av = fixAvatar(m.av); r.name = r.av.name; r.user = m.user || r.av.user; if (r.ch) { r.ch.cfg = r.av; r.ch.user = r.user; r.ch.rebuild(); } socRefresh(); } break; }
+            case 'rooms': this.rooms[m.g] = m.list || []; if (typeof xrChanged === 'function') xrChanged(m.g); break;
             case 'match': this.matches[m.g] = m.m; this.fire('match', m.g, m.m); updateNetChip(); xPresenceDirty(); break;
             case 'mstart': this.fire('mstart', m.g, m); break;
             case 'g': this.fire('g', m.g, m.d, m.f); break;
@@ -8289,7 +8331,7 @@ const Net = {
     },
     fire(kind, g, ...a) { const f = this.h[kind][g]; if (f) { try { f(...a); } catch (e) { console.error('net', kind, g, e); } } },
     // minigame helpers
-    mjoin(g, pick) { this.send({ t: 'mjoin', g, pick }); },
+    mjoin(g, pick) { const r = (this.wantRoom || {})[g]; if (r === 'none') return; if (this.wantRoom) delete this.wantRoom[g]; this.send(r ? { t: 'mjoin', g, pick, room: r } : { t: 'mjoin', g, pick }); },
     mleave(g) { this.send({ t: 'mleave', g }); },
     mcfg(g, cfg) { this.send({ t: 'mcfg', g, cfg }); },
     mpick(g, pick) { this.send({ t: 'mpick', g, pick }); },
@@ -8789,7 +8831,7 @@ $('socClose').addEventListener('click', () => socClose());
 //  This file checks it in the background; a newer build is downloaded, saved in the browser,
 //  and from then on this file starts the newer build instead (see the boot script in <head>).
 // =====================================================================
-const BUILD = 202611110238;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
+const BUILD = 202611110311;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
 const UPD = { status: 'idle', latest: 0, notes: '', html: null, shown: false, err: '' };
 const UPD_KEY = 'wobbleTown.update.';
 const hostedHere = () => /^https?:$/.test(location.protocol) && !!location.host;
@@ -8894,7 +8936,7 @@ const socLeader = () => Social.party ? Social.party.leader : null;
 const socAmLeader = () => !!Social.party && Social.party.leader === Net.id;
 function socRemoteByPid(pid) { for (const r of Net.remotes.values()) if (r.pid && r.pid === pid) return r; return null; }
 function socWhere(r) {   // what someone online is up to, in words
-    for (const g of Object.keys(SOC_GAMES)) { const m = Net.match(g); if (m && (m.members.includes(r.id) || m.waiting.includes(r.id))) return { g, text: (m.state === 'playing' && m.members.includes(r.id) ? 'playing ' : 'in the lobby for ') + SOC_GAMES[g] }; }
+    for (const g of Object.keys(SOC_GAMES)) { const m = (Net.rooms[g] || []).find(x => x.members.includes(r.id) || x.waiting.includes(r.id)); if (m && (m.members.includes(r.id) || m.waiting.includes(r.id))) return { g, text: (m.state === 'playing' && m.members.includes(r.id) ? 'playing ' : 'in the lobby for ') + SOC_GAMES[g] }; }
     return { g: null, text: r.zone && r.zone !== 'town' ? 'playing ' + (SOC_GAMES[r.zone] || r.zone) : 'in town' };
 }
 // lobby chips (every minigame's online lobby uses these)
@@ -8992,6 +9034,7 @@ function socDeclineParty(id) { const party = Social.invites.get(id); Social.invi
 function socLeaveParty() { if (Social.party && Net.on) Net.send({ t: 'pleave' }); }
 // follow the leader into a minigame lobby
 function socFollow(g, from) {
+    if (Net.wantRoom) delete Net.wantRoom[g];
     const nm = Net.nameOf(from), G = SOC_GAMES[g] || g;
     if (!gameActive || !SOC_GAMES[g]) return;
     if (mgBusy()) { toast(`🎉 ${nm} went to ${G} · join them from the Friends tab when you're done`); return; }
@@ -10866,7 +10909,8 @@ function bwStep(dt, inp) {
         bwEntTick(e, dt, ctl);
     }
     // you, while you're out: fly around and watch
-    if (BW.me && !BW.me.alive && BW.me.out && BW.spec) {
+    if (BW.watch && BW.follow >= 0 && (inp.x || inp.y || inp.jump)) { BW.follow = -1; BW.hudKey = {}; }
+    if (BW.me && !BW.me.alive && BW.me.out && BW.spec && !(BW.watch && BW.follow >= 0)) {
         const S = BW.spec, f = bwDir(BW.yaw, BW.pitch), rx = -Math.cos(BW.yaw), rz = Math.sin(BW.yaw), sp = 14 * dt;
         S.x += (f.x * inp.y + rx * inp.x) * sp; S.y += (f.y * inp.y) * sp + ((inp.jump ? 1 : 0) - (keys.ShiftLeft || keys.ShiftRight ? 1 : 0)) * sp; S.z += (f.z * inp.y + rz * inp.x) * sp;
         S.x = clamp(S.x, -10, BW_N + 10); S.y = clamp(S.y, 5, 80); S.z = clamp(S.z, -10, BW_N + 10);
@@ -10942,7 +10986,13 @@ function bwCamera(dt) {
     const fov = 75 + (e && e.alive && BW.sprinting && Math.hypot(e.vel.x, e.vel.z) > BW_WALK + 0.3 ? 8 : 0);
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = lerp(camera.fov, fov, Math.min(1, dt * 8)); camera.updateProjectionMatrix(); }
     let eye;
-    if (e && e.alive) {
+    const fol = BW.watch && BW.follow >= 0 ? BW.ents[BW.follow] : null;
+    if (fol && !fol.alive && !fol.out && !fol.gone) { /* waiting for them to respawn: hold the view */ eye = BW.spec ? new V3(BW.spec.x, BW.spec.y, BW.spec.z) : new V3(BW_MID, BW_Y + 20, BW_MID); }
+    else if (fol && fol.alive) {
+        const back = bwDir(BW.yaw, BW.pitch).multiplyScalar(-1), e0 = bwEye(fol), r = bwRay(e0, back, 4.6);
+        eye = e0.clone().addScaledVector(back, r.hit ? Math.max(0.3, r.t - 0.3) : 4.6);
+        if (BW.spec) { BW.spec.x = eye.x; BW.spec.y = eye.y; BW.spec.z = eye.z; }
+    } else if (e && e.alive) {
         eye = bwEye(e);
         if (BW.third) {
             const back = bwDir(BW.yaw, BW.pitch).multiplyScalar(-1), r = bwRay(eye, back, 4.2);
@@ -10958,6 +11008,7 @@ function bwCamera(dt) {
         const to = new V3(d.x - eye.x, Math.max(d.y, BW_Y) - eye.y, d.z - eye.z).normalize();
         BW.yaw = Math.atan2(to.x, to.z); BW.pitch = Math.asin(clamp(to.y, -1, 1)); f.copy(to);
     }
+    if (BW.watch && e) e.pos.copy(eye);   // sounds are heard from where you're watching
     const W = bwW(eye.x, eye.y, eye.z);
     camera.position.copy(W);
     camera.lookAt(W.x + f.x, W.y + f.y, W.z + f.z);
@@ -11031,14 +11082,18 @@ function bwHud(dt) {
     else if (BW.hudKey.msg !== 'off') { BW.hudKey.msg = 'off'; $('bwMsg').innerHTML = ''; }
     if (BW.state === 'intro') bwSet$('bwMsg', `<b>${Math.ceil(BW.introT)}</b><small>${BW_THEMES[BW.themeId].n} · ${BW.teams.length} teams · get ready</small>`), BW.hudKey.msg = 'intro';
     // hotbar, health, resources
-    const hb = bwHotbar(e), hkey = hb.map(k => k + (e.inv[k] || 0) + (k === 'sword' ? e.inv.sword : '')).join(',') + '|' + BW.sel + '|' + e.inv.arrows + e.team;
+    if (BW.watch) { $('bwCross').style.opacity = 0; }
+    const hb = BW.watch ? [] : bwHotbar(e), hkey = hb.map(k => k + (e.inv[k] || 0) + (k === 'sword' ? e.inv.sword : '')).join(',') + '|' + BW.sel + '|' + e.inv.arrows + e.team;
     if (hkey !== BW.hudKey.hot) { BW.hudKey.hot = hkey; $('bwHot').innerHTML = hb.map((k, n) => bwSlotHtml(e, k, k === BW.sel, n < 9 ? n + 1 : '')).join(''); }
     const hp = Math.max(0, Math.ceil(e.alive ? e.hp : 0)), ab = Math.ceil(e.abs || 0);
     bwSet$('bwHp', `<div class="bwbar"><i style="width:${hp / BW_HP * 100}%"></i>${ab ? `<em style="width:${ab / BW_HP * 100}%"></em>` : ''}</div><span>❤ ${hp}${ab ? ` <b>+${ab}</b>` : ''}</span><span class="bwarm">🛡 ${BW_ARMOR_N[e.armor]}</span>${BW.sprinting ? '<span class="bwsprint">🏃 Sprint</span>' : ''}`);
     bwSet$('bwRes', ['iron', 'gold', 'dia', 'em'].map(r => `<div class="bwr ${r}${e.res[r] ? '' : ' zero'}"><i></i>${e.res[r]}</div>`).join(''));
     // dead / out / click to play
     let dead = '';
-    if (!e.alive && !BW.over) dead = e.out ? `<b>ELIMINATED</b><small>Spectating · <kbd>WASD</kbd> fly · <kbd>Space</kbd>/<kbd>Shift</kbd> up and down</small>` : `<b>YOU DIED!</b><small>Back in ${Math.max(1, Math.ceil(e.respawnT))}…</small>`;
+    if (BW.watch && !BW.over) {
+        const w = BW.follow >= 0 ? BW.ents[BW.follow] : null;
+        dead = `<b class="bwwatch">👁 WATCHING${w ? ` · <span style="color:${BW_TEAMS[w.team].col}">${esc(w.name)}</span>${w.alive ? '' : w.out ? ' (out)' : ' (respawning)'}` : ' · free camera'}</b><small>${isTouch ? 'Tap' : '<kbd>Click</kbd>'} follow the next player · <kbd>Right click</kbd> free camera · <kbd>WASD</kbd> fly · <kbd>Esc</kbd> → Stop watching</small>`;
+    } else if (!e.alive && !BW.over) dead = e.out ? `<b>ELIMINATED</b><small>Spectating · <kbd>WASD</kbd> fly · <kbd>Space</kbd>/<kbd>Shift</kbd> up and down</small>` : `<b>YOU DIED!</b><small>Back in ${Math.max(1, Math.ceil(e.respawnT))}…</small>`;
     bwSet$('bwDead', dead); $('bwDead').classList.toggle('hidden', !dead);
     const shopOpen = !$('bwShop').classList.contains('hidden');
     $('bwClick').classList.toggle('hidden', isTouch || document.pointerLockElement === canvas || BW.over || uiOpen || shopOpen);
@@ -11130,11 +11185,18 @@ function bwStart(net) {
     BW.gens.forEach((G, n) => { G.id = n; G.r = {}; G.t = {}; for (const r of G.kinds) { G.r[r] = 0; G.t[r] = 0; } bwGenVisual(G); });
     // people
     BW.net = net ? { host: net.host } : null;
+    BW.watch = !!(net && net.watch); BW.follow = -1;
+    document.body.classList.toggle('bwWatching', BW.watch);
     BW.active = true; BW.over = false; BW.time = 0; BW.evI = 0; BW.feed = []; BW.hudKey = {}; BW.projs = []; BW.tnts = []; BW.blockQ = []; BW.spec = null; BW.deathPos = null; BW.msgT = 0;
     BW.inp = { lmb: false, rmb: false, lclick: false, rclick: false }; BW.sel = 'sword'; BW.third = false; BW.shake = 0; BW.touchCam = null; BW.sneakT = false; BW.genKey = ''; BW.shopCat = 'Blocks';
     BW.me = null;
     BW.ents = roster.filter(r => r.team < nTeams).map((r, i) => bwMakeEnt(r, i, net));
     BW.me = BW.ents.find(e => e.mine) || null;
+    if (!BW.me && BW.watch) {   // a spectator: an 'eliminated' you that isn't in the match, flying around the map
+        BW.me = { i: -2, team: -1, human: true, id: Net.id, mine: false, watcher: true, name: myAvatar.name, local: false,
+            pos: new V3(BW_MID, BW_Y + 16, BW_MID), vel: new V3(), yaw: 0, pitch: 0, grounded: false, hp: 0, abs: 0, alive: false, out: true, gone: false, respawnT: 0,
+            inv: bwNewInv(), armor: 0, res: { iron: 0, gold: 0, dia: 0, em: 0 }, held: 'sword', swingT: 0, drawT: 0, eatT: 0, mineC: -1, mineT: 0, kills: 0, finals: 0, beds: 0, deaths: 0, ch: me, buf: [], armorM: [] };
+    }
     if (!BW.me) { BW.active = false; bwClear(); toast('Could not join that game'); return; }
     const D = BW_DIFF[BW.cfg.diff];
     for (const T of BW.teams) {
@@ -11144,10 +11206,17 @@ function bwStart(net) {
     for (const e of BW.ents) { bwRespawn(e); e.spawnT = 0; bwDressArmor(e); }
     BW.yaw = BW.me.yaw; BW.pitch = 0;
     BW.state = 'intro'; BW.introT = 3;
+    if (BW.watch) {   // the match is already going: the host sends the map as it is now, then the scores
+        BW.state = 'play'; BW.introT = 0; BW.time = Math.max(0, (Date.now() - (net.at || Date.now())) / 1000 - 3);
+        while (BW_EVENTS[BW.evI] && BW_EVENTS[BW.evI].t <= BW.time) BW.evI++;
+        BW.spec = { x: BW_MID, y: BW_Y + 22, z: BW_MID - 30 }; BW.pitch = -0.45;
+        const h = BW.ents.findIndex(x => x.human); BW.follow = h >= 0 ? h : 0;
+        bwMsg('👁 WATCHING', `${BW_THEMES[BW.themeId].n} · catching up…`, 2.2, '#ffd23f');
+    }
     if (!BW.saved) BW.saved = { far: camera.far, fov: camera.fov, near: camera.near };
     camera.far = 2600; camera.fov = 75; camera.near = 0.1; camera.updateProjectionMatrix();
     me.spawnFn = () => bwW(BW.me.pos.x, BW.me.pos.y, BW.me.pos.z); me.spawnYaw = 0;
-    me.pos.copy(bwW(BW.me.pos.x, BW.me.pos.y, BW.me.pos.z)); me.vel.set(0, 0, 0); me.netHidden = false;
+    me.pos.copy(bwW(BW.me.pos.x, BW.me.pos.y, BW.me.pos.z)); me.vel.set(0, 0, 0); me.netHidden = !!BW.watch;
     mgStart('beds');
     $('bedsHud').classList.remove('hidden');
     document.body.classList.toggle('bwTouch', !!isTouch);
@@ -11172,8 +11241,10 @@ function bwClear() {
 }
 function bwLeave(keepLobby) {
     if (!BW.active) return;
-    const wasNet = BW.net; BW.net = null;
-    if (wasNet && keepLobby !== true) Net.mleave('beds');
+    const wasNet = BW.net, wasWatch = BW.watch; BW.net = null; BW.watch = false;
+    document.body.classList.remove('bwWatching');
+    if (wasWatch) { Net.munwatch('beds'); keepLobby = false; }
+    else if (wasNet && keepLobby !== true) Net.mleave('beds');
     bwClear();
     BW.active = false; BW.over = false;
     $('bedsHud').classList.add('hidden'); $('bedsResults').classList.add('hidden'); $('bedsLobby').classList.add('hidden'); $('bwShop').classList.add('hidden');
@@ -11186,7 +11257,7 @@ function bwLeave(keepLobby) {
     if (keepLobby === true) { bwOpenLobby(); return; }
     toast('Back in town');
 }
-function bwAgain() { if (BW.net || (Net.on && Net.inLobby('beds'))) { bwLeave(true); return; } bwStart(); }
+function bwAgain() { if (BW.watch) { bwLeave(); return; } if (BW.net || (Net.on && Net.inLobby('beds'))) { bwLeave(true); return; } bwStart(); }
 function bwRows() { return BW.ents.map(e => ({ i: e.i, name: e.name, t: e.team, k: e.kills, f: e.finals, b: e.beds, d: e.deaths })); }
 function bwHostEnd(winner) {
     if (BW.over) return;
@@ -11204,7 +11275,8 @@ function bwShowResults(res) {
     $('bwrTitle').textContent = won ? '🏆 VICTORY' : W >= 0 ? 'GAME OVER' : 'DRAW'; $('bwrTitle').style.color = won ? '#ffd23f' : '#fff';
     $('bwrSub').innerHTML = W >= 0 ? `<b style="color:${BW_TEAMS[W].col}">Team ${BW_TEAMS[W].n}</b> wins!` : 'Time ran out with no clear winner';
     $('bwrTable').innerHTML = `<div class="r hd"><span></span><span>PLAYER</span><span>KILLS</span><span>FINALS</span><span>BEDS</span><span>DEATHS</span></div>` + rows.map(r => `<div class="r ${BW.me && r.i === BW.me.i ? 'me' : ''}" style="border-left:4px solid ${BW_TEAMS[r.t].col}"><b>${r.t === W ? '👑' : ''}</b><span>${esc(r.name)}</span><span>${r.k}</span><span>${r.f}</span><span>${r.b}</span><span>${r.d}</span></div>`).join('');
-    $('bwrAgain').innerHTML = BW.net ? 'Back to lobby <small>Enter</small>' : 'Play again <small>Enter</small>';
+    if (BW.watch) { $('bwrTitle').textContent = W >= 0 ? `🏆 ${BW_TEAMS[W].n.toUpperCase()} WINS` : 'DRAW'; $('bwrTitle').style.color = W >= 0 ? BW_TEAMS[W].col : '#fff'; }
+    $('bwrAgain').innerHTML = BW.watch ? 'Back to town <small>Enter</small>' : BW.net ? 'Back to lobby <small>Enter</small>' : 'Play again <small>Enter</small>';
     $('bedsResults').classList.remove('hidden'); recalcUi();
     if (document.pointerLockElement) document.exitPointerLock();
     if (won) Sound.win(); else Sound.door();
@@ -11366,6 +11438,23 @@ function bwNetGot(d, from) {
         case 'pg': if (fromHost) { const e = E[d.i]; if (e && e.local) bwGotRes(e, d.r || {}); const G = BW.gens[d.g]; if (G) for (const r in d.r) G.r[r] = 0; } break;
         case 'up': { const T = BW.teams[d.t]; if (T && T.up[d.u] !== undefined) { T.up[d.u] = d.l; const e = E.find(x => x.human ? x.id === from : !x.human); bwUpgFeed(d.t, d.u, e && e.team === d.t && e.human ? e.name : 'A teammate'); } break; }
         case 'tr': bwOnTrap(d); break;
+        case 'snapb': if (BW.watch && fromHost) for (const q of String(d.a || '').split(',')) { if (!q) continue; const [c, id] = q.split('.').map(x => parseInt(x, 36)); if (!(c >= 0) || !(id >= 0) || !BWB[id] && id) continue; const [i, j, k] = bwCellOf(c); bwSet(i, j, k, id); } break;
+        case 'snap': if (BW.watch && fromHost) {
+            if (d.t !== undefined) { BW.time = d.t; BW.evI = d.ev | 0; }
+            (d.teams || []).forEach((v, n) => {
+                const T = BW.teams[n]; if (!T) return;
+                if (!v[0] && T.bedAlive) { T.bedAlive = false; if (T.bedMesh) { bwDisposeGroup(T.bedMesh); T.bedMesh = null; } for (const c of T.bed) { const [i, j, k] = bwCellOf(c); if (BWB[bwGet(i, j, k)] && BWB[bwGet(i, j, k)].kind === 'bed') bwSet(i, j, k, 0); } }
+                T.elim = !!v[1]; if (v[2]) Object.assign(T.up, v[2]);
+            });
+            (d.ents || []).forEach((v, n) => {
+                const e = E[n]; if (!e) return;
+                [e.kills, e.finals, e.beds, e.deaths] = v; e.armor = v[7] | 0;
+                if (!v[4]) { e.alive = false; if (e.ch) e.ch.netHidden = true; }
+                e.out = !!v[5]; if (v[6]) { e.gone = true; e.alive = false; e.out = true; if (e.ch) e.ch.netHidden = true; }
+                if (e.inv && v[8]) e.inv.sword = v[8];
+            });
+            BW.hudKey = {};
+        } break;
         case 'el': if (fromHost) { const T = BW.teams[d.t]; if (T && !T.elim) { T.elim = true; bwFeed(`💀 <b style="color:${T.col}">Team ${T.n}</b> has been eliminated!`); } } break;
     }
 }
@@ -11391,6 +11480,19 @@ Net.h.match.beds = (m) => {
 };
 Net.h.mstart.beds = (m) => { if (!m.roster.some(r => r.human && r.id === Net.id)) { toast('That game is full: you\'ll be in the next one'); return; } bwStart({ roster: m.roster, cfg: m.cfg, host: m.host }); };
 Net.h.g.beds = (d, from) => bwNetGot(d, from);
+// someone started watching: send them every block that changed since the start, then the scores
+Net.h.mwatcher.beds = (id) => {
+    if (!BW.active || !BW.net || BW.watch || BW.over || !bwHost()) return;
+    const cur = BW.V, dirty = new Set(BW.dirty), init = new Uint8Array(cur.length);
+    BW.V = init; try { bwGenMap(BW.themeId, BW.teams.length); } catch (err) { /* ignore */ } BW.V = cur;
+    BW.dirty.clear(); for (const x of dirty) BW.dirty.add(x);
+    let a = [];
+    const flush = () => { if (a.length) Net.gsend('beds', { k: 'snapb', a: a.join(',') }, id); a = []; };
+    for (let c = 0; c < cur.length; c++) if (cur[c] !== init[c]) { a.push(c.toString(36) + '.' + cur[c].toString(36)); if (a.length >= 900) flush(); }
+    flush();
+    Net.gsend('beds', { k: 'snap', t: Math.round(BW.time * 10) / 10, ev: BW.evI, teams: BW.teams.map(T => [T.bedAlive ? 1 : 0, T.elim ? 1 : 0, T.up]),
+        ents: BW.ents.map(e => [e.kills, e.finals, e.beds, e.deaths, e.alive ? 1 : 0, e.out ? 1 : 0, e.gone ? 1 : 0, e.armor | 0, e.inv ? e.inv.sword : 0]) }, id);
+};
 Net.h.mleft.beds = (id) => bwPlayerLeft(id);
 Net.h.mend.beds = (res) => { if (BW.active && BW.net && !BW.over) bwShowResults(res); };
 Net.lost.push(() => { if (BW.active && BW.net) { bwLeave(); toast('Lost the connection to the server'); } else if (!$('bedsLobby').classList.contains('hidden')) bwRenderLobby(); });
@@ -11405,6 +11507,7 @@ mgRegister({
     key(e) {
         if (!BW.me || BW.over) return false;
         const c = e.code;
+        if (BW.watch) return ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space', 'Tab'].includes(c);
         if (c.startsWith('Digit')) { const n = +c.slice(5) - 1, hb = bwHotbar(BW.me); if (n >= 0 && hb[n]) { BW.sel = hb[n]; Sound.click(); } return true; }
         if (c === 'KeyE') { if (!e.repeat) { const n = bwNearNpc(BW.me); if (n) bwOpenShop(n); } return true; }
         if (c === 'KeyB') { if (!e.repeat) { const T = BW.teams[BW.me.team]; if (BW.me.alive && Math.hypot(BW.me.pos.x - T.center.x, BW.me.pos.z - T.center.z) < 10) bwOpenShop('shop'); else toast('Shop at your island · or find the shopkeeper', 1300); } return true; }
@@ -11413,13 +11516,22 @@ mgRegister({
         if (c === 'ControlLeft' || c === 'ControlRight') return true;
         return ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyQ', 'KeyF', 'KeyR', 'KeyC', 'Tab'].includes(c);
     },
-    mouseDown(e) { if (BW.over) return true; if (e.button === 0) { BW.inp.lmb = true; BW.inp.lclick = true; } if (e.button === 2) { BW.inp.rmb = true; BW.inp.rclick = true; } return true; },
+    mouseDown(e) {
+        if (BW.over) return true;
+        if (BW.watch) {
+            if (document.pointerLockElement !== canvas && !isTouch) { lockPointer(); return true; }
+            if (e.button === 2) { BW.follow = -1; BW.hudKey = {}; return true; }
+            const L = BW.ents.filter(x => !x.gone && !x.out); if (!L.length) return true;
+            const k = L.findIndex(x => x.i === BW.follow); BW.follow = L[(k + 1) % L.length].i; BW.hudKey = {}; Sound.click(); return true;
+        }
+        if (e.button === 0) { BW.inp.lmb = true; BW.inp.lclick = true; } if (e.button === 2) { BW.inp.rmb = true; BW.inp.rclick = true; } return true; },
     mouseUp(e) { if (e.button === 0) BW.inp.lmb = false; if (e.button === 2) BW.inp.rmb = false; return true; },
     mouseMove(e, locked) { if (locked && !BW.over) { const k = 0.0022 * ((settings && settings.sens) || 1); BW.yaw -= e.movementX * k; BW.pitch = clamp(BW.pitch - e.movementY * k, -1.55, 1.55); } return true; },
-    wheel(e) { if (!BW.me) return; const hb = bwHotbar(BW.me), n = hb.indexOf(BW.sel); BW.sel = hb[(n + (e.deltaY > 0 ? 1 : -1) + hb.length) % hb.length]; },
+    wheel(e) { if (!BW.me || BW.watch) return; const hb = bwHotbar(BW.me), n = hb.indexOf(BW.sel); BW.sel = hb[(n + (e.deltaY > 0 ? 1 : -1) + hb.length) % hb.length]; },
     pointerLock: true, lockPaused: () => BW.over || !$('bwShop').classList.contains('hidden'),
     preventKeys: ['KeyQ', 'KeyE', 'KeyF', 'KeyB', 'KeyV', 'Tab', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'],
-    leave: () => bwLeave(), reset: () => { if (BW.me && BW.me.alive) { BW.me.lastHitT = -99; bwKill(BW.me, 'reset'); } }, leaveLabel: 'Leave Wobble Beds',
+    leave: () => bwLeave(), reset: () => { if (BW.me && BW.me.alive) { BW.me.lastHitT = -99; bwKill(BW.me, 'reset'); } }, get leaveLabel() { return BW.watch ? 'Stop watching' : 'Leave Wobble Beds'; },
+    watch: (m) => { if (BW.active) bwLeave(true); $('bedsLobby').classList.add('hidden'); bwStart({ roster: m.roster, cfg: m.cfg, host: m.host, watch: true, at: m.at }); },
     get hideMe() { return !BW.third || !BW.me || !BW.me.alive; },
     vmRender: () => bwVmRender(),
     light() { if (!BW.active) return false; applyTrackLight(BW_THEMES[BW.themeId].light, camera.position.clone()); return true; },
@@ -16267,6 +16379,7 @@ function smAddXp(n) {
     smSaveProg(); smRenderProg();
 }
 function smTask(id, n = 1) {
+    if (SM.watch) return;
     let changed = false;
     for (let i = 0; i < SMP.active.length; i++) {
         const t = SMP.active[i]; if (t.id !== id) continue;
@@ -16945,14 +17058,15 @@ function smShowResults(res) {
     const sc = res.sc || SM.score, myTeam = SM.me ? SM.me.team : 0, won = sc[myTeam] > sc[1 - myTeam];
     smTask('play'); if (won) smTask('win');
     acctGame('smash', won);
-    smAddXp((won ? 150 : 60) + sc[myTeam] * 5);
+    if (!SM.watch) smAddXp((won ? 150 : 60) + sc[myTeam] * 5);
     $('srTitle').innerHTML = won ? 'VICTORY' : 'DEFEAT'; $('srTitle').style.color = won ? '#f1c40f' : '#ff6b6b';
+    if (SM.watch) { $('srTitle').innerHTML = sc[0] > sc[1] ? 'HOME WINS' : 'AWAY WINS'; $('srTitle').style.color = SM_COL[sc[0] > sc[1] ? 0 : 1]; }
     $('srScore').innerHTML = `<span class="h">${sc[0]}</span> – <span class="a">${sc[1]}</span>`;
     $('srSub').textContent = `${smFmt(res.clock || SM.clock)} · +${SM.xp} XP · Smash level ${SMP.lvl}`;
     const rows = (res.rows || smResRows()).slice().sort((a, b) => a.t - b.t || b.h - a.h);
     $('srTable').innerHTML = `<div class="r hd"><span>PLAYER</span><span>HITS</span><span>SMASHES</span><span>SETS</span><span>WINNERS</span></div>` +
         rows.map(r => `<div class="r t${r.t}${SM.me && r.i === SM.me.i ? ' me' : ''}"><span>${esc(r.name)}${r.gone ? ' <i>(left)</i>' : ''}</span><span>${r.h}</span><span>${r.s}</span><span>${r.st}</span><span>${r.w}</span></div>`).join('');
-    $('srAgain').innerHTML = SM.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
+    $('srAgain').innerHTML = SM.watch ? 'Back to town <small>Enter</small>' : SM.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
     $('smashResults').classList.remove('hidden'); recalcUi();
     if (document.pointerLockElement) document.exitPointerLock();
     if (won) { Sound.win(); confetti(me.pos); } else Sound.door();
@@ -16962,7 +17076,8 @@ const smFmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Ma
 // =====================================================================
 //  SIMULATION
 // =====================================================================
-function smCamDir() { const a = SM.cam.yaw + (SM.me && SM.me.side < 0 ? Math.PI : 0), p = SM.cam.pitch; return { x: Math.sin(a) * Math.cos(p), y: -Math.sin(p), z: -Math.cos(a) * Math.cos(p), a }; }
+const smEye = () => SM.me || (SM.watch ? SM.ents[SM.follow] || null : null);
+function smCamDir() { const E = smEye(), a = SM.cam.yaw + (E && E.side < 0 ? Math.PI : 0), p = SM.cam.pitch; return { x: Math.sin(a) * Math.cos(p), y: -Math.sin(p), z: -Math.cos(a) * Math.cos(p), a }; }
 function smMove(e, dt, ctl) {
     e.hitCD = Math.max(0, e.hitCD - dt); e.dashCD = Math.max(0, e.dashCD - dt); e.powerCD = Math.max(0, e.powerCD - dt);
     e.slowT = Math.max(0, e.slowT - dt); e.boostT = Math.max(0, e.boostT - dt);
@@ -17041,7 +17156,7 @@ function smStep(dt, inp) {
     if (SM.hitStop > 0) { SM.hitStop -= dt; return; }
     SM.time += dt; SM.stateT += dt;
     const st = SM.state;
-    if (st === 'countdown') {
+    if (st === 'countdown' && !SM.watch) {
         const n = 3 - Math.floor(SM.stateT);
         if (n !== SM.cdN && n >= 1) { SM.cdN = n; smBanner(String(n), '', '#ffffff', 0.8); smSnd.beep(false); }
         if (SM.stateT >= 3) { SM.state = 'serve'; SM.stateT = 0; smBanner('GO!', `FIRST TO ${SM.cfg.target}`, '#f1c40f', 0.9); smSnd.beep(true); smSnd.whistle(); }
@@ -17271,7 +17386,29 @@ function smAnimate(dt) {
     C.body.instanceMatrix.needsUpdate = true; C.head.instanceMatrix.needsUpdate = true;
     smUpdateFx(dt);
 }
+// spectators: ride along behind one player (click for the next one)
+function smWatchFrame(dt) {
+    const L = SM.ents.filter(q => !q.gone); if (!L.length) return;
+    if (!SM.ents[SM.follow] || SM.ents[SM.follow].gone) SM.follow = L[0].i;
+    const e = SM.ents[SM.follow], C = SM.cam, f = smCamDir();
+    const goal = new V3(e.ch.pos.x, e.ch.pos.y * 0.5 + 2.6 * SMS, e.ch.pos.z);
+    C.focus.lerp(goal, 1 - Math.pow(0.002, dt));
+    const d = C.dist * SMS * 1.25;
+    camera.position.set(C.focus.x - f.x * d, Math.max(1.5, C.focus.y - f.y * d), C.focus.z - f.z * d);
+    camera.lookAt(C.focus.x + f.x * 6, C.focus.y + f.y * 6, C.focus.z + f.z * 6);
+    if (SM.shake > 0) { camera.position.x += (Math.random() - 0.5) * SM.shake * 0.7; camera.position.y += (Math.random() - 0.5) * SM.shake * 0.7; SM.shake = Math.max(0, SM.shake - dt * 1.6); }
+    camera.updateMatrixWorld(); sky.position.copy(camera.position);
+    SMV.aim.material.opacity = 0; SMV.wallMark.material.opacity = 0; SMV.land.material.opacity = Math.max(0, SMV.land.material.opacity - dt * 2);
+    smShuttleVis();
+    smHud();
+}
+function smWatchNext(dir) {
+    const L = SM.ents.filter(q => !q.gone); if (!L.length) return;
+    const k = L.findIndex(q => q.i === SM.follow);
+    SM.follow = L[(k + dir + L.length) % L.length].i; SM.hud = {}; Sound.click();
+}
 function smFrame(dt) {
+    if (SM.active && SM.watch) { smWatchFrame(dt); return; }
     if (!SM.active || !SM.me) return;
     const e = SM.me, C = SM.cam;
     if (isTouch) {   // touch drags turn the town camera: follow its changes
@@ -17304,7 +17441,23 @@ function smFrame(dt) {
     SM.aimWall = !!r.wall; SM.aimWallP = r.wall; SM.aimBad = r.netted || r.z * e.side > -0.05 || Math.abs(r.z) > SM_L;
     SM.aim.set(e.p.x + Math.sin(f.a) * 10, 0, e.p.z - Math.cos(f.a) * 10);   // which way you face while swinging
     SM.aimShow = { x: clamp(r.x, -SM_HW, SM_HW), z: r.z };
-    // shuttle, its shadow, trail, aim ring, landing marker
+    smShuttleVis();
+    // aim ring, landing marker
+    const S = SMSH, sp = Math.hypot(S.vx, S.vy, S.vz);
+    SMV.trailMat.opacity = clamp((sp - 8) / 20, 0, 0.8); SMV.trailMat.color.set(SM.lastKind === 'smash' ? '#f1c40f' : S.curve ? '#c39bff' : '#ffffff');
+    const ch = e.charging ? clamp(e.chargeT / SM_CHARGE_T, 0, 1) : 0;
+    SMV.aim.position.set(SM.aimShow.x, 0.035, SM.aimShow.z); SMV.aim.scale.setScalar(1 - ch * 0.35);
+    SMV.aim.material.opacity = (SM.state === 'rally' || SM.state === 'serve') && !SM.over && !(SM.aimMate && ch < 1) ? 0.55 + Math.sin(simT * 6) * 0.15 : 0;
+    SMV.aim.material.color.set(SM.aimBad ? '#ff4d4d' : ch >= 1 || e.overdrive ? '#ff9f43' : SM.aimWall ? '#00e5ff' : '#f1c40f');
+    if (SM.aimWall && SM.aimWallP && SMV.aim.material.opacity > 0) {
+        const W = SM.aimWallP; SMV.wallMark.position.set(Math.sign(W.x) * (SM_HW + 0.02), W.y, W.z); SMV.wallMark.material.opacity = 0.85;
+    } else SMV.wallMark.material.opacity = 0;
+    if (SM.state === 'rally' && SMPRED.landN && SMPRED.land.z * e.side > 0) { SMV.land.position.set(SMPRED.land.x, 0.03, SMPRED.land.z); SMV.land.material.color.set(Math.abs(SMPRED.land.z) > SM_L ? '#ff6b6b' : '#ffffff'); SMV.land.material.opacity = 0.35; }
+    else if (SM.state !== 'point' && SM.state !== 'ending') SMV.land.material.opacity = Math.max(0, SMV.land.material.opacity - dt * 2);
+    smHud();
+}
+// the shuttle, its shadow and trail
+function smShuttleVis() {
     const S = SMSH, sh = SMV.sh, sp = Math.hypot(S.vx, S.vy, S.vz);
     sh.position.set(S.px, S.py, S.pz);
     if (S.held) sh.lookAt(SMX + S.px * SMS, (S.py + 1) * SMS, SMZ + S.pz * SMS);
@@ -17318,17 +17471,6 @@ function smFrame(dt) {
     const arr = SMV.trail.geometry.attributes.position.array;
     for (let i = 0; i < 26; i++) { const j = Math.min(i, TP.length / 3 - 1); if (j < 0) { arr[i * 3] = S.px; arr[i * 3 + 1] = S.py; arr[i * 3 + 2] = S.pz; } else { arr[i * 3] = TP[j * 3]; arr[i * 3 + 1] = TP[j * 3 + 1]; arr[i * 3 + 2] = TP[j * 3 + 2]; } }
     SMV.trail.geometry.attributes.position.needsUpdate = true;
-    SMV.trailMat.opacity = clamp((sp - 8) / 20, 0, 0.8); SMV.trailMat.color.set(SM.lastKind === 'smash' ? '#f1c40f' : S.curve ? '#c39bff' : '#ffffff');
-    const ch = e.charging ? clamp(e.chargeT / SM_CHARGE_T, 0, 1) : 0;
-    SMV.aim.position.set(SM.aimShow.x, 0.035, SM.aimShow.z); SMV.aim.scale.setScalar(1 - ch * 0.35);
-    SMV.aim.material.opacity = (SM.state === 'rally' || SM.state === 'serve') && !SM.over && !(SM.aimMate && ch < 1) ? 0.55 + Math.sin(simT * 6) * 0.15 : 0;
-    SMV.aim.material.color.set(SM.aimBad ? '#ff4d4d' : ch >= 1 || e.overdrive ? '#ff9f43' : SM.aimWall ? '#00e5ff' : '#f1c40f');
-    if (SM.aimWall && SM.aimWallP && SMV.aim.material.opacity > 0) {
-        const W = SM.aimWallP; SMV.wallMark.position.set(Math.sign(W.x) * (SM_HW + 0.02), W.y, W.z); SMV.wallMark.material.opacity = 0.85;
-    } else SMV.wallMark.material.opacity = 0;
-    if (SM.state === 'rally' && SMPRED.landN && SMPRED.land.z * e.side > 0) { SMV.land.position.set(SMPRED.land.x, 0.03, SMPRED.land.z); SMV.land.material.color.set(Math.abs(SMPRED.land.z) > SM_L ? '#ff6b6b' : '#ffffff'); SMV.land.material.opacity = 0.35; }
-    else if (SM.state !== 'point' && SM.state !== 'ending') SMV.land.material.opacity = Math.max(0, SMV.land.material.opacity - dt * 2);
-    smHud();
 }
 function smSet$(id, v) { if (SM.hud[id] !== v) { SM.hud[id] = v; $(id).innerHTML = v; } }
 const SM_POWER_ICONS = {
@@ -17340,6 +17482,13 @@ function smHud() {
     const e = SM.me;
     smSet$('smHome', String(SM.score[0])); smSet$('smAway', String(SM.score[1]));
     smSet$('smTgt', `${SM.cfg.target} POINTS<br>TO WIN`); smSet$('smClock', smFmt(SM.clock));
+    if (!e) {   // spectating
+        const w = SM.ents[SM.follow];
+        smSet$('smMsg', `<span class="smWatchTag">👁 WATCHING${w ? ` · <b style="color:${SM_COL[w.team]}">${esc(w.name)}</b>` : ''}</span><small>${isTouch ? 'Tap' : '<kbd>Click</kbd>'} next player · <kbd>Esc</kbd> → Stop watching</small>`);
+        smSet$('smTouches', ''); $('smFrost').style.opacity = 0;
+        $('smClick').classList.toggle('hidden', isTouch || document.pointerLockElement === canvas || SM.over || uiOpen);
+        return;
+    }
     const pct = Math.floor(e.meter);
     smSet$('smUltPct', pct + '%'); $('smUltFill').style.width = pct + '%'; $('smUlt').classList.toggle('ready', pct >= 100);
     const pc = $('smAPower');
@@ -17383,6 +17532,8 @@ function smStart(net) {
     $('smashLobby').classList.add('hidden'); $('smashResults').classList.add('hidden');
     mgFreeMe(); if (me.dead) { me.deadT = 99; me.updateDead(0); }
     SM.net = net ? { host: net.host } : null;
+    SM.watch = !!(net && net.watch); SM.follow = 0;
+    document.body.classList.toggle('smWatching', SM.watch);
     SM.active = true; SM.over = false; SM.time = 0; SM.clock = 0; SM.score = [0, 0]; SM.server = [0, 0]; SM.xp = 0; SM.hud = {}; SM.flagT = 0;
     SM.serveTeam = net ? (net.cfg && net.cfg.first) || 0 : (Math.random() < 0.5 ? 0 : 1);
     for (const k in SM.inp) SM.inp[k] = false; SM.held = null;
@@ -17392,18 +17543,24 @@ function smStart(net) {
     const roster = net ? net.roster : smLocalRoster();
     SM.me = null;
     SM.ents = roster.map((r, i) => smMakeEnt(r, i, net));
-    if (!SM.me) { SM.active = false; for (const e of SM.ents) smDropEnt(e); SM.ents = []; toast('Could not join that game'); return; }
+    if (!SM.me && !SM.watch) { SM.active = false; for (const e of SM.ents) smDropEnt(e); SM.ents = []; toast('Could not join that game'); return; }
     SM.group.visible = true;
-    me.spawnFn = () => new V3(SMX + SM.me.home.x * SMS, 0, SMZ + SM.me.home.z * SMS); me.spawnYaw = SM.me.side > 0 ? 0 : Math.PI;
+    if (SM.watch) { me.vel.set(0, 0, 0); if (me.tag) me.tag.visible = false; }
+    else { me.spawnFn = () => new V3(SMX + SM.me.home.x * SMS, 0, SMZ + SM.me.home.z * SMS); me.spawnYaw = SM.me.side > 0 ? 0 : Math.PI; }
     mgStart('smash');
     camera.fov = 66; camera.updateProjectionMatrix();
     $('smashHud').classList.remove('hidden');
-    $('smPowerLbl').textContent = SM_POWERS[SM.me.power].name.toLowerCase(); $('smPowerIcon').innerHTML = SM_POWER_ICONS[SM.me.power]; $('smUltName').textContent = SM_ULTS[SM.me.ult].name;
+    if (SM.me) { $('smPowerLbl').textContent = SM_POWERS[SM.me.power].name.toLowerCase(); $('smPowerIcon').innerHTML = SM_POWER_ICONS[SM.me.power]; $('smUltName').textContent = SM_ULTS[SM.me.ult].name; }
     smRenderProg();
     smResetPositions();
     for (const e of SM.ents) if (!e.local) smPlace(e, e.home.x, e.home.z);
     SM.cam.yaw = 0; SM.cam.pitch = 0.27; SM.cam.focus.set(me.pos.x, 2.6 * SMS, me.pos.z);
     SM.state = 'countdown'; SM.stateT = 0; SM.cdN = 4;
+    if (SM.watch) {   // the match is already going: skip the countdown (the host's sync brings the score within a second or two)
+        const e0 = SM.ents[0]; if (e0) SM.cam.focus.set(e0.ch.pos.x, 2.6 * SMS, e0.ch.pos.z);
+        SM.clock = Math.max(0, (Date.now() - (net.at || Date.now())) / 1000 - 3); SM.state = 'serve'; SM.stateT = 0; SM.cdN = 0;
+        smBanner('👁 WATCHING', 'Wobbly Smash', '#f1c40f', 1.6);
+    }
     smDrawJumbo();
     recalcUi();
     if (!isTouch) lockPointer();
@@ -17415,8 +17572,10 @@ function smClear() {
 }
 function smLeave(keepLobby) {
     if (!SM.active) return;
-    const wasNet = SM.net; SM.net = null;
-    if (wasNet && keepLobby !== true) Net.mleave('smash');
+    const wasNet = SM.net, wasWatch = SM.watch; SM.net = null; SM.watch = false;
+    document.body.classList.remove('smWatching');
+    if (wasWatch) { Net.munwatch('smash'); keepLobby = false; }
+    else if (wasNet && keepLobby !== true) Net.mleave('smash');
     smClear();
     SM.active = false; SM.over = false; SM.state = 'idle';
     SM.group.visible = false;
@@ -17433,7 +17592,7 @@ function smLeave(keepLobby) {
     if (keepLobby === true) { smOpenLobby(); return; }
     toast('Back in Wobble Town');
 }
-function smAgain() { if (SM.net || (Net.on && Net.inLobby('smash'))) { smLeave(true); return; } smStart(); }
+function smAgain() { if (SM.watch) { smLeave(); return; } if (SM.net || (Net.on && Net.inLobby('smash'))) { smLeave(true); return; } smStart(); }
 function smSeg(el, key, opts) {
     el.innerHTML = opts.map(([v, l]) => `<button data-v="${v}" class="${String(SM.cfg[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('');
     el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
@@ -17634,6 +17793,7 @@ mgRegister({
     animate: (dt) => smAnimate(dt),
     key: (e) => smKey(e),
     mouseDown(e) {
+        if (SM.watch && !SM.over) { if (document.pointerLockElement !== canvas && !isTouch) lockPointer(); else smWatchNext(e.button === 2 ? -1 : 1); return true; }
         if (SM.over || !SM.me) return true;
         if (e.button === 0 && !SM.me.charging) { SM.inp.down = true; SM.held = 'mouse'; }
         if (e.button === 2) SM.inp.set = true;
@@ -17651,7 +17811,9 @@ mgRegister({
     pointerLock: true,
     lockPaused: () => SM.over,
     preventKeys: ['KeyQ', 'KeyE', 'KeyF', 'Digit1', 'Digit2'],
-    leave: () => smLeave(), reset: () => { if (SM.me && SM.me.local) smPlace(SM.me, SM.me.home.x, SM.me.home.z); }, leaveLabel: 'Leave Wobbly Smash',
+    leave: () => smLeave(), reset: () => { if (SM.me && SM.me.local) smPlace(SM.me, SM.me.home.x, SM.me.home.z); }, get leaveLabel() { return SM.watch ? 'Stop watching' : 'Leave Wobbly Smash'; },
+    get hideMe() { return !!SM.watch; },
+    watch: (m) => { if (SM.active) smLeave(true); $('smashLobby').classList.add('hidden'); smStart({ roster: m.roster, cfg: m.cfg, host: m.host, watch: true, at: m.at }); },
     light() { if (!SM.active) return false; applyTrackLight(SM_LIGHT, me ? me.pos : new V3(SMX, 0, SMZ)); return true; },
     bloom: () => SM_LIGHT.bloom,
     prompt: () => null
@@ -18125,10 +18287,17 @@ function wgAnimate(dt) {
     }
     wgFxStep(dt);
 }
+// who the camera and HUD are about: you, or the plane you're watching
+const wgEye = () => WG.me || (WG.watch ? WG.ents[WG.follow] || null : null);
+function wgWatchNext(dir) {
+    const L = WG.ents.filter(q => !(q.human && q.respawnT > 1e8)); if (!L.length) return;
+    const k = L.findIndex(q => q.i === WG.follow);
+    WG.follow = L[(k + dir + L.length) % L.length].i; WG.camInit = false; WG.hudKey = {}; Sound.click();
+}
 function wgCamera(dt) {
-    const e = WG.me; if (!e) return;
-    if (!e.alive && WG.deathPos) {   // circle the wreck while you wait
-        const a = WG.time * 0.4, p = WG.deathPos;
+    const e = wgEye(); if (!e) return;
+    if (!e.alive && (WG.deathPos || WG.watch)) {   // circle the wreck while you wait
+        const a = WG.time * 0.4, p = WG.watch ? e.pos : WG.deathPos;
         camera.position.set(p.x + Math.cos(a) * 90, p.y + 40, p.z + Math.sin(a) * 90); camera.lookAt(p);
     } else {
         const f = wgFwd(e.yaw, e.pitch, new V3()), up = new V3(0, 1, 0);
@@ -18149,12 +18318,12 @@ function wgFeed(html) { WG.feed.unshift({ html, t: 6 }); if (WG.feed.length > 6)
 const wgFmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function wgSet(id, h) { if (WG.hudKey[id] !== h) { WG.hudKey[id] = h; $(id).innerHTML = h; } }
 function wgHud(dt) {
-    const e = WG.me; if (!e) return;
+    const e = wgEye(); if (!e) return;
     const left = Math.max(0, WG.limit - WG.clock), T = WG.cfg.mode === 'teams' ? WG.cfg.kills * 2 : WG.cfg.kills;
     const lead = [...WG.ents].sort((a, b) => b.kills - a.kills)[0];
     wgSet('wgTop', WG.cfg.mode === 'teams'
         ? `<span class="pill b">BLUE ${WG.score[0]}</span><span class="pill clk">${wgFmt(left)}</span><span class="pill r">${WG.score[1]} RED</span><span class="pill">to ${T}</span>`
-        : `<span class="pill">You ${e.kills}</span><span class="pill clk">${wgFmt(left)}</span><span class="pill">Leader: ${esc(lead ? lead.name : '-')} ${lead ? lead.kills : 0}/${T}</span>`);
+        : `<span class="pill">${WG.watch ? esc(e.name) : 'You'} ${e.kills}</span><span class="pill clk">${wgFmt(left)}</span><span class="pill">Leader: ${esc(lead ? lead.name : '-')} ${lead ? lead.kills : 0}/${T}</span>`);
     $('wgHp').style.width = Math.max(0, e.hp) + '%'; $('wgBoost').style.width = (e.boost * 100) + '%'; $('wgHeat').style.width = (e.heat * 100) + '%';
     $('wgMis').classList.toggle('on', e.misCd <= 0 && e.lockT >= 1); $('wgFl').classList.toggle('on', e.flareCd <= 0);
     wgSet('wgSpd', `${Math.round(e.speed * 1.4)} mph<br><small>alt ${Math.round(e.pos.y - wgHeight(e.pos.x, e.pos.z))}</small>`);
@@ -18188,17 +18357,18 @@ function wgHud(dt) {
     }
     for (const r of WG.rings) { if (r.off > 0) continue; const dx = r.p.x - e.pos.x, dz = r.p.z - e.pos.z, c = Math.cos(-e.yaw), s = Math.sin(-e.yaw); const rx = -(dx * c + dz * s) * sc, ry = -(-dx * s + dz * c) * sc; if (Math.hypot(rx, ry) < rr) { rc.strokeStyle = r.kind === 'fix' ? '#5bd75b' : '#4cc9ff'; rc.beginPath(); rc.arc(RS / 2 + rx, RS / 2 + ry, 3, 0, 7); rc.stroke(); } }
     // incoming missile, hit marker, feed, messages, death screen
-    const warn = e.alive && WG.missiles.some(m => m.t === e && !m.dumb && m.m.position.distanceTo(e.pos) < 900);
+    const warn = !WG.watch && e.alive && WG.missiles.some(m => m.t === e && !m.dumb && m.m.position.distanceTo(e.pos) < 900);
     $('wgWarn').classList.toggle('hidden', !warn);
     if (warn) { WG.warnT -= dt; if (WG.warnT <= 0) { WG.warnT = 0.25; Sound.tone(1500, 0.08, 'square', 0.05); } }
     WG.hitT = Math.max(0, WG.hitT - dt); $('wgHit').style.opacity = WG.hitT > 0 ? 1 : 0;
     for (const f of WG.feed) f.t -= dt; const live = WG.feed.filter(f => f.t > 0); const fk = live.map(f => f.html).join('|');
     if (fk !== WG.feedKey) { WG.feedKey = fk; $('wgFeed').innerHTML = live.map(f => `<div>${f.html}</div>`).join(''); }
     if (WG.msgT > 0) { WG.msgT -= dt; if (WG.msgT <= 0) $('wgMsg').innerHTML = ''; }
-    $('wgDead').classList.toggle('hidden', e.alive || WG.over);
+    $('wgDead').classList.toggle('hidden', e.alive || WG.over || WG.watch);
+    if (WG.watch) wgSet('wgWatch', `👁 WATCHING <b style="color:${e.col}">${esc(e.name)}</b>${e.alive ? '' : ' · shot down'}<small>${isTouch ? 'Tap' : '<kbd>Click</kbd>'} next pilot · <kbd>Esc</kbd> → Stop watching</small>`);
     if (!e.alive) wgSet('wgDead', `💥 SHOT DOWN${WG.killer ? ` by ${esc(WG.killer)}` : ''}<small>Back in the air in ${Math.max(1, Math.ceil(e.respawnT))}…</small>`);
     $('wgClick').classList.toggle('hidden', isTouch || document.pointerLockElement === canvas || WG.over || uiOpen);
-    $('wgCross').style.opacity = e.alive ? 1 : 0;
+    $('wgCross').style.opacity = e.alive && !WG.watch ? 1 : 0;
 }
 function wgFrame(dt) { if (!WG.active) return; wgCamera(dt); wgHud(dt); }
 
@@ -18219,6 +18389,8 @@ function wgStart(net) {
     const mapId = net && net.cfg && net.cfg.pick ? net.cfg.pick : WG.cfg.map === 'random' ? pick(Object.keys(WG_MAPS)) : WG.cfg.map;
     wgBuildMap(mapId);
     WG.net = net ? { host: net.host } : null;
+    WG.watch = !!(net && net.watch); WG.follow = 0;
+    document.body.classList.toggle('wgWatching', WG.watch);
     WG.active = true; WG.over = false; WG.time = 0; WG.clock = 0; WG.score = [0, 0]; WG.feed = []; WG.hudKey = {}; WG.camInit = false; WG.deathPos = null; WG.mx = WG.my = 0;
     for (const k in WG.inp) WG.inp[k] = false;
     if (!WG.saved) WG.saved = { far: camera.far, fov: camera.fov };
@@ -18227,10 +18399,14 @@ function wgStart(net) {
     WG.me = null;
     WG.ents = roster.map((r, i) => wgMakeEnt(r, i, net));
     WG.me = WG.ents.find(e => e.mine) || null;
-    if (!WG.me) { WG.active = false; for (const e of WG.ents) wgDropEnt(e); WG.ents = []; toast('Could not join that game'); return; }
+    if (!WG.me && !WG.watch) { WG.active = false; for (const e of WG.ents) wgDropEnt(e); WG.ents = []; toast('Could not join that game'); return; }
     for (const e of WG.ents) { wgSpawnAt(e); if (!e.local) e.buf = []; }
     WG.state = 'intro'; WG.introT = 3;
     wgMsg('WOBBLE WINGS', `${WG_MAPS[WG.mapId].n} · ${WG.cfg.mode === 'teams' ? 'Teams' : 'Free-for-all'} · get ready…`, 3);
+    if (WG.watch) {   // joining mid-match: the host sends the scores, the planes' updates bring them to the right place
+        WG.state = 'fight'; WG.introT = 0; WG.clock = Math.max(0, (Date.now() - (net.at || Date.now())) / 1000 - 3);
+        wgMsg('👁 WATCHING', `${WG_MAPS[WG.mapId].n} · ${WG.cfg.mode === 'teams' ? 'Teams' : 'Free-for-all'}`, 2.5);
+    }
     me.spawnFn = () => new V3(WGX, 0, WGZ);
     mgStart('wings');
     $('wingsHud').classList.remove('hidden');
@@ -18246,8 +18422,10 @@ function wgClear() {
 }
 function wgLeave(keepLobby) {
     if (!WG.active) return;
-    const wasNet = WG.net; WG.net = null;
-    if (wasNet && keepLobby !== true) Net.mleave('wings');
+    const wasNet = WG.net, wasWatch = WG.watch; WG.net = null; WG.watch = false;
+    document.body.classList.remove('wgWatching');
+    if (wasWatch) { Net.munwatch('wings'); keepLobby = false; }
+    else if (wasNet && keepLobby !== true) Net.mleave('wings');
     wgClear(); if (WG.fx) wgFxStep(0);
     WG.active = false; WG.over = false;
     if (WG.group) WG.group.visible = false;
@@ -18261,7 +18439,7 @@ function wgLeave(keepLobby) {
     if (keepLobby === true) { wgOpenLobby(); return; }
     toast('Back at the airfield');
 }
-function wgAgain() { if (WG.net || (Net.on && Net.inLobby('wings'))) { wgLeave(true); return; } wgStart(); }
+function wgAgain() { if (WG.watch) { wgLeave(); return; } if (WG.net || (Net.on && Net.inLobby('wings'))) { wgLeave(true); return; } wgStart(); }
 function wgRows() { return WG.ents.map(e => ({ i: e.i, name: e.name, t: e.team, k: e.kills, d: e.deaths })); }
 function wgHostEnd() {
     const res = { rows: wgRows(), score: WG.score };
@@ -18273,12 +18451,14 @@ function wgShowResults(res) {
     WG.over = true; WG.inp.fire = false;
     const rows = (res.rows || wgRows()).slice().sort((a, b) => b.k - a.k || a.d - b.d), meR = rows.find(r => WG.me && r.i === WG.me.i);
     let won;
-    if (WG.cfg.mode === 'teams') { const sc = res.score || WG.score; won = sc[WG.me.team] > sc[1 - WG.me.team]; $('wrSub').textContent = `Blue ${sc[0]} · Red ${sc[1]}`; }
+    if (WG.cfg.mode === 'teams') { const sc = res.score || WG.score, mt = WG.me ? WG.me.team : 0; won = !WG.watch && sc[mt] > sc[1 - mt]; $('wrSub').textContent = `Blue ${sc[0]} · Red ${sc[1]}`; }
     else { won = rows[0] && meR && rows[0].k === meR.k; $('wrSub').textContent = `${esc(rows[0] ? rows[0].name : '?')} wins with ${rows[0] ? rows[0].k : 0} kills · you got ${meR ? meR.k : 0}`; }
+    if (WG.watch) { won = false; const sc = res.score || WG.score; if (WG.cfg.mode !== 'teams') $('wrSub').textContent = `${rows[0] ? rows[0].name : '?'} wins with ${rows[0] ? rows[0].k : 0} kills`; }
     acctGame('wings', won, { kills: meR ? meR.k : 0 });
     $('wrTitle').textContent = won ? '🏆 VICTORY' : 'GAME OVER'; $('wrTitle').style.color = won ? '#ffd23f' : '#fff';
+    if (WG.watch) { const sc = res.score || WG.score; $('wrTitle').textContent = WG.cfg.mode === 'teams' ? (sc[0] === sc[1] ? 'DRAW' : sc[0] > sc[1] ? 'BLUE WINS' : 'RED WINS') : `🏆 ${rows[0] ? rows[0].name : ''}`; }
     $('wrTable').innerHTML = `<div class="r hd"><span>#</span><span>PILOT</span><span>KILLS</span><span>DEATHS</span></div>` + rows.map((r, k) => `<div class="r ${WG.cfg.mode === 'teams' ? 't' + r.t : ''} ${meR && r.i === meR.i ? 'me' : ''}"><b>${k + 1}</b><span>${esc(r.name)}</span><span>${r.k}</span><span>${r.d}</span></div>`).join('');
-    $('wrAgain').innerHTML = WG.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
+    $('wrAgain').innerHTML = WG.watch ? 'Back to town <small>Enter</small>' : WG.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
     $('wingsResults').classList.remove('hidden'); recalcUi();
     if (document.pointerLockElement) document.exitPointerLock();
     if (won) { Sound.win(); } else Sound.door();
@@ -18376,6 +18556,11 @@ function wgNetGot(d, from) {
         case 'r': { const e = E[d.i]; if (e && !e.local) { e.alive = true; e.hp = WG_HP; e.buf = []; e.invT = 2.5; } break; }
         case 'm': { const e = E[d.i], t = E[d.t]; if (e && t && !e.local) wgMissile(e, t, d.id); break; }
         case 'fl': { const e = E[d.i]; if (e && !e.local) e.flaresT = 2; break; }
+        case 'snap': if (WG.watch && fromHost) {
+            if (d.sc) WG.score = d.sc; if (d.c !== undefined) WG.clock = d.c;
+            (d.e || []).forEach((v, i) => { const e = E[i]; if (!e) return; e.kills = v[0]; e.deaths = v[1]; if (!v[2]) { e.alive = false; e.mesh.visible = false; e.respawnT = 3; } if (v[3]) { e.respawnT = 1e9; } });
+            WG.hudKey = {};
+        } break;
     }
 }
 function wgPlayerLeft(id) {
@@ -18398,6 +18583,7 @@ Net.h.match.wings = (m) => {
 };
 Net.h.mstart.wings = (m) => { if (!m.roster.some(r => r.human && r.id === Net.id)) { toast('That game is full: you\'ll be in the next one'); return; } wgStart({ roster: m.roster, cfg: m.cfg, host: m.host }); };
 Net.h.g.wings = (d, from) => wgNetGot(d, from);
+Net.h.mwatcher.wings = (id) => { if (WG.active && WG.net && !WG.watch && wgHost()) Net.gsend('wings', { k: 'snap', sc: WG.score, c: Math.round(WG.clock), e: WG.ents.map(e => [e.kills, e.deaths, e.alive ? 1 : 0, e.human && e.respawnT > 1e8 ? 1 : 0]) }, id); };
 Net.h.mleft.wings = (id) => wgPlayerLeft(id);
 Net.h.mend.wings = (res) => { if (WG.active && WG.net && !WG.over) wgShowResults(res); };
 Net.lost.push(() => { if (WG.active && WG.net) { wgLeave(); toast('Lost the connection to the server'); } else if (!$('wingsLobby').classList.contains('hidden')) wgRenderLobby(); });
@@ -18415,13 +18601,14 @@ mgRegister({
         if (e.code === 'KeyE') { if (!e.repeat) WG.inp.flare = true; return true; }
         return ['KeyF', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space'].includes(e.code);
     },
-    mouseDown(e) { if (WG.over) return true; if (e.button === 0) WG.inp.fire = true; if (e.button === 2) WG.inp.mis = true; return true; },
+    mouseDown(e) { if (WG.over) return true; if (WG.watch) { if (document.pointerLockElement !== canvas && !isTouch) lockPointer(); else wgWatchNext(e.button === 2 ? -1 : 1); return true; } if (e.button === 0) WG.inp.fire = true; if (e.button === 2) WG.inp.mis = true; return true; },
     mouseUp(e) { if (e.button === 0) WG.inp.fire = false; return true; },
     mouseMove(e, locked) { if (locked) { WG.mx += e.movementX; WG.my += e.movementY; } return true; },
     pointerLock: true, lockPaused: () => WG.over, preventKeys: ['KeyQ', 'KeyE', 'KeyF', 'Space'],
-    leave: () => wgLeave(), reset: () => { if (WG.me && WG.me.alive) wgDie(WG.me, -1); }, leaveLabel: 'Leave Wobble Wings',
+    leave: () => wgLeave(), reset: () => { if (WG.me && WG.me.alive) wgDie(WG.me, -1); }, get leaveLabel() { return WG.watch ? 'Stop watching' : 'Leave Wobble Wings'; },
+    watch: (m) => { if (WG.active) wgLeave(true); $('wingsLobby').classList.add('hidden'); wgStart({ roster: m.roster, cfg: m.cfg, host: m.host, watch: true, at: m.at }); },
     hideMe: true,
-    light() { if (!WG.active) return false; applyTrackLight(WG_MAPS[WG.mapId].light, WG.me ? WG.me.pos : new V3(WGX, 0, WGZ)); return true; },
+    light() { if (!WG.active) return false; applyTrackLight(WG_MAPS[WG.mapId].light, wgEye() ? wgEye().pos : new V3(WGX, 0, WGZ)); return true; },
     bloom: () => WG_MAPS[WG.mapId] ? WG_MAPS[WG.mapId].light.bloom : null,
     prompt: () => null
 });
@@ -18741,7 +18928,7 @@ function xGameSpot(g) {
 function xPlaying(g) {
     if (!Net.on) return '';
     const here = [...Net.remotes.values()].filter(r => r.zone === g.id);
-    const m = Net.match(g.id), lob = m ? m.members.length + m.waiting.length : 0;
+    const lob = (Net.rooms[g.id] || []).filter(r => r.state === 'lobby').reduce((n, r) => n + r.members.length + r.waiting.length, 0);
     const bits = [];
     if (here.length) bits.push(`<b>${here.length}</b> playing`);
     else if (lob) bits.push(`<b>${lob}</b> in the lobby`);
@@ -18799,17 +18986,19 @@ mgRegister({ id: '_boot', overlays: ['xBoot'], closeLobby: () => { $('xBoot').cl
 //    Net.munwatch(g)          stop watching.
 //    A game that supports it registers a handler: mgRegister({ ..., watch(m) {...} }) or Net.h.mwatch[g] = (m) => {...}.
 // =====================================================================
-Net.mwatch = (g) => Net.send({ t: 'mwatch', g });
+Net.mwatch = (g, room) => Net.send(room ? { t: 'mwatch', g, room } : { t: 'mwatch', g });
 Net.munwatch = (g) => Net.send({ t: 'munwatch', g });
 Net.mready = (g, on) => Net.send({ t: 'mready', g, on: !!on });
 Net.watching = (g) => { const m = Net.matches[g]; return !!m && (m.watchers || []).includes(Net.id); };
 const xCanWatch = (g) => !!((MG.list[g] && MG.list[g].watch) || Net.h.mwatch[g] || g === 'cards');
-function xWatch(g) {
+function xWatch(g, room) {
+    // several games on: pick which one to watch
+    if (!room && XR_GAMES[g] && Net.on) { const on = xrList(g).filter(r => r.state === 'playing' && !r.members.includes(Net.id)); if (on.length > 1) { const S = xGameSpot(XG.find(x => x.id === g)); xGamesClose(); xrOpen(g, S && S.act ? S.act : () => {}); return; } if (on.length) room = on[0].id; }
     if (!Net.on) { toast('Watching needs the multiplayer server'); return; }
     if (mgBusy()) { toast('Leave your game first (Esc → Leave)', 2200); return; }
     if (g === 'cards') { const S = xGameSpot(XG.find(x => x.id === 'cards')); xGamesClose(); mgFreeMe(); me.pos.set(S.pos.x, 0.2, S.pos.z); me.vel.set(0, 0, 0); cam.target.copy(me.pos).add(new V3(0, 4.6, 0)); toast('🃏 Watching from the café', 1600); return; }
     if (!xCanWatch(g)) { toast('Watching isn\'t available for that game yet'); return; }
-    xGamesClose(); X.watchReq = g; Net.mwatch(g);
+    xGamesClose(); X.watchReq = g; Net.mwatch(g, room);
 }
 function xWatchGot(m) {
     if (!m.ok) { toast(m.e || 'Nothing to watch right now', 2400); X.watchReq = null; return; }
@@ -18871,6 +19060,10 @@ const xGameName = (g) => (SOC_GAMES[g] || (MG.list[g] || {}).name || { brawl: 'W
 function xWhere(id) {
     const r = id === Net.id ? null : Net.remotes.get(id);
     const afk = id === Net.id ? X.afk : !!(r && r.afk);
+    for (const g in Net.rooms) for (const r of Net.rooms[g] || []) {
+        if (r.members.includes(id)) return { kind: r.state === 'playing' || g === 'soccer' ? 'play' : 'lobby', g, afk };
+        if (r.waiting.includes(id)) return { kind: 'wait', g, afk };
+    }
     for (const g in Net.matches) {
         const m = Net.matches[g]; if (!m) continue;
         if (m.members.includes(id)) return { kind: m.state === 'playing' || g === 'soccer' ? 'play' : 'lobby', g, afk };
@@ -19019,7 +19212,7 @@ $('chatLog').addEventListener('scroll', () => { const l = $('chatLog'); if (l.sc
 setInterval(xStamUi, 100);
 
 // a match is on that you could watch
-function xWatchable(g) { const m = Net.on && Net.matches[g]; return !!m && m.state === 'playing' && g !== 'soccer' && xCanWatch(g) && !m.members.includes(Net.id); }
+function xWatchable(g) { return Net.on && g !== 'soccer' && xCanWatch(g) && (Net.rooms[g] || []).some(r => r.state === 'playing' && !r.members.includes(Net.id)); }
 setInterval(() => { if (Net.on) xPresenceDirty(); }, 3000);
 
 // close every game's lobby (and leave its online lobby) before going somewhere else
@@ -19982,6 +20175,8 @@ const acctRecent = {};
 function acctGame(g, won, extra = {}) {
     try {
         if (!acctIn()) return;
+        // spectators didn't play
+        if ((g === 'smash' && typeof SM !== 'undefined' && SM.watch) || (g === 'wings' && typeof WG !== 'undefined' && WG.watch) || (g === 'beds' && typeof BW !== 'undefined' && BW.watch)) return;
         const now = Date.now(); if (now - (acctRecent[g] || 0) < 8000) return; acctRecent[g] = now;
         const add = {}; if (won) { add.wins = 1; add['w_' + g] = 1; }
         if (extra.kills > 0) add.kills = Math.round(extra.kills); if (extra.beds > 0) add.beds = Math.round(extra.beds);
@@ -20287,6 +20482,61 @@ function tourHelpBtn() {
 
 
 // =====================================================================
+//  ROOMS: every game can have several matches going at once (the server keeps a list of rooms per game).
+//  Walking up to a game, when others are playing it, shows what's on: watch a match that's going, join a
+//  lobby, start your own lobby, or play offline against bots. Nobody blocks anybody any more.
+//  Net.rooms[g] = [{ id, state, host, members, waiting, watchers, at, cfg }] (everyone gets these);
+//  Net.matches[g] is still the room you're in. Net.wantRoom[g] tells the next Net.mjoin(g) where to go:
+//  a room id, 'new', or 'none' (stay offline).
+// =====================================================================
+Net.rooms = Net.rooms || {};
+Net.wantRoom = {};
+const XR_GAMES = { arena: 'Wobble Strike', kart: 'Wobble Kart', brawl: 'Wobble Brawl', prop: 'Prop Hunt', camo: 'Paint & Seek', smash: 'Wobbly Smash', wings: 'Wobble Wings', beds: 'Wobble Beds' };
+const XR = { g: null, open: null };
+const xrList = (g) => (Net.rooms[g] || []).filter(r => r.members.length || r.waiting.length);
+const xrAge = (at) => { const s = Math.max(0, Math.floor((Date.now() - (at || Date.now())) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+// the gate in front of every game's lobby
+function xrOpen(g, open) {
+    if (!Net.on || !XR_GAMES[g] || Net.inLobby(g) || mgBusy()) { if (Net.on && XR_GAMES[g] && !Net.inLobby(g)) Net.wantRoom[g] = 'new'; open(); return; }
+    if (!xrList(g).length) { Net.wantRoom[g] = 'new'; open(); return; }
+    XR.g = g; XR.open = open;
+    if (document.pointerLockElement) document.exitPointerLock();
+    $('roomPick').classList.remove('hidden'); recalcUi();
+    xrRender(); Sound.pop();
+}
+function xrClose() { $('roomPick').classList.add('hidden'); recalcUi(); XR.g = null; }
+function xrRender() {
+    const g = XR.g; if (!g) return;
+    const L = xrList(g), watch = xCanWatch(g);
+    const nm = (id) => esc(Net.nameOf(id));
+    const row = (r) => {
+        const playing = r.state === 'playing', n = r.members.length;
+        const who = r.members.slice(0, 4).map(id => `${socChipMark(id)}${nm(id)}`).join(', ') + (n > 4 ? ` +${n - 4}` : '');
+        const btns = playing
+            ? `${watch ? `<button class="obtn solid" data-w="${r.id}">👁 Spectate</button>` : ''}<button class="obtn" data-j="${r.id}">Play next round</button>`
+            : `<button class="obtn solid" data-j="${r.id}">Join lobby</button>`;
+        return `<div class="xrrow${playing ? ' on' : ''}"><div class="xri">${playing ? '🎮' : '⏳'}</div><div class="xrn"><b>${playing ? 'Playing' : 'Lobby'} · ${n} player${n === 1 ? '' : 's'}${r.watchers ? ` · 👁 ${r.watchers}` : ''}${playing ? ` · ${xrAge(r.at)}` : ''}</b><span>${who || 'empty'}${r.waiting.length ? ` · ${r.waiting.length} waiting` : ''}</span></div><div class="xrb">${btns}</div></div>`;
+    };
+    $('xrTitle').innerHTML = `${esc(XR_GAMES[g]).toUpperCase().replace(' ', ' <span>')}</span>`;
+    $('xrList').innerHTML = L.length ? L.map(row).join('') : '<div class="xrnone">Nothing going on right now</div>';
+    $('xrList').querySelectorAll('[data-w]').forEach(b => b.onclick = () => { Sound.click(); const id = b.dataset.w; xrClose(); xWatch(g, id); });
+    $('xrList').querySelectorAll('[data-j]').forEach(b => b.onclick = () => { Sound.click(); xrGo(b.dataset.j); });
+}
+function xrGo(room) { const g = XR.g, open = XR.open; if (!g) return; Net.wantRoom[g] = room; xrClose(); if (open) open(); }
+$('xrNew').addEventListener('click', () => { Sound.click(); xrGo('new'); });
+$('xrSolo').addEventListener('click', () => { Sound.click(); xrGo('none'); });
+$('xrBack').addEventListener('click', () => { Sound.click(); xrClose(); });
+mgRegister({ id: '_rooms', overlays: ['roomPick'], closeLobby: () => xrClose(), onEnter: () => { xrGo('new'); return true; },
+    // runs last while the town is built: put the room picker in front of every game's entrance
+    buildTown() { for (const it of interacts) { const g = Object.keys(XR_GAMES).find(k => XR_GAMES[k] === it.obj); if (g && !it.xr) { const act = it.act; it.act = () => xrOpen(g, act); it.xr = true; } } } });
+// the list changed: keep the picker and the presence up to date
+function xrChanged(g) {
+    if (XR.g === g && !$('roomPick').classList.contains('hidden')) xrRender();
+    if (typeof xPresenceDirty === 'function') xPresenceDirty();
+}
+
+
+// =====================================================================
 //  WOBBLE TV: a big TV at the Jelly Bar (back of the Bluff Café) showing CPU vs CPU matches.
 //  Channel 1 is the real Wobbly Soccer game running CPU vs CPU in a hidden frame; channels 2 and 3 are
 //  little broadcast studios with their own scene (Wobble Brawl fighters on a floating stage, Wobble Kart
@@ -20298,7 +20548,8 @@ const TV = { x: 151, y: 10.35, z: -54.86, w: 12.8, h: 7.2, ch: 1, t: 0, drawT: 0
 const TV_CH = [
     { id: 'soccer', n: 'Wobbly Soccer', col: '#f1c40f' },
     { id: 'brawl', n: 'Wobble Brawl', col: '#b56cff' },
-    { id: 'kart', n: 'Wobble Kart', col: '#ff5a3c' }
+    { id: 'kart', n: 'Wobble Kart', col: '#ff5a3c' },
+    { id: 'live', n: 'Live: Players', col: '#2ee6a6' }
 ];
 const TV_KEY = 'wobbleTown.tv.v1';
 try { const c = +localStorage.getItem(TV_KEY); if (c >= 0 && c < TV_CH.length) TV.ch = c; } catch (e) { /* ignore */ }
@@ -20318,7 +20569,7 @@ function tvBuildTown() {
     deco(cx - 6.5, 2.2, sz + 0.9, cx + 6.5, 5.2, sz + 1.6, cush);
     solid(cx - 7.3, 0.5, sz - 1.6, cx - 6.5, 3.4, sz + 1.6, wood); solid(cx + 6.5, 0.5, sz - 1.6, cx + 7.3, 3.4, sz + 1.6, wood);
     for (const dx of [-4.2, 0, 4.2]) { addSeat(cx + dx, 2.2, sz - 0.2, Math.PI, 'Sofa'); seats[seats.length - 1].tv = true; }
-    interacts.push({ pos: new V3(cx, 0.5, z + 4), r: 7.5, h: 4, text: 'Change channel', obj: 'Wobble TV', act: () => tvNext() });
+    interacts.push({ pos: new V3(cx, 0.5, z + 4), r: 7.5, h: 4, text: 'Watch TV', obj: 'Wobble TV', act: () => tvZoomOpen() });
 }
 function tvInit() {
     if (TV.built) return; TV.built = true;
@@ -20336,14 +20587,15 @@ function tvInit() {
     const sun = new THREE.DirectionalLight('#fff3dc', 2.2); sun.position.set(120, 200, 90); TV.scene.add(sun);
     TV.lights = { sun };
 }
-function tvNext() {
-    TV.ch = (TV.ch + 1) % TV_CH.length;
+function tvNext(dir = 1) {
+    TV.ch = (TV.ch + dir + TV_CH.length) % TV_CH.length; TV.liveSel = 0;
     try { localStorage.setItem(TV_KEY, String(TV.ch)); } catch (e) { /* ignore */ }
     TV.switchT = 1.6; TV.drawT = 0;
     Sound.tone(220, 0.05, 'square', 0.03); Sound.noise(0.25, 0.04, 3000, 0.5);
     tvStopAll(true);
+    if (TV.zoom) tvZoomUi();
 }
-function tvPrompt() { return { text: 'Change channel', obj: 'Wobble TV · ' + TV_CH[TV.ch].n, act: () => tvNext(), anchor: new V3(TV.x, TV.y + TV.h / 2 + 1, TV.z) }; }
+function tvPrompt() { return { text: 'Watch TV', obj: 'Wobble TV · ' + TV_CH[TV.ch].n, act: () => tvZoomOpen(), anchor: new V3(TV.x, TV.y + TV.h / 2 + 1, TV.z) }; }
 
 // ---------- channel 1: the real soccer game, CPU vs CPU ----------
 const TV_SOCCER_HOOK = `
@@ -20607,7 +20859,8 @@ function tvOverlay() {
     if (Math.floor(simT * 1.6) % 2) { g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(W - 120, 45, 9, 0, 7); g.fill(); }
     g.fillStyle = '#fff'; g.font = '900 26px "Segoe UI", Arial, sans-serif'; g.fillText('LIVE', W - 100, 46);
     g.font = '800 22px "Segoe UI", Arial, sans-serif';
-    if (C.id === 'soccer') {
+    if (C.id === 'live') tvLiveDraw(g, W, H);
+    else if (C.id === 'soccer') {
         const I = tvSoccerInfo();
         if (I) {
             const txt = `${I.a}  –  ${I.b}`; pill(W / 2 - 150, H - 74, 300, 50, 'rgba(0,0,0,0.65)');
@@ -20661,6 +20914,7 @@ function tvStopAll(keepCur) {
 }
 function tvFrame(dt) {
     if (!gameActive || !me || TV.x === undefined) return;
+    tvReturn(dt);
     const near = !mgBusy() && !soc.active && Math.hypot(me.pos.x - TV.x, me.pos.z - TV.z) < 95 && me.pos.y < 40;
     const toTv = new V3(TV.x - camera.position.x, TV.y - camera.position.y, TV.z - camera.position.z), fwd = new V3(); camera.getWorldDirection(fwd);
     const seen = near && toTv.dot(fwd) > 0 && camera.position.z > TV.z;
@@ -20672,11 +20926,14 @@ function tvFrame(dt) {
     tvInit();
     TV.idleT = 0; TV.live = true; TV.t += dt;
     // sitting on the sofa: look at the TV
-    if (me.seat && me.seat.tv) { if (!TV.sat) { TV.sat = true; cam.yaw = 0; cam.pitch = 0.08; cam.distT = 8; toast('📺 Watching Wobble TV · E changes the channel', 2200); } } else TV.sat = false;
+    if (me.seat && me.seat.tv) { if (!TV.sat) { TV.sat = true; cam.yaw = 0; cam.pitch = 0.08; cam.distT = 8; toast('📺 Wobble TV · E to watch up close', 2200); } } else TV.sat = false;
     TV.switchT = Math.max(0, TV.switchT - dt);
     const C = TV_CH[TV.ch];
     const M = TV.screen.material;
-    if (C.id === 'soccer') {
+    if (C.id === 'live') {
+        tvSoccerStop(); for (const id of Object.keys(TV.sims)) tvDropSim(id);
+        if (M.map) { M.map = null; M.needsUpdate = true; } M.color.set('#0a1424');
+    } else if (C.id === 'soccer') {
         tvSoccerStart();
         const S = TV.soccer;
         if (S && S.tex) { if (M.map !== S.tex) { M.map = S.tex; M.color.set('#ffffff'); M.needsUpdate = true; } }
@@ -20699,8 +20956,126 @@ function tvFrame(dt) {
         }
     }
     TV.ovT -= dt; if (TV.ovT <= 0 || TV.switchT > 0) { TV.ovT = 1 / 10; tvOverlay(); }
+    if (TV.zoom) { TV.uiT = (TV.uiT || 0) - dt; if (TV.uiT <= 0) { TV.uiT = 1; tvZoomUi(); } }
 }
 mgRegister({ id: '_tv', buildTown: () => tvBuildTown() });
+
+// =====================================================================
+//  WATCHING UP CLOSE: E at the TV fills the screen with it. ◀ ▶ (or A / D) change the channel,
+//  Esc closes it. Channel 4 is the live board: every match people are playing right now, with a
+//  Spectate button. Spectating from here brings you back to the TV when you stop watching.
+// =====================================================================
+const TV_GAMES = { arena: ['🎯', 'Wobble Strike'], kart: ['🏎️', 'Wobble Kart'], brawl: ['🥊', 'Wobble Brawl'], prop: ['🪑', 'Prop Hunt'], camo: ['🎨', 'Paint & Seek'], smash: ['🏸', 'Wobbly Smash'], wings: ['✈️', 'Wobble Wings'], beds: ['🛏️', 'Wobble Beds'], soccer: ['⚽', 'Wobbly Soccer'], cards: ['🃏', 'Bluff Café cards'] };
+const TVZ = { pos: new V3(), look: new V3() };
+// every match being played by people right now
+function tvLiveList() {
+    const L = [];
+    if (!Net.on) return L;
+    for (const g in Net.rooms) {
+        if (!TV_GAMES[g]) continue;
+        for (const r of Net.rooms[g] || []) if (r.state === 'playing' && r.members && r.members.length) L.push({ g, room: r.id, members: r.members, at: r.at, watchers: r.watchers || 0, mine: r.members.includes(Net.id) });
+    }
+    return L.sort((a, b) => b.members.length - a.members.length || (a.at || 0) - (b.at || 0));
+}
+const tvAge = (at) => { const s = Math.max(0, Math.floor((Date.now() - (at || Date.now())) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+function tvLiveDraw(g, W, H) {
+    const L = tvLiveList();
+    g.textAlign = 'left';
+    g.fillStyle = '#2ee6a6'; g.font = '900 40px "Segoe UI", Arial, sans-serif'; g.fillText('LIVE IN WOBBLE TOWN', 40, 118);
+    g.fillStyle = '#9fb3c8'; g.font = '700 21px "Segoe UI", Arial, sans-serif';
+    g.fillText(!Net.on ? 'Not connected to the multiplayer server' : L.length ? `${L.length} match${L.length === 1 ? '' : 'es'} on · ${TV.zoom ? 'pick one below to spectate' : 'press E at the TV to spectate'}` : 'No matches on right now · start one and you\'re on TV!', 42, 156);
+    const sel = TV.zoom ? clamp(TV.liveSel || 0, 0, Math.max(0, L.length - 1)) : -1;
+    L.slice(0, 6).forEach((r, n) => {
+        const y = 186 + n * 62, G = TV_GAMES[r.g];
+        g.fillStyle = n === sel ? 'rgba(46,230,166,0.28)' : 'rgba(255,255,255,0.07)'; g.beginPath(); g.roundRect(36, y, W - 72, 52, 14); g.fill();
+        if (n === sel) { g.strokeStyle = '#2ee6a6'; g.lineWidth = 3; g.stroke(); }
+        g.font = '30px "Segoe UI Emoji", "Apple Color Emoji", sans-serif'; g.fillStyle = '#fff'; g.fillText(G[0], 52, y + 27);
+        g.font = '900 23px "Segoe UI", Arial, sans-serif'; g.fillText(G[1], 100, y + 18);
+        const who = r.members.slice(0, 4).map(id => Net.nameOf(id)).join(', ') + (r.members.length > 4 ? ` +${r.members.length - 4}` : '');
+        g.fillStyle = '#c8d6e5'; g.font = '700 17px "Segoe UI", Arial, sans-serif'; g.fillText(who.length > 58 ? who.slice(0, 56) + '…' : who, 100, y + 39);
+        g.textAlign = 'right'; g.fillStyle = '#ffd23f'; g.font = '900 22px "Segoe UI", Arial, sans-serif'; g.fillText(tvAge(r.at), W - 56, y + 18);
+        g.fillStyle = '#9fb3c8'; g.font = '700 16px "Segoe UI", Arial, sans-serif'; g.fillText(`${r.members.length} playing${r.watchers ? ` · 👁 ${r.watchers}` : ''}`, W - 56, y + 39); g.textAlign = 'left';
+    });
+    if (L.length > 6) { g.fillStyle = '#9fb3c8'; g.font = '700 18px "Segoe UI", Arial, sans-serif'; g.fillText(`+${L.length - 6} more`, 42, 186 + 6 * 62 + 14); }
+}
+function tvZoomOpen() {
+    if (mgBusy() || TV.zoom) return;
+    TV.zoom = true; TV.liveSel = 0; TV.uiT = 0;
+    TVZ.pos.copy(camera.position);
+    const fwd = new V3(); camera.getWorldDirection(fwd); TVZ.look.copy(camera.position).addScaledVector(fwd, 10);
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (TV.rt) TV.rt.setSize(1280, 720);
+    $('tvZoom').classList.remove('hidden'); document.body.classList.add('tvZoomed'); recalcUi();
+    tvZoomUi(); Sound.pop();
+}
+function tvZoomClose() {
+    if (!TV.zoom) return;
+    TV.zoom = false;
+    if (TV.rt) TV.rt.setSize(768, 432);
+    $('tvZoom').classList.add('hidden'); document.body.classList.remove('tvZoomed'); recalcUi();
+}
+// the camera fills the view with the screen (the bar sits under it)
+function tvZoomCam(dt) {
+    // the screen at the top of the view with a little margin, room for the controls underneath
+    const t = Math.tan(camera.fov * Math.PI / 360), d = Math.max(TV.h * 0.61 / t, TV.w * 0.53 / (t * camera.aspect));
+    const yc = TV.y + TV.h * 0.53 - d * t;
+    const want = new V3(TV.x, yc, TV.z + d), look = new V3(TV.x, yc, TV.z);
+    const k = 1 - Math.pow(0.0015, dt);
+    TVZ.pos.lerp(want, k); TVZ.look.lerp(look, k);
+    camera.position.copy(TVZ.pos); camera.lookAt(TVZ.look);
+    sky.position.copy(camera.position);
+}
+function tvZoomUi() {
+    const C = TV_CH[TV.ch];
+    $('tvzName').innerHTML = `<b style="color:${C.col}">CH ${TV.ch + 1}</b> ${esc(C.n)}`;
+    const box = $('tvzLive');
+    if (C.id !== 'live') { box.innerHTML = ''; box.classList.add('hidden'); return; }
+    const L = tvLiveList(); box.classList.remove('hidden');
+    TV.liveSel = clamp(TV.liveSel || 0, 0, Math.max(0, L.length - 1));
+    const key = JSON.stringify(L.map(r => [r.g, r.room, r.members.length, r.watchers])) + TV.liveSel + Net.on;
+    if (key === TV.uiKey && box.innerHTML) return; TV.uiKey = key;
+    if (!L.length) { box.innerHTML = `<div class="tvznone">${Net.on ? 'Nothing on right now. Start a match and it shows up here.' : 'Not connected to the multiplayer server.'}</div>`; return; }
+    box.innerHTML = L.slice(0, 6).map((r, n) => `<button class="obtn${n === TV.liveSel ? ' solid' : ''}" data-n="${n}" ${r.mine ? 'disabled' : ''}>${TV_GAMES[r.g][0]} ${esc(TV_GAMES[r.g][1])} · ${r.members.length} <small>${r.mine ? 'you\'re in it' : '👁 Spectate'}</small></button>`).join('');
+    box.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { Sound.click(); tvSpectate(+b.dataset.n); });
+}
+function tvSpectate(n) {
+    const r = tvLiveList()[n]; if (!r || r.mine) return;
+    if (!xCanWatch(r.g)) { toast('Watching isn\'t available for that game yet'); return; }
+    tvZoomClose();
+    TV.ret = { t: 0, armed: false };
+    if (r.g === 'cards') { TV.ret = null; xWatch('cards'); return; }
+    xWatch(r.g, r.room);
+}
+// you spectated from the TV: when you stop watching, you're back on the sofa side of the TV
+function tvReturn(dt) {
+    const R = TV.ret; if (!R) return;
+    R.t += dt;
+    if (mgBusy()) { R.armed = true; return; }
+    if (!R.armed) { if (R.t > 8) TV.ret = null; return; }
+    if (R.t < 0.3) return;
+    TV.ret = null;
+    mgFreeMe(); me.pos.set(TV.x, 0.6, TV.z + 6.5); me.vel.set(0, 0, 0); me.yaw = Math.PI;
+    cam.yaw = 0; cam.pitch = 0.12; cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
+    setTimeout(() => { if (!mgBusy()) tvZoomOpen(); }, 400);
+}
+$('tvzPrev').addEventListener('click', () => { Sound.click(); tvNext(-1); });
+$('tvzNext').addEventListener('click', () => { Sound.click(); tvNext(1); });
+$('tvzClose').addEventListener('click', () => { Sound.click(); tvZoomClose(); });
+// keys while it's up: arrows / A D change the channel, up / down pick a match, Enter spectates, E or Esc close
+window.addEventListener('keydown', (e) => {
+    if (!TV.zoom || e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    const c = e.code, live = TV_CH[TV.ch].id === 'live';
+    let done = true;
+    if (c === 'ArrowLeft' || c === 'KeyA') { if (!e.repeat) { Sound.click(); tvNext(-1); } }
+    else if (c === 'ArrowRight' || c === 'KeyD') { if (!e.repeat) { Sound.click(); tvNext(1); } }
+    else if (live && (c === 'ArrowUp' || c === 'KeyW')) { TV.liveSel = Math.max(0, (TV.liveSel || 0) - 1); tvZoomUi(); TV.ovT = 0; }
+    else if (live && (c === 'ArrowDown' || c === 'KeyS')) { TV.liveSel = (TV.liveSel || 0) + 1; tvZoomUi(); TV.ovT = 0; }
+    else if (c === 'Enter' && live) { if (!e.repeat) tvSpectate(TV.liveSel || 0); }
+    else if (c === 'KeyE' || c === 'Escape') { if (!e.repeat) tvZoomClose(); }
+    else done = false;
+    if (done) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+mgRegister({ id: '_tvzoom', overlays: ['tvZoom'], closeLobby: () => tvZoomClose(), onEnter: () => { if (TV_CH[TV.ch].id === 'live') tvSpectate(TV.liveSel || 0); return true; } });
 
 // =====================================================================
 //  PERFORMANCE: draw distance, render resolution, and an automatic step-down when frames take too long
@@ -20855,6 +21230,7 @@ function frame(now) {
         else if (brawl.active) { brawlVisual(dt); updateBrawlCamera(dt); updateBrawlHud(dt); }
         else if (kart.active) { updateKartCamera(dt); updateKartHud(dt); }
         else if (TOUR.on) tourCamera(dt);
+        else if (TV.zoom) tvZoomCam(dt);
         else updateCamera(dt);
         if (arena.active && !arena.watch) { updateVM(dt); updateArenaHud(dt); }
         curPrompt = uiOpen ? null : findPrompt(me);

@@ -3,7 +3,7 @@
 // Every player opens a WebSocket to /ws. The World object:
 //   - keeps the list of who's online (name, avatar, where they are in town)
 //   - relays town movement, chat and emotes to everyone else
-//   - runs one lobby per minigame (brawl, kart, arena) and one open room for Wobbly Soccer: who's in it, who hosts it, the host's settings,
+//   - runs rooms for each minigame (several at once: start a new lobby or join/watch one that's going) and one open room for Wobbly Soccer: who's in it, who hosts it, the host's settings,
 //     each player's pick (champion, kart colour...), and starting / ending matches
 //   - relays in-match game messages between the players of that match
 //   - parties: friends group up, and when the party leader opens a minigame lobby the rest follow
@@ -43,7 +43,11 @@ const MAX_PARTY = 8;
 const ADMIN_TRIES = 5, ADMIN_LOCK = 10 * 60 * 1000;   // wrong admin passwords per address before a 10 minute lock
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 
-const newMatch = () => ({ state: 'lobby', host: null, members: [], waiting: [], watchers: [], ready: [], cfg: {}, picks: {}, roster: null, at: 0, seed: 0 });
+// every game can have several rooms (matches) at once; each player is in at most one room per game
+const MAX_ROOMS = 8;
+const SINGLE = ['soccer', 'cards'];   // one shared room that everyone can see (the soccer room, the café's card table)
+const newMatch = (id) => ({ id, state: 'lobby', host: null, members: [], waiting: [], watchers: [], ready: [], cfg: {}, picks: {}, roster: null, at: 0, seed: 0 });
+const EMPTY_VIEW = { room: null, state: 'lobby', host: null, members: [], waiting: [], watchers: [], ready: [], cfg: {}, picks: {}, parties: {} };
 const str = (v, max) => (typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...CORS } });
 
@@ -69,16 +73,16 @@ export default {
 export class World extends DurableObject {
     constructor(ctx, env) {
         super(ctx, env);
-        this.matches = {};
-        for (const g of GAMES) this.matches[g] = newMatch();
+        this.rooms = {};
+        for (const g of GAMES) this.rooms[g] = {};
         this.parties = {};               // party id -> { id, leader, members: [ids], invited: [ids] }
         this.rates = new Map();          // ws -> { t, n } (lost on hibernation, which is fine)
         this.afails = new Map();         // address -> { n, t }: wrong admin passwords
         this.bans = []; this.mutes = {}; this.motd = '';
         // match lobbies survive the object going to sleep
         ctx.blockConcurrencyWhile(async () => {
-            const saved = await ctx.storage.get('matches');
-            if (saved) for (const g of GAMES) if (saved[g]) { this.matches[g] = { ...newMatch(), ...saved[g] }; this.matches[g].watchers = this.matches[g].watchers || []; this.matches[g].ready = this.matches[g].ready || []; }
+            const saved = await ctx.storage.get('rooms');
+            if (saved) for (const g of GAMES) for (const [id, M] of Object.entries(saved[g] || {})) this.rooms[g][id] = { ...newMatch(id), ...M, id };
             this.parties = (await ctx.storage.get('parties')) || {};
             this.bans = (await ctx.storage.get('bans')) || []; this.mutes = (await ctx.storage.get('mutes')) || {}; this.motd = (await ctx.storage.get('motd')) || '';
             this.pruneMatches(); this.pruneParties();
@@ -92,7 +96,7 @@ export class World extends DurableObject {
         if (url.pathname.startsWith('/api/')) return handleApi(this, req, url, json);
         if (url.pathname === '/status') {
             const players = this.players().map(p => ({ name: p.name, zone: p.zone }));
-            const games = Object.fromEntries(GAMES.map(g => [g, { state: this.matches[g].state, players: this.matches[g].members.length }]));
+            const games = Object.fromEntries(GAMES.map(g => { const R = Object.values(this.rooms[g]); return [g, { rooms: R.length, playing: R.filter(M => M.state === 'playing').length, players: R.reduce((n, M) => n + M.members.length, 0) }]; }));
             return json({ ok: true, server: 'wobble-town', proto: PROTO, online: players.length, players, games });
         }
         if (this.players().length >= MAX_PLAYERS) return new Response('Server full', { status: 503, headers: CORS });
@@ -120,39 +124,46 @@ export class World extends DurableObject {
         }
     }
     public(p) { return { id: p.id, pid: p.pid || null, name: p.name, user: p.user, av: p.av, st: p.st || null, zone: p.zone || 'town', afk: !!p.afk, guest: !!p.guest }; }
-    matchView(g) {
-        const m = this.matches[g], parties = {};
-        for (const id of [...m.members, ...m.waiting]) { const P = this.partyOf(id); if (P) parties[id] = P.id; }
-        return { state: m.state, host: m.host, members: m.members, waiting: m.waiting, watchers: m.watchers, ready: m.ready, cfg: m.cfg, picks: m.picks, parties };
+    roomOf(g, id) { for (const M of Object.values(this.rooms[g])) if (M.members.includes(id) || M.waiting.includes(id) || M.watchers.includes(id)) return M; return null; }
+    matchView(g, M) {
+        const parties = {};
+        for (const id of [...M.members, ...M.waiting]) { const P = this.partyOf(id); if (P) parties[id] = P.id; }
+        return { room: M.id, state: M.state, host: M.host, members: M.members, waiting: M.waiting, watchers: M.watchers, ready: M.ready, cfg: M.cfg, picks: M.picks, parties, at: M.at };
     }
-    sendMatch(g) { this.broadcast({ t: 'match', g, m: this.matchView(g) }); }
-    persist() { this.ctx.storage.put('matches', this.matches); }
+    roomList(g) { return Object.values(this.rooms[g]).map(M => ({ id: M.id, state: M.state, host: M.host, members: M.members, waiting: M.waiting, watchers: M.watchers.length, at: M.at, cfg: M.cfg })); }
+    allRooms() { return Object.fromEntries(GAMES.map(g => [g, this.roomList(g)])); }
+    // the room's people get the full picture; everyone gets the list of rooms (for browsing, watching, finding friends)
+    sendMatch(g, M) {
+        if (M && this.rooms[g][M.id] === M) { const v = this.matchView(g, M); this.broadcast({ t: 'match', g, m: v }, null, SINGLE.includes(g) ? null : [...M.members, ...M.waiting, ...M.watchers]); }
+        else if (SINGLE.includes(g) && !this.rooms[g].main) this.broadcast({ t: 'match', g, m: EMPTY_VIEW });
+        this.broadcast({ t: 'rooms', g, list: this.roomList(g) });
+    }
+    sendEmpty(g, id) { const w = this.byId(id); if (w) this.send(w, { t: 'match', g, m: EMPTY_VIEW }); }
+    persist() { this.ctx.storage.put('rooms', this.rooms); }
     pruneMatches() {
         const live = new Set(this.players().map(p => p.id));
-        for (const g of GAMES) {
-            const m = this.matches[g];
-            m.watchers = (m.watchers || []).filter(id => live.has(id)); m.ready = (m.ready || []).filter(id => live.has(id) && m.members.includes(id));
-            m.members = m.members.filter(id => live.has(id)); m.waiting = m.waiting.filter(id => live.has(id));
-            for (const id of Object.keys(m.picks)) if (!live.has(id)) delete m.picks[id];
-            if (!m.members.length && !m.waiting.length) this.matches[g] = newMatch();
-            else if (!m.members.includes(m.host)) m.host = m.members[0] || m.waiting[0] || null;
+        for (const g of GAMES) for (const M of Object.values(this.rooms[g])) {
+            M.watchers = (M.watchers || []).filter(id => live.has(id)); M.ready = (M.ready || []).filter(id => live.has(id) && M.members.includes(id));
+            M.members = M.members.filter(id => live.has(id)); M.waiting = M.waiting.filter(id => live.has(id));
+            for (const id of Object.keys(M.picks)) if (!live.has(id)) delete M.picks[id];
+            if (!M.members.length && !M.waiting.length) delete this.rooms[g][M.id];
+            else if (!M.members.includes(M.host)) M.host = M.members[0] || M.waiting[0] || null;
         }
     }
     leaveMatch(id, g, quiet = false) {
-        const m = this.matches[g];
-        if (m.watchers.includes(id)) { m.watchers = m.watchers.filter(x => x !== id); this.persist(); if (!quiet) this.sendMatch(g); return; }
-        const was = m.members.includes(id) || m.waiting.includes(id);
-        if (!was) return;
-        m.members = m.members.filter(x => x !== id); m.waiting = m.waiting.filter(x => x !== id); m.ready = m.ready.filter(x => x !== id); delete m.picks[id];
-        if (m.state === 'playing' || ROOM_GAMES.includes(g)) this.broadcast({ t: 'mleft', g, id }, null, [...m.members, ...m.watchers]);
-        if (!m.members.length) {
-            const waiting = m.waiting;
-            if (m.watchers.length) this.broadcast({ t: 'mend', g, res: null }, null, m.watchers);   // nothing left to watch
-            this.matches[g] = newMatch();
-            if (waiting.length) { this.matches[g].members = waiting; this.matches[g].host = waiting[0]; }
-        } else if (m.host === id) m.host = m.members[0];
+        const M = this.roomOf(g, id); if (!M) return;
+        if (M.watchers.includes(id)) { M.watchers = M.watchers.filter(x => x !== id); this.persist(); if (!quiet) { this.sendEmpty(g, id); this.sendMatch(g, M); } return; }
+        M.members = M.members.filter(x => x !== id); M.waiting = M.waiting.filter(x => x !== id); M.ready = M.ready.filter(x => x !== id); delete M.picks[id];
+        if (M.state === 'playing' || ROOM_GAMES.includes(g)) this.broadcast({ t: 'mleft', g, id }, null, [...M.members, ...M.watchers]);
+        if (!M.members.length) {
+            const waiting = M.waiting;
+            if (M.watchers.length) { this.broadcast({ t: 'mend', g, res: null }, null, M.watchers); for (const w of M.watchers) this.sendEmpty(g, w); }   // nothing left to watch
+            if (waiting.length) { const N = this.rooms[g][M.id] = newMatch(M.id); N.members = waiting; N.host = waiting[0]; this.persist(); this.sendEmpty(g, id); this.sendMatch(g, N); return; }
+            delete this.rooms[g][M.id];
+            if (SINGLE.includes(g)) { this.persist(); this.sendMatch(g, null); return; }
+        } else if (M.host === id) M.host = M.members[0];
         this.persist();
-        if (!quiet) this.sendMatch(g);
+        if (!quiet) { this.sendEmpty(g, id); this.sendMatch(g, this.rooms[g][M.id] ? M : null); }
     }
     // ---------- parties ----------
     partyOf(id) { for (const P of Object.values(this.parties)) if (P.members.includes(id)) return P; return null; }
@@ -306,7 +317,7 @@ export class World extends DurableObject {
             me.zone = 'town'; me.st = null; me.chatT = 0;
             this.save(ws, me);
             const others = this.players().filter(p => p.id !== me.id).map(p => this.public(p));
-            this.send(ws, { t: 'welcome', id: me.id, proto: PROTO, players: others, matches: Object.fromEntries(GAMES.map(g => [g, this.matchView(g)])), motd: this.motd || '', acct: me.acct || '', guest: !!me.guest, name: me.name, user: me.user, pid: me.pid });
+            this.send(ws, { t: 'welcome', id: me.id, proto: PROTO, players: others, matches: Object.fromEntries(GAMES.map(g => [g, SINGLE.includes(g) && this.rooms[g].main ? this.matchView(g, this.rooms[g].main) : EMPTY_VIEW])), rooms: this.allRooms(), motd: this.motd || '', acct: me.acct || '', guest: !!me.guest, name: me.name, user: me.user, pid: me.pid });
             if ((renamed || reuser) && !me.guest) this.send(ws, { t: 'rename', name: me.name, user: me.user, filter: 1 });
             this.broadcast({ t: 'join', p: this.public(me) }, ws);
             return;
@@ -347,8 +358,8 @@ export class World extends DurableObject {
                 me.afk = on; this.save(ws, me);
                 this.broadcast({ t: 'afk', id: me.id, on }, ws);
                 if (on) for (const g of GAMES) {
-                    const m = this.matches[g];
-                    if (!ROOM_GAMES.includes(g) && ((m.state === 'lobby' && m.members.includes(me.id)) || m.waiting.includes(me.id))) { this.leaveMatch(me.id, g); this.send(ws, { t: 'afkout', g }); }
+                    const m = this.roomOf(g, me.id);
+                    if (m && !ROOM_GAMES.includes(g) && ((m.state === 'lobby' && m.members.includes(me.id)) || m.waiting.includes(me.id))) { this.leaveMatch(me.id, g); this.send(ws, { t: 'afkout', g }); }
                 }
                 return;
             }
@@ -411,65 +422,83 @@ export class World extends DurableObject {
             }
         }
 
-        // ---------- minigame lobbies ----------
+        // ---------- minigame rooms ----------
         const g = msg.g; if (!GAMES.includes(g)) return;
-        const m = this.matches[g];
+        if (msg.t === 'mjoin') {
+            for (const o of GAMES) if (o !== g) this.leaveMatch(me.id, o);
+            let cur = this.roomOf(g, me.id);
+            if (cur && cur.watchers.includes(me.id)) { this.leaveMatch(me.id, g, true); cur = null; }
+            const want = typeof msg.room === 'string' ? str(msg.room, 12) : '';
+            if (cur && (!want || want === cur.id)) { this.sendMatch(g, cur); return; }
+            if (cur) this.leaveMatch(me.id, g);
+            let M = null;
+            if (SINGLE.includes(g)) M = this.rooms[g].main || (this.rooms[g].main = newMatch('main'));
+            else if (want && want !== 'new') M = this.rooms[g][want] || null;
+            else if (!want) {   // no pick: follow my party leader into their room, else any open lobby
+                const P = this.partyOf(me.id), lr = P && P.leader !== me.id ? this.roomOf(g, P.leader) : null;
+                M = (lr && !lr.watchers.includes(P.leader) ? lr : null) || Object.values(this.rooms[g]).find(r => r.state === 'lobby' && r.members.length) || null;
+            }
+            if (want && want !== 'new' && !M) { this.send(ws, { t: 'perr', e: 'That game has finished' }); this.sendEmpty(g, me.id); this.sendMatch(g, null); return; }
+            if (!M) {
+                if (Object.keys(this.rooms[g]).length >= MAX_ROOMS) { this.send(ws, { t: 'perr', e: 'Too many games of this going on · join or watch one' }); this.sendEmpty(g, me.id); return; }
+                const id = 'r' + crypto.randomUUID().slice(0, 6);
+                M = this.rooms[g][id] = newMatch(id);
+            }
+            if (M.state === 'lobby' || ROOM_GAMES.includes(g)) M.members.push(me.id); else M.waiting.push(me.id);
+            if (!M.host) M.host = me.id;
+            if (msg.pick && JSON.stringify(msg.pick).length < 1000) M.picks[me.id] = msg.pick;
+            this.persist(); this.sendMatch(g, M);
+            // the party leader went in: everyone else in the party follows (into this room)
+            const P = this.partyOf(me.id);
+            if (P && P.leader === me.id) for (const id of P.members) {
+                if (id === me.id || M.members.includes(id) || M.waiting.includes(id)) continue;
+                const w = this.byId(id); if (w) this.send(w, { t: 'pfollow', g, f: me.id, room: M.id });
+            }
+            return;
+        }
+        if (msg.t === 'mwatch') {   // watch a room that's playing: you get its messages, you can't send any
+            const want = typeof msg.room === 'string' ? str(msg.room, 12) : '';
+            const M = want ? this.rooms[g][want] : Object.values(this.rooms[g]).find(r => r.state === 'playing');
+            if (!M || M.state !== 'playing' || ROOM_GAMES.includes(g)) { this.send(ws, { t: 'mwatch', g, ok: false, e: 'There\'s no game on to watch right now' }); return; }
+            if (M.members.includes(me.id) || M.waiting.includes(me.id)) return;
+            for (const o of GAMES) this.leaveMatch(me.id, o);
+            M.watchers.push(me.id);
+            this.persist(); this.sendMatch(g, M);
+            this.send(ws, { t: 'mwatch', g, ok: true, room: M.id, roster: M.roster, cfg: M.cfg, host: M.host, members: M.members, at: M.at, seed: M.seed });
+            // the host can send the newcomer a full picture of the game (to: their id)
+            const hw = this.byId(M.host); if (hw) this.send(hw, { t: 'mwatcher', g, id: me.id });
+            return;
+        }
+        const m = this.roomOf(g, me.id); if (!m) return;
         switch (msg.t) {
-            case 'mjoin': {
-                for (const o of GAMES) if (o !== g) this.leaveMatch(me.id, o);
-                if (m.watchers.includes(me.id)) m.watchers = m.watchers.filter(x => x !== me.id);
-                if (m.members.includes(me.id) || m.waiting.includes(me.id)) { this.sendMatch(g); return; }
-                if (m.state === 'lobby' || ROOM_GAMES.includes(g)) m.members.push(me.id); else m.waiting.push(me.id);
-                if (!m.host) m.host = me.id;
-                if (msg.pick && JSON.stringify(msg.pick).length < 1000) m.picks[me.id] = msg.pick;
-                this.persist(); this.sendMatch(g);
-                // the party leader went in: everyone else in the party follows
-                const P = this.partyOf(me.id);
-                if (P && P.leader === me.id) for (const id of P.members) {
-                    if (id === me.id || m.members.includes(id) || m.waiting.includes(id)) continue;
-                    const w = this.byId(id); if (w) this.send(w, { t: 'pfollow', g, f: me.id });
-                }
-                return;
-            }
             case 'mleave': this.leaveMatch(me.id, g); return;
-            case 'mwatch': {   // watch the match that's on: you get its messages, you can't send any
-                if (m.members.includes(me.id) || m.waiting.includes(me.id)) return;
-                if (m.state !== 'playing' || ROOM_GAMES.includes(g)) { this.send(ws, { t: 'mwatch', g, ok: false, e: 'There\'s no game on to watch right now' }); return; }
-                for (const o of GAMES) if (o !== g) this.leaveMatch(me.id, o);
-                if (!m.watchers.includes(me.id)) m.watchers.push(me.id);
-                this.persist(); this.sendMatch(g);
-                this.send(ws, { t: 'mwatch', g, ok: true, roster: m.roster, cfg: m.cfg, host: m.host, members: m.members, at: m.at, seed: m.seed });
-                // the host can send the newcomer a full picture of the game (to: their id)
-                const hw = this.byId(m.host); if (hw) this.send(hw, { t: 'mwatcher', g, id: me.id });
-                return;
-            }
             case 'munwatch': if (m.watchers.includes(me.id)) this.leaveMatch(me.id, g); return;
             case 'mready': {
                 if (m.state !== 'lobby' || !m.members.includes(me.id)) return;
                 m.ready = m.ready.filter(x => x !== me.id); if (msg.on) m.ready.push(me.id);
-                this.persist(); this.sendMatch(g);
+                this.persist(); this.sendMatch(g, m);
                 return;
             }
             case 'mcfg': {
                 if (m.host !== me.id || m.state !== 'lobby' || !msg.cfg || JSON.stringify(msg.cfg).length > 2000) return;
-                m.cfg = msg.cfg; this.persist(); this.sendMatch(g);
+                m.cfg = msg.cfg; this.persist(); this.sendMatch(g, m);
                 return;
             }
             case 'mpick': {
                 if (!m.members.includes(me.id) && !m.waiting.includes(me.id)) return;
                 if (!msg.pick || JSON.stringify(msg.pick).length > 1000) return;
-                m.picks[me.id] = msg.pick; this.persist(); this.sendMatch(g);
+                m.picks[me.id] = msg.pick; this.persist(); this.sendMatch(g, m);
                 return;
             }
             case 'mstart': {
-                if (m.host !== me.id || m.state !== 'lobby' || !Array.isArray(msg.roster) || msg.roster.length > 12) return;
+                if (m.host !== me.id || m.state !== 'lobby' || !Array.isArray(msg.roster) || msg.roster.length > 16) return;
                 m.state = 'playing'; m.roster = msg.roster; m.cfg = msg.cfg && typeof msg.cfg === 'object' ? msg.cfg : m.cfg; m.at = Date.now(); m.ready = []; m.seed = (Math.random() * 1e9) | 0;
                 this.persist();
                 this.broadcast({ t: 'mstart', g, roster: m.roster, cfg: m.cfg, host: m.host, members: m.members, seed: m.seed }, null, m.members);
-                this.sendMatch(g);
+                this.sendMatch(g, m);
                 return;
             }
-            case 'g': {   // in-match relay: to everyone else in the match, or to one player
+            case 'g': {   // in-match relay: to everyone else in the room, or to one player
                 if ((m.state !== 'playing' && !ROOM_GAMES.includes(g)) || !m.members.includes(me.id)) return;
                 const out = JSON.stringify({ t: 'g', g, f: me.id, d: msg.d });
                 if (msg.to) { if (m.members.includes(msg.to) || m.watchers.includes(msg.to)) { const w = this.byId(msg.to); if (w) this.send(w, out); } return; }
@@ -479,8 +508,9 @@ export class World extends DurableObject {
             case 'mend': {
                 if (m.host !== me.id || m.state !== 'playing') return;
                 this.broadcast({ t: 'mend', g, res: msg.res || null }, null, [...m.members, ...m.watchers]);
+                for (const w of m.watchers) this.sendEmpty(g, w);
                 m.state = 'lobby'; m.members = [...m.members, ...m.waiting]; m.waiting = []; m.watchers = []; m.ready = []; m.roster = null;
-                this.persist(); this.sendMatch(g);
+                this.persist(); this.sendMatch(g, m);
                 return;
             }
         }

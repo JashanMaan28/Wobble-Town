@@ -466,10 +466,17 @@ function wgAnimate(dt) {
     }
     wgFxStep(dt);
 }
+// who the camera and HUD are about: you, or the plane you're watching
+const wgEye = () => WG.me || (WG.watch ? WG.ents[WG.follow] || null : null);
+function wgWatchNext(dir) {
+    const L = WG.ents.filter(q => !(q.human && q.respawnT > 1e8)); if (!L.length) return;
+    const k = L.findIndex(q => q.i === WG.follow);
+    WG.follow = L[(k + dir + L.length) % L.length].i; WG.camInit = false; WG.hudKey = {}; Sound.click();
+}
 function wgCamera(dt) {
-    const e = WG.me; if (!e) return;
-    if (!e.alive && WG.deathPos) {   // circle the wreck while you wait
-        const a = WG.time * 0.4, p = WG.deathPos;
+    const e = wgEye(); if (!e) return;
+    if (!e.alive && (WG.deathPos || WG.watch)) {   // circle the wreck while you wait
+        const a = WG.time * 0.4, p = WG.watch ? e.pos : WG.deathPos;
         camera.position.set(p.x + Math.cos(a) * 90, p.y + 40, p.z + Math.sin(a) * 90); camera.lookAt(p);
     } else {
         const f = wgFwd(e.yaw, e.pitch, new V3()), up = new V3(0, 1, 0);
@@ -490,12 +497,12 @@ function wgFeed(html) { WG.feed.unshift({ html, t: 6 }); if (WG.feed.length > 6)
 const wgFmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function wgSet(id, h) { if (WG.hudKey[id] !== h) { WG.hudKey[id] = h; $(id).innerHTML = h; } }
 function wgHud(dt) {
-    const e = WG.me; if (!e) return;
+    const e = wgEye(); if (!e) return;
     const left = Math.max(0, WG.limit - WG.clock), T = WG.cfg.mode === 'teams' ? WG.cfg.kills * 2 : WG.cfg.kills;
     const lead = [...WG.ents].sort((a, b) => b.kills - a.kills)[0];
     wgSet('wgTop', WG.cfg.mode === 'teams'
         ? `<span class="pill b">BLUE ${WG.score[0]}</span><span class="pill clk">${wgFmt(left)}</span><span class="pill r">${WG.score[1]} RED</span><span class="pill">to ${T}</span>`
-        : `<span class="pill">You ${e.kills}</span><span class="pill clk">${wgFmt(left)}</span><span class="pill">Leader: ${esc(lead ? lead.name : '-')} ${lead ? lead.kills : 0}/${T}</span>`);
+        : `<span class="pill">${WG.watch ? esc(e.name) : 'You'} ${e.kills}</span><span class="pill clk">${wgFmt(left)}</span><span class="pill">Leader: ${esc(lead ? lead.name : '-')} ${lead ? lead.kills : 0}/${T}</span>`);
     $('wgHp').style.width = Math.max(0, e.hp) + '%'; $('wgBoost').style.width = (e.boost * 100) + '%'; $('wgHeat').style.width = (e.heat * 100) + '%';
     $('wgMis').classList.toggle('on', e.misCd <= 0 && e.lockT >= 1); $('wgFl').classList.toggle('on', e.flareCd <= 0);
     wgSet('wgSpd', `${Math.round(e.speed * 1.4)} mph<br><small>alt ${Math.round(e.pos.y - wgHeight(e.pos.x, e.pos.z))}</small>`);
@@ -529,17 +536,18 @@ function wgHud(dt) {
     }
     for (const r of WG.rings) { if (r.off > 0) continue; const dx = r.p.x - e.pos.x, dz = r.p.z - e.pos.z, c = Math.cos(-e.yaw), s = Math.sin(-e.yaw); const rx = -(dx * c + dz * s) * sc, ry = -(-dx * s + dz * c) * sc; if (Math.hypot(rx, ry) < rr) { rc.strokeStyle = r.kind === 'fix' ? '#5bd75b' : '#4cc9ff'; rc.beginPath(); rc.arc(RS / 2 + rx, RS / 2 + ry, 3, 0, 7); rc.stroke(); } }
     // incoming missile, hit marker, feed, messages, death screen
-    const warn = e.alive && WG.missiles.some(m => m.t === e && !m.dumb && m.m.position.distanceTo(e.pos) < 900);
+    const warn = !WG.watch && e.alive && WG.missiles.some(m => m.t === e && !m.dumb && m.m.position.distanceTo(e.pos) < 900);
     $('wgWarn').classList.toggle('hidden', !warn);
     if (warn) { WG.warnT -= dt; if (WG.warnT <= 0) { WG.warnT = 0.25; Sound.tone(1500, 0.08, 'square', 0.05); } }
     WG.hitT = Math.max(0, WG.hitT - dt); $('wgHit').style.opacity = WG.hitT > 0 ? 1 : 0;
     for (const f of WG.feed) f.t -= dt; const live = WG.feed.filter(f => f.t > 0); const fk = live.map(f => f.html).join('|');
     if (fk !== WG.feedKey) { WG.feedKey = fk; $('wgFeed').innerHTML = live.map(f => `<div>${f.html}</div>`).join(''); }
     if (WG.msgT > 0) { WG.msgT -= dt; if (WG.msgT <= 0) $('wgMsg').innerHTML = ''; }
-    $('wgDead').classList.toggle('hidden', e.alive || WG.over);
+    $('wgDead').classList.toggle('hidden', e.alive || WG.over || WG.watch);
+    if (WG.watch) wgSet('wgWatch', `👁 WATCHING <b style="color:${e.col}">${esc(e.name)}</b>${e.alive ? '' : ' · shot down'}<small>${isTouch ? 'Tap' : '<kbd>Click</kbd>'} next pilot · <kbd>Esc</kbd> → Stop watching</small>`);
     if (!e.alive) wgSet('wgDead', `💥 SHOT DOWN${WG.killer ? ` by ${esc(WG.killer)}` : ''}<small>Back in the air in ${Math.max(1, Math.ceil(e.respawnT))}…</small>`);
     $('wgClick').classList.toggle('hidden', isTouch || document.pointerLockElement === canvas || WG.over || uiOpen);
-    $('wgCross').style.opacity = e.alive ? 1 : 0;
+    $('wgCross').style.opacity = e.alive && !WG.watch ? 1 : 0;
 }
 function wgFrame(dt) { if (!WG.active) return; wgCamera(dt); wgHud(dt); }
 
@@ -560,6 +568,8 @@ function wgStart(net) {
     const mapId = net && net.cfg && net.cfg.pick ? net.cfg.pick : WG.cfg.map === 'random' ? pick(Object.keys(WG_MAPS)) : WG.cfg.map;
     wgBuildMap(mapId);
     WG.net = net ? { host: net.host } : null;
+    WG.watch = !!(net && net.watch); WG.follow = 0;
+    document.body.classList.toggle('wgWatching', WG.watch);
     WG.active = true; WG.over = false; WG.time = 0; WG.clock = 0; WG.score = [0, 0]; WG.feed = []; WG.hudKey = {}; WG.camInit = false; WG.deathPos = null; WG.mx = WG.my = 0;
     for (const k in WG.inp) WG.inp[k] = false;
     if (!WG.saved) WG.saved = { far: camera.far, fov: camera.fov };
@@ -568,10 +578,14 @@ function wgStart(net) {
     WG.me = null;
     WG.ents = roster.map((r, i) => wgMakeEnt(r, i, net));
     WG.me = WG.ents.find(e => e.mine) || null;
-    if (!WG.me) { WG.active = false; for (const e of WG.ents) wgDropEnt(e); WG.ents = []; toast('Could not join that game'); return; }
+    if (!WG.me && !WG.watch) { WG.active = false; for (const e of WG.ents) wgDropEnt(e); WG.ents = []; toast('Could not join that game'); return; }
     for (const e of WG.ents) { wgSpawnAt(e); if (!e.local) e.buf = []; }
     WG.state = 'intro'; WG.introT = 3;
     wgMsg('WOBBLE WINGS', `${WG_MAPS[WG.mapId].n} · ${WG.cfg.mode === 'teams' ? 'Teams' : 'Free-for-all'} · get ready…`, 3);
+    if (WG.watch) {   // joining mid-match: the host sends the scores, the planes' updates bring them to the right place
+        WG.state = 'fight'; WG.introT = 0; WG.clock = Math.max(0, (Date.now() - (net.at || Date.now())) / 1000 - 3);
+        wgMsg('👁 WATCHING', `${WG_MAPS[WG.mapId].n} · ${WG.cfg.mode === 'teams' ? 'Teams' : 'Free-for-all'}`, 2.5);
+    }
     me.spawnFn = () => new V3(WGX, 0, WGZ);
     mgStart('wings');
     $('wingsHud').classList.remove('hidden');
@@ -587,8 +601,10 @@ function wgClear() {
 }
 function wgLeave(keepLobby) {
     if (!WG.active) return;
-    const wasNet = WG.net; WG.net = null;
-    if (wasNet && keepLobby !== true) Net.mleave('wings');
+    const wasNet = WG.net, wasWatch = WG.watch; WG.net = null; WG.watch = false;
+    document.body.classList.remove('wgWatching');
+    if (wasWatch) { Net.munwatch('wings'); keepLobby = false; }
+    else if (wasNet && keepLobby !== true) Net.mleave('wings');
     wgClear(); if (WG.fx) wgFxStep(0);
     WG.active = false; WG.over = false;
     if (WG.group) WG.group.visible = false;
@@ -602,7 +618,7 @@ function wgLeave(keepLobby) {
     if (keepLobby === true) { wgOpenLobby(); return; }
     toast('Back at the airfield');
 }
-function wgAgain() { if (WG.net || (Net.on && Net.inLobby('wings'))) { wgLeave(true); return; } wgStart(); }
+function wgAgain() { if (WG.watch) { wgLeave(); return; } if (WG.net || (Net.on && Net.inLobby('wings'))) { wgLeave(true); return; } wgStart(); }
 function wgRows() { return WG.ents.map(e => ({ i: e.i, name: e.name, t: e.team, k: e.kills, d: e.deaths })); }
 function wgHostEnd() {
     const res = { rows: wgRows(), score: WG.score };
@@ -614,11 +630,13 @@ function wgShowResults(res) {
     WG.over = true; WG.inp.fire = false;
     const rows = (res.rows || wgRows()).slice().sort((a, b) => b.k - a.k || a.d - b.d), meR = rows.find(r => WG.me && r.i === WG.me.i);
     let won;
-    if (WG.cfg.mode === 'teams') { const sc = res.score || WG.score; won = sc[WG.me.team] > sc[1 - WG.me.team]; $('wrSub').textContent = `Blue ${sc[0]} · Red ${sc[1]}`; }
+    if (WG.cfg.mode === 'teams') { const sc = res.score || WG.score, mt = WG.me ? WG.me.team : 0; won = !WG.watch && sc[mt] > sc[1 - mt]; $('wrSub').textContent = `Blue ${sc[0]} · Red ${sc[1]}`; }
     else { won = rows[0] && meR && rows[0].k === meR.k; $('wrSub').textContent = `${esc(rows[0] ? rows[0].name : '?')} wins with ${rows[0] ? rows[0].k : 0} kills · you got ${meR ? meR.k : 0}`; }
+    if (WG.watch) { won = false; const sc = res.score || WG.score; if (WG.cfg.mode !== 'teams') $('wrSub').textContent = `${rows[0] ? rows[0].name : '?'} wins with ${rows[0] ? rows[0].k : 0} kills`; }
     $('wrTitle').textContent = won ? '🏆 VICTORY' : 'GAME OVER'; $('wrTitle').style.color = won ? '#ffd23f' : '#fff';
+    if (WG.watch) { const sc = res.score || WG.score; $('wrTitle').textContent = WG.cfg.mode === 'teams' ? (sc[0] === sc[1] ? 'DRAW' : sc[0] > sc[1] ? 'BLUE WINS' : 'RED WINS') : `🏆 ${rows[0] ? rows[0].name : ''}`; }
     $('wrTable').innerHTML = `<div class="r hd"><span>#</span><span>PILOT</span><span>KILLS</span><span>DEATHS</span></div>` + rows.map((r, k) => `<div class="r ${WG.cfg.mode === 'teams' ? 't' + r.t : ''} ${meR && r.i === meR.i ? 'me' : ''}"><b>${k + 1}</b><span>${esc(r.name)}</span><span>${r.k}</span><span>${r.d}</span></div>`).join('');
-    $('wrAgain').innerHTML = WG.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
+    $('wrAgain').innerHTML = WG.watch ? 'Back to town <small>Enter</small>' : WG.net ? 'Back to lobby <small>Enter</small>' : 'Rematch <small>Enter</small>';
     $('wingsResults').classList.remove('hidden'); recalcUi();
     if (document.pointerLockElement) document.exitPointerLock();
     if (won) { Sound.win(); } else Sound.door();
@@ -716,6 +734,11 @@ function wgNetGot(d, from) {
         case 'r': { const e = E[d.i]; if (e && !e.local) { e.alive = true; e.hp = WG_HP; e.buf = []; e.invT = 2.5; } break; }
         case 'm': { const e = E[d.i], t = E[d.t]; if (e && t && !e.local) wgMissile(e, t, d.id); break; }
         case 'fl': { const e = E[d.i]; if (e && !e.local) e.flaresT = 2; break; }
+        case 'snap': if (WG.watch && fromHost) {
+            if (d.sc) WG.score = d.sc; if (d.c !== undefined) WG.clock = d.c;
+            (d.e || []).forEach((v, i) => { const e = E[i]; if (!e) return; e.kills = v[0]; e.deaths = v[1]; if (!v[2]) { e.alive = false; e.mesh.visible = false; e.respawnT = 3; } if (v[3]) { e.respawnT = 1e9; } });
+            WG.hudKey = {};
+        } break;
     }
 }
 function wgPlayerLeft(id) {
@@ -738,6 +761,7 @@ Net.h.match.wings = (m) => {
 };
 Net.h.mstart.wings = (m) => { if (!m.roster.some(r => r.human && r.id === Net.id)) { toast('That game is full: you\'ll be in the next one'); return; } wgStart({ roster: m.roster, cfg: m.cfg, host: m.host }); };
 Net.h.g.wings = (d, from) => wgNetGot(d, from);
+Net.h.mwatcher.wings = (id) => { if (WG.active && WG.net && !WG.watch && wgHost()) Net.gsend('wings', { k: 'snap', sc: WG.score, c: Math.round(WG.clock), e: WG.ents.map(e => [e.kills, e.deaths, e.alive ? 1 : 0, e.human && e.respawnT > 1e8 ? 1 : 0]) }, id); };
 Net.h.mleft.wings = (id) => wgPlayerLeft(id);
 Net.h.mend.wings = (res) => { if (WG.active && WG.net && !WG.over) wgShowResults(res); };
 Net.lost.push(() => { if (WG.active && WG.net) { wgLeave(); toast('Lost the connection to the server'); } else if (!$('wingsLobby').classList.contains('hidden')) wgRenderLobby(); });
@@ -755,13 +779,14 @@ mgRegister({
         if (e.code === 'KeyE') { if (!e.repeat) WG.inp.flare = true; return true; }
         return ['KeyF', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space'].includes(e.code);
     },
-    mouseDown(e) { if (WG.over) return true; if (e.button === 0) WG.inp.fire = true; if (e.button === 2) WG.inp.mis = true; return true; },
+    mouseDown(e) { if (WG.over) return true; if (WG.watch) { if (document.pointerLockElement !== canvas && !isTouch) lockPointer(); else wgWatchNext(e.button === 2 ? -1 : 1); return true; } if (e.button === 0) WG.inp.fire = true; if (e.button === 2) WG.inp.mis = true; return true; },
     mouseUp(e) { if (e.button === 0) WG.inp.fire = false; return true; },
     mouseMove(e, locked) { if (locked) { WG.mx += e.movementX; WG.my += e.movementY; } return true; },
     pointerLock: true, lockPaused: () => WG.over, preventKeys: ['KeyQ', 'KeyE', 'KeyF', 'Space'],
-    leave: () => wgLeave(), reset: () => { if (WG.me && WG.me.alive) wgDie(WG.me, -1); }, leaveLabel: 'Leave Wobble Wings',
+    leave: () => wgLeave(), reset: () => { if (WG.me && WG.me.alive) wgDie(WG.me, -1); }, get leaveLabel() { return WG.watch ? 'Stop watching' : 'Leave Wobble Wings'; },
+    watch: (m) => { if (WG.active) wgLeave(true); $('wingsLobby').classList.add('hidden'); wgStart({ roster: m.roster, cfg: m.cfg, host: m.host, watch: true, at: m.at }); },
     hideMe: true,
-    light() { if (!WG.active) return false; applyTrackLight(WG_MAPS[WG.mapId].light, WG.me ? WG.me.pos : new V3(WGX, 0, WGZ)); return true; },
+    light() { if (!WG.active) return false; applyTrackLight(WG_MAPS[WG.mapId].light, wgEye() ? wgEye().pos : new V3(WGX, 0, WGZ)); return true; },
     bloom: () => WG_MAPS[WG.mapId] ? WG_MAPS[WG.mapId].light.bloom : null,
     prompt: () => null
 });
