@@ -1,0 +1,416 @@
+
+// =====================================================================
+//  WOBBLE TV: a big TV at the Jelly Bar (back of the Bluff Café) showing CPU vs CPU matches.
+//  Channel 1 is the real Wobbly Soccer game running CPU vs CPU in a hidden frame; channels 2 and 3 are
+//  little broadcast studios with their own scene (Wobble Brawl fighters on a floating stage, Wobble Kart
+//  racers on a circuit), drawn into a texture by a second camera. Press E at the TV (or on the sofa)
+//  to change the channel. Nothing runs unless you're near the TV and can see it.
+// =====================================================================
+const TV = { x: 151, y: 10.35, z: -54.86, w: 12.8, h: 7.2, ch: 1, t: 0, drawT: 0, ovT: 0, idleT: 0, switchT: 0, live: false, built: false, sat: false,
+    screen: null, over: null, ovCtx: null, ovTex: null, rt: null, scene: null, cam: null, sims: {}, soccer: null };
+const TV_CH = [
+    { id: 'soccer', n: 'Wobbly Soccer', col: '#f1c40f' },
+    { id: 'brawl', n: 'Wobble Brawl', col: '#b56cff' },
+    { id: 'kart', n: 'Wobble Kart', col: '#ff5a3c' }
+];
+const TV_KEY = 'wobbleTown.tv.v1';
+try { const c = +localStorage.getItem(TV_KEY); if (c >= 0 && c < TV_CH.length) TV.ch = c; } catch (e) { /* ignore */ }
+const tvRand = (a, b) => a + Math.random() * (b - a);
+
+// ---------- the furniture (static, built with the town) ----------
+function tvBuildTown() {
+    const cx = TV.x, z = TV.z, dark = cmat('#16181d'), wood = cmat('#6b4426'), cush = cmat('#ff5f7e');
+    // stand and bezel
+    solid(cx - 4.2, 0.5, z - 1.4, cx + 4.2, 3.2, z + 0.6, wood);
+    deco(cx - 0.5, 3.2, z - 0.9, cx + 0.5, TV.y - TV.h / 2, z - 0.5, dark);
+    deco(cx - TV.w / 2 - 0.45, TV.y - TV.h / 2 - 0.45, z - 0.55, cx + TV.w / 2 + 0.45, TV.y + TV.h / 2 + 0.45, z - 0.04, dark);
+    deco(cx - 1.2, TV.y - TV.h / 2 - 0.42, z - 0.02, cx + 1.2, TV.y - TV.h / 2 - 0.12, z + 0.02, cmat('#3a3d45'));
+    // a sofa facing it
+    const sz = z + 8.6;
+    solid(cx - 6.5, 0.5, sz - 1.6, cx + 6.5, 2.2, sz + 1.6, cush);
+    deco(cx - 6.5, 2.2, sz + 0.9, cx + 6.5, 5.2, sz + 1.6, cush);
+    solid(cx - 7.3, 0.5, sz - 1.6, cx - 6.5, 3.4, sz + 1.6, wood); solid(cx + 6.5, 0.5, sz - 1.6, cx + 7.3, 3.4, sz + 1.6, wood);
+    for (const dx of [-4.2, 0, 4.2]) { addSeat(cx + dx, 2.2, sz - 0.2, Math.PI, 'Sofa'); seats[seats.length - 1].tv = true; }
+    interacts.push({ pos: new V3(cx, 0.5, z + 4), r: 7.5, h: 4, text: 'Change channel', obj: 'Wobble TV', act: () => tvNext() });
+}
+function tvInit() {
+    if (TV.built) return; TV.built = true;
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 576;
+    TV.ovCtx = cv.getContext('2d'); TV.ovTex = new THREE.CanvasTexture(cv); TV.ovTex.colorSpace = THREE.SRGBColorSpace;
+    TV.rt = new THREE.WebGLRenderTarget(768, 432, { samples: 2 });
+    const geo = new THREE.PlaneGeometry(TV.w, TV.h);
+    TV.screen = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#000000', toneMapped: false }));
+    TV.screen.position.set(TV.x, TV.y, TV.z); scene.add(TV.screen);
+    TV.over = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: TV.ovTex, transparent: true, toneMapped: false, depthWrite: false }));
+    TV.over.position.set(TV.x, TV.y, TV.z + 0.02); scene.add(TV.over);
+    TV.scene = new THREE.Scene();
+    TV.cam = new THREE.PerspectiveCamera(55, 16 / 9, 0.5, 3000);
+    TV.scene.add(new THREE.HemisphereLight('#eaf4ff', '#5b6b4a', 1.3));
+    const sun = new THREE.DirectionalLight('#fff3dc', 2.2); sun.position.set(120, 200, 90); TV.scene.add(sun);
+    TV.lights = { sun };
+}
+function tvNext() {
+    TV.ch = (TV.ch + 1) % TV_CH.length;
+    try { localStorage.setItem(TV_KEY, String(TV.ch)); } catch (e) { /* ignore */ }
+    TV.switchT = 1.6; TV.drawT = 0;
+    Sound.tone(220, 0.05, 'square', 0.03); Sound.noise(0.25, 0.04, 3000, 0.5);
+    tvStopAll(true);
+}
+function tvPrompt() { return { text: 'Change channel', obj: 'Wobble TV · ' + TV_CH[TV.ch].n, act: () => tvNext(), anchor: new V3(TV.x, TV.y + TV.h / 2 + 1, TV.z) }; }
+
+// ---------- channel 1: the real soccer game, CPU vs CPU ----------
+const TV_SOCCER_HOOK = `
+(() => {
+  try {
+    settings.muted = true;
+    const setup = () => { settings.opponent = Math.random() < 0.5 ? 'hard' : 'normal'; settings.teams = Math.random() < 0.4 ? 2 : 1; settings.mode = 'classic'; settings.field = 'standard'; };
+    const lt = layoutTeams;
+    layoutTeams = function () { lt(); for (const p of (settings.teams === 2 ? [p1, p3] : [p1])) if (!bots.some(b => b.p === p)) { bots.push(new Bot(p, Math.random() < 0.5 ? 'hard' : 'normal')); p.isBot = true; } };
+    let endAt = 0;
+    setInterval(() => {
+      if (state === 'GAMEOVER') { if (!endAt) endAt = Date.now(); else if (Date.now() - endAt > 7000) { endAt = 0; setup(); startMatch(); } }
+      else { endAt = 0; if (state === 'MENU') { setup(); startMatch(); } }
+    }, 500);
+    window.__tvInfo = () => { let left = -1; try { if (mode().kind === 'time') left = Math.max(0, Math.ceil((matchFrames - elapsed) / 60)); } catch (e) { /* no clock */ } return { a: scores[1], b: scores[2], left, st: state, two: settings.teams === 2 }; };
+    setup(); startMatch();
+  } catch (e) { window.__tvErr = String(e && e.message || e); }
+})();
+`;
+function tvSoccerStart() {
+    if (TV.soccer) return;
+    const f = document.createElement('iframe');
+    f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
+    f.style.cssText = 'position:fixed;left:-4000px;top:0;width:1024px;height:576px;border:0;pointer-events:none;';
+    const boot = '<script>window.__WT_TV__=1;try{Storage.prototype.setItem=function(){};}catch(e){}<\/script>';
+    // the game is one big private function: our hook goes in just before it closes, so it can reach the game's insides
+    const END = '\n    })();\n    </' + 'script>\n</body>', k = SOCCER_SRC.lastIndexOf(END);
+    if (k < 0) { TV.soccerBroken = true; return; }
+    f.srcdoc = SOCCER_SRC.slice(0, k).replace('<head>', '<head>' + boot) + '\n' + TV_SOCCER_HOOK + SOCCER_SRC.slice(k);
+    const S = TV.soccer = { f, tex: null, cv: null };
+    f.onload = () => {
+        try {
+            const cv = f.contentDocument.getElementById('gameCanvas'); if (!cv) return;
+            S.cv = cv; S.tex = new THREE.CanvasTexture(cv); S.tex.colorSpace = THREE.SRGBColorSpace;
+        } catch (e) { /* not ready */ }
+    };
+    document.body.appendChild(f);
+}
+function tvSoccerStop() {
+    const S = TV.soccer; if (!S) return;
+    TV.soccer = null;
+    try { S.f.srcdoc = ''; S.f.remove(); } catch (e) { /* gone */ }
+    if (S.tex) S.tex.dispose();
+}
+function tvSoccerInfo() { try { const S = TV.soccer; return S && S.f.contentWindow && S.f.contentWindow.__tvInfo ? S.f.contentWindow.__tvInfo() : null; } catch (e) { return null; } }
+
+// ---------- channel 2: Wobble Brawl on a floating stage ----------
+function tvBrawlBuild() {
+    const G = new THREE.Group(), L = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.75 }, o));
+    const box = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); G.add(b); return b; };
+    // the main stage and two floating ledges
+    box(40, 1.2, 14, L('#e9dcc0'), 0, -0.6, 0); box(40.6, 0.4, 14.6, L('#b56cff', { emissive: '#5a1f99', emissiveIntensity: 0.5 }), 0, -1.35, 0);
+    const rock = new THREE.Mesh(new THREE.ConeGeometry(12, 26, 7), L('#6e5a7a')); rock.rotation.x = Math.PI; rock.position.set(0, -14.5, 0); rock.scale.set(1.6, 1, 0.55); G.add(rock);
+    for (const sx of [-1, 1]) { box(10, 0.7, 8, L('#d7c8ff'), sx * 12, 10, 0); box(10.4, 0.25, 8.4, L('#ff8ad8', { emissive: '#8a1f6e', emissiveIntensity: 0.5 }), sx * 12, 9.55, 0); }
+    // pillars, banners, a crowd of floating orbs in the distance
+    for (const sx of [-1, 1]) { box(2, 18, 2, L('#3b2a55'), sx * 34, 2, -26); box(5, 8, 0.3, L(sx > 0 ? '#ff5a5a' : '#3b8cff', { emissive: sx > 0 ? '#5a0000' : '#002a66' }), sx * 34, 7, -24.8); }
+    for (let i = 0; i < 26; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(tvRand(1, 3.5), 10, 8), L(pick(['#b56cff', '#ff8ad8', '#6fd8ff', '#ffe24a']), { emissive: '#331144', emissiveIntensity: 0.6 })); s.position.set(tvRand(-120, 120), tvRand(-10, 60), tvRand(-140, -60)); G.add(s); }
+    const champs = Object.keys(CHAMPS).sort(() => Math.random() - 0.5).slice(0, 4);
+    const names = ['Ace Wobbles', 'Captain Loop', 'Mango Muffin', 'Pixel Panda', 'Sky Noodle', 'Frosty Fern', 'Toasty', 'Luna', 'Zoomy', 'Nova'].sort(() => Math.random() - 0.5);
+    const F = champs.map((k, n) => {
+        const C = CHAMPS[k], col = BEL[C.el] || '#ffffff', av = buildAvatar(randomAvatar(names[n]));
+        if (av.tag) av.tag.visible = false;
+        G.add(av.root);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.12, 6, 24), new THREE.MeshBasicMaterial({ color: col })); ring.rotation.x = Math.PI / 2; av.root.add(ring); ring.position.y = 0.15;
+        return { n: names[n], champ: C.name, icon: C.icon, col, av, pos: new V3((n - 1.5) * 8, 2, tvRand(-1.5, 1.5)), vel: new V3(), face: n < 2 ? 1 : -1, dmg: 0, kos: 0, ground: false, air: 1, stun: 0, atk: 0, cd: tvRand(0.5, 1.5), hitDone: true, special: false, out: 0, inv: 0, phase: Math.random() * 6, by: -1, i: n };
+    });
+    return { G, F, orbs: [], fx: [], winT: 0, win: null, shake: 0, camPos: new V3(0, 10, 60), camLook: new V3(0, 4, 0), first: 5 };
+}
+function tvBrawlStep(B, dt) {
+    if (B.winT > 0) { B.winT -= dt; if (B.winT <= 0) { for (const f of B.F) { f.kos = 0; f.dmg = 0; f.out = 0; f.pos.set((f.i - 1.5) * 8, 4, 0); f.vel.set(0, 0, 0); f.av.root.visible = true; } B.win = null; } }
+    const plats = [{ x0: -20, x1: 20, top: 0, thin: false }, { x0: -17, x1: -7, top: 10.35, thin: true }, { x0: 7, x1: 17, top: 10.35, thin: true }];
+    for (const f of B.F) {
+        if (f.out > 0) { f.out -= dt; if (f.out <= 0) { f.pos.set(tvRand(-6, 6), 26, 0); f.vel.set(0, 0, 0); f.dmg = 0; f.inv = 1.5; f.av.root.visible = true; } continue; }
+        f.inv -= dt; f.cd -= dt; f.stun -= dt;
+        // pick someone to fight: the nearest one still in
+        let T = null, bd = 1e9; for (const o of B.F) { if (o === f || o.out > 0) continue; const d = Math.abs(o.pos.x - f.pos.x) + Math.abs(o.pos.y - f.pos.y) * 0.5; if (d < bd) { bd = d; T = o; } }
+        let wish = 0, jump = false;
+        const off = f.pos.x < -20 || f.pos.x > 20;
+        if (f.stun > 0) wish = 0;
+        else if (off || (f.pos.y < -1)) { wish = -Math.sign(f.pos.x); if (f.vel.y < 4 && f.air > 0) jump = true; }   // get back on the stage
+        else if (T && B.winT <= 0) {
+            const dx = T.pos.x - f.pos.x, dy = T.pos.y - f.pos.y;
+            if (Math.abs(dx) > 3.0) wish = Math.sign(dx);
+            if ((dy > 4 && f.ground) || (Math.random() < 0.006 && f.ground)) jump = true;
+            if (Math.abs(dx) < 3.6 && Math.abs(dy) < 3.2 && f.cd <= 0) { f.atk = 0.3; f.cd = tvRand(0.45, 0.85); f.hitDone = false; f.special = false; f.face = Math.sign(dx) || f.face; }
+            else if (Math.abs(dx) < 22 && Math.abs(dy) < 4 && f.cd <= 0 && Math.random() < 0.012) { f.atk = 0.35; f.cd = tvRand(1.2, 2); f.special = true; f.face = Math.sign(dx) || f.face; B.orbs.push({ p: f.pos.clone().add(new V3(f.face * 1.5, 3, 0)), v: new V3(f.face * 34, 0, 0), t: 0, by: f, col: f.col, m: null }); }
+        }
+        if (wish) f.face = wish;
+        const sp = f.atk > 0 ? 6 : 16;
+        f.vel.x += (wish * sp - f.vel.x) * Math.min(1, dt * (f.ground ? 10 : 2.5)) * (f.stun > 0 ? 0.1 : 1);
+        if (jump && (f.ground || f.air > 0)) { if (!f.ground) f.air--; f.vel.y = 25; f.ground = false; }
+        f.vel.y -= 62 * dt;
+        const py = f.pos.y; f.pos.addScaledVector(f.vel, dt); f.pos.z += (0 - f.pos.z) * dt * 0.5;
+        f.ground = false;
+        for (const P of plats) if (f.pos.x > P.x0 && f.pos.x < P.x1 && f.vel.y <= 0 && py >= P.top - 0.05 && f.pos.y <= P.top) { f.pos.y = P.top; f.vel.y = 0; f.ground = true; f.air = 1; }
+        if (!plats[0].thin && f.pos.y < 0 && f.pos.y > -1.5 && py >= 0 && f.pos.x > -20 && f.pos.x < 20) { f.pos.y = 0; f.vel.y = 0; f.ground = true; f.air = 1; }
+        // the swing lands halfway through
+        if (f.atk > 0) {
+            f.atk -= dt;
+            if (!f.hitDone && !f.special && f.atk < 0.17) {
+                f.hitDone = true;
+                for (const o of B.F) {
+                    if (o === f || o.out > 0 || o.inv > 0) continue;
+                    const dx = o.pos.x - f.pos.x; if (Math.sign(dx) !== f.face && Math.abs(dx) > 0.6) continue;
+                    if (Math.abs(dx) < 4 && Math.abs(o.pos.y - f.pos.y) < 3.5) tvBrawlHit(B, f, o, tvRand(5, 10), 1);
+                }
+            }
+        }
+        // knocked out
+        if (f.pos.y < -34 || Math.abs(f.pos.x) > 75 || f.pos.y > 95) {
+            f.out = 2.4; f.av.root.visible = false;
+            const by = f.by >= 0 ? B.F[f.by] : null; if (by && by !== f) by.kos++;
+            B.fx.push({ kind: 'ko', p: new V3(clamp(f.pos.x, -48, 48), clamp(f.pos.y, -20, 50), 0), t: 0, col: f.col }); B.shake = 1;
+            if (by && by.kos >= B.first && B.winT <= 0) { B.win = by; B.winT = 5; }
+            f.by = -1;
+        }
+    }
+    // fireballs
+    for (let n = B.orbs.length - 1; n >= 0; n--) {
+        const O = B.orbs[n]; O.t += dt; O.p.addScaledVector(O.v, dt);
+        if (!O.m) { O.m = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 8), new THREE.MeshBasicMaterial({ color: O.col })); B.G.add(O.m); }
+        O.m.position.copy(O.p);
+        let hit = false;
+        for (const o of B.F) if (o !== O.by && o.out <= 0 && o.inv <= 0 && Math.abs(o.pos.x - O.p.x) < 1.6 && O.p.y > o.pos.y && O.p.y < o.pos.y + 5.3) { tvBrawlHit(B, O.by, o, 8, 1.25); hit = true; break; }
+        if (hit || O.t > 1.6) { B.G.remove(O.m); O.m.geometry.dispose(); O.m.material.dispose(); B.orbs.splice(n, 1); }
+    }
+    B.shake = Math.max(0, B.shake - dt * 2.5);
+}
+function tvBrawlHit(B, a, t, dmg, mul) {
+    t.dmg += dmg; t.by = a.i;
+    const dir = Math.sign(t.pos.x - a.pos.x) || a.face, kb = (9 + t.dmg * 0.24) * mul;
+    t.vel.set(dir * kb, kb * 0.62 + 6, 0); t.ground = false; t.stun = 0.18 + t.dmg * 0.004;
+    B.fx.push({ kind: 'hit', p: t.pos.clone().add(new V3(0, 3, 0)), t: 0, col: a.col }); B.shake = Math.max(B.shake, 0.25 + t.dmg * 0.003);
+}
+function tvBrawlDraw(B, dt) {
+    for (const f of B.F) {
+        if (f.out > 0) continue;
+        const sp = Math.abs(f.vel.x); f.phase += sp * dt * 0.62;
+        animateAvatar(f.av, !f.ground ? (f.vel.y > 0 ? 'jump' : 'fall') : sp > 1 ? 'walk' : 'idle', dt, f.phase, sp, simT);
+        f.av.root.position.copy(f.pos); f.av.root.rotation.y = f.face > 0 ? Math.PI / 2 : -Math.PI / 2;
+        if (f.atk > 0) { const k = 1 - f.atk / 0.3; f.av.armR.rotation.x = -1.4 - Math.sin(k * Math.PI) * 1.4; if (f.special) f.av.armL.rotation.x = -1.6; }
+        f.av.root.visible = !(f.inv > 0 && Math.floor(simT * 12) % 2);
+    }
+    for (let n = B.fx.length - 1; n >= 0; n--) {
+        const X = B.fx[n]; X.t += dt;
+        if (!X.m) { X.m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: X.col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); X.m.position.copy(X.p); B.G.add(X.m); }
+        const life = X.kind === 'ko' ? 0.8 : 0.25, k = X.t / life;
+        X.m.scale.setScalar((X.kind === 'ko' ? 14 : 2.6) * (0.3 + k)); X.m.material.opacity = 1 - k;
+        if (k >= 1) { B.G.remove(X.m); X.m.geometry.dispose(); X.m.material.dispose(); B.fx.splice(n, 1); }
+    }
+    // camera: frame everyone still on the stage
+    const live = B.F.filter(f => f.out <= 0); let x0 = -14, x1 = 14, y0 = 0, y1 = 10;
+    if (live.length) { x0 = Math.min(...live.map(f => f.pos.x)) - 6; x1 = Math.max(...live.map(f => f.pos.x)) + 6; y0 = Math.min(...live.map(f => f.pos.y)); y1 = Math.max(...live.map(f => f.pos.y)) + 6; }
+    const cx = clamp((x0 + x1) / 2, -30, 30), cy = clamp((y0 + y1) / 2, -6, 30), span = Math.max(x1 - x0, (y1 - y0) * 1.8, 20);
+    const want = new V3(cx * 0.9, cy + 4 + span * 0.1, Math.min(80, span * 0.82 + 5));
+    const k = 1 - Math.pow(0.15, dt);
+    B.camPos.lerp(want, k); B.camLook.lerp(new V3(cx, cy + 2, 0), k);
+    const s = B.shake * B.shake;
+    TV.cam.position.copy(B.camPos).add(new V3((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, 0)); TV.cam.lookAt(B.camLook);
+}
+
+// ---------- channel 3: Wobble Kart on a TV circuit ----------
+function tvKartBuild() {
+    const G = new THREE.Group();
+    const cps = []; for (let n = 0; n < 14; n++) { const a = n / 14 * Math.PI * 2, r = 1 + 0.22 * Math.sin(a * 2 + 0.6) + 0.12 * Math.sin(a * 3 + 1.9); cps.push(new V3(Math.cos(a) * 230 * r, 0, Math.sin(a) * 150 * r)); }
+    const curve = new THREE.CatmullRomCurve3(cps, true, 'centripetal'), N = 700, P = curve.getSpacedPoints(N).slice(0, N), Tn = [], Nr = [];
+    for (let n = 0; n < N; n++) { const a = P[(n + 1) % N], b = P[(n - 1 + N) % N], t = a.clone().sub(b).normalize(); Tn.push(t); Nr.push(new V3(-t.z, 0, t.x)); }
+    const len = curve.getLength();
+    // the road, curbs and grass
+    const strip = (w0, w1, y, colFn) => {
+        const pos = [], col = [], idx = [], c = new THREE.Color();
+        for (let n = 0; n <= N; n++) { const i = n % N, p = P[i], q = Nr[i]; pos.push(p.x + q.x * w0, y, p.z + q.z * w0, p.x + q.x * w1, y, p.z + q.z * w1); c.set(colFn(n)); col.push(c.r, c.g, c.b, c.r, c.g, c.b); if (n < N) { const b = n * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+        const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })); G.add(m); return m;
+    };
+    strip(-9, 9, 0.05, (n) => n < 4 ? (Math.floor(n * 4) % 2 ? '#ffffff' : '#111111') : (Math.floor(n / 6) % 2 ? '#3a3d44' : '#40434b'));
+    strip(9, 11, 0.07, (n) => Math.floor(n / 3) % 2 ? '#ffffff' : '#e53935'); strip(-11, -9, 0.07, (n) => Math.floor(n / 3) % 2 ? '#ffffff' : '#e53935');
+    for (let s = 0; s < 4; s++) strip(-0.4, 0.4, 0.06, (n) => Math.floor(n / 5) % 2 ? '#3a3d44' : '#f5f5f5').position.y = -0.001;
+    const grass = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1100), new THREE.MeshStandardMaterial({ color: '#5aa845', roughness: 1 })); grass.rotation.x = -Math.PI / 2; G.add(grass);
+    // trees and a start arch
+    const trunk = new THREE.MeshStandardMaterial({ color: '#6b4426' }), leaf = new THREE.MeshStandardMaterial({ color: '#2f8a3b' });
+    for (let n = 0; n < 90; n++) {
+        const x = tvRand(-420, 420), z = tvRand(-320, 320);
+        let near = 1e9; for (let i = 0; i < N; i += 10) near = Math.min(near, (P[i].x - x) ** 2 + (P[i].z - z) ** 2); if (near < 26 * 26) continue;
+        const t = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.4, 6, 6), trunk); t.position.set(x, 3, z); G.add(t);
+        const l = new THREE.Mesh(new THREE.ConeGeometry(tvRand(5, 7.5), tvRand(12, 17), 7), leaf); l.position.set(x, 11, z); G.add(l);
+    }
+    const s0 = P[0], q0 = Nr[0], arch = new THREE.MeshStandardMaterial({ color: '#e53935' });
+    for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(1.4, 14, 1.4), arch); p.position.set(s0.x + q0.x * 12 * sd, 7, s0.z + q0.z * 12 * sd); G.add(p); }
+    const ban = new THREE.Mesh(new THREE.BoxGeometry(26, 3, 1), new THREE.MeshStandardMaterial({ color: '#111111', emissive: '#330000' })); ban.position.set(s0.x, 13.5, s0.z); ban.rotation.y = Math.atan2(q0.x, q0.z); G.add(ban);
+    // racers
+    const names = ['Ace Wobbles', 'Captain Loop', 'Mango Muffin', 'Pixel Panda', 'Sky Noodle', 'Frosty Fern', 'Toasty', 'Luna', 'Zoomy', 'Nova'].sort(() => Math.random() - 0.5);
+    const K = KART_COLORS.slice(0, 6).map(([cn, col], n) => {
+        const m = buildKartModel(col, randomAvatar(names[n]), String(n + 1)); G.add(m.root);
+        return { n: names[n], col, m, s: -n * 9 - 6, v: 0, skill: tvRand(0.93, 1.03), lane: (n % 2 ? 3.5 : -3.5), laneT: 0, laneTo: (n % 2 ? 3.5 : -3.5), boost: 0, lap: 0, done: 0, h: 0, drift: 0 };
+    });
+    return { G, P, Tn, Nr, N, len, K, laps: 3, state: 'grid', t: 0, order: [], cam: 0, camT: 0, focus: 0, camPos: new V3(0, 60, 200), camLook: new V3() };
+}
+const tvKartAt = (R, s) => { const u = ((s % R.len) + R.len) % R.len / R.len * R.N, i = Math.floor(u) % R.N, j = (i + 1) % R.N, f = u - Math.floor(u); return { p: R.P[i].clone().lerp(R.P[j], f), t: R.Tn[i].clone().lerp(R.Tn[j], f).normalize(), n: R.Nr[i], i }; };
+function tvKartCurv(R, s, ahead) { const a = tvKartAt(R, s), b = tvKartAt(R, s + ahead); return Math.atan2(a.t.x * b.t.z - a.t.z * b.t.x, a.t.x * b.t.x + a.t.z * b.t.z); }
+function tvKartStep(R, dt) {
+    R.t += dt;
+    if (R.state === 'grid') { if (R.t > 3) { R.state = 'race'; R.t = 0; } }
+    else if (R.state === 'done') { if (R.t > 7) { const fresh = tvKartBuildRestart(R); R.state = 'grid'; R.t = 0; return fresh; } }
+    for (const k of R.K) {
+        if (R.state === 'grid') { k.v = 0; continue; }
+        const curv = Math.abs(tvKartCurv(R, k.s, 40));
+        let top = 64 * k.skill * (1 - Math.min(0.42, curv * 0.55));
+        if (k.boost > 0) { k.boost -= dt; top *= 1.28; } else if (Math.random() < dt * 0.06) k.boost = 1.4;   // mushroom!
+        // slipstream: a little faster right behind someone
+        for (const o of R.K) if (o !== k) { const gap = o.s - k.s; if (gap > 2 && gap < 14 && Math.abs(o.lane - k.lane) < 3.5) { top *= 1.04; if (gap < 7 && Math.abs(k.laneTo - o.lane) < 3) k.laneTo = o.lane > 0 ? tvRand(-6.5, -2) : tvRand(2, 6.5); } }
+        if (k.done) top *= 0.5;
+        k.v += (top - k.v) * Math.min(1, dt * 0.9);
+        k.s += k.v * dt;
+        k.laneT -= dt; if (k.laneT <= 0) { k.laneT = tvRand(2, 5); k.laneTo = clamp(k.laneTo + tvRand(-3, 3), -6.5, 6.5); }
+        k.lane += (k.laneTo - k.lane) * Math.min(1, dt * 1.2);
+        k.drift = curv > 0.35 ? Math.sign(tvKartCurv(R, k.s, 40)) * Math.min(0.5, curv * 0.6) : k.drift * (1 - dt * 3);
+        const lap = Math.floor(k.s / R.len);
+        if (lap > k.lap) { k.lap = lap; if (lap >= R.laps && !k.done) { k.done = R.t + 0.001; if (R.state === 'race') { R.state = 'finish'; R.winner = k; R.ft = 0; } } }
+    }
+    if (R.state === 'finish') { R.ft = (R.ft || 0) + dt; if (R.ft > 6 || R.K.every(k => k.done)) { R.state = 'done'; R.t = 0; } }
+    R.order = R.K.slice().sort((a, b) => b.s - a.s);
+    return null;
+}
+function tvKartBuildRestart(R) { for (const [n, k] of R.K.entries()) { k.s = -n * 9 - 6; k.v = 0; k.lap = 0; k.done = 0; k.boost = 0; k.lane = k.laneTo = n % 2 ? 3.5 : -3.5; k.skill = tvRand(0.93, 1.03); } R.K.sort(() => Math.random() - 0.5); R.K.forEach((k, n) => { k.s = -n * 9 - 6; k.lane = k.laneTo = n % 2 ? 3.5 : -3.5; }); R.winner = null; return null; }
+function tvKartDraw(R, dt) {
+    for (const k of R.K) {
+        const a = tvKartAt(R, k.s), p = a.p.addScaledVector(a.n, k.lane);
+        k.m.root.position.set(p.x, 0.15, p.z);
+        const h = Math.atan2(a.t.x, a.t.z) + k.drift * 0.6; k.m.root.rotation.y = h;
+        k.m.body.rotation.z = -k.drift * 0.25;
+        for (const w of k.m.wheels) { w.spin.rotation.x += k.v * dt / w.r; if (w.front) w.piv.rotation.y = k.drift * 0.8; }
+        for (const f of k.m.flames) { f.visible = k.boost > 0; if (f.visible) f.scale.set(1, 0.7 + Math.random() * 0.6, 1); }
+    }
+    // camera: chase cam, trackside, overhead, switching every few seconds
+    R.camT -= dt;
+    if (R.camT <= 0) { R.camT = tvRand(5, 8); R.cam = (R.cam + 1 + Math.floor(Math.random() * 2)) % 3; R.focus = Math.random() < 0.5 ? 0 : Math.floor(Math.random() * 4); R.side = Math.random() < 0.5 ? -1 : 1; R.fixS = null; }
+    const k = R.order[Math.min(R.focus, R.order.length - 1)] || R.K[0], A = tvKartAt(R, k.s), kp = A.p.addScaledVector(A.n, k.lane);
+    let want, look = kp.clone().add(new V3(0, 2.5, 0));
+    if (R.state === 'grid' || R.cam === 2) want = new V3(kp.x * 0.6, 120, kp.z * 0.6 + 140), look = kp.clone();
+    else if (R.cam === 0) want = kp.clone().addScaledVector(A.t, -22).add(new V3(0, 8, 0)).addScaledVector(A.n, 3);
+    else { if (R.fixS === null) R.fixS = k.s + 60; const F = tvKartAt(R, R.fixS); want = F.p.addScaledVector(F.n, (R.side || 1) * 20).add(new V3(0, 6, 0)); if (k.s > R.fixS + 30) R.fixS = k.s + 70; }
+    const kk = R.cam === 1 && R.camPos.distanceTo(want) > 60 ? 1 : 1 - Math.pow(0.05, dt);
+    R.camPos.lerp(want, kk); R.camLook.lerp(look, 1 - Math.pow(0.02, dt));
+    TV.cam.position.copy(R.camPos); TV.cam.lookAt(R.camLook);
+}
+
+// ---------- the broadcast graphics on top ----------
+function tvOverlay() {
+    const g = TV.ovCtx, W = 1024, H = 576, C = TV_CH[TV.ch];
+    g.clearRect(0, 0, W, H);
+    const pill = (x, y, w, h, fill) => { g.fillStyle = fill; g.beginPath(); g.roundRect(x, y, w, h, h / 2); g.fill(); };
+    if (TV.switchT > 1.25) {   // static between channels
+        const img = g.createImageData(256, 144); for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255; }
+        const t = document.createElement('canvas'); t.width = 256; t.height = 144; t.getContext('2d').putImageData(img, 0, 0); g.imageSmoothingEnabled = false; g.drawImage(t, 0, 0, W, H);
+    }
+    g.font = '900 30px "Segoe UI", Arial, sans-serif'; g.textBaseline = 'middle';
+    // channel bug + LIVE
+    pill(24, 22, 110, 44, 'rgba(0,0,0,0.6)'); g.fillStyle = '#fff'; g.fillText(`CH ${TV.ch + 1}`, 40, 45);
+    pill(142, 22, g.measureText(C.n.toUpperCase()).width + 34, 44, C.col); g.fillStyle = '#111'; g.fillText(C.n.toUpperCase(), 159, 45);
+    if (Math.floor(simT * 1.6) % 2) { g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(W - 120, 45, 9, 0, 7); g.fill(); }
+    g.fillStyle = '#fff'; g.font = '900 26px "Segoe UI", Arial, sans-serif'; g.fillText('LIVE', W - 100, 46);
+    g.font = '800 22px "Segoe UI", Arial, sans-serif';
+    if (C.id === 'soccer') {
+        const I = tvSoccerInfo();
+        if (I) {
+            const txt = `${I.a}  –  ${I.b}`; pill(W / 2 - 150, H - 74, 300, 50, 'rgba(0,0,0,0.65)');
+            g.fillStyle = '#00d2ff'; g.textAlign = 'right'; g.fillText(I.two ? 'BLUE ×2' : 'BLUE', W / 2 - 60, H - 49);
+            g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '900 28px "Segoe UI", Arial, sans-serif'; g.fillText(txt, W / 2, H - 49);
+            g.fillStyle = '#ff3838'; g.textAlign = 'left'; g.font = '800 22px "Segoe UI", Arial, sans-serif'; g.fillText(I.two ? 'RED ×2' : 'RED', W / 2 + 60, H - 49);
+            if (I.left >= 0) { g.textAlign = 'center'; g.fillStyle = '#ffd23f'; g.fillText(`${Math.floor(I.left / 60)}:${String(I.left % 60).padStart(2, '0')}`, W / 2, H - 96); }
+            g.textAlign = 'left';
+        } else { g.textAlign = 'center'; g.fillStyle = '#fff'; g.fillText(TV.soccerBroken ? 'Off the air' : 'Warming up…', W / 2, H / 2); g.textAlign = 'left'; }
+    } else if (C.id === 'brawl' && TV.sims.brawl) {
+        const B = TV.sims.brawl, cw = 236;
+        B.F.forEach((f, n) => {
+            const x = 24 + n * (cw + 12), y = H - 96;
+            g.fillStyle = 'rgba(0,0,0,0.62)'; g.beginPath(); g.roundRect(x, y, cw, 76, 14); g.fill();
+            g.fillStyle = f.col; g.fillRect(x, y + 10, 6, 56);
+            g.fillStyle = '#fff'; g.font = '800 19px "Segoe UI", Arial, sans-serif'; g.fillText(f.n.slice(0, 13), x + 16, y + 24);
+            g.fillStyle = '#c8d0da'; g.font = '700 15px "Segoe UI", Arial, sans-serif'; g.fillText(`${f.icon} ${f.champ} · ${'★'.repeat(f.kos)}`, x + 16, y + 52);
+            const d = Math.round(f.dmg); g.font = '900 32px "Segoe UI", Arial, sans-serif'; g.textAlign = 'right';
+            g.fillStyle = f.out > 0 ? '#777' : d < 40 ? '#ffffff' : d < 80 ? '#ffd23f' : d < 120 ? '#ff8a3d' : '#ff3b3b'; g.fillText(f.out > 0 ? 'KO' : d + '%', x + cw - 12, y + 40); g.textAlign = 'left';
+        });
+        if (B.win) { g.textAlign = 'center'; g.font = '900 64px "Segoe UI", Arial, sans-serif'; g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.strokeText(`${B.win.n.toUpperCase()} WINS!`, W / 2, H / 2 - 30); g.fillStyle = B.win.col; g.fillText(`${B.win.n.toUpperCase()} WINS!`, W / 2, H / 2 - 30); g.textAlign = 'left'; }
+        else { g.fillStyle = 'rgba(255,255,255,0.85)'; g.font = '700 18px "Segoe UI", Arial, sans-serif'; g.fillText(`First to ${B.first} KOs`, 26, 92); }
+    } else if (C.id === 'kart' && TV.sims.kart) {
+        const R = TV.sims.kart;
+        g.fillStyle = 'rgba(0,0,0,0.6)'; g.beginPath(); g.roundRect(24, 82, 250, 30 + R.order.length * 34, 14); g.fill();
+        R.order.forEach((k, n) => { const y = 112 + n * 34; g.fillStyle = k.col; g.fillRect(40, y - 12, 10, 24); g.fillStyle = '#fff'; g.font = '900 20px "Segoe UI", Arial, sans-serif'; g.fillText(`${n + 1}`, 60, y); g.font = '700 18px "Segoe UI", Arial, sans-serif'; g.fillText(k.n.slice(0, 15), 90, y); });
+        const lead = R.order[0], lap = lead ? Math.min(R.laps, Math.max(1, lead.lap + 1)) : 1;
+        pill(W - 210, 82, 186, 44, 'rgba(0,0,0,0.6)'); g.fillStyle = '#fff'; g.font = '900 24px "Segoe UI", Arial, sans-serif'; g.fillText(R.state === 'grid' ? 'GET READY' : `LAP ${lap}/${R.laps}`, W - 190, 105);
+        if (R.state === 'grid') { g.textAlign = 'center'; g.font = '900 90px "Segoe UI", Arial, sans-serif'; g.fillStyle = '#ffd23f'; g.fillText(String(Math.max(1, Math.ceil(3 - R.t))), W / 2, H / 2); g.textAlign = 'left'; }
+        if (R.winner && (R.state === 'finish' || R.state === 'done')) { g.textAlign = 'center'; g.font = '900 58px "Segoe UI", Arial, sans-serif'; g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,0.6)'; const t = `🏁 ${R.winner.n.toUpperCase()} WINS!`; g.strokeText(t, W / 2, H / 2 - 40); g.fillStyle = '#fff'; g.fillText(t, W / 2, H / 2 - 40); g.textAlign = 'left'; }
+    }
+    if (TV.switchT > 0) { g.textAlign = 'center'; g.font = '900 54px "Segoe UI", Arial, sans-serif'; g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,0.7)'; g.strokeText(`CH ${TV.ch + 1} · ${C.n.toUpperCase()}`, W / 2, H / 2 + 120); g.fillStyle = '#fff'; g.fillText(`CH ${TV.ch + 1} · ${C.n.toUpperCase()}`, W / 2, H / 2 + 120); g.textAlign = 'left'; }
+    TV.ovTex.needsUpdate = true;
+}
+
+// ---------- running it ----------
+function tvSim(id) {
+    if (!TV.sims[id]) { const S = id === 'brawl' ? tvBrawlBuild() : tvKartBuild(); TV.sims[id] = S; TV.scene.add(S.G); }
+    return TV.sims[id];
+}
+function tvDropSim(id) {
+    const S = TV.sims[id]; if (!S) return;
+    delete TV.sims[id]; TV.scene.remove(S.G);
+    const keep = SHARED_GEOS();
+    S.G.traverse(o => { if (o.geometry && !keep.includes(o.geometry)) o.geometry.dispose(); if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) { if (m.map && !faceCache.has(m.map)) m.map.dispose(); m.dispose(); } } });
+}
+function tvStopAll(keepCur) {
+    const cur = TV_CH[TV.ch].id;
+    if (!keepCur || cur !== 'soccer') tvSoccerStop();
+    for (const id of Object.keys(TV.sims)) if (!keepCur || id !== cur) tvDropSim(id);
+}
+function tvFrame(dt) {
+    if (!gameActive || !me || TV.x === undefined) return;
+    const near = !mgBusy() && !soc.active && Math.hypot(me.pos.x - TV.x, me.pos.z - TV.z) < 95 && me.pos.y < 40;
+    const toTv = new V3(TV.x - camera.position.x, TV.y - camera.position.y, TV.z - camera.position.z), fwd = new V3(); camera.getWorldDirection(fwd);
+    const seen = near && toTv.dot(fwd) > 0 && camera.position.z > TV.z;
+    if (!seen) {   // nobody watching: after a while, switch everything off
+        TV.idleT += dt;
+        if (TV.idleT > 25 && TV.live) { TV.live = false; tvStopAll(false); if (TV.screen) { TV.screen.material.map = null; TV.screen.material.color.set('#000000'); TV.screen.material.needsUpdate = true; } }
+        return;
+    }
+    tvInit();
+    TV.idleT = 0; TV.live = true; TV.t += dt;
+    // sitting on the sofa: look at the TV
+    if (me.seat && me.seat.tv) { if (!TV.sat) { TV.sat = true; cam.yaw = 0; cam.pitch = 0.08; cam.distT = 8; toast('📺 Watching Wobble TV · E changes the channel', 2200); } } else TV.sat = false;
+    TV.switchT = Math.max(0, TV.switchT - dt);
+    const C = TV_CH[TV.ch];
+    const M = TV.screen.material;
+    if (C.id === 'soccer') {
+        tvSoccerStart();
+        const S = TV.soccer;
+        if (S && S.tex) { if (M.map !== S.tex) { M.map = S.tex; M.color.set('#ffffff'); M.needsUpdate = true; } }
+        else if (M.map) { M.map = null; M.color.set('#101418'); M.needsUpdate = true; }
+        TV.drawT -= dt;
+        if (TV.drawT <= 0 && S && S.tex) { TV.drawT = 1 / 24; S.tex.needsUpdate = true; }
+    } else {
+        tvSoccerStop();
+        const S = tvSim(C.id);
+        for (let rem = Math.min(dt, 0.25); rem > 1e-4; rem -= 0.05) { const h = Math.min(0.05, rem); if (C.id === 'brawl') tvBrawlStep(S, h); else tvKartStep(S, h); }
+        TV.drawT -= dt;
+        if (TV.drawT <= 0) {
+            TV.drawT = 1 / 24;
+            if (C.id === 'brawl') { tvBrawlDraw(S, 1 / 24); TV.scene.background = new THREE.Color('#2a1a4a'); TV.scene.fog = new THREE.Fog('#2a1a4a', 120, 320); }
+            else { tvKartDraw(S, 1 / 24); TV.scene.background = new THREE.Color('#8fc7f2'); TV.scene.fog = new THREE.Fog('#b9dcf5', 260, 900); }
+            TV.scene.environment = scene.environment || null;
+            const prev = renderer.getRenderTarget();
+            renderer.setRenderTarget(TV.rt); renderer.clear(); renderer.render(TV.scene, TV.cam); renderer.setRenderTarget(prev);
+            if (M.map !== TV.rt.texture) { M.map = TV.rt.texture; M.color.set('#ffffff'); M.needsUpdate = true; }
+        }
+    }
+    TV.ovT -= dt; if (TV.ovT <= 0 || TV.switchT > 0) { TV.ovT = 1 / 10; tvOverlay(); }
+}
+mgRegister({ id: '_tv', buildTown: () => tvBuildTown() });

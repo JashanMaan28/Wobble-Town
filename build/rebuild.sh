@@ -15,6 +15,7 @@ for f in patch_town_game_*.py; do [ -e "$f" ] && python3 -I "$f" >/dev/null; don
 python3 -I patch_town_extras.py >/dev/null
 for f in patch_town_watch_*.py; do [ -e "$f" ] && python3 -I "$f" >/dev/null; done
 python3 -I patch_town_accounts.py >/dev/null
+python3 -I patch_town_tv.py >/dev/null
 python3 -I patch_town_perf.py >/dev/null
 OUT=../.wt-test.html; [ "$1" != "--test" ] && OUT=../wobble-town.html
 THREE_JS=${THREE_JS:-node_modules/three/build/three.min.js}   # npm install (in build/) fetches three.js 0.160
