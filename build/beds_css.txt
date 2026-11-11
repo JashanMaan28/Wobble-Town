@@ -26,7 +26,7 @@
         #bwHp .bwbar { position: relative; width: 170px; height: 10px; background: rgba(255,255,255,0.15); border-radius: 5px; overflow: hidden; }
         #bwHp .bwbar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #ff4d4d, #ff8a8a); }
         #bwHp .bwbar em { position: absolute; right: 0; top: 0; bottom: 0; background: #ffd23f; opacity: 0.9; }
-        #bwHp span b { color: #ffd23f; } #bwHp .bwarm { color: #c8d6e5; font-size: 0.75rem; }
+        #bwHp span b { color: #ffd23f; } #bwHp .bwsprint { color: #7dff9a; font-size: 0.75rem; } #bwHp .bwarm { color: #c8d6e5; font-size: 0.75rem; }
         #bwHot { display: flex; gap: 4px; pointer-events: auto; background: rgba(10,14,26,0.55); padding: 4px; border-radius: 12px; max-width: 96vw; flex-wrap: wrap; justify-content: center; }
         .bws { position: relative; width: 50px; height: 50px; border-radius: 9px; background: rgba(255,255,255,0.1); border: 2px solid transparent; display: grid; place-items: center; font-size: 1.45rem; }
         .bws.on { border-color: #fff; background: rgba(255,255,255,0.24); transform: translateY(-3px); }

@@ -19,6 +19,6 @@ sub('<div id="toast"></div>', rd('beds_html.txt') + '<div id="toast"></div>')
 sub("// =====================================================================\n//  MAIN LOOP", js + "\n// =====================================================================\n//  MAIN LOOP")
 sub("    if (arena.active && !me.dead) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }",
     "    if (arena.active && !me.dead) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }\n    if (MG.cur && MG.cur.vmRender) MG.cur.vmRender();")
-sub(A_HELP, A_HELP + " ['Wobble Beds', 'East lawn → <kbd>E</kbd> · <kbd>Click</kbd> hit / hold to mine · <kbd>Right click</kbd> place · <kbd>Shift</kbd> sneak (no falling off) · <kbd>1</kbd>-<kbd>9</kbd> items · <kbd>E</kbd> shop · <kbd>V</kbd> third person'],")
+sub(A_HELP, A_HELP + " ['Wobble Beds', 'East lawn → <kbd>E</kbd> · <kbd>Click</kbd> hit / hold to mine · <kbd>Right click</kbd> place · <kbd>Shift</kbd> sneak (no falling off) · <kbd>Ctrl</kbd> + <kbd>W</kbd> sprint · <kbd>1</kbd>-<kbd>9</kbd> items · <kbd>E</kbd> shop · <kbd>V</kbd> third person'],")
 open(p, 'w', encoding='utf-8').write(s)
 print('patched wobble beds', len(s))

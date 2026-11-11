@@ -37,7 +37,11 @@ function bwMyControl(e, dt, inp) {
     let wx = fx * inp.y + rx * inp.x, wz = fz * inp.y + rz * inp.x; const wl = Math.hypot(wx, wz); if (wl > 1) { wx /= wl; wz /= wl; }
     ctl.wx = wx; ctl.wz = wz; ctl.jump = !!inp.jump;
     ctl.sneak = !uiOpen && !chatFocused() && (!!keys.ShiftLeft || !!keys.ShiftRight || BW.sneakT);
-    ctl.sprint = inp.y > 0.3 && !ctl.sneak;
+    // sprint: hold Ctrl (or double-tap W) while going forward; it lasts until you stop going forward
+    if (inp.y <= 0.3 || ctl.sneak) BW.sprinting = false;
+    else if (keys.ControlLeft || keys.ControlRight || BW.wTap || (isTouch && inp.y > 0.85)) BW.sprinting = true;
+    BW.wTap = false;
+    ctl.sprint = BW.sprinting;
     e.yaw = BW.yaw; e.pitch = BW.pitch;
     if (!bwHas(e, BW.sel)) BW.sel = 'sword';
     if (e.drawT <= 0 && e.eatT <= 0) e.held = BW.sel;
@@ -146,6 +150,9 @@ function bwCamera(dt) {
     BW.shake = Math.max(0, BW.shake - dt * 1.8);
     const sh = BW.shake * BW.shake, jx = (Math.random() - 0.5) * sh * 0.5, jy = (Math.random() - 0.5) * sh * 0.5;
     const f = bwDir(BW.yaw + jx * 0.05, BW.pitch + jy * 0.05);
+    // a little wider while you sprint
+    const fov = 75 + (e && e.alive && BW.sprinting && Math.hypot(e.vel.x, e.vel.z) > BW_WALK + 0.3 ? 8 : 0);
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = lerp(camera.fov, fov, Math.min(1, dt * 8)); camera.updateProjectionMatrix(); }
     let eye;
     if (e && e.alive) {
         eye = bwEye(e);
@@ -239,7 +246,7 @@ function bwHud(dt) {
     const hb = bwHotbar(e), hkey = hb.map(k => k + (e.inv[k] || 0) + (k === 'sword' ? e.inv.sword : '')).join(',') + '|' + BW.sel + '|' + e.inv.arrows + e.team;
     if (hkey !== BW.hudKey.hot) { BW.hudKey.hot = hkey; $('bwHot').innerHTML = hb.map((k, n) => bwSlotHtml(e, k, k === BW.sel, n < 9 ? n + 1 : '')).join(''); }
     const hp = Math.max(0, Math.ceil(e.alive ? e.hp : 0)), ab = Math.ceil(e.abs || 0);
-    bwSet$('bwHp', `<div class="bwbar"><i style="width:${hp / BW_HP * 100}%"></i>${ab ? `<em style="width:${ab / BW_HP * 100}%"></em>` : ''}</div><span>❤ ${hp}${ab ? ` <b>+${ab}</b>` : ''}</span><span class="bwarm">🛡 ${BW_ARMOR_N[e.armor]}</span>`);
+    bwSet$('bwHp', `<div class="bwbar"><i style="width:${hp / BW_HP * 100}%"></i>${ab ? `<em style="width:${ab / BW_HP * 100}%"></em>` : ''}</div><span>❤ ${hp}${ab ? ` <b>+${ab}</b>` : ''}</span><span class="bwarm">🛡 ${BW_ARMOR_N[e.armor]}</span>${BW.sprinting ? '<span class="bwsprint">🏃 Sprint</span>' : ''}`);
     bwSet$('bwRes', ['iron', 'gold', 'dia', 'em'].map(r => `<div class="bwr ${r}${e.res[r] ? '' : ' zero'}"><i></i>${e.res[r]}</div>`).join(''));
     // dead / out / click to play
     let dead = '';
@@ -386,6 +393,7 @@ function bwLeave(keepLobby) {
     me.spawnFn = null; me.vel.set(0, 0, 0); me.netHidden = false;
     me.pos.set(BW_TOWN.x - 16, 0, BW_TOWN.z); me.yaw = -Math.PI / 2; me.grounded = true;
     cam.distT = cam.dist = 16; cam.pitch = 0.3; cam.yaw = Math.PI / 2; cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
+    bwFullscreenOff();
     mgStop(); recalcUi();
     if (keepLobby === true) { bwOpenLobby(); return; }
     toast('Back in town');
@@ -415,9 +423,10 @@ function bwShowResults(res) {
 function bwSeg(el, key, opts) {
     el.innerHTML = opts.map(([v, l]) => `<button data-v="${v}" class="${String(BW.cfg[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('');
     el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
-        if (bwOnline() && !Net.isHost('beds')) return;
+        const own = !BW_SHARED.includes(key);   // your own settings (fullscreen) aren't the host's to pick
+        if (!own && bwOnline() && !Net.isHost('beds')) return;
         BW.cfg[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; Sound.click(); bwSaveCfg(); bwRenderLobby();
-        if (bwOnline() && Net.isHost('beds')) Net.mcfg('beds', bwShared());
+        if (!own && bwOnline() && Net.isHost('beds')) Net.mcfg('beds', bwShared());
     }));
 }
 const bwOnline = () => Net.on && Net.inLobby('beds');
@@ -426,6 +435,7 @@ function bwRenderLobby() {
     bwSeg($('blTeams'), 'teams', [[2, '2 teams'], [4, '4 teams']]);
     bwSeg($('blSize'), 'size', [[1, 'Solo'], [2, 'Duos'], [3, 'Trios']]);
     bwSeg($('blDiff'), 'diff', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
+    bwSeg($('blFs'), 'fs', [[1, 'On'], [0, 'Off']]);
     const el = $('blOnline'), sb = $('blStart'), m = Net.on ? Net.match('beds') : null, inL = bwOnline();
     $('bedsLobby').classList.toggle('mp-guest', inL && m && m.host !== Net.id);
     if (!inL || !m) { el.classList.add('hidden'); sb.disabled = false; sb.innerHTML = 'Start <small>Enter</small>'; return; }
@@ -450,6 +460,7 @@ function bwCloseLobby() {
     if (Net.inLobby('beds') && !BW.active) Net.mleave('beds');
 }
 function bwLobbyStart() {
+    bwFullscreen();
     if (bwOnline()) { const m = Net.match('beds'); if (m && m.host === Net.id && m.state === 'lobby') bwOnlineStart(); return; }
     bwStart();
 }
@@ -475,7 +486,29 @@ $('blStart').addEventListener('click', () => bwLobbyStart());
 $('blBack').addEventListener('click', () => bwCloseLobby());
 $('bwrAgain').addEventListener('click', () => bwAgain());
 $('bwrTown').addEventListener('click', () => bwLeave());
-$('bwClick').addEventListener('click', () => lockPointer());
+$('bwClick').addEventListener('click', () => { bwFullscreen(); lockPointer(); });
+// Fullscreen with the keyboard locked is the only way a web page gets keys like Ctrl+W (sprint + walk
+// forward), so Wobble Beds goes fullscreen when you start (turn it off in the lobby). Hold Esc to leave it.
+function bwFullscreen() {
+    if (!BW.cfg.fs || isTouch || document.fullscreenElement) return;
+    const el = document.documentElement; if (!el.requestFullscreen) return;
+    try {
+        el.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+            BW.fsMine = true;
+            if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock().catch(() => { /* not supported */ });
+        }).catch(() => { /* the browser said no */ });
+    } catch (e) { /* no fullscreen here */ }
+}
+function bwFullscreenOff() {
+    try { if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock(); } catch (e) { /* ignore */ }
+    if (BW.fsMine && document.fullscreenElement) document.exitFullscreen().catch(() => { /* ignore */ });
+    BW.fsMine = false;
+}
+canvas.addEventListener('mousedown', () => { if (BW.active && !BW.over && !document.fullscreenElement) bwFullscreen(); }, true);
+// while you play, Ctrl+key does nothing in the browser (no bookmark pop-up on Ctrl+D, no save page on Ctrl+S...)
+addEventListener('keydown', (e) => { if (BW.active && !BW.over && (e.ctrlKey || e.metaKey) && !chatFocused()) e.preventDefault(); }, true);
+// and closing the tab by accident (Ctrl+W can't be blocked outside fullscreen) asks first
+addEventListener('beforeunload', (e) => { if (gameActive && !window.__wtLeaving) { e.preventDefault(); e.returnValue = ''; } });
 // touch buttons
 (() => {
     const hold = (id, k) => { const el = $(id); el.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); BW.inp[k] = true; BW.inp[k === 'lmb' ? 'lclick' : 'rclick'] = true; }); for (const t of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(t, () => { BW.inp[k] = false; }); };
@@ -587,6 +620,8 @@ mgRegister({
         if (c === 'KeyE') { if (!e.repeat) { const n = bwNearNpc(BW.me); if (n) bwOpenShop(n); } return true; }
         if (c === 'KeyB') { if (!e.repeat) { const T = BW.teams[BW.me.team]; if (BW.me.alive && Math.hypot(BW.me.pos.x - T.center.x, BW.me.pos.z - T.center.z) < 10) bwOpenShop('shop'); else toast('Shop at your island · or find the shopkeeper', 1300); } return true; }
         if (c === 'KeyV') { if (!e.repeat) { BW.third = !BW.third; Sound.click(); } return true; }
+        if (c === 'KeyW') { const now = performance.now(); if (now - (BW.lastW || 0) < 280) BW.wTap = true; BW.lastW = now; return true; }
+        if (c === 'ControlLeft' || c === 'ControlRight') return true;
         return ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyQ', 'KeyF', 'KeyR', 'KeyC', 'Tab'].includes(c);
     },
     mouseDown(e) { if (BW.over) return true; if (e.button === 0) { BW.inp.lmb = true; BW.inp.lclick = true; } if (e.button === 2) { BW.inp.rmb = true; BW.inp.rclick = true; } return true; },

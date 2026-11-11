@@ -75,7 +75,7 @@ function acctLoadSave(save) {
     for (const [k, v] of Object.entries(save || {})) if (acctSyncKey(k) && typeof v === 'string') _lsSet.call(localStorage, k, v);
     acctLast = JSON.stringify(acctCollect());
 }
-function acctReload(note) { try { sessionStorage.setItem('wt.note', note || ''); } catch (e) { /* ignore */ } setTimeout(() => location.reload(), 150); }
+function acctReload(note) { try { sessionStorage.setItem('wt.note', note || ''); } catch (e) { /* ignore */ } window.__wtLeaving = true; setTimeout(() => location.reload(), 150); }
 
 // ---------- who you are ----------
 function acctApplyIdentity() {

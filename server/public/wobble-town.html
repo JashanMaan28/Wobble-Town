@@ -6,7 +6,7 @@
     <title>Wobble Town</title>
 <script>
 (function () {
-    var BUILD = 202611110046, K = 'wobbleTown.update.';
+    var BUILD = 202611110238, K = 'wobbleTown.update.';
     try {
         if (/[?&]noupdate\b/.test(location.search) || !BUILD) return;
         var b = +localStorage.getItem(K + 'build') || 0, data = b > BUILD && localStorage.getItem(K + 'html');
@@ -488,7 +488,7 @@
         #bwHp .bwbar { position: relative; width: 170px; height: 10px; background: rgba(255,255,255,0.15); border-radius: 5px; overflow: hidden; }
         #bwHp .bwbar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #ff4d4d, #ff8a8a); }
         #bwHp .bwbar em { position: absolute; right: 0; top: 0; bottom: 0; background: #ffd23f; opacity: 0.9; }
-        #bwHp span b { color: #ffd23f; } #bwHp .bwarm { color: #c8d6e5; font-size: 0.75rem; }
+        #bwHp span b { color: #ffd23f; } #bwHp .bwsprint { color: #7dff9a; font-size: 0.75rem; } #bwHp .bwarm { color: #c8d6e5; font-size: 0.75rem; }
         #bwHot { display: flex; gap: 4px; pointer-events: auto; background: rgba(10,14,26,0.55); padding: 4px; border-radius: 12px; max-width: 96vw; flex-wrap: wrap; justify-content: center; }
         .bws { position: relative; width: 50px; height: 50px; border-radius: 9px; background: rgba(255,255,255,0.1); border: 2px solid transparent; display: grid; place-items: center; font-size: 1.45rem; }
         .bws.on { border-color: #fff; background: rgba(255,255,255,0.24); transform: translateY(-3px); }
@@ -1280,12 +1280,14 @@
         <p>Every team lives on a floating island with a bed. Grab iron and gold from your generator, buy blocks and gear, bridge across the void and break the other teams' beds. While your bed stands you come back when you die. Once it's broken, you don't. Last team standing wins.</p>
         <div class="bw-how">
             <div><b>⛏ Build</b><kbd>Click</kbd> hit / hold to mine · <kbd>Right click</kbd> place a block · <kbd>Shift</kbd> sneak so you can't fall off · look down to bridge</div>
+            <div><b>🏃 Move</b><kbd>Ctrl</kbd> + <kbd>W</kbd> sprint (or double-tap <kbd>W</kbd>) · <kbd>Space</kbd> jump · sprint hits knock people further</div>
             <div><b>🛒 Shop</b><kbd>E</kbd> at the shopkeepers (or <kbd>B</kbd> on your island) · <kbd>1</kbd>-<kbd>9</kbd> / wheel pick an item · <kbd>V</kbd> third person</div>
         </div>
         <div class="setrow"><div>Map</div><div class="seg" id="blMap"></div></div>
         <div class="setrow"><div>Teams</div><div class="seg" id="blTeams"></div></div>
         <div class="setrow"><div>Team size<small>Bots fill the empty spots</small></div><div class="seg" id="blSize"></div></div>
         <div class="setrow"><div>Bot skill</div><div class="seg" id="blDiff"></div></div>
+        <div class="setrow"><div>Fullscreen<small>Lets Ctrl+W sprint without closing the tab · hold Esc to leave fullscreen</small></div><div class="seg" id="blFs"></div></div>
         <div id="blOnline" class="mpPanel hidden"></div>
         <div class="edfoot"><button class="obtn" id="blBack">Back <small style="color:var(--sub)">Esc</small></button><button class="obtn solid" id="blStart">Start <small>Enter</small></button></div>
     </div>
@@ -3582,7 +3584,7 @@ function renderSettings() {
 function renderHelp() {
     const rows = [['Move', '<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>'], ['Jump', '<kbd>Space</kbd> (hold to keep jumping)'], ['Turn camera', 'Right-drag · <kbd>←</kbd> <kbd>→</kbd>'], ['Zoom', 'Mouse wheel · <kbd>I</kbd> <kbd>O</kbd> · zoom all the way in for first person'],
         ['Sprint', 'hold <kbd>Shift</kbd>'], ['Shift Lock', 'tap <kbd>Ctrl</kbd>'], ['Interact (drive, sit)', '<kbd>E</kbd>'], ['Chat', '<kbd>/</kbd> then <kbd>Enter</kbd>'], ['Emotes', 'Type /e dance, /e wave, /e cheer, /e point, /e laugh'],
-        ['People list', '<kbd>Tab</kbd>'], ['Wobble Kart', 'Start arch south of the parking lot → <kbd>E</kbd>'], ['Wobble Brawl', 'Purple dome east of the parking lot → <kbd>E</kbd>'], ['Multiplayer', 'Settings → Multiplayer server · the chip at the top shows who\'s online'], ['Friends & parties', 'Esc → Friends · add friends, invite them to a party · when the leader opens a minigame the party follows'], ['Wobble TV', 'Jelly Bar at the back of the Bluff Café · <kbd>E</kbd> changes the channel · sit on the sofa to watch'], ['Party chat', '/p message, or Tab in the chat box to switch between everyone and your party'], ['Games menu', 'G or the Games button · every game in town, who\'s playing, and a ride there · 👁 Watch a match that\'s on'], ['Where people are', 'Esc → People shows where everyone is: in town, in a lobby, playing or watching · Go to, Join, Watch or Ask to join them'], ['Ready up', 'In an online lobby press R or click Ready · when everyone is ready the game starts'], ['Away', 'After 3 minutes without input you\'re marked 💤 away and leave lobbies that haven\'t started'], ['Chat', '↑/↓ in the chat box: your last messages · your name in someone\'s message is highlighted'], ['Wobble Wings', 'Hangar at the airfield → <kbd>E</kbd> · <kbd>Mouse</kbd> steer · <kbd>W</kbd>/<kbd>S</kbd> throttle · <kbd>Shift</kbd> boost · <kbd>Click</kbd> guns · lock on, then <kbd>Right click</kbd> missile · <kbd>E</kbd> flares'], ['Wobbly Smash', 'Little court at the west end of Main Street → <kbd>E</kbd> · <kbd>F</kbd> / click swing (hold to smash) · <kbd>E</kbd> set · <kbd>Q</kbd> dash · <kbd>1</kbd> power · <kbd>2</kbd> ultimate'], ['Prop Hunt', 'Striped stall on the lawn west of the shops → <kbd>E</kbd> · hiders: <kbd>V</kbd> watch the others while you stay hidden'], ['Plane', 'Airfield north of the shops → <kbd>E</kbd> by the plane · <kbd>W</kbd>/<kbd>S</kbd> throttle · <kbd>A</kbd>/<kbd>D</kbd> turn · <kbd>Space</kbd> climb · <kbd>Shift</kbd> dive · mouse steers · <kbd>E</kbd> get out'], ['Wobble Bluff', 'Bluff Café at the east end of Main Street → sit at the table (<kbd>E</kbd>) · <kbd>1</kbd>–<kbd>5</kbd> pick cards · <kbd>Enter</kbd> play · <kbd>B</kbd> call bluff · <kbd>Space</kbd> stand up'], ['Paint & Seek', 'Paint pavilion at the east end of Main Street → <kbd>E</kbd> · <kbd>Q</kbd> mirror: paint yourself with the brush · <kbd>B</kbd> body type · jump into a wall to climb, up onto the ceiling · <kbd>V</kbd> watch the others while you hide'], ['Wobble Beds', 'East lawn → <kbd>E</kbd> · <kbd>Click</kbd> hit / hold to mine · <kbd>Right click</kbd> place · <kbd>Shift</kbd> sneak (no falling off) · <kbd>1</kbd>-<kbd>9</kbd> items · <kbd>E</kbd> shop · <kbd>V</kbd> third person'], ['Wobble Strike', 'Pixel Arcade → cabinet at the back → <kbd>E</kbd>'], ['Wobbly Soccer', 'Pixel Arcade → green cabinet on the right → <kbd>E</kbd>'], ['Menu', '<kbd>Esc</kbd>'], ['Car', '<kbd>W</kbd>/<kbd>S</kbd> drive · <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>H</kbd> horn'], ['Gamepad', 'Sticks · A jump · X interact']];
+        ['People list', '<kbd>Tab</kbd>'], ['Wobble Kart', 'Start arch south of the parking lot → <kbd>E</kbd>'], ['Wobble Brawl', 'Purple dome east of the parking lot → <kbd>E</kbd>'], ['Multiplayer', 'Settings → Multiplayer server · the chip at the top shows who\'s online'], ['Friends & parties', 'Esc → Friends · add friends, invite them to a party · when the leader opens a minigame the party follows'], ['Wobble TV', 'Jelly Bar at the back of the Bluff Café · <kbd>E</kbd> changes the channel · sit on the sofa to watch'], ['Party chat', '/p message, or Tab in the chat box to switch between everyone and your party'], ['Games menu', 'G or the Games button · every game in town, who\'s playing, and a ride there · 👁 Watch a match that\'s on'], ['Where people are', 'Esc → People shows where everyone is: in town, in a lobby, playing or watching · Go to, Join, Watch or Ask to join them'], ['Ready up', 'In an online lobby press R or click Ready · when everyone is ready the game starts'], ['Away', 'After 3 minutes without input you\'re marked 💤 away and leave lobbies that haven\'t started'], ['Chat', '↑/↓ in the chat box: your last messages · your name in someone\'s message is highlighted'], ['Wobble Wings', 'Hangar at the airfield → <kbd>E</kbd> · <kbd>Mouse</kbd> steer · <kbd>W</kbd>/<kbd>S</kbd> throttle · <kbd>Shift</kbd> boost · <kbd>Click</kbd> guns · lock on, then <kbd>Right click</kbd> missile · <kbd>E</kbd> flares'], ['Wobbly Smash', 'Little court at the west end of Main Street → <kbd>E</kbd> · <kbd>F</kbd> / click swing (hold to smash) · <kbd>E</kbd> set · <kbd>Q</kbd> dash · <kbd>1</kbd> power · <kbd>2</kbd> ultimate'], ['Prop Hunt', 'Striped stall on the lawn west of the shops → <kbd>E</kbd> · hiders: <kbd>V</kbd> watch the others while you stay hidden'], ['Plane', 'Airfield north of the shops → <kbd>E</kbd> by the plane · <kbd>W</kbd>/<kbd>S</kbd> throttle · <kbd>A</kbd>/<kbd>D</kbd> turn · <kbd>Space</kbd> climb · <kbd>Shift</kbd> dive · mouse steers · <kbd>E</kbd> get out'], ['Wobble Bluff', 'Bluff Café at the east end of Main Street → sit at the table (<kbd>E</kbd>) · <kbd>1</kbd>–<kbd>5</kbd> pick cards · <kbd>Enter</kbd> play · <kbd>B</kbd> call bluff · <kbd>Space</kbd> stand up'], ['Paint & Seek', 'Paint pavilion at the east end of Main Street → <kbd>E</kbd> · <kbd>Q</kbd> mirror: paint yourself with the brush · <kbd>B</kbd> body type · jump into a wall to climb, up onto the ceiling · <kbd>V</kbd> watch the others while you hide'], ['Wobble Beds', 'East lawn → <kbd>E</kbd> · <kbd>Click</kbd> hit / hold to mine · <kbd>Right click</kbd> place · <kbd>Shift</kbd> sneak (no falling off) · <kbd>Ctrl</kbd> + <kbd>W</kbd> sprint · <kbd>1</kbd>-<kbd>9</kbd> items · <kbd>E</kbd> shop · <kbd>V</kbd> third person'], ['Wobble Strike', 'Pixel Arcade → cabinet at the back → <kbd>E</kbd>'], ['Wobbly Soccer', 'Pixel Arcade → green cabinet on the right → <kbd>E</kbd>'], ['Menu', '<kbd>Esc</kbd>'], ['Car', '<kbd>W</kbd>/<kbd>S</kbd> drive · <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>H</kbd> horn'], ['Gamepad', 'Sticks · A jump · X interact']];
     $('pane-help').innerHTML = `<div class="helpgrid">${rows.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>
         <p style="color:var(--sub);margin-top:14px;font-size:.88rem">Places to find: the shops along Main Street (walk in through the doors), the rooftop (fire-escape stairs at the east end), the park and playground, the obby west of the park, the parking lot and the houses down Park Avenue.</p>`;
 }
@@ -8787,7 +8789,7 @@ $('socClose').addEventListener('click', () => socClose());
 //  This file checks it in the background; a newer build is downloaded, saved in the browser,
 //  and from then on this file starts the newer build instead (see the boot script in <head>).
 // =====================================================================
-const BUILD = 202611110046;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
+const BUILD = 202611110238;   // build_town.py stamps this: YYYYMMDDHHMM (UTC)
 const UPD = { status: 'idle', latest: 0, notes: '', html: null, shown: false, err: '' };
 const UPD_KEY = 'wobbleTown.update.';
 const hostedHere = () => /^https?:$/.test(location.protocol) && !!location.host;
@@ -8832,6 +8834,7 @@ async function updCheck(manual) {
     }
 }
 function updRestart() {
+    window.__wtLeaving = true;
     if (hostedHere()) { location.reload(); return; }
     if (UPD.err === 'nospace') { updDownload(); return; }
     location.reload();   // the boot script starts the saved newer build
@@ -9807,7 +9810,7 @@ function bwVmSetItem(key, e) {
 //  STATE
 // =====================================================================
 const BW = {
-    active: false, over: false, net: null, cfg: { map: 'meadow', teams: 4, size: 1, diff: 'normal' },
+    active: false, over: false, net: null, cfg: { map: 'meadow', teams: 4, size: 1, diff: 'normal', fs: 1 }, sprinting: false, wTap: false, lastW: 0, fsMine: false,
     V: new Uint8Array(BW_N * BW_N * BW_H), chunks: new Map(), dirty: new Set(), group: null, mats: null, fx: null,
     themeId: 'meadow', teams: [], ents: [], me: null, gens: [], projs: [], tnts: [], time: 0, sendT: 0, blockQ: [], pid: 0,
     yaw: 0, pitch: 0, third: false, inp: { lmb: false, rmb: false, lmbT: 0, rmbT: 0, lclick: false, rclick: false }, sel: 'sword',
@@ -9816,7 +9819,7 @@ const BW = {
 };
 try { const c = JSON.parse(localStorage.getItem(BW_KEY) || '{}'); for (const k in BW.cfg) if (c[k] !== undefined) BW.cfg[k] = c[k]; } catch (e) { /* ignore */ }
 if (!BW_THEMES[BW.cfg.map] && BW.cfg.map !== 'random') BW.cfg.map = 'meadow';
-if (![2, 4].includes(BW.cfg.teams)) BW.cfg.teams = 4; if (![1, 2, 3].includes(BW.cfg.size)) BW.cfg.size = 1; if (!BW_DIFF[BW.cfg.diff]) BW.cfg.diff = 'normal';
+if (![2, 4].includes(BW.cfg.teams)) BW.cfg.teams = 4; if (BW.cfg.fs !== 0) BW.cfg.fs = 1; if (![1, 2, 3].includes(BW.cfg.size)) BW.cfg.size = 1; if (!BW_DIFF[BW.cfg.diff]) BW.cfg.diff = 'normal';
 const bwSaveCfg = () => { try { localStorage.setItem(BW_KEY, JSON.stringify(BW.cfg)); } catch (e) { /* ignore */ } };
 const bwShared = () => Object.fromEntries(BW_SHARED.map(k => [k, BW.cfg[k]]));
 const bwHost = () => !BW.net || BW.net.host === Net.id;
@@ -10822,7 +10825,11 @@ function bwMyControl(e, dt, inp) {
     let wx = fx * inp.y + rx * inp.x, wz = fz * inp.y + rz * inp.x; const wl = Math.hypot(wx, wz); if (wl > 1) { wx /= wl; wz /= wl; }
     ctl.wx = wx; ctl.wz = wz; ctl.jump = !!inp.jump;
     ctl.sneak = !uiOpen && !chatFocused() && (!!keys.ShiftLeft || !!keys.ShiftRight || BW.sneakT);
-    ctl.sprint = inp.y > 0.3 && !ctl.sneak;
+    // sprint: hold Ctrl (or double-tap W) while going forward; it lasts until you stop going forward
+    if (inp.y <= 0.3 || ctl.sneak) BW.sprinting = false;
+    else if (keys.ControlLeft || keys.ControlRight || BW.wTap || (isTouch && inp.y > 0.85)) BW.sprinting = true;
+    BW.wTap = false;
+    ctl.sprint = BW.sprinting;
     e.yaw = BW.yaw; e.pitch = BW.pitch;
     if (!bwHas(e, BW.sel)) BW.sel = 'sword';
     if (e.drawT <= 0 && e.eatT <= 0) e.held = BW.sel;
@@ -10931,6 +10938,9 @@ function bwCamera(dt) {
     BW.shake = Math.max(0, BW.shake - dt * 1.8);
     const sh = BW.shake * BW.shake, jx = (Math.random() - 0.5) * sh * 0.5, jy = (Math.random() - 0.5) * sh * 0.5;
     const f = bwDir(BW.yaw + jx * 0.05, BW.pitch + jy * 0.05);
+    // a little wider while you sprint
+    const fov = 75 + (e && e.alive && BW.sprinting && Math.hypot(e.vel.x, e.vel.z) > BW_WALK + 0.3 ? 8 : 0);
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = lerp(camera.fov, fov, Math.min(1, dt * 8)); camera.updateProjectionMatrix(); }
     let eye;
     if (e && e.alive) {
         eye = bwEye(e);
@@ -11024,7 +11034,7 @@ function bwHud(dt) {
     const hb = bwHotbar(e), hkey = hb.map(k => k + (e.inv[k] || 0) + (k === 'sword' ? e.inv.sword : '')).join(',') + '|' + BW.sel + '|' + e.inv.arrows + e.team;
     if (hkey !== BW.hudKey.hot) { BW.hudKey.hot = hkey; $('bwHot').innerHTML = hb.map((k, n) => bwSlotHtml(e, k, k === BW.sel, n < 9 ? n + 1 : '')).join(''); }
     const hp = Math.max(0, Math.ceil(e.alive ? e.hp : 0)), ab = Math.ceil(e.abs || 0);
-    bwSet$('bwHp', `<div class="bwbar"><i style="width:${hp / BW_HP * 100}%"></i>${ab ? `<em style="width:${ab / BW_HP * 100}%"></em>` : ''}</div><span>❤ ${hp}${ab ? ` <b>+${ab}</b>` : ''}</span><span class="bwarm">🛡 ${BW_ARMOR_N[e.armor]}</span>`);
+    bwSet$('bwHp', `<div class="bwbar"><i style="width:${hp / BW_HP * 100}%"></i>${ab ? `<em style="width:${ab / BW_HP * 100}%"></em>` : ''}</div><span>❤ ${hp}${ab ? ` <b>+${ab}</b>` : ''}</span><span class="bwarm">🛡 ${BW_ARMOR_N[e.armor]}</span>${BW.sprinting ? '<span class="bwsprint">🏃 Sprint</span>' : ''}`);
     bwSet$('bwRes', ['iron', 'gold', 'dia', 'em'].map(r => `<div class="bwr ${r}${e.res[r] ? '' : ' zero'}"><i></i>${e.res[r]}</div>`).join(''));
     // dead / out / click to play
     let dead = '';
@@ -11171,6 +11181,7 @@ function bwLeave(keepLobby) {
     me.spawnFn = null; me.vel.set(0, 0, 0); me.netHidden = false;
     me.pos.set(BW_TOWN.x - 16, 0, BW_TOWN.z); me.yaw = -Math.PI / 2; me.grounded = true;
     cam.distT = cam.dist = 16; cam.pitch = 0.3; cam.yaw = Math.PI / 2; cam.target.copy(me.pos).add(new V3(0, 4.6, 0));
+    bwFullscreenOff();
     mgStop(); recalcUi();
     if (keepLobby === true) { bwOpenLobby(); return; }
     toast('Back in town');
@@ -11201,9 +11212,10 @@ function bwShowResults(res) {
 function bwSeg(el, key, opts) {
     el.innerHTML = opts.map(([v, l]) => `<button data-v="${v}" class="${String(BW.cfg[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('');
     el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
-        if (bwOnline() && !Net.isHost('beds')) return;
+        const own = !BW_SHARED.includes(key);   // your own settings (fullscreen) aren't the host's to pick
+        if (!own && bwOnline() && !Net.isHost('beds')) return;
         BW.cfg[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; Sound.click(); bwSaveCfg(); bwRenderLobby();
-        if (bwOnline() && Net.isHost('beds')) Net.mcfg('beds', bwShared());
+        if (!own && bwOnline() && Net.isHost('beds')) Net.mcfg('beds', bwShared());
     }));
 }
 const bwOnline = () => Net.on && Net.inLobby('beds');
@@ -11212,6 +11224,7 @@ function bwRenderLobby() {
     bwSeg($('blTeams'), 'teams', [[2, '2 teams'], [4, '4 teams']]);
     bwSeg($('blSize'), 'size', [[1, 'Solo'], [2, 'Duos'], [3, 'Trios']]);
     bwSeg($('blDiff'), 'diff', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
+    bwSeg($('blFs'), 'fs', [[1, 'On'], [0, 'Off']]);
     const el = $('blOnline'), sb = $('blStart'), m = Net.on ? Net.match('beds') : null, inL = bwOnline();
     $('bedsLobby').classList.toggle('mp-guest', inL && m && m.host !== Net.id);
     if (!inL || !m) { el.classList.add('hidden'); sb.disabled = false; sb.innerHTML = 'Start <small>Enter</small>'; return; }
@@ -11236,6 +11249,7 @@ function bwCloseLobby() {
     if (Net.inLobby('beds') && !BW.active) Net.mleave('beds');
 }
 function bwLobbyStart() {
+    bwFullscreen();
     if (bwOnline()) { const m = Net.match('beds'); if (m && m.host === Net.id && m.state === 'lobby') bwOnlineStart(); return; }
     bwStart();
 }
@@ -11261,7 +11275,29 @@ $('blStart').addEventListener('click', () => bwLobbyStart());
 $('blBack').addEventListener('click', () => bwCloseLobby());
 $('bwrAgain').addEventListener('click', () => bwAgain());
 $('bwrTown').addEventListener('click', () => bwLeave());
-$('bwClick').addEventListener('click', () => lockPointer());
+$('bwClick').addEventListener('click', () => { bwFullscreen(); lockPointer(); });
+// Fullscreen with the keyboard locked is the only way a web page gets keys like Ctrl+W (sprint + walk
+// forward), so Wobble Beds goes fullscreen when you start (turn it off in the lobby). Hold Esc to leave it.
+function bwFullscreen() {
+    if (!BW.cfg.fs || isTouch || document.fullscreenElement) return;
+    const el = document.documentElement; if (!el.requestFullscreen) return;
+    try {
+        el.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+            BW.fsMine = true;
+            if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock().catch(() => { /* not supported */ });
+        }).catch(() => { /* the browser said no */ });
+    } catch (e) { /* no fullscreen here */ }
+}
+function bwFullscreenOff() {
+    try { if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock(); } catch (e) { /* ignore */ }
+    if (BW.fsMine && document.fullscreenElement) document.exitFullscreen().catch(() => { /* ignore */ });
+    BW.fsMine = false;
+}
+canvas.addEventListener('mousedown', () => { if (BW.active && !BW.over && !document.fullscreenElement) bwFullscreen(); }, true);
+// while you play, Ctrl+key does nothing in the browser (no bookmark pop-up on Ctrl+D, no save page on Ctrl+S...)
+addEventListener('keydown', (e) => { if (BW.active && !BW.over && (e.ctrlKey || e.metaKey) && !chatFocused()) e.preventDefault(); }, true);
+// and closing the tab by accident (Ctrl+W can't be blocked outside fullscreen) asks first
+addEventListener('beforeunload', (e) => { if (gameActive && !window.__wtLeaving) { e.preventDefault(); e.returnValue = ''; } });
 // touch buttons
 (() => {
     const hold = (id, k) => { const el = $(id); el.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); BW.inp[k] = true; BW.inp[k === 'lmb' ? 'lclick' : 'rclick'] = true; }); for (const t of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(t, () => { BW.inp[k] = false; }); };
@@ -11373,6 +11409,8 @@ mgRegister({
         if (c === 'KeyE') { if (!e.repeat) { const n = bwNearNpc(BW.me); if (n) bwOpenShop(n); } return true; }
         if (c === 'KeyB') { if (!e.repeat) { const T = BW.teams[BW.me.team]; if (BW.me.alive && Math.hypot(BW.me.pos.x - T.center.x, BW.me.pos.z - T.center.z) < 10) bwOpenShop('shop'); else toast('Shop at your island · or find the shopkeeper', 1300); } return true; }
         if (c === 'KeyV') { if (!e.repeat) { BW.third = !BW.third; Sound.click(); } return true; }
+        if (c === 'KeyW') { const now = performance.now(); if (now - (BW.lastW || 0) < 280) BW.wTap = true; BW.lastW = now; return true; }
+        if (c === 'ControlLeft' || c === 'ControlRight') return true;
         return ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyQ', 'KeyF', 'KeyR', 'KeyC', 'Tab'].includes(c);
     },
     mouseDown(e) { if (BW.over) return true; if (e.button === 0) { BW.inp.lmb = true; BW.inp.lclick = true; } if (e.button === 2) { BW.inp.rmb = true; BW.inp.rclick = true; } return true; },
@@ -19874,7 +19912,7 @@ function acctLoadSave(save) {
     for (const [k, v] of Object.entries(save || {})) if (acctSyncKey(k) && typeof v === 'string') _lsSet.call(localStorage, k, v);
     acctLast = JSON.stringify(acctCollect());
 }
-function acctReload(note) { try { sessionStorage.setItem('wt.note', note || ''); } catch (e) { /* ignore */ } setTimeout(() => location.reload(), 150); }
+function acctReload(note) { try { sessionStorage.setItem('wt.note', note || ''); } catch (e) { /* ignore */ } window.__wtLeaving = true; setTimeout(() => location.reload(), 150); }
 
 // ---------- who you are ----------
 function acctApplyIdentity() {

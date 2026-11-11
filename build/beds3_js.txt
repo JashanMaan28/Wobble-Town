@@ -3,7 +3,7 @@
 //  STATE
 // =====================================================================
 const BW = {
-    active: false, over: false, net: null, cfg: { map: 'meadow', teams: 4, size: 1, diff: 'normal' },
+    active: false, over: false, net: null, cfg: { map: 'meadow', teams: 4, size: 1, diff: 'normal', fs: 1 }, sprinting: false, wTap: false, lastW: 0, fsMine: false,
     V: new Uint8Array(BW_N * BW_N * BW_H), chunks: new Map(), dirty: new Set(), group: null, mats: null, fx: null,
     themeId: 'meadow', teams: [], ents: [], me: null, gens: [], projs: [], tnts: [], time: 0, sendT: 0, blockQ: [], pid: 0,
     yaw: 0, pitch: 0, third: false, inp: { lmb: false, rmb: false, lmbT: 0, rmbT: 0, lclick: false, rclick: false }, sel: 'sword',
@@ -12,7 +12,7 @@ const BW = {
 };
 try { const c = JSON.parse(localStorage.getItem(BW_KEY) || '{}'); for (const k in BW.cfg) if (c[k] !== undefined) BW.cfg[k] = c[k]; } catch (e) { /* ignore */ }
 if (!BW_THEMES[BW.cfg.map] && BW.cfg.map !== 'random') BW.cfg.map = 'meadow';
-if (![2, 4].includes(BW.cfg.teams)) BW.cfg.teams = 4; if (![1, 2, 3].includes(BW.cfg.size)) BW.cfg.size = 1; if (!BW_DIFF[BW.cfg.diff]) BW.cfg.diff = 'normal';
+if (![2, 4].includes(BW.cfg.teams)) BW.cfg.teams = 4; if (BW.cfg.fs !== 0) BW.cfg.fs = 1; if (![1, 2, 3].includes(BW.cfg.size)) BW.cfg.size = 1; if (!BW_DIFF[BW.cfg.diff]) BW.cfg.diff = 'normal';
 const bwSaveCfg = () => { try { localStorage.setItem(BW_KEY, JSON.stringify(BW.cfg)); } catch (e) { /* ignore */ } };
 const bwShared = () => Object.fromEntries(BW_SHARED.map(k => [k, BW.cfg[k]]));
 const bwHost = () => !BW.net || BW.net.host === Net.id;

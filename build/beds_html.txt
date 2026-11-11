@@ -20,12 +20,14 @@
         <p>Every team lives on a floating island with a bed. Grab iron and gold from your generator, buy blocks and gear, bridge across the void and break the other teams' beds. While your bed stands you come back when you die. Once it's broken, you don't. Last team standing wins.</p>
         <div class="bw-how">
             <div><b>⛏ Build</b><kbd>Click</kbd> hit / hold to mine · <kbd>Right click</kbd> place a block · <kbd>Shift</kbd> sneak so you can't fall off · look down to bridge</div>
+            <div><b>🏃 Move</b><kbd>Ctrl</kbd> + <kbd>W</kbd> sprint (or double-tap <kbd>W</kbd>) · <kbd>Space</kbd> jump · sprint hits knock people further</div>
             <div><b>🛒 Shop</b><kbd>E</kbd> at the shopkeepers (or <kbd>B</kbd> on your island) · <kbd>1</kbd>-<kbd>9</kbd> / wheel pick an item · <kbd>V</kbd> third person</div>
         </div>
         <div class="setrow"><div>Map</div><div class="seg" id="blMap"></div></div>
         <div class="setrow"><div>Teams</div><div class="seg" id="blTeams"></div></div>
         <div class="setrow"><div>Team size<small>Bots fill the empty spots</small></div><div class="seg" id="blSize"></div></div>
         <div class="setrow"><div>Bot skill</div><div class="seg" id="blDiff"></div></div>
+        <div class="setrow"><div>Fullscreen<small>Lets Ctrl+W sprint without closing the tab · hold Esc to leave fullscreen</small></div><div class="seg" id="blFs"></div></div>
         <div id="blOnline" class="mpPanel hidden"></div>
         <div class="edfoot"><button class="obtn" id="blBack">Back <small style="color:var(--sub)">Esc</small></button><button class="obtn solid" id="blStart">Start <small>Enter</small></button></div>
     </div>
