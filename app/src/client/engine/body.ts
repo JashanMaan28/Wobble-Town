@@ -1,0 +1,128 @@
+// The humanoid controller's physics, ported from the old game: move toward the wished velocity, gravity,
+// step up small ledges, stick to stairs going down, bump your head. Pure numbers and a World; no meshes.
+
+import { GRAV, HGT, JUMP, RAD, STEP, WALK } from './constants';
+import type { Solid, World } from './world';
+
+/** what happened during one step (reused every step, read it right after) */
+export interface StepEvents {
+    jumped: boolean;
+    /** landed this step after falling (the downward speed, positive), 0 = didn't land */
+    landed: number;
+    /** the box landed on this step (checkpoints, the obby finish) */
+    touched: Solid | null;
+    /** touched a kill box or fell out of the world */
+    killed: boolean;
+}
+
+export class Body {
+    x = 0; y = 0; z = 0;
+    vx = 0; vy = 0; vz = 0;
+    grounded = true;
+    /** the jump that's still going up (so stepping down stairs doesn't eat it) */
+    jumped = false;
+    /** below this height you die and respawn */
+    killY = -60;
+    readonly ev: StepEvents = { jumped: false, landed: 0, touched: null, killed: false };
+    private ql: Solid[] = [];
+
+    constructor(public world: World) {}
+
+    set(x: number, y: number, z: number): void { this.x = x; this.y = y; this.z = z; this.vx = this.vy = this.vz = 0; }
+
+    /** one fixed step. (wishX, wishZ) is the wanted direction, length 0..1; spd the top speed. */
+    step(dt: number, wishX: number, wishZ: number, jump: boolean, spd = WALK): StepEvents {
+        const ev = this.ev;
+        ev.jumped = false; ev.landed = 0; ev.touched = null; ev.killed = false;
+        const wantX = wishX * spd, wantZ = wishZ * spd, acc = 160 * dt;
+        const dvx = wantX - this.vx, dvz = wantZ - this.vz, dl = Math.hypot(dvx, dvz);
+        if (dl > acc) { this.vx += dvx / dl * acc; this.vz += dvz / dl * acc; } else { this.vx = wantX; this.vz = wantZ; }
+        if (jump && this.grounded) { this.vy = JUMP; this.grounded = false; this.jumped = true; ev.jumped = true; }
+        this.vy = Math.max(-220, this.vy - GRAV * dt);
+        const wasG = this.grounded, fallSpeed = this.vy;
+        this.moveX(this.vx * dt);
+        this.moveZ(this.vz * dt);
+        const prevY = this.y;
+        this.y += this.vy * dt;
+        // vertical
+        this.grounded = false;
+        const QL = this.world.query(this.x - RAD, this.z - RAD, this.x + RAD, this.z + RAD, this.ql);
+        let land: Solid | null = null;
+        const r9 = RAD * 0.9;
+        for (const s of QL) {
+            if (this.x + r9 <= s.x0 || this.x - r9 >= s.x1 || this.z + r9 <= s.z0 || this.z - r9 >= s.z1) continue;
+            if (this.vy <= 0 && prevY >= s.y1 - 0.05 && this.y <= s.y1) { if (!land || s.y1 > land.y1) land = s; }
+            else if (this.vy > 0 && prevY + HGT <= s.y0 + 0.05 && this.y + HGT > s.y0) { this.y = s.y0 - HGT; this.vy = 0; }
+        }
+        const gy = this.world.groundY;
+        if (land) { this.y = land.y1; this.grounded = true; ev.touched = land; }
+        else if (gy !== null && this.y <= gy) { this.y = gy; this.grounded = true; }
+        // stick to the ground going down steps and curbs
+        if (!this.grounded && wasG && this.vy <= 0 && !this.jumped) {
+            let best = gy ?? -Infinity;
+            for (const s of QL) {
+                if (this.x + r9 <= s.x0 || this.x - r9 >= s.x1 || this.z + r9 <= s.z0 || this.z - r9 >= s.z1) continue;
+                if (s.y1 <= this.y + 0.01 && s.y1 > best) best = s.y1;
+            }
+            if (this.y - best < STEP) { this.y = best; this.grounded = true; }
+        }
+        if (this.grounded) {
+            if (!wasG && fallSpeed < -40) ev.landed = -fallSpeed;
+            this.vy = 0; this.jumped = false;
+        }
+        if (this.y < this.killY) ev.killed = true;
+        // inside a kill brick?
+        for (const s of QL) {
+            if (s.kill && this.x > s.x0 - 0.6 && this.x < s.x1 + 0.6 && this.z > s.z0 - 0.6 && this.z < s.z1 + 0.6 && this.y <= s.y1 + 0.15 && this.y + HGT > s.y0) { ev.killed = true; break; }
+        }
+        return ev;
+    }
+
+    private moveX(d: number): void {
+        if (!d) return;
+        this.x += d;
+        const QL = this.world.query(this.x - RAD, this.z - RAD, this.x + RAD, this.z + RAD, this.ql);
+        for (const s of QL) {
+            if (!this.overlaps(s)) continue;
+            if (this.stepUp(s)) continue;
+            // only push back what this move pushed in (never teleport out of something you were already inside)
+            const pen = d > 0 ? this.x + RAD - s.x0 : s.x1 - (this.x - RAD);
+            if (pen > Math.abs(d) + 0.05) continue;
+            this.x = d > 0 ? s.x0 - RAD - 0.001 : s.x1 + RAD + 0.001;
+            this.vx = 0;
+        }
+    }
+
+    private moveZ(d: number): void {
+        if (!d) return;
+        this.z += d;
+        const QL = this.world.query(this.x - RAD, this.z - RAD, this.x + RAD, this.z + RAD, this.ql);
+        for (const s of QL) {
+            if (!this.overlaps(s)) continue;
+            if (this.stepUp(s)) continue;
+            const pen = d > 0 ? this.z + RAD - s.z0 : s.z1 - (this.z - RAD);
+            if (pen > Math.abs(d) + 0.05) continue;
+            this.z = d > 0 ? s.z0 - RAD - 0.001 : s.z1 + RAD + 0.001;
+            this.vz = 0;
+        }
+    }
+
+    private overlaps(s: Solid): boolean {
+        if (this.y >= s.y1 - 0.02 || this.y + HGT <= s.y0 + 0.02) return false;
+        return !(this.x + RAD <= s.x0 || this.x - RAD >= s.x1 || this.z + RAD <= s.z0 || this.z - RAD >= s.z1);
+    }
+
+    /** step up onto low things (curbs, stairs) when there's room for your head */
+    private stepUp(s: Solid): boolean {
+        if (s.y1 - this.y <= STEP && this.vy <= 0.5 && !s.kill && this.headroom(s.y1)) { this.y = s.y1; return true; }
+        return false;
+    }
+
+    private headroom(y: number): boolean {
+        for (const s of this.ql) {
+            if (this.x + RAD <= s.x0 || this.x - RAD >= s.x1 || this.z + RAD <= s.z0 || this.z - RAD >= s.z1) continue;
+            if (s.y0 < y + HGT && s.y1 > y + 0.05) return false;
+        }
+        return true;
+    }
+}

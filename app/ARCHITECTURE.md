@@ -1,0 +1,104 @@
+# Wobble Town 2: architecture
+
+A clean rewrite of Wobble Town. The old game was one 2.8 MB HTML file assembled by Python patch
+scripts, with its own server; it is in git history (the `main` branch before the rewrite) and was
+the reference for behaviour and content. Comments here that mention `build/...` files or
+`wobble-town.html` refer to it.
+
+## Goals
+
+- **Free plan:** runs on Cloudflare's free plan for a group of friends or a class (up to about 40 online).
+- **Smooth play:** matches run peer-to-peer, so they don't lag through a server or use its daily budget.
+- **Weak devices:** Chromebooks and phones are first-class: quality tiers, touch controls, small first load.
+- **Easy to extend:** a minigame is one folder that implements one interface.
+
+## Layout
+
+```
+app/
+  src/shared/    protocol, binary frames, game table, API types, word filter. No DOM, no Workers APIs.
+  src/server/    Cloudflare Worker + the World Durable Object + accounts on D1.
+  src/client/
+    net/         WebSocket connection, rooms, parties, accounts, the WebRTC mesh. No React, no three.js.
+    engine/      renderer, loop, scenes, input (keyboard, mouse, touch), sound, quality, avatars, characters.
+    town/        the town scene: world, bots, seats, day and night, remote players,
+                 vehicles/ (cars, passengers, the plane) and tv/ (Wobble TV at the Jelly Bar).
+    games/       the minigame framework and one folder per minigame (each is its own lazy chunk).
+    state/       zustand vanilla stores: the only thing the engine/net and the UI share.
+    styles/      kit.css: the one look (tokens and .wk-* classes) every screen and HUD is built from.
+    ui/          React: main menu, pause screen, chat, lobbies, HUD, settings, the locker.
+  migrations/    D1 schema.
+  e2e/           Playwright smoke tests.
+```
+
+### Dependency rules
+
+- `shared` imports nothing outside `shared`.
+- `server` imports `shared` only.
+- `net` imports `shared` only. `engine` imports `shared` and `net/types.ts`. `town` and `games` import `engine`, `net/types.ts`, `state`, `shared`.
+- `ui` imports `state`, `net/types.ts` and the small command APIs the engine exports. It never reaches into scene internals.
+- `engine`, `town`, `net` and game logic never import React. They publish what the UI needs into `state/` stores (`createStore` from `zustand/vanilla`); React reads them with `useStore`.
+
+## Server
+
+One Worker (`src/server/index.ts`):
+
+- **Static client:** served by Workers Static Assets. Those requests are free and never reach the script.
+- **`/api/*`:** accounts over HTTP, straight to D1 (`src/shared/api.ts` has the types).
+- **`/ws`:** upgrades into the one `World` Durable Object.
+
+`World` uses the WebSocket Hibernation API and holds presence, chat, parties, rooms and admin. It
+never sees match gameplay.
+
+### Why it's shaped this way (free-plan budget)
+
+- Incoming WebSocket messages are what's billed (20 messages = 1 request, 100,000 requests a day).
+  Outgoing messages are free. So the client sends rarely and in batches; the server may send often.
+- **Town movement:** a client samples its position every 83 ms and sends the samples together every
+  250 ms, only while moving, plus one final "at rest" frame. The server doesn't parse them. It keeps
+  each player's newest payload and sends every town player one combined binary frame every 100 ms.
+- **Matches:** peer-to-peer. The server relays connection setup (`sig`) and, only for pairs that
+  can't connect directly, their game messages (`rel`).
+- **One Durable Object:** the free plan gives about 28 object-hours a day, so there is one object
+  that sleeps when nobody is sending.
+
+### Rooms
+
+A room is a lobby that becomes a match. `host` leads the lobby (settings, start). `sim` simulates
+the match (bots, rounds, score): at start the server picks the member with the strongest device
+(`tier`), keeping the host on ties, and picks again if the sim leaves. Everyone in a room (members,
+waiting, watchers) is in its mesh.
+
+## Match transport: the mesh
+
+`net/mesh` connects every player in a room to every other with WebRTC data channels: one reliable
+and ordered, one unreliable and unordered. The player with the larger id makes the offer. If a pair
+isn't connected a few seconds after signaling started, that link falls back to `rel` through the
+server. Game code only sees `mesh.send(data, { to, reliable })` and `mesh.on('message', ...)`.
+
+## Engine
+
+- **Loop:** fixed 60 Hz simulation step with an accumulator, render every animation frame with the
+  leftover fraction passed for interpolation. Simulation never depends on frame rate.
+- **Scenes:** the engine runs one active `Scene` (`enter`, `exit`, `fixedUpdate(dt)`, `update(dt, alpha)`,
+  owning a `THREE.Scene` and camera). The town is one scene; a minigame brings its own, or plays inside the town.
+- **Input:** game code reads actions (`move` axis, `look` delta, `jump`, `use`, `sprint`, ...), never raw
+  keys. Keyboard + mouse and touch (virtual stick, look-drag, buttons) both feed the same actions.
+- **Quality:** tiers `low | medium | high` set pixel-ratio cap, shadows, bloom, draw distance and bot
+  count. Auto-detect on first run, adapt down on low frame rates, and let the player override.
+- **Characters:** the blocky avatar builder and humanoid controller are reusable. A character is added
+  to a parent the caller passes in, never to a global scene.
+
+## Minigames
+
+`games/types.ts` defines the interface. A game exports a definition (id, name, lobby settings) and a
+lazy `load()` that returns `create(ctx) => Match`. The context gives it the engine, the room, the
+mesh (or none when playing alone against bots), the roster, the seed, and `isSim()`. A match is
+written once and works alone, online as sim, online as a player, and as a watcher.
+
+## Conventions
+
+- TypeScript strict. No `any` in exported signatures. 4-space indentation.
+- Comments say what a thing is for in plain words, as in the old code. No banner comments.
+- Tests sit next to the code as `*.test.ts` (vitest). Server tests run in the Workers runtime.
+- Numbers that the old game tuned by hand (walk speed, jump, gravity, damage) are carried over unchanged.

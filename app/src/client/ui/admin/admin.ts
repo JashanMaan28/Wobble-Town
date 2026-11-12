@@ -1,0 +1,79 @@
+// Admin: type /admin in chat. The server checks the password and every action; this is only the panel's
+// state. The password stays in memory for this tab (to log back in after a reconnect), never saved.
+
+import { createStore } from 'zustand/vanilla';
+import type { NetClient, Off } from '../../net/types';
+import type { AdminState } from '../../../shared/protocol';
+import { systemLine } from '../../state/session';
+import { toast } from '../../state/hud';
+import { uiStore } from '../store';
+
+export interface Admin {
+    on: boolean;
+    state: AdminState | null;
+    /** the login screen's message */
+    msg: string;
+    busy: boolean;
+    /** the server's answer to the last action */
+    note: string;
+}
+
+export const adminStore = createStore<Admin>(() => ({ on: false, state: null, msg: '', busy: false, note: '' }));
+
+let pw: string | null = null;
+let trying: string | null = null;
+let net: NetClient | null = null;
+
+export function openAdmin(): void {
+    if (!net || net.status !== 'on') { systemLine('Admin: you need to be online first'); return; }
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (adminStore.getState().on) { uiStore.setState({ admin: 'panel' }); net.adminAct('state'); return; }
+    adminStore.setState({ msg: '' });
+    uiStore.setState({ admin: 'login' });
+}
+
+export function adminLogin(password: string): void {
+    if (!password || !net || adminStore.getState().busy) return;
+    trying = password;
+    adminStore.setState({ busy: true, msg: 'Checking…' });
+    net.adminLogin(password);
+    setTimeout(() => adminStore.setState({ busy: false }), 1600);
+}
+
+export function adminAct(a: string, args: Record<string, string | number | boolean> = {}): void { net?.adminAct(a, args); }
+
+export function closeAdmin(): void { uiStore.setState({ admin: null }); }
+
+export function bindAdmin(n: NetClient): Off {
+    net = n;
+    const offs = [
+        n.on('admin', (m) => {
+            if (m.ok) {
+                const first = !adminStore.getState().on;
+                if (trying) { pw = trying; trying = null; }
+                adminStore.setState({ on: true, busy: false, msg: '', ...(m.state ? { state: m.state } : {}) });
+                if (first && uiStore.getState().admin === 'login') { uiStore.setState({ admin: 'panel' }); toast('Logged in as admin', 2000); }
+                if (m.note) { adminStore.setState({ note: m.note }); toast(m.note, 2200); }
+                return;
+            }
+            if (m.out) {
+                pw = null;
+                adminStore.setState({ on: false, state: null });
+                if (uiStore.getState().admin) closeAdmin();
+                toast('Logged out of admin');
+                return;
+            }
+            trying = null;
+            if (pw && !adminStore.getState().on) { pw = null; systemLine('Admin: couldn\'t log back in · ' + (m.e ?? '')); return; }
+            adminStore.setState({ msg: m.e || 'Wrong password', busy: false });
+        }),
+        // logged in before the connection dropped: log back in
+        n.on('welcome', () => { if (pw) { trying = pw; n.adminLogin(pw); } }),
+        n.on('status', (s) => {
+            if (s === 'on' || !adminStore.getState().on) return;
+            adminStore.setState({ on: false });
+            if (uiStore.getState().admin) closeAdmin();
+        }),
+    ];
+    return () => { for (const f of offs) f(); net = null; };
+}

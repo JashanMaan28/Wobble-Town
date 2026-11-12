@@ -1,0 +1,56 @@
+// The people box in the top right corner (Tab hides it): you first, then your party, friends and everyone online,
+// each with a portrait, marks (crown, party, friend) and a status dot (in town, in a game, away).
+
+import { useStore } from 'zustand';
+import { sessionStore } from '../../state/session';
+import { hudStore } from '../../state/hud';
+import { profileStore } from '../../state/profile';
+import type { IconName } from '../../icons/core';
+import { socialStore, isFriendUser } from '../social/friends';
+import { whereOf, WHERE_ICON } from '../social/where';
+import { uiStore, ui } from '../store';
+import { Head, Icon, cx } from '../kit';
+
+export function PeopleBox() {
+    const show = useStore(uiStore, (s) => s.people);
+    const touch = useStore(hudStore, (s) => s.touch);
+    const players = useStore(sessionStore, (s) => s.players);
+    const rooms = useStore(sessionStore, (s) => s.rooms);
+    const myName = useStore(sessionStore, (s) => s.me.name);
+    const myId = useStore(sessionStore, (s) => s.id);
+    const party = useStore(sessionStore, (s) => s.party);
+    const status = useStore(sessionStore, (s) => s.status);
+    const av = useStore(profileStore, (s) => s.avatar);
+    const social = useStore(socialStore, (s) => s);
+    if (!show || touch || status !== 'on') return null;
+    const inParty = (id: string) => !!party && party.members.length > 1 && party.members.includes(id);
+    const sorted = [...players].sort((a, b) => Number(inParty(b.id)) - Number(inParty(a.id)) || Number(isFriendUser(social, b.user)) - Number(isFriendUser(social, a.user)) || a.name.localeCompare(b.name));
+    const shown = sorted.slice(0, 7);
+    const lead = (id: string | null) => !!id && party?.leader === id && party.members.length > 1;
+    return (
+        <button type="button" id="players" className="wt-people" onClick={() => ui.openMenu('people')} title="People (Tab hides this)">
+            <span className="wt-players__row">
+                <Head av={av} size={64} sm />
+                <span className={cx('me', myId && inParty(myId) && 'party')}>{lead(myId) && <Icon name="crown" tone="sun" />}{myName}</span>
+                <i className="wk-dot wk-dot--leaf" aria-hidden="true" />
+            </span>
+            {shown.map((p) => {
+                const w = whereOf(p.id, p, rooms), pt = inParty(p.id), fr = isFriendUser(social, p.user);
+                const mark: IconName | null = lead(p.id) && pt ? 'crown' : pt ? 'party' : fr ? 'star' : null;
+                return (
+                    <span key={p.id} className="wt-players__row">
+                        <Head av={p.av} size={64} sm />
+                        <span className={cx('nm', pt ? 'party' : fr && 'friend')}>{mark && <Icon name={mark} tone={mark === 'party' ? 'grape' : 'sun'} />}{p.name}</span>
+                        {w.afk ? <Icon name="moon" tone="sky" className="wt-players__where" />
+                            : w.kind === 'town' ? <i className="wk-dot wk-dot--leaf" aria-hidden="true" />
+                            : <Icon name={WHERE_ICON[w.kind]} tone="sun" className="wt-players__where" />}
+                    </span>
+                );
+            })}
+            <span className="wt-players__foot">
+                <span className="wk-tag wk-tag--leaf">{players.length + 1} online</span>
+                {sorted.length > shown.length && <span className="wt-players__more">+{sorted.length - shown.length} more</span>}
+            </span>
+        </button>
+    );
+}

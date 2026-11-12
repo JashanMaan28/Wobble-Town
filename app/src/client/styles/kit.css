@@ -1,0 +1,477 @@
+/*
+ * The Wobble kit: the one look every screen and every minigame HUD is built from.
+ *
+ * Chunky cartoon, like a toy: every pressable thing is a glossy block with a thick dark edge,
+ * a lighter top, a darker bottom and a lip under it; wording is heavy and outlined; icons are
+ * solid stickers; headers are ribbons. The targets are the pictures in app/art/refs/.
+ *
+ * How to use it
+ *   - Colours, sizes and timing are the --wk-* variables below. Never write a colour, an outline
+ *     width or a shadow by hand in a screen's CSS: use the variables, so the whole game changes together.
+ *   - Build screens from the .wk-* classes. A class takes modifiers with two dashes
+ *     (.wk-btn.wk-btn--sun) and states with is- (.is-on, .is-off).
+ *   - A tone is a colour family. Anything glossy reads three variables, --c (the colour), --c-d
+ *     (darker, the bottom) and --c-l (lighter, the top). The tone modifiers (--sun, --sky, --leaf,
+ *     --berry, --grape, --tang) set them; .wk-tone--sun and friends set them on anything else.
+ *   - Two surfaces: "paper" (cream panels with dark text, for menus) and "plate" (dark panels with
+ *     white text, for HUDs drawn over the 3D game).
+ *   - Icons are never emoji. Use the icon set in src/client/icons (class .wk-ico).
+ *   - Two typefaces: --wk-font-d (heavy, for names, buttons, numbers) and --wk-font (for sentences).
+ *   - Things inside #root don't take clicks by default: .wk-btn, .wk-card, .wk-gamecard, .wk-chip,
+ *     .wk-tab and .wk-input switch pointer events back on by themselves.
+ */
+
+:root {
+    /* ink: outlines and text */
+    --wk-ink: #1d2350;
+    --wk-ink-2: #4a5488;
+    --wk-ink-3: #8a93b8;
+    /* paper: menu panels */
+    --wk-paper: #fff7e3;
+    --wk-paper-2: #ffecc0;
+    --wk-paper-3: #f3d894;
+    --wk-white: #ffffff;
+    /* the tones. -d is the darker shade (bottom of a button, pressed edge), -l the lighter one (top, tints) */
+    --wk-sun: #ffc928;   --wk-sun-d: #f08a00;   --wk-sun-l: #ffe98a;    /* the main call to action: Play, Start */
+    --wk-sky: #35b4ff;   --wk-sky-d: #1272e0;   --wk-sky-l: #9fe0ff;    /* ordinary buttons, info */
+    --wk-leaf: #58d93f;  --wk-leaf-d: #1f9e2b;  --wk-leaf-l: #b4f58a;   /* yes, ready, online, health */
+    --wk-berry: #ff4f8b; --wk-berry-d: #d81f5f; --wk-berry-l: #ff9cc0;  /* no, leave, danger, damage */
+    --wk-grape: #a45cff; --wk-grape-d: #6a2fd6; --wk-grape-l: #d2a8ff;  /* party, special, rare */
+    --wk-tang: #ff8a2b;  --wk-tang-d: #d95a00;  --wk-tang-l: #ffc27a;   /* warnings, timers running out */
+    /* teams: blue is always "us / left", red "them / right". Never use them for anything else. */
+    --wk-blue: #2f9bff;  --wk-red: #ff4848;
+    /* plate: HUD panels over the game */
+    --wk-plate: rgba(24, 28, 70, 0.84);
+    --wk-plate-2: rgba(24, 28, 70, 0.6);
+    --wk-on-plate: #ffffff;
+    --wk-on-plate-2: #c9d0f2;
+
+    /* shape */
+    --wk-line: 4px;                 /* every outline */
+    --wk-r: 22px;                   /* panels and cards */
+    --wk-r-sm: 16px;                /* buttons, fields, small things */
+    --wk-r-pill: 999px;
+    --wk-drop: 0 6px 0 var(--wk-ink);          /* the lip under pressable things */
+    --wk-drop-lg: 0 9px 0 var(--wk-ink);       /* under panels */
+    --wk-drop-soft: 0 16px 28px rgba(20, 24, 70, 0.32);
+    /* the shine: a lighter band along the top and a darker one along the bottom, inside the edge */
+    --wk-shine: inset 0 3px 0 rgba(255, 255, 255, 0.5), inset 0 -5px 0 rgba(0, 0, 40, 0.16);
+    /* the little white glint near the top-left corner of glossy things (a background layer) */
+    --wk-glint: radial-gradient(closest-side, rgba(255, 255, 255, 0.85) 60%, transparent 64%);
+
+    /* type */
+    --wk-font: 'Fredoka Variable', 'Fredoka', 'Nunito', 'Trebuchet MS', system-ui, sans-serif;
+    --wk-font-d: 'Lilita One', 'Fredoka Variable', 'Fredoka', 'Trebuchet MS', system-ui, sans-serif;
+    --wk-fs-xs: 12px; --wk-fs-sm: 14px; --wk-fs: 16px; --wk-fs-lg: 20px; --wk-fs-xl: 30px; --wk-fs-xxl: 52px;
+
+    /* motion */
+    --wk-pop: cubic-bezier(0.34, 1.56, 0.64, 1);   /* overshoots a little, then settles */
+    --wk-quick: 90ms;
+    --wk-smooth: 220ms;
+
+    /* how things stack inside #root (the UI layer, above the canvas and the touch controls).
+       A minigame's HUD lives in #gameHud and should stay below --wk-z-screen. */
+    --wk-z-game: 10;      /* a minigame's HUD */
+    --wk-z-hud: 15;       /* the town HUD: clock, chat, people, prompts */
+    --wk-z-bar: 20;       /* the town HUD's buttons and their pop-ups */
+    --wk-z-screen: 40;    /* full-screen menus: pause, games, lobby, locker */
+    --wk-z-note: 42;      /* invites and requests (over menus) */
+    --wk-z-tour: 45;      /* the tour card and announcement banners */
+    --wk-z-title: 50;     /* the main menu */
+    --wk-z-load: 60;      /* loading a match */
+    --wk-z-toast: 70;     /* toasts and match errors, over everything */
+
+    /* the edges of the screen a phone keeps for itself (notch, home bar) */
+    --wk-safe-t: max(10px, env(safe-area-inset-top));
+    --wk-safe-r: max(10px, env(safe-area-inset-right));
+    --wk-safe-b: max(10px, env(safe-area-inset-bottom));
+    --wk-safe-l: max(10px, env(safe-area-inset-left));
+}
+
+/* ---------- base ---------- */
+.wk { font-family: var(--wk-font); font-size: var(--wk-fs); font-weight: 600; color: var(--wk-ink); line-height: 1.25; -webkit-font-smoothing: antialiased; }
+.wk *, .wk *::before, .wk *::after { box-sizing: border-box; }
+
+/* ---------- lettering ---------- */
+/* big wording with a dark outline, readable over anything (titles, banners, countdowns) */
+.wk-title { font-family: var(--wk-font-d); font-weight: 400; font-size: var(--wk-fs-xxl); line-height: 0.98; letter-spacing: 1px; text-transform: uppercase; color: var(--wk-white);
+    -webkit-text-stroke: 10px var(--wk-ink); paint-order: stroke fill; text-shadow: 0 6px 0 var(--wk-ink); }
+.wk-title--sun { color: var(--wk-sun); } .wk-title--sky { color: var(--wk-sky); } .wk-title--leaf { color: var(--wk-leaf); } .wk-title--berry { color: var(--wk-berry); }
+.wk-title--grape { color: var(--wk-grape); } .wk-title--tang { color: var(--wk-tang); }
+.wk-title--md { font-size: var(--wk-fs-xl); -webkit-text-stroke-width: 7px; text-shadow: 0 4px 0 var(--wk-ink); }
+.wk-title--sm { font-size: var(--wk-fs-lg); -webkit-text-stroke-width: 5px; text-shadow: 0 3px 0 var(--wk-ink); }
+/* a big outlined number or word at any size: set --size (px). For places, scores, countdowns, damage. */
+.wk-num { --size: 64px; font-family: var(--wk-font-d); font-weight: 400; font-size: var(--size); line-height: 1; color: var(--wk-white);
+    -webkit-text-stroke: calc(var(--size) * 0.18) var(--wk-ink); paint-order: stroke fill; text-shadow: 0 calc(var(--size) * 0.09) 0 var(--wk-ink); font-variant-numeric: tabular-nums; }
+.wk-num--sun { color: var(--wk-sun); } .wk-num--sky { color: var(--wk-sky); } .wk-num--leaf { color: var(--wk-leaf); } .wk-num--berry { color: var(--wk-berry); }
+.wk-num--grape { color: var(--wk-grape); } .wk-num--tang { color: var(--wk-tang); } .wk-num--blue { color: var(--wk-blue); } .wk-num--red { color: var(--wk-red); }
+/* heavy white wording with a dark edge, for a short label sitting on a colour or over the game */
+.wk-cap { font-family: var(--wk-font-d); font-weight: 400; text-transform: uppercase; letter-spacing: 0.6px; color: var(--wk-white); -webkit-text-stroke: 5px var(--wk-ink); paint-order: stroke fill; text-shadow: 0 2px 0 var(--wk-ink); }
+/* small capital labels above things */
+.wk-label { font-family: var(--wk-font-d); font-size: var(--wk-fs-sm); font-weight: 400; letter-spacing: 1px; text-transform: uppercase; color: var(--wk-ink-2); }
+.wk-plate .wk-label, .wk-on-plate .wk-label { color: var(--wk-on-plate-2); }
+.wk-muted { color: var(--wk-ink-2); } .wk-plate .wk-muted { color: var(--wk-on-plate-2); }
+
+/* ---------- icons: a solid shape with a dark edge, like a sticker ---------- */
+/* <svg class="wk-ico"> from the icon set. Sized by the text around it (1.5em); set width/height to change. */
+.wk-ico { display: inline-block; width: 1.5em; height: 1.5em; flex: none; vertical-align: middle; overflow: visible;
+    fill: var(--wk-white); stroke: var(--wk-ink); stroke-width: 26px; stroke-linejoin: round; paint-order: stroke fill; filter: drop-shadow(0 2px 0 var(--wk-ink)); }
+/* a plain dark icon with no edge, for use on paper */
+.wk-ico--ink { fill: var(--wk-ink); stroke: none; filter: none; }
+/* a plain icon in the colour of the text around it */
+.wk-ico--flat { fill: currentColor; stroke: none; filter: none; }
+.wk-ico--sun { fill: var(--wk-sun); } .wk-ico--sky { fill: var(--wk-sky); } .wk-ico--leaf { fill: var(--wk-leaf); } .wk-ico--berry { fill: var(--wk-berry); }
+.wk-ico--grape { fill: var(--wk-grape); } .wk-ico--tang { fill: var(--wk-tang); } .wk-ico--blue { fill: var(--wk-blue); } .wk-ico--red { fill: var(--wk-red); }
+.wk-ico--sm { width: 1.1em; height: 1.1em; stroke-width: 22px; filter: none; } .wk-ico--lg { width: 2.2em; height: 2.2em; } .wk-ico--xl { width: 3.4em; height: 3.4em; }
+
+/* ---------- buttons: a glossy block with a dark edge and a lip under it ---------- */
+.wk-btn { --c: #f4f6ff; --c-d: #c6cdec; --c-l: #ffffff; --txt: var(--wk-ink); --stroke: 0px;
+    position: relative; pointer-events: auto; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+    display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+    min-height: 50px; padding: 7px 20px 10px; margin: 0 0 6px;
+    font: 400 var(--wk-fs-lg)/1 var(--wk-font-d); letter-spacing: 0.6px; text-transform: uppercase; text-decoration: none; white-space: nowrap; color: var(--txt);
+    -webkit-text-stroke: var(--stroke) var(--wk-ink); paint-order: stroke fill;
+    background: var(--wk-glint) 11px 6px / 24px 8px no-repeat, linear-gradient(180deg, var(--c-l) 0%, var(--c) 46%, var(--c) 62%, var(--c-d) 100%);
+    border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-sm); box-shadow: var(--wk-shine), var(--wk-drop), 0 10px 14px rgba(20, 24, 70, 0.26);
+    transition: transform var(--wk-quick) ease-out, box-shadow var(--wk-quick) ease-out, filter var(--wk-quick); }
+.wk-btn:hover { filter: brightness(1.07) saturate(1.06); transform: translateY(-2px); box-shadow: var(--wk-shine), 0 8px 0 var(--wk-ink), 0 14px 18px rgba(20, 24, 70, 0.3); }
+.wk-btn:active, .wk-btn.is-down { transform: translateY(5px); filter: brightness(0.97); box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.4), inset 0 -2px 0 rgba(0, 0, 40, 0.16), 0 1px 0 var(--wk-ink); }
+.wk-btn:focus-visible { outline: 4px solid var(--wk-white); outline-offset: 3px; }
+.wk-btn:disabled, .wk-btn.is-off { cursor: default; filter: grayscale(0.85) brightness(0.95); opacity: 0.75; transform: none; box-shadow: var(--wk-shine), var(--wk-drop); }
+/* coloured buttons carry white wording with a dark edge */
+.wk-btn--sun, .wk-btn--sky, .wk-btn--leaf, .wk-btn--berry, .wk-btn--grape, .wk-btn--tang { --txt: var(--wk-white); --stroke: 5px; text-shadow: 0 2px 0 var(--wk-ink); }
+.wk-btn--paper { --c: var(--wk-paper); --c-d: var(--wk-paper-3); --c-l: #ffffff; }
+/* a dark see-through button for HUDs over the game */
+.wk-btn--plate { --txt: var(--wk-on-plate); background: var(--wk-glint) 11px 6px / 24px 8px no-repeat, linear-gradient(180deg, rgba(52, 58, 124, 0.9), rgba(22, 26, 66, 0.92));
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.2), 0 6px 0 rgba(12, 14, 44, 0.6); }
+.wk-btn--plate:hover { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.2), 0 8px 0 rgba(12, 14, 44, 0.6); } .wk-btn--plate:active { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.2), 0 1px 0 rgba(12, 14, 44, 0.6); }
+.wk-btn--lg { min-height: 66px; padding: 9px 32px 14px; font-size: 28px; border-radius: var(--wk-r); }
+.wk-btn--lg.wk-btn--sun, .wk-btn--lg.wk-btn--sky, .wk-btn--lg.wk-btn--leaf, .wk-btn--lg.wk-btn--berry, .wk-btn--lg.wk-btn--grape, .wk-btn--lg.wk-btn--tang { --stroke: 7px; text-shadow: 0 3px 0 var(--wk-ink); }
+/* the one huge button of a screen: PLAY, READY */
+.wk-btn--xl { min-height: 104px; padding: 12px 60px 20px; font-size: 64px; border-width: 6px; border-radius: 56px;
+    background: var(--wk-glint) 30px 14px / 54px 14px no-repeat, var(--wk-glint) 90px 16px / 14px 11px no-repeat, linear-gradient(180deg, var(--c-l) 0%, var(--c) 42%, var(--c) 60%, var(--c-d) 100%);
+    box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.5), inset 0 -9px 0 rgba(0, 0, 40, 0.16), 0 10px 0 var(--wk-ink), 0 18px 24px rgba(20, 24, 70, 0.32); }
+.wk-btn--xl.wk-btn--sun, .wk-btn--xl.wk-btn--sky, .wk-btn--xl.wk-btn--leaf, .wk-btn--xl.wk-btn--berry, .wk-btn--xl.wk-btn--grape, .wk-btn--xl.wk-btn--tang { --stroke: 12px; text-shadow: 0 6px 0 var(--wk-ink); }
+.wk-btn--xl:hover { box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.5), inset 0 -9px 0 rgba(0, 0, 40, 0.16), 0 13px 0 var(--wk-ink), 0 22px 28px rgba(20, 24, 70, 0.34); }
+.wk-btn--xl:active { transform: translateY(8px); box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.4), inset 0 -4px 0 rgba(0, 0, 40, 0.16), 0 2px 0 var(--wk-ink); }
+.wk-btn--sm { min-height: 38px; padding: 4px 13px 7px; font-size: 15px; border-width: 3px; border-radius: 12px; margin-bottom: 4px; background-position: 8px 4px, 0 0; background-size: 15px 6px, auto;
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), inset 0 -3px 0 rgba(0, 0, 40, 0.16), 0 4px 0 var(--wk-ink); }
+.wk-btn--sm.wk-btn--sun, .wk-btn--sm.wk-btn--sky, .wk-btn--sm.wk-btn--leaf, .wk-btn--sm.wk-btn--berry, .wk-btn--sm.wk-btn--grape, .wk-btn--sm.wk-btn--tang { --stroke: 4px; text-shadow: none; }
+.wk-btn--sm:hover { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), inset 0 -3px 0 rgba(0, 0, 40, 0.16), 0 5px 0 var(--wk-ink); }
+.wk-btn--sm:active { transform: translateY(3px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4), 0 1px 0 var(--wk-ink); }
+/* a square button holding just an icon */
+.wk-btn--icon { width: 56px; min-width: 56px; height: 56px; padding: 0 0 4px; font-size: 22px; }
+.wk-btn--icon.wk-btn--sm { width: 40px; min-width: 40px; height: 40px; padding: 0 0 3px; font-size: 16px; }
+.wk-btn--wide { width: 100%; }
+/* a button that's a big icon with its name under it (HUD buttons, pause menu tiles) */
+.wk-btn--tile { flex-direction: column; gap: 2px; width: 84px; min-width: 84px; min-height: 84px; padding: 6px 4px 10px; border-radius: 20px; font-size: 13px; letter-spacing: 0.3px; }
+.wk-btn--tile.wk-btn--sun, .wk-btn--tile.wk-btn--sky, .wk-btn--tile.wk-btn--leaf, .wk-btn--tile.wk-btn--berry, .wk-btn--tile.wk-btn--grape, .wk-btn--tile.wk-btn--tang { --stroke: 4px; text-shadow: none; }
+.wk-btn--tile .wk-ico, .wk-btn--tile > .wk-btn__icon .wk-ico { width: 40px; height: 40px; }
+.wk-btn--tile > .wk-btn__icon { font-size: 26px; line-height: 1; }
+/* the icon at the start of a wide button */
+.wk-btn__icon { display: inline-flex; align-items: center; justify-content: center; flex: none; line-height: 1; }
+/* a key hint at the end of a button: "Esc" */
+.wk-btn__key { font: 600 11px/1 var(--wk-font); -webkit-text-stroke: 0; text-shadow: none; letter-spacing: 0.4px; color: var(--wk-ink); background: rgba(255, 255, 255, 0.75); padding: 3px 6px; border: 2px solid var(--wk-ink); border-radius: 6px; margin-left: 4px; }
+/* plain svgs dropped into a button (not from the icon set) follow the wording */
+.wk-btn svg:not(.wk-ico) { width: 1.3em; height: 1.3em; flex: none; }
+
+/* ---------- surfaces ---------- */
+/* a menu panel: cream paper, a thick edge with a light rim inside it, a lip under it */
+.wk-panel { position: relative; background: var(--wk-paper); color: var(--wk-ink); border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r); padding: 20px;
+    box-shadow: inset 0 0 0 4px rgba(255, 255, 255, 0.75), inset 0 -8px 0 rgba(120, 80, 0, 0.1), var(--wk-drop-lg), var(--wk-drop-soft); }
+.wk-panel--flat { box-shadow: inset 0 0 0 4px rgba(255, 255, 255, 0.75); }
+/* a row or box inside a panel */
+.wk-panel--inset { background: #fffdf6; border-width: 3px; border-radius: 14px; padding: 10px 12px; box-shadow: inset 0 3px 0 rgba(120, 80, 0, 0.08); }
+/* the glossy strip across the top of a panel, holding its name */
+.wk-ribbon { --c: var(--wk-sky); --c-d: var(--wk-sky-d); --c-l: var(--wk-sky-l);
+    display: flex; align-items: center; gap: 10px; margin: -20px -20px 16px; padding: 9px 18px 13px; min-height: 60px;
+    background: var(--wk-glint) 14px 8px / 32px 9px no-repeat, linear-gradient(180deg, var(--c-l), var(--c) 50%, var(--c-d));
+    border-bottom: var(--wk-line) solid var(--wk-ink); border-radius: calc(var(--wk-r) - var(--wk-line)) calc(var(--wk-r) - var(--wk-line)) 0 0; box-shadow: inset 0 -5px 0 rgba(0, 0, 40, 0.14);
+    font: 400 26px/1 var(--wk-font-d); letter-spacing: 0.6px; text-transform: uppercase; color: var(--wk-white); -webkit-text-stroke: 6px var(--wk-ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--wk-ink); }
+.wk-ribbon__text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 3px 4px; margin: -3px; }
+.wk-ribbon__text > * { font: inherit; margin: 0; }
+.wk-ribbon__right { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; -webkit-text-stroke: 0; text-shadow: none; }
+.wk-ribbon__right .wk-btn { margin: 0; }
+/* a folded sash hanging over the top edge of a panel, holding its name. Put it first inside a .wk-panel and give the panel padding-top: 46px. */
+.wk-sash { --c: var(--wk-berry); --c-d: var(--wk-berry-d); --c-l: var(--wk-berry-l);
+    position: absolute; left: 50%; top: -30px; translate: -50% 0; z-index: 2; min-width: 60%; max-width: 92%; padding: 8px 28px 13px; text-align: center; white-space: nowrap;
+    background: linear-gradient(180deg, var(--c-l), var(--c) 55%, var(--c-d)); border: var(--wk-line) solid var(--wk-ink); border-radius: 12px; box-shadow: inset 0 -5px 0 rgba(0, 0, 40, 0.14), 0 5px 0 var(--wk-ink);
+    font: 400 32px/1 var(--wk-font-d); letter-spacing: 1px; text-transform: uppercase; color: var(--wk-white); -webkit-text-stroke: 8px var(--wk-ink); paint-order: stroke fill; text-shadow: 0 4px 0 var(--wk-ink); }
+.wk-sash::before, .wk-sash::after { content: ''; position: absolute; top: 12px; width: 34px; height: calc(100% - 4px); background: var(--c-d); border: var(--wk-line) solid var(--wk-ink); z-index: -1; }
+.wk-sash::before { left: -26px; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 38% 50%); }
+.wk-sash::after { right: -26px; clip-path: polygon(0 0, 100% 0, 62% 50%, 100% 100%, 0 100%); }
+/* a HUD panel over the 3D game: dark, white text */
+.wk-plate { background: linear-gradient(180deg, rgba(48, 54, 118, 0.88), rgba(22, 26, 66, 0.92)); color: var(--wk-on-plate); border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-sm); padding: 8px 14px;
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.18), 0 5px 0 rgba(12, 14, 44, 0.55); font-family: var(--wk-font); font-weight: 600; }
+.wk-plate--pill { border-radius: var(--wk-r-pill); padding: 6px 18px 8px; }
+.wk-plate--light { background: linear-gradient(180deg, rgba(48, 54, 118, 0.62), rgba(22, 26, 66, 0.66)); }
+/* a light plate, for a card over the game that should read as paper (a player card, a result) */
+.wk-plate--paper { background: linear-gradient(180deg, #ffffff, var(--wk-paper)); color: var(--wk-ink); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.8), 0 5px 0 var(--wk-ink); }
+/* plates tinted for the two teams */
+.wk-plate--blue { background: linear-gradient(180deg, color-mix(in srgb, var(--wk-blue) 70%, #1a1e50), color-mix(in srgb, var(--wk-blue) 45%, #14183e)); }
+.wk-plate--red { background: linear-gradient(180deg, color-mix(in srgb, var(--wk-red) 70%, #1a1e50), color-mix(in srgb, var(--wk-red) 45%, #14183e)); }
+/* the dim layer behind a full-screen menu */
+.wk-scrim { position: fixed; inset: 0; background: radial-gradient(circle at 50% 35%, rgba(53, 180, 255, 0.4), rgba(24, 28, 70, 0.84) 70%); pointer-events: auto; }
+/* rays behind a menu. On an element that fills its parent. */
+.wk-sunburst { background: repeating-conic-gradient(from 0deg at 50% 42%, rgba(255, 255, 255, 0.15) 0deg 9deg, transparent 9deg 18deg), radial-gradient(circle at 50% 42%, #66ccff, #2b88ee 72%, #1f6fd6); }
+
+/* a tile you can pick: a room, an item, a player */
+.wk-card { pointer-events: auto; position: relative; display: block; text-align: left; width: 100%; cursor: pointer; font: inherit; color: var(--wk-ink);
+    background: linear-gradient(180deg, #ffffff, #f1f3fc); border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r); padding: 12px; margin: 0 0 6px;
+    box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.8), inset 0 -5px 0 rgba(0, 0, 40, 0.08), var(--wk-drop);
+    transition: transform var(--wk-smooth) var(--wk-pop), box-shadow var(--wk-quick), background var(--wk-quick); }
+.wk-card:hover { transform: translateY(-3px) rotate(-0.6deg); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.8), inset 0 -5px 0 rgba(0, 0, 40, 0.08), 0 9px 0 var(--wk-ink); }
+.wk-card:active { transform: translateY(4px); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.8), 0 2px 0 var(--wk-ink); }
+.wk-card:focus-visible { outline: 4px solid var(--wk-white); outline-offset: 3px; }
+.wk-card.is-on { background: linear-gradient(180deg, #fff6c9, var(--wk-sun-l)); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.8), 0 0 0 4px var(--wk-sun), 0 0 18px 6px rgba(255, 210, 60, 0.75), var(--wk-drop); }
+.wk-card.is-off { cursor: default; filter: grayscale(0.85); opacity: 0.7; transform: none; }
+.wk-card--static { cursor: default; } .wk-card--static:hover, .wk-card--static:active { transform: none; box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.8), inset 0 -5px 0 rgba(0, 0, 40, 0.08), var(--wk-drop); }
+/* an empty seat (dashed), a locked one (coming soon), one that lifts but isn't itself a button */
+.wk-card--slot { cursor: default; background: rgba(255, 255, 255, 0.35); border-style: dashed; box-shadow: none; color: var(--wk-ink-2); }
+.wk-card--slot:hover, .wk-card--slot:active { transform: none; box-shadow: none; }
+.wk-card--box { cursor: default; }
+.wk-card--box:active { transform: translateY(-3px) rotate(-0.6deg); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.8), 0 9px 0 var(--wk-ink); }
+.wk-card--locked { cursor: default; background: repeating-linear-gradient(135deg, var(--wk-paper-2) 0 14px, var(--wk-paper-3) 14px 28px); }
+.wk-card--locked:hover, .wk-card--locked:active { transform: none; box-shadow: var(--wk-drop); }
+
+/* a game card: a picture, a glossy name band, a badge. Set the picture with style="background-image: url(...)" and a tone with .wk-gamecard--sun and friends. */
+.wk-gamecard { --c: var(--wk-sky); --c-d: var(--wk-sky-d); --c-l: var(--wk-sky-l);
+    pointer-events: auto; position: relative; display: block; width: 100%; aspect-ratio: 4 / 3.5; padding: 0; cursor: pointer; overflow: hidden; font: inherit; color: var(--wk-ink);
+    border: 5px solid var(--wk-ink); border-radius: 26px; background: var(--c) center top / cover no-repeat; box-shadow: 0 7px 0 var(--wk-ink), 0 14px 20px rgba(20, 24, 70, 0.3);
+    transition: transform var(--wk-smooth) var(--wk-pop), box-shadow 120ms; }
+.wk-gamecard:hover { transform: translateY(-5px) rotate(-1deg) scale(1.02); }
+.wk-gamecard:active { transform: translateY(3px) scale(0.99); }
+.wk-gamecard:focus-visible { outline: 4px solid var(--wk-white); outline-offset: 3px; }
+.wk-gamecard.is-on { transform: scale(1.04); box-shadow: 0 0 0 5px var(--wk-sun), 0 0 26px 10px rgba(255, 210, 60, 0.9), 0 7px 0 var(--wk-ink); }
+.wk-gamecard.is-off { cursor: default; filter: grayscale(0.9) brightness(0.9); transform: none; }
+.wk-gamecard__name { position: absolute; left: -2px; right: -2px; bottom: -2px; padding: 8px 8px 12px; text-align: center; border-top: 5px solid var(--wk-ink);
+    background: var(--wk-glint) 16px 7px / 30px 8px no-repeat, linear-gradient(180deg, var(--c-l), var(--c) 55%, var(--c-d));
+    font: 400 clamp(18px, 2.3vw, 30px)/1 var(--wk-font-d); letter-spacing: 1px; text-transform: uppercase; white-space: nowrap; color: var(--wk-white); -webkit-text-stroke: 7px var(--wk-ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--wk-ink); }
+.wk-gamecard__badge { position: absolute; top: 8px; right: 8px; display: flex; align-items: center; gap: 5px; padding: 3px 10px 4px; font: 400 15px/1 var(--wk-font-d); color: var(--wk-ink);
+    background: var(--wk-paper); border: 3px solid var(--wk-ink); border-radius: var(--wk-r-pill); box-shadow: 0 3px 0 var(--wk-ink); }
+.wk-gamecard__badge .wk-ico { width: 17px; height: 17px; }
+.wk-gamecard__badge--live { background: var(--wk-berry); color: var(--wk-white); left: 8px; right: auto; }
+
+/* ---------- small things ---------- */
+/* an on/off choice in a row of choices */
+.wk-chip { pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 4px 16px 7px; margin: 0 0 5px;
+    font: 400 var(--wk-fs)/1 var(--wk-font-d); letter-spacing: 0.4px; color: var(--wk-ink); background: linear-gradient(180deg, #ffffff, #e6eaf8); border: 3px solid var(--wk-ink); border-radius: var(--wk-r-pill);
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 40, 0.1), 0 4px 0 var(--wk-ink); transition: transform var(--wk-quick), box-shadow var(--wk-quick), background var(--wk-quick); }
+.wk-chip:hover { transform: translateY(-1px); } .wk-chip:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--wk-ink); }
+.wk-chip.is-on { color: var(--wk-white); -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; background: linear-gradient(180deg, var(--wk-sun-l), var(--wk-sun) 55%, var(--wk-sun-d)); transform: translateY(2px); box-shadow: inset 0 -3px 0 rgba(0, 0, 40, 0.14), 0 2px 0 var(--wk-ink); }
+.wk-chip:disabled, .wk-chip.is-off { cursor: default; opacity: 0.6; }
+/* a label that isn't pressed: "HOST", "GUEST", "NEW", a count */
+.wk-tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px 4px; min-height: 24px; font: 400 13px/1 var(--wk-font-d); letter-spacing: 0.6px; text-transform: uppercase; -webkit-text-stroke: 0; text-shadow: none;
+    color: var(--wk-ink); background: var(--wk-paper-2); border: 3px solid var(--wk-ink); border-radius: var(--wk-r-pill); }
+.wk-tag--sun { background: var(--wk-sun); } .wk-tag--sky { background: var(--wk-sky); } .wk-tag--leaf { background: var(--wk-leaf); } .wk-tag--berry { background: var(--wk-berry); } .wk-tag--grape { background: var(--wk-grape); } .wk-tag--tang { background: var(--wk-tang); }
+.wk-tag .wk-ico { width: 14px; height: 14px; filter: none; stroke-width: 20px; }
+/* the red dot with a number on a button's corner */
+.wk-badge { position: absolute; top: -9px; right: -9px; min-width: 26px; height: 26px; padding: 0 6px 2px; display: flex; align-items: center; justify-content: center; -webkit-text-stroke: 0; text-shadow: none;
+    font: 400 14px/1 var(--wk-font-d); color: var(--wk-white); background: linear-gradient(180deg, var(--wk-berry), var(--wk-berry-d)); border: 3px solid var(--wk-ink); border-radius: var(--wk-r-pill); animation: wk-pop-in var(--wk-smooth) var(--wk-pop); }
+/* a key on the keyboard, in help text and prompts */
+.wk-key { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 7px 3px; margin: 0 2px; vertical-align: middle; -webkit-text-stroke: 0; text-shadow: none;
+    font: 400 15px/1 var(--wk-font-d); color: var(--wk-ink); background: linear-gradient(180deg, #ffffff, #e3e7f6); border: 3px solid var(--wk-ink); border-radius: 8px; box-shadow: inset 0 -3px 0 rgba(0, 0, 40, 0.12), 0 4px 0 var(--wk-ink); position: relative; top: -2px; }
+.wk-key--lg { min-width: 48px; height: 48px; padding: 0 10px 4px; font-size: 24px; border-width: var(--wk-line); border-radius: 12px; box-shadow: inset 0 -4px 0 rgba(0, 0, 40, 0.12), 0 6px 0 var(--wk-ink); }
+.wk-key--sm { min-width: 22px; height: 22px; padding: 0 5px 2px; font-size: 12px; border-width: 2px; border-radius: 6px; box-shadow: 0 2px 0 var(--wk-ink); top: -1px; }
+.wk-key--wide { min-width: 0; height: auto; min-height: 30px; padding: 3px 9px 5px; white-space: normal; text-align: center; line-height: 1.15; }
+/* a text field */
+.wk-input { pointer-events: auto; width: 100%; min-height: 50px; padding: 8px 16px; font: 600 var(--wk-fs)/1.2 var(--wk-font); color: var(--wk-ink);
+    background: var(--wk-white); border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-sm); box-shadow: inset 0 4px 0 rgba(29, 35, 80, 0.12); outline: none; }
+.wk-input::placeholder { color: var(--wk-ink-3); font-weight: 500; }
+.wk-input:focus { border-color: var(--wk-sky-d); box-shadow: inset 0 4px 0 rgba(29, 35, 80, 0.12), 0 0 0 4px var(--wk-sky-l); }
+.wk-input.is-bad { border-color: var(--wk-berry-d); box-shadow: 0 0 0 4px var(--wk-berry-l); }
+
+/* the row of sections along the top or side of a menu */
+.wk-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.wk-tab { pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 18px 9px;
+    font: 400 var(--wk-fs-lg)/1 var(--wk-font-d); letter-spacing: 0.5px; text-transform: uppercase; color: var(--wk-ink); background: linear-gradient(180deg, #ffffff, var(--wk-paper-2)); border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-sm);
+    box-shadow: inset 0 -4px 0 rgba(0, 0, 40, 0.1), 0 5px 0 var(--wk-ink); transition: transform var(--wk-quick), box-shadow var(--wk-quick), background var(--wk-quick); }
+.wk-tab:hover { transform: translateY(-1px); filter: brightness(1.04); }
+.wk-tab.is-on { color: var(--wk-white); -webkit-text-stroke: 5px var(--wk-ink); paint-order: stroke fill; background: linear-gradient(180deg, var(--wk-sun-l), var(--wk-sun) 55%, var(--wk-sun-d)); transform: translateY(3px); box-shadow: inset 0 -4px 0 rgba(0, 0, 40, 0.14), 0 2px 0 var(--wk-ink); }
+.wk-tab:focus-visible { outline: 4px solid var(--wk-white); outline-offset: 3px; }
+
+/* a bar that fills: health, energy, a timer, loading. Set --v from 0 to 1. */
+.wk-bar { --v: 1; --fill: var(--wk-leaf); --fill-d: var(--wk-leaf-d); position: relative; height: 22px; background: #262b63; border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-pill); overflow: hidden; box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.35); }
+.wk-bar::before { content: ''; position: absolute; inset: 0; width: calc(var(--v) * 100%); border-radius: var(--wk-r-pill); transition: width 160ms ease-out;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--fill) 55%, white), var(--fill) 45%, var(--fill-d)); box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.5); }
+.wk-bar--sun { --fill: var(--wk-sun); --fill-d: var(--wk-sun-d); } .wk-bar--sky { --fill: var(--wk-sky); --fill-d: var(--wk-sky-d); } .wk-bar--berry { --fill: var(--wk-berry); --fill-d: var(--wk-berry-d); }
+.wk-bar--grape { --fill: var(--wk-grape); --fill-d: var(--wk-grape-d); } .wk-bar--tang { --fill: var(--wk-tang); --fill-d: var(--wk-tang-d); }
+.wk-bar--lg { height: 30px; } .wk-bar--sm { height: 14px; border-width: 3px; }
+.wk-plate .wk-bar { background: rgba(10, 12, 40, 0.7); }
+
+/* a square picture of a player's head, with the edge */
+.wk-head { display: inline-block; width: 48px; height: 48px; flex: none; background: linear-gradient(180deg, #8fd8ff, #3aa9ff); border: var(--wk-line) solid var(--wk-ink); border-radius: 14px; overflow: hidden; object-fit: cover; box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.55); }
+.wk-head--lg { width: 84px; height: 84px; border-radius: 20px; } .wk-head--sm { width: 32px; height: 32px; border-radius: 10px; border-width: 3px; box-shadow: none; }
+.wk-head.is-empty { background: linear-gradient(var(--wk-sky-l), var(--wk-paper-2)); }
+
+/* a message that slides in for a moment */
+.wk-toast { display: inline-flex; align-items: center; gap: 10px; padding: 10px 20px 12px; font: 600 var(--wk-fs)/1.2 var(--wk-font); color: var(--wk-ink);
+    background: linear-gradient(180deg, #ffffff, var(--wk-paper)); border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-pill); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.8), var(--wk-drop); animation: wk-pop-in var(--wk-smooth) var(--wk-pop); }
+
+/* layout helpers */
+.wk-row { display: flex; align-items: center; gap: 10px; } .wk-row--wrap { flex-wrap: wrap; } .wk-row--between { justify-content: space-between; }
+.wk-col { display: flex; flex-direction: column; gap: 10px; }
+.wk-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.wk-scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--wk-ink-3) transparent; pointer-events: auto; }
+
+/* ---------- screens ---------- */
+/* a full-screen menu over the game: rays behind, a header (Back, the name), a body that scrolls, a footer for the big buttons */
+.wk-screen { position: fixed; inset: 0; z-index: var(--wk-z-screen); display: flex; flex-direction: column; pointer-events: auto; color: var(--wk-ink);
+    padding: var(--wk-safe-t) max(16px, env(safe-area-inset-right)) var(--wk-safe-b) max(16px, env(safe-area-inset-left));
+    background: repeating-conic-gradient(from 0deg at 50% 42%, rgba(255, 255, 255, 0.14) 0deg 9deg, transparent 9deg 18deg), radial-gradient(circle at 50% 42%, #66ccff, #2b88ee 72%, #1f6fd6);
+    animation: wk-fade-in 160ms ease-out both; }
+.wk-screen > * { width: 100%; max-width: 1220px; margin-left: auto; margin-right: auto; }
+.wk-screen__head { display: flex; align-items: center; gap: 16px; flex: none; min-height: 62px; margin-bottom: 12px; animation: wk-drop-in 320ms var(--wk-pop) both; }
+.wk-screen__head .wk-btn { margin-bottom: 0; }
+.wk-screen__name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
+.wk-screen__name .wk-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 6px 6px 10px; }
+.wk-screen__icon { font-size: 38px; line-height: 1; }
+.wk-screen__icon .wk-ico { width: 46px; height: 46px; }
+.wk-screen__body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 8px 16px; margin-top: -4px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.5) transparent;
+    animation: wk-rise-in 300ms var(--wk-pop) both; }
+.wk-screen__foot { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px 14px; flex: none; padding-top: 10px; }
+.wk-screen__foot .wk-btn { margin-bottom: 6px; }
+/* a smaller box in the middle of the screen (a question, a login, a notice) */
+.wk-dialog { position: fixed; inset: 0; z-index: var(--wk-z-screen); display: flex; align-items: center; justify-content: center; pointer-events: auto;
+    padding: var(--wk-safe-t) var(--wk-safe-r) var(--wk-safe-b) var(--wk-safe-l); background: rgba(24, 28, 70, 0.62); animation: wk-fade-in 160ms ease-out both; }
+.wk-dialog > .wk-panel { width: min(540px, 100%); max-height: 100%; overflow-y: auto; animation: wk-pop-in var(--wk-smooth) var(--wk-pop) both; }
+
+/* ---------- controls ---------- */
+/* on / off: a chunky switch */
+.wk-switch { pointer-events: auto; cursor: pointer; position: relative; display: inline-flex; align-items: center; flex: none; width: 82px; height: 44px; padding: 0; margin: 0 0 5px;
+    font: 400 13px/1 var(--wk-font-d); letter-spacing: 0.6px; color: var(--wk-ink-2); background: #cfd5ee; border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-pill);
+    box-shadow: inset 0 4px 0 rgba(29, 35, 80, 0.2), 0 4px 0 var(--wk-ink); transition: background var(--wk-smooth); }
+.wk-switch::before { content: 'OFF'; position: absolute; right: 10px; }
+.wk-switch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 30px; height: 30px; background: linear-gradient(180deg, #ffffff, #dfe4f5); border: 3px solid var(--wk-ink); border-radius: 50%;
+    box-shadow: 0 2px 0 var(--wk-ink); transition: transform var(--wk-smooth) var(--wk-pop); }
+.wk-switch.is-on { color: var(--wk-white); background: linear-gradient(180deg, var(--wk-leaf-l), var(--wk-leaf) 55%, var(--wk-leaf-d)); }
+.wk-switch.is-on::before { content: 'ON'; right: auto; left: 13px; -webkit-text-stroke: 3px var(--wk-ink); paint-order: stroke fill; }
+.wk-switch.is-on::after { transform: translateX(38px); }
+.wk-switch:active::after { width: 34px; }
+.wk-switch:focus-visible { outline: 4px solid var(--wk-white); outline-offset: 3px; }
+.wk-switch:disabled { cursor: default; opacity: 0.6; }
+
+/* one of a few, side by side: a segmented bar */
+.wk-seg { display: inline-flex; flex-wrap: wrap; padding: 4px; gap: 4px; background: #dfe3f4; border: var(--wk-line) solid var(--wk-ink); border-radius: 16px; box-shadow: inset 0 4px 0 rgba(29, 35, 80, 0.14); }
+.wk-seg__opt { pointer-events: auto; cursor: pointer; min-height: 38px; padding: 4px 14px 6px; font: 400 var(--wk-fs)/1 var(--wk-font-d); letter-spacing: 0.4px; color: var(--wk-ink-2); background: transparent; border: 3px solid transparent; border-radius: 11px;
+    transition: transform var(--wk-quick), background var(--wk-quick); }
+.wk-seg__opt:hover { color: var(--wk-ink); background: rgba(255, 255, 255, 0.6); }
+.wk-seg__opt.is-on { color: var(--wk-white); -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; background: linear-gradient(180deg, var(--wk-sun-l), var(--wk-sun) 55%, var(--wk-sun-d)); border-color: var(--wk-ink); box-shadow: inset 0 -3px 0 rgba(0, 0, 40, 0.14), 0 3px 0 var(--wk-ink); transform: translateY(-1px); }
+.wk-seg__opt:focus-visible { outline: 3px solid var(--wk-sky-d); outline-offset: 1px; }
+.wk-seg__opt:disabled { cursor: default; } .wk-seg__opt:disabled:not(.is-on) { opacity: 0.45; }
+
+/* a slider: <input type="range" class="wk-range" style="--v: 0.4"> (--v from 0 to 1 fills the track) */
+.wk-range { --v: 0.5; pointer-events: auto; -webkit-appearance: none; appearance: none; width: 100%; height: 38px; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }
+.wk-range::-webkit-slider-runnable-track { height: 18px; border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-pill);
+    background: linear-gradient(90deg, var(--wk-sky) calc(var(--v) * 100%), #262b63 calc(var(--v) * 100%)); box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.25); }
+.wk-range::-moz-range-track { height: 10px; border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-pill); background: #262b63; }
+.wk-range::-moz-range-progress { height: 10px; border-radius: var(--wk-r-pill); background: var(--wk-sky); }
+.wk-range::-webkit-slider-thumb { -webkit-appearance: none; width: 34px; height: 34px; margin-top: -12px; background: linear-gradient(180deg, #ffffff, #dfe4f5); border: var(--wk-line) solid var(--wk-ink); border-radius: 50%; box-shadow: 0 4px 0 var(--wk-ink); transition: transform var(--wk-quick); }
+.wk-range::-moz-range-thumb { width: 26px; height: 26px; background: var(--wk-white); border: var(--wk-line) solid var(--wk-ink); border-radius: 50%; box-shadow: 0 4px 0 var(--wk-ink); }
+.wk-range:active::-webkit-slider-thumb { transform: scale(1.12); }
+.wk-range:focus-visible { outline: 3px solid var(--wk-sky-d); outline-offset: 2px; border-radius: var(--wk-r-pill); }
+.wk-range:disabled { cursor: default; opacity: 0.6; }
+
+/* a round colour you can pick */
+.wk-swatch { pointer-events: auto; cursor: pointer; width: 44px; height: 44px; flex: none; padding: 0; border: var(--wk-line) solid var(--wk-ink); border-radius: 50%; box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.4), inset 0 -4px 0 rgba(0, 0, 40, 0.18), 0 4px 0 var(--wk-ink);
+    transition: transform var(--wk-quick) var(--wk-pop); }
+.wk-swatch:hover { transform: translateY(-2px) scale(1.06); }
+.wk-swatch.is-on { box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.4), 0 0 0 3px var(--wk-white), 0 0 0 7px var(--wk-sun), 0 0 0 10px var(--wk-ink); transform: scale(1.08); }
+.wk-swatch:focus-visible { outline: 3px solid var(--wk-sky-d); outline-offset: 4px; }
+
+/* ---------- messages ---------- */
+/* a strip that drops in from the top: announcements, the message of the day */
+.wk-banner { --c: var(--wk-grape); --c-d: var(--wk-grape-d); --c-l: var(--wk-grape-l);
+    pointer-events: auto; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 28px 16px; max-width: min(720px, 92vw); text-align: center;
+    font: 600 var(--wk-fs-lg)/1.2 var(--wk-font); color: var(--wk-white); background: linear-gradient(180deg, var(--c-l), var(--c) 50%, var(--c-d)); border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r);
+    box-shadow: var(--wk-shine), var(--wk-drop-lg), var(--wk-drop-soft); text-shadow: 0 2px 0 rgba(29, 35, 80, 0.6); animation: wk-banner-in 520ms var(--wk-pop) both; }
+.wk-banner__head { font: 400 var(--wk-fs-sm)/1 var(--wk-font-d); letter-spacing: 1.5px; text-transform: uppercase; color: var(--wk-sun-l); }
+.wk-banner--sun { --c: var(--wk-sun); --c-d: var(--wk-sun-d); --c-l: var(--wk-sun-l); color: var(--wk-ink); text-shadow: none; } .wk-banner--sun .wk-banner__head { color: var(--wk-ink-2); }
+/* a big number in the middle (a countdown) */
+.wk-count { font: 400 130px/1 var(--wk-font-d); color: var(--wk-sun); -webkit-text-stroke: 20px var(--wk-ink); paint-order: stroke fill; text-shadow: 0 10px 0 var(--wk-ink); animation: wk-count 1s var(--wk-pop) both; }
+/* a coloured dot before a status (online, connecting, offline) */
+.wk-dot { display: inline-block; width: 14px; height: 14px; flex: none; border-radius: 50%; background: var(--wk-ink-3); border: 3px solid var(--wk-ink); }
+.wk-dot--leaf { background: var(--wk-leaf); } .wk-dot--sun { background: var(--wk-sun); animation: wk-blink 0.7s ease-in-out infinite alternate; } .wk-dot--berry { background: var(--wk-berry); }
+/* a short line of help or news inside a panel */
+.wk-note { display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-weight: 600; font-size: var(--wk-fs-sm); line-height: 1.3; color: var(--wk-ink);
+    background: color-mix(in srgb, var(--wk-sky-l) 55%, white); border: 3px solid var(--wk-ink); border-radius: var(--wk-r-sm); }
+.wk-note--sun { background: color-mix(in srgb, var(--wk-sun-l) 60%, white); } .wk-note--berry { background: color-mix(in srgb, var(--wk-berry-l) 50%, white); }
+.wk-note--leaf { background: color-mix(in srgb, var(--wk-leaf-l) 55%, white); } .wk-note--grape { background: color-mix(in srgb, var(--wk-grape-l) 50%, white); }
+.wk-note__icon { font-size: 22px; flex: none; }
+/* waiting */
+.wk-spin { width: 50px; height: 50px; border: 7px solid rgba(255, 255, 255, 0.4); border-top-color: var(--wk-sun); border-radius: 50%; animation: wk-turn 0.8s linear infinite; }
+/* a section name inside a menu body, on the backdrop */
+.wk-heading { display: flex; align-items: center; gap: 10px; margin: 18px 2px 10px; font: 400 24px/1 var(--wk-font-d); letter-spacing: 0.6px; text-transform: uppercase; color: var(--wk-white); -webkit-text-stroke: 6px var(--wk-ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--wk-ink); }
+.wk-heading:first-child { margin-top: 2px; }
+.wk-panel .wk-heading { color: var(--wk-ink); -webkit-text-stroke: 0; text-shadow: none; font-size: var(--wk-fs-lg); }
+
+/* ---------- tones ---------- */
+/* a tone on anything: sets the three colours glossy things read. Kept after the pieces above so it wins over their own defaults. */
+.wk-tone--sun, .wk-btn--sun, .wk-ribbon--sun, .wk-sash--sun, .wk-gamecard--sun { --c: var(--wk-sun); --c-d: var(--wk-sun-d); --c-l: var(--wk-sun-l); }
+.wk-tone--sky, .wk-btn--sky, .wk-ribbon--sky, .wk-sash--sky, .wk-gamecard--sky { --c: var(--wk-sky); --c-d: var(--wk-sky-d); --c-l: var(--wk-sky-l); }
+.wk-tone--leaf, .wk-btn--leaf, .wk-ribbon--leaf, .wk-sash--leaf, .wk-gamecard--leaf { --c: var(--wk-leaf); --c-d: var(--wk-leaf-d); --c-l: var(--wk-leaf-l); }
+.wk-tone--berry, .wk-btn--berry, .wk-ribbon--berry, .wk-sash--berry, .wk-gamecard--berry { --c: var(--wk-berry); --c-d: var(--wk-berry-d); --c-l: var(--wk-berry-l); }
+.wk-tone--grape, .wk-btn--grape, .wk-ribbon--grape, .wk-sash--grape, .wk-gamecard--grape { --c: var(--wk-grape); --c-d: var(--wk-grape-d); --c-l: var(--wk-grape-l); }
+.wk-tone--tang, .wk-btn--tang, .wk-ribbon--tang, .wk-sash--tang, .wk-gamecard--tang { --c: var(--wk-tang); --c-d: var(--wk-tang-d); --c-l: var(--wk-tang-l); }
+
+/* ---------- motion ---------- */
+@keyframes wk-fade-in { 0% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes wk-rise-in { 0% { translate: 0 26px; opacity: 0; } 100% { translate: 0 0; opacity: 1; } }
+@keyframes wk-banner-in { 0% { translate: 0 -140%; rotate: -3deg; } 60% { translate: 0 6%; rotate: 1deg; } 100% { translate: 0 0; rotate: 0deg; } }
+@keyframes wk-count { 0% { scale: 2.2; opacity: 0; } 30% { scale: 0.92; opacity: 1; } 55% { scale: 1.04; } 100% { scale: 1; } }
+@keyframes wk-blink { to { opacity: 0.35; } }
+@keyframes wk-turn { to { rotate: 360deg; } }
+/* these animate `scale`, `translate` and `rotate`, not `transform`, so an element centred with transform: translate(-50%, -50%) stays centred */
+@keyframes wk-pop-in { 0% { scale: 0.6; opacity: 0; } 100% { scale: 1; opacity: 1; } }
+@keyframes wk-drop-in { 0% { translate: 0 -24px; scale: 0.96; opacity: 0; } 100% { translate: 0 0; scale: 1; opacity: 1; } }
+@keyframes wk-wiggle { 0%, 100% { rotate: -2.5deg; } 50% { rotate: 2.5deg; } }
+@keyframes wk-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -6px; } }
+@keyframes wk-pulse { 0%, 100% { scale: 1; } 50% { scale: 1.07; } }
+@keyframes wk-shake { 0%, 100% { translate: 0 0; } 25% { translate: -5px 0; } 75% { translate: 5px 0; } }
+.wk-pop-in { animation: wk-pop-in var(--wk-smooth) var(--wk-pop) both; }
+.wk-drop-in { animation: wk-drop-in 320ms var(--wk-pop) both; }
+.wk-wiggle { animation: wk-wiggle 1.6s ease-in-out infinite; }
+.wk-bob { animation: wk-bob 2.2s ease-in-out infinite; }
+.wk-pulse { animation: wk-pulse 1.1s ease-in-out infinite; }
+.wk-shake { animation: wk-shake 0.3s ease-in-out 2; }
+
+/* phones: smaller lettering and tighter panels, same tap sizes */
+@media (max-width: 700px), (max-height: 480px) {
+    :root { --wk-fs-xxl: 36px; --wk-fs-xl: 24px; --wk-fs-lg: 18px; --wk-r: 18px; }
+    .wk-title { -webkit-text-stroke-width: 8px; text-shadow: 0 4px 0 var(--wk-ink); }
+    .wk-panel { padding: 14px; } .wk-ribbon { margin: -14px -14px 12px; padding: 8px 14px 11px; min-height: 52px; font-size: 22px; }
+    .wk-sash { font-size: 24px; top: -24px; padding: 6px 20px 10px; -webkit-text-stroke-width: 6px; }
+    .wk-btn--lg { min-height: 56px; padding: 8px 22px 12px; font-size: 22px; }
+    .wk-btn--xl { min-height: 78px; padding: 10px 40px 16px; font-size: 44px; border-radius: 42px; }
+    .wk-btn--xl.wk-btn--sun, .wk-btn--xl.wk-btn--sky, .wk-btn--xl.wk-btn--leaf, .wk-btn--xl.wk-btn--berry, .wk-btn--xl.wk-btn--grape, .wk-btn--xl.wk-btn--tang { --stroke: 9px; text-shadow: 0 4px 0 var(--wk-ink); }
+    .wk-btn--tile { width: 72px; min-width: 72px; min-height: 72px; font-size: 11px; } .wk-btn--tile .wk-ico { width: 34px; height: 34px; }
+    .wk-screen__head { min-height: 50px; margin-bottom: 8px; gap: 10px; }
+    .wk-screen__icon .wk-ico { width: 34px; height: 34px; }
+    .wk-count { font-size: 96px; -webkit-text-stroke-width: 15px; }
+    .wk-gamecard { border-width: 4px; border-radius: 20px; } .wk-gamecard__name { border-top-width: 4px; padding: 6px 6px 9px; -webkit-text-stroke-width: 5px; }
+}
+/* people who ask for less motion get none of the bouncing */
+@media (prefers-reduced-motion: reduce) {
+    .wk-btn, .wk-card, .wk-gamecard, .wk-chip, .wk-tab, .wk-switch, .wk-switch::after, .wk-seg__opt, .wk-swatch { transition: none; }
+    .wk-pop-in, .wk-drop-in, .wk-wiggle, .wk-bob, .wk-pulse, .wk-shake, .wk-badge, .wk-toast,
+    .wk-screen, .wk-screen__head, .wk-screen__body, .wk-dialog, .wk-dialog > .wk-panel, .wk-banner, .wk-count, .wk-dot--sun { animation: none; }
+    .wk-card:hover, .wk-card--box:active, .wk-gamecard:hover, .wk-swatch:hover { transform: none; }
+}
+
+/* ---------- added for the app screens (main menu, HUD, lobbies) ---------- */
+/* little "spark" marks beside the most important thing on a screen (PLAY, the title, the clock, a prompt).
+   <svg class="wk-spark"> from the Sparks wrapper; .wk-spark--r points the other way. Its colour is `color`. */
+.wk-spark { display: inline-block; width: 0.9em; height: 0.9em; flex: none; vertical-align: middle; overflow: visible; color: var(--wk-sun); pointer-events: none;
+    animation: wk-spark 1.6s ease-in-out infinite; transform-origin: 100% 50%; }
+.wk-spark--r { transform-origin: 0% 50%; scale: -1 1; }
+.wk-spark rect { fill: currentColor; stroke: var(--wk-ink); stroke-width: 3px; paint-order: stroke fill; }
+.wk-spark--white { color: var(--wk-white); } .wk-spark--berry { color: var(--wk-berry); } .wk-spark--sky { color: var(--wk-sky-l); }
+@keyframes wk-spark { 0%, 100% { opacity: 1; translate: 0 0; } 50% { opacity: 0.75; translate: -2px 0; } }
+.wk-spark--r { animation-name: wk-spark-r; } @keyframes wk-spark-r { 0%, 100% { opacity: 1; translate: 0 0; } 50% { opacity: 0.75; translate: 2px 0; } }
+/* a round button (the menu and chat buttons over the game) */
+.wk-btn--round { border-radius: 50%; }
+.wk-btn--round.wk-btn--sm { border-radius: 50%; }
+/* a label between two lines, inside a panel: "—— SETTINGS ——" */
+.wk-rule { display: flex; align-items: center; gap: 12px; margin: 14px 2px 10px; font: 400 var(--wk-fs-sm)/1 var(--wk-font-d); letter-spacing: 1px; text-transform: uppercase; color: var(--wk-ink-2); }
+.wk-rule::before, .wk-rule::after { content: ''; flex: 1; height: 3px; border-radius: 3px; background: var(--wk-ink); opacity: 0.85; }
+@media (prefers-reduced-motion: reduce) { .wk-spark { animation: none; } }

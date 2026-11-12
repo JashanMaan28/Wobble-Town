@@ -1,0 +1,243 @@
+/* Wobbly Smash HUD on the Wobble kit (kit.css), matching art/refs/ui-hud.png: a blue-versus-red score pill with the
+   clock, glossy blocks with a 4px ink edge, a lighter top, a darker bottom and a glint; big outlined numbers
+   (.wk-num); sticker icons; round action buttons with cooldown sweeps and seconds; huge outlined banners with spark
+   marks; a cream results panel with a sash. Every class starts with smash-. Colours only from --wk-* (the banners use
+   the colour the game hands them). */
+.smash-hud {
+    --kx: max(16px, env(safe-area-inset-left)); --kr: max(16px, env(safe-area-inset-right));
+    --kt: max(10px, env(safe-area-inset-top)); --kb: max(16px, env(safe-area-inset-bottom));
+    position: fixed; inset: 0; z-index: 16; pointer-events: none; user-select: none; -webkit-user-select: none;
+    font-family: var(--wk-font); font-weight: 600; color: var(--wk-on-plate); line-height: 1.2;
+}
+.smash-hud *, .smash-hud *::before, .smash-hud *::after { box-sizing: border-box; }
+.smash-hud .wk-key { font-size: 12px; min-width: 22px; height: 22px; padding: 0 5px 2px; margin: 0 1px; border-radius: 6px; }
+.smash-hud .wk-tag .wk-ico { width: 15px; height: 15px; }
+.smash-flash { position: absolute; inset: 0; background: var(--wk-white); opacity: 0; }
+.smash-frost { position: absolute; inset: 0; opacity: 0; transition: opacity 0.2s; box-shadow: inset 0 0 140px 50px color-mix(in srgb, var(--wk-sky-l) 85%, transparent); }
+
+/* spark marks either side of a big word (the reference's VICTORY) */
+.smash-spark { width: 0.42em; height: 0.62em; flex: none; overflow: visible; }
+.smash-spark.is-r { transform: scaleX(-1); }
+.smash-spark__edge { fill: none; stroke: var(--wk-ink); stroke-width: 13; stroke-linecap: round; }
+.smash-spark__fill { fill: none; stroke: var(--wk-sun); stroke-width: 6; stroke-linecap: round; }
+.smash-big { display: inline-flex; align-items: center; gap: 0.12em; font-size: 100px; line-height: 1; }
+
+/* the score pill at the top: HOME blue on the left, AWAY red on the right, the clock in a cream pill between */
+.smash-top { position: absolute; top: var(--kt); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.smash-score { position: relative; display: flex; align-items: center; height: 72px; border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-pill); overflow: hidden;
+    background: var(--wk-glint) 22px 8px / 30px 9px no-repeat,
+        linear-gradient(180deg, rgba(255, 255, 255, 0.35), transparent 45%, rgba(0, 0, 40, 0.18)),
+        linear-gradient(90deg, var(--wk-blue) 0 50%, var(--wk-red) 50% 100%);
+    box-shadow: inset 0 -5px 0 rgba(0, 0, 40, 0.16), var(--wk-drop), 0 10px 14px rgba(20, 24, 70, 0.26); }
+.smash-side { display: flex; align-items: center; gap: 6px; padding: 0 16px; min-width: 112px; }
+.smash-side.home { justify-content: flex-start; } .smash-side.away { justify-content: flex-end; }
+.smash-side .lbl { font-size: 12px; -webkit-text-stroke-width: 4px; writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: 1px; }
+.smash-side.away .lbl { transform: none; }
+.smash-num { --size: 50px; min-width: 1.2em; text-align: center; transition: transform 0.2s var(--wk-pop); }
+.smash-num.is-pop { transform: scale(1.3) rotate(-4deg); }
+.smash-mid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: 52px; padding: 0 16px 2px; min-width: 128px; color: var(--wk-ink);
+    background: linear-gradient(180deg, #ffffff, var(--wk-paper)); border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-pill); box-shadow: inset 0 -4px 0 rgba(120, 80, 0, 0.12); }
+.smash-mid .clock { display: flex; align-items: center; gap: 5px; font: 400 26px / 1 var(--wk-font-d); font-variant-numeric: tabular-nums; }
+.smash-mid .clock .wk-ico { width: 24px; height: 24px; }
+.smash-mid .tgt { font: 400 10px / 1 var(--wk-font-d); letter-spacing: 0.8px; text-transform: uppercase; color: var(--wk-ink-2); white-space: nowrap; }
+.smash-touches { display: flex; align-items: center; gap: 6px; padding: 4px 12px 6px; }
+.smash-touches .wk-cap { font-size: 12px; -webkit-text-stroke-width: 3px; margin-right: 2px; }
+.smash-touches i { width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--wk-ink); background: rgba(255, 255, 255, 0.16); }
+.smash-touches i.on { background: linear-gradient(180deg, var(--wk-sun-l), var(--wk-sun) 55%, var(--wk-sun-d)); box-shadow: 0 0 0 2px var(--wk-sun); }
+
+/* your level and tasks, top right */
+.smash-prog { position: absolute; top: max(12px, var(--kt)); right: var(--kr); width: 260px; display: flex; flex-direction: column; gap: 10px; }
+.smash-level { display: flex; align-items: center; gap: 10px; padding: 6px 12px 8px 8px; }
+.smash-lvl { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 46px; height: 46px; }
+.smash-lvl .wk-ico { position: absolute; inset: 0; width: 46px; height: 46px; stroke-width: 18px; }
+.smash-lvl .wk-num { --size: 18px; position: relative; margin-top: 3px; }
+.smash-xpw { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.smash-xp { height: 18px; border-width: 3px; }
+.smash-xpw .wk-cap { font-size: 12px; -webkit-text-stroke-width: 3px; font-variant-numeric: tabular-nums; }
+.smash-tasks { padding: 8px 12px 10px; }
+.smash-tasks h3 { display: flex; align-items: center; gap: 5px; margin: 0; font: 400 var(--wk-fs-xs) / 1 var(--wk-font-d); letter-spacing: 1px; text-transform: uppercase; color: var(--wk-on-plate-2); }
+.smash-tasks h3 .wk-ico { width: 16px; height: 16px; }
+.smash-task { margin-top: 8px; }
+.smash-task .t { display: flex; justify-content: space-between; gap: 8px; font-size: var(--wk-fs-sm); font-weight: 600; margin-bottom: 4px; }
+.smash-task .t span:last-child { display: flex; align-items: center; gap: 3px; color: var(--wk-on-plate-2); white-space: nowrap; font: 400 var(--wk-fs-sm) / 1 var(--wk-font-d); font-variant-numeric: tabular-nums; }
+.smash-task .t .wk-ico { width: 16px; height: 16px; stroke-width: 22px; filter: none; }
+.smash-task.done .t span:last-child { color: var(--wk-leaf); }
+.smash-task .bar { height: 14px; }
+
+/* aiming */
+.smash-reticle { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border: 3px solid var(--wk-white); border-radius: 50%; box-shadow: 0 0 0 3px var(--wk-ink), inset 0 0 0 2px var(--wk-ink); }
+.smash-reticle::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; background: var(--wk-white); border: 1.5px solid var(--wk-ink); border-radius: 50%; }
+.smash-charge { position: absolute; left: 50%; top: calc(50% + 26px); width: 110px; margin-left: -55px; --v: 0; --fill: var(--wk-white); --fill-d: #c6cdec; opacity: 0; transition: opacity var(--wk-quick); }
+.smash-charge::before { transition: none; }
+.smash-charge.on { opacity: 1; }
+.smash-charge.full { --fill: var(--wk-sun); --fill-d: var(--wk-sun-d); box-shadow: 0 0 0 3px var(--wk-sun); animation: wk-pulse 0.5s ease-in-out infinite; }
+
+/* messages: Your serve, FROZEN!, the pass hint */
+.smash-msg { position: absolute; left: 0; right: 0; top: 39%; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 0 12px; }
+.smash-msg b { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; animation: smash-in 420ms var(--wk-pop) both; padding: 4px 6px 8px; }
+.smash-msg b .wk-ico { width: 1em; height: 1em; }
+.smash-msg small { font: 400 var(--wk-fs) / 1.2 var(--wk-font-d); letter-spacing: 0.3px; max-width: 100%; padding: 6px 16px 8px; animation: wk-drop-in 320ms var(--wk-pop) both; }
+
+/* watching: a bar at the bottom */
+.smash-msg.smash-watchbar { top: auto; bottom: var(--kb); left: 50%; right: auto; transform: translateX(-50%); flex-direction: row; gap: 14px; padding: 8px 10px 8px 14px; max-width: calc(100vw - 24px); text-align: left; }
+.smash-watchtx { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.smash-watchtag { display: flex; align-items: center; gap: 8px; white-space: nowrap; font: 400 var(--wk-fs-lg) / 1 var(--wk-font-d); letter-spacing: 0.4px; }
+.smash-watchtag b { padding: 0; animation: none; }
+.smash-watchbar small { display: flex; align-items: center; gap: 4px; font-size: var(--wk-fs-sm); color: var(--wk-on-plate-2); white-space: nowrap; animation: none; padding: 0; font-family: var(--wk-font); }
+.smash-watchbar small .wk-ico { width: 16px; height: 16px; }
+.smash-dot { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--wk-ink); box-shadow: 0 0 0 2px var(--wk-white); flex: none; }
+.smash-watchbtns { display: flex; gap: 8px; flex: none; align-items: center; }
+.smash-watchbtns .wk-btn { margin-bottom: 6px; }
+
+/* the big banners: 3 2 1, GO!, POINT, FREEZE! */
+.smash-banner { position: absolute; left: 0; right: 0; top: 16%; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; opacity: 0; padding: 0 12px; }
+.smash-banner .big { font-size: 1em; -webkit-text-stroke-width: 0.13em; text-shadow: 0 0.08em 0 var(--wk-ink); letter-spacing: 2px; white-space: nowrap; padding: 0.05em 0.04em 0.1em; }
+.smash-banner.count .smash-big { font-size: 150px; }
+.smash-banner .small { font: 400 var(--wk-fs-lg) / 1.1 var(--wk-font-d); letter-spacing: 0.4px; padding: 6px 18px 8px; }
+.smash-banner.show { animation: smash-in 0.45s var(--wk-pop) forwards; }
+.smash-banner.out { animation: smash-out 0.35s ease forwards; }
+@keyframes smash-in { from { opacity: 0; transform: scale(0.35) rotate(-6deg); } to { opacity: 1; transform: none; } }
+@keyframes smash-out { from { opacity: 1; } to { opacity: 0; transform: scale(1.15); } }
+
+/* the ultimate bar (a sticker on a big bar, like the reference's energy bar) and the actions, bottom centre */
+.smash-bottom { position: absolute; left: 50%; bottom: var(--kb); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.smash-ult { position: relative; display: flex; align-items: center; width: 360px; }
+.smash-ult-ico { position: relative; z-index: 2; width: 54px; height: 54px; margin-right: -22px; stroke-width: 22px; filter: drop-shadow(0 3px 0 var(--wk-ink)); }
+.smash-ultbar { position: relative; flex: 1; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 2px 28px; overflow: hidden;
+    background: #262b63; border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-pill); box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.35), 0 5px 0 rgba(12, 14, 44, 0.55); }
+.smash-ultbar > * { position: relative; z-index: 1; }
+.smash-ultbar .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; z-index: 0; border-radius: var(--wk-r-pill);
+    background: linear-gradient(180deg, var(--wk-grape-l), var(--wk-grape) 45%, var(--wk-grape-d)); box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.45); }
+.smash-ultbar .wk-key { top: 0; flex: none; }
+.smash-ultbar .n { flex: 1; font-size: var(--wk-fs-lg); -webkit-text-stroke-width: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 3px 2px 4px; }
+.smash-ultbar .p { font-size: var(--wk-fs-lg); -webkit-text-stroke-width: 4px; font-variant-numeric: tabular-nums; }
+.smash-ult.ready .smash-ultbar { box-shadow: 0 0 0 4px var(--wk-sun), 0 0 20px 4px rgba(255, 210, 60, 0.6), 0 5px 0 4px var(--wk-ink); }
+.smash-ult.ready .smash-ultbar .fill { background: linear-gradient(180deg, var(--wk-sun-l), var(--wk-sun) 45%, var(--wk-sun-d)); }
+.smash-ult.ready { animation: wk-pulse 0.9s ease-in-out infinite; }
+.smash-actions { display: flex; gap: 16px; align-items: flex-end; }
+
+/* a round glossy action button: the ring and a dark sweep show the cooldown, seconds under the icon */
+.smash-act { --el: var(--wk-sky); display: flex; flex-direction: column; align-items: center; gap: 7px; }
+.smash-act:nth-child(1) { --el: var(--wk-leaf); } .smash-act.big { --el: var(--wk-sun); } .smash-act:nth-child(3) { --el: var(--wk-sky); } .smash-act:nth-child(4) { --el: var(--wk-grape-l); }
+.smash-act .l { font-size: var(--wk-fs-sm); -webkit-text-stroke-width: 4px; padding: 2px 3px 3px; }
+.smash-act .c { --p: 0%; position: relative; width: 66px; height: 66px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: var(--wk-glint) 14px 10px / 18px 6px no-repeat, radial-gradient(circle at 50% 38%, #4a539e, #262c6b 58%, #171b4a);
+    border: var(--wk-line) solid var(--wk-ink); box-shadow: 0 5px 0 var(--wk-ink), 0 9px 12px rgba(20, 24, 70, 0.3); }
+.smash-act .c::before { content: ''; position: absolute; inset: 0; border-radius: 50%; padding: 6px; pointer-events: none;
+    background: conic-gradient(rgba(10, 12, 40, 0.75) var(--p), var(--el) var(--p));
+    -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.smash-act .c::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; pointer-events: none; background: conic-gradient(rgba(10, 12, 40, 0.55) var(--p), transparent var(--p)); }
+.smash-act.big .c { width: 82px; height: 82px; }
+.smash-act .ic { position: relative; z-index: 1; width: 52%; height: 52%; stroke-width: 22px; fill: var(--el); margin-top: -3px; }
+.smash-act .cdt { text-transform: none; position: absolute; left: 0; right: 0; bottom: 5px; z-index: 2; text-align: center; font-size: 14px; line-height: 1; -webkit-text-stroke-width: 4px; font-variant-numeric: tabular-nums; }
+.smash-act .wk-key { position: absolute; left: -8px; top: -8px; margin: 0; z-index: 3; }
+.smash-act.lit .c { box-shadow: 0 0 0 4px var(--wk-sun), 0 0 18px var(--wk-sun), 0 5px 0 4px var(--wk-ink); }
+
+/* the "click to aim" prompt */
+.smash-click { position: absolute; left: 0; right: 0; top: 54%; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.smash-click > * { pointer-events: auto; cursor: pointer; }
+.smash-click .wk-btn { animation: wk-drop-in 320ms var(--wk-pop) both; }
+.smash-click .wk-btn .wk-ico { width: 32px; height: 32px; }
+
+/* touch: the engine's buttons for this game, glossy, tinted by what they do */
+.wt-touch .wt-btn.smash-tb { --c: #3a4290; --c-d: #1c2058; --c-l: #5a63b8;
+    background: var(--wk-glint) 28% 14% / 32% 12% no-repeat, linear-gradient(180deg, var(--c-l), var(--c) 50%, var(--c-d)); border: var(--wk-line) solid var(--wk-ink); }
+.wt-touch .wt-btn.smash-tb .wk-ico { width: 56%; height: 56%; position: relative; }
+.wt-touch .wt-btn.smash-tb-swing { --c: var(--wk-sun); --c-d: var(--wk-sun-d); --c-l: var(--wk-sun-l); }
+.wt-touch .wt-btn.smash-tb-set { --c: var(--wk-sky); --c-d: var(--wk-sky-d); --c-l: var(--wk-sky-l); }
+.wt-touch .wt-btn.smash-tb-dash { --c: var(--wk-leaf); --c-d: var(--wk-leaf-d); --c-l: var(--wk-leaf-l); }
+.wt-touch .wt-btn.smash-tb-power { --c: var(--wk-grape); --c-d: var(--wk-grape-d); --c-l: var(--wk-grape-l); }
+.wt-touch .wt-btn.smash-tb.lit { box-shadow: 0 0 0 4px var(--wk-sun), 0 5px 0 4px var(--wk-ink); }
+.wt-touch .wt-btn.smash-tb-ult.lit { --c: var(--wk-sun); --c-d: var(--wk-sun-d); --c-l: var(--wk-sun-l); animation: wk-pulse 0.9s ease-in-out infinite; }
+.wt-touch .wt-btn.smash-tb .wt-cd { font: 400 18px/1 var(--wk-font-d); -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; z-index: 2; }
+
+/* the results card: cream panel, a sash with the result, the two scores in glossy boxes, the table, big buttons */
+.smash-overlay { z-index: 2; display: flex; align-items: center; justify-content: center; padding: 44px 12px 12px; }
+.smash-res { width: min(640px, 100%); max-height: 100%; display: flex; flex-direction: column; text-align: center; padding-top: 44px; }
+.smash-sash { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0; }
+.smash-sash .wk-ico { width: 34px; height: 34px; }
+.smash-sash-h { --c: var(--wk-blue); --c-l: color-mix(in srgb, var(--wk-blue) 55%, white); --c-d: color-mix(in srgb, var(--wk-blue) 65%, var(--wk-ink)); }
+.smash-sash-a { --c: var(--wk-red); --c-l: color-mix(in srgb, var(--wk-red) 55%, white); --c-d: color-mix(in srgb, var(--wk-red) 65%, var(--wk-ink)); }
+.smash-res-sc { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 34px 0 6px; flex: none; }
+.smash-res-dash { font: 400 var(--wk-fs-xl) / 1 var(--wk-font-d); font-style: normal; color: var(--wk-ink-2); }
+.smash-res-sc > span { --c: var(--wk-blue); position: relative; display: flex; align-items: center; justify-content: center; width: 100px; height: 80px; border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r);
+    background: var(--wk-glint) 14px 8px / 26px 8px no-repeat, linear-gradient(180deg, color-mix(in srgb, var(--c) 55%, white), var(--c) 45%, color-mix(in srgb, var(--c) 65%, var(--wk-ink)));
+    box-shadow: var(--wk-shine), var(--wk-drop); }
+.smash-res-sc .a { --c: var(--wk-red); }
+.smash-res-sc .win { transform: translateY(-6px) scale(1.08); }
+.smash-crown { position: absolute; top: -28px; left: 50%; width: 36px; height: 36px; translate: -50% 0; rotate: -8deg; animation: wk-bob 2.2s ease-in-out infinite; }
+.smash-res-sc b { --size: 54px; }
+.smash-res p { color: var(--wk-ink-2); margin: 10px 0 12px; font-size: var(--wk-fs-sm); font-weight: 600; flex: none; }
+.smash-table { display: grid; gap: 4px; text-align: left; font-size: var(--wk-fs-sm); font-weight: 600; color: var(--wk-ink); border: 3px solid var(--wk-ink); padding: 6px; flex: 0 1 auto; min-height: 0; overflow-y: auto; pointer-events: auto; }
+.smash-row { display: grid; grid-template-columns: 1fr repeat(4, 70px); gap: 6px; align-items: center; padding: 5px 10px; border-radius: 12px; background: var(--wk-white); border: 3px solid transparent; }
+.smash-row > span:not(:first-child) { text-align: center; font-variant-numeric: tabular-nums; }
+.smash-row.hd { background: none; color: var(--wk-ink-2); font: 400 10px / 1 var(--wk-font-d); letter-spacing: 1px; padding-top: 2px; padding-bottom: 2px; }
+.smash-row.me { background: linear-gradient(180deg, var(--wk-sun-l), var(--wk-sun)); border-color: var(--wk-ink); }
+.smash-row span:first-child { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 400 var(--wk-fs) / 1.1 var(--wk-font-d); letter-spacing: 0.3px; }
+.smash-tdot { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--wk-ink); }
+.smash-row.t0 .smash-tdot { background: var(--wk-blue); } .smash-row.t1 .smash-tdot { background: var(--wk-red); }
+.smash-row em { color: var(--wk-ink-3); font-style: normal; font-family: var(--wk-font); font-size: var(--wk-fs-sm); }
+.smash-back { color: var(--wk-ink-2); font: 400 var(--wk-fs-sm) / 1.2 var(--wk-font-d); letter-spacing: 0.4px; margin-top: 10px; flex: none; }
+.smash-foot { display: flex; gap: 14px; justify-content: center; margin-top: 14px; flex-wrap: wrap; flex: none; }
+.smash-foot .wk-btn { flex: 1 1 0; min-width: 0; margin-bottom: 6px; font-size: 24px; padding-left: 14px; padding-right: 14px; }
+.smash-foot .wk-btn .wk-ico { width: 30px; height: 30px; }
+
+/* touch: the ultimate bar stands alone at the bottom centre; the corners are the thumbs' */
+.smash-hud.touch .smash-ult { width: 250px; }
+.smash-hud.touch .smash-ult-ico { width: 44px; height: 44px; margin-right: -18px; }
+.smash-hud.touch .smash-ultbar { height: 34px; }
+.smash-hud.touch .smash-ultbar .n, .smash-hud.touch .smash-ultbar .p { font-size: var(--wk-fs); }
+.smash-hud.touch .smash-ultbar .wk-key { display: none; }
+.smash-hud.touch .smash-msg.smash-watchbar { left: var(--kx); transform: none; max-width: calc(100vw - 280px); flex-wrap: wrap; }
+.smash-hud.touch .smash-watchbar small { white-space: normal; }
+
+/* phones and small windows */
+@media (max-width: 900px), (max-height: 520px) {
+    .smash-hud { --kx: max(10px, env(safe-area-inset-left)); --kr: max(10px, env(safe-area-inset-right)); --kb: max(10px, env(safe-area-inset-bottom)); }
+    .smash-score { height: 56px; background-size: 22px 7px, auto, auto; background-position: 16px 6px, 0 0, 0 0; }
+    .smash-side { min-width: 82px; padding: 0 10px; gap: 4px; }
+    .smash-side .lbl { font-size: 9px; -webkit-text-stroke-width: 3px; }
+    .smash-num { --size: 36px; }
+    .smash-mid { height: 40px; min-width: 96px; padding: 0 10px 2px; } .smash-mid .clock { font-size: 19px; } .smash-mid .clock .wk-ico { width: 18px; height: 18px; } .smash-mid .tgt { font-size: 8px; }
+    .smash-touches { padding: 2px 10px 4px; } .smash-touches i { width: 13px; height: 13px; }
+    .smash-big { font-size: 60px; }
+    .smash-banner.count .smash-big { font-size: 92px; }
+    .smash-banner .small { font-size: var(--wk-fs); }
+    .smash-msg { top: 40%; } .smash-msg small { font-size: var(--wk-fs-sm); }
+    .smash-res-sc > span { width: 80px; height: 62px; } .smash-res-sc b { --size: 40px; }
+    .smash-row { grid-template-columns: 1fr repeat(4, 50px); font-size: var(--wk-fs-xs); }
+    .smash-row span:first-child { font-size: var(--wk-fs-sm); }
+}
+@media (max-height: 520px) {
+    .smash-overlay { padding-top: 34px; }
+    .smash-res { padding-top: 34px; }
+    .smash-res-sc { margin-top: 26px; }
+    .smash-res-sc > span { width: 68px; height: 50px; border-radius: var(--wk-r-sm); } .smash-res-sc b { --size: 32px; }
+    .smash-crown { top: -22px; width: 28px; height: 28px; }
+    .smash-row { padding: 3px 10px; }
+    .smash-back { margin-top: 6px; } .smash-foot { margin-top: 8px; }
+    .smash-res p { margin: 4px 0 8px; }
+    .smash-foot .wk-btn--lg { min-height: 50px; padding: 6px 20px 9px; font-size: var(--wk-fs-lg); }
+    .smash-banner { top: 24%; }
+}
+@media (max-width: 560px) {
+    .smash-row { grid-template-columns: 1fr repeat(4, 40px); } .smash-row.hd { font-size: 8px; letter-spacing: 0; }
+    .smash-foot { flex-direction: column-reverse; align-items: stretch; } .smash-foot .wk-btn { flex: none; font-size: 22px; }
+}
+/* a phone held upright: the ultimate bar goes under the scoreboard (the bottom is the thumbs') */
+@media (orientation: portrait) and (max-width: 600px) {
+    /* the scoreboard, the touches and the ultimate stack in the top left: the engine's zoom buttons are top right */
+    .smash-top { left: var(--kx); transform: none; align-items: flex-start; }
+    .smash-hud.touch .smash-bottom { bottom: auto; top: calc(var(--kt) + 106px); left: var(--kx); transform: none; }
+    .smash-hud.touch .smash-ult { width: 240px; }
+    .smash-hud.touch .smash-msg.smash-watchbar { right: var(--kr); max-width: none; bottom: auto; top: calc(var(--kt) + 120px); }
+    .smash-msg { top: 36%; }
+    .smash-big { font-size: 46px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .smash-num, .smash-frost { transition: none; }
+    .smash-charge.full, .smash-msg b, .smash-msg small, .smash-banner.show, .smash-banner.out, .smash-ult.ready, .smash-click .wk-btn, .smash-res, .smash-crown,
+    .wt-touch .wt-btn.smash-tb-ult.lit { animation: none !important; }
+    .smash-banner.show { opacity: 1; } .smash-banner.out { opacity: 0; }
+}

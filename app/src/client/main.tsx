@@ -1,0 +1,33 @@
+// The page: a full-window canvas and the game behind it, drawing at once. The React UI (title, menus, chat,
+// lobbies) is its own chunk, imported right after, so React's DOM renderer stays out of the first paint.
+//
+// ?autoplay skips the title screen (and the town tour): the browser tests use it to drive the game straight away.
+
+import { createApp } from './app';
+import { GAME_DEFS } from './games/registry';
+import './styles/global.css';
+
+const autoplay = new URLSearchParams(location.search).has('autoplay');
+
+const canvas = document.createElement('canvas');
+canvas.className = 'wt-view';
+canvas.tabIndex = 0;
+document.body.prepend(canvas);
+
+const app = createApp(canvas);
+const { engine, town } = app;
+// the title screen comes up over the town: until then nothing walks
+if (!autoplay) { engine.input.enabled = false; engine.input.touch.show(false); }
+
+const handle: Record<string, unknown> = { app, engine, town, net: app.net, games: app.games, get me() { return town.me; } };
+// the registry the running game uses (a test can add a game to it)
+if (import.meta.env.DEV) handle.gameDefs = GAME_DEFS;
+if (import.meta.env.DEV) {
+    // a handle for the browser tests
+    (window as unknown as { __wt: unknown }).__wt = handle;
+}
+
+void import('./ui/mount').then((m) => {
+    m.mountUi(app, document.getElementById('root')!, { autoplay });
+    if (import.meta.env.DEV) handle.ui = m.uiStore;
+});

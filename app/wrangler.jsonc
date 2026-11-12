@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // A new Worker name, so the old game (wobble-town-server) keeps running until cutover.
+  "name": "wobble-town",
+  "main": "src/server/index.ts",
+  "compatibility_date": "2026-10-01",
+  // The client is served as static assets: free and unlimited, no Worker request spent.
+  // Only /ws and /api/* reach the Worker script.
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/ws", "/api/*"]
+  },
+  // One Durable Object holds presence, chat, parties, lobbies and match signaling.
+  "durable_objects": {
+    "bindings": [{ "name": "WORLD", "class_name": "World" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["World"] }],
+  // Accounts, sessions, saved progress and leaderboards.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "wobble-town" }
+  ],
+  "observability": { "enabled": true }
+}

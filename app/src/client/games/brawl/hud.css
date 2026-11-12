@@ -1,0 +1,285 @@
+/* Wobble Brawl HUD on the Wobble kit (kit.css), matching art/refs/ui-hud.png: glossy blocks with a 4px ink edge, a
+   lighter top, a darker bottom and a glint; big outlined numbers (.wk-num); sticker icons; round ability buttons with
+   cooldown sweeps and seconds; huge outlined banners with spark marks; a cream results panel with a sash. Every class
+   starts with brawl-. Colours only from --wk-* (plus the champions' element colours, the fighters' own colours and
+   the damage colour from rules.ts). */
+.brawl-hud {
+    --kx: max(16px, env(safe-area-inset-left)); --kr: max(16px, env(safe-area-inset-right));
+    --kt: max(10px, env(safe-area-inset-top)); --kb: max(14px, env(safe-area-inset-bottom));
+    position: fixed; inset: 0; z-index: 16; pointer-events: none; user-select: none; -webkit-user-select: none;
+    font-family: var(--wk-font); font-weight: 600; color: var(--wk-on-plate); line-height: 1.2;
+}
+.brawl-hud *, .brawl-hud *::before, .brawl-hud *::after { box-sizing: border-box; }
+.brawl-hud .wk-key { font-size: 12px; min-width: 22px; height: 22px; padding: 0 5px 2px; margin: 0 1px; border-radius: 6px; }
+.brawl-hud .wk-tag .wk-ico { width: 15px; height: 15px; }
+.brawl-segico { width: 1.25em; height: 1.25em; margin: 0 1px; vertical-align: -0.28em; stroke-width: 22px; filter: none; }
+.brawl-dmg { position: absolute; inset: 0; box-shadow: inset 0 0 140px color-mix(in srgb, var(--wk-berry) 75%, transparent); opacity: 0; }
+.brawl-tags { position: absolute; inset: 0; overflow: hidden; }
+.brawl-cross { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--wk-white); border: 3px solid var(--wk-ink); }
+
+/* spark marks either side of a big word (the reference's VICTORY) */
+.brawl-spark { width: 0.42em; height: 0.62em; flex: none; overflow: visible; }
+.brawl-spark.is-r { transform: scaleX(-1); }
+.brawl-spark__edge { fill: none; stroke: var(--wk-ink); stroke-width: 13; stroke-linecap: round; }
+.brawl-spark__fill { fill: none; stroke: var(--wk-sun); stroke-width: 6; stroke-linecap: round; }
+.brawl-big { display: inline-flex; align-items: center; gap: 0.12em; font-size: 100px; line-height: 1; }
+.brawl-bigw { font-size: 1em; -webkit-text-stroke-width: 0.13em; text-shadow: 0 0.08em 0 var(--wk-ink); letter-spacing: 2px; white-space: nowrap; padding: 0.05em 0.04em 0.1em; }
+
+/* the top: the fighter cards, and the mode under them */
+.brawl-topbar { position: absolute; top: var(--kt); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.brawl-top { display: flex; align-items: center; gap: 6px; font: 400 var(--wk-fs-sm) / 1 var(--wk-font-d); letter-spacing: 0.4px; white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; padding: 5px 14px 7px; }
+.brawl-top .wk-ico { width: 18px; height: 18px; }
+.brawl-cards { display: flex; gap: 10px; align-items: flex-end; }
+
+/* a fighter card: a glossy plate with the face, the element sticker, the name, big damage % and hearts */
+.brawl-card { --tc: #3a4290; --tc-d: #1c2058;
+    position: relative; flex: none; width: 164px; height: 82px; display: flex; align-items: center; gap: 9px; padding: 6px 8px 8px 7px;
+    background: var(--wk-glint) 10px 5px / 22px 7px no-repeat, linear-gradient(180deg, color-mix(in srgb, var(--tc) 85%, white), var(--tc) 45%, var(--tc-d));
+    border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-sm); box-shadow: inset 0 -4px 0 rgba(0, 0, 40, 0.25), inset 5px 0 0 var(--k), 0 5px 0 var(--wk-ink); }
+.brawl-card.ally { --tc: color-mix(in srgb, var(--wk-blue) 80%, var(--wk-ink)); --tc-d: color-mix(in srgb, var(--wk-blue) 45%, var(--wk-ink)); }
+.brawl-card.enemy { --tc: color-mix(in srgb, var(--wk-red) 80%, var(--wk-ink)); --tc-d: color-mix(in srgb, var(--wk-red) 45%, var(--wk-ink)); }
+.brawl-card.me { box-shadow: inset 0 -4px 0 rgba(0, 0, 40, 0.25), 0 0 0 4px var(--wk-sun), 0 8px 0 var(--wk-ink); }
+.brawl-side .brawl-card.me { --tc: color-mix(in srgb, var(--wk-blue) 80%, var(--wk-ink)); --tc-d: color-mix(in srgb, var(--wk-blue) 45%, var(--wk-ink)); }
+.brawl-face { position: relative; flex: none; }
+.brawl-face .wk-head { display: block; width: 50px; height: 50px; }
+.brawl-face .el { position: absolute; right: -9px; bottom: -9px; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(180deg, #ffffff, var(--wk-paper-2)); border: 3px solid var(--wk-ink); border-radius: 50%; }
+.brawl-face .el .wk-ico { width: 20px; height: 20px; stroke-width: 22px; filter: none; }
+.brawl-cbody { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.brawl-card .nm { font: 400 var(--wk-fs-sm) / 1 var(--wk-font-d); letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--wk-white); }
+.brawl-card .pc { --size: 32px; line-height: 0.95; }
+.brawl-card .pc small { font-size: 0.55em; }
+.brawl-card .pc.hot { animation: wk-pulse 0.5s ease-in-out infinite; transform-origin: 0 50%; }
+.brawl-hearts { display: inline-flex; gap: 1px; }
+.brawl-hearts .wk-ico { width: 15px; height: 15px; stroke-width: 26px; filter: none; }
+.brawl-hearts .gone { fill: transparent; opacity: 0.45; }
+.brawl-card.last .brawl-hearts .wk-ico:not(.gone) { animation: wk-pulse 0.8s ease-in-out infinite; }
+.brawl-card .tg { position: absolute; top: -16px; right: 8px; padding: 2px 8px 3px; font: 400 11px / 1.2 var(--wk-font-d); letter-spacing: 1px; color: var(--wk-ink); background: var(--wk-paper);
+    border: 3px solid var(--wk-ink); border-radius: var(--wk-r-pill); }
+.brawl-card.me .tg { background: linear-gradient(180deg, var(--wk-sun-l), var(--wk-sun)); }
+.brawl-card.out { filter: grayscale(1); opacity: 0.6; }
+.brawl-outst { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: var(--wk-fs-xl); transform: rotate(-12deg); -webkit-text-stroke-width: 6px; }
+.brawl-card.hit { animation: brawl-shake 0.25s; }
+@keyframes brawl-shake { 25% { transform: translate(-4px, 1px) rotate(-1.5deg); } 50% { transform: translate(4px, -1px) rotate(1.5deg); } 75% { transform: translate(-2px, 0); } }
+.brawl-side { position: relative; display: flex; gap: 8px; padding: 22px 8px 14px; border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r); box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.2); }
+.brawl-side.ally { background: color-mix(in srgb, var(--wk-blue) 34%, transparent); } .brawl-side.enemy { background: color-mix(in srgb, var(--wk-red) 34%, transparent); }
+.brawl-sl { position: absolute; top: -14px; left: 50%; transform: translateX(-50%); padding: 3px 12px 5px; white-space: nowrap; font: 400 12px / 1.1 var(--wk-font-d); letter-spacing: 1.2px; color: var(--wk-white);
+    -webkit-text-stroke: 3px var(--wk-ink); paint-order: stroke fill; border: 3px solid var(--wk-ink); border-radius: var(--wk-r-pill); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4), 0 3px 0 var(--wk-ink); }
+.brawl-side.ally .brawl-sl { background: linear-gradient(180deg, color-mix(in srgb, var(--wk-blue) 60%, white), var(--wk-blue)); }
+.brawl-side.enemy .brawl-sl { background: linear-gradient(180deg, color-mix(in srgb, var(--wk-red) 60%, white), var(--wk-red)); }
+.brawl-vs { align-self: center; font-size: 44px; -webkit-text-stroke-width: 8px; transform: rotate(-8deg); padding: 0 4px 6px; }
+
+/* name tags over heads */
+.brawl-tag { position: absolute; transform: translate(-50%, -100%) scale(var(--s, 1)); transform-origin: 50% 100%; text-align: center; white-space: nowrap; }
+.brawl-tag span { display: inline-flex; align-items: center; gap: 3px; font: 400 var(--wk-fs-xs) / 1.2 var(--wk-font-d); letter-spacing: 0.4px; padding: 2px 10px 3px; border-radius: var(--wk-r-pill);
+    background: var(--wk-plate); border: 3px solid var(--wk-ink); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.25); }
+.brawl-tag span .wk-ico { width: 13px; height: 13px; }
+.brawl-tag.enemy span { background: linear-gradient(180deg, color-mix(in srgb, var(--wk-red) 70%, white), var(--wk-red)); }
+.brawl-tag.ally span { background: linear-gradient(180deg, color-mix(in srgb, var(--wk-blue) 70%, white), var(--wk-blue)); }
+.brawl-tag b { --size: 34px; display: block; line-height: 1.05; }
+.brawl-tag b.bump { animation: brawl-bump 0.22s ease-out; }
+.brawl-tag b.hot { animation: brawl-hot 0.45s ease-in-out infinite alternate; }
+@keyframes brawl-bump { 40% { transform: scale(1.35); } }
+@keyframes brawl-hot { to { transform: scale(1.16); } }
+.brawl-tag.locked span { box-shadow: 0 0 0 3px var(--wk-sun); }
+.brawl-lockr { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border: 4px dashed var(--wk-berry); border-radius: 50%; display: none;
+    box-shadow: 0 0 0 3px var(--wk-ink), inset 0 0 0 3px var(--wk-ink); animation: brawl-spin 2s linear infinite; }
+@keyframes brawl-spin { to { transform: rotate(360deg); } }
+
+/* big words: 3 2 1, FIGHT!, KO!, GAME! */
+.brawl-msg { position: absolute; top: 30%; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; padding: 0 12px; }
+.brawl-msg .brawl-big { animation: brawl-pop 480ms var(--wk-pop) both; }
+.brawl-msg.count .brawl-big { font-size: 150px; }
+.brawl-msg small { font: 400 var(--wk-fs-lg) / 1.2 var(--wk-font-d); letter-spacing: 0.3px; max-width: 100%; padding: 6px 18px 8px; animation: wk-drop-in 320ms var(--wk-pop) 120ms both; }
+@keyframes brawl-pop { 0% { transform: scale(0.3) rotate(-8deg); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; opacity: 1; } }
+
+/* the KO feed, right */
+.brawl-feed { position: absolute; top: 150px; right: var(--kr); display: flex; flex-direction: column; gap: 6px; align-items: flex-end; font: 400 var(--wk-fs-sm) / 1.2 var(--wk-font-d); letter-spacing: 0.3px; }
+.brawl-feed div { animation: brawl-slide 300ms var(--wk-pop) both; white-space: nowrap; padding: 5px 14px 6px; }
+@keyframes brawl-slide { from { transform: translateX(40px); opacity: 0; } }
+
+/* energy (a bolt sticker on a big bar, the number in it) and the keys, bottom left */
+.brawl-left { position: absolute; left: var(--kx); bottom: var(--kb); width: 340px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.brawl-energy { position: relative; width: 100%; display: flex; align-items: center; }
+.brawl-enico { position: relative; z-index: 1; width: 52px; height: 52px; margin-right: -20px; stroke-width: 22px; filter: drop-shadow(0 3px 0 var(--wk-ink)); }
+.brawl-enbar { flex: 1; height: 34px; }
+.brawl-enbar::before { transition: width 80ms linear, background var(--wk-quick); }
+.brawl-enbar i { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--wk-ink); opacity: 0.4; z-index: 1; }
+.brawl-ent { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 0.25em; font-size: var(--wk-fs-lg); line-height: 1; padding: 0 0 2px 14px; font-variant-numeric: tabular-nums; }
+.brawl-ent b { font-weight: 400; min-width: 1.8em; text-align: right; }
+.brawl-energy.use .brawl-enbar::before { filter: brightness(1.2); }
+.brawl-energy.low .brawl-enbar::before { animation: brawl-elow 0.5s infinite alternate; }
+.brawl-energy.fail { animation: wk-shake 0.3s ease-in-out 1; }
+.brawl-energy.fail .brawl-enbar { box-shadow: 0 0 0 3px var(--wk-berry); }
+@keyframes brawl-elow { to { opacity: 0.5; } }
+.brawl-hint { width: max-content; font-size: var(--wk-fs-xs); font-weight: 600; line-height: 1.95; color: var(--wk-on-plate-2); padding: 6px 12px; }
+.brawl-hint > div { white-space: nowrap; }
+
+/* powers and the ultimate: round glossy buttons, the ring and a dark sweep show the cooldown, seconds under the icon */
+.brawl-abil { position: absolute; right: var(--kr); bottom: calc(var(--kb) + 2px); display: flex; gap: 10px; align-items: flex-end; }
+.brawl-abw { display: flex; flex-direction: column; align-items: center; gap: 7px; width: 76px; }
+.brawl-abw .nm { font-size: 12px; -webkit-text-stroke-width: 4px; white-space: nowrap; max-width: 92px; overflow: hidden; text-overflow: ellipsis; text-align: center; padding: 2px 3px 3px; }
+.brawl-ab { --p: 0%; position: relative; width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; border-radius: 50%;
+    border: var(--wk-line) solid var(--wk-ink); box-shadow: 0 5px 0 var(--wk-ink), 0 9px 12px rgba(20, 24, 70, 0.3);
+    background: var(--wk-glint) 16px 11px / 20px 7px no-repeat, radial-gradient(circle at 50% 38%, #4a539e, #262c6b 58%, #171b4a); }
+/* the ring: the coloured part is how ready it is; the dark sweep covers what's still cooling */
+.brawl-ab::before { content: ''; position: absolute; inset: 0; border-radius: 50%; padding: 6px; pointer-events: none;
+    background: conic-gradient(rgba(10, 12, 40, 0.75) var(--p), var(--el) var(--p));
+    -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.brawl-ab::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; pointer-events: none; background: conic-gradient(rgba(10, 12, 40, 0.55) var(--p), transparent var(--p)); }
+.brawl-ab .ic { position: relative; z-index: 1; width: 38px; height: 38px; stroke-width: 22px; margin-top: -4px; }
+.brawl-ab .cdn { text-transform: none; position: absolute; left: 0; right: 0; bottom: 6px; z-index: 2; text-align: center; font-size: 15px; line-height: 1; -webkit-text-stroke-width: 4px; font-variant-numeric: tabular-nums; }
+.brawl-ab .wk-key { position: absolute; left: -8px; top: -8px; margin: 0; z-index: 3; }
+.brawl-abw.cooling .brawl-ab .ic { opacity: 0.6; }
+.brawl-abw:not(.cooling) .brawl-ab { box-shadow: 0 0 0 3px color-mix(in srgb, var(--el) 55%, transparent), 0 5px 0 var(--wk-ink); }
+.brawl-abw.ultw { width: 96px; }
+.brawl-ab.ult { width: 92px; height: 92px; overflow: hidden; background: var(--wk-glint) 18px 10px / 24px 8px no-repeat, radial-gradient(circle at 50% 40%, #4a539e, #1a1e50 70%); }
+.brawl-ab.ult::before, .brawl-ab.ult::after { display: none; }
+.brawl-ab.ult .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--el) 60%, white), var(--el) 50%, color-mix(in srgb, var(--el) 60%, var(--wk-ink)));
+    box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.35); }
+.brawl-ab.ult .ic { width: 50px; height: 50px; margin-top: -8px; }
+.brawl-ab.ult .wk-key { left: 50%; top: auto; bottom: 5px; transform: translateX(-50%); }
+.brawl-ab.ult.ready { background: var(--wk-glint) 18px 10px / 24px 8px no-repeat, linear-gradient(180deg, var(--wk-sun-l), var(--wk-sun) 50%, var(--wk-sun-d));
+    box-shadow: 0 0 0 4px var(--wk-sun), 0 0 22px 6px rgba(255, 210, 60, 0.7), 0 6px 0 4px var(--wk-ink); animation: wk-pulse 0.9s ease-in-out infinite; }
+.brawl-ab.ult.ready .fill { display: none; }
+.brawl-abw.ready .nm { color: var(--wk-sun); }
+
+/* the "click to aim" prompt */
+.brawl-click { position: absolute; left: 50%; top: 54%; margin-left: -270px; width: 540px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: auto; cursor: pointer; animation: wk-drop-in 320ms var(--wk-pop) both; }
+.brawl-click small { font-size: var(--wk-fs-sm); white-space: nowrap; }
+.brawl-click .wk-btn .wk-ico { width: 32px; height: 32px; }
+
+/* watching */
+.brawl-watch { position: absolute; left: 50%; bottom: var(--kb); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 14px; max-width: calc(100vw - 24px); }
+.brawl-watch-tx { min-width: 0; }
+.brawl-watch-t { display: flex; align-items: center; gap: 8px; white-space: nowrap; min-width: 0; font-size: var(--wk-fs); }
+.brawl-watch-g { font: 400 var(--wk-fs-lg) / 1 var(--wk-font-d); letter-spacing: 0.4px; }
+.brawl-who { overflow: hidden; text-overflow: ellipsis; min-width: 0; color: var(--wk-on-plate-2); }
+.brawl-watch-k { display: flex; align-items: center; gap: 4px; font-size: var(--wk-fs-sm); color: var(--wk-on-plate-2); margin-top: 6px; white-space: nowrap; }
+.brawl-watch-k .wk-ico { width: 18px; height: 18px; }
+.brawl-watch-k b { color: var(--wk-on-plate); }
+.brawl-watch-b { display: flex; gap: 8px; flex: none; }
+.brawl-watch .wk-btn { flex: none; }
+
+/* the results card: cream panel, a sash with the result, the podium, the table, big glossy buttons */
+.brawl-overlay { z-index: 40; display: flex; align-items: center; justify-content: center; padding: 44px 12px 12px; }
+.brawl-res { width: min(680px, 100%); max-height: 100%; display: flex; flex-direction: column; text-align: center; padding-top: 44px; }
+.brawl-sash { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0; }
+.brawl-sash .wk-ico { width: 34px; height: 34px; }
+.brawl-res p { margin: 0 0 12px; color: var(--wk-ink-2); font-weight: 600; font-size: var(--wk-fs-sm); flex: none; }
+.brawl-podium { display: flex; justify-content: center; align-items: flex-end; gap: 10px; margin: 22px 0 14px; flex: none; color: var(--wk-ink); }
+.brawl-pod { width: 150px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; animation: wk-drop-in 380ms var(--wk-pop) both; }
+.brawl-pod-head { position: relative; }
+.brawl-pod-head .wk-head { display: block; width: 58px; height: 58px; }
+.brawl-pod1 .brawl-pod-head .wk-head { width: 72px; height: 72px; border-radius: 20px; }
+.brawl-crown { position: absolute; top: -26px; left: 50%; width: 36px; height: 36px; translate: -50% 0; rotate: -8deg; animation: wk-bob 2.2s ease-in-out infinite; }
+.brawl-pod-nm { font: 400 var(--wk-fs) / 1.1 var(--wk-font-d); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brawl-pod.me .brawl-pod-nm { color: var(--wk-sun-d); }
+.brawl-pod-block { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 5px; padding-top: 8px;
+    background: var(--wk-glint) 12px 6px / 22px 7px no-repeat, linear-gradient(180deg, var(--c-l), var(--c) 40%, var(--c-d));
+    border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-sm) var(--wk-r-sm) 6px 6px; box-shadow: var(--wk-shine), 0 4px 0 var(--wk-ink); }
+.brawl-pod-block.is-blue { --c: var(--wk-blue); --c-l: color-mix(in srgb, var(--wk-blue) 55%, white); --c-d: color-mix(in srgb, var(--wk-blue) 65%, var(--wk-ink)); }
+.brawl-pod-block.is-red { --c: var(--wk-red); --c-l: color-mix(in srgb, var(--wk-red) 55%, white); --c-d: color-mix(in srgb, var(--wk-red) 65%, var(--wk-ink)); }
+.brawl-pod-block b { --size: 40px; }
+.brawl-pod-block small { display: inline-flex; align-items: center; gap: 3px; font: 400 var(--wk-fs-xs) / 1 var(--wk-font-d); background: var(--wk-paper); border: 2px solid var(--wk-ink); border-radius: var(--wk-r-pill); padding: 2px 8px 2px 4px; white-space: nowrap; max-width: 92%; overflow: hidden; text-overflow: ellipsis; }
+.brawl-pod-block small .wk-ico { width: 16px; height: 16px; stroke-width: 20px; filter: none; }
+.brawl-pod1 .brawl-pod-block { height: 118px; } .brawl-pod2 .brawl-pod-block { height: 96px; } .brawl-pod3 .brawl-pod-block { height: 84px; }
+.brawl-table { min-height: 0; overflow-y: auto; text-align: left; padding: 6px; flex: 0 1 auto; border: 3px solid var(--wk-ink); pointer-events: auto; }
+.brawl-row { display: grid; grid-template-columns: 30px 32px 1fr 116px 44px 44px 58px; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 12px; font-weight: 600; font-size: var(--wk-fs-sm); color: var(--wk-ink); border: 3px solid transparent; }
+.brawl-row + .brawl-row { margin-top: 3px; }
+.brawl-row.h { font: 400 var(--wk-fs-xs) / 1 var(--wk-font-d); letter-spacing: 1px; text-transform: uppercase; color: var(--wk-ink-2); padding-top: 2px; padding-bottom: 2px; }
+.brawl-row > span:nth-child(n+5) { text-align: center; font-variant-numeric: tabular-nums; }
+.brawl-row.me { background: linear-gradient(180deg, var(--wk-sun-l), var(--wk-sun)); border-color: var(--wk-ink); }
+.brawl-row.win { background: var(--wk-sun-l); }
+.brawl-row.t0 { box-shadow: inset 6px 0 0 var(--wk-blue); } .brawl-row.t1 { box-shadow: inset 6px 0 0 var(--wk-red); }
+.brawl-n { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--wk-ink); background: var(--wk-white); font: 400 var(--wk-fs-xs) / 1 var(--wk-font-d); box-shadow: inset 0 -3px 0 rgba(0, 0, 40, 0.12); }
+.brawl-n1 { background: var(--wk-sun); } .brawl-n2 { background: var(--wk-sky-l); } .brawl-n3 { background: var(--wk-tang-l); }
+.brawl-row .wk-head { display: block; }
+.brawl-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.brawl-rn { font: 400 var(--wk-fs) / 1.1 var(--wk-font-d); letter-spacing: 0.3px; }
+.brawl-human { width: 16px; height: 16px; margin-left: 4px; vertical-align: -3px; }
+.brawl-rc { display: flex; align-items: center; gap: 4px; }
+.brawl-rc .wk-ico { width: 20px; height: 20px; stroke-width: 22px; filter: none; }
+.brawl-foot { display: flex; justify-content: center; gap: 14px; margin-top: 14px; flex: none; flex-wrap: wrap; }
+.brawl-foot .wk-btn { flex: 1 1 0; min-width: 0; margin-bottom: 6px; font-size: 24px; padding-left: 14px; padding-right: 14px; }
+.brawl-foot .wk-btn .wk-ico { width: 30px; height: 30px; }
+
+/* touch: the extra buttons round the jump button, glossy and round, tinted by what they do */
+.wt-touch .wt-btn.brawl-tb { --c: var(--wk-paper); --c-d: var(--wk-paper-3); --c-l: #ffffff;
+    background: var(--wk-glint) 28% 14% / 32% 12% no-repeat, linear-gradient(180deg, var(--c-l), var(--c) 50%, var(--c-d)); border: var(--wk-line) solid var(--wk-ink); }
+.wt-touch .wt-btn.brawl-tb .wk-ico { width: 58%; height: 58%; position: relative; z-index: 1; }
+.brawl-tb .brawl-cdv { position: absolute; inset: 0; z-index: 2; border-radius: 50%; background: conic-gradient(rgba(10, 12, 40, 0.62) var(--p, 0%), transparent 0); pointer-events: none; }
+.wt-btn.brawl-tb[data-cd]::after { content: attr(data-cd) 's'; position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; font: 400 19px/1 var(--wk-font-d); color: var(--wk-white); -webkit-text-stroke: 5px var(--wk-ink); paint-order: stroke fill; }
+.wt-main .wt-btn.brawl-tb { left: auto; top: auto; }
+.wt-touch .wt-main .wt-btn.brawl-tb-punch { --c: var(--wk-berry); --c-d: var(--wk-berry-d); --c-l: var(--wk-berry-l); right: 96px; bottom: 80px; width: 72px; height: 72px; }
+.wt-touch .wt-main .wt-btn.brawl-tb-block { --c: var(--wk-sky); --c-d: var(--wk-sky-d); --c-l: var(--wk-sky-l); right: 172px; bottom: 24px; }
+.wt-touch .wt-main .wt-btn.brawl-tb-dash { --c: var(--wk-leaf); --c-d: var(--wk-leaf-d); --c-l: var(--wk-leaf-l); right: 176px; bottom: 100px; }
+.wt-touch .wt-main .wt-btn.brawl-tb-ab { --c: #3a4290; --c-d: #1c2058; --c-l: #5a63b8; width: 54px; height: 54px; }
+.wt-main .wt-btn.brawl-tb-a0 { right: 6px; bottom: 100px; }
+.wt-main .wt-btn.brawl-tb-a1 { right: 72px; bottom: 160px; }
+.wt-main .wt-btn.brawl-tb-a2 { right: 134px; bottom: 172px; }
+.wt-main .wt-btn.brawl-tb-a3 { right: 196px; bottom: 164px; }
+.wt-touch .wt-main .wt-btn.brawl-tb-ult { --c: var(--wk-grape); --c-d: var(--wk-grape-d); --c-l: var(--wk-grape-l); right: 4px; bottom: 160px; width: 66px; height: 66px; }
+.wt-touch .wt-btn.brawl-tb-ult.ready { --c: var(--wk-sun); --c-d: var(--wk-sun-d); --c-l: var(--wk-sun-l); box-shadow: 0 0 0 4px var(--wk-sun), 0 5px 0 4px var(--wk-ink); animation: wk-pulse 0.9s ease-in-out infinite; }
+
+/* touch: energy goes top left (the bottom corners are the thumbs'), the mode line goes */
+.brawl-hud.touch .brawl-left { width: 200px; bottom: auto; top: var(--kt); }
+.brawl-hud.touch .brawl-enico { width: 40px; height: 40px; margin-right: -16px; }
+.brawl-hud.touch .brawl-enbar { height: 26px; }
+.brawl-hud.touch .brawl-ent { font-size: var(--wk-fs-sm); -webkit-text-stroke-width: 4px; }
+.brawl-hud.touch .brawl-top { display: none; }
+/* watching on touch: no buttons of the engine's are left in the corners, so the bar stays at the bottom */
+.brawl-hud.touch .brawl-watch { flex-wrap: wrap; width: max-content; max-width: min(620px, calc(100vw - 20px)); }
+.brawl-hud.touch .brawl-watch-t { flex-wrap: wrap; row-gap: 4px; }
+.brawl-hud.touch .brawl-who { flex-basis: 100%; white-space: normal; }
+
+/* phones and small windows: the cards shrink, the words too */
+@media (max-width: 1000px), (max-height: 520px) {
+    .brawl-hud { --kx: max(10px, env(safe-area-inset-left)); --kr: max(10px, env(safe-area-inset-right)); --kt: max(8px, env(safe-area-inset-top)); --kb: max(10px, env(safe-area-inset-bottom)); }
+    .brawl-cards { transform: scale(0.72); transform-origin: 50% 0; margin-bottom: -26px; }
+    .brawl-big { font-size: 64px; }
+    .brawl-msg.count .brawl-big { font-size: 92px; }
+    .brawl-msg small { font-size: var(--wk-fs); white-space: normal; }
+    .brawl-feed { top: 120px; font-size: var(--wk-fs-xs); }
+    .brawl-feed div { padding: 3px 10px 4px; }
+    .brawl-watch-k { display: none; }
+    .brawl-row { grid-template-columns: 26px 32px 1fr 92px 34px 36px 46px; font-size: var(--wk-fs-xs); gap: 5px; padding: 3px 6px; }
+    .brawl-rn { font-size: var(--wk-fs-sm); }
+    .brawl-n { width: 24px; height: 24px; }
+}
+@media (max-width: 760px), (max-height: 420px) {
+    .brawl-cards { transform: scale(0.66); margin-bottom: -30px; }
+    .brawl-cards:has(.brawl-side), .brawl-cards:has(> .brawl-card:nth-child(5)) { transform: scale(0.54); margin-bottom: -40px; }
+    .brawl-hud.touch .brawl-left { width: 160px; }
+    .brawl-hud.touch .brawl-feed { top: auto; bottom: 46%; right: auto; left: var(--kx); align-items: flex-start; }
+}
+@media (max-height: 520px) {
+    .brawl-podium { display: none; }
+    .brawl-overlay { padding-top: 34px; }
+    .brawl-res { padding-top: 34px; }
+    .brawl-res p { margin-bottom: 8px; }
+    .brawl-foot { margin-top: 8px; }
+    .brawl-foot .wk-btn--lg { min-height: 50px; padding: 6px 20px 9px; font-size: var(--wk-fs-lg); }
+    .brawl-msg { top: 28%; }
+}
+/* a phone held upright */
+@media (orientation: portrait) and (max-width: 600px) {
+    .brawl-hud.touch .brawl-topbar { top: calc(var(--kt) + 142px); }
+    .brawl-cards, .brawl-cards:has(.brawl-side), .brawl-cards:has(> .brawl-card:nth-child(5)) { transform: scale(0.5); margin-bottom: -46px; }
+    .brawl-hud.touch .brawl-left { width: calc(100vw - 20px); }
+    .brawl-hud.touch .brawl-feed { bottom: 40%; }
+    .brawl-big { font-size: 48px; }
+    .brawl-row { grid-template-columns: 24px 30px 1fr 36px 40px 42px; }
+    .brawl-row.h { font-size: 9px; letter-spacing: 0; }
+    .brawl-row > :nth-child(4) { display: none; }
+    .brawl-pod { width: 100px; }
+    .brawl-foot { flex-direction: column-reverse; align-items: stretch; } .brawl-foot .wk-btn { flex: none; font-size: 22px; }
+    .brawl-hud.touch .brawl-watch { left: var(--kx); right: var(--kr); transform: none; width: auto; max-width: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .brawl-card.hit, .brawl-card .pc.hot, .brawl-card.last .brawl-hearts .wk-ico, .brawl-tag b.bump, .brawl-tag b.hot, .brawl-lockr, .brawl-msg .brawl-big, .brawl-msg small, .brawl-feed div,
+    .brawl-energy.low .brawl-enbar::before, .brawl-energy.fail, .brawl-ab.ult.ready, .brawl-click, .brawl-pod, .brawl-crown, .brawl-res, .wt-touch .wt-btn.brawl-tb-ult.ready { animation: none !important; }
+    .brawl-enbar::before { transition: none; }
+}
+@media (max-width: 600px) { .brawl-click { width: calc(100vw - 20px); margin-left: calc(10px - 50vw); } .brawl-click small { white-space: normal; text-align: center; } }

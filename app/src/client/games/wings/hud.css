@@ -1,0 +1,190 @@
+/* Wobble Wings HUD: built from the Wobble kit (kit.css) to match app/art/refs/ui-hud.png. Colours only from --wk-* variables; class names start with wings-. */
+.wings-hud { position: fixed; inset: 0; z-index: 16; pointer-events: none; user-select: none; -webkit-user-select: none; color: var(--wk-on-plate); }
+.wings-hud b { font-weight: 700; }
+.wings-hud .wk-plate { font-size: var(--wk-fs-sm); }
+
+/* the spark marks either side of a big word */
+.wings-spark { width: 0.55em; height: 0.72em; flex: none; overflow: visible; }
+.wings-spark.is-flip { transform: scaleX(-1); }
+.wings-spark path { fill: none; stroke-linecap: round; }
+.wings-spark .o { stroke: var(--wk-ink); stroke-width: 12px; }
+.wings-spark .f { stroke: var(--wk-sun); stroke-width: 5.5px; }
+.wings-shout { display: flex; align-items: center; justify-content: center; gap: 0.12em; font-size: clamp(34px, 6vw, 72px); }
+.wings-shout .wk-title { font-size: inherit; -webkit-text-stroke-width: 0.17em; text-shadow: 0 0.09em 0 var(--wk-ink); padding: 0.05em 0.04em 0.12em; rotate: -2deg; display: flex; align-items: center; gap: 0.2em; }
+.wings-tico { width: 0.9em !important; height: 0.9em !important; stroke-width: 22px; }
+
+/* the strip along the top: the score pill (blue | clock | red) like the reference, or me, the clock and the leader */
+.wings-top { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; white-space: nowrap; }
+.wings-top .wk-plate { display: flex; align-items: center; gap: 7px; font: 400 18px/1 var(--wk-font-d); letter-spacing: 0.4px; padding: 5px 16px 7px 8px; }
+.wings-top .wk-plate .wk-ico { width: 24px; height: 24px; }
+.wings-top .wk-num { --size: 24px; }
+.wings-top small { font: 400 14px/1 var(--wk-font-d); color: var(--wk-on-plate-2); margin-left: -4px; }
+.wings-clock { display: inline-flex; align-items: center; gap: 7px; padding: 4px 16px 6px 10px; font: 400 26px/1 var(--wk-font-d); color: var(--wk-ink); font-variant-numeric: tabular-nums;
+    background: var(--wk-glint) 12px 5px / 20px 6px no-repeat, linear-gradient(180deg, var(--wk-white), var(--wk-paper) 60%, var(--wk-paper-2));
+    border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-pill); box-shadow: inset 0 -4px 0 rgba(120, 80, 0, 0.12), 0 5px 0 var(--wk-ink); }
+.wings-clock .wk-ico { width: 26px; height: 26px; }
+.wings-clock.wings-low { color: var(--wk-white); -webkit-text-stroke: 5px var(--wk-ink); paint-order: stroke fill; background: var(--wk-glint) 12px 5px / 20px 6px no-repeat, linear-gradient(180deg, var(--wk-tang-l), var(--wk-tang) 55%, var(--wk-tang-d)); animation: wk-pulse 1s ease-in-out infinite; }
+.wings-clock.wings-low .wk-ico { fill: var(--wk-white); stroke: var(--wk-ink); stroke-width: 26px; paint-order: stroke fill; }
+.wings-score { display: flex; align-items: center; border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-pill); box-shadow: 0 5px 0 var(--wk-ink); overflow: hidden;
+    background: linear-gradient(90deg, var(--wk-blue) 50%, var(--wk-red) 50%); }
+.wings-score .wings-team { display: flex; align-items: center; justify-content: center; min-width: 74px; height: 50px; padding: 0 14px 3px; }
+.wings-score .wings-blue { background: var(--wk-glint) 12px 6px / 22px 7px no-repeat, linear-gradient(180deg, color-mix(in srgb, var(--wk-blue) 55%, white), var(--wk-blue) 50%, color-mix(in srgb, var(--wk-blue) 70%, var(--wk-ink))); }
+.wings-score .wings-red { background: linear-gradient(180deg, color-mix(in srgb, var(--wk-red) 55%, white), var(--wk-red) 50%, color-mix(in srgb, var(--wk-red) 70%, var(--wk-ink))); }
+.wings-score .wk-num { --size: 34px; }
+.wings-score .wings-clock { box-shadow: inset 0 -4px 0 rgba(120, 80, 0, 0.12); margin: 0 -2px; }
+
+/* the radar in a glossy round frame, and the kill feed under it */
+.wings-radar { position: absolute; top: 12px; right: 14px; width: 188px; height: 188px; padding: 9px; border-radius: 50%; border: var(--wk-line) solid var(--wk-ink); box-shadow: 0 5px 0 var(--wk-ink);
+    background: var(--wk-glint) 40px 14px / 36px 10px no-repeat, linear-gradient(180deg, var(--wk-sky-l), var(--wk-sky) 50%, var(--wk-sky-d)); }
+.wings-radar canvas { display: block; width: 162px; height: 162px; border-radius: 50%; border: 3px solid var(--wk-ink);
+    background: radial-gradient(circle, color-mix(in srgb, var(--wk-ink) 75%, var(--wk-sky)), var(--wk-ink) 75%); box-shadow: inset 0 4px 0 rgba(0, 0, 0, 0.35); }
+.wings-feed { position: absolute; top: 214px; right: 14px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.wings-line { display: flex; align-items: center; gap: 6px; font-size: var(--wk-fs-sm); padding: 4px 14px 6px; animation: wk-pop-in var(--wk-smooth) var(--wk-pop); }
+.wings-line b { font-family: var(--wk-font-d); font-weight: 400; letter-spacing: 0.3px; -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; }
+.wings-line .wk-ico { width: 20px; height: 20px; }
+
+/* marks on planes: crisp and small */
+.wings-marks { position: absolute; inset: 0; overflow: hidden; }
+.wings-mark { position: absolute; left: 0; top: 0; width: 0; height: 0; display: flex; flex-direction: column; align-items: center; font: 400 12px/1.1 var(--wk-font-d); letter-spacing: 0.3px; color: var(--wk-white); white-space: nowrap; }
+.wings-mark > * { flex: none; }
+.wings-box { width: 30px; height: 30px; margin-top: -15px; border: 3px solid var(--wk-berry); border-radius: 6px; box-shadow: 0 0 0 1.5px var(--wk-ink), inset 0 0 0 1.5px var(--wk-ink); }
+.wings-mate .wings-box { width: 16px; height: 16px; margin-top: -8px; border-color: var(--wk-sky); border-radius: 50%; }
+.wings-locked .wings-box { border-color: var(--wk-sun); transform: rotate(45deg); box-shadow: 0 0 0 1.5px var(--wk-ink), 0 0 10px var(--wk-sun); }
+.wings-ring { display: none; position: absolute; top: -25px; width: 50px; height: 50px; border-radius: 50%; background: conic-gradient(var(--wk-sun) var(--p, 0%), transparent 0); -webkit-mask: radial-gradient(circle, transparent 20px, #000 21px); mask: radial-gradient(circle, transparent 20px, #000 21px); }
+.wings-locking .wings-ring { display: block; }
+.wings-mhp { width: 32px; height: 6px; margin-top: 3px; background: var(--wk-ink); border: 1.5px solid var(--wk-ink); border-radius: 3px; overflow: hidden; }
+.wings-mhp i { display: block; height: 100%; background: var(--wk-leaf); border-radius: 2px; }
+.wings-mark span { margin-top: 2px; -webkit-text-stroke: 3px var(--wk-ink); paint-order: stroke fill; }
+.wings-mate span, .wings-mate .wings-mhp { opacity: 0.85; }
+.wings-edge .wings-box { width: 0; height: 0; margin-top: -12px; border: 8px solid transparent; border-bottom: 15px solid var(--wk-berry); border-radius: 0; box-shadow: none; filter: drop-shadow(0 0 1px var(--wk-ink)) drop-shadow(0 0 1px var(--wk-ink)); }
+.wings-edge .wings-mhp, .wings-edge span { display: none; }
+
+/* the crosshair, hit marker and flash */
+.wings-cross { position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border: 2px solid var(--wk-white); border-radius: 50%; box-shadow: 0 0 0 1px var(--wk-ink), inset 0 0 0 1px var(--wk-ink); transition: opacity var(--wk-quick); }
+.wings-cross i { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; background: var(--wk-white); border-radius: 50%; box-shadow: 0 0 0 1px var(--wk-ink); }
+.wings-cross.wings-on { border-color: var(--wk-sun); }
+.wings-hit { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; opacity: 0;
+    background: linear-gradient(45deg, transparent 46%, var(--wk-white) 46%, var(--wk-white) 54%, transparent 54%), linear-gradient(-45deg, transparent 46%, var(--wk-white) 46%, var(--wk-white) 54%, transparent 54%);
+    -webkit-mask: radial-gradient(circle, transparent 12px, #000 13px); mask: radial-gradient(circle, transparent 12px, #000 13px); filter: drop-shadow(0 0 1px var(--wk-ink)); }
+.wings-flash { position: absolute; inset: 0; background: var(--wk-white); opacity: 0; }
+
+/* banners */
+.wings-msg { position: absolute; top: 16%; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 0 12px; }
+.wings-small { display: inline-flex; align-items: center; gap: 6px; font-size: var(--wk-fs) !important; padding: 5px 18px 7px; }
+.wings-small .wk-ico { width: 22px; height: 22px; }
+.wings-small b { font-family: var(--wk-font-d); font-weight: 400; color: var(--wk-sun); }
+.wings-warn { position: absolute; top: 33%; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 10px; white-space: nowrap; animation: wings-bounce 0.5s ease-in-out infinite alternate; }
+.wings-warn .wk-title { font-size: 54px; -webkit-text-stroke-width: 9px; text-shadow: 0 5px 0 var(--wk-ink); padding: 2px 4px 8px; }
+.wings-warn .wk-ico { width: 46px; height: 46px; }
+@keyframes wings-bounce { 0% { scale: 1; rotate: -3deg; } 100% { scale: 1.12; rotate: 3deg; } }
+.wings-dead { position: absolute; top: 30%; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+
+/* the flight plate: icon-led bars, round ability buttons, the speed */
+.wings-panel { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 16px; align-items: center; padding: 8px 16px 10px 10px; border-radius: 20px; }
+.wings-meters { display: grid; grid-template-columns: repeat(2, 150px); gap: 6px 14px; }
+.wings-meter { display: flex; align-items: center; }
+.wings-mico { position: relative; z-index: 1; width: 30px !important; height: 30px !important; margin-right: -9px; }
+.wings-mbar { flex: 1; height: 20px; }
+.wings-mnum { --size: 14px; position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; }
+.wings-abs { display: flex; gap: 10px; }
+.wings-kit { position: relative; display: flex; flex-direction: column; align-items: center; width: 66px; }
+.wings-ab { --p: 0; position: relative; display: flex; align-items: center; justify-content: center; width: 60px; height: 60px; border-radius: 50%; border: var(--wk-line) solid var(--wk-ink);
+    background: var(--wk-glint) 13px 6px / 18px 6px no-repeat, linear-gradient(180deg, color-mix(in srgb, var(--wk-ink) 62%, var(--wk-grape-l)), var(--wk-ink));
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.25), 0 4px 0 var(--wk-ink); }
+/* the cooldown sweep: a coloured ring that empties as the ability comes back */
+.wings-ab::before { content: ''; position: absolute; inset: -1px; border-radius: 50%; background: conic-gradient(rgba(10, 12, 40, 0.75) calc(var(--p) * 360deg), transparent 0);
+    -webkit-mask: radial-gradient(circle, #000 60%, transparent 61%); mask: radial-gradient(circle, #000 60%, transparent 61%); }
+.wings-ab::after { content: ''; position: absolute; inset: -1px; border-radius: 50%; background: conic-gradient(from calc(var(--p) * 360deg), var(--wk-sky) 0, var(--wk-sky) calc((1 - var(--p)) * 360deg), transparent 0);
+    -webkit-mask: radial-gradient(circle, transparent 62%, #000 63%); mask: radial-gradient(circle, transparent 62%, #000 63%); }
+.wings-ab .wk-ico { position: relative; z-index: 1; width: 32px; height: 32px; }
+.wings-kit.wings-cd .wings-ab .wk-ico { opacity: 0.55; }
+.wings-kit.wings-ready .wings-ab { background: var(--wk-glint) 13px 6px / 18px 6px no-repeat, linear-gradient(180deg, var(--wk-sun-l), var(--wk-sun) 50%, var(--wk-sun-d)); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), 0 4px 0 var(--wk-ink), 0 0 14px 3px rgba(255, 210, 60, 0.7); }
+.wings-kit.wings-ready .wings-ab::after { background: none; }
+.wings-abt { position: relative; z-index: 2; margin-top: -12px; font: 400 13px/1 var(--wk-font-d); font-style: normal; letter-spacing: 0.3px; color: var(--wk-white); -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; white-space: nowrap; }
+.wings-keys { position: absolute; top: -6px; right: -2px; z-index: 2; }
+.wings-keys .wk-key { margin: 0; }
+.wings-speed { display: flex; flex-direction: column; align-items: center; min-width: 86px; line-height: 1; }
+.wings-speed .wk-num { --size: 40px; }
+.wings-speed small { font-size: 13px; margin-top: 4px; -webkit-text-stroke-width: 4px; }
+.wings-alt { display: flex; align-items: center; gap: 2px; margin-top: 4px; font: 400 15px/1 var(--wk-font-d); font-variant-numeric: tabular-nums; }
+.wings-alt em { font-style: normal; }
+.wings-alt .wk-ico { width: 18px; height: 18px; }
+.wings-panel-watch { bottom: 100px; }
+.wings-panel-watch .wings-meters { grid-template-columns: 170px; }
+
+.wings-click { position: absolute; left: 50%; top: 62%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.wings-click .wk-btn { margin: 0; }
+.wings-click .wk-plate { display: flex; align-items: center; gap: 6px; padding: 4px 14px 5px 6px; }
+
+/* watching */
+.wings-watch { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; }
+.wings-watch .wk-btn { margin: 0; }
+.wings-watchbox { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 18px; font-size: var(--wk-fs-lg) !important; white-space: nowrap; }
+.wings-watchbox > div { display: flex; align-items: center; gap: 6px; }
+.wings-watchbox .wk-cap { font-size: 18px; }
+.wings-watchbox b { font-family: var(--wk-font-d); font-weight: 400; -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; }
+.wings-watchbox small { font-size: var(--wk-fs-sm); }
+
+/* scoreboard and results: cream panels under a sash */
+.wings-table { display: grid; gap: 5px; margin: 4px 0 12px; font-size: var(--wk-fs-sm); }
+.wings-row { display: grid; grid-template-columns: 30px 1fr 56px 64px; gap: 6px; align-items: center; padding: 4px 10px; border-radius: 10px; background: var(--wk-white); border: 3px solid var(--wk-ink); color: var(--wk-ink); }
+.wings-row > b { font: 400 17px/1 var(--wk-font-d); text-align: center; }
+.wings-row > b .wk-ico { width: 24px; height: 24px; }
+.wings-row > span:nth-child(3), .wings-row > span:nth-child(4) { text-align: center; font: 400 17px/1 var(--wk-font-d); font-variant-numeric: tabular-nums; }
+.wings-row.wings-head { background: none; border-color: transparent; padding-top: 0; padding-bottom: 0; }
+.wings-row.wings-head > span { font: 400 12px/1 var(--wk-font-d); }
+.wings-row.wings-me { background: linear-gradient(180deg, var(--wk-white), var(--wk-sun-l)); }
+.wings-row.wings-t0 { border-left: 9px solid var(--wk-blue); } .wings-row.wings-t1 { border-left: 9px solid var(--wk-red); }
+.wings-row.wings-left { opacity: 0.6; }
+.wings-who { display: flex; align-items: center; gap: 7px; font: 400 16px/1 var(--wk-font-d); letter-spacing: 0.3px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.wings-dot { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid var(--wk-ink); }
+.wings-center { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 40px 16px 16px; }
+.wings-board { width: min(480px, 100%); max-height: calc(100vh - 60px); overflow: auto; padding-top: 42px; overflow: visible; }
+.wings-rsc { display: flex; justify-content: center; gap: 8px; margin-bottom: 8px; }
+.wings-resbg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 40px 16px 16px; background: radial-gradient(circle at 50% 35%, transparent, var(--wk-plate-2) 75%); }
+.wings-res { width: min(580px, 100%); max-height: calc(100vh - 56px); display: flex; flex-direction: column; text-align: center; pointer-events: auto; padding-top: 40px; }
+.wings-sashico { width: 0.9em !important; height: 0.9em !important; margin: -4px 8px 0 0; stroke-width: 24px; }
+.wings-rtitle { display: flex; align-items: center; justify-content: center; gap: 0.1em; margin: 2px 0 6px; font-size: clamp(40px, 6.5vw, 64px); }
+.wings-rtitle .wk-title { font-size: inherit; -webkit-text-stroke-width: 0.17em; text-shadow: 0 0.09em 0 var(--wk-ink); padding: 0.04em 0.04em 0.12em; rotate: -2deg; }
+.wings-rbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -8px; padding: 0 8px; }
+.wings-sub { margin: 0 0 12px; color: var(--wk-ink-2); font-weight: 600; }
+.wings-res .wings-table { text-align: left; }
+.wings-btns { display: flex; gap: 12px; justify-content: center; align-items: center; flex-wrap: wrap; }
+.wings-btns .wk-key { margin-left: 4px; }
+.wings-back { width: 100%; font-weight: 600; }
+
+/* touch buttons: the engine draws them; the icons fill them */
+.wt-btn.wings-tb .wk-ico { width: 52%; height: 52%; }
+
+/* phones */
+@media (max-width: 760px), (max-height: 500px) {
+    .wings-top { top: 8px; gap: 6px; }
+    .wings-top .wk-plate { font-size: 14px; padding: 3px 10px 5px 5px; } .wings-top .wk-plate .wk-ico { width: 19px; height: 19px; } .wings-top .wk-num { --size: 18px; }
+    .wings-clock { font-size: 19px; padding: 3px 11px 4px 7px; } .wings-clock .wk-ico { width: 19px; height: 19px; }
+    .wings-score .wings-team { min-width: 48px; height: 36px; padding: 0 9px 2px; } .wings-score .wk-num { --size: 24px; }
+    .wings-radar { width: 118px; height: 118px; padding: 6px; top: 8px; right: 8px; } .wings-radar canvas { width: 98px; height: 98px; border-width: 2px; }
+    .wings-feed { top: 134px; right: 8px; } .wings-line { font-size: var(--wk-fs-xs); padding: 3px 10px 4px; } .wings-line .wk-ico { width: 16px; height: 16px; }
+    .wings-panel { left: 8px; bottom: auto; top: 54px; transform: none; flex-direction: column; align-items: stretch; gap: 6px; padding: 6px 10px 8px 6px; border-radius: 16px; }
+    .wings-meters { grid-template-columns: 116px; gap: 4px; }
+    .wings-mico { width: 24px !important; height: 24px !important; } .wings-mbar { height: 16px; border-width: 3px; } .wings-mnum { --size: 12px; }
+    .wings-abs { display: none; }
+    .wings-speed { flex-direction: row; align-items: baseline; gap: 6px; justify-content: flex-start; min-width: 0; padding-left: 6px; } .wings-speed .wk-num { --size: 22px; }
+    .wings-speed small { font-size: 11px; -webkit-text-stroke-width: 3px; } .wings-alt { font-size: 13px; margin-left: auto; }
+    .wings-msg { top: 22%; } .wings-shout { font-size: 34px; }
+    .wings-warn { top: 34%; } .wings-warn .wk-title { font-size: 34px; -webkit-text-stroke-width: 6px; } .wings-warn .wk-ico { width: 30px; height: 30px; }
+    .wings-row { grid-template-columns: 24px 1fr 42px 48px; padding: 3px 8px; }
+    .wings-rtitle { font-size: 36px; margin: 0 0 2px; }
+    .wings-res, .wings-board { padding-top: 34px; }
+    .wings-resbg, .wings-center { padding: 30px 8px 6px; }
+    .wings-res { max-height: calc(100vh - 38px); }
+}
+@media (orientation: portrait) and (max-width: 760px) {
+    .wings-top { left: 8px; transform: none; flex-wrap: wrap; max-width: calc(100vw - 136px); }
+    .wings-panel { top: 100px; }
+    .wings-msg { top: 35%; } .wings-dead { top: 37%; } .wings-warn { top: 42%; }
+}
+
+/* less motion: no bouncing, no popping */
+@media (prefers-reduced-motion: reduce) {
+    .wings-warn, .wings-line, .wings-clock.wings-low { animation: none; }
+}
