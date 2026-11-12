@@ -22,7 +22,8 @@ export async function iceServers(env: Env, now = Date.now()): Promise<IceServer[
     if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return [STUN];
     if (cache && cache.until > now) return cache.list;
     if (now - failedAt < RETRY_MS) return [STUN];
-    pending ??= fetchTurn(env.TURN_KEY_ID, env.TURN_KEY_API_TOKEN, now).finally(() => { pending = null; });
+    // pasted secrets often carry a stray space or line break
+    pending ??= fetchTurn(env.TURN_KEY_ID.trim(), env.TURN_KEY_API_TOKEN.trim(), now).finally(() => { pending = null; });
     return pending;
 }
 
@@ -33,7 +34,8 @@ async function fetchTurn(keyId: string, token: string, now: number): Promise<Ice
             headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
             body: JSON.stringify({ ttl: TTL_S }),
         });
-        if (!r.ok) throw new Error('TURN ' + r.status);
+        // say why in the Worker's log (the answer never contains our token), then fall back to STUN
+        if (!r.ok) throw new Error(`HTTP ${r.status} ${(await r.text().catch(() => '')).slice(0, 200)}`);
         const j = await r.json<{ iceServers?: unknown }>();
         const raw = Array.isArray(j.iceServers) ? j.iceServers : j.iceServers ? [j.iceServers] : [];
         const list: IceServer[] = [STUN];
@@ -49,7 +51,10 @@ async function fetchTurn(keyId: string, token: string, now: number): Promise<Ice
         }
         cache = { list, until: now + TTL_S * 1000 - MARGIN_MS };
         return list;
-    } catch {
+    } catch (e) {
+        // the shape of what was pasted, never the values: a key ID is 32 hex characters, its API token 64
+        const shape = (s: string) => `${s.length} chars, ${/^[0-9a-f]+$/i.test(s) ? 'hex' : 'not hex'}`;
+        console.warn('TURN credentials failed, using STUN only:', e instanceof Error ? e.message : String(e), `· TURN_KEY_ID is ${shape(keyId)} · TURN_KEY_API_TOKEN is ${shape(token)}`);
         failedAt = now;
         return [STUN];
     }
