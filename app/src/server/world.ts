@@ -19,7 +19,7 @@ import { decodeMoveUp, encodeMoveDown } from '../shared/frames';
 import { GAMES, GAME_IDS, MAX_AVATAR_JSON, MAX_CHAT, MAX_MSG_BYTES, MAX_NAME, MAX_PARTY, MAX_PLAYERS, MAX_RATE, MAX_ROOMS_PER_GAME, MAX_ROOM_PEERS, TOWN_FLUSH_MS, isGameId, type GameId } from '../shared/games';
 import { PROTO, type AdminState, type Avatar, type DeviceTier, type Json, type PartyView, type PlayerId, type PublicPlayer, type RoomSummary, type RoomView, type S2C, type Zone } from '../shared/protocol';
 import { acctFromToken, adminAccount, adminResetPassword } from './accounts';
-import { iceServers } from './turn';
+import { iceServers, turnUsage } from './turn';
 import { CORS, ipOf, isObj, jsonLen, randHex, str } from './util';
 
 const ADMIN_TRIES = 5, ADMIN_LOCK = 10 * 60 * 1000;   // wrong admin passwords per address before a 10 minute lock
@@ -63,7 +63,12 @@ const without = <T>(a: T[], x: T): T[] => a.filter(v => v !== x);
 const guestName = (): string => 'Wobbler' + (1000 + Math.floor(Math.random() * 9000));
 const newRoom = (g: GameId, id: string, host: PlayerId): Room => ({ id, g, state: 'lobby', host, sim: host, members: [], waiting: [], watchers: [], ready: [], cfg: {}, picks: {}, roster: null, seed: 0, at: 0 });
 
-export interface WorldStatus { online: number; games: Record<string, { rooms: number; playing: number; players: number }> }
+export interface WorldStatus {
+    online: number;
+    games: Record<string, { rooms: number; playing: number; players: number }>;
+    /** this month's TURN usage against the limit, when a limit is set up and has been read */
+    turn: { gb: number; limit: number; at: number } | null;
+}
 
 export class World extends DurableObject<Env> {
     private players = new Map<PlayerId, Player>();
@@ -123,7 +128,7 @@ export class World extends DurableObject<Env> {
         const games: WorldStatus['games'] = {};
         for (const g of GAME_IDS) games[g] = { rooms: 0, playing: 0, players: 0 };
         for (const R of this.rooms.values()) { const s = games[R.g]!; s.rooms++; if (R.state === 'playing') s.playing++; s.players += R.members.length; }
-        return { online: this.helloed().length, games };
+        return { online: this.helloed().length, games, turn: turnUsage(this.env) };
     }
 
     /** a socket from before hibernation: make its player again from the attachment */

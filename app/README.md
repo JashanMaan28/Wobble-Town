@@ -65,9 +65,10 @@ Secrets are optional. Set one with `npx wrangler secret put NAME`:
 |---|---|
 | `ADMIN_PASSWORD` | The admin panel (`/admin` in chat) |
 | `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | A Cloudflare Realtime TURN key, so players on strict networks still connect directly. Without it those players' match traffic goes through the server, which costs free-plan budget |
+| `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN` | A monthly limit on TURN. Cloudflare bills TURN past 1,000 GB a month and has no switch to stop there, so with the account ID and an API token that has "Account Analytics: Read", the server reads this month's usage and switches TURN off at the limit until the next month. `TURN_MONTHLY_GB_LIMIT` changes the limit (default 950). If the usage can't be read, TURN stays off |
 | `GOOGLE_CLIENT_ID` | Password recovery through Google sign-in |
 
-`/api/status` on the deployed address shows who is online and which rooms exist.
+`/api/status` on the deployed address shows who is online, which rooms exist, and this month's TURN usage against the limit.
 
 ## Free-plan budget
 

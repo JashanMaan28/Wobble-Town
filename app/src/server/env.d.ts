@@ -10,6 +10,14 @@ interface Env {
     /** Cloudflare Realtime TURN key: with both set, matches can relay through TURN when a direct link fails */
     TURN_KEY_ID?: string;
     TURN_KEY_API_TOKEN?: string;
+    /**
+     * A monthly limit on TURN, so it never goes past the free 1,000 GB: the Cloudflare account ID and an API
+     * token with "Account Analytics: Read". With both set, TURN switches off for the rest of the month at the limit.
+     */
+    CF_ACCOUNT_ID?: string;
+    CF_ANALYTICS_TOKEN?: string;
+    /** the limit in GB (default 950) */
+    TURN_MONTHLY_GB_LIMIT?: string;
 }
 declare namespace Cloudflare {
     interface Env {
@@ -18,5 +26,8 @@ declare namespace Cloudflare {
         GOOGLE_TEST?: string;
         TURN_KEY_ID?: string;
         TURN_KEY_API_TOKEN?: string;
+        CF_ACCOUNT_ID?: string;
+        CF_ANALYTICS_TOKEN?: string;
+        TURN_MONTHLY_GB_LIMIT?: string;
     }
 }

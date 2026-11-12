@@ -3,7 +3,7 @@ import { env, exports } from 'cloudflare:workers';
 import { MAX_SAVE } from '../shared/api';
 import { api, freshIp, freshUser } from './testkit';
 import { acctFromToken, ensureSchema } from './accounts';
-import { iceServers, resetIceCache } from './turn';
+import { iceServers, resetIceCache, turnUsage } from './turn';
 
 const P = 'secret123';
 
@@ -136,6 +136,33 @@ describe('ICE servers', () => {
         expect(f.mock.calls[0]![0]).toBe('https://rtc.live.cloudflare.com/v1/turn/keys/kid/credentials/generate-ice-servers');
         await iceServers(turnEnv);
         expect(f).toHaveBeenCalledTimes(1);
+    });
+    // with a usage limit set up: every TURN decision first reads this month's usage from Cloudflare's analytics
+    const capEnv = { ...turnEnv, CF_ACCOUNT_ID: 'a'.repeat(32), CF_ANALYTICS_TOKEN: 'atok', TURN_MONTHLY_GB_LIMIT: '100' } as Env;
+    const net = (usedGb: number | 'broken') => vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+        if (String(url).includes('/graphql')) return usedGb === 'broken' ? new Response('{"errors":[{"message":"not allowed"}]}', { status: 403 })
+            : Response.json({ data: { viewer: { accounts: [{ callsTurnUsageAdaptiveGroups: usedGb ? [{ sum: { egressBytes: usedGb * 1e9 } }] : [] }] } }, errors: null });
+        return Response.json({ iceServers: [{ urls: ['turn:turn.cloudflare.com:3478?transport=udp'], username: 'u1', credential: 'c1' }] }, { status: 201 });
+    });
+    const hasTurn = (l: { urls: string | string[] }[]) => l.some(s => [s.urls].flat().some(u => u.startsWith('turn')));
+    it('hands out TURN while usage this month is under the limit, and counts no rows as nothing used', async () => {
+        net(40);
+        expect(hasTurn(await iceServers(capEnv))).toBe(true);
+        expect(turnUsage(capEnv)).toMatchObject({ gb: 40, limit: 100 });
+        resetIceCache(); vi.restoreAllMocks(); net(0);
+        expect(hasTurn(await iceServers(capEnv))).toBe(true);
+    });
+    it('stops handing out TURN at the limit, and starts again in a new month', async () => {
+        const f = net(100);
+        const t = Date.UTC(2026, 10, 20, 12);
+        expect(await iceServers(capEnv, t)).toEqual([{ urls: 'stun:stun.cloudflare.com:3478' }]);
+        expect(f.mock.calls.every(c => String(c[0]).includes('/graphql'))).toBe(true);   // no credentials were even asked for
+        vi.restoreAllMocks(); net(0);
+        expect(hasTurn(await iceServers(capEnv, Date.UTC(2026, 11, 1, 0, 5)))).toBe(true);
+    });
+    it('turns TURN off when the usage cannot be read, so a bill cannot creep in unseen', async () => {
+        net('broken');
+        expect(await iceServers(capEnv)).toEqual([{ urls: 'stun:stun.cloudflare.com:3478' }]);
     });
     it('falls back to STUN when the TURN call fails', async () => {
         vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('no', { status: 500 }));
