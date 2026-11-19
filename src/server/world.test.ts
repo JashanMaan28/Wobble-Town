@@ -447,3 +447,30 @@ describe('admin', () => {
         expect(await adm.next('admin', m => !!m.out)).toMatchObject({ ok: false, out: true });
     });
 });
+
+describe('taking over the old game\'s storage', () => {
+    it('starts on what the old World left behind: keeps the message of the day, bans and mutes, drops old rooms', async () => {
+        const w = freshWorld();
+        // what the old game kept (same Worker name, so the same Durable Object storage)
+        await runInDurableObject(worldStub(w), async (_o: World, state) => {
+            await state.storage.put({
+                rooms: { brawl: { r1: { id: 'r1', state: 'playing', host: 'aaaa', members: ['aaaa'], waiting: [], watchers: [] } }, soccer: {} },
+                parties: { p1: { id: 'p1', leader: 'aaaa', members: ['aaaa', 'bbbb'], invited: [] } },
+                bans: [{ k: 'b1', pid: 'oldpid', ip: null, name: 'Rude', reason: 'rude', at: Date.now(), until: 0, kick: false }],
+                mutes: { quiet: Date.now() + 60_000 },
+                motd: 'Welcome back',
+                'acct:someone': { u: 'Someone', pid: 'x' },
+                lb: { wins: [['Someone', 3]] },
+            });
+        });
+        await evictDurableObject(worldStub(w));
+        const [, wa] = await Client.join(w, { name: 'Bob', pid: 'dev-new' });
+        expect(wa.motd).toBe('Welcome back');
+        expect(wa.rooms).toEqual([]);
+        expect(wa.party).toBeNull();
+        // the old ban still holds for that player key
+        const b = await Client.open(w);
+        b.send({ t: 'hello', v: PROTO, pid: 'oldpid', av: null, tier: 0 });
+        expect((await b.next('banned')).reason).toBe('rude');
+    });
+});

@@ -1,7 +1,10 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // A new Worker name, so the old game (wobble-town-server) keeps running until cutover.
-  "name": "wobble-town",
+  // The same Worker as the old game, so it keeps its address, its admin password secret and its
+  // Durable Object storage (bans, mutes, the message of the day).
+  "name": "wobble-town-server",
+  // the Beaurossyan7 account, where the game has always been hosted
+  "account_id": "3395c316dad73a7e5c715abd5f10675d",
   "main": "src/server/index.ts",
   "compatibility_date": "2026-10-01",
   // The client is served as static assets: free and unlimited, no Worker request spent.
@@ -17,7 +20,7 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["World"] }],
   // Accounts, sessions, saved progress and leaderboards.
   "d1_databases": [
-    { "binding": "DB", "database_name": "wobble-town" }
+    { "binding": "DB", "database_name": "wobble-town", "database_id": "a3d393de-4a54-4697-9671-a014ea39e2e1" }
   ],
   "observability": { "enabled": true }
 }

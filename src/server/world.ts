@@ -92,7 +92,9 @@ export class World extends DurableObject<Env> {
         ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
         void ctx.blockConcurrencyWhile(async () => {
             const s = await ctx.storage.get<unknown>(['rooms', 'parties', 'bans', 'mutes', 'motd', 'afails']);
-            for (const R of (s.get('rooms') as Room[] | undefined) ?? []) if (isGameId(R.g)) this.rooms.set(rk(R.g, R.id), R);
+            // the old game (same Worker, same storage) kept rooms as { game: { id: room } }: those are left behind
+            const saved = s.get('rooms');
+            for (const R of Array.isArray(saved) ? saved as Room[] : []) if (isGameId(R.g)) this.rooms.set(rk(R.g, R.id), R);
             this.parties = (s.get('parties') as Record<string, Party> | undefined) ?? {};
             this.bans = (s.get('bans') as Ban[] | undefined) ?? [];
             this.mutes = (s.get('mutes') as Record<string, number> | undefined) ?? {};

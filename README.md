@@ -48,24 +48,42 @@ wording and will fail until they are updated; the PLAY button's idle animation a
 
 ## Deploy it
 
-You need a Cloudflare account (the free plan is enough).
+The game is the Worker `wobble-town-server` on the Beaurossyan7 Cloudflare account
+(https://wobble-town-server.beaurossyan7.workers.dev), the same Worker the old game ran on, so it
+keeps its address, its secrets and its Durable Object storage. `wrangler.jsonc` names the account,
+the Worker and the D1 database.
+
+**From GitHub (Workers Builds).** In the Cloudflare dashboard, open the Worker, then Settings →
+Builds → Connect, pick this repository and the `main` branch, and use:
+
+| Setting | Value |
+|---|---|
+| Root directory | `/` (the repository root) |
+| Build command | `npm run build` |
+| Deploy command | `npx wrangler deploy` |
+
+Every push to `main` then builds and deploys. `npm run build` writes the Worker's config next to
+the build in `dist/`, and `wrangler deploy` picks that up.
+
+**From this computer.**
 
 ```bash
 npx wrangler login
 npm run deploy
 ```
 
-`npm run deploy` builds and uploads the Worker, the Durable Object and the static client under the
-name in `wrangler.jsonc` (`wobble-town`). The database tables are created by the server the first
-time it needs them; there is no migration step.
+The database tables are created by the server the first time it needs them; there is no migration
+step. A deploy restarts the Durable Object, so everyone online reconnects (a few seconds) and any
+match that is going ends. The new version can take a few minutes to reach the Durable Object.
 
-Secrets are optional. Set one with `npx wrangler secret put NAME`:
+Secrets are optional. Set one with `npx wrangler secret put NAME` (or in the dashboard under
+Settings → Variables and Secrets). `ADMIN_PASSWORD` is already set on this Worker from the old game.
 
 | Secret | What it turns on |
 |---|---|
 | `ADMIN_PASSWORD` | The admin panel (`/admin` in chat) |
-| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | A Cloudflare Realtime TURN key, so players on strict networks still connect directly. Without it those players' match traffic goes through the server, which costs free-plan budget |
-| `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN` | A monthly limit on TURN. Cloudflare bills TURN past 1,000 GB a month and has no switch to stop there, so with the account ID and an API token that has "Account Analytics: Read", the server reads this month's usage and switches TURN off at the limit until the next month. `TURN_MONTHLY_GB_LIMIT` changes the limit (default 950). If the usage can't be read, TURN stays off |
+| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | A Cloudflare Realtime TURN key, so players on strict networks still connect directly. Without it those players' match traffic goes through the server, which costs free-plan budget. The key can belong to a different Cloudflare account than the Worker; TURN usage is then counted and billed on that account |
+| `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN` | A monthly limit on TURN. Cloudflare bills TURN past 1,000 GB a month and has no switch to stop there, so with the account ID and an API token that has "Account Analytics: Read", the server reads this month's usage and switches TURN off at the limit until the next month. Both must be for the account that owns the TURN key. `TURN_MONTHLY_GB_LIMIT` changes the limit (default 950). If the usage can't be read, TURN stays off |
 | `GOOGLE_CLIENT_ID` | Password recovery through Google sign-in |
 
 `/api/status` on the deployed address shows who is online, which rooms exist, and this month's TURN usage against the limit.
@@ -81,6 +99,30 @@ day). The design keeps those rare:
 
 If the daily limit is ever reached, the server refuses messages until 00:00 UTC and the game shows
 "reconnecting".
+
+## Accounts from the old game
+
+The old game kept accounts in its Durable Object's storage. They were copied into D1 with
+[`scripts/import-old-accounts.mjs`](scripts/import-old-accounts.mjs) from a snapshot taken on
+2026-11-19 at 23:39 UTC: 39 accounts (same usernames and passwords), their stats and leaderboards,
+friend lists, and the 52 logins that were still valid. A browser that was logged in to the old game
+on this address stays logged in. Sign-ups and stats on the old game after the snapshot are not in D1.
+
+To copy a newer snapshot before the switch: deploy the old server (`server/` in commit `8f037af`)
+with a temporary, password-protected route that returns `ctx.storage.list({ prefix: 'acct:' })` and
+`{ prefix: 'tok:' }`, save its answer, remove the route, then run
+`node scripts/import-old-accounts.mjs snapshot.json import.sql` and
+`npx wrangler d1 execute wobble-town --remote --file import.sql`. Every row is INSERT OR REPLACE, so
+running it again only brings accounts up to date. The snapshot and the SQL hold password hashes:
+keep them out of the repository.
+
+## The old version
+
+Before this rewrite the game was single HTML files assembled by patch scripts (Wobble Town plus
+standalone Soccer, Volleyball, Rooftops, Clash, World 3D, Smash and the Wobbly Hub), with its own
+server. All of that is still in git history: see the `main` branch before the rewrite was merged
+(commit `8f037af`). Comments in the code that mention `build/...` files or `wobble-town.html` refer
+to that version.
 
 ## Credits
 

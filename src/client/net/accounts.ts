@@ -10,6 +10,8 @@ import type { Accounts } from './types';
 import { safeGet, safeSet, type StorageLike, type Timers } from './env';
 
 export const ACCT_KEY = 'wobbleTown.acct.v2';
+/** where the old game kept its login ({ tok, u, ... }) */
+export const OLD_ACCT_KEY = 'wobbleTown.acct.v1';
 /** a guest's saved progress (it goes to the account on signup) */
 export const GUEST_SAVE_KEY = 'wobbleTown.guestSave.v2';
 export const OFFLINE = "Can't reach the server right now";
@@ -48,6 +50,18 @@ export function createAccounts(o: AccountsOptions): AccountsControl {
         const s = JSON.parse(safeGet(o.storage, ACCT_KEY) ?? 'null') as { tok?: unknown; acct?: AccountView } | null;
         if (s && typeof s.tok === 'string' && s.tok) { tok = s.tok; current = s.acct && typeof s.acct === 'object' ? s.acct : null; }
     } catch { /* fresh start */ }
+    // a login from the old game on this address: its sessions were moved over, so the token still works
+    // (the first connect checks it with the server and fills in the account)
+    if (!tok) {
+        try {
+            const old = JSON.parse(safeGet(o.storage, OLD_ACCT_KEY) ?? 'null') as { tok?: unknown } | null;
+            if (old && typeof old.tok === 'string' && /^[0-9a-f]{48}$/.test(old.tok)) {
+                tok = old.tok;
+                safeSet(o.storage, ACCT_KEY, JSON.stringify({ tok, acct: null }));
+                safeSet(o.storage, OLD_ACCT_KEY, null);
+            }
+        } catch { /* nothing to take over */ }
+    }
     let guestSave: Record<string, string> = {};
     try { guestSave = JSON.parse(safeGet(o.storage, GUEST_SAVE_KEY) ?? '{}') as Record<string, string> ?? {}; } catch { guestSave = {}; }
 

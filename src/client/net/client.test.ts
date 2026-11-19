@@ -6,7 +6,7 @@ import type { AccountView } from '../../shared/api';
 import { createNet, PID_KEY, type NetOptions, type WebSocketLike } from './client';
 import { memoryStorage } from './env';
 import { FakeNet } from './mesh/fakeRtc';
-import { ACCT_KEY } from './accounts';
+import { ACCT_KEY, OLD_ACCT_KEY } from './accounts';
 
 class FakeWS implements WebSocketLike {
     static all: FakeWS[] = [];
@@ -412,6 +412,22 @@ describe('accounts', () => {
         expect(FakeWS.all).toHaveLength(2);
         FakeWS.last().open();
         expect(FakeWS.last().json()[0]).toMatchObject({ t: 'hello', tok: 'tok1' });
+    });
+
+    it('keeps a player logged in from the old game: takes its token, then checks it with the server', async () => {
+        const storage = memoryStorage();
+        const oldTok = 'ab'.repeat(24);
+        storage.setItem(OLD_ACCT_KEY, JSON.stringify({ tok: oldTok, u: 'Bob', pid: 'p', stats: {} }));
+        const { net, calls } = setup({ storage, answers: { me: () => ({ ok: true, acct: acct() }) } });
+        expect(net.accounts.token).toBe(oldTok);
+        expect(storage.getItem(OLD_ACCT_KEY)).toBeNull();
+        expect(JSON.parse(storage.getItem(ACCT_KEY)!).tok).toBe(oldTok);
+        net.connect(hello);
+        FakeWS.last().open();
+        expect(FakeWS.last().json()[0]).toMatchObject({ t: 'hello', tok: oldTok });
+        FakeWS.last().msg(welcome());
+        await vi.waitFor(() => expect(net.accounts.current?.u).toBe('Bob'));
+        expect(calls[0]).toMatchObject({ name: 'me', body: { tok: oldTok } });
     });
 
     it('returns the error text when login fails, and a friendly one when offline', async () => {
