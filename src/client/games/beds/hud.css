@@ -1,0 +1,226 @@
+/* Wobble Beds HUD: built from the kit (kit.css) to match art/refs/ui-hud.png. Colours are --wk-* or the team colour (--team). */
+
+.beds-hud { position: absolute; inset: 0; pointer-events: none; overflow: hidden; color: var(--wk-on-plate); user-select: none; -webkit-user-select: none; }
+.beds-hud .wk-plate { font-size: var(--wk-fs-sm); }
+.beds-hud .wk-ico { width: 1.4em; height: 1.4em; }
+
+/* the spark marks either side of a big word */
+.beds-spark { width: 0.55em; height: 0.72em; flex: none; overflow: visible; }
+.beds-spark.is-flip { transform: scaleX(-1); }
+.beds-spark path { fill: none; stroke-linecap: round; }
+.beds-spark .o { stroke: var(--wk-ink); stroke-width: 12px; }
+.beds-spark .f { stroke: var(--wk-sun); stroke-width: 5.5px; }
+
+/* the clock (a cream pill, like the reference's timer) and the next event */
+.beds-top { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; }
+.beds-clock { display: flex; align-items: center; gap: 8px; padding: 4px 18px 7px 12px; font: 400 28px/1 var(--wk-font-d); letter-spacing: 0.5px; color: var(--wk-ink); font-variant-numeric: tabular-nums;
+    background: var(--wk-glint) 14px 5px / 22px 6px no-repeat, linear-gradient(180deg, var(--wk-white), var(--wk-paper) 60%, var(--wk-paper-2));
+    border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-pill); box-shadow: inset 0 -4px 0 rgba(120, 80, 0, 0.12), 0 5px 0 var(--wk-ink); }
+.beds-clock .wk-ico { width: 28px; height: 28px; }
+.beds-next { font-variant-numeric: tabular-nums; font-size: var(--wk-fs) !important; }
+.beds-next b { font-family: var(--wk-font-d); font-weight: 400; color: var(--wk-sun); }
+
+/* the teams and their beds: a glossy chip in the team colour with a bed sticker */
+.beds-teams { position: absolute; top: 12px; left: 12px; display: flex; flex-direction: column; gap: 7px; }
+.beds-team { display: flex; align-items: center; gap: 9px; min-width: 156px; padding: 4px 12px 4px 4px; border-radius: 14px; }
+.beds-team.is-mine { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.18), 0 0 0 3px var(--wk-sun), 0 5px 0 rgba(12, 14, 44, 0.55); }
+.beds-team.is-out { opacity: 0.55; filter: grayscale(0.7); }
+.beds-bed { display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 40px; height: 32px; padding: 0 5px 2px;
+    background: var(--wk-glint) 5px 3px / 12px 5px no-repeat, linear-gradient(180deg, color-mix(in srgb, var(--team) 55%, white), var(--team) 50%, color-mix(in srgb, var(--team) 72%, var(--wk-ink)));
+    border: 3px solid var(--wk-ink); border-radius: 10px; box-shadow: inset 0 -3px 0 rgba(0, 0, 40, 0.18); }
+.beds-bed .wk-ico { width: 24px; height: 24px; stroke-width: 22px; }
+.beds-bed.is-gone { background: linear-gradient(180deg, color-mix(in srgb, var(--wk-ink) 75%, var(--wk-white)), var(--wk-ink)); }
+.beds-bed .wk-num { --size: 17px; }
+.beds-tname { font: 400 17px/1 var(--wk-font-d); letter-spacing: 0.4px; color: var(--wk-white); -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; }
+.beds-team small { margin-left: auto; color: var(--wk-on-plate-2); font-size: var(--wk-fs-xs); font-weight: 600; white-space: nowrap; }
+
+/* the kill feed */
+.beds-feed { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: min(440px, 46vw); }
+.beds-line { display: flex; align-items: center; flex-wrap: wrap; column-gap: 0.25em; padding: 4px 14px 6px; animation: wk-pop-in var(--wk-smooth) var(--wk-pop); }
+.beds-line b, .beds-hint b, .beds-hud .wk-plate--pill b { font-family: var(--wk-font-d); font-weight: 400; letter-spacing: 0.3px; -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; }
+.beds-si { width: 1.35em !important; height: 1.35em !important; margin-right: 3px; vertical-align: -0.35em; }
+
+/* the crosshair: small and crisp */
+.beds-cross { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.beds-cross i, .beds-cross b { position: absolute; background: var(--wk-white); box-shadow: 0 0 0 1px var(--wk-ink); }
+.beds-cross i { left: -7px; top: -1px; width: 14px; height: 2px; }
+.beds-cross b { left: -1px; top: -7px; width: 2px; height: 14px; }
+.beds-cross.is-foe i, .beds-cross.is-foe b { background: var(--wk-berry); }
+.beds-mine { --p: 0; position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border-radius: 50%; opacity: 0;
+    background: conic-gradient(var(--wk-sun) calc(var(--p) * 360deg), rgba(20, 27, 52, 0.35) 0); -webkit-mask: radial-gradient(circle, transparent 10px, #000 11px); mask: radial-gradient(circle, transparent 10px, #000 11px); }
+
+/* red edges when you're hurt */
+.beds-hurt { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 120px 30px var(--wk-berry-d); }
+
+/* the big banners and the countdown: huge outlined lettering with spark marks */
+.beds-center { position: absolute; left: 0; right: 0; top: 24%; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; padding: 0 16px; }
+.beds-banner { animation: wk-drop-in 320ms var(--wk-pop) both; }
+.beds-shout { display: flex; align-items: center; justify-content: center; gap: 0.12em; font-size: clamp(36px, 6.6vw, 80px); max-width: 100%; }
+.beds-big { font-size: inherit; -webkit-text-stroke-width: 0.17em; text-shadow: 0 0.09em 0 var(--wk-ink); padding: 0.06em 0.04em 0.12em; rotate: -2deg; }
+.beds-count { --size: 120px; animation: wk-count 1s var(--wk-pop) both; }
+.beds-sub { font-size: var(--wk-fs) !important; padding: 5px 18px 7px; }
+.beds-hud .wk-title--sky { color: var(--wk-sky); }
+
+/* dead, out, watching */
+.beds-dead { position: absolute; left: 0; right: 0; top: 38%; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 0 16px; }
+.beds-dead .wk-title { display: flex; align-items: center; gap: 10px; font-size: clamp(32px, 5vw, 54px); -webkit-text-stroke-width: 0.17em; text-shadow: 0 0.09em 0 var(--wk-ink); padding: 0.04em 0.06em 0.1em; }
+.beds-tico { width: 1.1em !important; height: 1.1em !important; stroke-width: 22px; }
+
+/* bottom: the hint, health and armour, resources, the hotbar */
+.beds-bottom { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 9px; width: max-content; max-width: calc(100vw - 24px); }
+.beds-hint { display: flex; align-items: center; gap: 6px; font-size: var(--wk-fs) !important; padding: 5px 16px 7px; }
+.beds-hint .wk-key { top: 0; }
+.beds-mid { display: flex; align-items: stretch; gap: 9px; flex-wrap: wrap; justify-content: center; }
+.beds-health { width: 330px; max-width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 7px 12px 8px 8px; }
+.beds-hprow { display: flex; align-items: center; }
+.beds-hpico { position: relative; z-index: 1; width: 48px !important; height: 48px !important; margin: -8px -14px -8px -4px; rotate: -8deg; }
+.beds-hpbar { flex: 1; }
+.beds-hpnum { --size: 18px; position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; padding-left: 8px; }
+.beds-hpnum em { font-style: normal; color: var(--wk-sun); margin-left: 4px; }
+.beds-abs { position: absolute; right: 0; top: 0; bottom: 0; background: linear-gradient(180deg, var(--wk-sun-l), var(--wk-sun) 50%, var(--wk-sun-d)); border-left: 3px solid var(--wk-ink); border-radius: var(--wk-r-pill); }
+.beds-armor { display: flex; align-items: center; gap: 7px; padding-left: 6px; font: 400 15px/1 var(--wk-font-d); letter-spacing: 0.3px; white-space: nowrap; }
+.beds-armor .wk-ico { width: 22px; height: 22px; }
+.beds-armor .wk-tag { margin-left: auto; }
+.beds-armor .wk-tag .wk-ico { width: 16px; height: 16px; }
+
+/* resources: a gem sticker in the resource's colour and an outlined number */
+.beds-res { display: grid; grid-template-columns: repeat(2, auto); gap: 6px; }
+.beds-r { display: flex; align-items: center; gap: 6px; min-width: 80px; padding: 3px 12px 4px 7px; border-radius: 14px; }
+.beds-r.is-zero { opacity: 0.55; }
+.beds-r .wk-num { --size: 21px; }
+.beds-gem { width: 24px !important; height: 24px !important; }
+
+/* the hotbar: glossy slots with sticker icons and counts */
+.beds-hot { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.beds-slot { --c: color-mix(in srgb, var(--wk-ink) 80%, var(--wk-grape)); --c-d: var(--wk-ink); --c-l: color-mix(in srgb, var(--wk-ink) 58%, var(--wk-grape-l));
+    pointer-events: auto; position: relative; width: 58px; height: 58px; padding: 0 0 3px; cursor: pointer; display: flex; align-items: center; justify-content: center; font: inherit; color: var(--wk-on-plate);
+    background: var(--wk-glint) 8px 5px / 16px 6px no-repeat, linear-gradient(180deg, var(--c-l), var(--c) 46%, var(--c) 62%, var(--c-d));
+    border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-sm); box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.22), inset 0 -4px 0 rgba(0, 0, 40, 0.25), 0 5px 0 var(--wk-ink);
+    transition: transform var(--wk-quick) var(--wk-pop); }
+.beds-slot.is-on { --c: var(--wk-sun); --c-d: var(--wk-sun-d); --c-l: var(--wk-sun-l); transform: translateY(-6px); box-shadow: var(--wk-shine), 0 5px 0 var(--wk-ink), 0 0 0 3px var(--wk-white), 0 0 16px 4px rgba(255, 210, 60, 0.7); }
+.beds-slot u { position: absolute; left: 5px; top: 2px; text-decoration: none; font: 400 12px/1 var(--wk-font-d); color: var(--wk-on-plate-2); }
+.beds-slot.is-on u { color: var(--wk-ink); }
+.beds-slot b { --size: 17px; position: absolute; right: 3px; bottom: 1px; }
+.beds-slot s { position: absolute; left: 7px; right: 7px; bottom: 4px; height: 6px; border-radius: 3px; border: 2px solid var(--wk-ink); }
+.beds-ico { width: 32px !important; height: 32px !important; }
+.beds-blk { display: block; width: 28px; height: 28px; border-radius: 6px; border: 3px solid var(--wk-ink); box-shadow: inset -4px -4px 0 rgba(0, 0, 0, 0.2), inset 3px 3px 0 rgba(255, 255, 255, 0.45); }
+.beds-cardart .beds-blk--lg { width: 40px; height: 40px; border-radius: 9px; }
+
+/* click to play */
+.beds-click { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+
+/* the shop: glossy item cards with price tags, under a sash */
+.beds-shopwrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 40px 16px 16px; pointer-events: auto; }
+.beds-shopwrap .wk-scrim { position: absolute; }
+.beds-shop { position: relative; width: min(900px, 100%); max-height: calc(100% - 8px); display: flex; flex-direction: column; padding-top: 44px; color: var(--wk-ink); }
+.beds-sashico { width: 0.95em !important; height: 0.95em !important; margin: -4px 8px 0 0; stroke-width: 24px; }
+.beds-x { position: absolute; top: 10px; right: 10px; margin: 0; }
+.beds-xkey { position: absolute; top: 18px; right: 58px; }
+.beds-shopbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.beds-tabs { gap: 6px; }
+.beds-tabs .wk-tab { min-height: 42px; padding: 5px 14px 8px 10px; font-size: var(--wk-fs); }
+.beds-tabico { width: 24px !important; height: 24px !important; }
+.beds-shopres { display: flex; gap: 6px; margin-left: auto; }
+.beds-price { gap: 5px; font-size: 14px; white-space: nowrap; background: var(--wk-white); }
+.beds-price b { font-weight: 400; font-size: 16px; }
+.beds-price .wk-ico { width: 17px !important; height: 17px !important; stroke-width: 22px; }
+.beds-owned .wk-ico { width: 15px !important; height: 15px !important; }
+.beds-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px 14px; padding: 4px 6px 10px; min-height: 0; }
+.beds-card { display: grid; grid-template-columns: 62px 1fr; grid-template-rows: 1fr auto; gap: 4px 12px; align-items: center; min-height: 106px; padding: 10px 12px; }
+.beds-card .beds-price, .beds-card .wk-tag { grid-column: 2; justify-self: start; }
+.beds-cardart { grid-row: 1 / 3; width: 62px; height: 62px; display: flex; align-items: center; justify-content: center;
+    background: var(--wk-glint) 8px 5px / 16px 6px no-repeat, linear-gradient(180deg, var(--c-l), var(--c) 50%, var(--c-d));
+    border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-sm); box-shadow: inset 0 -4px 0 rgba(0, 0, 40, 0.18); }
+.beds-cardart .wk-ico { width: 38px; height: 38px; }
+.beds-cardtxt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.beds-cardtxt b { font: 400 19px/1.05 var(--wk-font-d); letter-spacing: 0.3px; }
+.beds-cardtxt small { font-size: var(--wk-fs-xs); color: var(--wk-ink-2); line-height: 1.3; }
+.beds-pips { display: flex; gap: 4px; margin-top: 2px; }
+.beds-pips i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--wk-ink); background: var(--wk-paper-3); }
+.beds-pips i.is-on { background: var(--wk-grape); }
+.beds-card.is-owned { background: linear-gradient(180deg, var(--wk-white), var(--wk-leaf-l)); }
+.beds-card.is-poor { background: linear-gradient(180deg, var(--wk-white), var(--wk-paper-2)); }
+.beds-card.is-poor .beds-price { background: var(--wk-berry-l); }
+
+/* scores and results */
+.beds-scores { position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%); width: min(580px, calc(100vw - 24px)); padding: 42px 16px 14px; }
+.beds-table { display: flex; flex-direction: column; gap: 5px; color: var(--wk-ink); }
+.beds-tr { display: grid; grid-template-columns: 30px 1fr repeat(4, 58px); align-items: center; gap: 6px; padding: 5px 8px; font-variant-numeric: tabular-nums;
+    background: var(--wk-white); border: 3px solid var(--wk-ink); border-left: 9px solid var(--team, var(--wk-ink)); border-radius: 10px; }
+.beds-tr > span:not(:first-child) { text-align: center; font: 400 17px/1 var(--wk-font-d); }
+.beds-tr > b { font: 400 17px/1 var(--wk-font-d); letter-spacing: 0.3px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.beds-tr .wk-ico { width: 24px; height: 24px; }
+.beds-th { background: none; border-color: transparent; padding-top: 0; padding-bottom: 0; }
+.beds-th > span { font: 400 12px/1 var(--wk-font-d) !important; letter-spacing: 1px; text-transform: uppercase; color: var(--wk-ink-2); }
+.beds-th > span:nth-child(2) { text-align: left; }
+.beds-tr.is-me { background: linear-gradient(180deg, var(--wk-white), var(--wk-sun-l)); }
+.beds-results { position: relative; width: min(660px, 100%); max-height: calc(100% - 8px); display: flex; flex-direction: column; text-align: center; padding-top: 40px; }
+.beds-rbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -8px; padding: 0 8px; }
+.beds-rtitle { display: flex; align-items: center; justify-content: center; gap: 0.1em; margin: 4px 0 6px; font-size: clamp(44px, 7vw, 70px); }
+.beds-rtitle .wk-title { font-size: inherit; -webkit-text-stroke-width: 0.17em; text-shadow: 0 0.09em 0 var(--wk-ink); padding: 0.04em 0.04em 0.12em; rotate: -2deg; }
+.beds-results .beds-table { text-align: left; margin: 12px 0 16px; }
+.beds-rsub { margin: 0; font-size: var(--wk-fs-lg); font-weight: 600; }
+.beds-rsub b { font-family: var(--wk-font-d); font-weight: 400; -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; }
+.beds-rbtns { justify-content: center; flex-wrap: wrap; }
+
+.beds-toast { position: absolute; left: 0; right: 0; top: 18%; display: flex; justify-content: center; }
+
+/* keys mean nothing on a touch screen */
+.beds-hud.is-touch .beds-rbtns .wk-key { display: none; }
+
+/* watching: no hotbar, no hand */
+.beds-hud.is-watching .beds-hot, .beds-hud.is-watching .beds-cross { display: none; }
+
+/* phones */
+@media (max-width: 700px), (max-height: 480px) {
+    .beds-team { min-width: 0; gap: 6px; padding: 3px 9px 3px 3px; border-radius: 12px; }
+    .beds-bed { min-width: 32px; height: 26px; border-radius: 8px; }
+    .beds-bed .wk-ico { width: 19px; height: 19px; }
+    .beds-tname { font-size: 14px; -webkit-text-stroke-width: 3px; }
+    .beds-team small { display: none; }
+    .beds-teams { top: 8px; left: 8px; gap: 4px; }
+    .beds-clock { font-size: 22px; padding: 3px 14px 5px 9px; } .beds-clock .wk-ico { width: 22px; height: 22px; }
+    .beds-r { min-width: 0; padding: 2px 9px 3px 5px; } .beds-r .wk-num { --size: 17px; } .beds-gem { width: 19px !important; height: 19px !important; }
+    .beds-feed { top: 8px; right: 8px; font-size: var(--wk-fs-xs); }
+    .beds-slot { width: 44px; height: 44px; border-width: 3px; border-radius: 12px; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.22), 0 4px 0 var(--wk-ink); }
+    .beds-ico { width: 24px !important; height: 24px !important; }
+    .beds-blk { width: 21px; height: 21px; border-width: 2px; }
+    .beds-slot b { --size: 14px; }
+    .beds-health { width: 250px; padding: 5px 10px 6px 6px; }
+    .beds-hpbar { height: 24px; } .beds-hpico { width: 38px !important; height: 38px !important; } .beds-hpnum { --size: 15px; }
+    .beds-armor { font-size: 13px; }
+    .beds-card { min-height: 96px; grid-template-columns: 50px 1fr; padding: 8px 10px; }
+    .beds-cardart { width: 50px; height: 50px; } .beds-cardart .wk-ico { width: 30px; height: 30px; }
+    .beds-cards { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 10px; }
+    .beds-tabs .wk-tab { min-height: 36px; padding: 3px 10px 6px 7px; font-size: var(--wk-fs-sm); }
+    .beds-tr { grid-template-columns: 24px 1fr repeat(4, 42px); }
+    .beds-tr > span:not(:first-child), .beds-tr > b { font-size: 14px; }
+    .beds-count { --size: 84px; }
+}
+/* touch: the buttons take the bottom right corner (about 260 x 280 px), so the bottom block sits in the space left of them */
+.beds-hud.is-touch .beds-bottom { bottom: 6px; left: calc((100vw - 260px) / 2); max-width: calc(100vw - 280px); }
+.beds-hud.is-touch .beds-top { top: 6px; }
+@media (max-height: 480px) {
+    .beds-hud.is-touch .beds-bottom { transform: translateX(-50%) scale(0.86); transform-origin: bottom center; max-width: calc((100vw - 280px) / 0.86); }
+    .beds-center { top: 16%; }
+    .beds-shopwrap { padding: 30px 8px 6px; }
+    .beds-shop { padding-top: 34px; }
+    .beds-tabs .wk-tab { font-size: 0; gap: 0; padding: 4px 9px 6px; }
+    .beds-rtitle { font-size: 40px; margin: 0; }
+    .beds-results { padding-top: 34px; }
+}
+/* a phone held upright: the teams go in a row under the clock, and the bottom block goes above the buttons */
+@media (orientation: portrait) and (max-width: 700px) {
+    .beds-top { max-width: calc(100vw - 16px); }
+    .beds-top .wk-plate { white-space: nowrap; padding: 4px 10px; }
+    .beds-teams { top: 54px; left: 8px; right: 8px; flex-direction: row; flex-wrap: wrap; justify-content: center; }
+    .beds-feed { top: 96px; max-width: calc(100vw - 16px); }
+    .beds-hud.is-touch .beds-bottom { left: 50%; bottom: 290px; max-width: calc(100vw - 16px); }
+    .beds-center { top: 21%; }
+    .beds-xkey { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .beds-line, .beds-banner, .beds-count { animation: none; }
+    .beds-slot { transition: none; }
+}

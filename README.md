@@ -1,57 +1,132 @@
-# Beau Games
+# Wobble Town
 
-Browser games. Each game is a single HTML file: download it and open it, or play the hosted copy.
+A blocky town to walk around with friends, with ten minigames: Wobble Brawl, Wobble Kart, Wobble
+Strike, Wobbly Soccer, Prop Hunt, Paint & Seek, Wobble Bluff, Wobbly Smash, Wobble Wings and Wobble
+Beds. It runs in a browser on desktops, Chromebooks and phones.
 
-## The games
+The client is Vite + TypeScript + React + three.js. The server is one Cloudflare Worker with one
+Durable Object and a D1 database, sized for Cloudflare's free plan. Matches run peer-to-peer between
+the players' browsers.
 
-| File | What it is |
+- [`ARCHITECTURE.md`](ARCHITECTURE.md): how it is put together and why.
+- [`src/client/games/README.md`](src/client/games/README.md): how to write a minigame.
+- [`src/client/engine/README.md`](src/client/engine/README.md): the engine's API.
+- [`src/client/styles/kit.css`](src/client/styles/kit.css): the look every screen and HUD is built from.
+
+## Run it
+
+You need Node.js 20 or newer.
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. One command runs the client and the server together, with a local
+database. Open a second window (a private one works well) to play against yourself.
+
+- `http://localhost:5173/?touch` forces the touch controls on.
+- `http://localhost:5173/?autoplay` skips the main menu.
+- The local admin password is in `.dev.vars` (`ADMIN_PASSWORD=...`); type `/admin` in chat.
+
+## Check it
+
+| Command | What it does |
 |---|---|
-| `wobble-town.html` | **Wobble Town**: a blocky town to explore, with minigames: Wobble Brawl (platform fighter), Wobble Kart (racing), Wobble Strike (tactical team shooter) and Wobbly Soccer in the arcade, plus Wobbly Smash (arena badminton, on the little court at the west end of Main Street), Prop Hunt (hide as a prop), Paint & Seek (paint yourself to blend in) and Wobble Bluff (a bluffing card game at the Bluff Café table). Online multiplayer through the server in `server/`. |
-| `wobbly-soccer.html` | Wobbly Soccer |
-| `wobbly-volleyball.html` | Wobbly Volleyball |
-| `wobbly-rooftops.html` | Wobbly Rooftops |
-| `wobble-clash.html` | Wobble Clash |
-| `wobble-world-3d.html` | Wobble World 3D |
-| `wobbly-smash.html` | **Wobbly Smash** on its own (it's also a minigame in Wobble Town): 3D arena badminton against bots (1v1, 2v2, 3v3). Swing, charge smashes, set, dash, jump, a power and an ultimate. Built from `build/smash_template.html` by `build/build_smash.py`. |
-| `wobbly-hub.html` | Wobbly Hub: a shared world in front of the games (uses Supabase Realtime, see `supabase/`) |
+| `npm run typecheck` | TypeScript, client and server |
+| `npm test` | Unit tests (in Node) and server tests (in the Workers runtime) |
+| `npm run e2e` | Browser tests against the real dev server, in the installed Edge. The whole suite takes about an hour; run one file with `npx playwright test e2e/kart.spec.ts` |
+| `npm run build` | The production build into `dist/` |
 
-**Play online:** https://wobble-town-server.beaurossyan7.workers.dev/ always has the newest Wobble Town. Downloaded copies update themselves.
+Browser tests allow one retry, because matches against bots that move at random are not perfectly
+repeatable. A test that needed its retry is listed as "flaky" at the end of the run.
 
-## Folders
+The browser tests were last run in full before the second UI redesign (glossy kit, icons in place
+of emoji). Tests of the menus (`e2e/ui.spec.ts`, `e2e/ui2.spec.ts`) still look for some of the old
+wording and will fail until they are updated; the PLAY button's idle animation also needs
+`click({ force: true })` in a test. The games' own tests drive matches through `window.__wt`.
 
-- **`server/`:** the Cloudflare Worker + Durable Object for Wobble Town multiplayer. It also hosts the game and its update info. See [`server/README.md`](server/README.md) for deploying.
-- **`build/`:** the sources and scripts that produce the HTML files. Wobble Town is built by patching a base template (`town_template.before-brawl.html`) with each feature's patch script; the Wobble Strike code is in `build/tac/`. Riding in cars is `build/patch_town_cars.py`; friends and parties are `build/social_js.txt` (wired in by `build/patch_town_social.py`). Newer minigames plug in through the minigame registry, `build/games_js.txt` (wired in by `build/patch_town_games.py`): each one is `build/<id>_js.txt` / `_css.txt` / `_html.txt` plus `build/patch_town_game_<id>.py`, which `rebuild.sh` picks up automatically (`prop` = Prop Hunt, `camo` = Paint & Seek, `cards` = Wobble Bluff, `smash` = Wobbly Smash). Party chat, the Games menu (`G`), announcements and the admin panel are `build/extras_js.txt` and `build/admin_js.txt` (wired in by `build/patch_town_extras.py`). The word filter is `server/src/filter.js`, shared by the server and the game. Watching matches is `build/watch_*` (Brawl/Kart and Strike) plus each newer game's `watch` hook; the performance settings (auto quality, adaptive resolution) are `build/perf_js.txt` + `build/patch_town_perf.py`, which runs last.
-- **`supabase/`:** database policies for the Wobbly Hub.
-- **`WOBBLY_STYLE.md`:** the shared look-and-feel guide for the games.
+## Deploy it
 
-## Building Wobble Town
+The game is the Worker `wobble-town-server` on the Beaurossyan7 Cloudflare account
+(https://wobble-town-server.beaurossyan7.workers.dev), the same Worker the old game ran on, so it
+keeps its address, its secrets and its Durable Object storage. `wrangler.jsonc` names the account,
+the Worker and the D1 database.
 
-You need Python 3 and Node.js 18+.
+**From GitHub (Workers Builds).** In the Cloudflare dashboard, open the Worker, then Settings →
+Builds → Connect, pick this repository and the `main` branch, and use:
 
-```bash
-cd build && npm install
-```
+| Setting | Value |
+|---|---|
+| Root directory | `/` (the repository root) |
+| Build command | `npm run build` |
+| Deploy command | `npx wrangler deploy` |
 
-Test build (writes `.wt-test.html`, with a test hook for automated checks):
+Every push to `main` then builds and deploys. `npm run build` writes the Worker's config next to
+the build in `dist/`, and `wrangler deploy` picks that up.
 
-```bash
-cd build && ./rebuild.sh --test
-```
-
-Release build (writes `wobble-town.html`):
-
-```bash
-cd build && ./rebuild.sh --server wss://wobble-town-server.beaurossyan7.workers.dev
-```
-
-## Publishing an update
+**From this computer.**
 
 ```bash
-cd build && ./publish.sh "what changed"
+npx wrangler login
+npm run deploy
 ```
 
-```bash
-cd server && npx wrangler deploy
-```
+The database tables are created by the server the first time it needs them; there is no migration
+step. A deploy restarts the Durable Object, so everyone online reconnects (a few seconds) and any
+match that is going ends. The new version can take a few minutes to reach the Durable Object.
 
-`publish.sh` builds with a new build number, copies the game into `server/public/` and writes `version.json`. Deploying the server makes every copy of the game offer the update.
+Secrets are optional. Set one with `npx wrangler secret put NAME` (or in the dashboard under
+Settings → Variables and Secrets). `ADMIN_PASSWORD` is already set on this Worker from the old game.
+
+| Secret | What it turns on |
+|---|---|
+| `ADMIN_PASSWORD` | The admin panel (`/admin` in chat) |
+| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | A Cloudflare Realtime TURN key, so players on strict networks still connect directly. Without it those players' match traffic goes through the server, which costs free-plan budget. The key can belong to a different Cloudflare account than the Worker; TURN usage is then counted and billed on that account |
+| `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN` | A monthly limit on TURN. Cloudflare bills TURN past 1,000 GB a month and has no switch to stop there, so with the account ID and an API token that has "Account Analytics: Read", the server reads this month's usage and switches TURN off at the limit until the next month. Both must be for the account that owns the TURN key. `TURN_MONTHLY_GB_LIMIT` changes the limit (default 950). If the usage can't be read, TURN stays off |
+| `GOOGLE_CLIENT_ID` | Password recovery through Google sign-in |
+
+`/api/status` on the deployed address shows who is online, which rooms exist, and this month's TURN usage against the limit.
+
+## Free-plan budget
+
+Cloudflare bills incoming WebSocket messages (20 messages count as 1 request, 100,000 requests a
+day). The design keeps those rare:
+
+- The client is served as static assets, which are free.
+- In town a player sends about 4 batched movement messages a second, and only while moving.
+- Matches don't go through the server at all, unless two players' networks can't connect directly.
+
+If the daily limit is ever reached, the server refuses messages until 00:00 UTC and the game shows
+"reconnecting".
+
+## Accounts from the old game
+
+The old game kept accounts in its Durable Object's storage. They were copied into D1 with
+[`scripts/import-old-accounts.mjs`](scripts/import-old-accounts.mjs) from a snapshot taken on
+2026-11-19 at 23:39 UTC: 39 accounts (same usernames and passwords), their stats and leaderboards,
+friend lists, and the 52 logins that were still valid. A browser that was logged in to the old game
+on this address stays logged in. Sign-ups and stats on the old game after the snapshot are not in D1.
+
+To copy a newer snapshot before the switch: deploy the old server (`server/` in commit `8f037af`)
+with a temporary, password-protected route that returns `ctx.storage.list({ prefix: 'acct:' })` and
+`{ prefix: 'tok:' }`, save its answer, remove the route, then run
+`node scripts/import-old-accounts.mjs snapshot.json import.sql` and
+`npx wrangler d1 execute wobble-town --remote --file import.sql`. Every row is INSERT OR REPLACE, so
+running it again only brings accounts up to date. The snapshot and the SQL hold password hashes:
+keep them out of the repository.
+
+## The old version
+
+Before this rewrite the game was single HTML files assembled by patch scripts (Wobble Town plus
+standalone Soccer, Volleyball, Rooftops, Clash, World 3D, Smash and the Wobbly Hub), with its own
+server. All of that is still in git history: see the `main` branch before the rewrite was merged
+(commit `8f037af`). Comments in the code that mention `build/...` files or `wobble-town.html` refer
+to that version.
+
+## Credits
+
+- Icons: [Phosphor Icons](https://phosphoricons.com) (MIT licence), the "fill" set, in `src/client/icons`.
+- Typefaces: Fredoka and Lilita One (SIL Open Font Licence), served with the game from `@fontsource`.
+- Card pictures in `public/art` and the reference pictures in `art/` were generated with ChatGPT for this game.
+- 3D: [three.js](https://threejs.org) (MIT licence).

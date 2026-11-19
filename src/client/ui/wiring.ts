@@ -1,0 +1,167 @@
+// The UI's glue outside React: keys (Esc, /, G, Tab), turning the game's input off while a menu or text field
+// is open, and the network events that open things (party follow, kicked, a match ending, the message of the day).
+
+import type { App } from '../app';
+import type { Off } from '../net/types';
+import { gameStore, openLobby } from '../state/game';
+import { sessionStore, systemLine } from '../state/session';
+import { toast } from '../state/hud';
+import { GAMES } from '../../shared/games';
+import { gameDef } from '../games/registry';
+import { uiStore, uiBlocks, ui } from './store';
+import { bindSocial } from './social/friends';
+import { bindAsk } from './social/ask';
+import { bindAdmin, closeAdmin } from './admin/admin';
+import { leaveLobby, myPick } from './flow';
+import { skipTour } from './tour/Tour';
+import { isTouchDevice } from '../engine';
+
+const isField = (el: Element | null): boolean => {
+    if (!el) return false;
+    const t = el.tagName;
+    if (t === 'TEXTAREA' || t === 'SELECT' || (el as HTMLElement).isContentEditable) return true;
+    if (t !== 'INPUT') return false;
+    const type = (el as HTMLInputElement).type;
+    return !['range', 'checkbox', 'radio', 'button', 'submit'].includes(type);
+};
+
+/** Esc closes the top layer (a sub-screen goes back to the pause screen); with nothing open it opens the pause screen */
+export function escape(app: App): void {
+    const u = uiStore.getState(), g = gameStore.getState();
+    if (u.chatOpen) { ui.closeChat(); return; }
+    if (u.boot) { uiStore.setState({ boot: null }); return; }
+    if (u.admin) { closeAdmin(); return; }
+    if (u.inspect) { ui.inspect(null); return; }
+    if (u.tour !== null) { skipTour(app); return; }
+    if (u.menu) { ui.back(); return; }
+    if (u.title) return;
+    if (g.lobby) { leaveLobby(app); return; }
+    if (u.pause) { uiStore.setState({ pause: false }); return; }
+    if (g.phase === 'playing') { uiStore.setState({ pause: true }); return; }
+    if (g.phase === 'loading') return;
+    ui.openMenu('pause');
+}
+
+export function wire(app: App, opts: { autoplay: boolean }): Off {
+    const { engine, net } = app;
+    const offs: Off[] = [bindSocial(net), bindAsk(app), bindAdmin(net)];
+    if (opts.autoplay) uiStore.setState({ title: false, chatShown: !isTouchDevice() });
+
+    // ---------- the game reads the keyboard and mouse only when nothing is open ----------
+    const blocked = () => uiBlocks(uiStore.getState()) || !!gameStore.getState().lobby;
+    let was = engine.input.enabled;
+    const sync = () => {
+        const on = !blocked();
+        if (on === was) return;
+        was = on;
+        engine.input.enabled = on;
+        if (!on) { engine.input.clear(); if (document.pointerLockElement) document.exitPointerLock(); }
+    };
+    offs.push(uiStore.subscribe(sync), gameStore.subscribe(sync));
+    sync();
+
+    const focus = () => { const t = isField(document.activeElement); if (t !== uiStore.getState().typing) uiStore.setState({ typing: t }); };
+    document.addEventListener('focusin', focus);
+    document.addEventListener('focusout', () => setTimeout(focus, 0));
+    offs.push(() => { document.removeEventListener('focusin', focus); });
+
+    // the touch controls hide behind the title screen
+    const touchTitle = () => { if (uiStore.getState().title && engine.input.touch.visible) engine.input.touch.show(false); };
+    offs.push(uiStore.subscribe(touchTitle));
+    touchTitle();
+
+    // ---------- keys ----------
+    const key = (e: KeyboardEvent) => {
+        // a game can claim Esc for a moment (a results card: Esc = back); otherwise it closes the top layer
+        if (e.key === 'Escape') { if (engine.input.isCaptured('Escape')) return; e.preventDefault(); escape(app); return; }
+        if (isField(e.target as Element) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+        const u = uiStore.getState(), g = gameStore.getState();
+        // in a match the game owns the keys (except Esc); with a menu open, the menu does
+        if (g.phase !== 'town' || uiBlocks(u) || g.lobby) return;
+        if (e.key === '/' || e.key === 'Enter') { e.preventDefault(); ui.openChat(); return; }
+        if (e.code === 'KeyG') { e.preventDefault(); ui.openMenu('games'); return; }
+        if (e.code === 'Tab') { e.preventDefault(); uiStore.setState({ people: !u.people }); return; }
+    };
+    addEventListener('keydown', key);
+    offs.push(() => removeEventListener('keydown', key));
+
+    // Esc while the mouse is locked: the browser takes that Esc to unlock it, so open the menu here
+    let lockedByGame = false;
+    const lockChange = () => {
+        if (document.pointerLockElement) { lockedByGame = engine.input.wantLock; return; }
+        const want = lockedByGame;
+        lockedByGame = false;
+        if (!want || blocked() || !engine.input.wantLock) return;
+        if (gameStore.getState().phase === 'playing') uiStore.setState({ pause: true });
+    };
+    document.addEventListener('pointerlockchange', lockChange);
+    offs.push(() => document.removeEventListener('pointerlockchange', lockChange));
+
+    // ---------- network events ----------
+    let motdSeen = '';
+    const motd = () => {
+        const m = net.motd;
+        if (m && m !== motdSeen) { motdSeen = m; systemLine('Message of the day: ' + m); uiStore.setState({ banner: { head: 'Message of the day', text: m, until: Date.now() + 7000 } }); }
+    };
+    if (net.status === 'on') motd();
+    offs.push(
+        // my party leader went into a lobby: go with them
+        net.on('partyFollow', (g, from, room) => {
+            const who = net.nameOf(from), name = GAMES[g].name;
+            if (gameStore.getState().phase !== 'town' || uiStore.getState().title) { toast(`${who} went to ${name} · join them from Friends & Party when you're done`, 3500); return; }
+            if (!gameDef(g)) { toast(`${who} went to ${name}, which isn't in this version yet`); return; }
+            uiStore.setState({ menu: null, tour: null, pause: false });
+            net.rooms.join(g, room, myPick(g));
+            openLobby(g);
+            toast(`Following ${who} to ${name}`, 2200);
+        }),
+        // a match ended and I'm still in its room: back to its lobby for the next one
+        net.on('matchEnd', () => {
+            const r = net.rooms.current;
+            if (r && net.id && (r.members.includes(net.id) || r.waiting.includes(net.id))) setTimeout(() => {
+                const now = net.rooms.current;
+                if (now && now.id === r.id && now.state === 'lobby' && gameStore.getState().phase === 'town') openLobby(now.g);
+            }, 0);
+        }),
+        net.on('kicked', (banned, reason, until) => {
+            const when = until ? new Date(until) : null;
+            uiStore.setState({
+                boot: {
+                    title: banned ? 'You\'re banned from online play' : 'You were removed from the server',
+                    text: (reason ? `Reason: ${reason}. ` : '') + (banned ? (when ? `Until ${when.toLocaleString()}. ` : '') : 'You can come back online in a couple of minutes. ') + 'You can still play on your own.',
+                },
+            });
+        }),
+        net.on('welcome', motd),
+        net.on('announce', (text) => { systemLine('Announcement: ' + text); engine.sound.horn(); }),
+        net.on('clearChat', () => systemLine('An admin cleared the chat')),
+        net.on('renamed', (name, _u, filter) => {
+            systemLine(filter ? `Your name isn't allowed online, so you're now ${name}` : `An admin changed your name to ${name}`);
+        }),
+        net.on('teleport', () => { systemLine('An admin brought you to them'); engine.sound.spawn(); }),
+        net.on('afkOut', () => { systemLine('You were away, so you left the lobby'); if (gameStore.getState().lobby && !net.rooms.current) gameStore.setState({ lobby: null }); }),
+    );
+
+    // failed party and room requests
+    offs.push(sessionStore.subscribe((s, p) => { if (s.error && s.error !== p.error) toast(s.error.text, 2600); }));
+    // chat lines while the log is hidden light up the chat button
+    offs.push(sessionStore.subscribe((s, p) => {
+        if (s.chat.length <= p.chat.length && s.chat[s.chat.length - 1]?.id === p.chat[p.chat.length - 1]?.id) return;
+        const u = uiStore.getState();
+        if (!u.chatShown && !u.chatOpen) uiStore.setState({ unread: u.unread + 1 });
+    }));
+    // leaving a match: close the pause menu
+    offs.push(gameStore.subscribe((s, p) => { if (s.phase !== 'playing' && p.phase === 'playing' && uiStore.getState().pause) uiStore.setState({ pause: false }); }));
+
+    // ---------- away: 3 minutes without input marks you away ----------
+    let lastIn = performance.now(), afk = false;
+    const active = () => { lastIn = performance.now(); if (afk) { afk = false; net.setAfk(false); systemLine('Welcome back'); } };
+    for (const ev of ['keydown', 'pointerdown', 'mousemove', 'wheel', 'touchstart']) addEventListener(ev, active, { passive: true, capture: true });
+    const afkT = setInterval(() => {
+        if (afk || uiStore.getState().title || net.status !== 'on' || performance.now() - lastIn < 180_000) return;
+        afk = true; net.setAfk(true); systemLine('You\'re marked as away · move or press a key to come back');
+    }, 5000);
+    offs.push(() => { clearInterval(afkT); for (const ev of ['keydown', 'pointerdown', 'mousemove', 'wheel', 'touchstart']) removeEventListener(ev, active, { capture: true }); });
+
+    return () => { for (const f of offs) f(); };
+}

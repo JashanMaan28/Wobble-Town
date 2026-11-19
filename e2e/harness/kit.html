@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Wobble kit</title>
+    <link rel="stylesheet" href="/src/client/styles/fonts.css">
+    <link rel="stylesheet" href="/src/client/styles/kit.css">
+    <style>
+        body { margin: 0; background: #10143a; }
+        .screen { position: relative; width: 1280px; height: 720px; overflow: hidden; margin: 0 auto 24px; }
+        .town { position: absolute; inset: 0; background: linear-gradient(#79cdfc 0 45%, #bfe9ff 45% 52%, #86d36b 52%); }
+        .abs { position: absolute; }
+    </style>
+</head>
+<body class="wk">
+<!-- The kit on one page: every piece in the places it is meant for. Open /e2e/harness/kit.html on the dev server. -->
+
+<div class="screen" id="menu">
+    <div class="town"></div>
+    <div class="abs" style="left:46px; top:34px; rotate:-3deg">
+        <div class="wk-title" style="font-size:92px; -webkit-text-stroke-width:16px">Wobble</div>
+        <div class="wk-title wk-title--sun" style="font-size:104px; -webkit-text-stroke-width:16px; margin-left:28px; margin-top:-4px">Town</div>
+    </div>
+    <div class="abs wk-plate wk-plate--paper wk-row" style="right:30px; top:26px; padding:12px 18px 14px; border-radius:22px; min-width:330px">
+        <span class="wk-head wk-head--lg"></span>
+        <div style="flex:1">
+            <div style="font:400 30px var(--wk-font-d)">Jmaan</div>
+            <div class="wk-row" style="gap:8px; margin-top:4px"><span class="wk-cap" style="font-size:20px; color:var(--wk-sun)">LV 7</span><div class="wk-bar" style="--v:.62; flex:1"></div></div>
+        </div>
+    </div>
+    <div class="abs wk-plate wk-plate--paper wk-plate--pill wk-row" style="right:30px; top:158px; gap:8px; font:400 20px var(--wk-font-d)"><i data-i="people" data-c="wk-ico--leaf"></i> 12 ONLINE</div>
+    <div class="abs" style="left:50%; top:380px; translate:-50% 0"><button class="wk-btn wk-btn--sun wk-btn--xl">Play</button></div>
+    <div class="abs wk-row" style="left:0; right:0; bottom:26px; justify-content:center; gap:22px">
+        <button class="wk-btn wk-btn--leaf wk-btn--lg"><i data-i="locker"></i>Locker</button>
+        <button class="wk-btn wk-btn--berry wk-btn--lg"><i data-i="friends"></i>Friends</button>
+        <button class="wk-btn wk-btn--grape wk-btn--lg"><i data-i="settings"></i>Settings</button>
+    </div>
+</div>
+
+<div class="screen" id="select">
+    <div class="abs wk-sunburst" style="inset:0"></div>
+    <div class="abs wk-row" style="left:26px; top:20px; gap:26px"><button class="wk-btn wk-btn--paper"><i data-i="back" data-c="wk-ico--ink"></i>Back</button><div class="wk-title">Game Select</div></div>
+    <div class="abs" style="left:26px; top:106px; width:800px; display:grid; grid-template-columns:repeat(3,1fr); gap:20px">
+        <button class="wk-gamecard wk-gamecard--sun is-on" style="background-image:url(/art/kart.webp)"><span class="wk-gamecard__badge"><i data-i="friends" data-c="wk-ico--ink"></i>2-8</span><span class="wk-gamecard__name">Kart</span></button>
+        <button class="wk-gamecard wk-gamecard--grape" style="background-image:url(/art/brawl.webp)"><span class="wk-gamecard__badge"><i data-i="friends" data-c="wk-ico--ink"></i>2-6</span><span class="wk-gamecard__name">Brawl</span></button>
+        <button class="wk-gamecard wk-gamecard--berry" style="background-image:url(/art/strike.webp)"><span class="wk-gamecard__badge wk-gamecard__badge--live">Live</span><span class="wk-gamecard__badge"><i data-i="friends" data-c="wk-ico--ink"></i>2-10</span><span class="wk-gamecard__name">Strike</span></button>
+        <button class="wk-gamecard wk-gamecard--leaf" style="background-image:url(/art/soccer.webp)"><span class="wk-gamecard__badge"><i data-i="friends" data-c="wk-ico--ink"></i>2-4</span><span class="wk-gamecard__name">Soccer</span></button>
+        <button class="wk-gamecard wk-gamecard--sky" style="background-image:url(/art/prop.webp)"><span class="wk-gamecard__badge"><i data-i="friends" data-c="wk-ico--ink"></i>2-10</span><span class="wk-gamecard__name">Prop Hunt</span></button>
+        <button class="wk-gamecard wk-gamecard--tang" style="background-image:url(/art/beds.webp)"><span class="wk-gamecard__badge"><i data-i="friends" data-c="wk-ico--ink"></i>2-12</span><span class="wk-gamecard__name">Beds</span></button>
+    </div>
+    <div class="abs wk-panel" style="right:26px; top:120px; width:390px; height:575px; padding-top:46px">
+        <div class="wk-sash">Lobby</div>
+        <div class="wk-col" style="gap:8px">
+            <div class="wk-panel wk-panel--inset wk-row"><span class="wk-head"></span><i data-i="crown" data-c="wk-ico--sun"></i><b style="font:400 22px var(--wk-font-d)">Jmaan</b><span class="wk-tag wk-tag--leaf" style="margin-left:auto"><i data-i="check"></i>Ready</span></div>
+            <div class="wk-panel wk-panel--inset wk-row"><span class="wk-head"></span><b style="font:400 22px var(--wk-font-d)">Pixel Panda</b><span class="wk-tag wk-tag--leaf" style="margin-left:auto"><i data-i="check"></i>Ready</span></div>
+            <div class="wk-panel wk-panel--inset wk-row"><span class="wk-head"></span><b style="font:400 22px var(--wk-font-d)">Robin</b><span class="wk-tag" style="margin-left:auto">Picking</span></div>
+        </div>
+        <div class="wk-label" style="text-align:center; margin:14px 0 8px">Settings</div>
+        <div class="wk-row wk-row--wrap" style="gap:8px"><button class="wk-chip is-on">Sunset</button><button class="wk-chip">Coast</button><button class="wk-chip">Neon</button><button class="wk-chip">3 laps</button><button class="wk-switch is-on"></button><button class="wk-switch"></button></div>
+        <button class="abs wk-btn wk-btn--leaf wk-btn--xl" style="left:20px; right:20px; bottom:14px; min-height:92px; font-size:52px; padding:10px 20px 16px; --stroke:10px">Ready</button>
+    </div>
+</div>
+
+<div class="screen" id="hud">
+    <div class="town"></div>
+    <div class="abs wk-row" style="left:18px; top:16px"><button class="wk-btn wk-btn--paper wk-btn--icon"><i data-i="menu" data-c="wk-ico--ink"></i></button><button class="wk-btn wk-btn--sky wk-btn--icon" style="position:relative"><i data-i="chat"></i><span class="wk-badge">3</span></button><div class="wk-plate wk-plate--pill wk-row" style="gap:8px; font:400 18px var(--wk-font-d)"><i data-i="people" data-c="wk-ico--leaf"></i>12 ONLINE</div></div>
+    <div class="abs wk-plate wk-plate--pill wk-row" style="left:50%; top:16px; translate:-50% 0; gap:8px; font:400 22px var(--wk-font-d)"><i data-i="sun" data-c="wk-ico--sun"></i>08:09 AM</div>
+    <div class="abs wk-col" style="right:18px; top:200px; gap:10px">
+        <button class="wk-btn wk-btn--sun wk-btn--tile"><i data-i="games"></i>Games</button><button class="wk-btn wk-btn--leaf wk-btn--tile"><i data-i="locker"></i>Locker</button>
+        <button class="wk-btn wk-btn--sky wk-btn--tile"><i data-i="car"></i>Vehicles</button><button class="wk-btn wk-btn--berry wk-btn--tile"><i data-i="emote"></i>Emotes</button>
+    </div>
+    <div class="abs wk-plate wk-row" style="left:50%; bottom:150px; translate:-50% 0; gap:12px; padding:10px 20px 12px"><span class="wk-key wk-key--lg">E</span><span class="wk-cap" style="font-size:26px">Sit</span><span class="wk-muted">Bench</span></div>
+    <div class="abs wk-row" style="left:18px; bottom:20px; gap:16px; align-items:flex-end">
+        <div class="wk-plate" style="width:300px">
+            <div class="wk-row" style="gap:8px"><i data-i="heart" data-c="wk-ico--berry"></i><div class="wk-bar wk-bar--berry" style="--v:.72; flex:1"></div><span class="wk-num" style="--size:24px">72</span></div>
+            <div class="wk-row" style="gap:8px; margin-top:8px"><i data-i="bolt" data-c="wk-ico--sun"></i><div class="wk-bar wk-bar--sun" style="--v:.4; flex:1"></div><span class="wk-num" style="--size:24px">40</span></div>
+        </div>
+        <div class="wk-plate wk-plate--pill wk-row" style="gap:14px; padding:6px 22px 9px"><span class="wk-num wk-num--blue" style="--size:36px">3</span><span class="wk-row" style="gap:6px; font:400 20px var(--wk-font-d)"><i data-i="timer"></i>1:42</span><span class="wk-num wk-num--red" style="--size:36px">2</span></div>
+        <div class="wk-toast"><i data-i="party" data-c="wk-ico--grape"></i>Pixel Panda joined your party</div>
+    </div>
+    <div class="abs wk-title wk-title--sun" style="right:150px; bottom:40px; font-size:110px; -webkit-text-stroke-width:18px; rotate:-4deg">Victory!</div>
+</div>
+
+<div class="screen" id="menus" style="height:auto; padding:24px; background: #2b88ee">
+    <div class="wk-row" style="align-items:flex-start; gap:24px">
+        <div class="wk-panel" style="flex:1">
+            <div class="wk-ribbon wk-ribbon--sun"><i data-i="settings"></i><span class="wk-ribbon__text">Settings</span><span class="wk-ribbon__right"><button class="wk-btn wk-btn--berry wk-btn--icon wk-btn--sm"><i data-i="close"></i></button></span></div>
+            <div class="wk-tabs"><button class="wk-tab is-on">Graphics</button><button class="wk-tab">Sound</button><button class="wk-tab">Controls</button></div>
+            <div class="wk-label" style="margin-top:14px">Quality</div>
+            <div class="wk-seg" style="margin-top:6px"><button class="wk-seg__opt">Auto</button><button class="wk-seg__opt">Low</button><button class="wk-seg__opt is-on">Medium</button><button class="wk-seg__opt">High</button></div>
+            <div class="wk-label" style="margin-top:14px">Volume</div>
+            <input type="range" class="wk-range" style="--v:0.7" value="70">
+            <div class="wk-row" style="margin-top:10px"><input class="wk-input" placeholder="Your name"><button class="wk-btn wk-btn--sky">Save</button></div>
+            <div class="wk-note" style="margin-top:12px"><i data-i="info" data-c="wk-ico--sky"></i>Press <span class="wk-key">Esc</span> to close · <span class="wk-key wk-key--sm">G</span> for games</div>
+        </div>
+        <div class="wk-col" style="flex:1">
+            <div class="wk-row wk-row--wrap">
+                <button class="wk-btn">Plain</button><button class="wk-btn wk-btn--sun">Sun</button><button class="wk-btn wk-btn--sky">Sky</button><button class="wk-btn wk-btn--leaf">Leaf</button>
+                <button class="wk-btn wk-btn--berry">Berry</button><button class="wk-btn wk-btn--grape">Grape</button><button class="wk-btn wk-btn--tang">Tang</button><button class="wk-btn wk-btn--plate">Plate</button>
+                <button class="wk-btn wk-btn--sun wk-btn--sm">Small</button><button class="wk-btn wk-btn--leaf" disabled>Off</button>
+            </div>
+            <div class="wk-row wk-row--wrap"><span class="wk-tag">Guest</span><span class="wk-tag wk-tag--sun">Host</span><span class="wk-tag wk-tag--grape">Party</span><span class="wk-tag wk-tag--berry">Live</span><span class="wk-dot wk-dot--leaf"></span><span class="wk-dot wk-dot--sun"></span>
+                <button class="wk-swatch is-on" style="background:#ff4848"></button><button class="wk-swatch" style="background:#35b4ff"></button><button class="wk-swatch" style="background:#58d93f"></button></div>
+            <div class="wk-row"><button class="wk-card is-on" style="width:180px"><b>Picked card</b><div class="wk-muted">A choice you made</div></button><button class="wk-card" style="width:180px"><b>Card</b><div class="wk-muted">Something to pick</div></button><div class="wk-card wk-card--slot" style="width:150px">Empty seat</div></div>
+            <div class="wk-banner"><span class="wk-banner__head">Announcement</span>Kart tournament at 4 o'clock!</div>
+            <div class="wk-row"><span class="wk-count" style="font-size:80px; -webkit-text-stroke-width:13px">3</span><div class="wk-spin"></div><div class="wk-heading">Section name</div></div>
+        </div>
+    </div>
+</div>
+
+<script type="module" src="/e2e/harness/kit.ts"></script>
+</body>
+</html>

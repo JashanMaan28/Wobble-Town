@@ -1,0 +1,51 @@
+// The minigames, and the limits the server and the client both need to agree on.
+
+export const GAME_IDS = ['brawl', 'kart', 'strike', 'soccer', 'prop', 'camo', 'cards', 'smash', 'wings', 'beds'] as const;
+export type GameId = (typeof GAME_IDS)[number];
+
+export interface GameInfo {
+    id: GameId;
+    name: string;
+    /** humans in one match (bots fill the rest) */
+    maxPlayers: number;
+    /** one shared room that everyone sees, instead of several rooms (the café card table) */
+    single?: boolean;
+    /** people may join a match that's already running (they become members straight away) */
+    dropIn?: boolean;
+}
+
+export const GAMES: Record<GameId, GameInfo> = {
+    brawl: { id: 'brawl', name: 'Wobble Brawl', maxPlayers: 6 },
+    kart: { id: 'kart', name: 'Wobble Kart', maxPlayers: 8 },
+    strike: { id: 'strike', name: 'Wobble Strike', maxPlayers: 10 },
+    soccer: { id: 'soccer', name: 'Wobbly Soccer', maxPlayers: 4 },
+    prop: { id: 'prop', name: 'Prop Hunt', maxPlayers: 10 },
+    camo: { id: 'camo', name: 'Paint & Seek', maxPlayers: 10 },
+    cards: { id: 'cards', name: 'Wobble Bluff', maxPlayers: 4, single: true },
+    smash: { id: 'smash', name: 'Wobbly Smash', maxPlayers: 6 },
+    wings: { id: 'wings', name: 'Wobble Wings', maxPlayers: 8 },
+    beds: { id: 'beds', name: 'Wobble Beds', maxPlayers: 12 },
+};
+
+export const isGameId = (v: unknown): v is GameId => typeof v === 'string' && (GAME_IDS as readonly string[]).includes(v);
+
+// ---------- limits ----------
+export const MAX_PLAYERS = 60;          // connections to the world at once
+export const MAX_PARTY = 8;
+export const MAX_ROOMS_PER_GAME = 8;
+export const MAX_ROOM_PEERS = 16;       // members + waiting + watchers in one room (it's a full WebRTC mesh)
+export const MAX_MSG_BYTES = 16 * 1024; // one WebSocket message from a client
+export const MAX_RATE = 60;             // messages a second per player before the server drops them
+export const MAX_AVATAR_JSON = 4000;
+export const MAX_CHAT = 200;
+export const MAX_NAME = 24;
+
+// ---------- town movement timing ----------
+// Every incoming WebSocket message costs free-plan budget, so the client batches: it samples its
+// position every TOWN_SAMPLE_MS and sends the samples together every TOWN_SEND_MS. The server
+// collects what arrives and sends each player ONE combined message every TOWN_FLUSH_MS.
+export const TOWN_SAMPLE_MS = 83;
+export const TOWN_SEND_MS = 250;
+export const TOWN_FLUSH_MS = 100;
+/** how far in the past remote players are drawn, so there are always two samples to blend between */
+export const TOWN_RENDER_DELAY_MS = 420;

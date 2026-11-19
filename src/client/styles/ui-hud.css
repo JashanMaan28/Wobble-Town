@@ -1,0 +1,230 @@
+/* The town HUD over the 3D game, as in art/refs/ui-hud.png: round menu and chat buttons and the online pill top left,
+   the clock top centre, the people box and the column of big tile buttons top right, the chat bottom left as cream
+   speech bubbles, the use prompt (a key cap and a coloured pill), toasts, stamina, the vehicle HUD, banners,
+   notices and the tour card. */
+
+#hud { color: var(--wk-ink); }
+#hud .wk-btn { margin: 0; }
+
+/* ---------- top left: menu, chat, the online pill ---------- */
+#topbar { position: fixed; top: var(--wk-safe-t); left: var(--wk-safe-l); z-index: var(--wk-z-bar); display: flex; gap: 10px; align-items: center; }
+.wt-roundbtn.wk-btn--icon { width: 64px; min-width: 64px; height: 64px; padding: 0 0 3px; }
+.wt-roundbtn .wk-ico { width: 34px; height: 34px; }
+#chatBtn .wk-badge { top: -6px; right: -6px; }
+#netChip { min-height: 52px; padding: 5px 20px 7px 12px; font-size: 20px; }
+#netChip .wk-ico { width: 32px; height: 32px; }
+#netChip .wt-ping { font: 600 12px var(--wk-font); text-transform: none; letter-spacing: 0; color: var(--wk-ink-2); }
+
+/* ---------- the clock, with sparks either side ---------- */
+.wt-clock { position: fixed; top: var(--wk-safe-t); left: 50%; translate: -50% 0; z-index: var(--wk-z-hud); display: flex; align-items: center; gap: 6px; pointer-events: none; white-space: nowrap; }
+.wt-clock__pill { min-height: 56px; gap: 10px; padding: 5px 22px 7px 12px; }
+.wt-clock__pill b { font: 400 32px/1 var(--wk-font-d); letter-spacing: 1px; font-variant-numeric: tabular-nums; }
+.wt-clock__day { font: 400 13px/1 var(--wk-font-d); letter-spacing: 1px; color: var(--wk-ink-2); }
+.wt-clock__icon.wk-ico { width: 38px; height: 38px; }
+.wt-clock__spark { font-size: 34px; }
+.wt-clock.night .wt-clock__spark { color: var(--wk-sky-l); }
+
+/* ---------- chat: cream speech bubbles in a cream box, bottom left ---------- */
+#chat { position: fixed; left: var(--wk-safe-l); bottom: var(--wk-safe-b); z-index: var(--wk-z-hud); width: 380px; max-width: calc(100vw - 20px); display: flex; flex-direction: column; gap: 8px;
+    padding: 10px 10px 12px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(255, 247, 227, 0.94)); border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r);
+    box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.8), 0 6px 0 var(--wk-ink), 0 10px 18px rgba(20, 24, 70, 0.25); }
+#chat.docked { position: static; width: auto; max-width: none; padding: 0; background: none; border: 0; box-shadow: none; }
+#chatLog { max-height: 186px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 2px 4px 6px 2px;
+    pointer-events: auto; user-select: text; -webkit-user-select: text; scrollbar-width: thin; scrollbar-color: var(--wk-ink-3) transparent; }
+#chatLog:empty { display: none; }
+#chat.docked #chatLog { max-height: 200px; }
+#chatLog p { position: relative; max-width: 100%; padding: 5px 13px 7px; font: 600 15px/1.3 var(--wk-font); color: var(--wk-ink); overflow-wrap: anywhere;
+    background: var(--wk-white); border: 3px solid var(--wk-ink); border-radius: 16px 16px 16px 5px; box-shadow: 0 3px 0 var(--wk-ink); animation: wt-chat-in 240ms var(--wk-pop) both; }
+#chatLog p time { margin-left: 7px; font: 600 11px var(--wk-font); color: var(--wk-ink-3); font-variant-numeric: tabular-nums; }
+#chatLog b { font: 400 16px/1.2 var(--wk-font-d); letter-spacing: 0.2px; }
+#chatLog .sys { display: flex; align-items: flex-start; gap: 6px; background: color-mix(in srgb, var(--wk-sky-l) 40%, white); }
+#chatLog .sys__icon { width: 20px; height: 20px; margin-top: 1px; filter: none; stroke-width: 22px; }
+#chatLog .pchat { background: color-mix(in srgb, var(--wk-grape-l) 45%, white); }
+#chatLog .chat-party { margin-right: 6px; vertical-align: 2px; min-height: 20px; padding: 1px 7px 2px; font-size: 11px; }
+#chatLog .mention { background: var(--wk-sun-l); box-shadow: 0 3px 0 var(--wk-ink), 0 0 0 3px var(--wk-sun); }
+#chatLog .mine { border-radius: 16px 16px 5px 16px; }
+.chatrow { display: flex; gap: 8px; align-items: center; pointer-events: auto; }
+#chatIn { flex: 1; min-width: 0; min-height: 46px; padding: 6px 16px; font: 600 15px/1.2 var(--wk-font); text-overflow: ellipsis; color: var(--wk-ink); user-select: text; -webkit-user-select: text; outline: none;
+    background: var(--wk-white); border: 3px solid var(--wk-ink); border-radius: var(--wk-r-pill); box-shadow: inset 0 3px 0 rgba(29, 35, 80, 0.1); transition: box-shadow var(--wk-quick); }
+#chatIn::placeholder { color: var(--wk-ink-3); }
+#chatIn.guest::placeholder { color: var(--wk-tang-d); }
+#chat.open #chatIn { box-shadow: inset 0 3px 0 rgba(29, 35, 80, 0.1), 0 0 0 4px var(--wk-sky-l); }
+#chat.party #chatIn { border-color: var(--wk-grape-d); }
+#chatChan { min-height: 40px; margin: 0; flex: none; }
+#chatChan.party { color: var(--wk-white); -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; background: linear-gradient(180deg, var(--wk-grape-l), var(--wk-grape) 55%, var(--wk-grape-d)); }
+#chatChan .wk-ico { width: 20px; height: 20px; }
+.chatsend.wk-btn { flex: none; width: 46px; min-width: 46px; height: 46px; margin: 0 0 3px; }
+.chatsend .wk-ico { width: 24px; height: 24px; }
+#chatNew { align-self: center; margin: 0; }
+@keyframes wt-chat-in { from { opacity: 0; translate: -12px 0; } to { opacity: 1; translate: 0 0; } }
+
+/* ---------- the people box, top right beside the tiles ---------- */
+#players { position: fixed; top: var(--wk-safe-t); right: calc(var(--wk-safe-r) + 118px); z-index: var(--wk-z-hud); width: 240px; max-height: calc(100vh - 360px); min-height: 0; overflow: hidden;
+    display: flex; flex-direction: column; gap: 0; padding: 6px 10px 8px; text-align: left; cursor: pointer; color: var(--wk-ink);
+    background: linear-gradient(180deg, #ffffff, var(--wk-paper)); border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r);
+    box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.85), 0 6px 0 var(--wk-ink), 0 10px 16px rgba(20, 24, 70, 0.22); transition: transform var(--wk-quick); }
+#players:hover { transform: translateY(-2px); }
+.wt-players__row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 0; border-bottom: 2px solid rgba(29, 35, 80, 0.14); }
+.wt-players__row .wk-head { width: 38px; height: 38px; border-radius: 10px; }
+#players .me, #players .nm { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 18px/1.15 var(--wk-font-d); }
+#players .me .wk-ico, #players .nm .wk-ico { width: 22px; height: 22px; filter: none; stroke-width: 20px; }
+#players .me { color: var(--wk-ink); }
+#players .nm.party { color: var(--wk-grape-d); } #players .nm.friend { color: var(--wk-leaf-d); }
+.wt-players__row .wk-dot { width: 18px; height: 18px; }
+.wt-players__where.wk-ico { width: 22px; height: 22px; filter: none; stroke-width: 20px; }
+.wt-players__foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 7px; }
+.wt-players__more { font: 600 12px var(--wk-font); color: var(--wk-ink-2); }
+
+/* ---------- the big tile buttons: a column down the right ---------- */
+#side { position: fixed; right: var(--wk-safe-r); top: var(--wk-safe-t); z-index: var(--wk-z-bar); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+#side .wk-btn--tile { width: 100px; min-width: 100px; min-height: 100px; padding: 8px 4px 12px; gap: 4px; border-radius: 24px; font-size: 16px; letter-spacing: 0.5px; }
+#side .wk-btn--tile .wk-ico { width: 52px; height: 52px; }
+#side .wk-btn--tile.is-down { transform: translateY(4px); }
+#sbGames .wk-btn__icon { animation: wk-wiggle 2.6s ease-in-out infinite; }
+.sidebtn__label { white-space: nowrap; }
+/* the pop-ups beside them */
+.pop { position: fixed; right: calc(var(--wk-safe-r) + 118px); top: calc(var(--wk-safe-t) + 160px); z-index: var(--wk-z-bar); width: 330px; max-width: calc(100vw - 20px); pointer-events: auto;
+    transform-origin: right center; animation: wk-pop-in var(--wk-smooth) var(--wk-pop) both; }
+#popEmote { top: calc(var(--wk-safe-t) + 270px); }
+.pop__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+.pop__grid .wk-btn { justify-content: flex-start; margin: 0 0 4px; }
+.pop__grid .wk-btn .wk-ico { width: 24px; height: 24px; }
+.pop__grid .wk-key { margin-left: auto; top: 0; }
+.pop__swatch { width: 22px; height: 22px; flex: none; border: 3px solid var(--wk-ink); border-radius: 50%; box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.4); }
+
+/* ---------- the use prompt: a key cap, then what it does in a coloured pill ---------- */
+.wt-prompt { position: fixed; z-index: var(--wk-z-hud); translate: -50% -50%; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; pointer-events: auto; touch-action: none;
+    background: none; border: 0; animation: wt-pop-scale 260ms var(--wk-pop) both; }
+.wt-prompt .obj { padding: 3px 12px 4px; font: 400 14px/1 var(--wk-font-d); letter-spacing: 0.4px; color: var(--wk-ink); white-space: nowrap;
+    background: var(--wk-paper); border: 3px solid var(--wk-ink); border-radius: var(--wk-r-pill); box-shadow: 0 3px 0 var(--wk-ink); }
+.wt-prompt__row { display: flex; align-items: center; }
+.wt-prompt__row .wk-spark { font-size: 34px; }
+.wt-prompt .key { position: relative; z-index: 1; top: 0; margin: 0 -14px 0 4px; min-width: 60px; height: 60px; font-size: 32px; border-radius: 14px; animation: wt-key 1.2s ease-in-out infinite; }
+.wt-prompt .key.tap .wk-ico { width: 34px; height: 34px; }
+.wt-prompt .act { display: inline-flex; align-items: center; min-height: 54px; padding: 4px 26px 8px 28px; margin-right: 4px; white-space: nowrap;
+    font: 400 32px/1 var(--wk-font-d); letter-spacing: 1px; text-transform: uppercase; color: var(--wk-white); -webkit-text-stroke: 7px var(--wk-ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--wk-ink);
+    background: var(--wk-glint) 30px 6px / 26px 8px no-repeat, linear-gradient(180deg, var(--wk-grape-l), var(--wk-grape) 50%, var(--wk-grape-d)); border: var(--wk-line) solid var(--wk-ink); border-radius: 0 var(--wk-r-pill) var(--wk-r-pill) 0;
+    box-shadow: inset 0 -5px 0 rgba(0, 0, 40, 0.16), 0 5px 0 var(--wk-ink); }
+@keyframes wt-pop-scale { from { scale: 0.5; opacity: 0; } to { scale: 1; opacity: 1; } }
+@keyframes wt-key { 0%, 70%, 100% { transform: none; box-shadow: inset 0 -4px 0 rgba(0, 0, 40, 0.12), 0 6px 0 var(--wk-ink); } 80% { transform: translateY(4px); box-shadow: 0 2px 0 var(--wk-ink); } }
+
+/* ---------- toasts, stamina, FPS ---------- */
+.wt-toasts { position: fixed; top: 24%; left: 0; right: 0; z-index: var(--wk-z-toast); display: flex; justify-content: center; padding: 0 12px; pointer-events: none; }
+.wt-toast { max-width: min(560px, 100%); text-align: center; font-size: 17px; }
+.wt-stam { position: fixed; left: 50%; bottom: calc(var(--wk-safe-b) + 6px); translate: -50% 0; width: 240px; z-index: var(--wk-z-hud); display: flex; align-items: center; gap: 0; pointer-events: none; }
+.wt-stam .wk-bar { flex: 1; margin-left: -10px; }
+.wt-stam__icon.wk-ico { position: relative; z-index: 1; width: 40px; height: 40px; }
+.wt-stam.low .wt-stam__icon { animation: wk-shake 0.3s ease-in-out infinite; }
+#vehHud ~ .wt-stam, .wt-stam:has(~ #vehHud) { bottom: calc(var(--wk-safe-b) + 150px); }
+.wt-fps { position: fixed; right: var(--wk-safe-r); bottom: var(--wk-safe-b); z-index: var(--wk-z-hud); min-height: 32px; padding: 3px 14px 5px; font-size: 13px; pointer-events: none; }
+
+/* ---------- in a car, in the plane ---------- */
+#vehHud { position: fixed; left: 50%; bottom: var(--wk-safe-b); translate: -50% 0; z-index: var(--wk-z-hud); display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 92vw; pointer-events: none; }
+#speedo { display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
+#speedo b { --size: 64px; }
+#speedo small { font: 400 22px/1 var(--wk-font-d); text-transform: uppercase; color: var(--wk-sun); -webkit-text-stroke: 6px var(--wk-ink); paint-order: stroke fill; }
+#carHint { min-height: 40px; padding: 5px 16px 7px; font: 600 15px/1.2 var(--wk-font); text-transform: none; letter-spacing: 0; white-space: normal; text-align: center; }
+#carHint .wk-ico, #plHud small .wk-ico { width: 22px; height: 22px; filter: none; stroke-width: 20px; }
+#plHud { position: fixed; left: 50%; bottom: var(--wk-safe-b); translate: -50% 0; z-index: var(--wk-z-hud); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 14px;
+    max-width: 94vw; padding: 8px 20px 10px; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+#plHud > .wk-ico { width: 34px; height: 34px; }
+#plHud b { font: 400 28px/1 var(--wk-font-d); }
+#plHud span { font: 400 16px/1 var(--wk-font-d); text-transform: uppercase; color: var(--wk-ink-2); }
+#plHud i { display: block; width: 120px; height: 18px; border: 3px solid var(--wk-ink); border-radius: var(--wk-r-pill); background: linear-gradient(90deg, var(--wk-sun) var(--t), #262b63 var(--t)); box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.3); }
+#plHud small { flex-basis: 100%; display: flex; align-items: center; justify-content: center; gap: 4px; font: 600 14px var(--wk-font); text-align: center; white-space: normal; color: var(--wk-ink-2); }
+
+/* ---------- announcements and the message of the day ---------- */
+.wt-banners { position: fixed; top: calc(var(--wk-safe-t) + 84px); left: 0; right: 0; z-index: var(--wk-z-tour); display: flex; justify-content: center; padding: 0 12px; pointer-events: none; }
+.wk-banner__head { display: flex; align-items: center; gap: 6px; }
+.wk-banner__head .wk-ico { width: 22px; height: 22px; filter: none; }
+
+/* ---------- friend requests, party invites, asks: cards at the top ---------- */
+#socNotes { position: fixed; top: calc(var(--wk-safe-t) + 84px); left: 50%; translate: -50% 0; z-index: var(--wk-z-note); width: min(440px, calc(100vw - 20px)); display: flex; flex-direction: column; gap: 12px; pointer-events: none; }
+.socnote { padding: 12px 14px; pointer-events: auto; animation: wk-drop-in 360ms var(--wk-pop) both; }
+.socnote__who { display: flex; align-items: center; gap: 14px; }
+.socnote__head { position: relative; flex: none; }
+.socnote__head .wk-head { width: 58px; height: 58px; }
+.socnote__icon { position: absolute; right: -10px; bottom: -10px; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(180deg, var(--c-l), var(--c) 55%, var(--c-d)); border: 3px solid var(--wk-ink); border-radius: 50%; }
+.socnote__icon .wk-ico { width: 20px; height: 20px; filter: none; stroke-width: 22px; }
+.socnote__text { font-size: 16px; line-height: 1.3; }
+.socnote__text b { font: 400 18px var(--wk-font-d); }
+.socnote__star { width: 20px; height: 20px; }
+.snb { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+.snb .wk-btn { margin: 0 0 4px; }
+
+/* ---------- the town tour ---------- */
+#tourBox { position: fixed; left: 50%; bottom: var(--wk-safe-b); transform: translateX(-50%); z-index: var(--wk-z-tour); width: min(620px, calc(100vw - 20px)); pointer-events: auto; animation: wk-rise-in 420ms var(--wk-pop) both; }
+#tourBox .wk-ribbon .wk-ico { width: 34px; height: 34px; }
+.tour__h { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; font: inherit; overflow: hidden; }
+.tour__h .wk-tag { flex: none; }
+.tour__p { font-size: 17px; line-height: 1.45; margin-bottom: 14px; animation: wk-fade-in 300ms ease-out both; }
+.tour__p .wk-ico { width: 26px; height: 26px; }
+.tourbar { display: flex; gap: 6px; margin-bottom: 14px; }
+.tourbar i { flex: 1; height: 12px; background: var(--wk-paper-3); border: 3px solid var(--wk-ink); border-radius: var(--wk-r-pill); transition: background var(--wk-smooth); }
+.tourbar i.on { background: var(--wk-sun); }
+.tourbtns { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.tourbtns__gap { flex: 1; }
+.tourbtns .wk-btn { margin-bottom: 6px; }
+.tourbtns .wk-btn .wk-ico { width: 24px; height: 24px; }
+
+/* ---------- phones and tablets (the on-screen controls are showing) ---------- */
+#hud.touch .wt-roundbtn.wk-btn--icon { width: 54px; min-width: 54px; height: 54px; }
+#hud.touch .wt-roundbtn .wk-ico { width: 28px; height: 28px; }
+#hud.touch #netChip { min-height: 46px; font-size: 17px; padding: 4px 14px 6px 10px; }
+#hud.touch .wt-ping { display: none; }
+#hud.touch #chat { top: calc(var(--wk-safe-t) + 66px); bottom: auto; width: 340px; max-width: calc(100vw - 100px); padding: 8px; }
+#hud.touch #chatLog { max-height: 120px; }
+#hud.touch #side .wk-btn--tile { width: 66px; min-width: 66px; min-height: 66px; padding: 4px 2px 7px; border-radius: 18px; font-size: 11px; gap: 1px; }
+#hud.touch #side .wk-btn--tile .wk-ico { width: 32px; height: 32px; }
+#hud.touch #vehHud, #hud.touch #plHud { bottom: max(12px, env(safe-area-inset-bottom)); }
+#hud.touch #plHud { max-width: calc(100vw - 2 * 230px); min-width: 260px; }
+#hud.touch .wt-stam { bottom: max(14px, env(safe-area-inset-bottom)); width: 190px; }
+#hud.touch .wt-prompt .act { font-size: 26px; min-height: 48px; }
+#hud.touch .wt-prompt .key { min-width: 52px; height: 52px; }
+/* held sideways: the tiles in a row at the top right (the zoom buttons sit under them) */
+@media (orientation: landscape) {
+    #hud.touch #side { flex-direction: row; gap: 8px; align-items: flex-start; }
+    #hud.touch .pop { top: calc(var(--wk-safe-t) + 84px); right: calc(var(--wk-safe-r) + 120px); transform-origin: right top; }
+    #hud.touch .wt-clock__pill { min-height: 46px; } #hud.touch .wt-clock__pill b { font-size: 24px; } #hud.touch .wt-clock__icon.wk-ico { width: 30px; height: 30px; }
+    #hud.touch .wt-clock__day, #hud.touch .wt-clock__spark { display: none; }
+}
+/* held upright: a column down the right side, under the zoom buttons; the clock top right */
+@media (orientation: portrait) {
+    #hud.touch #side { top: calc(var(--wk-safe-t) + 132px); gap: 10px; }
+    #hud.touch .pop { top: calc(var(--wk-safe-t) + 132px); right: calc(var(--wk-safe-r) + 80px); transform-origin: right top; }
+    #hud.touch .wt-clock { left: auto; right: var(--wk-safe-r); translate: none; }
+    #hud.touch .wt-clock__pill { min-height: 46px; padding: 4px 14px 6px 8px; } #hud.touch .wt-clock__pill b { font-size: 20px; } #hud.touch .wt-clock__icon.wk-ico { width: 26px; height: 26px; }
+    #hud.touch .wt-clock__day, #hud.touch .wt-clock__spark { display: none; }
+}
+/* a phone held upright: the touch buttons take the bottom right, so the vehicle HUD sits just above them */
+@media (max-width: 520px) and (orientation: portrait) {
+    #hud.touch #vehHud, #hud.touch #plHud { bottom: calc(max(28px, env(safe-area-inset-bottom)) + 236px); }
+    #hud.touch #plHud { max-width: 92vw; min-width: 0; }
+    #hud.touch .wt-stam { bottom: calc(max(28px, env(safe-area-inset-bottom)) + 236px); }
+    #speedo b { --size: 48px; }
+    #hud.touch #chat { max-width: calc(100vw - 20px); }
+}
+@media (max-height: 480px) {
+    #speedo b { --size: 44px; }
+    .wt-toasts { top: 20%; }
+    #socNotes, .wt-banners { top: calc(var(--wk-safe-t) + 64px); }
+    #chatLog { max-height: 96px; }
+}
+/* not much room: the people box goes (People is a tap on the online pill), the clock moves right */
+@media (max-width: 900px) { #players { display: none; } }
+@media (max-width: 1100px) and (min-width: 561px) { #hud:not(.touch) .wt-clock__day { display: none; } }
+@media (max-width: 560px) {
+    .wt-clock { left: auto; right: var(--wk-safe-r); translate: none; }
+    .wt-clock__day, .wt-clock__spark { display: none; }
+    .wt-clock__pill b { font-size: 20px; }
+    #topbar { gap: 8px; }
+}
+@media (max-height: 640px) and (min-width: 561px) { #hud:not(.touch) #side { gap: 8px; } #hud:not(.touch) #side .wk-btn--tile { width: 84px; min-width: 84px; min-height: 84px; } #hud:not(.touch) #side .wk-btn--tile .wk-ico { width: 42px; height: 42px; } }
+
+@media (prefers-reduced-motion: reduce) {
+    #chatLog p, .wt-prompt, .wt-prompt .key, .pop, .socnote, #tourBox, .tour__p, #sbGames .wk-btn__icon, .wt-stam.low .wt-stam__icon { animation: none; }
+}
+
+/* under a lobby screen the town HUD stays mounted but out of sight */
+#hud.under { visibility: hidden; }

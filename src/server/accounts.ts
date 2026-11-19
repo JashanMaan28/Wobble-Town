@@ -1,0 +1,330 @@
+// Accounts on D1: usernames and passwords, sessions, saved progress, stats and leaderboards, Gmail recovery.
+//
+// The Worker answers /api/<name> straight from here (the World Durable Object never sees it), and
+// the World uses acctFromToken() to check who a connecting player is.
+//
+// Passwords are never stored: only a salted PBKDF2-SHA256 hash. Session tokens are stored as their
+// SHA-256, so a copy of the database can't log anyone in. A forgotten password is reset by signing
+// in with Google to the verified Gmail on the account (needs GOOGLE_CLIENT_ID), or by an admin.
+
+import { nameIsBad } from '../shared/filter';
+import { LB_KEYS, LB_SIZE, MAX_SAVE, SAVE_KEY_RE, STAT_CAP, USER_RE, type AccountView, type Api, type ApiName } from '../shared/api';
+import { hex, ipOf, isObj, json, randHex } from './util';
+
+const GMAIL_RE = /^[a-z0-9][a-z0-9.+_-]{0,63}@(gmail|googlemail)\.com$/;
+/** PBKDF2 rounds, kept per account so it can be raised later. Workers allow at most 100,000, and every round costs CPU time on the free plan. */
+const PW_IT = 30_000;
+/** a login lasts this long from the last visit */
+export const TOKEN_MS = 120 * 24 * 3600 * 1000;
+const DAY = 24 * 3600 * 1000;
+/** wrong passwords before an account is locked, and for how long */
+const FAILS = 6, LOCK_MS = 10 * 60 * 1000;
+/** wrong passwords from one address (any account) before that address waits LOCK_MS */
+const IP_FAILS = 15;
+const TOKEN_RE = /^[0-9a-f]{48}$/;
+
+// ---------- schema ----------
+// No migration step: every isolate runs this once before its first query. It only creates what's missing.
+const SCHEMA = [
+    `CREATE TABLE IF NOT EXISTS accounts (
+        lu TEXT PRIMARY KEY,            -- the username lowercased
+        u TEXT NOT NULL,                -- the username as typed
+        pid TEXT NOT NULL UNIQUE,       -- stable player key (bans, mutes)
+        h TEXT NOT NULL, s TEXT NOT NULL, it INTEGER NOT NULL,   -- password hash, salt, rounds
+        em TEXT NOT NULL DEFAULT '', emv INTEGER NOT NULL DEFAULT 0,
+        emn TEXT,                       -- the normalised Gmail, only once Google verified it (recovery looks it up)
+        rev INTEGER NOT NULL DEFAULT 1, save TEXT NOT NULL DEFAULT '{}',
+        created INTEGER NOT NULL, last INTEGER NOT NULL,
+        fails INTEGER NOT NULL DEFAULT 0, lock_t INTEGER NOT NULL DEFAULT 0
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS accounts_emn ON accounts (emn) WHERE emn IS NOT NULL`,
+    `CREATE TABLE IF NOT EXISTS sessions (th TEXT PRIMARY KEY, lu TEXT NOT NULL, exp INTEGER NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS sessions_lu ON sessions (lu)`,
+    // t: when the stat last went up (the gap between reports, and who got there first on a tie)
+    `CREATE TABLE IF NOT EXISTS stats (lu TEXT NOT NULL, k TEXT NOT NULL, v INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (lu, k)) WITHOUT ROWID`,
+    `CREATE INDEX IF NOT EXISTS stats_lb ON stats (k, v DESC, t)`,
+    // rate limits that must hold across isolates: new accounts, wrong passwords and recovery per address
+    `CREATE TABLE IF NOT EXISTS limits (k TEXT PRIMARY KEY, t INTEGER NOT NULL, n INTEGER NOT NULL)`,
+];
+let schemaReady: Promise<void> | null = null;
+export function ensureSchema(db: D1Database): Promise<void> {
+    if (!schemaReady) schemaReady = db.batch(SCHEMA.map(q => db.prepare(q))).then(() => undefined, (e: unknown) => { schemaReady = null; throw e; });
+    return schemaReady;
+}
+
+// ---------- passwords and tokens ----------
+const enc = new TextEncoder();
+const b64 = (buf: ArrayBuffer | Uint8Array): string => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = (s: string): Uint8Array => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const sha = async (s: string): Promise<string> => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+
+async function pwHash(pw: string, salt: Uint8Array, it: number): Promise<string> {
+    const key = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+    return b64(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: it }, key, 256));
+}
+async function pwCheck(a: Row, pw: string): Promise<boolean> {
+    const got = unb64(await pwHash(pw, unb64(a.s), a.it || PW_IT)), want = unb64(a.h);
+    return got.length === want.length && crypto.subtle.timingSafeEqual(got, want);
+}
+async function pwMake(pw: string): Promise<{ h: string; s: string; it: number }> {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    return { h: await pwHash(pw, salt, PW_IT), s: b64(salt), it: PW_IT };
+}
+
+/** Gmail ignores dots and anything after + in the name part, and googlemail.com is the same as gmail.com */
+export function normGmail(em: unknown): string {
+    const e = String(em || '').trim().toLowerCase();
+    if (!GMAIL_RE.test(e)) return '';
+    const local = e.split('@')[0]!;
+    return local.split('+')[0]!.replace(/\./g, '') + '@gmail.com';
+}
+const pwBad = (p: unknown): string => typeof p !== 'string' || p.length < 6 ? 'Passwords need at least 6 characters' : p.length > 72 ? 'That password is too long' : '';
+const userBad = (u: string): string => !USER_RE.test(u) ? 'Usernames are 3-16 letters, numbers or _' : nameIsBad(u) || /^wobbler\d*$/i.test(u) ? 'That username isn\'t allowed' : '';
+
+/** the Google sign-in token says which Gmail signed in (Google checks the password, we check the token) */
+async function googleEmail(env: Env, cred: unknown): Promise<string> {
+    if (typeof cred !== 'string' || !cred || cred.length > 4096) return '';
+    if (env.GOOGLE_TEST === '1' && cred.startsWith('test:')) return normGmail(cred.slice(5));   // local testing only
+    if (!env.GOOGLE_CLIENT_ID) return '';
+    try {
+        const r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(cred));
+        if (!r.ok) return '';
+        const j = await r.json<{ aud?: string; email?: string; email_verified?: boolean | string; exp?: string | number }>();
+        if (j.aud !== env.GOOGLE_CLIENT_ID || !(j.email_verified === true || j.email_verified === 'true') || Number(j.exp) * 1000 < Date.now()) return '';
+        return normGmail(j.email);
+    } catch { return ''; }
+}
+
+// ---------- rows ----------
+interface Row {
+    lu: string; u: string; pid: string; h: string; s: string; it: number;
+    em: string; emv: number; emn: string | null; rev: number; save: string;
+    created: number; last: number; fails: number; lock_t: number;
+}
+
+const getAcct = (db: D1Database, u: unknown): Promise<Row | null> =>
+    typeof u === 'string' && USER_RE.test(u) ? db.prepare('SELECT * FROM accounts WHERE lu = ?').bind(u.toLowerCase()).first<Row>() : Promise.resolve(null);
+
+async function newToken(db: D1Database, lu: string): Promise<string> {
+    const tok = randHex(24);
+    await db.prepare('INSERT INTO sessions (th, lu, exp) VALUES (?, ?, ?)').bind(await sha(tok), lu, Date.now() + TOKEN_MS).run();
+    return tok;
+}
+
+/** who a session token belongs to (null: logged out). Keeps the session fresh, writing at most once a day. */
+export async function acctFromToken(db: D1Database, tok: unknown): Promise<Row | null> {
+    if (typeof tok !== 'string' || !TOKEN_RE.test(tok)) return null;
+    await ensureSchema(db);
+    const th = await sha(tok);
+    const r = await db.prepare('SELECT a.*, s.exp AS sexp FROM sessions s JOIN accounts a ON a.lu = s.lu WHERE s.th = ?').bind(th).first<Row & { sexp: number }>();
+    const now = Date.now();
+    if (!r) return null;
+    if (r.sexp < now) { await db.prepare('DELETE FROM sessions WHERE th = ?').bind(th).run(); return null; }
+    if (r.sexp - now < TOKEN_MS - DAY) await db.prepare('UPDATE sessions SET exp = ? WHERE th = ?').bind(now + TOKEN_MS, th).run();
+    return r;
+}
+
+async function statsOf(db: D1Database, lu: string): Promise<Record<string, number>> {
+    const { results } = await db.prepare('SELECT k, v FROM stats WHERE lu = ?').bind(lu).all<{ k: string; v: number }>();
+    return Object.fromEntries(results.map(r => [r.k, r.v]));
+}
+function parseSave(s: string): Record<string, string> { try { const v: unknown = JSON.parse(s); return isObj(v) ? v as Record<string, string> : {}; } catch { return {}; } }
+async function view(db: D1Database, a: Row): Promise<AccountView> {
+    return { u: a.u, pid: a.pid, em: a.em || '', emv: !!a.emv, rev: a.rev || 0, save: parseSave(a.save), stats: await statsOf(db, a.lu), created: a.created };
+}
+
+/** saved progress: only allowed keys with text values. null when it's too big. */
+function cleanSave(save: unknown): Record<string, string> | null {
+    if (!isObj(save)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(save)) if (SAVE_KEY_RE.test(k) && typeof v === 'string') out[k] = v;
+    return JSON.stringify(out).length <= MAX_SAVE ? out : null;
+}
+
+// ---------- rate limits ----------
+// Counted in D1 so every isolate sees the same numbers. Only signups, wrong passwords and recovery
+// tries write here, never normal play.
+async function bump(db: D1Database, k: string, ms: number): Promise<number> {
+    const now = Date.now();
+    const r = await db.prepare(`INSERT INTO limits (k, t, n) VALUES (?1, ?2, 1)
+        ON CONFLICT (k) DO UPDATE SET n = CASE WHEN ?2 - limits.t > ?3 THEN 1 ELSE limits.n + 1 END, t = CASE WHEN ?2 - limits.t > ?3 THEN ?2 ELSE limits.t END
+        RETURNING n`).bind(k, now, ms).first<{ n: number }>();
+    if (Math.random() < 0.05) await db.prepare('DELETE FROM limits WHERE t < ?').bind(now - DAY).run();
+    return r?.n ?? 1;
+}
+async function count(db: D1Database, k: string, ms: number): Promise<number> {
+    const r = await db.prepare('SELECT t, n FROM limits WHERE k = ?').bind(k).first<{ t: number; n: number }>();
+    return r && Date.now() - r.t <= ms ? r.n : 0;
+}
+// a cheap per-isolate limit on everything, so a flood doesn't reach D1 at all
+const burst = new Map<string, { t: number; n: number }>();
+function burstHit(ip: string): boolean {
+    const now = Date.now(); let r = burst.get(ip);
+    if (!r || now - r.t > 10_000) { r = { t: now, n: 0 }; burst.set(ip, r); }
+    if (burst.size > 5000) for (const [k, v] of burst) if (now - v.t > 60_000) burst.delete(k);
+    return ++r.n > 80;
+}
+
+/** what one report may add to each stat, and how often (wins: once per game every 20 s; minutes: every ~4 min) */
+const statGap = (k: string): number => k === 'wins' || k.startsWith('w_') ? 20_000 : k === 'mins' ? 230_000 : 3_000;
+
+// ---------- the API ----------
+type Body = Record<string, unknown>;
+type Res<N extends ApiName> = { ok: true } & Api[N]['res'];
+
+export async function handleApi(req: Request, env: Env, name: string): Promise<Response> {
+    const ip = ipOf(req), db = env.DB;
+    const err = (e: string): Response => json({ ok: false, e });
+    const ok = <N extends ApiName>(_n: N, body: Api[N]['res']): Response => json({ ok: true, ...body } satisfies Res<N>);
+    if (burstHit(ip)) return err('Slow down a little');
+    let b: Body = {};
+    if (req.method === 'POST') {
+        const txt = await req.text();
+        if (txt.length > MAX_SAVE + 4096) return err('Too big');
+        try { const v: unknown = JSON.parse(txt || '{}'); b = isObj(v) ? v : {}; } catch { return err('Bad request'); }
+    } else if (req.method === 'GET') b = Object.fromEntries(new URL(req.url).searchParams);
+    else return json({ ok: false, e: 'Use GET or POST' }, 405);
+    await ensureSchema(db);
+    const auth = (): Promise<Row | null> => acctFromToken(db, b.tok);
+
+    switch (name) {
+        case 'config': return ok('config', { google: env.GOOGLE_CLIENT_ID || '' });
+        case 'signup': {
+            const u = String(b.u ?? '').trim(), p = b.p;
+            const bad = userBad(u) || pwBad(p); if (bad) return err(bad);
+            if (await bump(db, 'signup:' + ip, 3600_000) > 8) return err('Too many new accounts from here · try again later');
+            if (await getAcct(db, u)) return err('That username is taken');
+            let em = '';
+            if (b.em) { em = String(b.em).trim().toLowerCase(); if (!normGmail(em)) return err('Only Gmail addresses (@gmail.com) work for recovery'); }
+            const save = cleanSave(b.save); if (save === null) return err('Your saved data is too big');
+            const pw = await pwMake(p as string), now = Date.now(), lu = u.toLowerCase();
+            try {
+                await db.prepare('INSERT INTO accounts (lu, u, pid, h, s, it, em, emv, rev, save, created, last) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?)')
+                    .bind(lu, u, randHex(10), pw.h, pw.s, pw.it, em, JSON.stringify(save), now, now).run();
+            } catch { return err('That username is taken'); }
+            const a = (await getAcct(db, u))!;
+            return ok('signup', { tok: await newToken(db, lu), acct: await view(db, a) });
+        }
+        case 'login': {
+            const u = String(b.u ?? '').trim();
+            if (await count(db, 'fail:' + ip, LOCK_MS) >= IP_FAILS) return err('Too many wrong passwords from here · wait 10 minutes');
+            const a = await getAcct(db, u);
+            if (!a || typeof b.p !== 'string') { await bump(db, 'fail:' + ip, LOCK_MS); return err('Wrong username or password'); }
+            const now = Date.now();
+            if (a.lock_t > now) return err(`This account is locked for ${Math.ceil((a.lock_t - now) / 60000)} minutes after too many wrong passwords`);
+            if (!(await pwCheck(a, b.p))) {
+                await bump(db, 'fail:' + ip, LOCK_MS);
+                let fails = (a.fails || 0) + 1, lock = 0;
+                if (fails >= FAILS) { lock = now + LOCK_MS; fails = 0; }
+                await db.prepare('UPDATE accounts SET fails = ?, lock_t = ? WHERE lu = ?').bind(fails, lock, a.lu).run();
+                return err(lock ? 'Too many wrong passwords · this account is locked for 10 minutes' : 'Wrong username or password');
+            }
+            await db.prepare('UPDATE accounts SET fails = 0, lock_t = 0, last = ? WHERE lu = ?').bind(now, a.lu).run();
+            return ok('login', { tok: await newToken(db, a.lu), acct: await view(db, a) });
+        }
+        case 'me': {
+            const a = await auth(); if (!a) return err('Logged out');
+            const now = Date.now();
+            if (now - a.last > 3600_000) await db.prepare('UPDATE accounts SET last = ? WHERE lu = ?').bind(now, a.lu).run();
+            return ok('me', { acct: await view(db, a) });
+        }
+        case 'logout': {
+            if (typeof b.tok === 'string' && TOKEN_RE.test(b.tok)) await db.prepare('DELETE FROM sessions WHERE th = ?').bind(await sha(b.tok)).run();
+            return ok('logout', {});
+        }
+        case 'save': {
+            const a = await auth(); if (!a) return err('Logged out');
+            const save = cleanSave(b.save); if (save === null) return err('Your saved data is too big');
+            const r = await db.prepare('UPDATE accounts SET save = ?, rev = rev + 1 WHERE lu = ? RETURNING rev').bind(JSON.stringify(save), a.lu).first<{ rev: number }>();
+            return ok('save', { rev: r?.rev ?? a.rev + 1 });
+        }
+        case 'stat': {
+            const a = await auth(); if (!a) return err('Logged out');
+            const add = isObj(b.add) ? b.add : {}, now = Date.now(), q: D1PreparedStatement[] = [];
+            for (const [k, v0] of Object.entries(add)) {
+                const cap = STAT_CAP[k]; if (!cap) continue;
+                const v = Math.floor(Number(v0)); if (!(v > 0)) continue;
+                // goes up only when the last report of this stat is at least the gap ago
+                q.push(db.prepare(`INSERT INTO stats (lu, k, v, t) VALUES (?1, ?2, ?3, ?4)
+                    ON CONFLICT (lu, k) DO UPDATE SET v = stats.v + excluded.v, t = excluded.t WHERE excluded.t - stats.t >= ?5`)
+                    .bind(a.lu, k, Math.min(v, cap), now, statGap(k)));
+            }
+            if (q.length) await db.batch(q);
+            return ok('stat', { stats: await statsOf(db, a.lu) });
+        }
+        case 'lb': {
+            const k = typeof b.k === 'string' && LB_KEYS.includes(b.k) ? b.k : 'wins';
+            const { results } = await db.prepare('SELECT a.u AS u, s.v AS v FROM stats s JOIN accounts a ON a.lu = s.lu WHERE s.k = ? AND s.v > 0 ORDER BY s.v DESC, s.t ASC LIMIT ?')
+                .bind(k, LB_SIZE).all<{ u: string; v: number }>();
+            let mine: Api['lb']['res']['mine'] = null;
+            const a = b.tok ? await auth() : null;
+            if (a) {
+                const s = await db.prepare('SELECT v, t FROM stats WHERE lu = ? AND k = ?').bind(a.lu, k).first<{ v: number; t: number }>();
+                let rank = 0;
+                if (s && s.v > 0) {
+                    const r = await db.prepare('SELECT COUNT(*) AS n FROM stats WHERE k = ? AND (v > ? OR (v = ? AND t < ?))').bind(k, s.v, s.v, s.t).first<{ n: number }>();
+                    rank = (r?.n ?? 0) + 1;
+                }
+                mine = { u: a.u, v: s?.v ?? 0, rank };
+            }
+            return ok('lb', { k, list: results.map(r => [r.u, r.v] as [string, number]), mine });
+        }
+        case 'password': {
+            const a = await auth(); if (!a) return err('Logged out');
+            if (!(await pwCheck(a, String(b.old ?? '')))) return err('Your current password is wrong');
+            const bad = pwBad(b.p); if (bad) return err(bad);
+            const pw = await pwMake(b.p as string);
+            await db.prepare('UPDATE accounts SET h = ?, s = ?, it = ? WHERE lu = ?').bind(pw.h, pw.s, pw.it, a.lu).run();
+            return ok('password', {});
+        }
+        case 'email': {
+            const a = await auth(); if (!a) return err('Logged out');
+            if (!b.em && !b.cred) {   // remove it
+                await db.prepare('UPDATE accounts SET em = \'\', emv = 0, emn = NULL WHERE lu = ?').bind(a.lu).run();
+                return ok('email', { acct: await view(db, (await getAcct(db, a.u))!) });
+            }
+            if (b.cred) {
+                const n = await googleEmail(env, b.cred);
+                if (!n) return err('Google sign-in didn\'t work, or that isn\'t a Gmail account');
+                const owner = await db.prepare('SELECT lu FROM accounts WHERE emn = ?').bind(n).first<{ lu: string }>();
+                if (owner && owner.lu !== a.lu) return err('That Gmail already protects another account');
+                await db.prepare('UPDATE accounts SET em = ?, emv = 1, emn = ? WHERE lu = ?').bind(n, n, a.lu).run();
+            } else {
+                const em = String(b.em).trim().toLowerCase();
+                if (!normGmail(em)) return err('Only Gmail addresses (@gmail.com) work');
+                if (env.GOOGLE_CLIENT_ID) return err('Verify it with Google instead');
+                await db.prepare('UPDATE accounts SET em = ?, emv = 0, emn = NULL WHERE lu = ?').bind(em, a.lu).run();
+            }
+            return ok('email', { acct: await view(db, (await getAcct(db, a.u))!) });
+        }
+        case 'recover': {
+            if (await bump(db, 'recover:' + ip, 3600_000) > 12) return err('Too many tries · try again later');
+            const n = await googleEmail(env, b.cred);
+            if (!n) return err(env.GOOGLE_CLIENT_ID ? 'Google sign-in didn\'t work, or that isn\'t a Gmail account' : 'Password recovery isn\'t set up on this server yet · ask an admin');
+            const a = await db.prepare('SELECT * FROM accounts WHERE emn = ? AND emv = 1').bind(n).first<Row>();
+            if (!a) return err('No account is protected by that Gmail');
+            if (!b.p) return ok('recover', { u: a.u });   // first step: tells you which account it is
+            const bad = pwBad(b.p); if (bad) return err(bad);
+            const pw = await pwMake(b.p as string);
+            await db.prepare('UPDATE accounts SET h = ?, s = ?, it = ?, fails = 0, lock_t = 0, last = ? WHERE lu = ?').bind(pw.h, pw.s, pw.it, Date.now(), a.lu).run();
+            return ok('recover', { tok: await newToken(db, a.lu), acct: await view(db, a) });
+        }
+    }
+    return json({ ok: false, e: 'Unknown request' }, 404);
+}
+
+// ---------- for the admin panel ----------
+export async function adminAccount(db: D1Database, u: string): Promise<{ u: string; em: string; emv: boolean; created: number; last: number; locked: boolean } | null> {
+    await ensureSchema(db);
+    const a = await getAcct(db, u); if (!a) return null;
+    return { u: a.u, em: a.em || '', emv: !!a.emv, created: a.created, last: a.last, locked: a.lock_t > Date.now() };
+}
+/** '' when it worked, else what went wrong */
+export async function adminResetPassword(db: D1Database, u: string, p: string): Promise<string> {
+    await ensureSchema(db);
+    const a = await getAcct(db, u); if (!a) return 'No account called that';
+    const bad = pwBad(p); if (bad) return bad;
+    const pw = await pwMake(p);
+    await db.prepare('UPDATE accounts SET h = ?, s = ?, it = ?, fails = 0, lock_t = 0 WHERE lu = ?').bind(pw.h, pw.s, pw.it, a.lu).run();
+    return '';
+}

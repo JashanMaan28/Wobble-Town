@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The same Worker as the old game, so it keeps its address, its admin password secret and its
+  // Durable Object storage (bans, mutes, the message of the day).
+  "name": "wobble-town-server",
+  // the Beaurossyan7 account, where the game has always been hosted
+  "account_id": "3395c316dad73a7e5c715abd5f10675d",
+  "main": "src/server/index.ts",
+  "compatibility_date": "2026-10-01",
+  // The client is served as static assets: free and unlimited, no Worker request spent.
+  // Only /ws and /api/* reach the Worker script.
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/ws", "/api/*"]
+  },
+  // One Durable Object holds presence, chat, parties, lobbies and match signaling.
+  "durable_objects": {
+    "bindings": [{ "name": "WORLD", "class_name": "World" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["World"] }],
+  // Accounts, sessions, saved progress and leaderboards.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "wobble-town", "database_id": "a3d393de-4a54-4697-9671-a014ea39e2e1" }
+  ],
+  "observability": { "enabled": true }
+}

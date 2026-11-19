@@ -1,0 +1,260 @@
+// The engine: one per page. It owns the renderer, the loop, input, sound and graphics quality, and runs one
+// Scene at a time. Nothing here is global: everything hangs off the object createEngine() returns.
+
+import * as THREE from 'three';
+import { Bloom } from './bloom';
+import { MAX_STEPS, STEP_DT } from './constants';
+import { Input, type Off } from './input';
+import { FixedStep } from './loop';
+import { PerfGovernor, QUALITY, guessDevice, isTouchDevice, pixelRatioFor, readDeviceInfo, type DeviceGuess, type QualitySpec, type QualityTier } from './quality';
+import { Sound } from './sound';
+import { Thumbnails } from './avatar/thumbnails';
+import { settingsStore, updateSettings, type CameraMode, type Settings } from '../state/settings';
+import { setHud, toast } from '../state/hud';
+
+/** one screen of the game: the town, or a minigame's own map */
+export interface Scene {
+    readonly scene: THREE.Scene;
+    readonly camera: THREE.PerspectiveCamera;
+    /** made active (build things the first time) */
+    enter(engine: Engine): void;
+    /** another scene takes over (keep or free what you made; dispose() frees it for good) */
+    exit(): void;
+    /** one 1/60 s simulation step */
+    fixedUpdate(dt: number): void;
+    /** once per drawn frame: animation, camera, HUD. alpha = how far between the last two steps to draw */
+    update(dt: number, alpha: number): void;
+    /** the glow to draw with now: [strength, threshold], or null for none */
+    bloom?(): readonly [number, number] | null;
+    /** how bright to draw this scene (tone-mapping exposure). Leave it out for 1.0. Read every frame, so it can change (day and night). */
+    exposure?(): number;
+    /** the graphics quality changed (shadow map size, fog, how many bots) */
+    onQuality?(q: QualityTier, spec: QualitySpec): void;
+    /** the "Reset Character" button */
+    resetCharacter?(): void;
+    /** the camera mode or shift lock setting changed */
+    onSettings?(s: Settings): void;
+}
+
+export interface EngineCommands {
+    resetCharacter(): void;
+    setCameraMode(m: CameraMode): void;
+    /** change and save settings (sensitivity, volume, day cycle...) */
+    applySettings(patch: Partial<Settings>): void;
+    /** a quality the player picked, or 'auto' to let the game choose and adapt */
+    setQuality(q: QualityTier | 'auto'): void;
+}
+
+export interface Engine {
+    readonly canvas: HTMLCanvasElement;
+    readonly renderer: THREE.WebGLRenderer;
+    readonly input: Input;
+    readonly sound: Sound;
+    readonly thumbnails: Thumbnails;
+    /** what the first-run detection found (tier goes in the network hello) */
+    readonly device: DeviceGuess;
+    readonly quality: QualityTier;
+    readonly spec: QualitySpec;
+    readonly scene: Scene | null;
+    /** simulation time in seconds */
+    readonly time: number;
+    /** the canvas size in CSS pixels */
+    readonly width: number;
+    readonly height: number;
+    readonly commands: EngineCommands;
+    setScene(s: Scene | null): void;
+    /** run fn(dt) every frame after the scene updated (previews, debug overlays) */
+    onFrame(fn: (dt: number) => void): Off;
+    /** run the loop (it starts by itself; stop() halts it) */
+    start(): void;
+    stop(): void;
+    /** frames drawn so far */
+    readonly frames: number;
+    dispose(): void;
+}
+
+export interface EngineOptions {
+    /** where the touch controls go (default: document.body) */
+    touchRoot?: HTMLElement;
+}
+
+export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}): Engine {
+    const device = guessDevice(readDeviceInfo());
+    // first run: pick a quality that suits the device (never over one the player chose)
+    {
+        const s = settingsStore.getState();
+        if (s.qualityMode === 'auto' && !s.qualityAuto) updateSettings({ quality: device.quality, qualityAuto: true });
+    }
+    const settings = () => settingsStore.getState();
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: QUALITY[settings().quality].antialias, powerPreference: 'high-performance' });
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    renderer.autoClear = false;
+    const bloom = new Bloom(renderer);
+    const input = new Input(canvas, { sens: () => settings().sens, leftDrag: () => settings().leftDrag }, opts.touchRoot);
+    input.touch.sens = () => settings().sens;
+    input.touch.onShow = (on) => setHud({ touch: on });
+    if (isTouchDevice()) input.touch.show(true);
+    const sound = new Sound(settings().volume);
+    const thumbnails = new Thumbnails(renderer);
+    const loop = new FixedStep(STEP_DT, MAX_STEPS);
+    const governor = new PerfGovernor(settings().autoRes ? settings().perfPR : 99);
+    const frameFns = new Set<(dt: number) => void>();
+    let active: Scene | null = null;
+    let raf = 0, running = false, last = 0, simTime = 0, frames = 0, fpsN = 0, fpsT = 0, w = 1, h = 1;
+    let quality: QualityTier = settings().quality;
+    let perfTold = false;
+    const gov = { quality: settings().quality, manual: false, autoRes: true, dpr: 1, pr: 1 };
+
+    const applyPixelRatio = () => {
+        const pr = pixelRatioFor(quality, window.devicePixelRatio || 1, governor.prMax);
+        if (Math.abs(renderer.getPixelRatio() - pr) > 0.001) { renderer.setPixelRatio(pr); renderer.setSize(w, h, false); }
+        const full = Math.min(QUALITY[quality].pixelRatio, window.devicePixelRatio || 1);
+        setHud({ res: Math.min(1, Math.round(pr / full * 100) / 100) });
+    };
+    const resize = () => {
+        w = Math.max(1, canvas.clientWidth || window.innerWidth);
+        h = Math.max(1, canvas.clientHeight || window.innerHeight);
+        renderer.setSize(w, h, false);
+        applyPixelRatio();
+        if (active) { active.camera.aspect = w / h; active.camera.updateProjectionMatrix(); }
+    };
+    const applyQuality = (q: QualityTier) => {
+        const spec = QUALITY[q], changedShadows = renderer.shadowMap.enabled !== spec.shadows;
+        quality = q;
+        renderer.shadowMap.enabled = spec.shadows;
+        bloom.setSamples(spec.bloomSamples);
+        applyPixelRatio();
+        if (changedShadows && active) active.scene.traverse((o) => {
+            const m = (o as THREE.Mesh).material;
+            if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true;
+        });
+        active?.onQuality?.(q, spec);
+    };
+
+    const frame = (now: number) => {
+        if (!running) return;
+        raf = requestAnimationFrame(frame);
+        const raw = now - last;
+        const dt = Math.min(0.1, Math.max(0, raw / 1000));
+        last = now;
+        input.beginFrame(dt);
+        const n = loop.advance(dt);
+        const sc = active;
+        if (sc) {
+            for (let i = 0; i < n; i++) { sc.fixedUpdate(STEP_DT); simTime += STEP_DT; input.endStep(); }
+            sc.update(dt, loop.alpha);
+        }
+        for (const fn of frameFns) fn(dt);
+        // performance: the far plane stops at the fog's end, and the resolution or quality steps down on slow frames
+        const s = settings();
+        gov.quality = quality; gov.manual = s.qualityMode === 'manual'; gov.autoRes = s.autoRes; gov.dpr = window.devicePixelRatio || 1; gov.pr = renderer.getPixelRatio();
+        const act = governor.frame(raw, now, gov);
+        if (act) {
+            if (act.kind === 'quality') updateSettings({ quality: act.quality, perfPR: act.prMax });
+            else { updateSettings({ perfPR: act.prMax }); applyPixelRatio(); }
+            if (!perfTold) { perfTold = true; toast('Lowered the graphics a little so the game runs smoother · change it in Settings', 4500); }
+        }
+        if (sc) {
+            const fog = sc.scene.fog;
+            if (fog && (fog as THREE.Fog).isFog) {
+                const f = Math.min(2000, (fog as THREE.Fog).far + 10);
+                if (Math.abs(sc.camera.far - f) > 0.5) { sc.camera.far = f; sc.camera.updateProjectionMatrix(); }
+            }
+            if (sc.exposure) renderer.toneMappingExposure = sc.exposure();
+            const bp = QUALITY[quality].bloom && bloom.supported && sc.bloom ? sc.bloom() : null;
+            if (bp) bloom.render(sc.scene, sc.camera, bp[0], bp[1]);
+            else { renderer.setRenderTarget(null); renderer.clear(); renderer.render(sc.scene, sc.camera); }
+        } else { renderer.setRenderTarget(null); renderer.clear(); }
+        input.endFrame();
+        frames++; fpsN++; fpsT += dt;
+        if (fpsT > 0.5) { setHud({ fps: s.fps ? Math.round(fpsN / fpsT) : 0 }); fpsN = 0; fpsT = 0; }
+    };
+    const start = () => {
+        if (running || document.hidden) return;
+        running = true; last = performance.now(); loop.reset();
+        raf = requestAnimationFrame(frame);
+    };
+    const stop = () => { running = false; cancelAnimationFrame(raf); };
+    let wanted = true;
+    const onVisibility = () => {
+        if (document.hidden) { stop(); sound.suspend(true); }
+        else { sound.suspend(false); if (wanted) start(); }
+    };
+    const unlock = () => { sound.unlock(); };
+    const onLock = () => setHud({ pointerLocked: document.pointerLockElement === canvas });
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pointerdown', unlock, true);
+    window.addEventListener('keydown', unlock, true);
+    window.addEventListener('resize', resize);
+    document.addEventListener('pointerlockchange', onLock);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+    ro?.observe(canvas);
+
+    let prev = settings();
+    const unsub = settingsStore.subscribe((s) => {
+        if (s.quality !== quality) applyQuality(s.quality);
+        if (s.volume !== prev.volume) sound.setVolume(s.volume);
+        if (s.autoRes !== prev.autoRes) { governor.resetRes(); applyPixelRatio(); }
+        if (s.camMode !== prev.camMode || s.shiftLock !== prev.shiftLock || s.dayCycle !== prev.dayCycle || s.botChat !== prev.botChat) active?.onSettings?.(s);
+        prev = s;
+    });
+
+    const commands: EngineCommands = {
+        resetCharacter: () => active?.resetCharacter?.(),
+        setCameraMode: (m) => updateSettings({ camMode: m }),
+        applySettings: (p) => updateSettings(p),
+        setQuality: (q) => {
+            governor.resetRes();
+            if (q === 'auto') updateSettings({ qualityMode: 'auto', quality: device.quality, qualityAuto: true, perfPR: 99 });
+            else updateSettings({ qualityMode: 'manual', quality: q, perfPR: 99 });
+            applyPixelRatio();
+        },
+    };
+
+    const engine: Engine = {
+        canvas, renderer, input, sound, thumbnails, device, commands,
+        get quality() { return quality; },
+        get spec() { return QUALITY[quality]; },
+        get scene() { return active; },
+        get time() { return simTime; },
+        get width() { return w; },
+        get height() { return h; },
+        get frames() { return frames; },
+        setScene(s) {
+            if (s === active) return;
+            active?.exit();
+            input.clear();
+            active = s;
+            // every scene starts at normal brightness: the last scene's exposure doesn't leak into this one
+            renderer.toneMappingExposure = 1.0;
+            if (s) {
+                s.enter(engine);
+                s.camera.aspect = w / h; s.camera.updateProjectionMatrix();
+                s.onQuality?.(quality, QUALITY[quality]);
+            }
+            loop.reset();
+        },
+        onFrame(fn) { frameFns.add(fn); return () => { frameFns.delete(fn); }; },
+        start() { wanted = true; start(); },
+        stop() { wanted = false; stop(); },
+        dispose() {
+            stop(); wanted = false;
+            active?.exit(); active = null;
+            unsub(); ro?.disconnect();
+            document.removeEventListener('visibilitychange', onVisibility);
+            window.removeEventListener('pointerdown', unlock, true);
+            window.removeEventListener('keydown', unlock, true);
+            window.removeEventListener('resize', resize);
+            document.removeEventListener('pointerlockchange', onLock);
+            input.dispose(); sound.dispose(); thumbnails.dispose(); bloom.dispose();
+            renderer.dispose();
+        },
+    };
+    resize();
+    applyQuality(quality);
+    setHud({ touch: input.touch.visible, pointerLocked: false });
+    start();
+    return engine;
+}

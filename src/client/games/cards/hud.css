@@ -1,0 +1,217 @@
+/* Wobble Bluff HUD: the Wobble kit (kit.css) to match art/refs/ui-hud.png. Every class starts with cards-; colours only from --wk-*. */
+.cards-hud { position: fixed; inset: 0; z-index: 16; pointer-events: none; color: var(--wk-on-plate); user-select: none; -webkit-user-select: none; }
+.cards-hud .wk-key { color: var(--wk-ink); }
+.cards-hud .wk-plate { font-size: var(--wk-fs-sm); }
+.cards-ri { width: 1.2em; height: 1.2em; vertical-align: -0.25em; margin: 0 1px; }
+.cards-si { width: 1.3em !important; height: 1.3em !important; vertical-align: -0.3em; margin-right: 3px; }
+.cards-sun { color: var(--wk-sun); } .cards-berry { color: var(--wk-berry); } .cards-leaf { color: var(--wk-leaf); } .cards-b { color: var(--wk-white); }
+.cards-sun, .cards-berry, .cards-leaf, .cards-b { font-family: var(--wk-font-d); font-weight: 400; letter-spacing: 0.3px; -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; }
+
+/* the spark marks either side of a big word */
+.cards-spark { width: 0.55em; height: 0.72em; flex: none; overflow: visible; }
+.cards-spark.is-flip { transform: scaleX(-1); }
+.cards-spark path { fill: none; stroke-linecap: round; }
+.cards-spark .o { stroke: var(--wk-ink); stroke-width: 12px; }
+.cards-spark .f { stroke: var(--wk-sun); stroke-width: 5.5px; }
+
+/* the dock at the bottom centre */
+.cards-dock { position: absolute; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(760px, calc(100vw - 24px)); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+
+.cards-mine { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+/* the table on a plate: the rank in outlined lettering, what's happening, the timer, the pile */
+.cards-status { display: flex; align-items: center; gap: 14px; width: 100%; padding: 8px 14px 9px 10px; border-radius: 18px; }
+.cards-trk { display: flex; align-items: center; gap: 9px; flex: none; }
+.cards-trk > div { display: flex; flex-direction: column; gap: 3px; line-height: 1.05; min-width: 0; }
+.cards-trk .wk-label { white-space: nowrap; }
+.cards-tri { width: 50px; height: 50px; flex: none; padding: 4px; border-radius: 50%; background: radial-gradient(circle at 40% 30%, var(--wk-white), var(--wk-paper-2)); border: 3px solid var(--wk-ink); box-shadow: 0 3px 0 var(--wk-ink); }
+.cards-rank { font-size: var(--wk-fs-xl); -webkit-text-stroke-width: 6px; text-shadow: 0 3px 0 var(--wk-ink); padding-bottom: 3px; }
+.cards-status.r0 .cards-rank { color: var(--wk-sun); } .cards-status.r1 .cards-rank { color: var(--wk-sky); } .cards-status.r2 .cards-rank { color: var(--wk-grape-l); } .cards-status.r3 .cards-rank { color: var(--wk-leaf); }
+.cards-st { flex: 1; min-width: 0; font-size: var(--wk-fs-sm); }
+.cards-stl { font-size: var(--wk-fs); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 0; }
+.cards-last { color: var(--wk-on-plate-2); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cards-timer { margin-top: 6px; }
+.cards-pile { display: flex; flex-direction: column; align-items: center; gap: 3px; line-height: 1; flex: none; padding-left: 12px; border-left: 3px solid var(--wk-plate-2); }
+.cards-pilen { display: flex; align-items: center; gap: 4px; }
+.cards-pilen .wk-ico { width: 26px; height: 26px; }
+.cards-pile .wk-num { --size: 30px; }
+
+/* my hand: chunky glossy cards in the rank's colour, the picture on a white face */
+.cards-hand { position: relative; display: flex; gap: 10px; align-items: flex-end; justify-content: center; min-height: 40px; padding-top: 24px; }
+.cards-card { --c: var(--wk-sun); --c-d: var(--wk-sun-d); --c-l: var(--wk-sun-l);
+    pointer-events: auto; cursor: pointer; position: relative; width: 96px; height: 134px; padding: 6px 6px 5px; flex: none; font: inherit; color: var(--wk-ink);
+    background: var(--wk-glint) 9px 5px / 18px 6px no-repeat, linear-gradient(180deg, var(--c-l), var(--c) 45%, var(--c) 62%, var(--c-d));
+    border: var(--wk-line) solid var(--wk-ink); border-radius: 16px; box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.5), inset 0 -5px 0 rgba(0, 0, 40, 0.18), var(--wk-drop); overflow: visible;
+    display: flex; flex-direction: column; align-items: stretch; gap: 3px;
+    transition: transform var(--wk-smooth) var(--wk-pop), box-shadow var(--wk-quick); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.cards-card.r1 { --c: var(--wk-sky); --c-d: var(--wk-sky-d); --c-l: var(--wk-sky-l); }
+.cards-card.r2 { --c: var(--wk-grape); --c-d: var(--wk-grape-d); --c-l: var(--wk-grape-l); }
+.cards-card.r3 { --c: var(--wk-leaf); --c-d: var(--wk-leaf-d); --c-l: var(--wk-leaf-l); }
+.cards-face { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; margin-top: 8px;
+    background: linear-gradient(180deg, var(--wk-white), var(--wk-paper)); border: 3px solid var(--wk-ink); border-radius: 10px; box-shadow: inset 0 -3px 0 rgba(120, 80, 0, 0.1); }
+.cards-card:hover { transform: translateY(-8px) rotate(-2deg); box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.5), inset 0 -5px 0 rgba(0, 0, 40, 0.18), 0 10px 0 var(--wk-ink); }
+.cards-card:active { transform: translateY(2px) scale(0.96, 0.92); box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.5), 0 2px 0 var(--wk-ink); }
+.cards-card.is-on { transform: translateY(-24px) rotate(1.5deg); box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.5), inset 0 -5px 0 rgba(0, 0, 40, 0.18), var(--wk-drop), 0 0 0 4px var(--wk-white), 0 0 0 8px var(--wk-sun), 0 0 22px 8px rgba(255, 210, 60, 0.8); }
+.cards-card:focus-visible { outline: 3px solid var(--wk-white); outline-offset: 2px; }
+.cards-big { width: 56px; height: 56px; pointer-events: none; filter: drop-shadow(0 3px 0 rgba(29, 35, 80, 0.35)); }
+.cards-cn { position: absolute; left: 3px; top: 3px; }
+.cards-ci { width: 18px; height: 18px; display: block; }
+.cards-rn { font: 400 17px/1 var(--wk-font-d); letter-spacing: 0.5px; text-align: center; text-transform: uppercase; color: var(--wk-white); -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; padding: 1px 0 3px; }
+.cards-wild { position: absolute; right: -8px; top: -10px; z-index: 1; font: 400 11px/1 var(--wk-font-d); letter-spacing: 0.5px; font-style: normal; padding: 3px 6px 4px; color: var(--wk-ink);
+    background: linear-gradient(180deg, var(--wk-sun-l), var(--wk-sun)); border: 3px solid var(--wk-ink); border-radius: var(--wk-r-pill); rotate: 8deg; }
+.cards-k { position: absolute; left: 50%; bottom: -19px; transform: translateX(-50%); top: auto; }
+.cards-hand.is-turn .cards-card:not(.cards-ghost) { animation: cards-glow 1.2s ease-in-out infinite alternate; }
+@keyframes cards-glow { to { box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.5), inset 0 -5px 0 rgba(0, 0, 40, 0.18), var(--wk-drop), 0 0 0 4px var(--wk-sun-l); } }
+.cards-hand.is-turn .cards-card.is-on { animation: none; }
+.cards-note { font-size: var(--wk-fs) !important; padding: 10px 18px; }
+/* the cards I just played: squash, then off to the pile */
+.cards-fly { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: none; }
+.cards-ghost { pointer-events: none; cursor: default; animation: cards-squash 0.5s var(--wk-pop) forwards; }
+.cards-ghost .cards-big { margin: auto; }
+@keyframes cards-squash {
+    0% { transform: translateY(-22px) scale(1); opacity: 1; }
+    25% { transform: translateY(-10px) scale(1.18, 0.72); opacity: 1; }
+    55% { transform: translateY(-90px) scale(0.86, 1.1); opacity: 1; }
+    100% { transform: translateY(-220px) scale(0.4); opacity: 0; }
+}
+
+/* Play / BLUFF! / Stand up: big glossy buttons */
+.cards-acts { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; padding-top: 6px; }
+.cards-acts .wk-btn { margin: 0 0 6px; }
+.cards-acts .wk-key { margin-left: 4px; }
+.cards-acts .wk-ico { width: 1.2em; height: 1.2em; }
+.cards-play { font-size: 21px; min-height: 58px; }
+.cards-call .wk-key { -webkit-text-stroke: 0; }
+.cards-call { letter-spacing: 1px; font-size: 30px; min-height: 58px; }
+.cards-call:not(:disabled) { animation: wk-pulse 1.1s ease-in-out infinite; }
+.cards-hint { font-size: var(--wk-fs-xs) !important; padding: 4px 12px; border-radius: var(--wk-r-pill); }
+.cards-hint .wk-key { min-width: 20px; height: 20px; font-size: 11px; padding: 0 5px; }
+
+/* badges over everyone else at the table */
+.cards-tags { position: absolute; inset: 0; overflow: hidden; }
+.cards-tag { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; white-space: nowrap; font-size: var(--wk-fs-xs) !important; line-height: 1.3; padding: 5px 12px 6px; border-radius: 14px; }
+.cards-tag > b { display: block; font: 400 var(--wk-fs)/1 var(--wk-font-d); letter-spacing: 0.3px; -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; }
+.cards-tag .wk-num { --size: 15px; }
+.cards-tag em { font-style: normal; margin-top: 1px; }
+.cards-tagrow { display: inline-flex; align-items: center; gap: 4px; font: 400 13px/1 var(--wk-font-d); }
+.cards-tag.is-turn { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.18), 0 4px 0 var(--wk-sun-d), 0 0 0 3px var(--wk-sun); }
+.cards-tag.is-out { opacity: 0.85; }
+.cards-mini { width: 13px; height: 18px; border-radius: 4px; background: linear-gradient(180deg, var(--wk-grape-l), var(--wk-grape-d)); border: 2px solid var(--wk-ink); display: inline-block; }
+.cards-pie { width: 18px; height: 18px; border-radius: 50%; display: inline-block; background: conic-gradient(var(--wk-berry) 0 var(--k), var(--wk-paper) var(--k) 360deg); border: 2px solid var(--wk-ink); margin-left: 4px; }
+
+/* the big words in the middle: outlined lettering with spark marks */
+.cards-banner { position: absolute; left: 50%; top: 24%; transform: translate(-50%, -50%); width: max-content; max-width: calc(100vw - 32px); }
+.cards-bin { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; animation: wk-pop-in var(--wk-smooth) var(--wk-pop) both; }
+.cards-shout { display: flex; align-items: center; justify-content: center; gap: 0.12em; font-size: 76px; }
+.cards-banner .wk-title { font-size: inherit; -webkit-text-stroke-width: 0.17em; text-shadow: 0 0.09em 0 var(--wk-ink); padding: 0.05em 0.04em 0.12em; rotate: -2deg; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.cards-bi { width: 0.95em; height: 0.95em; filter: drop-shadow(0 5px 0 var(--wk-ink)); }
+.cards-bsub { font-size: var(--wk-fs-lg) !important; padding: 5px 18px 7px; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
+
+/* the Jelly Dial up close */
+.cards-dial { position: absolute; z-index: 2; top: 40%; right: max(110px, calc(env(safe-area-inset-right) + 110px)); transform: translateY(-50%); text-align: center; padding: 12px 20px 12px; border-radius: var(--wk-r); }
+.cards-dname { display: flex; align-items: center; justify-content: center; gap: 5px; font: 400 var(--wk-fs)/1 var(--wk-font-d); letter-spacing: 0.3px; margin-bottom: 16px; white-space: nowrap; }
+.cards-dname .wk-num { --size: 22px; }
+.cards-wheel { position: relative; width: 170px; height: 170px; margin: 0 auto; }
+.cards-w { position: absolute; inset: 0; border-radius: 50%; border: 6px solid var(--wk-ink); box-shadow: 0 0 0 4px var(--wk-sun), 0 0 0 8px var(--wk-ink), 0 9px 0 4px var(--wk-ink);
+    background: repeating-conic-gradient(var(--wk-ink) 0 1.4deg, transparent 1.4deg 60deg), conic-gradient(var(--wk-berry) 0 var(--k), var(--wk-paper) var(--k) 360deg); }
+.cards-wheel i { position: absolute; left: 50%; top: -18px; margin-left: -12px; border: 12px solid transparent; border-top: 22px solid var(--wk-sun); filter: drop-shadow(0 2px 0 var(--wk-ink)) drop-shadow(0 -2px 0 var(--wk-ink)); z-index: 1; }
+.cards-wheel b { position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--wk-sun-l), var(--wk-sun) 60%, var(--wk-sun-d)); border: 4px solid var(--wk-ink); }
+.cards-dres { font-size: var(--wk-fs-xl); -webkit-text-stroke-width: 7px; text-shadow: 0 4px 0 var(--wk-ink); height: 2.6rem; margin-top: 14px; }
+.cards-dres.is-hit { color: var(--wk-leaf); animation: wk-pop-in var(--wk-smooth) var(--wk-pop); } .cards-dres.is-ok { color: var(--wk-sun); animation: wk-pop-in var(--wk-smooth) var(--wk-pop); }
+
+/* what happened */
+.cards-left { display: contents; }
+.cards-log { display: none; flex-direction: column; gap: 4px; font-size: var(--wk-fs-xs); width: 100%; }
+.cards-log > div { padding: 4px 12px 5px; border-radius: 12px; font-size: var(--wk-fs-xs) !important; }
+.cards-log > div:last-child { background: var(--wk-plate); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.18), 0 0 0 2px var(--wk-sun), 0 4px 0 rgba(12, 14, 44, 0.55); }
+
+/* watching */
+.cards-watch { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 12px; font-size: var(--wk-fs) !important; }
+.cards-watch .wk-btn { margin: 0 0 4px; }
+.cards-wname { display: flex; align-items: center; gap: 6px; }
+.cards-wname b { font-family: var(--wk-font-d); font-weight: 400; -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; }
+
+/* the results: a cream panel under a sash */
+.cards-res-wrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 40px 12px 12px; background: var(--wk-plate-2); pointer-events: auto; }
+.cards-res { width: min(460px, calc(100vw - 24px)); max-height: calc(100vh - 56px); display: flex; flex-direction: column; text-align: center; padding-top: 40px; }
+.cards-sashico { width: 0.9em !important; height: 0.9em !important; margin: -4px 8px 0 0; stroke-width: 24px; }
+.cards-rtitle { display: flex; align-items: center; justify-content: center; gap: 0.1em; margin: 2px 0 4px; font-size: clamp(34px, 6vw, 54px); }
+.cards-rtitle .wk-title { font-size: inherit; -webkit-text-stroke-width: 0.17em; text-shadow: 0 0.09em 0 var(--wk-ink); padding: 0.04em 0.04em 0.12em; rotate: -2deg; white-space: nowrap; }
+.cards-rsub { margin: 0 0 12px; }
+.cards-rows { display: flex; flex-direction: column; gap: 7px; margin: 0 -6px 12px; padding: 0 6px 4px; min-height: 0; overflow-y: auto; }
+.cards-row { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--wk-white); border: 3px solid var(--wk-ink); border-radius: 12px; text-align: left; box-shadow: 0 3px 0 var(--wk-ink); flex: none; }
+.cards-row.is-win { background: linear-gradient(180deg, var(--wk-white), var(--wk-sun-l)); }
+.cards-row.is-me { border-left: 9px solid var(--wk-sky); }
+.cards-place { width: 28px; flex: none; text-align: center; font: 400 var(--wk-fs-lg)/1 var(--wk-font-d); }
+.cards-place .wk-ico { width: 28px; height: 28px; }
+.cards-rname { flex: 1; font: 400 17px/1.1 var(--wk-font-d); letter-spacing: 0.3px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cards-rfoot { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+/* wide screens: the table plate stands to the left of my hand, so the dock stays low */
+@media (min-width: 1000px) and (min-height: 521px) {
+    .cards-dock { width: min(1060px, calc(100vw - 220px)); flex-direction: row; align-items: flex-end; justify-content: center; gap: 14px; }
+    .cards-hud.is-watching .cards-dock { flex-direction: column; align-items: center; width: min(640px, calc(100vw - 220px)); }
+    .cards-left { display: flex; flex-direction: column; gap: 6px; width: 300px; flex: none; margin-bottom: 4px; }
+    .cards-log { display: flex; }
+    .cards-hud:not(.is-watching) .cards-trl { display: none; }
+    .cards-hud.is-watching .cards-left { width: 100%; }
+    .cards-hud.is-watching .cards-log > div:nth-last-child(n+3) { display: none; }
+}
+/* the table plate in a column: the rank and the pile on top, what's happening under them */
+@media (min-width: 1000px) and (min-height: 521px), (max-width: 700px), (max-height: 520px) {
+    .cards-hud:not(.is-watching) .cards-status, .cards-hud.is-touch .cards-status { flex-wrap: wrap; row-gap: 4px; }
+    .cards-hud:not(.is-watching) .cards-status .cards-st, .cards-hud.is-touch .cards-status .cards-st { order: 3; flex-basis: 100%; }
+    .cards-hud:not(.is-watching) .cards-status .cards-trk, .cards-hud.is-touch .cards-status .cards-trk { flex: 1; min-width: 0; }
+    .cards-hud:not(.is-watching) .cards-status .cards-stl, .cards-hud:not(.is-watching) .cards-status .cards-last { white-space: normal; }
+}
+/* narrower screens */
+@media (max-width: 1100px) { .cards-dial { right: auto; left: 50%; top: 30%; transform: translate(-50%, -50%); } }
+@media (max-width: 700px), (max-height: 520px) {
+    .cards-dock { gap: 5px; width: calc(100vw - 16px); }
+    .cards-status { gap: 8px; padding: 5px 10px 6px 6px; border-radius: 14px; }
+    .cards-tri { width: 36px; height: 36px; padding: 3px; border-width: 2px; }
+    .cards-trl { display: none; }
+    .cards-rank { font-size: var(--wk-fs-lg); -webkit-text-stroke-width: 5px; text-shadow: 0 2px 0 var(--wk-ink); }
+    .cards-stl { font-size: var(--wk-fs-sm); }
+    .cards-last { font-size: var(--wk-fs-xs); }
+    .cards-pile .wk-num { --size: 22px; } .cards-pilen .wk-ico { width: 20px; height: 20px; }
+    .cards-hand { gap: 6px; padding-top: 16px; }
+    .cards-card { width: 64px; height: 92px; border-radius: 12px; border-width: 3px; padding: 4px 4px 3px; }
+    .cards-face { border-width: 2px; border-radius: 7px; margin-top: 4px; }
+    .cards-big { width: 36px; height: 36px; }
+    .cards-rn { font-size: 12px; -webkit-text-stroke-width: 3px; }
+    .cards-ci { width: 12px; height: 12px; }
+    .cards-wild { font-size: 9px; padding: 2px 4px 3px; border-width: 2px; }
+    .cards-card.is-on { transform: translateY(-14px); }
+    .cards-acts { gap: 6px; }
+    .cards-acts .wk-btn:not(.wk-btn--sm) { min-height: 46px; padding: 6px 14px 9px; font-size: var(--wk-fs); border-radius: 14px; }
+    .cards-acts .wk-btn--lg { --stroke: 5px; }
+    .cards-call { font-size: 22px !important; }
+    .cards-banner { top: 26%; }
+    .cards-shout { font-size: 44px; }
+    .cards-bsub { font-size: var(--wk-fs-sm) !important; }
+    .cards-wheel { width: 110px; height: 110px; }
+    .cards-dial { top: 22%; padding: 8px 12px 8px; }
+    .cards-dname { font-size: var(--wk-fs-sm); margin-bottom: 12px; }
+    .cards-dres { font-size: var(--wk-fs-lg); margin-top: 10px; height: 2rem; }
+    .cards-tag { padding: 3px 8px 4px; }
+    .cards-tag > b { font-size: var(--wk-fs-xs); -webkit-text-stroke-width: 3px; }
+    .cards-rtitle { font-size: 34px; }
+    .cards-res { padding-top: 34px; }
+    .cards-res-wrap { padding: 30px 8px 6px; }
+}
+/* a phone held sideways: the table plate to the left of my hand, so the dock is one short row */
+@media (max-height: 520px) and (orientation: landscape) {
+    .cards-dock { width: calc(100vw - 24px); bottom: 6px; flex-direction: row; align-items: flex-end; justify-content: center; gap: 10px; }
+    .cards-hud.is-watching .cards-dock { flex-direction: column; align-items: center; width: min(520px, calc(100vw - 24px)); }
+    .cards-left { display: flex; flex-direction: column; width: 230px; flex: none; margin-bottom: 2px; }
+    .cards-hud.is-watching .cards-left { width: 100%; }
+    .cards-hand { padding-top: 12px; }
+    .cards-card { width: 58px; height: 82px; }
+    .cards-banner { top: 22%; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .cards-card, .cards-bin, .cards-dial, .cards-res { transition: none; animation: none; }
+    .cards-hand.is-turn .cards-card, .cards-call:not(:disabled), .cards-dres { animation: none; }
+    .cards-card:hover { transform: none; }
+    .cards-ghost { animation: none; opacity: 0; }
+}

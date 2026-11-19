@@ -1,12 +1,11 @@
-# dependencies
+# dependencies and builds
 node_modules/
+dist/
+worker-configuration.d.ts
 
-# build outputs that are regenerated on every build
-build/town_template.html
-build/soccer_town.html
-.wt-test.html
-.wc-test.html
-.w3-test.html
+# tests
+test-results/
+playwright-report/
 
 # tooling
 __pycache__/
@@ -14,4 +13,4 @@ __pycache__/
 .DS_Store
 .dev.vars
 .claude/worktrees/
-.ws-test.html
+**/.imagegen/history.jsonl

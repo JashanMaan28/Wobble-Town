@@ -1,0 +1,151 @@
+// The WebSocket protocol between the client and the World Durable Object (GET /ws).
+//
+// Text frames are JSON objects with a `t` field (the unions below). Binary frames carry town
+// movement (see frames.ts). The literal text 'ping' is answered with 'pong' without waking the server.
+//
+// What the server does NOT see: match gameplay. Players in a room connect to each other directly
+// (WebRTC); the server only passes the connection setup along (`sig`) and, for a pair of players
+// whose networks can't connect directly, relays their game messages (`rel`).
+
+import type { GameId } from './games';
+
+export const PROTO = 2;
+
+export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
+/** a connection's id: 8 hex characters, new on every connect */
+export type PlayerId = string;
+/** where a player is: walking the town, or inside a minigame */
+export type Zone = 'town' | GameId;
+/** rough device strength: 0 = phone/tablet, 1 = low-end laptop (Chromebook), 2 = desktop. The strongest device simulates a match. */
+export type DeviceTier = 0 | 1 | 2;
+/** the look of a character. The server only checks its size and the two names; the client defines the rest. */
+export type Avatar = { name: string; user: string; [k: string]: Json };
+
+export interface PublicPlayer {
+    id: PlayerId;
+    /** a small number standing for this player in binary frames */
+    n: number;
+    name: string;
+    user: string;
+    av: Avatar | null;
+    zone: Zone;
+    afk: boolean;
+    guest: boolean;
+    tier: DeviceTier;
+}
+
+export interface PartyView { id: string; leader: PlayerId; members: PlayerId[]; invited: PlayerId[] }
+
+export interface RoomSummary {
+    id: string; g: GameId; state: 'lobby' | 'playing';
+    host: PlayerId; members: PlayerId[]; waiting: PlayerId[]; watchers: number;
+    cfg: Json; at: number;
+}
+
+export interface RoomView {
+    id: string; g: GameId; state: 'lobby' | 'playing';
+    /** the lobby leader: picks the settings and starts the match */
+    host: PlayerId;
+    /** who simulates the match (bots, rounds, score). The host in a lobby; at start the server picks the strongest device. */
+    sim: PlayerId;
+    members: PlayerId[];
+    /** arrived while a match was running: they play the next one */
+    waiting: PlayerId[];
+    watchers: PlayerId[];
+    ready: PlayerId[];
+    cfg: Json;
+    picks: Record<PlayerId, Json>;
+    /** party id per player, so team games can keep parties together */
+    parties: Record<PlayerId, string>;
+    roster: Json[] | null;
+    seed: number;
+    /** when the match started (server clock, ms) */
+    at: number;
+}
+
+export interface IceServer { urls: string | string[]; username?: string; credential?: string }
+
+export interface YouInfo { name: string; user: string; acct: string; guest: boolean; pid: string | null }
+
+// ---------- client -> server ----------
+export type C2S =
+    | { t: 'hello'; v: number; tok?: string; pid?: string; name?: string; av: Avatar | null; tier: DeviceTier }
+    | { t: 'chat'; text: string }
+    | { t: 'pchat'; text: string }
+    | { t: 'emote'; e: string }
+    | { t: 'av'; av: Avatar }
+    | { t: 'zone'; z: Zone }
+    | { t: 'afk'; on: boolean }
+    /** something that happened in town that everyone there should see (a car spawned, a door...). The server only passes it on. */
+    | { t: 'tev'; d: Json }
+    /** a small private message to one player (friend requests, sending town state to a newcomer) */
+    | { t: 'dm'; to: PlayerId; d: Json }
+    // parties
+    | { t: 'pinv'; to: PlayerId }
+    | { t: 'pjoin'; party: string }
+    | { t: 'pdecline'; party: string }
+    | { t: 'pleave' }
+    | { t: 'pkick'; id: PlayerId }
+    | { t: 'plead'; id: PlayerId }
+    // rooms (a player is in at most one room)
+    | { t: 'rjoin'; g: GameId; room?: string; pick?: Json }   // room: an id, 'new', or nothing = follow my party leader, else any open lobby, else a new one
+    | { t: 'rwatch'; g: GameId; room?: string }
+    | { t: 'rleave' }
+    | { t: 'rready'; on: boolean }
+    | { t: 'rcfg'; cfg: Json }                                // host only, lobby only
+    | { t: 'rpick'; pick: Json }
+    | { t: 'rstart'; roster: Json[]; cfg?: Json }             // host only
+    | { t: 'rend'; res?: Json }                               // host or sim only
+    // match traffic helpers
+    | { t: 'sig'; to: PlayerId; d: Json }                     // WebRTC offer/answer/candidates to someone in my room
+    | { t: 'rel'; to?: PlayerId[]; d: Json }                  // relay a game message to those room peers (all of them when `to` is missing)
+    // admin
+    | { t: 'alogin'; pw: string }
+    | { t: 'a'; a: string; [k: string]: Json | undefined };
+
+// ---------- server -> client ----------
+export type S2C =
+    | { t: 'welcome'; v: number; id: PlayerId; n: number; you: YouInfo; players: PublicPlayer[]; rooms: RoomSummary[]; room: RoomView | null; party: PartyView | null; motd: string; ice: IceServer[]; now: number }
+    | { t: 'join'; p: PublicPlayer }
+    | { t: 'leave'; id: PlayerId }
+    | { t: 'pav'; id: PlayerId; av: Avatar | null; name: string; user: string }
+    | { t: 'pzone'; id: PlayerId; z: Zone }
+    | { t: 'afk'; id: PlayerId; on: boolean }
+    | { t: 'afkout' }                                         // you were moved out of a lobby for being away
+    | { t: 'chat'; id: PlayerId; text: string }
+    | { t: 'pchat'; id: PlayerId; name: string; text: string }
+    | { t: 'emote'; id: PlayerId; e: string }
+    | { t: 'tev'; f: PlayerId; d: Json }
+    | { t: 'dm'; f: PlayerId; d: Json }
+    | { t: 'sys'; text: string }
+    | { t: 'announce'; text: string; secs: number }
+    | { t: 'clearchat' }
+    // parties
+    | { t: 'party'; p: PartyView | null }
+    | { t: 'pinv'; f: PlayerId; party: string; n: number }
+    | { t: 'pdecline'; f: PlayerId }
+    | { t: 'pfollow'; g: GameId; f: PlayerId; room: string }  // your party leader went into a room: follow them
+    | { t: 'perr'; e: string }
+    // rooms
+    | { t: 'rooms'; list: RoomSummary[] }                     // every room of every game, sent whenever one changes
+    | { t: 'room'; r: RoomView | null }                       // the room you're in (null = you're in none now)
+    | { t: 'rstart'; r: RoomView }
+    | { t: 'rend'; res: Json }
+    | { t: 'rleft'; id: PlayerId }                            // someone left the match you're in or watching
+    | { t: 'rwatcher'; id: PlayerId }                         // to the sim: a watcher arrived, send them a snapshot
+    | { t: 'rerr'; e: string }
+    | { t: 'sig'; f: PlayerId; d: Json }
+    | { t: 'rel'; f: PlayerId; d: Json }
+    // moderation
+    | { t: 'kicked'; reason: string; until: number }
+    | { t: 'banned'; reason: string; until: number }
+    | { t: 'rename'; name: string; user: string; filter?: boolean }
+    | { t: 'tp'; x: number; y: number; z: number; by: string }
+    | { t: 'admin'; ok: boolean; e?: string; out?: boolean; note?: string; state?: AdminState };
+
+export interface AdminState {
+    motd: string;
+    online: number;
+    bans: { k: string; name: string; until: number; reason: string; at: number; net: boolean; kick: boolean }[];
+    players: { id: PlayerId; name: string; user: string; zone: Zone; muted: number; admin: boolean; acct: string }[];
+}

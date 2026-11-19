@@ -1,0 +1,102 @@
+/* Wobbly Soccer HUD on the Wobble kit (kit.css), matching art/refs/ui-hud.png: a glossy blue-versus-red score pill
+   with the clock in a cream pill, big outlined numbers (.wk-num), sticker icons, a cream full-time panel with a sash
+   and glossy score boxes. Colours only from --wk-* variables. Class names start soccer-. */
+.soccer-hud { position: fixed; inset: 0; z-index: 16; pointer-events: none; user-select: none; -webkit-user-select: none; color: var(--wk-on-plate); }
+
+/* the score pill, top centre: blue on the left, red on the right, the clock or the target between them */
+.soccer-top { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.soccer-score { display: flex; align-items: center; height: 72px; border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-pill); overflow: hidden;
+    background: var(--wk-glint) 22px 8px / 30px 9px no-repeat,
+        linear-gradient(180deg, rgba(255, 255, 255, 0.35), transparent 45%, rgba(0, 0, 40, 0.18)),
+        linear-gradient(90deg, var(--wk-blue) 0 50%, var(--wk-red) 50% 100%);
+    box-shadow: inset 0 -5px 0 rgba(0, 0, 40, 0.16), var(--wk-drop), 0 10px 14px rgba(20, 24, 70, 0.26); }
+.soccer-half { display: flex; align-items: center; gap: 8px; padding: 0 16px; min-width: 120px; }
+.soccer-half.is-blue { justify-content: flex-start; } .soccer-half.is-red { justify-content: flex-end; }
+.soccer-tag { max-width: 18vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--wk-fs-sm); -webkit-text-stroke-width: 4px; padding: 3px 2px 4px; }
+.soccer-num { --size: 50px; min-width: 0.9em; text-align: center; transition: transform var(--wk-smooth) var(--wk-pop); display: inline-block; }
+.soccer-num.is-pop { transform: scale(1.4) rotate(-4deg); }
+.soccer-mid { display: flex; align-items: center; justify-content: center; gap: 6px; height: 52px; padding: 0 16px 2px 12px; min-width: 116px; color: var(--wk-ink);
+    background: linear-gradient(180deg, #ffffff, var(--wk-paper)); border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-pill); box-shadow: inset 0 -4px 0 rgba(120, 80, 0, 0.12); }
+.soccer-mid .wk-ico { width: 24px; height: 24px; }
+.soccer-info { font: 400 var(--wk-fs-lg) / 1 var(--wk-font-d); letter-spacing: 0.5px; text-transform: uppercase; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.soccer-mid.is-low { background: linear-gradient(180deg, var(--wk-tang-l), var(--wk-tang)); }
+.soccer-mid.is-low .soccer-info { color: var(--wk-white); -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; }
+.soccer-mid.is-low .wk-ico { fill: var(--wk-white); stroke: var(--wk-ink); }
+
+/* mute (and stop watching), top right */
+.soccer-corner { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 8px; align-items: center; pointer-events: auto; }
+.soccer-corner .wk-btn { margin-bottom: 4px; }
+.soccer-watch { font-size: var(--wk-fs-sm); padding: 4px 12px 5px; }
+.soccer-watch .wk-ico { width: 16px; height: 16px; }
+
+/* how to play, during the first countdown */
+.soccer-hint { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 4px;
+    font-size: var(--wk-fs-sm); white-space: nowrap; padding: 8px 16px; }
+.soccer-hint b { display: inline-flex; align-items: center; font: 400 var(--wk-fs) / 1 var(--wk-font-d); letter-spacing: 0.4px; color: var(--wk-sun); }
+.soccer-hint b .wk-ico { width: 18px; height: 18px; }
+.soccer-hint.wk-drop-in { animation-name: soccer-hint-in; }
+@keyframes soccer-hint-in { 0% { transform: translate(-50%, 24px); opacity: 0; } 100% { transform: translate(-50%, 0); opacity: 1; } }
+
+/* full time: a cream panel with a sash in the winner's colour, the two scores in glossy boxes, big buttons */
+.soccer-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 44px 16px 16px; pointer-events: auto;
+    background: radial-gradient(circle at 50% 40%, rgba(20, 27, 52, 0.35), var(--wk-plate) 75%); }
+.soccer-card { position: relative; width: min(580px, 100%); max-height: 100%; text-align: center; color: var(--wk-ink); padding-top: 50px; }
+.soccer-sash { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.soccer-sash .wk-ico { width: 32px; height: 32px; }
+.soccer-sash.is-blue { --c: var(--wk-blue); --c-l: color-mix(in srgb, var(--wk-blue) 55%, white); --c-d: color-mix(in srgb, var(--wk-blue) 65%, var(--wk-ink)); }
+.soccer-sash.is-red { --c: var(--wk-red); --c-l: color-mix(in srgb, var(--wk-red) 55%, white); --c-d: color-mix(in srgb, var(--wk-red) 65%, var(--wk-ink)); }
+.soccer-won { margin: 0 auto 2px; }
+.soccer-won .wk-ico { width: 15px; height: 15px; }
+.soccer-winner { margin: 6px 0 4px; padding: 4px 6px 8px; }
+.soccer-winner.is-blue { color: var(--wk-blue); } .soccer-winner.is-red { color: var(--wk-red); }
+.soccer-final { display: flex; justify-content: center; align-items: center; gap: 14px; margin: 6px 0 2px; }
+.soccer-box { --c: var(--wk-blue); display: flex; align-items: center; justify-content: center; width: 96px; height: 76px; border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r);
+    background: var(--wk-glint) 14px 8px / 26px 8px no-repeat, linear-gradient(180deg, color-mix(in srgb, var(--c) 55%, white), var(--c) 45%, color-mix(in srgb, var(--c) 65%, var(--wk-ink)));
+    box-shadow: var(--wk-shine), var(--wk-drop); }
+.soccer-box.is-red { --c: var(--wk-red); }
+.soccer-box.is-win { transform: translateY(-4px) scale(1.06); }
+.soccer-box b { --size: 52px; }
+.soccer-dash { font: 400 var(--wk-fs-xl) / 1 var(--wk-font-d); color: var(--wk-ink-2); }
+.soccer-sub { margin: 12px 0 10px; }
+.soccer-back { margin: 0 0 10px; }
+.soccer-btns { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+.soccer-btns .wk-btn { flex: 1 1 0; min-width: 0; font-size: 22px; padding-left: 12px; padding-right: 12px; }
+.soccer-btns .wk-btn .wk-ico { width: 30px; height: 30px; }
+
+/* touch buttons (the engine's), glossy, tinted by what they do */
+.wt-btn.soccer-tb { --c: #3a4290; --c-d: #1c2058; --c-l: #5a63b8;
+    background: var(--wk-glint) 28% 14% / 32% 12% no-repeat, linear-gradient(180deg, var(--c-l), var(--c) 50%, var(--c-d)); border: var(--wk-line) solid var(--wk-ink); }
+.wt-btn.soccer-tb .wk-ico { width: 54%; height: 54%; }
+.wt-btn.soccer-tb-lean { --c: var(--wk-sky); --c-d: var(--wk-sky-d); --c-l: var(--wk-sky-l); }
+.wt-btn.soccer-tb-jump { --c: var(--wk-sun); --c-d: var(--wk-sun-d); --c-l: var(--wk-sun-l); }
+.wt-btn.soccer-tb-dig { --c: var(--wk-tang); --c-d: var(--wk-tang-d); --c-l: var(--wk-tang-l); }
+
+@media (max-height: 480px), (max-width: 600px) {
+    .soccer-score { height: 52px; }
+    .soccer-half { min-width: 0; padding: 0 12px; gap: 6px; }
+    .soccer-num { --size: 34px; }
+    .soccer-tag { font-size: var(--wk-fs-xs); -webkit-text-stroke-width: 3px; }
+    .soccer-mid { height: 38px; min-width: 84px; padding: 0 12px 2px 8px; }
+    .soccer-mid .wk-ico { width: 18px; height: 18px; }
+    .soccer-info { font-size: var(--wk-fs); }
+    .soccer-hint { font-size: var(--wk-fs-xs); }
+    .soccer-overlay { padding-top: 34px; }
+    .soccer-card { padding-top: 38px; }
+    .soccer-box { width: 72px; height: 56px; } .soccer-box b { --size: 38px; }
+    .soccer-btns .wk-btn--lg { min-height: 50px; padding: 6px 18px 9px; font-size: var(--wk-fs-lg); }
+}
+@media (max-height: 480px) {
+    .soccer-winner { margin: 2px 0; font-size: var(--wk-fs-lg); }
+    .soccer-sub { margin: 6px 0; }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+    /* the mute button keeps the top right corner */
+    .soccer-top { left: max(10px, env(safe-area-inset-left)); transform: none; align-items: flex-start; }
+    .soccer-tag { max-width: 54px; }
+    .soccer-btns { flex-direction: column; } .soccer-btns .wk-btn { flex: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .soccer-num { transition: none; }
+    .soccer-num.is-pop { transform: none; }
+    .soccer-hint.wk-drop-in { animation: none; }
+}

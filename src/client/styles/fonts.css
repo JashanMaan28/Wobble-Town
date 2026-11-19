@@ -1,0 +1,5 @@
+/* The game's own typefaces, served with the game (no outside font service). The browser only downloads the alphabets a page uses.
+   Fredoka is for sentences; Lilita One is the heavy one for names, buttons and numbers. */
+@import '@fontsource-variable/fredoka/wght.css';
+@import '@fontsource/lilita-one/latin-400.css';
+@import '@fontsource/lilita-one/latin-ext-400.css';

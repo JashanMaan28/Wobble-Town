@@ -1,0 +1,178 @@
+// The network layer as the rest of the client sees it. The engine, the town, the UI and the
+// minigames use only these interfaces; `createNet()` in ./index.ts returns the implementation.
+//
+// Nothing here knows about React or three.js.
+
+import type { GameId } from '../../shared/games';
+import type { AdminState, Avatar, DeviceTier, IceServer, Json, PartyView, PlayerId, PublicPlayer, RoomSummary, RoomView, YouInfo, Zone } from '../../shared/protocol';
+import type { AccountView, Api, ApiName, ApiResult } from '../../shared/api';
+
+export type NetStatus = 'off' | 'connecting' | 'on' | 'retry';
+
+/** returned by every `on(...)`: call it to stop listening */
+export type Off = () => void;
+
+export interface NetEvents {
+    status: (status: NetStatus) => void;
+    /** connected and greeted: `players`, `rooms`, `room`, `party` and `you` are filled in */
+    welcome: () => void;
+    join: (p: PublicPlayer) => void;
+    leave: (p: PublicPlayer) => void;
+    /** a player's avatar, name, zone or afk flag changed (the object in `players` is already updated) */
+    player: (p: PublicPlayer) => void;
+    /** a town movement payload (see shared/townMove.ts) from another player */
+    move: (id: PlayerId, payload: Uint8Array) => void;
+    chat: (from: PlayerId, text: string, party: boolean) => void;
+    emote: (from: PlayerId, emote: string) => void;
+    system: (text: string) => void;
+    announce: (text: string, secs: number) => void;
+    clearChat: () => void;
+    townEvent: (from: PlayerId, d: Json) => void;
+    dm: (from: PlayerId, d: Json) => void;
+    party: (p: PartyView | null) => void;
+    partyInvite: (from: PlayerId, party: string, size: number) => void;
+    partyDecline: (from: PlayerId) => void;
+    /** my party leader went into a room: the UI should follow (rooms.join(g, room)) */
+    partyFollow: (g: GameId, from: PlayerId, room: string) => void;
+    /** a party or room request failed; the text is ready to show */
+    error: (text: string) => void;
+    rooms: (list: RoomSummary[]) => void;
+    /** the room I'm in changed (or I left it: null). `prev` is what it was. */
+    room: (r: RoomView | null, prev: RoomView | null) => void;
+    matchStart: (r: RoomView) => void;
+    matchEnd: (res: Json) => void;
+    /** someone left the match I'm in or watching */
+    peerLeft: (id: PlayerId) => void;
+    /** only for the sim: a watcher arrived and needs a snapshot of the match */
+    watcher: (id: PlayerId) => void;
+    afkOut: () => void;
+    kicked: (banned: boolean, reason: string, until: number) => void;
+    renamed: (name: string, user: string, byFilter: boolean) => void;
+    teleport: (x: number, y: number, z: number, by: string) => void;
+    admin: (m: { ok: boolean; e?: string; out?: boolean; note?: string; state?: AdminState }) => void;
+    account: (acct: AccountView | null) => void;
+}
+
+export interface Emitter<E> {
+    on<K extends keyof E>(ev: K, fn: E[K]): Off;
+}
+
+// ---------- match traffic: every player in a room, connected to every other ----------
+export type LinkState = 'connecting' | 'direct' | 'relay';
+
+export interface MeshSend {
+    /** one player or several; missing = everyone else in the room */
+    to?: PlayerId | PlayerId[];
+    /**
+     * true (the default): arrives, in order (events: a hit, a round ending).
+     * false: may be dropped or arrive late, never resent (positions sent many times a second).
+     */
+    reliable?: boolean;
+}
+
+export interface MeshEvents {
+    /** `data` is what the sender passed to send(): a JSON value, or a Uint8Array */
+    message: (from: PlayerId, data: Json | Uint8Array) => void;
+    link: (id: PlayerId, state: LinkState | 'closed') => void;
+}
+
+/**
+ * The connections between me and everyone else in my room (members, waiting and watchers).
+ * It exists from the moment I join a room until I leave it, so links are already up when the match starts.
+ * A link is 'direct' (WebRTC) or, when the two networks can't reach each other, 'relay' (through the server).
+ * Either way send() and 'message' behave the same.
+ */
+export interface Mesh extends Emitter<MeshEvents> {
+    readonly room: string;
+    readonly links: ReadonlyMap<PlayerId, LinkState>;
+    send(data: Json | Uint8Array, opts?: MeshSend): void;
+    /** resolves when every link is direct or relay (links fall back to relay after a few seconds, so this always resolves) */
+    ready(): Promise<void>;
+    /** round-trip time to a peer in ms, or 0 when unknown */
+    ping(id: PlayerId): number;
+}
+
+export interface Rooms {
+    /** every room of every game */
+    readonly list: readonly RoomSummary[];
+    /** the room I'm in (as a member, waiting, or watching), or null */
+    readonly current: RoomView | null;
+    /** the mesh for `current`, or null */
+    readonly mesh: Mesh | null;
+    readonly isHost: boolean;
+    readonly isSim: boolean;
+    readonly isWatching: boolean;
+    /** room: an id, 'new', or nothing (follow my party leader, else any open lobby, else a new room) */
+    join(g: GameId, room?: string, pick?: Json): void;
+    watch(g: GameId, room?: string): void;
+    leave(): void;
+    ready(on: boolean): void;
+    setCfg(cfg: Json): void;
+    setPick(pick: Json): void;
+    start(roster: Json[], cfg?: Json): void;
+    end(res?: Json): void;
+}
+
+export interface Party {
+    readonly current: PartyView | null;
+    invite(id: PlayerId): void;
+    accept(party: string): void;
+    decline(party: string): void;
+    leave(): void;
+    kick(id: PlayerId): void;
+    makeLeader(id: PlayerId): void;
+}
+
+export interface Accounts {
+    /** the logged-in account, or null for a guest */
+    readonly current: AccountView | null;
+    readonly token: string;
+    call<K extends ApiName>(name: K, body: Api[K]['req']): Promise<ApiResult<Api[K]['res']>>;
+    signup(u: string, p: string, em?: string): Promise<string>;   // '' = ok, else the error text
+    login(u: string, p: string): Promise<string>;
+    logout(): Promise<void>;
+    /** saved progress: set a key (debounced upload); read with `current.save[key]` */
+    saveKey(key: string, value: string): void;
+    /** (added) saved progress for a key: the account's when logged in, else this browser's guest progress (which signup uploads) */
+    load(key: string): string | null;
+    addStats(add: Record<string, number>): void;
+}
+
+export interface NetClient extends Emitter<NetEvents> {
+    readonly status: NetStatus;
+    /** my connection id, or null when offline */
+    readonly id: PlayerId | null;
+    readonly you: YouInfo | null;
+    /** everyone else online, by id */
+    readonly players: ReadonlyMap<PlayerId, PublicPlayer>;
+    readonly motd: string;
+    readonly iceServers: readonly IceServer[];
+    /** round-trip time to the server in ms */
+    readonly ping: number;
+    /** server clock (ms) estimated from the welcome: use for things everyone must agree on */
+    serverNow(): number;
+
+    /** connect (and keep reconnecting with backoff). `hello` is read again on every reconnect. */
+    connect(hello: () => { name: string; av: Avatar | null; tier: DeviceTier }): void;
+    disconnect(): void;
+
+    nameOf(id: PlayerId): string;
+    avatarOf(id: PlayerId): Avatar | null;
+
+    sendMove(payload: Uint8Array, rest: boolean): void;
+    chat(text: string): void;
+    partyChat(text: string): void;
+    emote(e: string): void;
+    setAvatar(av: Avatar): void;
+    setZone(z: Zone): void;
+    setAfk(on: boolean): void;
+    townEvent(d: Json): void;
+    dm(to: PlayerId, d: Json): void;
+
+    readonly rooms: Rooms;
+    readonly party: Party;
+    readonly accounts: Accounts;
+
+    adminLogin(pw: string): void;
+    adminAct(action: string, args?: Record<string, Json>): void;
+}
