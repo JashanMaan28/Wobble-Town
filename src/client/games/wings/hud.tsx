@@ -1,4 +1,4 @@
-// The Wobble Wings HUD in the kit's glossy cartoon look (app/art/refs/ui-hud.png): the blue-versus-red score pill
+// The Wobble Wings HUD in the kit's glossy cartoon look (art/refs/ui-hud.png): the blue-versus-red score pill
 // and clock, the radar in a glossy round frame and the kill feed, marks on every plane (lock-on building, enemies off
 // screen), the crosshair and hit marker, the bouncing MISSILE! warning, messages, the flight plate (icon-led bars for
 // hull, boost, gun heat and throttle, round missile and flare buttons with their cooldown sweeps, speed and height),

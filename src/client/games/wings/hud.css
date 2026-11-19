@@ -1,4 +1,4 @@
-/* Wobble Wings HUD: built from the Wobble kit (kit.css) to match app/art/refs/ui-hud.png. Colours only from --wk-* variables; class names start with wings-. */
+/* Wobble Wings HUD: built from the Wobble kit (kit.css) to match art/refs/ui-hud.png. Colours only from --wk-* variables; class names start with wings-. */
 .wings-hud { position: fixed; inset: 0; z-index: 16; pointer-events: none; user-select: none; -webkit-user-select: none; color: var(--wk-on-plate); }
 .wings-hud b { font-weight: 700; }
 .wings-hud .wk-plate { font-size: var(--wk-fs-sm); }

@@ -1,4 +1,4 @@
-/* Wobble Beds HUD: built from the kit (kit.css) to match app/art/refs/ui-hud.png. Colours are --wk-* or the team colour (--team). */
+/* Wobble Beds HUD: built from the kit (kit.css) to match art/refs/ui-hud.png. Colours are --wk-* or the team colour (--team). */
 
 .beds-hud { position: absolute; inset: 0; pointer-events: none; overflow: hidden; color: var(--wk-on-plate); user-select: none; -webkit-user-select: none; }
 .beds-hud .wk-plate { font-size: var(--wk-fs-sm); }

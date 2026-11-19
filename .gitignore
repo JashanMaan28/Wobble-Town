@@ -1,5 +1,11 @@
-# dependencies
+# dependencies and builds
 node_modules/
+dist/
+worker-configuration.d.ts
+
+# tests
+test-results/
+playwright-report/
 
 # tooling
 __pycache__/

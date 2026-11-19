@@ -15,7 +15,6 @@ the reference for behaviour and content. Comments here that mention `build/...` 
 ## Layout
 
 ```
-app/
   src/shared/    protocol, binary frames, game table, API types, word filter. No DOM, no Workers APIs.
   src/server/    Cloudflare Worker + the World Durable Object + accounts on D1.
   src/client/
@@ -27,7 +26,6 @@ app/
     state/       zustand vanilla stores: the only thing the engine/net and the UI share.
     styles/      kit.css: the one look (tokens and .wk-* classes) every screen and HUD is built from.
     ui/          React: main menu, pause screen, chat, lobbies, HUD, settings, the locker.
-  migrations/    D1 schema.
   e2e/           Playwright smoke tests.
 ```
 

@@ -1,4 +1,4 @@
-// The Wobble Beds HUD in the kit's glossy cartoon look (app/art/refs/ui-hud.png): the clock and the next event, the
+// The Wobble Beds HUD in the kit's glossy cartoon look (art/refs/ui-hud.png): the clock and the next event, the
 // teams and their beds, the kill feed, the crosshair, the big outlined banners with spark marks (BED DESTROYED, FINAL
 // KILL, VICTORY), health and armour with sticker icons and outlined numbers, the glossy hotbar, your resources, the
 // shop and the team upgrades as glossy item cards under a sash, the Tab scoreboard and the results.

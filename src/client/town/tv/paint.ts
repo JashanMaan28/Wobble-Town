@@ -1,4 +1,4 @@
-// Drawing the TV's broadcast graphics in the kit's glossy cartoon look (app/art/refs/ui-hud.png): pills and panels
+// Drawing the TV's broadcast graphics in the kit's glossy cartoon look (art/refs/ui-hud.png): pills and panels
 // with a thick navy edge, a lighter top, a darker bottom, a little white glint and a lip under them; heavy rounded
 // lettering ("Lilita One", the kit's --wk-font-d) with a dark edge; sticker icons; spark marks beside big words.
 // The colours are the --wk-* variables of styles/kit.css, read once (a canvas can't use CSS variables); the fallbacks

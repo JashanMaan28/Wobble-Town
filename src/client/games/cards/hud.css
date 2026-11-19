@@ -1,4 +1,4 @@
-/* Wobble Bluff HUD: the Wobble kit (kit.css) to match app/art/refs/ui-hud.png. Every class starts with cards-; colours only from --wk-*. */
+/* Wobble Bluff HUD: the Wobble kit (kit.css) to match art/refs/ui-hud.png. Every class starts with cards-; colours only from --wk-*. */
 .cards-hud { position: fixed; inset: 0; z-index: 16; pointer-events: none; color: var(--wk-on-plate); user-select: none; -webkit-user-select: none; }
 .cards-hud .wk-key { color: var(--wk-ink); }
 .cards-hud .wk-plate { font-size: var(--wk-fs-sm); }
