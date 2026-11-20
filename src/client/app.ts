@@ -37,7 +37,7 @@ export function createApp(canvas: HTMLCanvasElement, opts: { touchRoot?: HTMLEle
     // every change to my look or name goes through here, so my name in sessionStore.me is never a step behind
     const wear = (cfg: AvatarConfig, keep: boolean) => { setProfileAvatar(cfg, keep); town.setAvatar(cfg); setMe(cfg.name, cfg.user); };
 
-    // what I and the town's bots say goes in the chat log (other players' lines come from the server)
+    // what I say goes in the chat log (other players' lines come from the server)
     town.events.on('chat', (m) => pushChat({ from: m.me ? net.id : null, name: m.me ? sessionStore.getState().me.name : m.name, text: m.text, kind: 'chat' }));
     town.events.on('system', (text) => systemLine(text));
 

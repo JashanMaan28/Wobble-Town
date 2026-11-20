@@ -1,4 +1,4 @@
-// The Bluff Café at the east end of Main Street, as the old game built it: a wooden deck with a low fence and
+// The Bluff Café at the east end of the shop row, as the old game built it: a wooden deck with a low fence and
 // planters, the entrance arch with its sign, the rules chalkboard, the Jelly Bar coffee cart, side tables to watch
 // from, a pergola with string lights, and the card table with its four chairs. Each chair has its own jelly rig: a
 // post behind it, an arm over it with a jelly bucket, and the Jelly Dial on the post facing the table.

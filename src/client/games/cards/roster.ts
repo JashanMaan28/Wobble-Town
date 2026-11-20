@@ -2,7 +2,7 @@
 // bots take the empty chairs, as many as the host's setting says (playing alone, at least one).
 
 import { seededRng, type Rng } from '../../engine/math';
-import { BOT_NAMES } from '../../town/bots';
+import { BOT_NAMES } from '../botNames';
 import type { Json } from '../../../shared/protocol';
 import type { LobbyPlayer, RosterEntry } from '../types';
 import { N_SEATS } from './rules';

@@ -20,7 +20,7 @@ the reference for behaviour and content. Comments here that mention `build/...` 
   src/client/
     net/         WebSocket connection, rooms, parties, accounts, the WebRTC mesh. No React, no three.js.
     engine/      renderer, loop, scenes, input (keyboard, mouse, touch), sound, quality, avatars, characters.
-    town/        the town scene: world, bots, seats, day and night, remote players,
+    town/        the town scene: world, seats, day and night, remote players,
                  vehicles/ (cars, passengers, the plane) and tv/ (Wobble TV at the Jelly Bar).
     games/       the minigame framework and one folder per minigame (each is its own lazy chunk).
     state/       zustand vanilla stores: the only thing the engine/net and the UI share.

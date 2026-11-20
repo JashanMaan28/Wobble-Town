@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { animateAvatar, buildAvatar, randomAvatar, seededRng } from '../../engine';
 import { GAMES } from '../../../shared/games';
 import type { MinigameDef } from '../types';
+import { SPOTS } from '../../town/layout';
+import { turned } from '../../town/build';
 import i_brawl from '@phosphor-icons/core/fill/boxing-glove-fill.svg?raw';
 import { CHAMP_INFO, CHAMP_ORDER, champHint, EL_COL, STAGE_INFO } from './info';
 
@@ -38,26 +40,38 @@ export const def: MinigameDef = {
         { key: 'champ', label: 'Champion', type: 'select', default: 'blaze', choices: CHAMP_ORDER.map((id) => ({ value: id, label: CHAMP_INFO[id].name, icon: CHAMP_INFO[id].icon, hint: champHint(id) })) },
     ],
     addToTown(town, open) {
-        // the Brawl Dome, east of the parking lot
-        town.addBuilder((c) => {
-            const cx = 196, cz = 72;
-            c.world.solid(cx - 12, 0, cz - 12, cx + 12, 10, cz + 12, c.cmat('#3b2a5a'));
-            const dome = (new THREE.Mesh(c.lib.own(new THREE.SphereGeometry(17, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2)), c.lib.own(new THREE.MeshStandardMaterial({ color: '#6a3cc8', roughness: 0.25, metalness: 0.4 }))));
-            dome.scale.y = 0.62; dome.position.set(cx, 10, cz); dome.castShadow = true; c.addMesh(dome);
+        // the Brawl Dome, north-west of the plaza; built facing west and turned so the door faces the plaza (south)
+        town.addBuilder((c0) => {
+            const { x: cx, z: cz } = SPOTS.brawl, c = turned(c0, cx, cz, 1);
+            // a round arena wall (you bump into a rough circle of boxes) under a faceted glass dome, as in the picture
+            for (const [hx, hz] of [[13, 6], [6, 13], [10.5, 10.5]] as const) c.world.solid(cx - hx, 0, cz - hz, cx + hx, 10, cz + hz, null);
+            const own = <T extends { dispose(): void }>(x: T) => c.lib.own(x);
+            const add = <T extends THREE.Object3D>(m: T, x: number, y: number, z: number) => { m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; return c.addMesh(m); };
+            add(new THREE.Mesh(own(new THREE.CylinderGeometry(14, 14.6, 10, 24)), own(new THREE.MeshStandardMaterial({ color: '#3b2a5a', roughness: 0.6, flatShading: true }))), cx, 5, cz);
+            add(new THREE.Mesh(own(new THREE.CylinderGeometry(15.4, 15.6, 0.8, 24)), c.cmat('#c9c3d6')), cx, 0.4, cz);
+            const domeG = own(new THREE.SphereGeometry(16, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2));
+            const dome = add(new THREE.Mesh(domeG, own(new THREE.MeshStandardMaterial({ color: '#a99bff', roughness: 0.15, metalness: 0.35, flatShading: true, transparent: true, opacity: 0.92, emissive: '#4b2fa8', emissiveIntensity: 0.3 }))), cx, 10, cz);
+            dome.scale.y = 0.8;
+            const frame = c.addMesh(new THREE.LineSegments(own(new THREE.EdgesGeometry(domeG)), own(new THREE.LineBasicMaterial({ color: '#efe8ff' }))));
+            frame.position.set(cx, 10, cz); frame.scale.set(1.005, 0.805, 1.005);
             const ringM = c.lib.own(new THREE.MeshStandardMaterial({ color: '#b56cff', emissive: '#b56cff', emissiveIntensity: 1.2 }));
-            const ring = new THREE.Mesh(c.lib.own(new THREE.TorusGeometry(17, 0.35, 8, 64)), ringM); ring.rotation.x = Math.PI / 2; ring.position.set(cx, 10.1, cz); c.addMesh(ring);
-            c.world.deco(cx - 12.2, 0, cz - 4, cx - 11.9, 7, cz + 4, c.cmat('#120a20'));
+            for (const [r, y] of [[16.2, 10.1], [14.7, 3]] as const) { const ring = new THREE.Mesh(c.lib.own(new THREE.TorusGeometry(r, 0.35, 8, 64)), ringM); ring.rotation.x = Math.PI / 2; ring.position.set(cx, y, cz); c.addMesh(ring); }
+            // the entrance: a lit portal sticking out of the wall, with a banner each side
+            for (const dz of [-5.5, 5.5]) c.world.solid(cx - 17.5, 0, cz + dz - 0.7, cx - 13, 10, cz + dz + 0.7, c.cmat('#2a1c44'));
+            c.world.solid(cx - 17.5, 8, cz - 6.2, cx - 13, 10.5, cz + 6.2, c.cmat('#2a1c44'));
+            c.world.deco(cx - 14, 0.1, cz - 4.8, cx - 13.6, 8, cz + 4.8, c.cmat('#120a20', { emissive: '#7a3cff', ei: 0.35 }));
             const pg = c.lib.own(new THREE.BoxGeometry(0.8, 8, 0.8));
-            for (const dz of [-4.6, 4.6]) { const pil = new THREE.Mesh(pg, ringM); pil.position.set(cx - 12.3, 4, cz + dz); c.addMesh(pil); }
-            c.addSign(cx - 12.35, 8.6, cz, 18, 2.2, c.signTex('WOBBLE BRAWL', 'PRESS E TO FIGHT', '#7a3cff'), -Math.PI / 2);
+            for (const dz of [-4.6, 4.6]) { const pil = new THREE.Mesh(pg, ringM); pil.position.set(cx - 17.6, 4, cz + dz); c.addMesh(pil); }
+            c.addSign(cx - 17.55, 9.25, cz, 11.6, 2.2, c.signTex('WOBBLE BRAWL', 'PRESS E TO FIGHT', '#7a3cff'), -Math.PI / 2);
+            for (const dz of [-9.5, 9.5]) c.world.deco(cx - 14.6, 3, cz + dz - 1.2, cx - 14.1, 9, cz + dz + 1.2, c.cmat(dz < 0 ? '#ff4fd8' : '#7a3cff'));
             // a champion statue by the door, fists glowing
-            const av = buildAvatar(randomAvatar('Champion', seededRng(0xb4a71))); av.root.position.set(cx - 18, 2.2, cz + 9); av.root.rotation.y = -Math.PI / 2;
+            const av = buildAvatar(randomAvatar('Champion', seededRng(0xb4a71))); av.root.position.set(cx - 20, 2.2, cz + 11); av.root.rotation.y = -Math.PI / 2;
             for (let i = 0; i < 20; i++) animateAvatar(av, 'cheer', 0.1, 0, 0, 0.3);
             const fm = c.lib.own(new THREE.MeshBasicMaterial({ color: new THREE.Color(EL_COL.fire).multiplyScalar(2.4) })), fg = c.lib.own(new THREE.SphereGeometry(0.5, 12, 8));
             for (const arm of [av.armL, av.armR]) { const s = new THREE.Mesh(fg, fm); s.position.y = -2.1; arm.add(s); }
             c.addMesh(av.root);
-            c.world.solid(cx - 19.6, 0, cz + 7.4, cx - 16.4, 2.2, cz + 10.6, c.cmat('#9aa0ab'));
-            c.addInteractable({ x: cx - 16, y: 0, z: cz, r: 9, h: 6, text: 'Fight', obj: 'Wobble Brawl', act: open });
+            c.world.solid(cx - 21.6, 0, cz + 9.4, cx - 18.4, 2.2, cz + 12.6, c.cmat('#9aa0ab'));
+            c.addInteractable({ x: cx - 20, y: 0, z: cz, r: 9, h: 6, text: 'Fight', obj: 'Wobble Brawl', act: open });
         });
     },
     load: () => import('./index'),

@@ -33,7 +33,7 @@ function steps(app: App, touch: boolean, guest: boolean): Step[] {
                 : <><K k="W" /><K k="A" /><K k="S" /><K k="D" /> to walk, <K k="Space" /> to jump, hold <K k="Shift" /> to sprint. Right-drag (or the arrow keys) turns the camera, and <K k="Ctrl" /> locks it behind you. Walk up to things and press <K k="E" />.</>,
         },
         { at: me, orbit: true, hi: 'games', h: 'Every game in one place', p: <>The <b>Games</b> button{touch ? '' : <> (or <K k="G" />)</>} lists every minigame: open a lobby, join your friends, watch a match, or play solo against bots.</> },
-        { at: () => spot('strike')() ?? spot('soccer')(), h: 'The Pixel Arcade', p: <>The arcade cabinets on Main Street: <b>Wobble Strike</b> and <b>Wobbly Soccer</b> live here.</> },
+        { at: () => spot('strike')() ?? spot('soccer')(), h: 'The arcades', p: <><b>Wobble Strike</b> is in the Pixel Arcade on the shopping street, and <b>Wobbly Soccer</b> has its own arcade by the sports courts.</> },
         { at: spot('kart'), h: 'The race track', p: <>Walk through the start arch for <b>Wobble Kart</b>: drift through the corners to charge up boosts.</> },
     ];
     for (const def of gameList()) {

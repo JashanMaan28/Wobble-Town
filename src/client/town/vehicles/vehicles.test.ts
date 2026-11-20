@@ -29,7 +29,7 @@ function setup() {
     const v = new Vehicles({
         root: new THREE.Group(), world: new World(), rig: new CameraRig(),
         remotes: { list, resend() {} } as unknown as Remotes,
-        me: () => me as unknown as Character, engine: () => null, bots: () => [], dayK: () => 1, confetti() {},
+        me: () => me as unknown as Character, engine: () => null, dayK: () => 1, confetti() {},
     });
     v.build();
     const remote = (id: string, n: number, name: string): Remote => {

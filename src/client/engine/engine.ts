@@ -33,7 +33,7 @@ export interface Scene {
      * the screen (render target null). `width`/`height` are the canvas size in CSS pixels.
      */
     render?(renderer: THREE.WebGLRenderer, width: number, height: number): void;
-    /** the graphics quality changed (shadow map size, fog, how many bots) */
+    /** the graphics quality changed (shadow map size, fog) */
     onQuality?(q: QualityTier, spec: QualitySpec): void;
     /** the "Reset Character" button */
     resetCharacter?(): void;
@@ -203,7 +203,7 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
         if (s.quality !== quality) applyQuality(s.quality);
         if (s.volume !== prev.volume) sound.setVolume(s.volume);
         if (s.autoRes !== prev.autoRes) { governor.resetRes(); applyPixelRatio(); }
-        if (s.camMode !== prev.camMode || s.shiftLock !== prev.shiftLock || s.dayCycle !== prev.dayCycle || s.botChat !== prev.botChat) active?.onSettings?.(s);
+        if (s.camMode !== prev.camMode || s.shiftLock !== prev.shiftLock || s.dayCycle !== prev.dayCycle) active?.onSettings?.(s);
         prev = s;
     });
 

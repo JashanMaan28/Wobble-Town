@@ -1,4 +1,4 @@
-// The town scene: Wobble Town with you, the bots and everyone online walking around it.
+// The town scene: Wobble Town with you and everyone online walking around it.
 //
 // Seams for the rest of the game:
 //   town.addBuilder(fn)        add geometry, seats and interactables to the town (a minigame's spot in town)
@@ -30,7 +30,6 @@ import type { NetClient, Off } from '../net/types';
 import { settingsStore, type Settings } from '../state/settings';
 import { hudStore, setHud, toast } from '../state/hud';
 import type { MoveState } from '../../shared/townMove';
-import { BOT_NAMES, Bot, buildBotNodes, type BotNode } from './bots';
 import { buildTown, makeTownMaterials, makeTownTextures, type Interactable, type Seat, type TownBuildContext, type TownLayout, type TownMaterials } from './build';
 import { DayNight } from './daynight';
 import { Remotes, type LocalState, type RemoteHost } from './remotes';
@@ -63,8 +62,8 @@ export interface TownTakeover {
 }
 
 export interface TownEvents {
-    /** a chat line to show in the log: someone (a bot, me) said something in town */
-    chat: (msg: { name: string; user: string; text: string; bot: boolean; me: boolean }) => void;
+    /** a chat line to show in the log: I said something in town */
+    chat: (msg: { name: string; user: string; text: string; me: boolean }) => void;
     /** a grey system line ("X beat the obby!") */
     system: (text: string) => void;
     /** one of the town's minigame spots was used (the arcade cabinets, the kart arch) */
@@ -88,7 +87,6 @@ export class TownScene implements Scene {
     readonly events = new Emitter<TownEvents>();
     readonly seats: Seat[] = [];
     readonly interactables: Interactable[] = [];
-    readonly bots: Bot[] = [];
     readonly remotes: Remotes;
     /** cars, passengers and the plane */
     readonly vehicles: Vehicles;
@@ -116,9 +114,7 @@ export class TownScene implements Scene {
     private fog: THREE.Fog;
     private fx: Effects;
     private signMats: THREE.MeshStandardMaterial[] = [];
-    private nodes: BotNode[] = [];
     private takeover: TownTakeover | null = null;
-    private botTarget = 9;
     private checkpoint = 'spawn';
     private wonObby = false;
     private stamWait = 0;
@@ -150,7 +146,7 @@ export class TownScene implements Scene {
         this.remotes = new Remotes(rh);
         this.vehicles = new Vehicles({
             root: this.scene, world: this.world, rig: this.rig, remotes: this.remotes,
-            me: () => this.me, engine: () => this.engine, bots: () => this.bots,
+            me: () => this.me, engine: () => this.engine,
             dayK: () => this.day?.dayK ?? 1,
             confetti: (x, y, z) => this.fx.confetti(x, y, z),
         });
@@ -235,7 +231,6 @@ export class TownScene implements Scene {
         const sz = spec.shadowSize;
         if (this.sun.shadow.mapSize.x !== sz) { this.sun.shadow.mapSize.set(sz, sz); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
         if (this.day) { this.day.fogNear = spec.fogNear; this.day.fogFar = spec.fogFar; }
-        this.setBotCount(spec.bots);
         this.vehicles.onQuality(spec);
     }
 
@@ -280,7 +275,6 @@ export class TownScene implements Scene {
         this.day = new DayNight({ sky: this.sky, fog: this.fog, sun: this.sun, hemi: this.hemi, windows: this.M.window, lamps: this.M.lamp, signs: this.signMats });
         const spec = QUALITY[this.engine?.quality ?? 'high'];
         this.day.fogNear = spec.fogNear; this.day.fogFar = spec.fogFar;
-        this.nodes = buildBotNodes();
         // you
         this.me = new Character({
             parent: this.scene, world: this.world, avatar: this.opts.avatar ?? randomAvatar('Wobbler'),
@@ -302,7 +296,6 @@ export class TownScene implements Scene {
         this.me.ff = 0;
         this.vehicles.build();
         this.built = true;
-        this.setBotCount(this.botTarget);
         this.day.apply(this.me.focus(this.focusV));
     }
 
@@ -337,27 +330,7 @@ export class TownScene implements Scene {
     }
 
     // ---------- people ----------
-    /** how many bots walk the town (the quality tier sets it) */
-    setBotCount(n: number): void {
-        this.botTarget = n;
-        if (!this.built) return;
-        while (this.bots.length > n) { const b = this.bots.pop()!; b.ch.dispose(); }
-        const used = new Set(this.bots.map((b) => b.user));
-        const free = BOT_NAMES.filter(([, u]) => !used.has(u)).sort(() => Math.random() - 0.5);
-        while (this.bots.length < n && free.length) {
-            const [disp, user] = free.pop()!;
-            const ch = new Character({ parent: this.scene, world: this.world, avatar: randomAvatar(disp) });
-            const bot = new Bot(ch, user, {
-                nodes: this.nodes, seats: this.seats,
-                chat: (b, text) => this.events.emit('chat', { name: b.ch.name, user: b.user, text, bot: true, me: false }),
-                botChat: () => settingsStore.getState().botChat,
-            });
-            bot.placeRandom();
-            this.bots.push(bot);
-        }
-    }
-
-    /** say something in town: a bubble over your head, the chat log, the server; bots nearby may answer */
+    /** say something in town: a bubble over your head, the chat log, the server */
     say(text: string): void {
         text = text.trim();
         if (!text) return;
@@ -370,17 +343,10 @@ export class TownScene implements Scene {
         }
         if (text === '/help' || text === '/?') { this.events.emit('system', 'Commands: /e wave · /e dance · /e cheer · /e point · /e laugh'); return; }
         this.me.say(text);
-        this.events.emit('chat', { name: this.me.name, user: this.me.cfg.user, text, bot: false, me: true });
+        this.events.emit('chat', { name: this.me.name, user: this.me.cfg.user, text, me: true });
         this.engine?.sound.pop();
         const net = this.remotes.attached;
         if (net && net.status === 'on') net.chat(text.slice(0, 200));
-        // someone might answer
-        if (!settingsStore.getState().botChat) return;
-        const near = this.bots.filter((b) => b.ch.distanceTo(this.me.x, this.me.y, this.me.z) < 60);
-        if (near.length && Math.random() < 0.6) {
-            const b = near[(Math.random() * near.length) | 0]!, reply = Bot.reply(text);
-            setTimeout(() => { if (!settingsStore.getState().botChat || !this.bots.includes(b)) return; b.ch.say(reply); this.events.emit('chat', { name: b.ch.name, user: b.user, text: reply, bot: true, me: false }); }, 900 + Math.random() * 1800);
-        }
     }
 
     playEmote(e: Emote): void {
@@ -446,29 +412,8 @@ export class TownScene implements Scene {
         if (me.emote !== this.lastEmote) this.lastEmote = me.emote;
         // cars: mine drives, the rest roll on and settle; they push people out of the way
         this.vehicles.fixedUpdate(dt);
-        // bots
-        const others = this.remotes.visible;
-        for (const b of this.bots) {
-            const ch = b.ch;
-            ch.beginStep();
-            if (ch.dead) { ch.stepDead(dt); continue; }
-            b.think(dt);
-            ch.walk(dt, b.wishX, b.wishZ, b.jump);
-            ch.faceMove(dt, b.wishX, b.wishZ, 10);
-            // don't stand inside each other
-            this.pushApart(ch, me);
-            for (const o of this.bots) if (o !== b) this.pushApart(ch, o.ch);
-            for (const o of others) this.pushApart(ch, o);
-            if (ch.y < -50) ch.respawn();
-        }
         const lava = this.M.lava.map;
         if (lava) { lava.offset.x += dt * 0.02; lava.offset.y += dt * 0.012; }
-    }
-
-    private pushApart(ch: Character, o: Character): void {
-        if (o.dead || o.seat || ch.seat || (o === this.me && this.vehicles.active)) return;
-        const dx = ch.x - o.x, dz = ch.z - o.z, d = Math.hypot(dx, dz);
-        if (d < 2.2 && d > 0.001 && Math.abs(ch.y - o.y) < 4) { ch.body.x += dx / d * (2.2 - d) * 0.5; ch.body.z += dz / d * (2.2 - d) * 0.5; }
     }
 
     /** hold Shift (or the run button) to sprint: stamina lasts about 5 s and refills */
@@ -495,7 +440,6 @@ export class TownScene implements Scene {
         me.hidden = !this.vehicles.active && (this.rig.first || !!this.takeover?.hideMe);
         me.animate(dt, t, alpha);
         this.vehicles.afterMe();
-        for (const b of this.bots) b.ch.animate(dt, t, alpha);
         // camera
         if (this.takeover?.camera) this.takeover.camera(dt, alpha, this.camera);
         else if (this.vehicles.camera(dt, this.camera, input, this.focusV)) { /* the car or plane camera */ }
@@ -573,8 +517,6 @@ export class TownScene implements Scene {
         this.remotes.detach();
         this.vehicles.dispose();
         this.tv.dispose();
-        for (const b of this.bots) b.ch.dispose();
-        this.bots.length = 0;
         this.me?.dispose();
         this.fx.dispose();
         this.sky.dispose();

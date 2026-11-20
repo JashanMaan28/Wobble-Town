@@ -28,8 +28,8 @@ export const VEH_SPAWNED = 100;
 /** the colours you can spawn a car in (the old game's list) */
 export const CAR_COLORS: readonly (readonly [string, string])[] = [['Red', '#e53935'], ['Blue', '#1e88e5'], ['Black', '#212121'], ['White', '#f5f5f5'], ['Yellow', '#fdd835'], ['Green', '#43a047']];
 
-/** the town's parked cars: colour, x, z, yaw (the old game's three) */
-export const TOWN_CAR_SPOTS: readonly (readonly [string, number, number, number])[] = [['#e53935', 100, 39, Math.PI], ['#1e88e5', 140, 93, 0], ['#fdd835', 160, 39, Math.PI]];
+/** the town's parked cars: colour, x, z, yaw (one in each of three corner bays by the ring road) */
+export const TOWN_CAR_SPOTS: readonly (readonly [string, number, number, number])[] = [['#e53935', 127, 35, Math.PI], ['#1e88e5', -63, 225, 0], ['#fdd835', 127, 225, 0]];
 
 /** what a vehicle number points at */
 export type VehRef =

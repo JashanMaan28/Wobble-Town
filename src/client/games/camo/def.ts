@@ -43,7 +43,7 @@ export const def: MinigameDef = {
         { key: 'body', label: 'Body type', type: 'select', default: 'small', hint: 'You can change it while hiding too (B)', choices: BODIES.map(([value, label]) => ({ value, label })) },
     ],
     addToTown(town, open) {
-        // a little paint pavilion at the east end of Main Street
+        // a little paint pavilion at the east end of the shop promenade
         town.addBuilder((c) => {
             const x0 = 202, x1 = 228, z0 = -56, z1 = -30, cx = 215, W = c.world, m = (col: string) => c.cmat(col);
             W.solid(x0, 0, z0, x1, 0.5, z1, m('#f7f3ea'));

@@ -2,6 +2,8 @@
 // props on the stall in town come from ./kiosk, fetched after the town is up.
 import { GAMES } from '../../../shared/games';
 import type { MinigameDef } from '../types';
+import { SPOTS } from '../../town/layout';
+import { turned } from '../../town/build';
 import icon from '@phosphor-icons/core/fill/mask-happy-fill.svg?raw';
 
 const sel = (key: string, label: string, def: string | number, choices: [string | number, string][], hint?: string) =>
@@ -38,9 +40,10 @@ export const def: MinigameDef = {
     ],
     picks: [],
     addToTown(town, open) {
-        // a striped stall on the lawn west of the shops
-        town.addBuilder((c) => {
-            const cx = -170, cz = -45, W = c.world;
+        // a striped stall in the sports park; built facing south, turned to face the plaza (north)
+        const { x: cx, z: cz } = SPOTS.prop;
+        town.addBuilder((c0) => {
+            const c = turned(c0, cx, cz, 2), W = c.world;
             W.deco(cx - 12, 0, cz - 9, cx + 12, 0.08, cz + 9, c.cmat('#f6e7c1', { map: c.tex.tile, tile: 4 }));
             for (const [dx, dz] of [[-11, -8], [11, -8], [-11, 8], [11, 8]] as const) W.solid(cx + dx - 0.5, 0, cz + dz - 0.5, cx + dx + 0.5, 11, cz + dz + 0.5, c.cmat('#ffd23f'));
             for (let i = 0; i < 8; i++) W.deco(cx - 12 + i * 3, 11, cz - 9.6, cx - 9 + i * 3, 11.9 + (i % 2) * 0.3, cz + 9.6, c.cmat(i % 2 ? '#ffffff' : '#7b2ff7'));
@@ -51,7 +54,7 @@ export const def: MinigameDef = {
             c.addInteractable({ x: cx, y: 0, z: cz + 3, r: 12, h: 6, text: 'Play', obj: 'Prop Hunt', act: open });
         });
         // a few props with googly eyes on the stall: one of them is not like the others
-        void import('./kiosk').then((k) => town.addBuilder((c) => k.buildKiosk(c, -170, -45))).catch(() => { /* the stall just stays empty */ });
+        void import('./kiosk').then((k) => town.addBuilder((c) => k.buildKiosk(turned(c, cx, cz, 2), cx, cz))).catch(() => { /* the stall just stays empty */ });
     },
     load: () => import('./index'),
 };

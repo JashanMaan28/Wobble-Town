@@ -5,7 +5,7 @@
 import type { Json } from '../../../shared/protocol';
 import { randomAvatar } from '../../engine/avatar/items';
 import { seededRng } from '../../engine/math';
-import { BOT_NAMES } from '../../town/bots';
+import { BOT_NAMES } from '../botNames';
 import type { LobbyPlayer, RosterEntry } from '../types';
 import { DIFF, INTRO_T, MAX_ENTS, REVEAL_T, SCORE, isBody, type BodyId, type Diff } from './constants';
 
