@@ -5,10 +5,11 @@
 
 import { GAMES } from '../../../shared/games';
 import type { MinigameDef } from '../types';
+import { SPOTS } from '../../town/layout';
 import icon from '@phosphor-icons/core/fill/castle-turret-fill.svg?raw';
 
-/** the stone chess table in the park, west of the fountain */
-const TABLE = { x: -79, z: 84 };
+/** the stone chess table in the plaza's south-west garden */
+const TABLE = SPOTS.chess;
 
 export const def: MinigameDef = {
     info: GAMES.chess,

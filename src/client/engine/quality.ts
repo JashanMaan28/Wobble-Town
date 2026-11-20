@@ -18,16 +18,14 @@ export interface QualitySpec {
     /** fog start and end in the town; the camera's far plane stops at the end, so it is also the draw distance */
     fogNear: number;
     fogFar: number;
-    /** how many bots walk the town */
-    bots: number;
     /** anti-aliasing on the canvas (only read when the renderer is made) */
     antialias: boolean;
 }
 
 export const QUALITY: Record<QualityTier, QualitySpec> = {
-    low: { pixelRatio: 1, shadows: false, shadowSize: 1024, bloom: false, bloomSamples: 0, fogNear: 140, fogFar: 480, bots: 5, antialias: false },
-    medium: { pixelRatio: 1.25, shadows: true, shadowSize: 1024, bloom: true, bloomSamples: 2, fogNear: 180, fogFar: 700, bots: 7, antialias: true },
-    high: { pixelRatio: 2, shadows: true, shadowSize: 2048, bloom: true, bloomSamples: 4, fogNear: 180, fogFar: 700, bots: 9, antialias: true },
+    low: { pixelRatio: 1, shadows: false, shadowSize: 1024, bloom: false, bloomSamples: 0, fogNear: 140, fogFar: 480, antialias: false },
+    medium: { pixelRatio: 1.25, shadows: true, shadowSize: 1024, bloom: true, bloomSamples: 2, fogNear: 180, fogFar: 700, antialias: true },
+    high: { pixelRatio: 2, shadows: true, shadowSize: 2048, bloom: true, bloomSamples: 4, fogNear: 180, fogFar: 700, antialias: true },
 };
 
 /** never render fewer than this many pixels per CSS pixel */

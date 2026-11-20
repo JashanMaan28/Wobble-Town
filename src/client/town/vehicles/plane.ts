@@ -1,4 +1,4 @@
-// The plane: the airfield north of the shops with its parked plane, flying your own (planePhysics.ts), the chase
+// The plane: the airfield on the east of the island with its parked plane, flying your own (planePhysics.ts), the chase
 // camera, and everyone else's planes drawn around them from their movement (st 'fly', veh 50, pitch and roll).
 
 import * as THREE from 'three';
@@ -8,6 +8,7 @@ import type { TownBuildContext } from '../build';
 import type { Remote } from '../remotes';
 import type { Pose } from '../move';
 import type { PlaneMesh, VehicleParts } from './models';
+import { RUNWAY } from '../layout';
 import { AIRFIELD, PL_WHEEL, parkedPlane, planeColor, stepPlane, type PlaneBody, type PlaneEvent, type PlaneInput } from './planePhysics';
 
 /** turn an object the way a plane points: yaw, then pitch (nose up = +), then roll */
@@ -42,29 +43,30 @@ export class Planes {
     /** the runway, the windsock, the sign, the parked plane and its Fly prompt (the old plBuildTown) */
     build(c: TownBuildContext, board: () => void): void {
         const { world: W, M, cmat } = c, deco = W.deco.bind(W), solid = W.solid.bind(W);
-        const { x0: X0, x1: X1, z: Z, parkX, parkZ } = AIRFIELD;
-        // runway with centre dashes and edge lights, a windsock and a sign
-        deco(X0 - 10, -0.1, Z - 12, X1 + 10, 0.03, Z + 12, M.asphalt);
-        for (let x = X0; x < X1; x += 16) deco(x, 0.03, Z - 0.4, x + 8, 0.06, Z + 0.4, M.white);
+        const { x: X, z0: Z0, z1: Z1, half: H } = RUNWAY, { parkX, parkZ, yaw } = AIRFIELD;
+        // a grass runway (as in the picture) with centre dashes, edge lights, threshold bars, a windsock and a sign
+        deco(X - H, 0, Z0, X + H, 0.05, Z1, cmat('#78c454', { rough: 1 }));
+        for (let z = Z0 + 26; z < Z1 - 26; z += 16) deco(X - 0.5, 0.05, z, X + 0.5, 0.08, z + 8, M.white);
         const edge = cmat('#ffd23f', { emissive: '#ffb000', ei: 0.6 });
         for (const s of [-1, 1]) {
-            deco(X0 - 10, 0.03, Z + s * 11.4, X1 + 10, 0.06, Z + s * 11.8, M.white);
-            for (let x = X0; x <= X1; x += 24) deco(x - 0.3, 0, Z + s * 12.6 - 0.3, x + 0.3, 0.7, Z + s * 12.6 + 0.3, edge);
+            deco(X + s * (H - 1.2) - 0.2, 0.05, Z0 + 4, X + s * (H - 1.2) + 0.2, 0.08, Z1 - 4, M.white);
+            for (let z = Z0; z <= Z1; z += 24) deco(X + s * (H + 0.8) - 0.3, 0, z - 0.3, X + s * (H + 0.8) + 0.3, 0.7, z + 0.3, edge);
         }
-        for (let k = 0; k < 6; k++) deco(X0 - 6, 0.03, Z - 9 + k * 3.4, X0 + 2, 0.06, Z - 7.6 + k * 3.4, M.white);   // threshold bars
-        solid(X0 + 18, 0, Z - 22, X0 + 18.6, 9, Z - 21.4, M.metal);
+        for (const zc of [Z0 + 8, Z1 - 8]) for (let k = 0; k < 6; k++) deco(X - 9 + k * 3.4, 0.05, zc - 4, X - 7.6 + k * 3.4, 0.08, zc + 4, M.white);
+        solid(X - H - 6, 0, Z0 + 12, X - H - 5.4, 9, Z0 + 12.6, M.metal);
         const sock = c.addMesh(new THREE.Mesh(c.lib.own(new THREE.ConeGeometry(0.9, 4, 12, 1, true)), cmat('#ff7a1a')));
-        sock.rotation.z = -Math.PI / 2; sock.position.set(X0 + 20.6, 8.4, Z - 21.7);
-        for (const dx of [-7, 7]) solid(parkX + dx - 0.4, 0, Z - 20.4, parkX + dx + 0.4, 9, Z - 19.6, cmat('#3a4a7a'));
-        deco(parkX - 8, 6, Z - 20.2, parkX + 8, 10, Z - 19.8, cmat('#1d3fa8'));
-        c.addSign(parkX, 8, Z - 19.75, 15, 3.6, c.signTex('AIRFIELD', 'PRESS E BY THE PLANE TO FLY', '#1d3fa8'), 0);
-        c.addSign(parkX, 8, Z - 20.25, 15, 3.6, c.signTex('AIRFIELD', 'W/S THROTTLE · A/D TURN', '#1d3fa8'), Math.PI);
-        // the parked plane
+        sock.rotation.x = Math.PI / 2; sock.position.set(X - H - 5.7, 8.4, Z0 + 14.6);
+        const SX = X - H - 4, SZ = parkZ + 12;
+        for (const dz of [-7, 7]) solid(SX - 0.4, 0, SZ + dz - 0.4, SX + 0.4, 9, SZ + dz + 0.4, cmat('#3a4a7a'));
+        deco(SX - 0.2, 6, SZ - 8, SX + 0.2, 10, SZ + 8, cmat('#1d3fa8'));
+        c.addSign(SX - 0.25, 8, SZ, 15, 3.6, c.signTex('AIRFIELD', 'PRESS E BY THE PLANE TO FLY', '#1d3fa8'), -Math.PI / 2);
+        c.addSign(SX + 0.25, 8, SZ, 15, 3.6, c.signTex('AIRFIELD', 'W/S THROTTLE · A/D TURN', '#1d3fa8'), Math.PI / 2);
+        // the parked plane, nose up the runway
         const park = this.park = this.parts.plane('#e63946');
-        park.root.position.set(parkX, PL_WHEEL, parkZ); park.root.rotation.y = Math.PI / 2;
+        park.root.position.set(parkX, PL_WHEEL, parkZ); park.root.rotation.y = yaw;
         this.parent.add(park.root);
-        solid(parkX - 4, 0, parkZ - 2, parkX + 9, 3.2, parkZ + 2, null);
-        c.addInteractable({ x: parkX, y: 0, z: parkZ + 5, r: 9, h: 6, text: 'Fly', obj: 'Plane', act: board, enabled: () => !this.on });
+        solid(parkX - 2, 0, parkZ - 9, parkX + 2, 3.2, parkZ + 4, null);
+        c.addInteractable({ x: parkX - 6, y: 0, z: parkZ, r: 9, h: 6, text: 'Fly', obj: 'Plane', act: board, enabled: () => !this.on });
     }
 
     /** climb in at the airfield; `who` picks the colour */

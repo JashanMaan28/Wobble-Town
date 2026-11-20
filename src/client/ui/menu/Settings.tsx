@@ -20,7 +20,7 @@ function Row({ title, hint, children }: { title: string; hint?: string; children
     );
 }
 
-function Toggle({ title, hint, k }: { title: string; hint?: string; k: 'shiftLock' | 'leftDrag' | 'autoRes' | 'dayCycle' | 'botChat' | 'fps' }) {
+function Toggle({ title, hint, k }: { title: string; hint?: string; k: 'shiftLock' | 'leftDrag' | 'autoRes' | 'dayCycle' | 'fps' }) {
     const { engine } = useApp();
     const on = useStore(settingsStore, (s) => s[k]);
     return <Row title={title} hint={hint}>{(id) => <Switch on={on} labelledBy={id} onChange={(v) => engine.commands.applySettings({ [k]: v })} />}</Row>;
@@ -66,7 +66,6 @@ export function SettingsScreen() {
                     <Row title="Volume">
                         {(id) => <Slider labelledBy={id} min={0} max={1} step={0.05} value={s.volume} onChange={(v) => set({ volume: v })} show={(v) => `${Math.round(v * 100)}%`} />}
                     </Row>
-                    <Toggle k="botChat" title="Bot chat" hint="The town's bots say things and answer you" />
                 </Panel>
             </div>
         </SubScreen>

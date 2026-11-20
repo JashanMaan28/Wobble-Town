@@ -13,7 +13,7 @@ export const def: MinigameDef = {
     tone: 'berry',
     blurb: 'Bluff your cards at the café table, or get jellied',
     controls: [
-        ['Sit at the Bluff Café table (east end of Main Street). Play 1–3 cards face down and say they\'re the table rank. The next player plays on or calls BLUFF! Whoever was wrong spins their Jelly Dial (1 in 6, then 2 in 6…): jellied = out. Wobble cards are wild. Last one standing wins.', '', ''],
+        ['Sit at the Bluff Café table (east end of the shop row). Play 1–3 cards face down and say they\'re the table rank. The next player plays on or calls BLUFF! Whoever was wrong spins their Jelly Dial (1 in 6, then 2 in 6…): jellied = out. Wobble cards are wild. Last one standing wins.', '', ''],
         ['Pick cards (up to 3)', '1–5 / Click', 'tap a card'],
         ['Play them as the table rank', 'Enter', 'PLAY'],
         ['Call bluff on the last play', 'B', 'BLUFF!'],

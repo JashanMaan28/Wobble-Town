@@ -51,8 +51,6 @@ export interface VehicleHost {
     remotes: Remotes;
     me(): Character;
     engine(): Engine | null;
-    /** the town's bots (cars push them out of the way) */
-    bots(): readonly { ch: Character }[];
     /** 1 = day, 0 = night (headlights) */
     dayK(): number;
     confetti(x: number, y: number, z: number): void;
@@ -330,7 +328,6 @@ export class Vehicles {
             } else c.step(dt, 0, 0, world, this.scratch);
             // push people out of the way
             if (!this.active && !me.dead && !me.seat) pushPerson(c.body, me.body);
-            for (const { ch: b } of this.host.bots()) if (!b.dead && !b.seat) pushPerson(c.body, b.body);
         }
         this.th = this.st = 0;
     }

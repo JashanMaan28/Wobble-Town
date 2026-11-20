@@ -19,7 +19,6 @@ export interface Settings {
     dayCycle: boolean;
     /** left-drag turns the camera too (right-drag always does) */
     leftDrag: boolean;
-    botChat: boolean;
     /** draw fewer pixels when the game runs slowly */
     autoRes: boolean;
     /** 'auto': picked for this device and lowered when frames are slow. 'manual': the player's own pick, never changed. */
@@ -34,7 +33,7 @@ export interface Settings {
 export const SETTINGS_KEY = 'wobbleTown.settings.v1';
 
 export const DEFAULT_SETTINGS: Settings = {
-    sens: 1, camMode: 'classic', shiftLock: true, quality: 'high', volume: 0.7, fps: false, dayCycle: true, leftDrag: true, botChat: true,
+    sens: 1, camMode: 'classic', shiftLock: true, quality: 'high', volume: 0.7, fps: false, dayCycle: true, leftDrag: true,
     autoRes: true, qualityMode: 'auto', qualityUser: false, qualityAuto: false, perfPR: 99,
 };
 
@@ -44,9 +43,9 @@ export function cleanSettings(raw: unknown): Settings {
     if (!raw || typeof raw !== 'object') return s;
     const r = raw as Record<string, unknown>;
     const num = (k: 'sens' | 'volume' | 'perfPR', lo: number, hi: number) => { const v = r[k]; if (typeof v === 'number' && Number.isFinite(v)) s[k] = Math.max(lo, Math.min(hi, v)); };
-    const bool = (k: 'shiftLock' | 'fps' | 'dayCycle' | 'leftDrag' | 'botChat' | 'autoRes' | 'qualityUser' | 'qualityAuto') => { if (typeof r[k] === 'boolean') s[k] = r[k] as boolean; };
+    const bool = (k: 'shiftLock' | 'fps' | 'dayCycle' | 'leftDrag' | 'autoRes' | 'qualityUser' | 'qualityAuto') => { if (typeof r[k] === 'boolean') s[k] = r[k] as boolean; };
     num('sens', 0.01, 10); num('volume', 0, 1); num('perfPR', 0.1, 99);
-    bool('shiftLock'); bool('fps'); bool('dayCycle'); bool('leftDrag'); bool('botChat'); bool('autoRes'); bool('qualityUser'); bool('qualityAuto');
+    bool('shiftLock'); bool('fps'); bool('dayCycle'); bool('leftDrag'); bool('autoRes'); bool('qualityUser'); bool('qualityAuto');
     if (r.camMode === 'classic' || r.camMode === 'follow') s.camMode = r.camMode;
     if (r.quality === 'low' || r.quality === 'medium' || r.quality === 'high') s.quality = r.quality;
     if (r.qualityMode === 'auto' || r.qualityMode === 'manual') s.qualityMode = r.qualityMode;

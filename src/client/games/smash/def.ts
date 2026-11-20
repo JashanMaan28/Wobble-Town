@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { GAMES } from '../../../shared/games';
 import type { MinigameDef } from '../types';
+import { SPOTS } from '../../town/layout';
+import { turned } from '../../town/build';
 import i_smash from '@phosphor-icons/core/fill/racquet-fill.svg?raw';
 import { POWER_IDS, POWERS, ULT_IDS, ULTS } from './info';
 
@@ -33,9 +35,9 @@ export const def: MinigameDef = {
         { key: 'ult', label: 'Ultimate · key 2', type: 'select', default: 'tremor', choices: ULT_IDS.map((id) => ({ value: id, label: ULTS[id].name, icon: ULTS[id].icon, hint: ULTS[id].desc })) },
     ],
     addToTown(town, open) {
-        // the entrance: a little court on the lawn at the west end of Main Street
-        town.addBuilder((c) => {
-            const cx = -226, cz = -46, W = c.world;
+        // the entrance: a little court in the sports park; built with the scoreboard facing south, turned to face the plaza
+        town.addBuilder((c0) => {
+            const { x: cx, z: cz } = SPOTS.smash, c = turned(c0, cx, cz, 2), W = c.world;
             W.deco(cx - 11, 0, cz - 15, cx + 11, 0.06, cz + 15, c.cmat('#c9576f'));
             W.deco(cx - 9, 0.06, cz - 13, cx + 9, 0.1, cz + 13, c.cmat('#47d3c3'));
             for (const [x0, z0, x1, z1] of [[-9, -13, -8.7, 13], [8.7, -13, 9, 13], [-9, -13, 9, -12.7], [-9, 12.7, 9, 13], [-9, -4.2, 9, -3.9], [-9, 3.9, 9, 4.2], [-0.15, -13, 0.15, -4.2], [-0.15, 4.2, 0.15, 13]])

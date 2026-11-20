@@ -2,13 +2,15 @@
 // Its spot in town is where the old one was: a floating lawn with a giant bed on the east side.
 import { GAMES } from '../../../shared/games';
 import type { MinigameDef } from '../types';
+import { SPOTS } from '../../town/layout';
+import { turned } from '../../town/build';
 import icon from '@phosphor-icons/core/fill/bed-fill.svg?raw';
 import tree from '@phosphor-icons/core/fill/tree-fill.svg?raw';
 import snow from '@phosphor-icons/core/fill/snowflake-fill.svg?raw';
 import cactus from '@phosphor-icons/core/fill/cactus-fill.svg?raw';
 import dice from '@phosphor-icons/core/fill/dice-five-fill.svg?raw';
 
-const TOWN = { x: 210, z: 260 };
+const TOWN = SPOTS.beds;
 
 export const def: MinigameDef = {
     info: GAMES.beds,
@@ -41,8 +43,9 @@ export const def: MinigameDef = {
     ],
     addToTown(town, open) {
         // the entrance: a little floating island with a bed on it, and blocks in team colours
-        town.addBuilder((c) => {
-            const cx = TOWN.x, cz = TOWN.z, W = c.world;
+        // (built with the sign to the west, then turned to face east, back toward the dome and the plaza)
+        town.addBuilder((c0) => {
+            const cx = TOWN.x, cz = TOWN.z, c = turned(c0, cx, cz, 2), W = c.world;
             W.solid(cx - 13, 0, cz - 9, cx + 13, 0.7, cz + 9, c.cmat('#62ac40'));
             W.deco(cx - 13.2, -0.2, cz - 9.2, cx + 13.2, 0.45, cz + 9.2, c.cmat('#86603f'));
             // the bed

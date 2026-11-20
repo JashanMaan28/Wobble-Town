@@ -139,7 +139,7 @@ export class Remotes {
                 this.seatFor(r, false);
                 ch.animate(dt, t, 1);
                 veh.after(r);
-                continue;   // not in `visible`: bots don't bump into people in cars
+                continue;   // not in `visible`
             }
             ch.body.x = pose.x; ch.body.y = pose.y; ch.body.z = pose.z; ch.yaw = pose.yaw;
             ch.snap();
@@ -172,7 +172,7 @@ export class Remotes {
         if (f) net.sendMove(encodeMove(f.payload), f.rest);
     }
 
-    /** the characters on show right now (bots push against them); refreshed every frame */
+    /** the characters on show right now; refreshed every frame */
     readonly visible: Character[] = [];
 
     /** after a teleport or respawn, send at once */

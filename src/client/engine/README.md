@@ -31,7 +31,7 @@ off the object `createEngine()` returns, so a minigame can bring its own scene, 
 | `emitter.ts`, `math.ts`, `constants.ts` | small helpers and the hand-tuned numbers |
 
 Town (`../town`): `town.ts` (the `TownScene`), `build.ts` (every building, prop, sign and seat),
-`bots.ts`, `daynight.ts`, `remotes.ts` (other players), `move.ts` (the network movement buffer and sender).
+`layout.ts`, `kit.ts`, `daynight.ts`, `remotes.ts` (other players), `move.ts` (the network movement buffer and sender).
 
 Stores (`../state`): `settings.ts` (saved settings, `updateSettings`), `hud.ts` (what the HUD draws, `toast`).
 
@@ -154,7 +154,7 @@ ch.dispose();
 ## For UI authors
 
 - **Stores** (zustand vanilla, read with `useStore`):
-  - `settingsStore` (`../state/settings`): `sens camMode shiftLock quality volume fps dayCycle leftDrag botChat autoRes qualityMode`.
+  - `settingsStore` (`../state/settings`): `sens camMode shiftLock quality volume fps dayCycle leftDrag autoRes qualityMode`.
     Change with `updateSettings(patch)` or `engine.commands.applySettings(patch)`; the engine reacts.
   - `hudStore` (`../state/hud`): `prompt {text, obj, x, y, key} | null`, `clock {time, day}`, `pointerLocked`, `touch`,
     `shiftLock`, `stamina`, `fps`, `res`, `toasts`. `toast(text, ms)` shows one.

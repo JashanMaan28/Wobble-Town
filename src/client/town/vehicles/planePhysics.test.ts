@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { World, type Solid } from '../../engine/world';
+import { ISLAND_BOX } from '../layout';
 import { AIRFIELD, PL_WHEEL, parkedPlane, planeColor, PLANE_COLORS, stepPlane, type PlaneBody, type PlaneEvent, type PlaneInput } from './planePhysics';
 
 const DT = 1 / 60;
@@ -16,7 +17,7 @@ describe('the plane', () => {
     it('starts parked at the airfield facing down the runway', () => {
         const P = fresh();
         expect([P.x, P.y, P.z]).toEqual([AIRFIELD.parkX, PL_WHEEL, AIRFIELD.parkZ]);
-        expect(P.yaw).toBeCloseTo(Math.PI / 2);
+        expect(P.yaw).toBeCloseTo(Math.PI);   // north, up the runway
         expect(P.ground).toBe(true);
     });
 
@@ -25,7 +26,7 @@ describe('the plane', () => {
         fly(P, w, 2, { thr: 1 });
         expect(P.thr).toBeGreaterThan(0.9);
         expect(P.ground).toBe(true);
-        expect(P.x).toBeGreaterThan(AIRFIELD.parkX + 20);   // along +x
+        expect(P.z).toBeLessThan(AIRFIELD.parkZ - 20);   // along -z
         fly(P, w, 2, { thr: 1 });
         expect(P.speed).toBeGreaterThan(48);
         fly(P, w, 3, { thr: 1, climb: true });
@@ -45,6 +46,7 @@ describe('the plane', () => {
     it('banks into a turn and stalls (nose drops) when too slow', () => {
         const P = fresh(), w = new World();
         fly(P, w, 4, { thr: 1 }); fly(P, w, 3, { thr: 1, climb: true });
+        P.x = ISLAND_BOX.cx; P.z = ISLAND_BOX.cz;   // back over the middle, away from the edge
         const yaw = P.yaw;
         fly(P, w, 1, { thr: 1, turn: 1 });
         expect(P.yaw).toBeLessThan(yaw - 0.5);    // right turns decrease yaw (as in the old game)
@@ -59,16 +61,16 @@ describe('the plane', () => {
         fly(P, w, 4, { thr: 1 }); fly(P, w, 3, { thr: 1, climb: true }); fly(P, w, 1, {});
         expect(fly(P, w, 10, { dive: true, thr: 1 })).toContain('crash');
         const Q = fresh(), w2 = new World();
-        w2.solid(AIRFIELD.parkX + 60, 0, AIRFIELD.parkZ - 20, AIRFIELD.parkX + 70, 30, AIRFIELD.parkZ + 20, null);
+        w2.solid(AIRFIELD.parkX - 20, 0, AIRFIELD.parkZ - 70, AIRFIELD.parkX + 20, 30, AIRFIELD.parkZ - 60, null);
         expect(fly(Q, w2, 10, { thr: 1 })).toContain('crash');
     });
 
     it('turns back at the edge of town', () => {
         const P = fresh(), w = new World();
-        P.x = 270; P.y = 80; P.z = 0; P.yaw = Math.PI / 2; P.ground = false; P.speed = 80; P.thr = 0.8;
+        P.x = ISLAND_BOX.x1 + 35; P.y = 80; P.z = ISLAND_BOX.cz; P.yaw = Math.PI / 2; P.ground = false; P.speed = 80; P.thr = 0.8;
         const evs = fly(P, w, 2, {});
         expect(evs).toContain('edge');
-        expect(P.x).toBeLessThanOrEqual(283);
+        expect(P.x).toBeLessThanOrEqual(ISLAND_BOX.x1 + 48);
         expect(Math.cos(P.yaw - -Math.PI / 2)).toBeGreaterThan(0);   // heading back toward the middle (-x)
     });
 
