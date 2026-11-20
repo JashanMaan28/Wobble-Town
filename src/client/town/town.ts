@@ -259,6 +259,11 @@ export class TownScene implements Scene {
                 const mesh = new THREE.Mesh(this.signGeo(w, h), m);
                 mesh.position.set(x, y, z); mesh.rotation.y = rotY;
                 mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+                // the back: a turned copy, so a sign on a post reads the right way round from behind too
+                // (a plain double-sided sign would show its lettering mirrored)
+                const back = new THREE.Mesh(mesh.geometry, m);
+                back.rotation.y = Math.PI; back.matrixAutoUpdate = false; back.updateMatrix();
+                mesh.add(back);
                 this.scene.add(mesh);
                 return mesh;
             },

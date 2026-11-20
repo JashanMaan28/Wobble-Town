@@ -362,9 +362,9 @@ export class KartMatch implements Scene {
 
     private audioStep(dt: number, inp: KartInput): void {
         const A = this.audio!, S = this.engine.sound, race = this.race, P = this.focus;
-        if (race.phase === 'countdown') { S.engine(true, inp.gas ? 30 + Math.random() * 10 : 8); return; }
+        if (race.phase === 'countdown') { S.engine(true, 0, { kind: 'kart', throttle: inp.gas ? 1 : 0 }); return; }
         const sp = Math.abs(P.speed);
-        S.engine(true, sp * 0.8 + (P.boostT > 0 ? 20 : 0));
+        S.engine(true, sp * 0.8 + (P.boostT > 0 ? 20 : 0), { kind: 'kart', throttle: inp.gas ? 1 : 0 });
         A.windSet(clamp((sp - race.top * 0.3) / (race.top * 1.1), 0, 1));
         if (P.drifting && Math.floor(race.raceT * 8) !== Math.floor((race.raceT - dt) * 8) && this.lastScreech !== Math.floor(race.raceT * 8)) { this.lastScreech = Math.floor(race.raceT * 8); A.screech(P.tier); }
     }

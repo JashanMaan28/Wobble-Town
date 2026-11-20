@@ -50,7 +50,7 @@ export const def: MinigameDef = {
             add(new THREE.Mesh(own(new THREE.CylinderGeometry(14, 14.6, 10, 24)), own(new THREE.MeshStandardMaterial({ color: '#3b2a5a', roughness: 0.6, flatShading: true }))), cx, 5, cz);
             add(new THREE.Mesh(own(new THREE.CylinderGeometry(15.4, 15.6, 0.8, 24)), c.cmat('#c9c3d6')), cx, 0.4, cz);
             const domeG = own(new THREE.SphereGeometry(16, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2));
-            const dome = add(new THREE.Mesh(domeG, own(new THREE.MeshStandardMaterial({ color: '#a99bff', roughness: 0.15, metalness: 0.35, flatShading: true, transparent: true, opacity: 0.92, emissive: '#4b2fa8', emissiveIntensity: 0.3 }))), cx, 10, cz);
+            const dome = add(new THREE.Mesh(domeG, own(new THREE.MeshStandardMaterial({ color: '#a99bff', roughness: 0.15, metalness: 0.35, flatShading: true, transparent: true, opacity: 0.92, emissive: '#4b2fa8', emissiveIntensity: 0.3, side: THREE.DoubleSide }))), cx, 10, cz);
             dome.scale.y = 0.8;
             const frame = c.addMesh(new THREE.LineSegments(own(new THREE.EdgesGeometry(domeG)), own(new THREE.LineBasicMaterial({ color: '#efe8ff' }))));
             frame.position.set(cx, 10, cz); frame.scale.set(1.005, 0.805, 1.005);

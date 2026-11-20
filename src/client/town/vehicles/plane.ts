@@ -54,7 +54,7 @@ export class Planes {
         }
         for (const zc of [Z0 + 8, Z1 - 8]) for (let k = 0; k < 6; k++) deco(X - 9 + k * 3.4, 0.05, zc - 4, X - 7.6 + k * 3.4, 0.08, zc + 4, M.white);
         solid(X - H - 6, 0, Z0 + 12, X - H - 5.4, 9, Z0 + 12.6, M.metal);
-        const sock = c.addMesh(new THREE.Mesh(c.lib.own(new THREE.ConeGeometry(0.9, 4, 12, 1, true)), cmat('#ff7a1a')));
+        const sock = c.addMesh(new THREE.Mesh(c.lib.own(new THREE.ConeGeometry(0.9, 4, 12, 1, true)), c.lib.own(new THREE.MeshStandardMaterial({ color: '#ff7a1a', roughness: 0.8, side: THREE.DoubleSide }))));
         sock.rotation.x = Math.PI / 2; sock.position.set(X - H - 5.7, 8.4, Z0 + 14.6);
         const SX = X - H - 4, SZ = parkZ + 12;
         for (const dz of [-7, 7]) solid(SX - 0.4, 0, SZ + dz - 0.4, SX + 0.4, 9, SZ + dz + 0.4, cmat('#3a4a7a'));

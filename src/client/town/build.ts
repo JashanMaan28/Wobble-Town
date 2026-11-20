@@ -199,7 +199,9 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     const layout: TownLayout = { spawn: SPAWN.clone(), checkpoints: {}, hills: [] };
     const flat = (g: THREE.BufferGeometry, m: THREE.Material, y: number, shadow = true, x = 0, z = 0) => {
         const mesh = c.addMesh(new THREE.Mesh(lib.own(g), m));
-        if (y > -0.1) { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; }
+        // a constant depth nudge, more the higher the layer (no slope factor: at a low angle that let a layer beat
+        // the paint and kerbs boxed on top of it)
+        if (y > -0.1) { m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -Math.round(4 + y * 200); }
         mesh.rotation.x = -Math.PI / 2; mesh.position.set(x, y, z); mesh.receiveShadow = shadow;
         mesh.matrixAutoUpdate = false; mesh.updateMatrix();
         return mesh;
@@ -297,7 +299,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
             mesh(new THREE.TorusGeometry(1.3, 0.4, 8, 16), '#ffffff', xc + 3.1, y + 2.8, z);
             mesh(new THREE.CylinderGeometry(4, 4, 0.4, 16), '#f3e3d0', xc, y + 0.4, z);
         } else if (kind === 'market') {
-            mesh(new THREE.CylinderGeometry(3.6, 2.8, 3, 10, 1, true), '#c58a4a', xc, y + 1.6, z);
+            mesh(new THREE.CylinderGeometry(3.6, 2.8, 3, 10, 1, true), '#c58a4a', xc, y + 1.6, z).material = lib.own(new THREE.MeshStandardMaterial({ color: '#c58a4a', roughness: 0.9, side: THREE.DoubleSide }));
             for (const [dx, dy, dz, col] of [[-1.2, 3.4, 0, '#e53935'], [1.3, 3.5, 0.4, '#ffd23f'], [0, 3.8, -1.1, '#43a047'], [0.2, 4.4, 1, '#ff8a3d']] as const) mesh(new THREE.SphereGeometry(1.3, 10, 8), col, xc + dx, y + dy, z + dz);
         } else if (kind === 'pizza') {
             const s = new THREE.Shape(); s.moveTo(-4, 0); s.lineTo(4, 0); s.lineTo(0, 7); s.closePath();
@@ -459,7 +461,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     for (const r of [RING.inner + 1, RING.outer - 1.5]) flat(new THREE.RingGeometry(r, r + 0.5, 128, 1), lineM, 0.08, false, CX, CZ);
     flat(new THREE.RingGeometry(RING.inner - 0.6, RING.inner, 96, 1), plainMat('#b9bcc1'), 0.2, true, CX, CZ);
     {
-        const dashes = c.addMesh(new THREE.InstancedMesh(lib.own(new THREE.BoxGeometry(0.5, 0.04, 5)), plainMat('#f6c90e', { roughness: 0.6 }), 64));
+        const dashes = c.addMesh(new THREE.InstancedMesh(lib.own(new THREE.BoxGeometry(0.5, 0.04, 5)), plainMat('#f6c90e', { roughness: 0.6, polygonOffset: true, polygonOffsetUnits: -20 }), 64));
         const d = new THREE.Object3D(), R = (RING.inner + RING.outer) / 2;
         let n = 0;
         for (let i = 0; i < 64; i++) {
@@ -471,9 +473,14 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         dashes.count = n; dashes.computeBoundingSphere();
     }
     // the crosswalks where the four paths cross the ring
-    for (const s of [-1, 1]) for (let k = -4; k <= 4; k++) {
-        deco(CX + k * 2.2 - 0.7, 0, CZ + s * RING.outer, CX + k * 2.2 + 0.7, 0.09, CZ + s * RING.inner, M.white);
-        deco(CX + s * RING.outer, 0, CZ + k * 2.2 - 0.7, CX + s * RING.inner, 0.09, CZ + k * 2.2 + 0.7, M.white);
+    // (flat paint, a layer above the road and its edge lines, each stripe cut to the curve of the road)
+    {
+        const stripe = plainMat('#f2f2f2', { roughness: 0.6 });
+        for (const s of [-1, 1]) for (let k = -4; k <= 4; k++) {
+            const u = k * 2.2, a = Math.sqrt(RING.inner ** 2 - u * u) + 0.6, b = Math.sqrt(RING.outer ** 2 - u * u) - 0.6, mid = s * (a + b) / 2;
+            flat(new THREE.PlaneGeometry(1.4, b - a), stripe, 0.12, false, CX + u, CZ + mid);
+            flat(new THREE.PlaneGeometry(b - a, 1.4), stripe, 0.12, false, CX + mid, CZ + u);
+        }
     }
     // the gardens: four quarters between the paths, edged with hedges, full of flowering bushes and trees
     const gardenM = plainMat('#62b043');
@@ -520,7 +527,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         cyl(1.2, 1.6, 6, stone, 3.8); cyl(4.4, 1.6, 1.2, stone, 6.6); cyl(3.8, 3.8, 0.5, water, 7.0);
         cyl(0.7, 0.9, 3, stone, 8.6); cyl(2.4, 0.9, 0.8, stone, 10.2); cyl(1.9, 1.9, 0.3, water, 10.6);
         const jet = cyl(0.3, 0.9, 4, water, 12.4); jet.castShadow = false;
-        const spray = c.addMesh(new THREE.Mesh(lib.own(new THREE.ConeGeometry(4.2, 5, 16, 1, true)), water)); spray.position.set(CX, 9.6, CZ); spray.rotation.x = Math.PI;
+        const spray = c.addMesh(new THREE.Mesh(lib.own(new THREE.ConeGeometry(4.2, 5, 16, 1, true)), lib.own(new THREE.MeshStandardMaterial({ color: '#5cc8ff', transparent: true, opacity: 0.85, roughness: 0.05, emissive: '#2aa8ff', emissiveIntensity: 0.35, side: THREE.DoubleSide })))); spray.position.set(CX, 9.6, CZ); spray.rotation.x = Math.PI;
         solid(CX - 1.6, 0, CZ - 1.6, CX + 1.6, 12, CZ + 1.6, null);
         // a little water channel out to the spawn pad
         deco(CX + 11.4, 0, CZ - 1.6, SPAWN_AT.x - 6.5, 0.4, CZ + 1.6, stone);
@@ -623,10 +630,10 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     // ---------- the race track (south-west) and the Wobble Kart start arch ----------
     {
         const T: readonly (readonly [number, number])[] = [[-66, 280], [-110, 272], [-160, 274], [-200, 288], [-212, 318], [-195, 345], [-165, 348], [-145, 328], [-120, 322], [-100, 342], [-110, 366], [-80, 375], [-62, 352], [-60, 318]];
-        const track = c.addMesh(new THREE.Mesh(lib.own(band(T, 260, -6.5, 6.5, 0.05)), plainMat('#55585e', { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })));
+        const track = c.addMesh(new THREE.Mesh(lib.own(band(T, 260, -6.5, 6.5, 0.05)), plainMat('#55585e', { side: THREE.DoubleSide })));
         track.receiveShadow = true;
         const red = new THREE.Color('#e53935'), white = new THREE.Color('#f5f5f5');
-        const kerbM = lib.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+        const kerbM = lib.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }));
         for (const [a, b] of [[-8.2, -6.5], [6.5, 8.2]] as const) { const k = c.addMesh(new THREE.Mesh(lib.own(band(T, 260, a, b, 0.12, (i) => ((i >> 1) % 2 ? red : white))), kerbM)); k.receiveShadow = true; }
         const { x: ax, z: az } = SPOTS.kart;
         deco(ax - 1.6, 0, az - 6.5, ax + 1.6, 0.12, az + 6.5, M.checker);

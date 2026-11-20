@@ -86,6 +86,8 @@ export class Vehicles {
     /** my stick this step, for my car */
     private th = 0;
     private st = 0;
+    /** the same, kept past the fixed step for the engine sound */
+    private drive = { th: 0, st: 0 };
     /** where my movement says I am while I ride along (where I got in: others draw me in my seat anyway) */
     private rideAt = { x: 0, y: 0, z: 0, yaw: 0 };
     private claimKey = '';
@@ -301,6 +303,7 @@ export class Vehicles {
             if (input.held('turnLeft')) x -= 1;
             if (input.held('turnRight')) x += 1;
             this.th = mv.y; this.st = -Math.max(-1, Math.min(1, x));
+            this.drive.th = this.th; this.drive.st = this.st;
             if (input.pressed('horn')) sound?.horn();
             if (exit) this.freeMe();
         } else if (this.myRide) {
@@ -429,8 +432,13 @@ export class Vehicles {
     /** after I'm animated: tilt me with my plane */
     afterMe(): void {
         if (this.planes.on) { const d = this.planes.drawn; orientPlane(this.host.me().av.root, d.yaw, d.pitch, d.roll); }
-        if (this.myCar) this.host.engine()?.sound.engine(true, this.myCar.body.speed);
-        else if (this.planes.on) this.host.engine()?.sound.engine(true, this.planes.body.speed * 0.45);
+        const sound = this.host.engine()?.sound;
+        if (this.myCar) {
+            // on the gas means pushing the way you're rolling (pulling back while rolling forward is braking)
+            const sp = this.myCar.body.speed, th = this.drive.th;
+            const throttle = Math.abs(sp) < 2 || Math.sign(th) === Math.sign(sp) ? Math.abs(th) : 0;
+            sound?.engine(true, sp, { throttle, steer: this.drive.st });
+        } else if (this.planes.on) sound?.engine(true, this.planes.body.speed, { kind: 'plane', throttle: this.planes.body.thr });
     }
 
     /** the camera while I'm in a vehicle (false on foot) */
