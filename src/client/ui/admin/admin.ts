@@ -3,7 +3,7 @@
 
 import { createStore } from 'zustand/vanilla';
 import type { NetClient, Off } from '../../net/types';
-import type { AdminState } from '../../../shared/protocol';
+import type { AdminState, AdminStats } from '../../../shared/protocol';
 import { systemLine } from '../../state/session';
 import { toast } from '../../state/hud';
 import { uiStore } from '../store';
@@ -16,9 +16,11 @@ export interface Admin {
     busy: boolean;
     /** the server's answer to the last action */
     note: string;
+    /** the analytics tab's numbers, as last fetched */
+    stats: AdminStats | null;
 }
 
-export const adminStore = createStore<Admin>(() => ({ on: false, state: null, msg: '', busy: false, note: '' }));
+export const adminStore = createStore<Admin>(() => ({ on: false, state: null, msg: '', busy: false, note: '', stats: null }));
 
 let pw: string | null = null;
 let trying: string | null = null;
@@ -42,6 +44,9 @@ export function adminLogin(password: string): void {
 
 export function adminAct(a: string, args: Record<string, string | number | boolean> = {}): void { net?.adminAct(a, args); }
 
+/** ask the server for the analytics */
+export function loadStats(): void { net?.adminAct('stats'); }
+
 export function closeAdmin(): void { uiStore.setState({ admin: null }); }
 
 export function bindAdmin(n: NetClient): Off {
@@ -51,14 +56,14 @@ export function bindAdmin(n: NetClient): Off {
             if (m.ok) {
                 const first = !adminStore.getState().on;
                 if (trying) { pw = trying; trying = null; }
-                adminStore.setState({ on: true, busy: false, msg: '', ...(m.state ? { state: m.state } : {}) });
+                adminStore.setState({ on: true, busy: false, msg: '', ...(m.state ? { state: m.state } : {}), ...(m.stats ? { stats: m.stats } : {}) });
                 if (first && uiStore.getState().admin === 'login') { uiStore.setState({ admin: 'panel' }); toast('Logged in as admin', 2000); }
                 if (m.note) { adminStore.setState({ note: m.note }); toast(m.note, 2200); }
                 return;
             }
             if (m.out) {
                 pw = null;
-                adminStore.setState({ on: false, state: null });
+                adminStore.setState({ on: false, state: null, stats: null });
                 if (uiStore.getState().admin) closeAdmin();
                 toast('Logged out of admin');
                 return;

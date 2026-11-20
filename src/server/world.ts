@@ -17,9 +17,10 @@ import { DurableObject } from 'cloudflare:workers';
 import { cleanName, cleanText, nameIsBad } from '../shared/filter';
 import { decodeMoveUp, encodeMoveDown } from '../shared/frames';
 import { GAMES, GAME_IDS, MAX_AVATAR_JSON, MAX_CHAT, MAX_MSG_BYTES, MAX_NAME, MAX_PARTY, MAX_PLAYERS, MAX_RATE, MAX_ROOMS_PER_GAME, MAX_ROOM_PEERS, TOWN_FLUSH_MS, isGameId, type GameId } from '../shared/games';
-import { PROTO, type AdminState, type Avatar, type DeviceTier, type Json, type PartyView, type PlayerId, type PublicPlayer, type RoomSummary, type RoomView, type S2C, type Zone } from '../shared/protocol';
-import { acctFromToken, adminAccount, adminResetPassword } from './accounts';
-import { iceServers, turnUsage } from './turn';
+import { PROTO, type AdminState, type AdminStats, type Avatar, type DeviceTier, type Json, type PartyView, type PlayerId, type PublicPlayer, type RoomSummary, type RoomView, type S2C, type Zone } from '../shared/protocol';
+import { acctFromToken, adminAccount, adminAccountStats, adminResetPassword } from './accounts';
+import { Daily } from './daily';
+import { iceServers, turnReport, turnUsage } from './turn';
 import { CORS, ipOf, isObj, jsonLen, randHex, str } from './util';
 
 const ADMIN_TRIES = 5, ADMIN_LOCK = 10 * 60 * 1000;   // wrong admin passwords per address before a 10 minute lock
@@ -54,7 +55,7 @@ interface Party { id: string; leader: PlayerId; members: PlayerId[]; invited: Pl
 interface Ban { k: string; pid: string | null; ip: string | null; name: string; reason: string; at: number; until: number; kick: boolean }
 
 type Msg = Record<string, unknown>;
-type StoreKey = 'rooms' | 'parties' | 'bans' | 'mutes' | 'motd' | 'afails';
+type StoreKey = 'rooms' | 'parties' | 'bans' | 'mutes' | 'motd' | 'afails' | 'daily';
 
 const ATT_KEYS = ['id', 'n', 'ip', 'hello', 'gone', 'name', 'user', 'av', 'zone', 'afk', 'guest', 'tier', 'pid', 'acct', 'admin', 'forcedName', 'mv'] as const;
 const isTier = (v: unknown): v is DeviceTier => v === 0 || v === 1 || v === 2;
@@ -85,13 +86,19 @@ export class World extends DurableObject<Env> {
     private pending = new Set<PlayerId>();
     private flushTimer: ReturnType<typeof setTimeout> | null = null;
     private dirty = new Set<StoreKey>();
+    /** today's and recent days' counts for the admin panel (daily.ts), and when they were last saved */
+    private daily = new Daily(null);
+    private dailyT = 0;
+    /** greeted players right now */
+    private onlineN = 0;
 
     constructor(ctx: DurableObjectState, env: Env) {
         super(ctx, env);
         // "ping" -> "pong" without waking the object (keeps connections alive, lets clients measure latency)
         ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
         void ctx.blockConcurrencyWhile(async () => {
-            const s = await ctx.storage.get<unknown>(['rooms', 'parties', 'bans', 'mutes', 'motd', 'afails']);
+            const s = await ctx.storage.get<unknown>(['rooms', 'parties', 'bans', 'mutes', 'motd', 'afails', 'daily']);
+            this.daily = new Daily(s.get('daily'));
             // the old game (same Worker, same storage) kept rooms as { game: { id: room } }: those are left behind
             const saved = s.get('rooms');
             for (const R of Array.isArray(saved) ? saved as Room[] : []) if (isGameId(R.g)) this.rooms.set(rk(R.g, R.id), R);
@@ -103,6 +110,7 @@ export class World extends DurableObject<Env> {
             // the players: from the sockets that are still open (this runs again after every wake)
             for (const ws of ctx.getWebSockets()) this.adopt(ws);
             this.pruneAfterWake();
+            this.onlineN = this.helloed().length;
         });
     }
 
@@ -177,8 +185,12 @@ export class World extends DurableObject<Env> {
     private writeDirty(): void {
         const keys = [...this.dirty]; this.dirty.clear();
         const out: Record<string, unknown> = {};
-        for (const k of keys) out[k] = k === 'rooms' ? [...this.rooms.values()] : k === 'parties' ? this.parties : k === 'bans' ? this.bans : k === 'mutes' ? this.mutes : k === 'motd' ? this.motd : this.afails;
+        for (const k of keys) out[k] = k === 'rooms' ? [...this.rooms.values()] : k === 'parties' ? this.parties : k === 'bans' ? this.bans : k === 'mutes' ? this.mutes : k === 'motd' ? this.motd : k === 'daily' ? this.daily.save() : this.afails;
         void this.ctx.storage.put(out);
+    }
+    /** save the daily counts: right away, or at most once a minute */
+    private touchDaily(now: number, force = false): void {
+        if (force || now - this.dailyT > 60_000) { this.dailyT = now; this.mark('daily'); }
     }
     /** after a wake (or a restart that lost sockets): forget rooms and parties of players who are gone */
     private pruneAfterWake(): void {
@@ -211,6 +223,7 @@ export class World extends DurableObject<Env> {
     override async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
         const p = this.sock(ws); if (!p || p.gone) return;
         const now = Date.now();
+        this.daily.msg(now, this.onlineN); this.touchDaily(now);
         if (now - p.rateT > 1000) { p.rateT = now; p.rateN = 0; }
         if (++p.rateN > MAX_RATE) return;
         if (typeof raw !== 'string') {
@@ -235,6 +248,7 @@ export class World extends DurableObject<Env> {
         this.saveAtt(p);
         this.players.delete(p.id); this.bySock.delete(p.ws); this.pending.delete(p.id);
         if (was) {
+            this.onlineN = this.helloed().length;
             this.leaveRoom(p.id);
             this.leaveParty(p.id);
             for (const P of Object.values(this.parties)) if (P.invited.includes(p.id)) {
@@ -282,6 +296,8 @@ export class World extends DurableObject<Env> {
         p.tier = isTier(m.tier) ? m.tier : 0;
         p.zone = 'town'; p.hello = true; p.helloing = false;
         this.saveAtt(p);
+        this.onlineN = this.helloed().length;
+        this.daily.join(Date.now(), p.pid, p.acct, this.onlineN); this.touchDaily(Date.now(), true);
         const others = this.helloed().filter(o => o !== p);
         this.send(p, {
             t: 'welcome', v: PROTO, id: p.id, n: p.n,
@@ -384,6 +400,7 @@ export class World extends DurableObject<Env> {
                 R.state = 'playing'; R.roster = m.roster as Json[]; if (m.cfg !== undefined) R.cfg = m.cfg as Json;
                 R.at = Date.now(); R.ready = []; R.seed = (Math.random() * 1e9) | 0;
                 R.sim = this.pickSim(R);
+                this.daily.match(now, R.g); this.touchDaily(now, true);
                 this.sendMany(R.members, { t: 'rstart', r: this.view(R) });
                 this.roomChanged(R);
                 return;
@@ -404,6 +421,7 @@ export class World extends DurableObject<Env> {
             }
             case 'rel': {
                 const R = this.roomIdx.get(p.id); if (!R) return;
+                this.daily.relay(now);
                 const out = JSON.stringify({ t: 'rel', f: p.id, d: (m.d ?? null) as Json } satisfies S2C);
                 if (Array.isArray(m.to)) {
                     const seen = new Set<string>();
@@ -677,6 +695,16 @@ export class World extends DurableObject<Env> {
             players: this.helloed().map(p => ({ id: p.id, name: p.name, user: p.user, zone: p.zone, muted: this.mutedFor(p), admin: p.admin, acct: p.acct })),
         };
     }
+    /** the analytics tab: what the World counted, the accounts in D1, and TURN */
+    private async adminStats(now: number): Promise<AdminStats> {
+        const zones: Record<string, number> = {};
+        for (const p of this.helloed()) zones[p.zone] = (zones[p.zone] ?? 0) + 1;
+        const [accounts, turn] = await Promise.all([
+            adminAccountStats(this.env.DB, now).catch((e: unknown) => { console.warn('admin stats: accounts failed', e); return null; }),
+            turnReport(this.env, now),
+        ]);
+        return { now, online: this.onlineN, zones, days: this.daily.last(30, now), accounts, turn };
+    }
     private async checkPassword(pw: unknown): Promise<boolean> {
         const want = this.env.ADMIN_PASSWORD; if (!want || typeof pw !== 'string' || !pw) return false;
         const enc = new TextEncoder();
@@ -706,6 +734,7 @@ export class World extends DurableObject<Env> {
         const reply = (note: string): void => this.send(me, { t: 'admin', ok: true, note, state: this.adminState() });
         switch (m.a) {
             case 'state': reply(''); return;
+            case 'stats': this.send(me, { t: 'admin', ok: true, stats: await this.adminStats(now) }); return;
             case 'announce': {
                 const text = str(m.text, 240); if (!text) return;
                 this.broadcast({ t: 'announce', text, secs: Math.max(3, Math.min(30, Number(m.secs) || 8)) });

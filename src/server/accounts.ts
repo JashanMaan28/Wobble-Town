@@ -8,6 +8,7 @@
 // in with Google to the verified Gmail on the account (needs GOOGLE_CLIENT_ID), or by an admin.
 
 import { nameIsBad } from '../shared/filter';
+import type { AdminStats } from '../shared/protocol';
 import { LB_KEYS, LB_SIZE, MAX_SAVE, SAVE_KEY_RE, STAT_CAP, USER_RE, type AccountView, type Api, type ApiName } from '../shared/api';
 import { hex, ipOf, isObj, json, randHex } from './util';
 
@@ -314,6 +315,29 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
 }
 
 // ---------- for the admin panel ----------
+/** the admin panel's account numbers. A handful of small queries, only when an admin opens the analytics. */
+export async function adminAccountStats(db: D1Database, now: number): Promise<NonNullable<AdminStats['accounts']>> {
+    await ensureSchema(db);
+    const DAY_MS = 86_400_000, from = Math.floor(now / DAY_MS) * DAY_MS - 13 * DAY_MS;
+    const [counts, byDay, wins, top] = await db.batch([
+        db.prepare(`SELECT (SELECT COUNT(*) FROM accounts) AS total,
+            (SELECT COUNT(*) FROM accounts WHERE last >= ?1) AS a1, (SELECT COUNT(*) FROM accounts WHERE last >= ?2) AS a7,
+            (SELECT COUNT(*) FROM accounts WHERE last >= ?3) AS a30, (SELECT COUNT(*) FROM sessions WHERE exp > ?4) AS logins,
+            (SELECT COALESCE(SUM(v), 0) FROM stats WHERE k = 'mins') AS mins`).bind(now - DAY_MS, now - 7 * DAY_MS, now - 30 * DAY_MS, now),
+        db.prepare(`SELECT date(created / 1000, 'unixepoch') AS day, COUNT(*) AS n FROM accounts WHERE created >= ? GROUP BY day`).bind(from),
+        db.prepare(`SELECT k, SUM(v) AS n FROM stats WHERE substr(k, 1, 2) = 'w_' GROUP BY k`),
+        db.prepare(`SELECT a.u AS u, s.v AS v FROM stats s JOIN accounts a ON a.lu = s.lu WHERE s.k = 'mins' AND s.v > 0 ORDER BY s.v DESC LIMIT 5`),
+    ]) as [D1Result<{ total: number; a1: number; a7: number; a30: number; logins: number; mins: number }>, D1Result<{ day: string; n: number }>, D1Result<{ k: string; n: number }>, D1Result<{ u: string; v: number }>];
+    const c = counts.results[0]!;
+    const made = new Map(byDay.results.map(r => [r.day, r.n]));
+    const newByDay = Array.from({ length: 14 }, (_, i) => { const day = new Date(from + i * DAY_MS).toISOString().slice(0, 10); return { day, n: made.get(day) ?? 0 }; });
+    return {
+        total: c.total, newByDay, active1d: c.a1, active7d: c.a7, active30d: c.a30, logins: c.logins,
+        hours: Math.round(c.mins / 6) / 10,
+        winsByGame: Object.fromEntries(wins.results.map(r => [r.k.slice(2), r.n])),
+        top: top.results.map(r => ({ u: r.u, hours: Math.round(r.v / 6) / 10 })),
+    };
+}
 export async function adminAccount(db: D1Database, u: string): Promise<{ u: string; em: string; emv: boolean; created: number; last: number; locked: boolean } | null> {
     await ensureSchema(db);
     const a = await getAcct(db, u); if (!a) return null;

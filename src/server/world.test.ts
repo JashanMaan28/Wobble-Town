@@ -474,3 +474,49 @@ describe('taking over the old game\'s storage', () => {
         expect((await b.next('banned')).reason).toBe('rude');
     });
 });
+
+describe('admin analytics', () => {
+    it('counts today\'s players, accounts, messages and matches, and says which TURN secrets are missing', async () => {
+        const w = freshWorld();
+        const { tok } = await account();
+        const [adm] = await Client.join(w, { tok, pid: 'dev-adm' });
+        const [, wg] = await Client.join(w, { name: 'Wobbler1234', pid: 'dev-guest' });
+        adm.send({ t: 'alogin', pw: 'test-admin-pw' });
+        expect((await adm.next('admin')).ok).toBe(true);
+        adm.send({ t: 'a', a: 'stats' });
+        const s = (await adm.next('admin', m => !!m.stats)).stats!;
+        expect(s.online).toBe(2);
+        expect(s.zones).toEqual({ town: 2 });
+        expect(s.days).toHaveLength(30);
+        const today = s.days.at(-1)!;
+        expect(today.day).toBe(new Date().toISOString().slice(0, 10));
+        expect(today.s).toMatchObject({ peak: 2, players: 2, accounts: 1, joins: 2 });
+        expect(today.s.msgs).toBeGreaterThanOrEqual(3);   // two hellos and the admin login, at least
+        expect(today.s.hours[new Date().getUTCHours()]).toBe(2);
+        expect(s.accounts!.total).toBeGreaterThanOrEqual(1);
+        expect(s.accounts!.newByDay).toHaveLength(14);
+        expect(s.accounts!.newByDay.at(-1)!.n).toBeGreaterThanOrEqual(1);
+        expect(s.turn).toMatchObject({ key: false, counting: false, on: false, missing: ['TURN_KEY_ID', 'TURN_KEY_API_TOKEN', 'CF_ACCOUNT_ID', 'CF_ANALYTICS_TOKEN'] });
+        expect(wg.you.guest).toBe(true);
+        // a guest can't ask for it
+        const [g] = await Client.join(w, {});
+        g.send({ t: 'a', a: 'stats' });
+        await g.none('admin', 100);
+    });
+
+    it('keeps the counts when the object goes to sleep and wakes up', async () => {
+        const w = freshWorld();
+        const [a] = await Client.join(w, { pid: 'dev-1' });
+        a.ws.close();
+        await sleep(50);
+        await evictDurableObject(worldStub(w));
+        const { tok } = await account();
+        const [adm] = await Client.join(w, { tok, pid: 'dev-2' });
+        adm.send({ t: 'alogin', pw: 'test-admin-pw' });
+        await adm.next('admin');
+        adm.send({ t: 'a', a: 'stats' });
+        const today = (await adm.next('admin', m => !!m.stats)).stats!.days.at(-1)!.s;
+        expect(today.players).toBe(2);
+        expect(today.joins).toBe(2);
+    });
+});
