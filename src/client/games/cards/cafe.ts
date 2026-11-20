@@ -92,7 +92,7 @@ function buildCafe(c: TownBuildContext, low: boolean): CafeProps {
     const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, shadow = true) => {
         const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = shadow; return o;
     };
-    c.addMesh(mesh(geo(new THREE.CylinderGeometry(3.35, 3.35, 0.32, 48)), std('#6b4426'), CSX, CS_TOP - 0.16, CSZ));
+    c.addMesh(mesh(geo(new THREE.CylinderGeometry(3.35, 3.35, 0.32, 48)), std('#6b4426'), CSX, CS_TOP - 0.17, CSZ));
     const feltTex = lib.own(canvasTex(512, 512, (g, w, h) => {
         const gr = g.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w / 2); gr.addColorStop(0, '#2fae8a'); gr.addColorStop(1, '#16705a'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
         g.strokeStyle = 'rgba(255,216,74,0.55)'; g.lineWidth = 6; g.beginPath(); g.arc(w / 2, h / 2, 120, 0, 7); g.stroke();
@@ -100,10 +100,10 @@ function buildCafe(c: TownBuildContext, low: boolean): CafeProps {
         const s = '· WOBBLE BLUFF · BLUFF CAFÉ ';
         for (let i = 0; i < 2; i++) for (let k = 0; k < s.length; k++) { const a = (i * s.length + k) / (s.length * 2) * Math.PI * 2; g.save(); g.translate(w / 2 + Math.cos(a) * 205, h / 2 + Math.sin(a) * 205); g.rotate(a + Math.PI / 2); g.fillText(s[k]!, 0, 0); g.restore(); }
     }, false));
-    const felt = mesh(geo(new THREE.CircleGeometry(3.05, 48)), lib.own(new THREE.MeshStandardMaterial({ map: feltTex, roughness: 0.95 })), CSX, CS_TOP + 0.005, CSZ, false);
+    const felt = mesh(geo(new THREE.CircleGeometry(3.05, 48)), lib.own(new THREE.MeshStandardMaterial({ map: feltTex, roughness: 0.95, polygonOffset: true, polygonOffsetUnits: -4 })), CSX, CS_TOP + 0.005, CSZ, false);
     felt.rotation.x = -Math.PI / 2; felt.receiveShadow = true; c.addMesh(felt);
     const legM = std('#2b1f3a');
-    c.addMesh(mesh(geo(new THREE.CylinderGeometry(0.45, 0.6, CS_TOP - CSY, 12)), legM, CSX, (CS_TOP + CSY) / 2, CSZ));
+    c.addMesh(mesh(geo(new THREE.CylinderGeometry(0.45, 0.6, CS_TOP - CSY - 0.4, 12)), legM, CSX, (CS_TOP + CSY - 0.4) / 2, CSZ));
     c.addMesh(mesh(geo(new THREE.CylinderGeometry(1.5, 1.7, 0.25, 24)), legM, CSX, CSY + 0.12, CSZ));
 
     const props: CafeProps = { root: c.root, rig: [], dial: [], bucket: [], jel: [], plate: null!, ring: null! };

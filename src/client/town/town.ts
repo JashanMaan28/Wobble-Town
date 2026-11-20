@@ -230,6 +230,8 @@ export class TownScene implements Scene {
     onQuality(_q: QualityTier, spec: QualitySpec): void {
         const sz = spec.shadowSize;
         if (this.sun.shadow.mapSize.x !== sz) { this.sun.shadow.mapSize.set(sz, sz); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
+        // no streaks of self-shadow (acne) on walls the sun grazes: push the lookup out by about a shadow-map texel
+        this.sun.shadow.normalBias = Math.max(0.05, 140 / sz * 0.9);
         if (this.day) { this.day.fogNear = spec.fogNear; this.day.fogFar = spec.fogFar; }
         this.vehicles.onQuality(spec);
     }

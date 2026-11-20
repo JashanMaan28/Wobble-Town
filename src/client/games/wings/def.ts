@@ -57,7 +57,7 @@ export const def: MinigameDef = {
             for (const sx of [-1, 1]) W.deco(cx + sx * 9.5 - 0.15, 7, cz + 10.3, cx + sx * 9.5 + 0.15, 11.5, cz + 10.5, c.cmat('#e8eef5'));
             const parts = new VehicleParts();
             const p = parts.plane('#3a86ff'); p.root.position.set(cx - 4, PL_WHEEL + 0.4, cz - 2); p.root.rotation.y = Math.PI * 0.85; c.addMesh(p.root);
-            const q = parts.plane('#ff5a5a'); q.root.position.set(cx + 8, PL_WHEEL + 0.4, cz - 4); q.root.rotation.y = -Math.PI * 0.8; c.addMesh(q.root);
+            const q = parts.plane('#ff5a5a'); q.root.position.set(cx + 8, PL_WHEEL + 0.55, cz - 4); q.root.rotation.y = -Math.PI * 0.8; c.addMesh(q.root);
             c.addInteractable({ x: cx, y: 0, z: cz + 14, r: 12, h: 6, text: 'Dogfight', obj: 'Wobble Wings', act: open });
         });
     },

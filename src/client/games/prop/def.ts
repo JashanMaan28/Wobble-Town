@@ -50,7 +50,7 @@ export const def: MinigameDef = {
             W.deco(cx - 10, 12.1, cz + 9.0, cx + 10, 15.1, cz + 9.4, c.cmat('#2b2e35'));
             c.addSign(cx, 13.6, cz + 9.45, 19, 2.6, c.signTex('PROP HUNT', 'PRESS E · HIDE AS A PROP', '#7b2ff7'), 0);
             c.addSign(cx, 13.6, cz + 8.95, 19, 2.6, c.signTex('PROP HUNT', 'HIDE · SEEK · TAUNT', '#7b2ff7'), Math.PI);
-            W.deco(cx - 11.5, 0, cz - 8.6, cx + 11.5, 8, cz - 8.2, c.cmat('#e9dcf9', { map: c.tex.plaster, tile: 6 }));
+            W.deco(cx - 11.4, 0, cz - 8.6, cx + 11.4, 8, cz - 8.2, c.cmat('#e9dcf9', { map: c.tex.plaster, tile: 6 }));
             c.addInteractable({ x: cx, y: 0, z: cz + 3, r: 12, h: 6, text: 'Play', obj: 'Prop Hunt', act: open });
         });
         // a few props with googly eyes on the stall: one of them is not like the others

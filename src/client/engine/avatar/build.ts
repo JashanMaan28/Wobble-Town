@@ -190,7 +190,7 @@ export function buildAvatar(cfg: AvatarConfig, opts: BuildAvatarOptions = {}): A
     keys.push('face|' + cfg.face);
     const faceM = use('face|' + cfg.face, () => {
         const tex = use('facetex|' + cfg.face, () => canvasTex(128, 128, (g) => drawFace(g, cfg.face), false));
-        return new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 });
+        return new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     }, ['facetex|' + cfg.face]);
     const face = new THREE.Mesh(G.face, faceM); face.position.set(0, 0.66, 0.652); headPivot.add(face); parts.push(face);
     const limb = (x: number, y: number, mats: THREE.Material[]) => { const piv = new THREE.Group(); piv.position.set(x, y, 0); body.add(piv); const m = add(piv, new THREE.Mesh(G.limb, mats)); m.position.y = -1; return piv; };

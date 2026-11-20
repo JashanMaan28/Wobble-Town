@@ -101,7 +101,7 @@ export class VehicleParts {
         box(2.8, 2.2, 7, body, 0, -0.4, -4.6);           // tail boom
         box(2.4, 1.6, 2, white, 0, -0.4, 7.6);           // nose
         box(18, 0.4, 3.6, white, 0, -0.9, 3.0);          // wings
-        box(18.2, 0.42, 0.8, body, 0, -0.88, 4.5);       // wing stripe
+        box(18.2, 0.5, 0.8, body, 0, -0.9, 4.5);         // wing stripe
         box(7, 0.3, 2.2, white, 0, 0.3, -7.6);           // tailplane
         box(0.3, 3.2, 2.4, body, 0, 1.9, -7.8);          // fin
         box(3.0, 1.3, 0.2, glass, 0, 1.15, 1.7).castShadow = false;   // windscreen

@@ -48,11 +48,17 @@ export const def: MinigameDef = {
             const x0 = 202, x1 = 228, z0 = -56, z1 = -30, cx = 215, W = c.world, m = (col: string) => c.cmat(col);
             W.solid(x0, 0, z0, x1, 0.5, z1, m('#f7f3ea'));
             let a = 77; const R = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };   // caRng(77)
-            for (let i = 0; i < 26; i++) { const x = x0 + 1 + (x1 - 3 - x0) * R(), z = z0 + 2 + (z1 - 2 - z0 - 2) * R(), w = 0.6 + R() * 1.4; W.deco(x, 0.5, z, x + w, 0.53, z + w, m(RB[(R() * 8) | 0]!)); }
+            const splats: number[][] = [];
+            for (let i = 0; i < 26; i++) {
+                const x = x0 + 1 + (x1 - 3 - x0) * R(), z = z0 + 2 + (z1 - 2 - z0 - 2) * R(), w = 0.6 + R() * 1.4, col = RB[(R() * 8) | 0]!;
+                // overlapping splats would flicker (two colours in one plane): skip one that lands on another
+                if (splats.some(([a, b, s]) => x < a! + s! && a! < x + w && z < b! + s! && b! < z + w)) continue;
+                splats.push([x, z, w]); W.deco(x, 0.5, z, x + w, 0.53, z + w, m(col));
+            }
             W.solid(x0, 0.5, z0, x1, 14, z0 + 1, m('#ffffff'));
             for (let i = 0; i < 13; i++) W.deco(x0 + i * 2, 0.5, z0 + 1, x0 + (i + 1) * 2, 14, z0 + 1.08, m(RB[i % 8]!));
             W.solid(x0, 0.5, z1 - 1.5, x0 + 1.5, 14, z1, m('#ff5fb4')); W.solid(x1 - 1.5, 0.5, z1 - 1.5, x1, 14, z1, m('#2ec4f1'));
-            W.solid(x0, 0.5, z0, x0 + 1, 14, z1 - 1.5, m('#ffd60a')); W.solid(x1 - 1, 0.5, z0, x1, 14, z1 - 1.5, m('#5bd75b'));
+            W.solid(x0, 0.5, z0 + 1.08, x0 + 1, 14, z1 - 1.5, m('#ffd60a')); W.solid(x1 - 1, 0.5, z0 + 1.08, x1, 14, z1 - 1.5, m('#5bd75b'));
             W.solid(x0 - 1, 14, z0 - 1, x1 + 1, 15.2, z1 + 1, m('#ffffff'));
             W.solid(cx - 11, 15.2, z1 - 0.2, cx + 11, 19.8, z1 + 0.4, m('#9b5de5'));
             c.addSign(cx, 17.5, z1 + 0.45, 20.5, 3.84, c.signTex('PAINT & SEEK', 'paint yourself to match · then don\'t move', '#9b5de5'), 0);

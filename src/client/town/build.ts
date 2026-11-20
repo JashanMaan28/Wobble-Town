@@ -307,7 +307,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
             mesh(new THREE.BoxGeometry(8.4, 1.2, 1), '#c8803a', xc, y + 0.8, z + 0.4);
             for (const [dx, dy] of [[-1.4, 2.4], [1.3, 2.6], [0, 4.6]] as const) mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.3, 12), '#d63a2f', xc + dx, y + dy, z + 0.95, Math.PI / 2);
         } else if (kind === 'books') {
-            for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(4, 0.6, 5.5), s < 0 ? '#2e7d32' : '#1e88e5', xc + s * 1.9, y + 2.4, z, 0, 0, s * -0.35);
+            for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(4, 0.6, s < 0 ? 5.5 : 5.62), s < 0 ? '#2e7d32' : '#1e88e5', xc + s * 1.9, y + 2.4, z, 0, 0, s * -0.35);
             for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(3.6, 0.3, 5.1), '#fffbe8', xc + s * 1.8, y + 2.85, z, 0, 0, s * -0.35);
         } else if (kind === 'bank') {
             for (let i = 0; i < 4; i++) mesh(new THREE.CylinderGeometry(2.6, 2.6, 0.9, 20), '#ffcc33', xc + (i === 3 ? 1.2 : 0), y + 0.5 + i * 0.95, z);
@@ -317,13 +317,17 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     STORES.forEach((st, k) => {
         const xs = X0 + k * UW, xc = xs + UW / 2;
         const wallM = cmat(st.wall, { map: c.tex.plaster, tile: 8 }), acc = cmat(st.accent);
-        const floorM = st.floor === 'checker' ? M.checker : st.floor === 'wood' ? M.wood : st.floor === 'carpet' ? M.carpet : M.tile;
-        solid(xs, 0, ZB, xs + UW, 0.5, ZF, floorM);
-        solid(xs, 0.5, ZB, xs + UW, 29, ZB + 1, wallM);                                 // back
-        solid(xs - 0.5, 0.5, ZB, xs + 0.5, 29, ZF, wallM);                               // side (shared)
-        if (k === STORES.length - 1) solid(xs + UW - 0.5, 0.5, ZB, xs + UW + 0.5, 29, ZF, wallM);
-        // storefront: piers, sills, glass, door
         const F0 = ZF - 1;
+        const floorM = st.floor === 'checker' ? M.checker : st.floor === 'wood' ? M.wood : st.floor === 'carpet' ? M.carpet : M.tile;
+        // the floor sits inside the walls (its tiled edge would show along the bottom of the back wall)
+        solid(xs, 0, ZB + 1, xs + UW, 0.5, ZF, floorM);
+        solid(xs, 0, ZB, xs + UW, 29, ZB + 1, wallM);                                   // back
+        // the side walls: a shared one stays inside (behind the front, in front of the back wall, under the roof) so
+        // none of its faces lies in the plane of a neighbour's; the two end walls stand a little proud of everything
+        if (k === 0) solid(xs - 0.6, 0, ZB - 0.1, xs + 0.5, 30.6, ZF + 0.1, wallM);
+        else solid(xs - 0.5, 0.5, ZB + 1, xs + 0.5, 28, F0, wallM);
+        if (k === STORES.length - 1) solid(xs + UW - 0.5, 0, ZB - 0.1, xs + UW + 0.6, 30.6, ZF + 0.1, wallM);
+        // storefront: piers, sills, glass, door
         solid(xs, 0.5, F0, xs + 3, 14, ZF, wallM); solid(xs + UW - 3, 0.5, F0, xs + UW, 14, ZF, wallM);
         for (const [a, b] of [[xs + 3, xc - 5], [xc + 5, xs + UW - 3]] as const) {
             solid(a, 0.5, F0, b, 2.5, ZF, acc);
@@ -341,10 +345,10 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         roofIcon(st.kind, xc);
         c.addSign(xc, 12.4, ZF + 0.05, 17, 3.2, signTex(st.name, st.sub, st.accent));
         // upper floors, windows, roof, parapet
-        solid(xs, 14, ZB, xs + UW, 15, ZF, M.concrete);
+        solid(xs, 14, ZB + 1, xs + UW, 15, ZF, M.concrete);
         solid(xs, 15, F0, xs + UW, 28, ZF, wallM);
         for (let wx = xs + 3; wx < xs + UW - 4; wx += 9) { deco(wx, 17, ZF - 0.02, wx + 6, 25, ZF + 0.12, M.window); deco(wx - 0.4, 16.6, ZF, wx + 6.4, 17, ZF + 0.4, M.white); }
-        solid(xs, 28, ZB, xs + UW, 29, ZF, M.roof);
+        solid(xs, 28, ZB + 1, xs + UW, 29, ZF, M.roof);
         solid(xs, 29, F0, xs + UW, 30.5, ZF, wallM); solid(xs, 29, ZB, xs + UW, 30.5, ZB + 1, wallM);
         // interior
         const IZ = ZB + 1;
@@ -423,7 +427,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     const pink = cmat('#f6c9d2', { map: c.tex.tile, tile: 8 });
     solid(-128, 0, -20, 236, 0.5, 14, pink);
     solid(196, 0, -30, 236, 0.5, -20, pink);
-    deco(-128, 0, 13.6, 236, 0.62, 14.2, M.curb);
+    deco(-127.9, 0, 13.6, 235.9, 0.62, 14.2, M.curb);
     const bench = (x: number, z: number, yaw: number, y = 0) => {
         // yaw = which way you face when sitting (0 = +z)
         const ax = Math.abs(Math.cos(yaw)) > 0.5, hw = ax ? 3 : 1.1, hd = ax ? 1.1 : 3;
@@ -636,8 +640,8 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         const kerbM = lib.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }));
         for (const [a, b] of [[-8.2, -6.5], [6.5, 8.2]] as const) { const k = c.addMesh(new THREE.Mesh(lib.own(band(T, 260, a, b, 0.12, (i) => ((i >> 1) % 2 ? red : white))), kerbM)); k.receiveShadow = true; }
         const { x: ax, z: az } = SPOTS.kart;
-        deco(ax - 1.6, 0, az - 6.5, ax + 1.6, 0.12, az + 6.5, M.checker);
-        for (const dz of [-10, 10]) solid(ax - 1, 0, az + dz - 1, ax + 1, 13.5, az + dz + 1, cmat('#ff4b2b'));
+        deco(ax - 1.6, 0, az - 6.5, ax + 1.6, 0.16, az + 6.5, M.checker);
+        for (const dz of [-10, 10]) solid(ax - 1, 0, az + dz - 1, ax + 1, 13, az + dz + 1, cmat('#ff4b2b'));
         for (let k = 0; k < 10; k++) deco(ax - 1.3, 13, az - 11 + k * 2.2, ax + 1.3, 15.6, az - 8.8 + k * 2.2, k % 2 ? M.white : M.black);
         const t = signTex('WOBBLE KART', 'PRESS E TO RACE', '#ff4b2b');
         c.addSign(ax - 1.35, 14.3, az, 18, 2, t, -Math.PI / 2); c.addSign(ax + 1.35, 14.3, az, 18, 2, t, Math.PI / 2);
@@ -647,7 +651,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         c.addInteractable({ x: ax, y: 0, z: az, r: 15, h: 6, text: 'Race', obj: 'Wobble Kart', act: () => spot('kart') });
         // the pit garage with three karts, its roof in red and white stripes
         const gx = -200, gz = 252;
-        deco(gx - 15, -0.1, gz - 8, gx + 15, 0.05, gz + 8, M.concrete);
+        deco(gx - 14.9, -0.1, gz - 7.9, gx + 14.9, 0.05, gz + 7.9, M.concrete);
         solid(gx - 15, 0, gz - 8, gx + 15, 9, gz - 7, cmat('#f2f2f2'));
         for (const s of [-1, 1]) solid(gx + s * 15 - 0.5, 0, gz - 8, gx + s * 15 + 0.5, 9, gz + 8, cmat('#f2f2f2'));
         for (let k = 0; k < 8; k++) solid(gx - 16 + k * 4, 9, gz - 9, gx - 12 + k * 4, 10, gz + 9, k % 2 ? M.white : cmat('#e53935'));
@@ -707,8 +711,8 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         deco(ax - 1.5, 4.2, cz - 3.65, ax + 1.5, 7.4, cz - 3.6, cmat('#000000', { emissive: '#2ecc71', ei: 0.9 }));
         deco(ax - 1.9, 9, cz - 3.7, ax + 1.9, 9.4, cz + 0.1, cmat('#f1c40f', { emissive: '#f1c40f', ei: 0.7 }));
         deco(ax - 1.5, 0.5, cz - 8.6, ax + 1.5, 0.56, cz - 3.6, cmat('#2ecc71', { emissive: '#2ecc71', ei: 0.5, noShadow: true }));
-        c.addSign(ax, 5.8, cz - 3.67, 2.8, 0.75, signTex('WOBBLY SOCCER', 'PRESS E', '#1e8449'), Math.PI);
-        c.addSign(ax, 8.2, cz - 3.67, 3.2, 0.6, signTex('PLAY ONLINE', '', '#0f3d1f', '#f1c40f'), Math.PI);
+        c.addSign(ax, 5.8, cz - 3.72, 2.8, 0.75, signTex('WOBBLY SOCCER', 'PRESS E', '#1e8449'), Math.PI);
+        c.addSign(ax, 8.2, cz - 3.75, 3.2, 0.6, signTex('PLAY ONLINE', '', '#0f3d1f', '#f1c40f'), Math.PI);
         c.addInteractable({ x: ax, y: 0.5, z: cz - 7, r: 6.5, h: 6, text: 'Play', obj: 'Wobbly Soccer', act: () => spot('soccer') });
         // a five-a-side pitch in the corner
         const fx0 = 58, fx1 = 128, fz0 = 314, fz1 = 350, fcx = (fx0 + fx1) / 2, fcz = (fz0 + fz1) / 2;
@@ -732,7 +736,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         for (let z = 46; z < 270; z += 10) deco(179.8, 0, z, 180.2, 0.06, z + 6, M.yellow);
         const tx = 200, tz = 32, white = cmat('#eef1f5'), blue = cmat('#34495e'), sky = cmat('#2f80ed');
         solid(tx - 7, 0, tz - 7, tx + 7, 8, tz + 7, white);
-        deco(tx - 7.05, 7, tz - 7.05, tx + 7.05, 8, tz + 7.05, sky);
+        deco(tx - 7.05, 7, tz - 7.05, tx + 7.05, 7.9, tz + 7.05, sky);
         const shaft = c.addMesh(new THREE.Mesh(lib.own(new THREE.CylinderGeometry(3.4, 4, 13, 12)), white)); shaft.position.set(tx, 14.5, tz); shaft.castShadow = true;
         solid(tx - 3.4, 8, tz - 3.4, tx + 3.4, 21, tz + 3.4, null);
         const cab = c.addMesh(new THREE.Mesh(lib.own(new THREE.CylinderGeometry(6.4, 5.2, 5, 8)), cmat('#9fd4ff', { opacity: 0.75, rough: 0.05, metal: 0.3, emissive: '#5ab0ff', ei: 0.15 }))); cab.position.set(tx, 24, tz);
