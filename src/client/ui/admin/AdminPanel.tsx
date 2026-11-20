@@ -1,4 +1,4 @@
-// The admin login and panel: announce, message of the day, players (go to, bring, mute, rename, kick, ban),
+// The admin login and panel. Two tabs: Analytics (AdminAnalytics.tsx) and Manage: announce, message of the day, players (go to, bring, mute, rename, kick, ban),
 // bans, clearing chat, account info and password resets.
 
 import { useState, type FormEvent } from 'react';
@@ -7,10 +7,11 @@ import { GAMES } from '../../../shared/games';
 import type { AdminState } from '../../../shared/protocol';
 import { toast } from '../../state/hud';
 import { useApp } from '../app';
-import { Button, Dialog, Head, Icon, Panel, Screen, Tag } from '../kit';
+import { Button, Dialog, Head, Icon, Panel, Screen, Seg, Tag } from '../kit';
 import { hopTo } from '../flow';
 import { playerPos } from '../social/actions';
-import { adminAct, adminLogin, adminStore, closeAdmin } from './admin';
+import { adminAct, adminLogin, adminStore, closeAdmin, loadStats } from './admin';
+import { AdminAnalytics } from './AdminAnalytics';
 
 const ago = (t: number) => { const mn = Math.round(Math.max(0, Date.now() - t) / 60000); return mn < 1 ? 'just now' : mn < 60 ? `${mn} min ago` : mn < 1440 ? `${Math.round(mn / 60)} h ago` : `${Math.round(mn / 1440)} d ago`; };
 const left = (t: number) => { if (!t) return 'for good'; const mn = Math.max(1, Math.round((t - Date.now()) / 60000)); return mn < 60 ? `${mn} min left` : mn < 1440 ? `${Math.round(mn / 60)} h left` : `${Math.round(mn / 1440)} d left`; };
@@ -96,6 +97,7 @@ export function AdminPanel() {
     const [acU, setAcU] = useState('');
     const [acP, setAcP] = useState('');
     const [clearSure, setClearSure] = useState(false);
+    const [tab, setTab] = useState<'manage' | 'stats'>('manage');
     const motdText = motd ?? S?.motd ?? '';
     const opts = { reason: reason.trim().slice(0, 120), muteMins, banMins, net: banNet };
     const foot = (
@@ -104,12 +106,16 @@ export function AdminPanel() {
                 <Button tone="berry" onClick={() => { adminAct('clear'); setClearSure(false); }}>Yes, clear everyone's chat</Button>
                 <Button tone="paper" onClick={() => setClearSure(false)}>No</Button>
             </> : <Button tone="paper" icon="broom" onClick={() => setClearSure(true)}>Clear everyone's chat</Button>}
-            <Button tone="sky" icon="refresh" onClick={() => adminAct('state')}>Refresh</Button>
+            <Button tone="sky" icon="refresh" onClick={() => (tab === 'stats' ? loadStats() : adminAct('state'))}>Refresh</Button>
             <Button id="admOut" tone="berry" icon="logout" onClick={() => adminAct('logout')}>Log out</Button>
         </>
     );
     return (
         <Screen className="admpanel" label="Admin panel" title="Admin" icon="shield" onBack={closeAdmin} backLabel="Close" foot={foot}>
+            <div className="admtabs">
+                <Seg label="Admin section" value={tab} onChange={setTab} options={[{ value: 'manage', label: <><Icon name="shield" /> Manage</> }, { value: 'stats', label: <><Icon name="ranking" /> Analytics</> }]} />
+            </div>
+            {tab === 'stats' ? <AdminAnalytics /> : <>
             {note && <p className="admnote wk-note wk-note--grape" role="status"><Icon name="shield" tone="grape" />{note}</p>}
             <div className="admgrid">
                 <Panel ribbon="Announcement" icon="megaphone" tone="grape" className="admsec">
@@ -160,6 +166,7 @@ export function AdminPanel() {
                     </div>
                 </Panel>
             </div>
+            </>}
         </Screen>
     );
 }

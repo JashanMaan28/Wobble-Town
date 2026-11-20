@@ -278,6 +278,59 @@
 .admnone { padding: 14px; color: var(--wk-ink-2); }
 .adm-foot { justify-content: flex-end; }
 
+/* the analytics tab */
+.admtabs { display: flex; justify-content: center; margin-bottom: 16px; }
+.admtabs .wk-seg__opt .wk-ico { width: 20px; height: 20px; vertical-align: -4px; }
+.admload { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 40px; color: var(--wk-ink-2); }
+.admtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.admtiles--sm { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.admtile { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; min-width: 0; }
+.admtile span { font-size: 13px; color: var(--wk-ink-2); }
+.admtile b { font: 400 32px/1.1 var(--wk-font-d); color: var(--wk-ink); }
+.admtiles--sm .admtile b { font-size: 24px; }
+.admtile small { font-size: 12px; color: var(--wk-ink-2); overflow-wrap: anywhere; }
+.admh { margin: 14px 0 6px; font: 400 16px var(--wk-font-d); color: var(--wk-ink); }
+.admh:first-child { margin-top: 4px; }
+.admsmall { margin-top: 8px; font-size: 13px; }
+.admstats code { font-size: 13px; padding: 0 4px; border-radius: 4px; background: rgba(29, 35, 80, 0.08); }
+
+/* bar charts: one hue, thin bars with rounded tops on a quiet baseline */
+.admchart { position: relative; margin: 12px 0 0; padding-left: 40px; }
+.admchart__max { position: absolute; left: 0; top: -6px; width: 34px; text-align: right; font-size: 12px; color: var(--wk-ink-3); }
+.admchart__plot { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 150px; border-top: 1px dashed rgba(29, 35, 80, 0.18); border-bottom: 2px solid rgba(29, 35, 80, 0.35); }
+.admchart__col { flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; min-width: 0; outline: none; cursor: default; border-radius: 4px; }
+.admchart__col i { display: block; width: min(100%, 26px); background: var(--wk-sky-d); border-radius: 4px 4px 0 0; transition: background 120ms; }
+.admchart__col i.is-zero { height: 2px !important; background: rgba(29, 35, 80, 0.15); }
+.admchart__col.is-hot i:not(.is-zero), .admchart__col:focus-visible i:not(.is-zero) { background: var(--wk-ink); }
+.admchart__col:focus-visible { box-shadow: 0 0 0 2px var(--wk-sky-d); }
+.admchart__tip { position: absolute; top: 4px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; padding: 6px 10px; border-radius: 10px; background: var(--wk-ink); color: #fff; font-size: 12px; white-space: nowrap; pointer-events: none; z-index: 2; }
+.admchart__tip b { font: 400 18px var(--wk-font-d); }
+.admchart__x { display: flex; gap: 2px; margin-top: 4px; }
+.admchart__x span { position: relative; flex: 1 1 0; min-width: 0; height: 16px; font-size: 11px; color: var(--wk-ink-2); white-space: nowrap; }
+.admchart__x em { position: absolute; left: 50%; transform: translateX(-50%); font-style: normal; }
+.admchart__x span:first-child em { left: 0; transform: none; }
+.admchart__x span:last-child em { left: auto; right: 0; transform: none; }
+
+/* labelled horizontal bars */
+.admrows { display: flex; flex-direction: column; gap: 6px; }
+.admrows__row { display: grid; grid-template-columns: minmax(90px, 9em) 1fr auto; align-items: center; gap: 10px; font-size: 14px; }
+.admrows__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wk-ink); }
+.admrows__track { height: 14px; border-radius: 4px; background: rgba(29, 35, 80, 0.08); overflow: hidden; }
+.admrows__track i { display: block; height: 100%; min-width: 2px; background: var(--wk-sky-d); border-radius: 0 4px 4px 0; }
+.admrows__v { font-weight: 700; color: var(--wk-ink); white-space: nowrap; }
+.admrows__v small { font-weight: 400; color: var(--wk-ink-2); }
+.admmeter { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.admmeter b { font-size: 15px; color: var(--wk-ink); }
+.admstats .wk-note { margin-bottom: 10px; }
+@media (max-width: 560px) {
+    .admtiles { grid-template-columns: repeat(2, 1fr); }
+    .admtile b { font-size: 26px; }
+    .admrows__row { grid-template-columns: minmax(70px, 7em) 1fr auto; font-size: 13px; }
+    .admchart__x span.is-minor em { display: none; }
+    .admchart { padding-left: 28px; }
+    .admchart__max { width: 22px; }
+}
+
 /* ---------- smaller screens ---------- */
 @media (max-width: 900px) {
     .ps, .ps--match { grid-template-columns: 1fr; }

@@ -86,7 +86,15 @@ Settings → Variables and Secrets). `ADMIN_PASSWORD` is already set on this Wor
 | `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN` | A monthly limit on TURN. Cloudflare bills TURN past 1,000 GB a month and has no switch to stop there, so with the account ID and an API token that has "Account Analytics: Read", the server reads this month's usage and switches TURN off at the limit until the next month. Both must be for the account that owns the TURN key. `TURN_MONTHLY_GB_LIMIT` changes the limit (default 950). If the usage can't be read, TURN stays off |
 | `GOOGLE_CLIENT_ID` | Password recovery through Google sign-in |
 
-`/api/status` on the deployed address shows who is online, which rooms exist, and this month's TURN usage against the limit.
+`/api/status` on the deployed address shows who is online, which rooms exist, and this month's TURN
+usage against the limit (`turn` is `null` until both the TURN key and the limit's secrets are set
+and the usage has been read once).
+
+The admin panel's **Analytics** tab shows players online now and over the last 24 hours, players,
+matches and new accounts day by day, matches per game, today's free-plan budget, TURN (which secrets
+are missing, the month's usage, the last error) and account numbers. The server counts these itself
+(`src/server/daily.ts`, kept in the World's storage for 35 days) and reads the accounts from D1;
+counting started with that version, so earlier days are empty.
 
 ## Free-plan budget
 

@@ -32,6 +32,9 @@ let pending: Promise<IceServer[]> | null = null;
 let usage: { gb: number; at: number; month: string } | null = null;
 let usageTriedAt = 0;
 let usagePending: Promise<number | null> | null = null;
+/** why the last usage reading or credentials request failed ('' when it worked), for the admin panel */
+let usageErr = '';
+let turnErr = '';
 
 /** what a client should use. Never throws: on any problem it's STUN only. */
 export async function iceServers(env: Env, now = Date.now()): Promise<IceServer[]> {
@@ -47,6 +50,34 @@ export async function iceServers(env: Env, now = Date.now()): Promise<IceServer[
 /** how much TURN this account has used this month and the limit, as last read (null = no limit set up, or nothing read yet) */
 export function turnUsage(env: Env): { gb: number; limit: number; at: number } | null {
     return usage && limitOf(env) !== null ? { gb: usage.gb, limit: limitOf(env)!, at: usage.at } : null;
+}
+
+export interface TurnReport {
+    /** TURN_KEY_ID and TURN_KEY_API_TOKEN are both set */
+    key: boolean;
+    /** CF_ACCOUNT_ID and CF_ANALYTICS_TOKEN are both set */
+    counting: boolean;
+    /** the names of the secrets that aren't set (never their values) */
+    missing: string[];
+    /** handing out TURN credentials right now */
+    on: boolean;
+    gb: number | null; limit: number | null; at: number;
+    /** why the usage couldn't be read, or why credentials failed */
+    error: string;
+}
+
+/** everything the admin panel shows about TURN. Reads the usage first if the last reading is old. */
+export async function turnReport(env: Env, now = Date.now()): Promise<TurnReport> {
+    const names = ['TURN_KEY_ID', 'TURN_KEY_API_TOKEN', 'CF_ACCOUNT_ID', 'CF_ANALYTICS_TOKEN'] as const;
+    const missing = names.filter(n => !env[n]?.trim());
+    const key = !missing.includes('TURN_KEY_ID') && !missing.includes('TURN_KEY_API_TOKEN');
+    const counting = !missing.includes('CF_ACCOUNT_ID') && !missing.includes('CF_ANALYTICS_TOKEN');
+    const over = counting ? await overLimit(env, now) : false;
+    return {
+        key, counting, missing: [...missing], on: key && !over && now - failedAt >= RETRY_MS,
+        gb: usage?.gb ?? null, limit: limitOf(env), at: usage?.at ?? 0,
+        error: (counting ? usageErr : '') || (key ? turnErr : ''),
+    };
 }
 
 /** the monthly limit in GB, or null when counting isn't set up */
@@ -67,6 +98,7 @@ async function overLimit(env: Env, now: number): Promise<boolean> {
             usageTriedAt = now;
             usagePending = readUsage(env.CF_ACCOUNT_ID!.trim(), env.CF_ANALYTICS_TOKEN!.trim(), month, now).then((gb) => {
                 if (gb === null) return null;
+                usageErr = '';
                 const was = usage ? usage.gb >= limit : null;
                 usage = { gb, at: now, month };
                 if (was !== (gb >= limit)) console.log(`TURN usage this month: ${gb.toFixed(1)} GB of ${limit} GB · TURN is ${gb >= limit ? 'off until next month' : 'on'}`);
@@ -98,7 +130,8 @@ async function readUsage(account: string, token: string, month: string, now: num
         // no rows = nothing used yet
         return (acct.callsTurnUsageAdaptiveGroups?.[0]?.sum?.egressBytes ?? 0) / 1e9;
     } catch (e) {
-        console.warn('TURN usage could not be read, so TURN stays off to keep inside the free allowance:', e instanceof Error ? e.message.slice(0, 200) : String(e));
+        usageErr = e instanceof Error ? e.message.slice(0, 200) : String(e);
+        console.warn('TURN usage could not be read, so TURN stays off to keep inside the free allowance:', usageErr);
         return null;
     }
 }
@@ -127,15 +160,17 @@ async function fetchTurn(keyId: string, token: string, now: number): Promise<Ice
             } else list.push({ urls, username: s.username, credential: s.credential });
         }
         cache = { list, until: now + TTL_S * 1000 - MARGIN_MS };
+        turnErr = '';
         return list;
     } catch (e) {
         // the shape of what was pasted, never the values: a key ID is 32 hex characters, its API token 64
         const shape = (s: string) => `${s.length} chars, ${/^[0-9a-f]+$/i.test(s) ? 'hex' : 'not hex'}`;
         console.warn('TURN credentials failed, using STUN only:', e instanceof Error ? e.message : String(e), `· TURN_KEY_ID is ${shape(keyId)} · TURN_KEY_API_TOKEN is ${shape(token)}`);
         failedAt = now;
+        turnErr = 'TURN credentials failed: ' + (e instanceof Error ? e.message : String(e)).slice(0, 160);
         return [STUN];
     }
 }
 
 /** for tests */
-export function resetIceCache(): void { cache = null; failedAt = 0; pending = null; usage = null; usageTriedAt = 0; usagePending = null; }
+export function resetIceCache(): void { cache = null; failedAt = 0; pending = null; usage = null; usageTriedAt = 0; usagePending = null; usageErr = ''; turnErr = ''; }

@@ -21,7 +21,7 @@ export default {
         if (url.pathname === '/api/status') {
             if (req.method !== 'GET') return json({ ok: false, e: 'Use GET' }, 405);
             const s = await env.WORLD.get(env.WORLD.idFromName('world')).status();
-            return json({ ok: true, online: s.online, games: s.games });
+            return json({ ok: true, online: s.online, games: s.games, turn: s.turn });
         }
         if (url.pathname.startsWith('/api/')) return handleApi(req, env, url.pathname.slice(5));
         return new Response('Not found', { status: 404, headers: CORS });

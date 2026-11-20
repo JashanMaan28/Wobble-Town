@@ -1,0 +1,240 @@
+// The admin panel's Analytics tab: who's on now, the last days, games, the free-plan budget, TURN and
+// accounts. The server sends everything in one message (AdminStats); this only draws it.
+//
+// Charts are plain HTML bars in one hue (every chart has one series, so no legend): each bar shows
+// its value on hover or keyboard focus, and reads it out to screen readers.
+
+import { useEffect, useMemo, useState } from 'react';
+import { useStore } from 'zustand';
+import { GAMES } from '../../../shared/games';
+import type { AdminStats, DayStats } from '../../../shared/protocol';
+import { Bar, Note, Panel, Seg, Spinner, Tag } from '../kit';
+import { adminStore, loadStats } from './admin';
+
+/** Cloudflare's free plan: requests a day for Durable Objects (20 WebSocket messages count as one) */
+const FREE_REQUESTS = 100_000;
+/** refresh while the tab is open */
+const EVERY_MS = 30_000;
+
+const fmt = (n: number) => n.toLocaleString();
+const dayLabel = (day: string) => new Date(day + 'T00:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const ago = (t: number, now: number) => { const mn = Math.round(Math.max(0, now - t) / 60000); return mn < 1 ? 'just now' : mn < 60 ? `${mn} min ago` : `${Math.round(mn / 60)} h ago`; };
+const gameName = (g: string) => (g === 'town' ? 'Town' : GAMES[g as keyof typeof GAMES]?.name ?? g);
+const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
+/** what Cloudflare counts as Durable Object requests: messages / 20, plus each connection */
+const requests = (d: DayStats) => Math.ceil(d.msgs / 20) + d.joins;
+
+interface Point { label: string; tip: string; v: number }
+
+/** vertical bars, one per point, with sparse labels under them */
+function Columns({ points, name }: { points: Point[]; name: string }) {
+    const [hot, setHot] = useState<number | null>(null);
+    const max = Math.max(1, ...points.map((p) => p.v));
+    // labels under some bars only: about 7 on a wide screen, about 4 on a phone (the rest are hidden there)
+    const every = Math.max(1, Math.ceil(points.length / 7)), few = Math.max(1, Math.ceil(points.length / 4));
+    return (
+        <figure className="admchart" aria-label={name}>
+            <div className="admchart__max" aria-hidden="true">{fmt(max)}</div>
+            <div className="admchart__plot" onMouseLeave={() => setHot(null)}>
+                {points.map((p, i) => (
+                    <div key={i} className={'admchart__col' + (hot === i ? ' is-hot' : '')} tabIndex={0} role="img" aria-label={`${p.tip}: ${fmt(p.v)}`}
+                        onMouseEnter={() => setHot(i)} onFocus={() => setHot(i)} onBlur={() => setHot(null)}>
+                        <i style={{ height: `${(p.v / max) * 100}%` }} className={p.v ? '' : 'is-zero'} />
+                    </div>
+                ))}
+                {hot !== null && points[hot] && (
+                    <div className="admchart__tip" style={{ left: `${((hot + 0.5) / points.length) * 100}%` }} aria-hidden="true">
+                        <b>{fmt(points[hot].v)}</b><span>{points[hot].tip}</span>
+                    </div>
+                )}
+            </div>
+            <div className="admchart__x" aria-hidden="true">
+                {points.map((p, i) => {
+                    const last = i === points.length - 1, show = i % every === 0 || last;
+                    return <span key={i} className={show && !last && (i % few !== 0 || points.length - 1 - i < few) ? 'is-minor' : undefined}>{show && <em>{p.label}</em>}</span>;
+                })}
+            </div>
+        </figure>
+    );
+}
+
+/** horizontal bars with the name and value written out */
+function Rows({ rows, empty }: { rows: { name: string; v: number; note?: string }[]; empty: string }) {
+    const max = Math.max(1, ...rows.map((r) => r.v));
+    if (!rows.some((r) => r.v > 0)) return <div className="admnone">{empty}</div>;
+    return (
+        <div className="admrows">
+            {rows.map((r) => (
+                <div key={r.name} className="admrows__row">
+                    <span className="admrows__name">{r.name}</span>
+                    <span className="admrows__track" aria-hidden="true"><i style={{ width: `${(r.v / max) * 100}%` }} /></span>
+                    <span className="admrows__v">{fmt(r.v)}{r.note && <small> · {r.note}</small>}</span>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
+    return <div className="admtile wk-card wk-card--static"><span>{label}</span><b>{value}</b>{sub && <small>{sub}</small>}</div>;
+}
+
+type Metric = 'players' | 'peak' | 'matches' | 'requests' | 'signups';
+
+function Days({ S }: { S: AdminStats }) {
+    const [metric, setMetric] = useState<Metric>('players');
+    const [range, setRange] = useState<7 | 14 | 30>(14);
+    const points = useMemo<Point[]>(() => {
+        if (metric === 'signups') {
+            const list = S.accounts?.newByDay ?? [];
+            return list.slice(-Math.min(range, list.length)).map((d) => ({ label: dayLabel(d.day), tip: `New accounts, ${dayLabel(d.day)}`, v: d.n }));
+        }
+        const what = { players: 'Different players', peak: 'Most online at once', matches: 'Matches started', requests: 'Requests (estimate)' }[metric];
+        return S.days.slice(-range).map(({ day, s }) => ({
+            label: dayLabel(day), tip: `${what}, ${dayLabel(day)}`,
+            v: metric === 'players' ? s.players : metric === 'peak' ? s.peak : metric === 'matches' ? sum(s.matches) : requests(s),
+        }));
+    }, [S, metric, range]);
+    return (
+        <Panel ribbon="Day by day" icon="ranking" tone="sky" className="admsec">
+            <div className="admline">
+                <Seg label="How many days" value={range} onChange={setRange} options={[{ value: 7, label: '7 d' }, { value: 14, label: '14 d' }, { value: 30, label: '30 d' }]} />
+                <Seg label="What to show" value={metric} onChange={setMetric} options={[
+                    { value: 'players', label: 'Players' }, { value: 'peak', label: 'Most online' }, { value: 'matches', label: 'Matches' },
+                    { value: 'signups', label: 'New accounts', title: 'At most 14 days' }, { value: 'requests', label: 'Requests' },
+                ]} />
+            </div>
+            <Columns points={points} name="Day by day" />
+            <p className="wk-muted admsmall">Days are UTC. Players are counted once a day per device or account. The server started counting when this tab was added, so older days are empty.</p>
+        </Panel>
+    );
+}
+
+function Hours({ S }: { S: AdminStats }) {
+    const points = useMemo<Point[]>(() => {
+        const byDay = new Map(S.days.map((d) => [d.day, d.s]));
+        const out: Point[] = [];
+        for (let i = 23; i >= 0; i--) {
+            const t = S.now - i * 3_600_000, d = new Date(t);
+            const v = byDay.get(d.toISOString().slice(0, 10))?.hours[d.getUTCHours()] ?? 0;
+            const label = d.toLocaleTimeString(undefined, { hour: 'numeric' });
+            out.push({ label, tip: `Most online, ${label}${i === 0 ? ' (this hour)' : ''}`, v });
+        }
+        return out;
+    }, [S]);
+    return (
+        <Panel ribbon="Last 24 hours" icon="clock" tone="grape" className="admsec">
+            <Columns points={points} name="Most players online in each hour, last 24 hours" />
+            <p className="wk-muted admsmall">The most players online at once in each hour, in your time.</p>
+        </Panel>
+    );
+}
+
+function Games({ S, range }: { S: AdminStats; range: number }) {
+    const days = S.days.slice(-range), ids = Object.keys(GAMES);
+    const rows = ids.map((g) => ({ name: gameName(g), v: days.reduce((n, d) => n + (d.s.matches[g] ?? 0), 0), note: S.zones[g] ? `${S.zones[g]} playing now` : undefined }))
+        .sort((a, b) => b.v - a.v);
+    const wins = S.accounts ? ids.map((g) => ({ name: gameName(g), v: S.accounts!.winsByGame[g] ?? 0 })).sort((a, b) => b.v - a.v) : [];
+    return (
+        <Panel ribbon="Games" icon="games" tone="tang" className="admsec">
+            <h4 className="admh">Matches started, last {range} days</h4>
+            <Rows rows={rows} empty="No matches yet" />
+            {S.accounts && <>
+                <h4 className="admh">Wins by players with accounts, all time</h4>
+                <Rows rows={wins} empty="No wins yet" />
+            </>}
+        </Panel>
+    );
+}
+
+function Budget({ S }: { S: AdminStats }) {
+    const today = S.days.at(-1)!.s, used = requests(today), share = used / FREE_REQUESTS;
+    return (
+        <Panel ribbon="Free-plan budget today" icon="bolt" tone="sun" className="admsec">
+            <div className="admmeter">
+                <Bar value={share} tone={share > 0.8 ? 'berry' : share > 0.5 ? 'tang' : 'sky'} label="Requests used today" />
+                <b>{fmt(used)} of {fmt(FREE_REQUESTS)} requests ({Math.round(share * 1000) / 10}%)</b>
+            </div>
+            <p className="wk-muted admsmall">
+                {fmt(today.msgs)} messages from players (Cloudflare counts 20 as one request) and {fmt(today.joins)} connections.
+                {today.relay > 0 && ` ${fmt(today.relay)} match messages went through the server because two players couldn't connect directly.`}
+                {' '}Account requests (logins, saves, leaderboards) aren't counted here. Resets at 00:00 UTC.
+            </p>
+        </Panel>
+    );
+}
+
+function Turn({ S }: { S: AdminStats }) {
+    const T = S.turn;
+    const usage = T.gb !== null && T.limit ? (
+        <div className="admmeter">
+            <Bar value={T.gb / T.limit} tone={T.gb >= T.limit ? 'berry' : T.gb / T.limit > 0.8 ? 'tang' : 'sky'} label="TURN used this month" />
+            <b>{Math.round(T.gb * 100) / 100} GB of {fmt(T.limit)} GB this month</b>
+            <small className="wk-muted">read {ago(T.at, S.now)}</small>
+        </div>
+    ) : null;
+    return (
+        <Panel ribbon="TURN relay" icon="globe" tone="leaf" className="admsec"
+            right={<Tag tone={T.on ? 'leaf' : T.key ? 'berry' : 'sun'}>{T.on ? 'On' : T.key ? 'Off' : 'Not set up'}</Tag>}>
+            {T.missing.length > 0 && (
+                <Note icon="warning" tone="sun">
+                    Missing secret{T.missing.length > 1 ? 's' : ''}: {T.missing.map((m, i) => <span key={m}>{i ? ', ' : ''}<code>{m}</code></span>)}.
+                    {!T.key && ' Without the TURN key, players whose networks block direct links go through the server instead.'}
+                    {T.key && !T.counting && ' Without these, the monthly limit is off and usage isn\'t shown.'}
+                </Note>
+            )}
+            {T.error && <Note icon="warning" tone="berry">{T.error}</Note>}
+            {usage ?? (T.counting && !T.error ? <p className="wk-muted">No reading yet.</p> : null)}
+            {T.counting && T.gb !== null && T.limit && T.gb >= T.limit && <p className="wk-muted admsmall">TURN is off until next month so it stays free.</p>}
+        </Panel>
+    );
+}
+
+function Accounts({ S }: { S: AdminStats }) {
+    const A = S.accounts;
+    if (!A) return <Panel ribbon="Accounts" icon="account" tone="berry" className="admsec"><Note icon="warning" tone="berry">The accounts database didn't answer.</Note></Panel>;
+    return (
+        <Panel ribbon="Accounts" icon="account" tone="berry" className="admsec">
+            <div className="admtiles admtiles--sm">
+                <Tile label="Accounts" value={fmt(A.total)} />
+                <Tile label="Seen today" value={fmt(A.active1d)} />
+                <Tile label="Seen this week" value={fmt(A.active7d)} />
+                <Tile label="Seen in 30 days" value={fmt(A.active30d)} />
+                <Tile label="Logged in" value={fmt(A.logins)} sub="logins that still work" />
+                <Tile label="Hours played" value={fmt(A.hours)} />
+            </div>
+            <h4 className="admh">Most hours played</h4>
+            <Rows rows={A.top.map((t) => ({ name: t.u, v: t.hours }))} empty="Nobody yet" />
+        </Panel>
+    );
+}
+
+export function AdminAnalytics() {
+    const S = useStore(adminStore, (s) => s.stats);
+    useEffect(() => { loadStats(); const t = setInterval(loadStats, EVERY_MS); return () => clearInterval(t); }, []);
+    if (!S) return <div className="admload"><Spinner /> Loading the numbers…</div>;
+    const today = S.days.at(-1)!.s, week = S.days.slice(-7);
+    const where = Object.entries(S.zones).sort((a, b) => b[1] - a[1]).map(([z, n]) => `${n} ${z === 'town' ? 'in town' : 'in ' + gameName(z)}`).join(' · ');
+    return (
+        <div className="admstats">
+            <div className="admtiles">
+                <Tile label="Online now" value={fmt(S.online)} sub={where || 'nobody'} />
+                <Tile label="Most online today" value={fmt(today.peak)} />
+                <Tile label="Players today" value={fmt(today.players)} sub={`${fmt(today.accounts)} with accounts`} />
+                <Tile label="Matches today" value={fmt(sum(today.matches))} sub={`${fmt(week.reduce((n, d) => n + sum(d.s.matches), 0))} this week`} />
+                <Tile label="New accounts" value={fmt(S.accounts?.newByDay.slice(-7).reduce((n, d) => n + d.n, 0) ?? 0)} sub="this week" />
+            </div>
+            <Days S={S} />
+            <div className="admgrid">
+                <Hours S={S} />
+                <Budget S={S} />
+            </div>
+            <div className="admgrid">
+                <Games S={S} range={30} />
+                <Turn S={S} />
+            </div>
+            <Accounts S={S} />
+            <p className="wk-muted admsmall">Updated {ago(S.now, Date.now())} · refreshes every 30 seconds while this tab is open.</p>
+        </div>
+    );
+}

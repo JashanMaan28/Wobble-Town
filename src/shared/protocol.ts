@@ -141,7 +141,52 @@ export type S2C =
     | { t: 'banned'; reason: string; until: number }
     | { t: 'rename'; name: string; user: string; filter?: boolean }
     | { t: 'tp'; x: number; y: number; z: number; by: string }
-    | { t: 'admin'; ok: boolean; e?: string; out?: boolean; note?: string; state?: AdminState };
+    | { t: 'admin'; ok: boolean; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats };
+
+/** one UTC day of what the server counted (the World keeps the last 35) */
+export interface DayStats {
+    /** the most players online at once */
+    peak: number;
+    /** different players (by player key) and different accounts that connected */
+    players: number; accounts: number;
+    /** connections that got in */
+    joins: number;
+    /** messages players sent the server: Cloudflare counts 20 of them as one request */
+    msgs: number;
+    /** match messages relayed through the server (players whose networks couldn't connect directly) */
+    relay: number;
+    /** matches started, per game */
+    matches: Record<string, number>;
+    /** the most players online in each UTC hour (24 entries) */
+    hours: number[];
+}
+
+export interface AdminStats {
+    now: number;
+    online: number;
+    /** people in each game right now ('town' too) */
+    zones: Record<string, number>;
+    /** oldest first, keyed by 'YYYY-MM-DD' (UTC); today is the last */
+    days: { day: string; s: DayStats }[];
+    accounts: {
+        total: number;
+        /** new accounts per UTC day, last 14 days, oldest first */
+        newByDay: { day: string; n: number }[];
+        active1d: number; active7d: number; active30d: number;
+        /** logins that haven't run out */
+        logins: number;
+        /** hours played by everyone with an account (from the minutes stat) */
+        hours: number;
+        /** matches won by account holders, per game (from the w_<game> stats) */
+        winsByGame: Record<string, number>;
+        /** most hours played */
+        top: { u: string; hours: number }[];
+    } | null;
+    turn: {
+        key: boolean; counting: boolean; missing: string[]; on: boolean;
+        gb: number | null; limit: number | null; at: number; error: string;
+    };
+}
 
 export interface AdminState {
     motd: string;
