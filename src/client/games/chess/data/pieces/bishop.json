@@ -1,0 +1,11 @@
+{
+  "id": "bishop",
+  "name": "Bishop",
+  "description": "Slides any distance diagonally.",
+  "tier": 2,
+  "cost": 3,
+  "hp": 1,
+  "moves": [
+    { "offsets": [[1, 1]], "symmetry": "all", "slide": true }
+  ]
+}

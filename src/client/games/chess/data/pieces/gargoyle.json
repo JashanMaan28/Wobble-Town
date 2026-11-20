@@ -1,0 +1,13 @@
+{
+  "id": "gargoyle",
+  "name": "Gargoyle",
+  "description": "Steps one tile straight or leaps two diagonally. After a move that doesn't attack, it turns to stone until your next turn and can't be harmed.",
+  "tier": 3,
+  "cost": 5,
+  "hp": 2,
+  "moves": [
+    { "offsets": [[0, 1]], "symmetry": "all" },
+    { "offsets": [[2, 2]], "symmetry": "all" }
+  ],
+  "abilities": ["stone_skin"]
+}

@@ -1,0 +1,11 @@
+{
+  "id": "knight",
+  "name": "Knight",
+  "description": "Leaps in an L shape, over anything in the way.",
+  "tier": 2,
+  "cost": 3,
+  "hp": 1,
+  "moves": [
+    { "offsets": [[1, 2]], "symmetry": "all" }
+  ]
+}

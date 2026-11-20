@@ -1,0 +1,12 @@
+{
+  "id": "acolyte",
+  "name": "Acolyte",
+  "description": "Glides up to two tiles diagonally. At the start of your turn, heals every wounded ally next to it by 1.",
+  "tier": 2,
+  "cost": 3,
+  "hp": 2,
+  "moves": [
+    { "offsets": [[1, 1]], "symmetry": "all", "range": 2 }
+  ],
+  "abilities": ["mend"]
+}

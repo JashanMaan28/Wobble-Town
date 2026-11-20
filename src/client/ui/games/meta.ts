@@ -8,7 +8,7 @@ import { isSvg } from '../../icons/svg';
 import type { Hue } from '../kit';
 
 const TONE: Record<GameId, Hue> = {
-    kart: 'sun', brawl: 'grape', strike: 'berry', soccer: 'leaf', prop: 'sky', beds: 'tang', smash: 'leaf', camo: 'berry', cards: 'grape', wings: 'sky',
+    kart: 'sun', brawl: 'grape', strike: 'berry', soccer: 'leaf', prop: 'sky', beds: 'tang', smash: 'leaf', camo: 'berry', cards: 'grape', wings: 'sky', chess: 'tang',
 };
 const SHORT: Partial<Record<GameId, string>> = { prop: 'Prop Hunt', camo: 'Paint & Seek' };
 

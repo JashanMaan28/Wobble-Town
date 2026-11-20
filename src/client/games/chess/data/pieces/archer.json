@@ -1,0 +1,14 @@
+{
+  "id": "archer",
+  "name": "Archer",
+  "description": "Steps one tile any direction and looses an arrow at the first enemy up to 3 tiles further along that line. Can also shoot an enemy in line without moving.",
+  "abilities": ["volley"],
+  "tier": 2,
+  "cost": 4,
+  "moves": [
+    { "offsets": [[0, 1]], "symmetry": "all", "mode": "move" },
+    { "offsets": [[1, 1]], "symmetry": "all", "mode": "move" },
+    { "offsets": [[0, 1]], "symmetry": "all", "mode": "ranged", "range": 3 },
+    { "offsets": [[1, 1]], "symmetry": "all", "mode": "ranged", "range": 3 }
+  ]
+}
