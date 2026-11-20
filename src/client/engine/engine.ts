@@ -28,6 +28,11 @@ export interface Scene {
     bloom?(): readonly [number, number] | null;
     /** how bright to draw this scene (tone-mapping exposure). Leave it out for 1.0. Read every frame, so it can change (day and night). */
     exposure?(): number;
+    /**
+     * draw the frame yourself (your own post-processing). Called instead of the engine's render and bloom; draw to
+     * the screen (render target null). `width`/`height` are the canvas size in CSS pixels.
+     */
+    render?(renderer: THREE.WebGLRenderer, width: number, height: number): void;
     /** the graphics quality changed (shadow map size, fog, how many bots) */
     onQuality?(q: QualityTier, spec: QualitySpec): void;
     /** the "Reset Character" button */
@@ -163,8 +168,9 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
                 if (Math.abs(sc.camera.far - f) > 0.5) { sc.camera.far = f; sc.camera.updateProjectionMatrix(); }
             }
             if (sc.exposure) renderer.toneMappingExposure = sc.exposure();
-            const bp = QUALITY[quality].bloom && bloom.supported && sc.bloom ? sc.bloom() : null;
-            if (bp) bloom.render(sc.scene, sc.camera, bp[0], bp[1]);
+            const bp = !sc.render && QUALITY[quality].bloom && bloom.supported && sc.bloom ? sc.bloom() : null;
+            if (sc.render) sc.render(renderer, w, h);
+            else if (bp) bloom.render(sc.scene, sc.camera, bp[0], bp[1]);
             else { renderer.setRenderTarget(null); renderer.clear(); renderer.render(sc.scene, sc.camera); }
         } else { renderer.setRenderTarget(null); renderer.clear(); }
         input.endFrame();

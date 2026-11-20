@@ -1,0 +1,12 @@
+{
+  "id": "dark_knight",
+  "name": "Dark Knight",
+  "description": "Leaps like a Knight. Enemies landing on the two squares it threatens ahead are struck at once.",
+  "tier": 3,
+  "cost": 5,
+  "hp": 2,
+  "moves": [
+    { "offsets": [[1, 2]], "symmetry": "all" }
+  ],
+  "abilities": ["shadow_zone"]
+}

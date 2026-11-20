@@ -1,0 +1,13 @@
+{
+  "id": "shieldbearer",
+  "name": "Shieldbearer",
+  "description": "A cheap wall of iron. Steps forward or sideways and strikes only straight ahead.",
+  "tier": 1,
+  "cost": 2,
+  "hp": 2,
+  "moves": [
+    {"offsets": [[0, 1]], "mode": "move"},
+    {"offsets": [[1, 0]], "symmetry": "mirror", "mode": "move"},
+    {"offsets": [[0, 1]], "mode": "capture"}
+  ]
+}

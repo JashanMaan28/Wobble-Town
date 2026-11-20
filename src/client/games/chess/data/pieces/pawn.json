@@ -1,0 +1,14 @@
+{
+  "id": "pawn",
+  "name": "Pawn",
+  "description": "Steps forward; two tiles on its first move. Captures diagonally forward.",
+  "tier": 1,
+  "cost": 1,
+  "promotes": true,
+  "hp": 1,
+  "moves": [
+    { "offsets": [[0, 1]], "mode": "move" },
+    { "offsets": [[0, 1]], "mode": "move", "range": 2, "firstMoveOnly": true },
+    { "offsets": [[1, 1]], "symmetry": "mirror", "mode": "capture" }
+  ]
+}
