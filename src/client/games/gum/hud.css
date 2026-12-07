@@ -1,0 +1,58 @@
+/* The Wobble Gum HUD. Class names start with gum-; colours and shapes come from the Wobble kit (--wk-*). */
+.gum-hud { position: absolute; inset: 0; z-index: var(--wk-z-game); pointer-events: none; font-family: var(--wk-font); color: var(--wk-on-plate); }
+.gum-hud .wk-btn, .gum-hud .wk-tab { pointer-events: auto; }
+
+.gum-purse { position: absolute; top: var(--wk-safe-t); left: var(--wk-safe-l); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.gum-coins { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 6px 16px 8px 10px; border-radius: var(--wk-r-pill); font-size: var(--wk-fs-xl); }
+.gum-coins .wk-num { font-size: 26px; line-height: 1; }
+.gum-gain { position: absolute; left: 100%; top: 8px; margin-left: 10px; white-space: nowrap; font: 400 24px/1 var(--wk-font-d); color: var(--wk-sun); -webkit-text-stroke: 5px var(--wk-ink); paint-order: stroke fill; animation: gum-rise 1.3s ease-out forwards; }
+@keyframes gum-rise { 0% { transform: translateY(14px) scale(0.6); opacity: 0; } 18% { transform: translateY(4px) scale(1.15); opacity: 1; } 70% { opacity: 1; } 100% { transform: translateY(-6px) scale(1); opacity: 0; } }
+
+.gum-where { position: absolute; top: var(--wk-safe-t); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: min(560px, 60vw); text-align: center; }
+.gum-zone { display: flex; flex-direction: column; align-items: center; padding: 6px 20px 8px; border-radius: var(--wk-r-sm); }
+.gum-zone b { font: 400 22px/1.1 var(--wk-font-d); letter-spacing: 0.5px; }
+.gum-zone span { font-size: var(--wk-fs-xs); color: var(--wk-on-plate-2); }
+.gum-next { display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px 6px; border-radius: var(--wk-r-pill); font-size: var(--wk-fs-sm); }
+.gum-next b { color: var(--wk-sun-l); }
+.gum-next.is-ready { background: linear-gradient(180deg, var(--wk-leaf), var(--wk-leaf-d)); color: var(--wk-white); }
+.gum-next.is-ready b { color: var(--wk-white); }
+
+.gum-msg { position: absolute; top: 132px; left: 50%; transform: translateX(-50%); max-width: 86vw; text-align: center; }
+
+.gum-meter { position: absolute; left: 50%; bottom: calc(var(--wk-safe-b) + 6px); transform: translateX(-50%); width: min(420px, 62vw); padding: 8px 14px 10px; border-radius: var(--wk-r-sm); display: flex; flex-direction: column; gap: 6px; }
+.gum-meter__top { display: flex; align-items: center; gap: 8px; font-size: var(--wk-fs); }
+.gum-meter__n { margin-left: auto; font-size: var(--wk-fs-lg); }
+.gum-meter__sub { display: flex; justify-content: space-between; gap: 10px; font-size: var(--wk-fs-xs); color: var(--wk-on-plate-2); }
+.gum-meter__sub span { display: inline-flex; align-items: center; gap: 5px; }
+.gum-dot { display: inline-block; width: 16px; height: 16px; flex: none; border-radius: 50%; border: 3px solid var(--wk-ink); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.6); }
+.gum-dot--lg { width: 40px; height: 40px; border-width: var(--wk-line); box-shadow: inset 0 5px 0 rgba(255, 255, 255, 0.55), inset 0 -5px 0 rgba(0, 0, 40, 0.14); }
+.gum-dot--ico { display: inline-flex; align-items: center; justify-content: center; background: var(--wk-berry-l); color: var(--wk-ink); }
+
+.gum-side { position: absolute; right: var(--wk-safe-r); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.gum-sell { font-size: var(--wk-fs-lg); }
+
+.gum-overlay { position: absolute; inset: 0; pointer-events: auto; display: flex; align-items: center; justify-content: center; background: rgba(20, 24, 70, 0.35); padding: 12px; }
+.gum-shop { width: min(560px, 100%); max-height: min(620px, 92vh); display: flex; flex-direction: column; gap: 10px; padding: 16px; color: var(--wk-ink); }
+.gum-shop__head { display: flex; align-items: center; gap: 10px; }
+.gum-shop .wk-tabs { flex-wrap: nowrap; gap: 6px; }
+.gum-shop .wk-tab { min-height: 40px; padding: 4px 12px 7px; font-size: var(--wk-fs); }
+.gum-shop__coins { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font: 400 var(--wk-fs-lg)/1 var(--wk-font-d); white-space: nowrap; }
+.gum-shop__note { margin: 0; font-size: var(--wk-fs-sm); color: var(--wk-ink-2); }
+.gum-list { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding: 2px 4px 6px 2px; }
+.gum-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--wk-white); border: 3px solid var(--wk-ink); border-radius: var(--wk-r-sm); }
+.gum-row.is-locked { opacity: 0.6; background: var(--wk-paper-2); }
+.gum-row__txt { display: flex; flex-direction: column; min-width: 0; margin-right: auto; }
+.gum-row__txt b { font: 400 var(--wk-fs-lg)/1.15 var(--wk-font-d); }
+.gum-row__txt span { font-size: var(--wk-fs-sm); color: var(--wk-ink-2); }
+.gum-lock { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--wk-ink-2); }
+
+@media (max-width: 720px), (max-height: 480px) {
+    .gum-zone b { font-size: 17px; }
+    .gum-next { font-size: var(--wk-fs-xs); }
+    .gum-meter { width: min(300px, 44vw); padding: 6px 10px 8px; }
+    .gum-meter__sub { display: none; }
+    .gum-msg { top: 104px; font-size: var(--wk-fs-sm); }
+    .gum-side { top: calc(var(--wk-safe-t) + 58px); right: auto; left: var(--wk-safe-l); transform: none; gap: 6px; align-items: flex-start; }
+    .gum-sell { font-size: var(--wk-fs); min-height: 40px; padding: 4px 12px 7px; }
+    .gum-where { max-width: 42vw; }
+}
