@@ -1,27 +1,40 @@
-// Wobble Gum: blow a bubble, sell it for coins, buy bigger flavours, and let the bubble carry you up to the next
-// floating island. There is no winner and no end: it's a place you drop into, alone or with whoever else is there.
-// Everyone simulates only themselves and tells the others where they are and how big their bubble is.
+// Wobble Gum: blow a bubble, sell it for coins, buy bigger flavours, and hop from cloud to cloud up to the next
+// floating island. Eggs stand on some islands and hatch pets that multiply your coins; pets can be fused into shinies
+// and traded; a rebirth starts the climb again with a lasting boost. There is no winner and no end: it's a place you
+// drop into, alone or with whoever else is there. Everyone simulates only themselves and tells the others where they
+// are, how big their bubble is and which pets follow them.
 
 import * as THREE from 'three';
 import { CameraRig, Character, Effects, GRAV, MaterialLib, Sky, WALK, World, signTex, type Engine, type QualitySpec, type QualityTier, type Scene, type Solid, type TouchButton } from '../../engine';
 import type { MatchContext } from '../types';
+import type { Json } from '../../../shared/protocol';
 import {
-    AIR_SPEED, FLAVORS, GUMS, ISLE, PUFF, THICK, ZONES, bubbleFor, bubbleRadius, firstVisit, jumpArc, jumpHeight, pickupValue, readSave, sellValue, short, zonePos,
-    type Save,
+    AIR_SPEED, FLAVORS, GUMS, ISLE, PUFF, THICK, ZONES, bubbleFor, bubbleRadius, cloudsOf, firstVisit, jumpArc, jumpHeight, pickupValue, readSave, rebirthCoins, rebirthCost,
+    rebirthPuff, rebirthZone, sellValue, short, zonePos, type Save,
 } from './data';
-import { CAPSULES, MAX_EQUIPPED, RARITY, bestPets, petById, petMult, rank, rollPet, type Pet } from './pets';
-import { PetTrail } from './petMesh';
-import { gumActions, gumHud, initialHud, type ShopTab } from './store';
+import {
+    EGGS, FUSE, MAX_EQUIPPED, RARITY, SHINY_CHANCE, SLOT_PRICES, bestPets, maxPets, petById, petCode, petMult, rank, readCode, rollPet, type Pet, type PetInst,
+} from './pets';
+import { PetTrail, freePet, makePet } from './petMesh';
+import { gumActions, gumHud, initialHud, resetActions, type PetsTab, type ShopTab } from './store';
 
 /** someone else in the world */
 interface Remote { ch: Character; trail: PetTrail; ball: THREE.Mesh; mat: THREE.MeshStandardMaterial; x: number; y: number; z: number; yaw: number; bubble: number; r: number; seen: number }
 interface Coin { m: THREE.Mesh; x: number; y: number; z: number; zone: number; back: number }
 /** where things stand on an island */
-interface Isle { x: number; y: number; z: number; stall: { x: number; z: number }; ground: Solid }
+interface Isle { x: number; y: number; z: number; stall: { x: number; z: number } }
+/** something to stand on: solid only from above */
+interface Plat { s: Solid; y: number }
+interface EggStand { tier: number; zone: number; x: number; y: number; z: number; mesh: THREE.Group }
+/** an egg being opened: it rattles, bursts, and the pets hang in the air for a moment */
+interface Hatching { t: number; egg: EggStand; items: { inst: PetInst; pet: Pet; isNew: boolean }[]; best: number; shown: THREE.Group[]; beam: THREE.Mesh | null; burst: boolean }
+interface Trade { peer: string; phase: 'out' | 'in' | 'open'; mine: number[]; theirs: { k: string; s: 0 | 1 }[]; ready: boolean; theirReady: boolean; theirSig: string; agreed: string }
 
 const SEND = 1 / 12;
 const SELL_R = 9;
+const EGG_R = 8;
 const MAX_REMOTES = 15;
+const MAX_OFFER = 8;
 const num = (v: unknown): v is number => typeof v === 'number' && isFinite(v);
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
@@ -30,7 +43,7 @@ export class GumMatch implements Scene {
     camera = new THREE.PerspectiveCamera(70, 1, 0.5, 4200);
     world = new World();
     private lib = new MaterialLib();
-    private rig = new CameraRig();
+    rig = new CameraRig();
     private engine: Engine | null = null;
     private sky: Sky | null = null;
     private fx: Effects | null = null;
@@ -42,19 +55,29 @@ export class GumMatch implements Scene {
     private ballMat!: THREE.MeshStandardMaterial;
     private ballR = 0;
     private ballGeo = new THREE.SphereGeometry(1, 24, 16);
-    private isles: Isle[] = [];
+    private beamGeo = new THREE.CylinderGeometry(3.2, 0.6, 22, 16, 1, true);
+    isles: Isle[] = [];
+    private plats: Plat[] = [];
+    eggs: EggStand[] = [];
     private coins: Coin[] = [];
-    private remotes = new Map<string, Remote>();
-    private trail = new PetTrail(this.scene, petById);
+    remotes = new Map<string, Remote>();
+    private trail = new PetTrail(this.scene);
     private offs: (() => void)[] = [];
     private buttons: TouchButton[] = [];
     save: Save;
     /** the arc for the bubble I hold now, and the one I took off with */
     private arc = jumpArc(0);
     private air = jumpArc(0);
+    /** where I come back to after a fall, and the height of the last thing I stood on */
+    private cp = { x: 0, y: 0, z: 0 };
+    private floorY = 0;
     private near = false;
+    private nearEgg: EggStand | null = null;
+    private hatching: Hatching | null = null;
+    private trade: Trade | null = null;
     private puffT = 0;
-    private touchBlow = false;
+    /** how long E has been held: holding it keeps opening eggs */
+    private useT = 0;
     private fullSaid = false;
     private sendT = 0;
     private dirty = false;
@@ -77,17 +100,25 @@ export class GumMatch implements Scene {
         this.scene.add(this.sun); this.scene.add(this.sun.target);
         this.scene.fog = this.fog;
         if (ctx.mesh) this.offs.push(ctx.mesh.on('message', (from, d) => this.onMessage(from, d)));
-        gumActions.sell = () => this.sell();
-        gumActions.buyFlavor = (i) => this.buyFlavor(i);
-        gumActions.buyGum = (i) => this.buyGum(i);
-        gumActions.warp = (i) => this.warp(i);
-        gumActions.shop = (tab) => this.openShop(tab);
-        gumActions.blow = (on) => { this.touchBlow = on; };
-        gumActions.pets = (open) => { gumHud.setState({ petsOpen: open, shop: null }); this.engine?.sound.click(); };
-        gumActions.summon = (tier, n) => this.summon(tier, n);
-        gumActions.equip = (id) => this.equip(id);
-        gumActions.equipBest = () => { this.save.eq = bestPets(this.save.pets); this.petsChanged(); };
-        gumActions.closeReveal = () => gumHud.setState({ reveal: null });
+        const A = gumActions;
+        A.sell = () => this.sell();
+        A.buyFlavor = (i) => this.buyFlavor(i);
+        A.buyGum = (i) => this.buyGum(i);
+        A.warp = (i) => this.warp(i);
+        A.shop = (tab) => this.openShop(tab);
+        A.rebirth = () => this.rebirth();
+        A.pets = (tab) => this.openPets(tab);
+        A.hatch = (n) => this.hatch(n);
+        A.equip = (id) => this.equip(id);
+        A.equipBest = () => { this.save.eq = bestPets(this.save.inv); this.petsChanged(); };
+        A.release = (id) => this.release(id);
+        A.fuse = (k) => this.fuse(k);
+        A.buySlots = () => this.buySlots();
+        A.tradeAsk = (peer) => this.tradeAsk(peer);
+        A.tradeAnswer = (yes) => this.tradeAnswer(yes);
+        A.tradeToggle = (id) => this.tradeToggle(id);
+        A.tradeReady = (on) => this.tradeReady(on);
+        A.tradeCancel = () => this.tradeEnd('You cancelled the trade', true);
     }
 
     // ---------- the Scene ----------
@@ -103,31 +134,30 @@ export class GumMatch implements Scene {
 
         this.me = new Character({
             parent: this.scene, world: this.world, avatar: this.ctx.myAvatar, name: this.ctx.nameOf(this.ctx.me),
-            spawn: (_ch, out) => { const p = this.isles[this.save.at]!; out.set(p.x, p.y + 0.3, p.z); },
+            spawn: (_ch, out) => { out.set(this.cp.x, this.cp.y + 0.3, this.cp.z); },
             hooks: {
                 jump: (ch) => {
                     // the bubble decides how high: a faster take-off, and it floats on the way
                     this.air = this.arc;
                     ch.body.vy = this.air.v;
-                    const big = Math.min(1, this.air.h / 400);
+                    const big = Math.min(1, this.air.h / 300);
                     engine.sound.tone(260 + big * 120, 0.18 + big * 0.5, 'triangle', 0.06, 520 + big * 700);
                 },
                 land: () => engine.sound.land(),
                 step: () => engine.sound.step(),
-                touch: (_ch, s) => { if (s.tag && s.tag[0] === 'z') this.arrive(Number(s.tag.slice(1))); },
+                touch: (_ch, s) => this.touched(s),
             },
         });
         this.me.body.killY = -1e9;
-        const p = this.isles[this.save.at]!;
-        this.me.place(p.x, p.y + 0.3, p.z, 0);
+        this.goTo(this.save.at);
         const ball = this.makeBall(FLAVORS[this.save.flavor]!.col);
         this.ball = ball.ball; this.ballMat = ball.mat;
         this.me.av.root.add(this.ball);
         this.setArc();
-        this.trail.set(this.save.eq);
+        this.trail.set(this.eqCodes());
 
         const inp = engine.input;
-        this.offs.push(inp.pushBindings({ gBlow: ['KeyF'], gShop: ['KeyB'], gPets: ['KeyP'] }));
+        this.offs.push(inp.pushBindings({ gBlow: ['KeyF'], gShop: ['KeyB'], gPets: ['KeyP'], gOpen3: ['KeyR'] }));
         inp.wantLock = false;
         inp.touch.showBuiltIn('use', false);
         this.buttons.push(inp.touch.addButton({ action: 'gBlow', label: 'BLOW', big: true }));
@@ -149,21 +179,29 @@ export class GumMatch implements Scene {
     // ---------- the Match ----------
     start(): void {
         const s = this.save;
-        this.say(s.top > 0 || s.coins > 0 ? `Welcome back to ${ZONES[s.at]!.name}` : 'Hold Click or F to blow a bubble · a bigger bubble jumps higher', 5);
+        this.say(s.top > 0 || s.coins > 0 || s.rebirths > 0 ? `Welcome back to ${ZONES[s.at]!.name}` : 'Hold Click or F to blow a bubble · a bigger bubble jumps higher');
     }
 
-    onPeerLeft(id: string): void { this.dropRemote(id); this.sync(); }
+    onPeerLeft(id: string): void {
+        if (this.trade?.peer === id) this.tradeEnd('They left · trade cancelled', false);
+        this.dropRemote(id); this.sync();
+    }
 
     // ---------- building the islands ----------
     private build(): void {
         const W = this.world, L = this.lib, n = ZONES.length;
-        const white = L.get('#ffffff'), trunk = L.get('#8b5a3c'), post = L.get('#e9ecef');
+        const white = L.get('#ffffff'), trunk = L.get('#8b5a3c'), post = L.get('#e9ecef'), stone = L.get('#ced4da');
+        const cloudM = L.get('#ffffff', { rough: 0.9 }), puffM = L.get('#eef6ff', { rough: 0.9 });
         const coinGeo = L.own(new THREE.CylinderGeometry(1.1, 1.1, 0.3, 14)); coinGeo.rotateX(Math.PI / 2);
         const coinMat = L.own(new THREE.MeshStandardMaterial({ color: '#ffd43b', emissive: '#ff9f1a', emissiveIntensity: 0.5, roughness: 0.3, metalness: 0.6 }));
         const leafGeo = L.own(new THREE.SphereGeometry(3.4, 14, 10));
-        const leafMats = FLAVORS.map((f) => L.own(new THREE.MeshStandardMaterial({ color: f.col, roughness: 0.35, flatShading: true })));
+        const leafMats = FLAVORS.slice(0, 8).map((f) => L.own(new THREE.MeshStandardMaterial({ color: f.col, roughness: 0.35, flatShading: true })));
+        const eggGeo = L.own(new THREE.SphereGeometry(1, 18, 14)), spotGeo = L.own(new THREE.SphereGeometry(0.34, 8, 6));
         let seed = 1234567;
         const rnd = (): number => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+        const plat = (x0: number, z0: number, x1: number, z1: number, y: number, thick: number, tag: string): void => {
+            this.plats.push({ s: W.solid(x0, y - thick, z0, x1, y, z1, null, { tag }), y });
+        };
 
         for (let i = 0; i < n; i++) {
             const Z = ZONES[i]!, c = zonePos(i), y = c.y;
@@ -182,7 +220,7 @@ export class GumMatch implements Scene {
             // the island: lawn, edge, and soil hanging below
             W.deco(c.x - ISLE, y - 1.2, c.z - ISLE, c.x + ISLE, y, c.z + ISLE, L.get(Z.top));
             W.deco(c.x - ISLE, y - THICK, c.z - ISLE, c.x + ISLE, y - 1.2, c.z + ISLE, L.get(Z.side));
-            const ground = W.solid(c.x - ISLE, y - THICK, c.z - ISLE, c.x + ISLE, y, c.z + ISLE, null, { tag: 'z' + i });
+            plat(c.x - ISLE, c.z - ISLE, c.x + ISLE, c.z + ISLE, y, THICK, 'z' + i);
             const soil = L.get(Z.soil);
             W.deco(c.x - ISLE + 4, y - THICK - 5, c.z - ISLE + 4, c.x + ISLE - 4, y - THICK, c.z + ISLE - 4, soil);
             W.deco(c.x - ISLE + 10, y - THICK - 10, c.z - ISLE + 10, c.x + ISLE - 10, y - THICK - 5, c.z + ISLE - 10, soil);
@@ -205,13 +243,43 @@ export class GumMatch implements Scene {
             const np = at(-ISLE + 2.9, 0);
             this.sign(np.x, y + 8.2, np.z, 16, 3, Z.name.toUpperCase(), `ISLAND ${i + 1} OF ${n}`, Z.sign, ax.x, ax.z);
 
-            // the launch pad at the edge facing the next island, and a sign saying what it takes
+            // the launch pad at the edge facing the next island, a sign saying what the hops take, and the clouds
             if (i + 1 < n) {
                 const N = ZONES[i + 1]!;
                 box(ISLE - 8, 0, -4, ISLE - 0.5, 0.14, 4, L.get(N.top, { emissive: N.top, ei: 0.35, noShadow: true }));
                 box(ISLE - 2.4, 0, -9.3, ISLE - 1.8, 7, -8.7, post, true);
                 const q = at(ISLE - 2.5, -9);
-                this.sign(q.x, y + 8, q.z, 12, 2.4, `UP: ${N.name.toUpperCase()}`, `JUMP WITH A BUBBLE OF ${bubbleFor(N.y - Z.y)}`, N.sign, -ax.x, -ax.z);
+                this.sign(q.x, y + 8, q.z, 12, 2.4, `UP: ${N.name.toUpperCase()}`, `HOP THE CLOUDS · BUBBLE OF ${bubbleFor(Z.rise)}`, N.sign, -ax.x, -ax.z);
+                const restM = L.get(N.top, { emissive: N.top, ei: 0.3 });
+                for (const cl of cloudsOf(i)) {
+                    const h = cl.half;
+                    W.deco(cl.x - h, cl.y - 1.6, cl.z - h, cl.x + h, cl.y, cl.z + h, cl.rest ? restM : cloudM);
+                    W.deco(cl.x - h * 0.7, cl.y - 3.2, cl.z - h * 0.7, cl.x + h * 0.7, cl.y - 1.6, cl.z + h * 0.7, puffM);
+                    W.deco(cl.x - h * 1.25, cl.y - 1.3, cl.z - h * 0.5, cl.x + h * 1.25, cl.y - 0.3, cl.z + h * 0.5, puffM);
+                    plat(cl.x - h, cl.z - h, cl.x + h, cl.z + h, cl.y, 1.6, cl.rest ? 'r' : 'c');
+                }
+            }
+
+            // an egg stand, on the right side, on the islands that have one
+            const tier = EGGS.findIndex((e) => e.zone === i);
+            if (tier >= 0) {
+                const E = EGGS[tier]!, ep = at(-3, -(ISLE - 8));
+                box(-5.2, 0, -(ISLE - 8) - 2.2, -0.8, 1.2, -(ISLE - 8) + 2.2, stone, true);
+                box(-4.6, 1.2, -(ISLE - 8) - 1.6, -1.4, 1.5, -(ISLE - 8) + 1.6, L.get(E.col, { emissive: E.col, ei: 0.3 }));
+                const g = new THREE.Group();
+                const shell = new THREE.Mesh(eggGeo, L.own(new THREE.MeshStandardMaterial({ color: E.col, roughness: 0.3, emissive: E.col, emissiveIntensity: 0.15 })));
+                shell.scale.set(1.7, 2.2, 1.7); shell.castShadow = true; g.add(shell);
+                const sm2 = L.own(new THREE.MeshStandardMaterial({ color: E.col2, roughness: 0.4 }));
+                for (let k = 0; k < 9; k++) {
+                    const a = k * 2.4, v = -0.6 + (k % 5) * 0.32, r = Math.sqrt(1 - v * v);
+                    const sp2 = new THREE.Mesh(spotGeo, sm2); sp2.position.set(Math.cos(a) * r * 1.66, v * 2.16, Math.sin(a) * r * 1.66); g.add(sp2);
+                }
+                g.position.set(ep.x, y + 3.7, ep.z);
+                this.scene.add(g);
+                for (const a of [-6.6, 0.6]) box(a - 0.25, 0, -(ISLE - 3.4) - 0.25, a + 0.25, 8, -(ISLE - 3.4) + 0.25, post, true);
+                const es = at(-3, -(ISLE - 3.7));
+                this.sign(es.x, y + 8.6, es.z, 10, 2.4, E.name.toUpperCase(), `${short(E.price)} COINS · PRESS E`, Z.sign, pp.x, pp.z);
+                this.eggs.push({ tier, zone: i, x: ep.x, y: y + 3.7, z: ep.z, mesh: g });
             }
 
             // gumball trees in the corners
@@ -225,23 +293,14 @@ export class GumMatch implements Scene {
 
             // coins lying about
             for (let k = 0; k < 6; k++) {
-                const p = at((rnd() * 2 - 1) * (ISLE - 9), (rnd() * 2 - 1) * (ISLE - 9));
+                const p = at((rnd() * 2 - 1) * (ISLE - 9), (rnd() * 2 - 1) * (ISLE - 12));
                 if (Math.hypot(p.x - c.x, p.z - c.z) < 5) continue;
                 const m = new THREE.Mesh(coinGeo, coinMat);
                 m.position.set(p.x, y + 2.4, p.z);
                 this.scene.add(m);
                 this.coins.push({ m, x: p.x, y, z: p.z, zone: i, back: 0 });
             }
-            this.isles.push({ x: c.x, y, z: c.z, stall, ground });
-        }
-
-        // clouds round the lower islands
-        const cloud = L.get('#ffffff', { opacity: 0.82, noShadow: true });
-        for (let k = 0; k < 26; k++) {
-            const a = rnd() * Math.PI * 2, r = 170 + rnd() * 260, y = -30 + rnd() * 520, w = 22 + rnd() * 30, d = 14 + rnd() * 18;
-            const x = Math.cos(a) * r, z = Math.sin(a) * r;
-            W.deco(x - w / 2, y, z - d / 2, x + w / 2, y + 5, z + d / 2, cloud);
-            W.deco(x - w / 4, y + 5, z - d / 4, x + w / 3, y + 9, z + d / 3, cloud);
+            this.isles.push({ x: c.x, y, z: c.z, stall });
         }
     }
 
@@ -275,9 +334,12 @@ export class GumMatch implements Scene {
     }
 
     // ---------- the rules ----------
-    private setArc(): void { this.arc = jumpArc(this.save.bubble); }
+    setArc(): void { this.arc = jumpArc(this.save.bubble); }
+    private boost(): number { return petMult(this.save.inv, this.save.eq) * rebirthCoins(this.save.rebirths); }
+    private eqCodes(): string[] { const s = this.save; return s.eq.map((id) => s.inv.find((p) => p.id === id)).filter((p): p is PetInst => !!p).map(petCode); }
 
-    private say(text: string, _secs = 3): void { gumHud.setState({ msg: { id: ++this.msgId, text } }); }
+    private say(text: string): void { gumHud.setState({ msg: { id: ++this.msgId, text } }); }
+    private no(text: string): void { this.say(text); this.engine?.sound.tone(180, 0.15, 'square', 0.04); }
 
     private earn(coins: number): void {
         if (coins <= 0) return;
@@ -285,28 +347,48 @@ export class GumMatch implements Scene {
         gumHud.setState({ gain: { id: ++this.msgId, text: '+' + short(coins) } });
     }
 
-    private sync(): void {
+    sync(): void {
         const s = this.save, f = FLAVORS[s.flavor]!, here = ZONES[s.at]!, nz = ZONES[s.at + 1];
-        const need = nz ? bubbleFor(nz.y - here.y) : 0;
+        const need = nz ? bubbleFor(here.rise) : 0, T = this.trade;
         gumHud.setState({
             coins: s.coins, bubble: s.bubble, cap: f.cap, flavor: s.flavor, gum: s.gum, zone: s.at, top: s.top, jump: Math.round(jumpHeight(s.bubble)),
             next: nz ? { name: nz.name, need, fits: f.cap >= need } : null,
-            sell: this.near ? { value: sellValue(s.bubble, s.at, petMult(s.eq)), mult: here.mult } : null,
-            others: this.remotes.size,
-            pets: { ...s.pets }, eq: s.eq.slice(), mult: petMult(s.eq), rolls: s.rolls,
+            sell: this.near ? { value: sellValue(s.bubble, s.at, this.boost()), mult: here.mult } : null,
+            egg: this.nearEgg ? { tier: this.nearEgg.tier } : null,
+            players: [...this.remotes.keys()].map((id) => ({ id, name: this.ctx.nameOf(id) })),
+            inv: s.inv.slice(), eq: s.eq.slice(), seen: s.seen.slice(), rolls: s.rolls, slots: s.slots, maxPets: maxPets(s.slots), boost: this.boost(), rebirths: s.rebirths,
+            trade: T ? { phase: T.phase, name: this.ctx.nameOf(T.peer), mine: T.mine.slice(), theirs: T.theirs.map(petCode), ready: T.ready, theirReady: T.theirReady } : null,
         });
+    }
+
+    /** put me on island i */
+    private goTo(i: number): void {
+        const p = this.isles[i]!;
+        this.cp.x = p.x; this.cp.y = p.y; this.cp.z = p.z; this.floorY = p.y;
+        this.me.place(p.x, p.y + 0.3, p.z);
+        this.me.snap(); this.rig.snap();
+    }
+
+    /** landed on something */
+    private touched(s: Solid): void {
+        const tag = s.tag; if (!tag) return;
+        this.floorY = s.y1;
+        if (tag === 'r') { if (this.cp.y !== s.y1) { this.cp.x = (s.x0 + s.x1) / 2; this.cp.y = s.y1; this.cp.z = (s.z0 + s.z1) / 2; this.engine?.sound.pop(); this.say('Checkpoint cloud!'); } }
+        else if (tag[0] === 'z') this.arrive(Number(tag.slice(1)));
     }
 
     /** landed on island i */
     private arrive(i: number): void {
-        const s = this.save;
-        if (!(i >= 0 && i < ZONES.length) || i === s.at) return;
+        const s = this.save, p = this.isles[i];
+        if (!p) return;
+        this.cp.x = p.x; this.cp.y = p.y; this.cp.z = p.z;
+        if (i === s.at) return;
         s.at = i; this.dirty = true;
         if (i > s.top) {
             s.top = i;
-            const Z = ZONES[i]!, bonus = firstVisit(i), p = this.isles[i]!;
-            this.earn(bonus);
-            this.say(`New island: ${Z.name}! Bubbles sell for ×${Z.mult} here`, 5);
+            const Z = ZONES[i]!;
+            this.earn(Math.floor(firstVisit(i) * rebirthCoins(s.rebirths)));
+            this.say(`New island: ${Z.name}! Bubbles sell for ×${Z.mult} here`);
             this.fx?.confetti(this.me.x, p.y, this.me.z, 90);
             this.engine?.sound.win();
             this.writeSave(true);
@@ -318,10 +400,10 @@ export class GumMatch implements Scene {
         const s = this.save, cap = FLAVORS[s.flavor]!.cap;
         this.puffT = PUFF;
         if (s.bubble >= cap) {
-            if (!this.fullSaid) { this.fullSaid = true; this.say(s.flavor < FLAVORS.length - 1 ? 'Your bubble is full · sell it, or jump with it' : 'Your bubble is full'); }
+            if (!this.fullSaid) { this.fullSaid = true; this.say('Your bubble is full · sell it, or jump with it'); }
             return;
         }
-        s.bubble = Math.min(cap, s.bubble + GUMS[s.gum]!.power);
+        s.bubble = Math.min(cap, s.bubble + Math.max(1, Math.floor(GUMS[s.gum]!.power * rebirthPuff(s.rebirths))));
         this.fullSaid = false; this.dirty = true;
         const f = s.bubble / cap;
         this.engine?.sound.tone(280 + f * 520, 0.1, 'sine', 0.05, 380 + f * 620);
@@ -334,7 +416,7 @@ export class GumMatch implements Scene {
         const s = this.save;
         if (!this.near) { this.say('Stand at the SELL stand to sell your bubble'); return; }
         if (s.bubble <= 0) { this.say('Blow a bubble first'); return; }
-        const coins = sellValue(s.bubble, s.at, petMult(s.eq));
+        const coins = sellValue(s.bubble, s.at, this.boost());
         s.bubble = 0; this.fullSaid = false;
         this.earn(coins);
         const snd = this.engine?.sound;
@@ -345,7 +427,7 @@ export class GumMatch implements Scene {
     private buyFlavor(i: number): void {
         const s = this.save, f = FLAVORS[i];
         if (!f || i !== s.flavor + 1) return;
-        if (s.coins < f.price) { this.say(`You need ${short(f.price - s.coins)} more coins`); this.engine?.sound.tone(180, 0.15, 'square', 0.04); return; }
+        if (s.coins < f.price) { this.no(`You need ${short(f.price - s.coins)} more coins`); return; }
         s.coins -= f.price; s.flavor = i; this.fullSaid = false;
         this.ballMat.color.set(f.col); this.ballMat.emissive.set(f.col);
         this.say(`${f.name}! Your bubble now holds ${short(f.cap)}`);
@@ -356,78 +438,298 @@ export class GumMatch implements Scene {
     private buyGum(i: number): void {
         const s = this.save, g = GUMS[i];
         if (!g || i !== s.gum + 1) return;
-        if (s.coins < g.price) { this.say(`You need ${short(g.price - s.coins)} more coins`); this.engine?.sound.tone(180, 0.15, 'square', 0.04); return; }
+        if (s.coins < g.price) { this.no(`You need ${short(g.price - s.coins)} more coins`); return; }
         s.coins -= g.price; s.gum = i;
-        this.say(`${g.name}! Every puff adds ${short(g.power)}`);
+        this.say(`${g.name}! Every puff adds ${short(Math.floor(g.power * rebirthPuff(s.rebirths)))}`);
         this.engine?.sound.spawn();
         this.sync(); this.writeSave(true);
     }
 
     private warp(i: number): void {
-        const s = this.save, p = this.isles[i];
-        if (!p || i > s.top) return;
+        const s = this.save;
+        if (!this.isles[i] || i > s.top) return;
         s.at = i; this.dirty = true;
-        this.me.place(p.x, p.y + 0.3, p.z);
-        this.me.snap(); this.rig.snap();
+        this.goTo(i);
         this.engine?.sound.spawn();
         gumHud.setState({ shop: null });
         this.sync();
     }
 
-    private openShop(tab: ShopTab | null): void { gumHud.setState({ shop: tab, petsOpen: false }); this.engine?.sound.click(); }
+    /** start the climb again: coins, flavour, gum and islands go; pets stay; coins and puffs are boosted for good */
+    private rebirth(): void {
+        const s = this.save, z = rebirthZone(s.rebirths), cost = rebirthCost(s.rebirths);
+        if (s.top < z) { this.no(`Reach ${ZONES[z]!.name} to rebirth`); return; }
+        if (s.coins < cost) { this.no(`You need ${short(cost - s.coins)} more coins`); return; }
+        s.rebirths++; s.coins = 0; s.bubble = 0; s.flavor = 0; s.gum = 0; s.top = 0; s.at = 0; this.fullSaid = false;
+        this.ballMat.color.set(FLAVORS[0]!.col); this.ballMat.emissive.set(FLAVORS[0]!.col);
+        this.goTo(0);
+        this.setArc();
+        gumHud.setState({ shop: null });
+        this.say(`Rebirth ${s.rebirths}! Coins ×${rebirthCoins(s.rebirths)} and puffs ×${rebirthPuff(s.rebirths)} for good`);
+        this.fx?.confetti(this.me.x, this.me.y, this.me.z, 160);
+        this.rig.shake = 1;
+        this.engine?.sound.win();
+        this.sync(); this.writeSave(true);
+    }
+
+    private openShop(tab: ShopTab | null): void { gumHud.setState({ shop: tab, petsOpen: null }); this.engine?.sound.click(); }
+    private openPets(tab: PetsTab | null): void { gumHud.setState({ petsOpen: tab, shop: null }); this.engine?.sound.click(); }
 
     // ---------- pets ----------
     private petsChanged(): void {
-        this.trail.set(this.save.eq);
+        const s = this.save;
+        s.eq = s.eq.filter((id) => s.inv.some((p) => p.id === id));
+        this.trail.set(this.eqCodes());
         this.dirty = true;
         this.sync(); this.writeSave(false);
     }
 
+    private addPet(k: string, shiny: 0 | 1): PetInst {
+        const s = this.save, inst: PetInst = { id: s.next++, k, s: shiny };
+        s.inv.push(inst);
+        if (!s.seen.includes(k)) s.seen.push(k);
+        return inst;
+    }
+
     /** take a pet along, or leave it at home */
-    private equip(id: string): void {
+    private equip(id: number): void {
         const s = this.save, i = s.eq.indexOf(id);
         if (i >= 0) s.eq.splice(i, 1);
-        else if (!s.pets[id]) return;
+        else if (!s.inv.some((p) => p.id === id)) return;
         else { if (s.eq.length >= MAX_EQUIPPED) s.eq.shift(); s.eq.push(id); }
         this.engine?.sound.click();
         this.petsChanged();
     }
 
-    /** open `n` capsules of kind `tier` */
-    private summon(tier: number, n: number): void {
-        const s = this.save, C = CAPSULES[tier], snd = this.engine?.sound;
-        if (!C || !(n >= 1 && n <= 10) || gumHud.getState().reveal) return;
-        if (s.top < C.zone) { this.say(`Reach ${ZONES[C.zone]!.name} to open the ${C.name}`); return; }
-        const cost = C.price * n;
-        if (s.coins < cost) { this.say(`You need ${short(cost - s.coins)} more coins`); snd?.tone(180, 0.15, 'square', 0.04); return; }
-        s.coins -= cost; s.rolls += n;
-        const items: { pet: string; isNew: boolean }[] = [];
-        let best = 0, top: Pet | null = null;
-        for (let i = 0; i < n; i++) {
-            const p = rollPet(tier, Math.random());
-            items.push({ pet: p.id, isNew: !s.pets[p.id] });
-            s.pets[p.id] = (s.pets[p.id] ?? 0) + 1;
-            if (!top || rank(p.rarity) > rank(top.rarity)) { top = p; best = i; }
-        }
-        // the best ones come along by themselves
-        s.eq = bestPets(s.pets);
-        gumHud.setState({ reveal: { id: ++this.msgId, tier, items, best } });
+    private release(id: number): void {
+        const s = this.save, i = s.inv.findIndex((p) => p.id === id);
+        if (i < 0 || this.trade?.mine.includes(id)) return;
+        s.inv.splice(i, 1);
+        this.engine?.sound.pop();
+        this.petsChanged();
+    }
+
+    /** five plain pets of one kind become one shiny */
+    private fuse(k: string): void {
+        const s = this.save, busy = this.trade?.mine ?? [];
+        const plain = s.inv.filter((p) => p.k === k && !p.s && !busy.includes(p.id));
+        const pet = petById(k);
+        if (!pet || plain.length < FUSE) return;
+        // the ones left at home go first
+        plain.sort((a, b) => (s.eq.includes(a.id) ? 1 : 0) - (s.eq.includes(b.id) ? 1 : 0));
+        const used = new Set(plain.slice(0, FUSE).map((p) => p.id));
+        s.inv = s.inv.filter((p) => !used.has(p.id));
+        this.addPet(k, 1);
+        s.eq = bestPets(s.inv);
+        this.say(`Shiny ${pet.name}! Worth three times as much`);
+        const snd = this.engine?.sound;
+        if (snd) [784, 988, 1318, 1568, 2093].forEach((f, i) => snd.tone(f, 0.2, 'triangle', 0.07, null, i * 0.08));
+        this.fx?.confetti(this.me.x, this.me.y, this.me.z, 70);
         this.petsChanged(); this.writeSave(true);
-        if (!top) return;
-        // the capsule rattles, then pops: the rarer the pet, the longer the fanfare
-        const r = rank(top.rarity);
-        if (snd) {
-            for (let i = 0; i < 6; i++) snd.noise(0.05, 0.05, 700 + i * 180, 3, i * 0.13);
-            snd.tone(200, 0.5, 'sawtooth', 0.03, 900, 0.3);
-            const notes = [523, 659, 784, 1046, 1318, 1568, 2093, 2637].slice(0, 2 + r);
-            notes.forEach((f, i) => snd.tone(f, 0.22, 'triangle', 0.07, null, 0.9 + i * 0.09));
-            if (r >= 4) notes.forEach((f, i) => snd.tone(f * 1.5, 0.3, 'sine', 0.05, null, 1.0 + notes.length * 0.09 + i * 0.07));
+    }
+
+    private buySlots(): void {
+        const s = this.save, price = SLOT_PRICES[s.slots];
+        if (price === undefined) return;
+        if (s.coins < price) { this.no(`You need ${short(price - s.coins)} more coins`); return; }
+        s.coins -= price; s.slots++;
+        this.say(`Pet storage is now ${maxPets(s.slots)}`);
+        this.engine?.sound.spawn();
+        this.sync(); this.writeSave(true);
+    }
+
+    /** open `n` eggs at the stand I'm standing at */
+    private hatch(n: number): void {
+        const s = this.save, egg = this.nearEgg, snd = this.engine?.sound;
+        if (!egg || this.hatching || !(n >= 1 && n <= 3)) return;
+        const E = EGGS[egg.tier]!, cost = E.price * n;
+        if (s.inv.length + n > maxPets(s.slots)) { this.no('Your pet storage is full · release some, or buy more room (P)'); return; }
+        if (s.coins < cost) { this.no(`You need ${short(cost - s.coins)} more coins`); return; }
+        s.coins -= cost; s.rolls += n;
+        // the pets are mine from this moment; the rest is the show
+        const items: Hatching['items'] = [];
+        let best = 0;
+        for (let i = 0; i < n; i++) {
+            const pet = rollPet(egg.tier, Math.random()), isNew = !s.seen.includes(pet.id);
+            const inst = this.addPet(pet.id, Math.random() < SHINY_CHANCE ? 1 : 0);
+            items.push({ inst, pet, isNew });
+            const b = items[best]!;
+            if (rank(pet.rarity) > rank(b.pet.rarity) || (rank(pet.rarity) === rank(b.pet.rarity) && inst.s > b.inst.s)) best = i;
         }
-        if (r >= 3) setTimeout(() => { if (!this.gone) { this.fx?.confetti(this.me.x, this.me.y, this.me.z, 60 + r * 40); this.rig.shake = Math.max(this.rig.shake, r >= 5 ? 1.2 : 0.5); } }, 900);
-        if (r >= 5) {
-            this.ctx.mesh?.send({ w: top.id }, { reliable: true });
-            setTimeout(() => { if (!this.gone) this.engine?.sound.win(); }, 1500);
+        s.eq = bestPets(s.inv);
+        this.hatching = { t: 0, egg, items, best, shown: [], beam: null, burst: false };
+        this.dirty = true;
+        this.sync(); this.writeSave(true);
+        if (snd) { for (let i = 0; i < 6; i++) snd.noise(0.05, 0.05, 700 + i * 180, 3, i * 0.13); snd.tone(200, 0.5, 'sawtooth', 0.03, 900, 0.3); }
+    }
+
+    /** the egg rattles (0.9 s), bursts, and the pets hang there until you've had a look */
+    private stepHatch(dt: number): void {
+        const H = this.hatching, eng = this.engine;
+        if (!H || !eng) return;
+        H.t += dt;
+        const egg = H.egg, top = H.items[H.best]!, r = rank(top.pet.rarity) + (top.inst.s ? 1 : 0);
+        if (!H.burst) {
+            const k = Math.min(1, H.t / 0.9);
+            egg.mesh.rotation.z = Math.sin(H.t * 42) * 0.32 * k;
+            egg.mesh.scale.setScalar(1 + k * 0.35);
+            if (H.t < 0.9) return;
+            H.burst = true;
+            egg.mesh.visible = false;
+            // side by side, facing me
+            const dx = this.me.x - egg.x, dz = this.me.z - egg.z, d = Math.hypot(dx, dz) || 1, px = -dz / d, pz = dx / d, n = H.items.length;
+            H.items.forEach((it, i) => {
+                const g = makePet(it.pet, !!it.inst.s), o = (i - (n - 1) / 2) * 5.2;
+                g.position.set(egg.x + px * o, egg.y, egg.z + pz * o);
+                g.rotation.y = Math.atan2(dx, dz);
+                g.scale.setScalar(0.1);
+                this.scene.add(g); H.shown.push(g);
+            });
+            const col = top.inst.s ? '#fff7c2' : RARITY[top.pet.rarity].col === '#1d2350' ? '#ffd43b' : RARITY[top.pet.rarity].col;
+            const beam = new THREE.Mesh(this.beamGeo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16 + r * 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+            beam.position.set(egg.x, egg.y + 10, egg.z);
+            this.scene.add(beam); H.beam = beam;
+            this.fx?.confetti(egg.x, egg.y - 4, egg.z, 40 + r * 35);
+            if (r >= 3) this.rig.shake = Math.max(this.rig.shake, r >= 5 ? 1.2 : 0.5);
+            const snd = eng.sound, notes = [523, 659, 784, 1046, 1318, 1568, 2093, 2637].slice(0, Math.min(8, 2 + r));
+            notes.forEach((f, i) => snd.tone(f, 0.22, 'triangle', 0.07, null, i * 0.09));
+            if (r >= 4) notes.forEach((f, i) => snd.tone(f * 1.5, 0.3, 'sine', 0.05, null, 0.1 + notes.length * 0.09 + i * 0.07));
+            if (r >= 5) { snd.win(); this.ctx.mesh?.send({ w: petCode(top.inst) }, { reliable: true }); }
+            gumHud.setState({ hatch: { id: ++this.msgId, items: H.items.map((it) => ({ code: petCode(it.inst), isNew: it.isNew })), best: H.best } });
+            this.trail.set(this.eqCodes());
+            return;
         }
+        const u = H.t - 0.9, pop = Math.min(1, u / 0.35), size = 2.3 * (pop < 1 ? pop * (2.2 - 1.2 * pop) : 1);
+        H.shown.forEach((g, i) => {
+            g.scale.setScalar(size * (i === H.best ? 1.15 : 0.9));
+            g.position.y = egg.y + Math.min(1, u / 0.5) * 3.2 + Math.sin(this.t * 3 + i) * 0.3;
+            g.rotation.y += dt * (i === H.best ? 1.6 : 0.8);
+        });
+        if (H.beam) { H.beam.rotation.y += dt * 0.8; H.beam.scale.x = H.beam.scale.z = 1 + Math.sin(this.t * 5) * 0.08; }
+        // a look at it, then on to the next (sooner if you press E again; rare ones stay a little longer)
+        const hold = 2.2 + Math.min(2, r * 0.25), inp = eng.input;
+        const skip = u > 0.6 && (inp.pressed('use') || inp.pressed('gOpen3'));
+        if (u > hold || skip) this.endHatch();
+    }
+
+    private endHatch(): void {
+        const H = this.hatching; if (!H) return;
+        this.hatching = null;
+        for (const g of H.shown) freePet(g);
+        if (H.beam) { H.beam.removeFromParent(); (H.beam.material as THREE.Material).dispose(); }
+        H.egg.mesh.visible = true; H.egg.mesh.rotation.z = 0; H.egg.mesh.scale.setScalar(1);
+        gumHud.setState({ hatch: null });
+    }
+
+    // ---------- trading ----------
+    private tsend(peer: string, m: Record<string, Json>): void { this.ctx.mesh?.send({ tr: m }, { to: peer, reliable: true }); }
+
+    /** both sides of the table as both of us must see it: the lower id's pets first */
+    private tradeSig(): string {
+        const T = this.trade!, s = this.save;
+        const mine = T.mine.map((id) => s.inv.find((p) => p.id === id)).filter((p): p is PetInst => !!p).map(petCode).join(','), theirs = T.theirs.map(petCode).join(',');
+        return this.ctx.me < T.peer ? mine + '|' + theirs : theirs + '|' + mine;
+    }
+
+    private tradeAsk(peer: string): void {
+        if (this.trade) { this.no('Finish your other trade first'); return; }
+        if (!this.remotes.has(peer)) return;
+        this.trade = { peer, phase: 'out', mine: [], theirs: [], ready: false, theirReady: false, theirSig: '', agreed: '' };
+        this.tsend(peer, { t: 'req' });
+        this.engine?.sound.click();
+        this.sync();
+    }
+
+    private tradeAnswer(yes: boolean): void {
+        const T = this.trade;
+        if (!T || T.phase !== 'in') return;
+        if (!yes) { this.tsend(T.peer, { t: 'no' }); this.trade = null; this.sync(); return; }
+        T.phase = 'open';
+        this.tsend(T.peer, { t: 'yes' });
+        gumHud.setState({ petsOpen: 'trade', shop: null });
+        this.sync();
+    }
+
+    private tradeToggle(id: number): void {
+        const T = this.trade, s = this.save;
+        if (!T || T.phase !== 'open' || !s.inv.some((p) => p.id === id)) return;
+        const i = T.mine.indexOf(id);
+        if (i >= 0) T.mine.splice(i, 1); else if (T.mine.length < MAX_OFFER) T.mine.push(id); else { this.no(`Up to ${MAX_OFFER} pets a trade`); return; }
+        T.ready = false; T.theirReady = false; T.agreed = '';
+        this.tsend(T.peer, { t: 'off', o: T.mine.map((q) => petCode(s.inv.find((p) => p.id === q)!)) });
+        this.engine?.sound.click();
+        this.sync();
+    }
+
+    private tradeReady(on: boolean): void {
+        const T = this.trade, s = this.save;
+        if (!T || T.phase !== 'open') return;
+        if (on && !T.mine.length && !T.theirs.length) { this.no('Put a pet on the table first'); return; }
+        if (on && s.inv.length - T.mine.length + T.theirs.length > maxPets(s.slots)) { this.no('Not enough room in your pet storage for this trade'); return; }
+        T.ready = on; T.agreed = on ? this.tradeSig() : T.agreed;
+        this.tsend(T.peer, { t: 'rdy', on, sig: this.tradeSig() });
+        this.engine?.sound.click();
+        this.tradeTry();
+        this.sync();
+    }
+
+    /** the player with the lower id decides the moment; the other follows its word */
+    private tradeTry(): void {
+        const T = this.trade;
+        if (!T || T.phase !== 'open' || this.ctx.me > T.peer) return;
+        const sig = this.tradeSig();
+        if (T.ready && T.theirReady && T.theirSig === sig) { this.tsend(T.peer, { t: 'go', sig }); this.tradeDo(); }
+    }
+
+    private tradeDo(): void {
+        const T = this.trade, s = this.save; if (!T) return;
+        const give = new Set(T.mine);
+        s.inv = s.inv.filter((p) => !give.has(p.id));
+        for (const p of T.theirs) this.addPet(p.k, p.s);
+        s.eq = bestPets(s.inv);
+        this.trade = null;
+        this.say('Trade done!');
+        this.engine?.sound.win();
+        this.fx?.confetti(this.me.x, this.me.y, this.me.z, 60);
+        this.petsChanged(); this.writeSave(true);
+    }
+
+    private tradeEnd(text: string, tell: boolean): void {
+        const T = this.trade; if (!T) return;
+        if (tell) this.tsend(T.peer, { t: 'end' });
+        this.trade = null;
+        this.say(text);
+        this.sync();
+    }
+
+    private onTrade(from: string, m: Record<string, unknown>): void {
+        const T = this.trade, mine = T?.peer === from ? T : null;
+        switch (m.t) {
+            case 'req':
+                if (T || this.hatching) { this.tsend(from, { t: 'no' }); return; }
+                this.trade = { peer: from, phase: 'in', mine: [], theirs: [], ready: false, theirReady: false, theirSig: '', agreed: '' };
+                this.engine?.sound.spawn();
+                break;
+            case 'yes': if (mine?.phase === 'out') { mine.phase = 'open'; gumHud.setState({ petsOpen: 'trade', shop: null }); } break;
+            case 'no': if (mine?.phase === 'out') { this.trade = null; this.say(`${this.ctx.nameOf(from)} can't trade right now`); } break;
+            case 'off':
+                if (mine?.phase !== 'open' || !Array.isArray(m.o)) return;
+                mine.theirs = m.o.slice(0, MAX_OFFER).map(readCode).filter((p): p is { k: string; s: 0 | 1 } => !!p);
+                mine.ready = false; mine.theirReady = false; mine.agreed = '';
+                break;
+            case 'rdy':
+                if (mine?.phase !== 'open') return;
+                mine.theirReady = m.on === true; mine.theirSig = typeof m.sig === 'string' ? m.sig : '';
+                this.tradeTry();
+                break;
+            case 'go':
+                // their word is final if it's the table I said yes to
+                if (mine?.phase === 'open' && this.ctx.me > from && typeof m.sig === 'string' && m.sig === mine.agreed && m.sig === this.tradeSig()) this.tradeDo();
+                return;
+            case 'end': if (mine) { this.trade = null; this.say(`${this.ctx.nameOf(from)} cancelled the trade`); } break;
+            default: return;
+        }
+        this.sync();
     }
 
     private writeSave(now: boolean): void {
@@ -444,8 +746,8 @@ export class GumMatch implements Scene {
         this.t += dt;
         const inp = eng.input, me = this.me, b = me.body, s = this.save, hud = gumHud.getState();
 
-        // islands are solid only from above: a bubble carries you up through the one you're aiming for
-        for (const il of this.isles) { const under = b.y < il.y - 0.05; il.ground.y1 = under ? -1e6 : il.y; il.ground.y0 = il.ground.y1 - THICK; }
+        // islands and clouds are solid only from above: a bubble carries you up through the one you're aiming for
+        for (const pl of this.plats) { const under = b.y < pl.y - 0.05, th = pl.s.y1 - pl.s.y0; pl.s.y1 = under ? -1e6 : pl.y; pl.s.y0 = pl.s.y1 - th; }
         me.beginStep();
         const mv = inp.readMove(), w = this.rig.wish(mv.x, mv.y, this.tmp);
         const jump = inp.held('jump') || inp.pressed('jump');
@@ -456,33 +758,42 @@ export class GumMatch implements Scene {
         me.walk(dt, w.x, w.z, jump, b.grounded ? (inp.held('sprint') ? WALK * 1.4 : WALK) : this.air.g < GRAV ? AIR_SPEED : WALK);
         me.faceMove(dt, w.x, w.z);
         if (!b.grounded && this.air.g < GRAV) { const cap = Math.min(220, 34 + this.air.h * 0.2); if (b.vy < -cap) b.vy = -cap; }
-        // missed: back to the island I left
-        const home = this.isles[s.at]!;
-        if (b.y < home.y - 80) {
-            me.place(home.x, home.y + 0.3, home.z); me.snap(); this.rig.snap();
+        // missed: back to the island, or the checkpoint cloud
+        if (b.y < Math.min(this.floorY, this.cp.y) - 70 || (b.y < this.floorY - 70 && b.vy < 0)) {
+            me.place(this.cp.x, this.cp.y + 0.3, this.cp.z); me.snap(); this.rig.snap();
+            this.floorY = this.cp.y;
             eng.sound.pop();
-            this.say(`Missed! Back on ${ZONES[s.at]!.name}`);
+            this.say(this.cp.y === this.isles[s.at]!.y ? `Missed! Back on ${ZONES[s.at]!.name}` : 'Missed! Back on the checkpoint cloud');
         }
 
         // blowing
         this.puffT -= dt;
-        const menu = !!hud.shop || hud.petsOpen || !!hud.reveal;
-        const blowing = inp.held('gBlow') || this.touchBlow || (inp.held('mouse0') && !menu);
+        const menu = !!hud.shop || !!hud.petsOpen;
+        const blowing = inp.held('gBlow') || (inp.held('mouse0') && !menu);
         if ((blowing || inp.pressed('gBlow')) && this.puffT <= 0) this.puff();
         if (inp.pressed('gShop')) this.openShop(hud.shop ? null : 'flavors');
-        if (inp.pressed('gPets') && !hud.reveal) gumActions.pets(!hud.petsOpen);
+        if (inp.pressed('gPets')) this.openPets(hud.petsOpen ? null : 'pets');
 
-        // the sell stand
-        const near = Math.hypot(me.x - home.stall.x, me.z - home.stall.z) < SELL_R && Math.abs(me.y - home.y) < 6;
-        if (near !== this.near) { this.near = near; this.sync(); }
-        if (near && inp.pressed('use')) this.sell();
+        // the sell stand and the egg stand
+        const home = this.isles[s.at]!, onIsle = Math.abs(me.y - home.y) < 6;
+        const near = onIsle && Math.hypot(me.x - home.stall.x, me.z - home.stall.z) < SELL_R;
+        let egg: EggStand | null = null;
+        for (const e of this.eggs) if (e.zone === s.at && onIsle && Math.hypot(me.x - e.x, me.z - e.z) < EGG_R) egg = e;
+        if (near !== this.near || egg !== this.nearEgg) { this.near = near; this.nearEgg = egg; this.sync(); }
+        this.useT = inp.held('use') ? this.useT + dt : 0;
+        if (this.hatching) this.stepHatch(dt);
+        else if (egg && !menu) {
+            // hold E to keep opening
+            if (inp.pressed('use') || (this.useT > 0.45 && s.coins >= EGGS[egg.tier]!.price)) this.hatch(1);
+            else if (inp.pressed('gOpen3')) this.hatch(3);
+        } else if (near && inp.pressed('use')) this.sell();
 
         // coins
         for (const c of this.coins) {
             if (c.back > 0) { c.back -= dt; if (c.back <= 0) c.m.visible = true; continue; }
             if (c.zone !== s.at || Math.abs(me.x - c.x) > 2.4 || Math.abs(me.z - c.z) > 2.4 || me.y - c.y > 5 || me.y < c.y - 1) continue;
             c.back = 25; c.m.visible = false;
-            this.earn(pickupValue(c.zone));
+            this.earn(Math.floor(pickupValue(c.zone) * rebirthCoins(s.rebirths)));
             eng.sound.tone(1320, 0.1, 'triangle', 0.05, 1760);
             this.sync();
         }
@@ -491,7 +802,7 @@ export class GumMatch implements Scene {
         const k = Math.min(1, dt * 14);
         for (const [id, r] of this.remotes) {
             r.seen += dt;
-            if (r.seen > 12) { this.dropRemote(id); this.sync(); continue; }
+            if (r.seen > 12) { this.onPeerLeft(id); continue; }
             const rb = r.ch.body;
             r.ch.beginStep();
             if (Math.abs(r.x - rb.x) + Math.abs(r.y - rb.y) + Math.abs(r.z - rb.z) > 120) { rb.x = r.x; rb.y = r.y; rb.z = r.z; r.ch.snap(); }
@@ -505,7 +816,7 @@ export class GumMatch implements Scene {
         if (this.ctx.mesh && this.sendT >= SEND) {
             this.sendT = 0;
             const r2 = (v: number): number => Math.round(v * 100) / 100;
-            this.ctx.mesh.send({ p: [r2(me.x), r2(me.y), r2(me.z), r2(me.yaw)], b: s.bubble, f: s.flavor, e: s.eq, s: b.grounded ? (me.speed > 1 ? 1 : 0) : 2 }, { reliable: false });
+            this.ctx.mesh.send({ p: [r2(me.x), r2(me.y), r2(me.z), r2(me.yaw)], b: s.bubble, f: s.flavor, e: this.eqCodes(), s: b.grounded ? (me.speed > 1 ? 1 : 0) : 2 }, { reliable: false });
         }
         if (this.dirty && performance.now() - this.savedAt > 15000) this.writeSave(true);
     }
@@ -516,7 +827,8 @@ export class GumMatch implements Scene {
         const me = this.me;
         me.animate(dt, eng.time, alpha);
         this.ballR = this.poseBall(this.ball, this.ballR, bubbleRadius(this.save.bubble), dt);
-        this.trail.update(dt, this.t, me.av.root.position.x, me.av.root.position.y, me.av.root.position.z, me.yaw);
+        const feet = me.av.root.position;
+        this.trail.update(dt, this.t, feet.x, feet.y, feet.z, me.yaw);
         for (const r of this.remotes.values()) {
             r.ch.animate(dt, eng.time, alpha);
             const rp = r.ch.av.root.position;
@@ -524,9 +836,9 @@ export class GumMatch implements Scene {
             r.r = this.poseBall(r.ball, r.r, bubbleRadius(r.bubble), dt);
         }
         for (const c of this.coins) if (c.m.visible) { c.m.rotation.y += dt * 2.4; c.m.position.y = c.y + 2.4 + Math.sin(this.t * 2 + c.x) * 0.3; }
+        for (const e of this.eggs) if (e !== this.hatching?.egg) { e.mesh.position.y = e.y + Math.sin(this.t * 1.6 + e.x) * 0.25; e.mesh.rotation.y += dt * 0.5; }
         this.fx?.update(dt);
 
-        const feet = me.av.root.position;
         this.rig.applyInput(eng.input);
         this.rig.update(dt, this.camera, feet, me.focus(this.v3), this.world);
         // the sun and its shadow follow me
@@ -556,16 +868,17 @@ export class GumMatch implements Scene {
     // ---------- the others ----------
     private onMessage(from: string, d: unknown): void {
         if (this.gone || !this.engine || from === this.ctx.me || !d || typeof d !== 'object') return;
-        const m = d as { p?: unknown; b?: unknown; f?: unknown; s?: unknown; e?: unknown; w?: unknown };
-        if (typeof m.w === 'string') {
-            const pet = petById(m.w);
-            if (pet && rank(pet.rarity) >= 5) { this.say(`${this.ctx.nameOf(from)} summoned a ${RARITY[pet.rarity].name.toUpperCase()} pet: ${pet.name}!`); this.engine.sound.win(); }
+        const m = d as { p?: unknown; b?: unknown; f?: unknown; s?: unknown; e?: unknown; w?: unknown; tr?: unknown };
+        if (m.tr && typeof m.tr === 'object') { if (this.remotes.has(from)) this.onTrade(from, m.tr as Record<string, unknown>); return; }
+        if (m.w !== undefined) {
+            const c = readCode(m.w), pet = c && petById(c.k);
+            if (pet && rank(pet.rarity) >= 5) { this.say(`${this.ctx.nameOf(from)} hatched a ${RARITY[pet.rarity].name.toUpperCase()} pet: ${c.s ? 'Shiny ' : ''}${pet.name}!`); this.engine.sound.win(); }
             return;
         }
         const p = m.p;
         if (!Array.isArray(p) || p.length < 4 || !p.every(num)) return;
         const [x, y, z, yaw] = p as [number, number, number, number];
-        if (Math.abs(x) > 5000 || Math.abs(z) > 5000 || y < -500 || y > 20000) return;
+        if (Math.abs(x) > 5000 || Math.abs(z) > 5000 || y < -500 || y > 50000) return;
         let r = this.remotes.get(from);
         if (!r) {
             if (this.remotes.size >= MAX_REMOTES) return;
@@ -573,7 +886,7 @@ export class GumMatch implements Scene {
             ch.place(x, y, z, yaw);
             const { ball, mat } = this.makeBall(FLAVORS[0]!.col);
             ch.av.root.add(ball);
-            r = { ch, trail: new PetTrail(this.scene, petById), ball, mat, x, y, z, yaw, bubble: 0, r: 0, seen: 0 };
+            r = { ch, trail: new PetTrail(this.scene), ball, mat, x, y, z, yaw, bubble: 0, r: 0, seen: 0 };
             this.remotes.set(from, r);
             this.sync();
         }
@@ -594,6 +907,8 @@ export class GumMatch implements Scene {
 
     dispose(): void {
         if (this.gone) return;
+        if (this.trade) this.tradeEnd('', true);
+        this.endHatch();
         this.gone = true;
         if (this.me) this.writeSave(true);
         for (const off of this.offs) off();
@@ -604,12 +919,12 @@ export class GumMatch implements Scene {
         for (const id of [...this.remotes.keys()]) this.dropRemote(id);
         if (this.me) { this.ball.removeFromParent(); this.ballMat.dispose(); this.me.dispose(); }
         this.trail.dispose();
-        this.ballGeo.dispose();
+        for (const e of this.eggs) e.mesh.removeFromParent();
+        this.ballGeo.dispose(); this.beamGeo.dispose();
         this.fx?.dispose(); this.sky?.dispose();
         this.world.dispose(); this.lib.dispose();
         this.sun.shadow.map?.dispose();
-        const idle = (): void => {};
-        Object.assign(gumActions, { sell: idle, buyFlavor: idle, buyGum: idle, warp: idle, shop: idle, blow: idle, pets: idle, summon: idle, equip: idle, equipBest: idle, closeReveal: idle });
+        resetActions();
         gumHud.setState(initialHud());
     }
 }
