@@ -5,9 +5,9 @@ games such as Anime Last Stand and Anime Adventures: place heroes beside a path,
 cash earned during the match, survive waves, summon new heroes with gems. Every character, name,
 map and picture is original. Nothing is copied from those games or from any anime.
 
-The name "Wobble Defense" and the game id `defense` are placeholders until they are confirmed.
+The game is called **Wobble Defense**; its id is `defense`.
 
-Status: **plan, nothing built yet.** The research behind it is in [`RESEARCH.md`](RESEARCH.md).
+Status: **being built.** The research behind it is in [`RESEARCH.md`](RESEARCH.md).
 Decisions and open questions are in section 11.
 
 ---
@@ -314,7 +314,7 @@ the only farm.
 | Stars 1★–5★ | duplicates | +4% a star (+20%) | pulling; small enough that rarity still leads |
 | Trait | rolled on a new unit (most get none) and rerolled with Crystals + gold | see table | luck you can work towards |
 | Mastery | takedowns (assists count) by that unit | 3 tiers, each a choice of 2 perks (about +8%) | **using** a unit; first tier of each unit gives 40 gems, so trying all 15 pays |
-| Awakening | 5★, level 40, and a world's materials | a 7th upgrade and a stronger set-up or pay-off | late relevance (section 11, question 1) |
+| Awakening | 5★, level 40, and a world's materials | a 7th upgrade and a stronger set-up or pay-off | the 5 Rares only: keeps the starters useful late |
 
 **Traits** (rates add to 100%):
 
@@ -502,12 +502,10 @@ Each phase ends playable, tested and committed.
 | Co-op | In the first version, up to 4 players |
 | Camera and controls | You walk the map as your own Wobble character and place units where you aim, within reach |
 | Cheating | Saves stay client-side for now (checked on load); the format leaves room to move summoning to a server later |
-| Name | Open: "Wobble Defense" is a placeholder |
+| Name | Wobble Defense |
+| Awakening | Only the 5 Rares awaken |
+| First version | Everything in sections 5–7 |
+| Units | The 15 in section 5 now; custom units added later through `content/units/` |
+| Gem and summon numbers | As in section 6, tuned during the balance phase |
 
-Still open:
-
-1. **Awakening scope** for the first version: all 15 units, only the 5 Rares (keeps the starters
-   useful late), or none yet (framework only)?
-2. **How many modes in the first version:** everything in section 7, or Story + Infinite + Feats
-   first and Challenges, Heat, traits and mastery in a follow-up?
-3. **Unit names and roles** in section 5, and the gem and summon numbers in section 6.
+Nothing is open.
