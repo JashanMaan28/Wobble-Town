@@ -69,11 +69,13 @@ export interface LevelStats {
     auras: AuraSpec[];
     income: number;
     heal: number;
+    stash: { waves: number; scale: number } | null;
+    ability: { cooldown: number; duration: number } | null;
 }
 
 export function levelStats(def: UnitDef, level: number, awakened = false): LevelStats {
     const ls = levelsOf(def, awakened);
-    const s: LevelStats = { damage: 0, cooldown: 1, range: 10, shape: { kind: 'single' }, hits: 1, targets: 0, hybrid: false, applies: [], payoffs: [], auras: [], income: 0, heal: 0 };
+    const s: LevelStats = { damage: 0, cooldown: 1, range: 10, shape: { kind: 'single' }, hits: 1, targets: 0, hybrid: false, applies: [], payoffs: [], auras: [], income: 0, heal: 0, stash: null, ability: null };
     for (let i = 0; i <= level && i < ls.length; i++) {
         const l = ls[i]!;
         if (l.damage !== undefined) s.damage = l.damage;
@@ -88,6 +90,8 @@ export function levelStats(def: UnitDef, level: number, awakened = false): Level
         if (l.auras) s.auras = l.auras;
         if (l.income !== undefined) s.income = l.income;
         if (l.heal !== undefined) s.heal = l.heal;
+        if (l.stash) s.stash = l.stash;
+        if (l.ability) s.ability = l.ability;
     }
     return s;
 }

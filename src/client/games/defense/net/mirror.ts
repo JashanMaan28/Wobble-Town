@@ -10,7 +10,7 @@ import { F_BLEEDING, F_BURNING, F_CHILLED, F_FLYING, F_FROZEN, F_MARKED, F_SHOCK
 const r1 = (v: number): number => Math.round(v * 10) / 10;
 
 export function snapUnits(s: State): SnapUnit[] {
-    return s.units.map((u) => [u.uid, u.owner, u.slot, r1(u.x), r1(u.z), u.level, u.spent, u.mode, u.kills, Math.round(u.dealt)]);
+    return s.units.map((u) => [u.uid, u.owner, u.slot, r1(u.x), r1(u.z), u.level, u.spent, u.mode, u.kills, Math.round(u.dealt), Math.floor(u.stash), r1(u.abil), r1(u.active)]);
 }
 
 export function snapshot(s: State, withUnits: boolean, ev: Snapshot['ev']): Snapshot {
@@ -34,17 +34,17 @@ export function snapshot(s: State, withUnits: boolean, ev: Snapshot['ev']): Snap
 /** put a unit list into a State (replacing what was there, keeping objects for units that stay) */
 export function applyUnits(s: State, list: SnapUnit[]): void {
     const keep = new Map<number, Placed>();
-    for (const [uid, owner, slot, x, z, level, spent, mode, kills, dealt] of list) {
+    for (const [uid, owner, slot, x, z, level, spent, mode, kills, dealt, stash, abil, active] of list) {
         const p = s.players.find((q) => q.id === owner);
         const load = p?.team[slot];
         const def = load && s.o.catalog.unit(load.unit);
         if (!def || !load) continue;
         let u = s.byUid.get(uid);
         if (!u || u.level !== level || u.def !== def) {
-            const base = u ?? { uid, owner, slot, def, load, x, z, level, spent, cd: 0.5, mode, attacks: 0, buff: { damage: 0, speed: 0 }, discount: 0, kills, takedowns: 0, dealt, face: 0 } as Omit<Placed, 'stats'>;
+            const base = u ?? { uid, owner, slot, def, load, x, z, level, spent, cd: 0.5, mode, attacks: 0, buff: { damage: 0, speed: 0 }, discount: 0, kills, takedowns: 0, dealt, face: 0, stash, abil, active } as Omit<Placed, 'stats'>;
             u = { ...base, def, load, level, stats: statsFor(s, { def, level, load }) } as Placed;
         }
-        Object.assign(u, { x, z, spent, mode, kills, dealt, owner, slot });
+        Object.assign(u, { x, z, spent, mode, kills, dealt, owner, slot, stash: stash ?? 0, abil: abil ?? 0, active: active ?? 0 });
         keep.set(uid, u);
         s.nextId = Math.max(s.nextId, uid + 1);
     }

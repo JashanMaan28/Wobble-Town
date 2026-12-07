@@ -63,15 +63,30 @@ Each level lists only what changes. Everything else carries over from the level 
 Mark farms `kind: 'farm'` and pure supports `kind: 'support'`. Those are balanced by their own rules
 (farm payback, aura value), not by damage.
 
-### Awakening (Rares only)
+### Stash units
+
+`kind: 'stash'` is a farm whose cash stays in the unit until the owner harvests it (`collect` command), plus a
+summoned fighter (`summon` command) whose hits add a share of that stash to their damage:
+
+```ts
+{ cost: 300, damage: 12, cooldown: 0.6, range: 12, income: 50,
+  stash: { waves: 3, scale: 0.04 },        // holds 3 waves of income; +4% of the stash per hit
+  ability: { cooldown: 25, duration: 10 } } // out for 10 s, ready again 25 s after the cast
+```
+
+Set `fruit` to one name per level (and the awakening) for the tree's look. The fighter reads the stash live,
+so harvesting while he is out weakens him. It is priced by `stashPower` and the payback test, not `power`.
+`harry.ts` is the one example.
+
+### Awakening (Rares, and stash units)
 
 ```ts
 awaken: { name: 'Moonlit Edge', mat: 'petal', cost: 1800, damage: 130, note: '...' },
 ```
 
 `mat` is the material a world drops (`material.id` in `content/worlds/`). Choose it to send players to the
-world you want them to replay. The user decided only the five launch Rares awaken. The content test
-allows awakening on any Rare, but only Rares.
+world you want them to replay. The user decided only the five launch Rares awaken, and AJ & Harry (Tiramisu & Ajolt). The content test
+allows awakening on Rares and stash units only.
 
 ## 3. Check its power
 

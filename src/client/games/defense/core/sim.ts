@@ -177,6 +177,11 @@ function stepEnemies(s: State, dt: number): void {
 
 function stepUnits(s: State, dt: number): void {
     for (const u of s.units) {
+        if (u.stats.ability) {
+            u.abil = Math.max(0, u.abil - dt);
+            u.active = Math.max(0, u.active - dt);
+            if (u.active <= 0) continue;
+        }
         if (u.stats.damage <= 0) continue;
         u.cd -= dt * (1 + Math.min(0.6, u.buff.speed));
         if (u.cd > 0) continue;

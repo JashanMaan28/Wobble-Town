@@ -67,4 +67,19 @@ describe('balance', () => {
             }
         }
     }, 60_000);
+
+    it('AJ & Harry in a farm slot play like an Epic damage unit: viable, and not far ahead of one', () => {
+        // the bot harvests and summons for him (autoplayer.tend); the stash he leaves in the tree is the price of AJ's damage
+        const cleared = (swap: string): number => {
+            let n = 0;
+            for (const { w, a } of acts) for (const hard of [false, true]) {
+                const ids = REFERENCE[w.index]!.map((u) => (u === 'bo' ? swap : u));
+                if (win(ids, w, a, EXPECTED_LEVEL[w.index]!, hard)) n++;
+            }
+            return n;
+        };
+        const harry = cleared('harry'), rei = cleared('rei');
+        expect(harry, `harry cleared ${harry}, rei ${rei}`).toBeGreaterThanOrEqual(acts.length * 2 * (2 / 3));
+        expect(harry / rei, `harry ${harry} vs rei ${rei}`).toBeLessThanOrEqual(1.25);
+    }, 60_000);
 });

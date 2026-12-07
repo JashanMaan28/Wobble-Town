@@ -32,7 +32,7 @@ export function upgradeCost(s: State, u: Placed): number | null {
     return Math.round(next.cost * s.rules.cost * (1 - own) * (1 - u.discount));
 }
 
-export const isFarm = (def: UnitDef): boolean => def.kind === 'farm';
+export const isFarm = (def: UnitDef): boolean => def.kind === 'farm' || def.kind === 'stash';
 
 export type PlaceCheck = { ok: true; cost: number } | { ok: false; why: string };
 

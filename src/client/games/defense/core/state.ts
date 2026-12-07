@@ -51,6 +51,12 @@ export interface Placed {
     dealt: number;
     /** facing angle, for drawing */
     face: number;
+    /** stash units: cash grown in the tree, not yet harvested */
+    stash: number;
+    /** stash units: seconds until the summon can be cast again */
+    abil: number;
+    /** stash units: seconds the summoned fighter stays out */
+    active: number;
 }
 
 export interface Dot { uid: number; src: string; dps: number; t: number }
@@ -103,7 +109,7 @@ export type MatchEvent =
     | { k: 'hit'; uid: number; eid: number; x: number; z: number; tx: number; tz: number; shape: string }
     | { k: 'die'; eid: number; x: number; z: number; boss: boolean; by: string | null }
     | { k: 'leak'; eid: number; dmg: number }
-    | { k: 'place' | 'upgrade' | 'sell'; uid: number; owner: string }
+    | { k: 'place' | 'upgrade' | 'sell' | 'summon' | 'collect'; uid: number; owner: string }
     | { k: 'fx'; what: 'freeze' | 'stun' | 'detonate' | 'knock' | 'shield' | 'phase'; eid: number; x: number; z: number }
     | { k: 'wave'; wave: number; boss: boolean; intro: string | null }
     | { k: 'cash'; owner: string; amount: number; why: 'wave' | 'skip' | 'kill' | 'farm' }

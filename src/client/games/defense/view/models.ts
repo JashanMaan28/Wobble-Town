@@ -35,6 +35,62 @@ export interface UnitModel {
     /** stars of level: pips over the head */
     pips: THREE.Group;
     swing: number;
+    /** stash units: the tree beside the unit (its fruit is shown by `setTree`) and the summoned fighter */
+    tree: { group: THREE.Group; fruits: THREE.Mesh[]; fruit: string } | null;
+    aj: THREE.Group | null;
+}
+
+/** Grow a Garden fruit colours for the stash tree */
+const FRUIT_COL: Record<string, string> = {
+    Strawberry: '#ff3b4e', Blueberry: '#3b6bff', Tomato: '#ff5a36', Apple: '#e8262e', Coconut: '#8a5a3a',
+    Mango: '#ffb02e', 'Dragon Fruit': '#ff4fa3', Cacao: '#6b3a22',
+};
+const FRUIT_SPOTS: [number, number, number][] = [[-0.9, 3.5, 0.7], [0.8, 3.7, 0.8], [0, 4.6, 0.9], [-1.1, 4.3, -0.6], [1.1, 4.4, -0.5], [0.2, 3.3, -1], [-0.3, 5.2, 0.2], [1.3, 3.2, 0.1], [-1.4, 3.4, 0.2]];
+
+/** the tree: a trunk, a leafy ball and spots for fruit (hidden until the stash grows into them) */
+function stashTree(lib: MaterialLib): NonNullable<UnitModel['tree']> {
+    const group = new THREE.Group();
+    group.position.set(-2.6, 0, -0.6);
+    part(lib, group, '#7a4e2c', 0.8, 2.8, 0.8, 0, 1.4, 0);
+    const canopy = new THREE.Mesh(BALL, lib.get('#4caf50'));
+    canopy.scale.set(2, 1.7, 2); canopy.position.y = 4; canopy.castShadow = true;
+    group.add(canopy);
+    const fruits = FRUIT_SPOTS.map(([x, y, z]) => {
+        const f = new THREE.Mesh(BALL, lib.get('#ffffff'));
+        f.scale.setScalar(0.34); f.position.set(x, y, z); f.visible = false;
+        group.add(f);
+        return f;
+    });
+    return { group, fruits, fruit: '' };
+}
+
+/** AJ: tall, pale, a dark coat and a rifle; hidden until he is called out */
+function summonedFighter(lib: MaterialLib): THREE.Group {
+    const g = new THREE.Group();
+    g.position.set(2.8, 0, 0.4); g.scale.setScalar(1.35); g.visible = false;
+    part(lib, g, '#2a2d38', 0.4, 1.3, 0.45, -0.25, 0.65, 0);
+    part(lib, g, '#2a2d38', 0.4, 1.3, 0.45, 0.25, 0.65, 0);
+    part(lib, g, '#3b3f52', 1.1, 1.5, 0.65, 0, 2.05, 0);
+    part(lib, g, '#f6efe6', 0.95, 0.95, 0.9, 0, 3.2, 0);
+    part(lib, g, '#2b2118', 1.05, 0.35, 0.95, 0, 3.7, -0.05);
+    part(lib, g, EYE, 0.14, 0.2, 0.05, -0.2, 3.22, 0.46);
+    part(lib, g, EYE, 0.14, 0.2, 0.05, 0.2, 3.22, 0.46);
+    part(lib, g, '#495057', 0.22, 0.28, 1.7, 0.55, 2.2, 0.7);
+    part(lib, g, '#ffd43b', 0.26, 0.3, 0.2, 0.55, 2.2, 1.6, { emissive: '#ffd43b', ei: 0.8 });
+    return g;
+}
+
+/** show a stash unit's tree: the fruit it grows now and how full it is */
+export function setTree(lib: MaterialLib, m: UnitModel, fruit: string, fill: number): void {
+    const t = m.tree;
+    if (!t) return;
+    if (t.fruit !== fruit) {
+        t.fruit = fruit;
+        const mat = lib.get(FRUIT_COL[fruit] ?? '#ff7043', { emissive: FRUIT_COL[fruit] ?? '#ff7043', ei: 0.25 });
+        for (const f of t.fruits) f.material = mat;
+    }
+    const n = Math.ceil(Math.max(0, Math.min(1, fill)) * t.fruits.length);
+    t.fruits.forEach((f, i) => { f.visible = i < n; });
 }
 
 /** a unit, about 3.4 studs tall, on a disc of its rarity's colour */
@@ -71,7 +127,11 @@ export function unitModel(lib: MaterialLib, def: UnitDef): UnitModel {
     const pips = new THREE.Group(); pips.position.y = 4.1;
     root.add(pips);
     root.scale.setScalar(1.15);
-    return { root, body, arm, range, pips, swing: 0 };
+    const tree = def.kind === 'stash' ? stashTree(lib) : null;
+    if (tree) root.add(tree.group);
+    const aj = def.kind === 'stash' ? summonedFighter(lib) : null;
+    if (aj) root.add(aj);
+    return { root, body, arm, range, pips, swing: 0, tree, aj };
 }
 
 /** pips over a unit for its upgrade level */
@@ -90,6 +150,7 @@ function weapon(lib: MaterialLib, arm: THREE.Group, kind: UnitDef['look']['weapo
     const g = (c: string, w: number, h: number, d: number, x: number, y: number, z: number, e = false) => part(lib, arm, c, w, h, d, x, y, z, e ? { emissive: c, ei: 0.8 } : undefined);
     switch (kind) {
         case 'katana': g(metal, 0.12, 2.2, 0.22, 0, -0.2, 0.9).rotation.x = Math.PI / 2.4; g(col, 0.2, 0.5, 0.2, 0, -0.7, 0.25); break;
+        case 'sapling': g(wood, 0.1, 1, 0.1, 0, -0.6, 0.3); g('#4caf50', 0.5, 0.45, 0.5, 0, -0.1, 0.3); break;
         case 'bow': g(wood, 0.12, 2.4, 0.16, 0, -0.5, 0.35); g('#f8f9fa', 0.03, 2.2, 0.03, 0, -0.5, 0.1); break;
         case 'abacus': g(wood, 0.9, 0.7, 0.15, 0, -0.8, 0.35); g('#ffd43b', 0.8, 0.12, 0.2, 0, -0.75, 0.38, true); break;
         case 'staff': g(wood, 0.14, 2.6, 0.14, 0, 0, 0.3); g(glow, 0.4, 0.4, 0.4, 0, 1.35, 0.3, true); break;

@@ -28,6 +28,13 @@ Each rarity has a budget, and every damage unit must sit within ±10% of its own
 | Mythic | 1.90 |
 | Awakened Rare | about 1.25 |
 
+Stash units (AJ & Harry) are priced twice. About 60% of the price buys a farm whose income goes into a stash on
+the unit instead of the wallet (payback 5 to 8 waves a level, against 3 to 5 for Bo; the stash holds a few waves
+of income and the owner harvests it by hand). The other 40% buys the summoned fighter, rated by `stashPower`
+in `sim/power.ts`: his damage a second at a half-full tree, averaged over his cooldown, against the unit's
+rarity budget (awakened: the budget of the next rarity up). Cash left in the tree is damage and cash taken out
+is spending power, so the unit can't have both.
+
 Farms are priced by payback instead: the cash a level costs, against what it returns. Early farm levels
 pay back in about 3 waves and the last in about 6. Farm spending is a decision, not a free win. Supports
 are priced by the aura value above.
@@ -84,6 +91,7 @@ and upgrades what is worth the most.
 | Normal | every act is cleared by its world's reference team at the expected level |
 | Hard | every act is cleared by the next world's reference team (level 50 for World 3) |
 | Hard is harder | the reference team at its own level loses at least half of the Hard acts |
+| Stash unit | AJ & Harry in Bo's slot (the bot summons and harvests for him) clears at least two thirds of all acts on Normal and Hard, and no more than 1.25 × what Rei does in the same slot |
 | Archetypes | shatter, storm, blaze and steel (`ARCHETYPES`) each clear at least two thirds of all acts, and none clears more than 1.25 × the median |
 | Challenges | each one is cleared by at least two teams on World 1 act 3 |
 | Co-op | 1 to 4 players with reference teams all clear act 3 of each world |

@@ -82,6 +82,13 @@ export interface UnitLevel {
     income?: number;
     /** base HP restored at the end of every wave */
     heal?: number;
+    /**
+     * stash units: `income` goes into a stash on the unit instead of the wallet (the owner harvests it),
+     * which holds `waves` waves of income; every hit gets `scale` × the stash added to its damage
+     */
+    stash?: { waves: number; scale: number };
+    /** a summoned fighter: out for `duration` seconds, then `cooldown` seconds from the cast until the next cast */
+    ability?: { cooldown: number; duration: number };
     /** what this level adds, in a few words, for the upgrade card */
     note?: string;
 }
@@ -92,7 +99,7 @@ export interface UnitLook {
     col: string;
     col2: string;
     hair: string;
-    weapon: 'katana' | 'bow' | 'abacus' | 'staff' | 'fists' | 'kunai' | 'orb' | 'gauntlets' | 'fan' | 'cannon' | 'lance' | 'parasol' | 'hammer' | 'halo' | 'scythe';
+    weapon: 'katana' | 'bow' | 'sapling' | 'abacus' | 'staff' | 'fists' | 'kunai' | 'orb' | 'gauntlets' | 'fan' | 'cannon' | 'lance' | 'parasol' | 'hammer' | 'halo' | 'scythe';
     /** a glow round the unit, for the rarer ones */
     aura?: string;
 }
@@ -119,8 +126,10 @@ export interface UnitDef {
         mat: string;
     };
     look: UnitLook;
-    /** 'farm' and 'support' units are balanced by their own rules, not by damage */
-    kind?: 'damage' | 'farm' | 'support';
+    /** 'farm', 'stash' and 'support' units are balanced by their own rules, not by damage */
+    kind?: 'damage' | 'farm' | 'support' | 'stash';
+    /** the fruit the tree grows at each level (cosmetic; stash units) */
+    fruit?: readonly string[];
 }
 
 // ---------- enemies ----------

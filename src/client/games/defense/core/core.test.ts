@@ -4,6 +4,7 @@ import { MODIFIERS } from '../content/modifiers';
 import { load } from '../sim/autoplayer';
 import { applyCommand, isCommand } from './commands';
 import { MAX_AMP, MAX_BUFF, hitDamage } from './damage';
+import { payWave } from './economy';
 import { applyEffect, BOSS_CONTROL, inState } from './effects';
 import { Path } from './path';
 import { canPlace } from './placement';
@@ -172,5 +173,93 @@ describe('waves and the match', () => {
             return JSON.stringify({ hp: s.enemies.map((e) => e.hp), base: s.base, cash: s.players[0]!.cash, wave: s.wave });
         };
         expect(run()).toBe(run());
+    });
+});
+
+describe('stash units (AJ & Harry)', () => {
+    const team = ['harry', 'kenji'];
+    const put = (s: State, level = 0): number => {
+        s.players[0]!.cash = 99999;
+        const [x, z] = spot(s, 0);
+        const r = applyCommand(s, { c: 'place', p: 'a', slot: 0, x, z });
+        if (!r.ok) throw new Error(r.why);
+        const u = s.byUid.get(r.uid!)!;
+        for (let i = 0; i < level; i++) applyCommand(s, { c: 'upgrade', p: 'a', uid: u.uid });
+        return u.uid;
+    };
+
+    it('grows income into the tree, not the wallet, and stops at the cap', () => {
+        const s = match(team), uid = put(s, 6), u = s.byUid.get(uid)!;
+        const cash = s.players[0]!.cash;
+        payWave(s, 1);
+        expect(u.stash).toBe(900);
+        expect(s.players[0]!.cash - cash).toBe(Math.round(s.o.world.cash.wave[0]));
+        for (let i = 0; i < 6; i++) payWave(s, 1);
+        expect(u.stash).toBe(2700);
+    });
+
+    it('harvests all of it at once, for the owner only', () => {
+        const s = createState({
+            world, act: world.acts[0]!, hard: false, seed: 7, catalog: CATALOG, rules: resolveRules([]),
+            players: [{ id: 'a', name: 'A', team: team.map((t) => load(t)) }, { id: 'b', name: 'B', team: [load('kenji')] }],
+        });
+        const uid = put(s, 3), u = s.byUid.get(uid)!;
+        expect(applyCommand(s, { c: 'collect', p: 'a', uid }).ok).toBe(false);
+        payWave(s, 1); payWave(s, 1);
+        const stash = u.stash;
+        expect(stash).toBe(600);
+        expect(applyCommand(s, { c: 'collect', p: 'b', uid }).ok).toBe(false);
+        expect(u.stash).toBe(stash);
+        const before = s.players[0]!.cash;
+        expect(applyCommand(s, { c: 'collect', p: 'a', uid }).ok).toBe(true);
+        expect(s.players[0]!.cash - before).toBe(stash);
+        expect(u.stash).toBe(0);
+    });
+
+    it('selling pays out the stash too', () => {
+        const s = match(team), uid = put(s, 3), u = s.byUid.get(uid)!;
+        payWave(s, 1);
+        const stash = u.stash, spent = u.spent, before = s.players[0]!.cash;
+        applyCommand(s, { c: 'sell', p: 'a', uid });
+        expect(s.players[0]!.cash - before).toBe(stash + Math.round(spent * 0.25));
+    });
+
+    it('AJ is out only after a summon, for its time, then waits out the cooldown from the cast', () => {
+        const s = match(team), uid = put(s), u = s.byUid.get(uid)!;
+        expect(applyCommand(s, { c: 'summon', p: 'a', uid }).ok).toBe(false); // not during prep
+        s.phase = 'run';
+        expect(applyCommand(s, { c: 'summon', p: 'a', uid }).ok).toBe(true);
+        expect(u.active).toBe(10); expect(u.abil).toBe(25);
+        expect(applyCommand(s, { c: 'summon', p: 'a', uid }).ok).toBe(false);
+        for (let i = 0; i < 30 * 11; i++) step(s, 1 / 30);
+        expect(u.active).toBe(0);
+        expect(applyCommand(s, { c: 'summon', p: 'a', uid }).ok).toBe(false);
+        for (let i = 0; i < 30 * 15; i++) step(s, 1 / 30);
+        expect(applyCommand(s, { c: 'summon', p: 'a', uid }).ok).toBe(true);
+    });
+
+    it('AJ shoots only while out, and hits harder with a fuller tree (read live)', () => {
+        const s = match(team), uid = put(s, 6), u = s.byUid.get(uid)!;
+        s.phase = 'run';
+        const e = enemy(s); e.hp = e.max = 1e9; e.x = u.x + 2; e.z = u.z;
+        const before = e.hp;
+        for (let i = 0; i < 30; i++) step(s, 1 / 30);
+        expect(e.hp).toBe(before);
+        const dmg = (): number => hitDamage(u, e, u.stats.shape);
+        const empty = dmg();
+        u.stash = 2700;
+        expect(dmg()).toBeCloseTo(empty + 108, 5);
+        u.stash = 1350; // harvesting mid-summon drops it
+        expect(dmg()).toBeCloseTo(empty + 54, 5);
+        applyCommand(s, { c: 'summon', p: 'a', uid });
+        s.phase = 'run';
+        for (let i = 0; i < 30; i++) step(s, 1 / 30);
+        expect(e.hp).toBeLessThan(before);
+    });
+
+    it('collect and summon pass the network check', () => {
+        expect(isCommand({ c: 'collect', p: 'a', uid: 3 })).toBe(true);
+        expect(isCommand({ c: 'summon', p: 'a', uid: 3 })).toBe(true);
+        expect(isCommand({ c: 'summon', p: 'a' })).toBe(false);
     });
 });
