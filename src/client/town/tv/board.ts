@@ -15,9 +15,10 @@ import soccer from '@phosphor-icons/core/fill/soccer-ball-fill.svg?raw';
 import cards from '@phosphor-icons/core/fill/cards-fill.svg?raw';
 import chess from '@phosphor-icons/core/fill/castle-turret-fill.svg?raw';
 import gum from '@phosphor-icons/core/fill/balloon-fill.svg?raw';
+import defense from '@phosphor-icons/core/fill/shield-chevron-fill.svg?raw';
 
 /** the games the board shows, with their icons (raw SVG from the icon set, see src/client/icons) */
-export const LIVE_ICON: Record<GameId, string> = { strike, kart, brawl, prop, camo, smash, wings, beds, soccer, cards, chess, gum };
+export const LIVE_ICON: Record<GameId, string> = { strike, kart, brawl, prop, camo, smash, wings, beds, soccer, cards, chess, gum, defense };
 
 export interface LiveMatch {
     g: GameId; room: string; members: PlayerId[]; watchers: number;

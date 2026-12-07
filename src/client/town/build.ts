@@ -488,7 +488,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     }
     // the gardens: four quarters between the paths, edged with hedges, full of flowering bushes and trees
     const gardenM = plainMat('#62b043');
-    const chess = SPOTS.chess;
+    const chess = SPOTS.chess, gate = SPOTS.defense;
     for (let q = 0; q < 4; q++) {
         const t0 = q * Math.PI / 2 + 0.2, tl = Math.PI / 2 - 0.4;
         flat(new THREE.RingGeometry(34, 76, 24, 1, t0, tl), gardenM, 0.25, true, CX, CZ);
@@ -500,12 +500,12 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         }
         for (let f = 0; f < 16; f++) {
             const [x, z] = at(t0 + 0.08 + rnd() * (tl - 0.16), 42 + rnd() * 28);
-            if (Math.hypot(x - chess.x, z - chess.z) < 11) continue;
+            if (Math.hypot(x - chess.x, z - chess.z) < 11 || Math.hypot(x - gate.x, z - gate.z) < 16) continue;
             kit.bush(x, z, 1 + rnd() * 0.5, flowers[f % 5]!, rnd, 0.25);
         }
         for (const [u, r] of [[0.2, 58], [0.5, 66], [0.8, 56]] as const) {
             const [x, z] = at(t0 + tl * u, r);
-            if (Math.hypot(x - chess.x, z - chess.z) < 13) continue;
+            if (Math.hypot(x - chess.x, z - chess.z) < 13 || Math.hypot(x - gate.x, z - gate.z) < 18) continue;
             tree(x, z, 0.85 + rnd() * 0.3, 'round', 0.25);
         }
     }
