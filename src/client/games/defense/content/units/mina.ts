@@ -15,7 +15,7 @@ export default {
         { cost: 1250, damage: 37, applies: [{ kind: 'chill', slow: 0.3, dur: 3, freezeAt: 3, freezeDur: 3 }], note: 'Freeze lasts 3 s' },
     ],
     awaken: {
-        name: 'Winter Bloom', cost: 1800, damage: 47, shape: { kind: 'circle', radius: 4.5 },
+        name: 'Winter Bloom', mat: 'feather', cost: 1800, damage: 47, shape: { kind: 'circle', radius: 4.5 },
         applies: [{ kind: 'chill', slow: 0.35, dur: 3, freezeAt: 2, freezeDur: 2.5 }],
         note: 'Freezes on the 2nd Chill',
     },

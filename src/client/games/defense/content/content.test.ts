@@ -26,8 +26,9 @@ describe('units', () => {
         expect(u.cap).toBeGreaterThanOrEqual(1);
     });
 
-    it('only Rares awaken', () => {
-        for (const u of units) if (u.awaken) expect(u.rarity).toBe('rare');
+    it('only Rares awaken, each with a material a world drops', () => {
+        const mats = new Set(WORLDS.map((w) => w.material.id));
+        for (const u of units) if (u.awaken) { expect(u.rarity).toBe('rare'); expect(mats.has(u.awaken.mat), u.id).toBe(true); }
     });
 
     it.each(units.filter((u) => !u.kind || u.kind === 'damage').map((u) => [u.id, u] as const))('%s is within its power budget', (_id, u: UnitDef) => {

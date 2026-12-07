@@ -16,7 +16,7 @@ import { HARD, NORMAL, actOpen, challengesOpen, heatOpen, infiniteOpen } from '.
 import { BANNER_EVERY, CHALLENGE_EVERY, DAY, challengeKey, challenges, dailyQuests, dayKey, featured, hotUnits, nextChange, weekKey, weeklyQuests } from './meta/rotation';
 import { TEAM_SIZE, type Owned, type Save } from './meta/save';
 import { PITY_LEGENDARY, PITY_MYTHIC, RATES, SUMMON_COST, TEN_COST } from './meta/summon';
-import { AWAKEN_GOLD, AWAKEN_LEVEL, AWAKEN_MAT, AWAKEN_MATS, ECHO_PRICE, awakenNeeds, goldToNext, masteryTier, xpToNext } from './meta/units';
+import { AWAKEN_GOLD, AWAKEN_LEVEL, AWAKEN_MATS, ECHO_PRICE, awakenNeeds, goldToNext, masteryTier, xpToNext } from './meta/units';
 import { defenseActions as A, defenseHud, type DefenseHud, type Panel } from './store';
 import { RARITY_COL } from './view/models';
 import type { Selection } from './net/protocol';
@@ -291,7 +291,7 @@ function UnitPage({ id }: { id: string }) {
     const free = save.team.findIndex((x) => !x);
     const gold1 = u ? goldToNext(u) : 0;
     const needs = u ? awakenNeeds(d, u) : [];
-    const mat = AWAKEN_MAT[id];
+    const mat = d.awaken?.mat;
     return <Overlay label={d.name} wide>
         <div className="defense-panel__head">
             <button type="button" className="wk-btn wk-btn--paper wk-btn--icon wk-btn--sm" aria-label="Back" onClick={() => A.unitPage(null)}><Icon name="back" /></button>

@@ -15,7 +15,7 @@ export default {
         { cost: 1300, damage: 53, shape: { kind: 'full' }, targets: 3, note: 'Volley: 3 arrows' },
     ],
     awaken: {
-        name: 'Sacred Volley', cost: 1900, damage: 66, targets: 4, range: 19,
+        name: 'Sacred Volley', mat: 'feather', cost: 1900, damage: 66, targets: 4, range: 19,
         payoffs: [{ kind: 'vsTrait', trait: 'flying', bonus: 0.5 }],
         note: '4 arrows, +50% against flyers',
     },

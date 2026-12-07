@@ -15,7 +15,7 @@ export default {
         { cost: 2400, income: 1500, note: 'Income +50%' },
     ],
     awaken: {
-        name: 'Golden Ledger', cost: 3000, income: 2000, auras: [{ kind: 'discount', amount: 0.15 }],
+        name: 'Golden Ledger', mat: 'circuit', cost: 3000, income: 2000, auras: [{ kind: 'discount', amount: 0.15 }],
         note: 'More income; upgrades nearby 15% cheaper',
     },
     look: { col: '#d8a23a', col2: '#6b3f1f', hair: '#4a3020', weapon: 'abacus' },

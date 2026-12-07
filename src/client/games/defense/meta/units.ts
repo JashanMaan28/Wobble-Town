@@ -106,7 +106,6 @@ export const AWAKEN_LEVEL = 40;
 export const AWAKEN_MATS = 10;
 export const AWAKEN_GOLD = 5000;
 /** which world's material each awakening Rare needs */
-export const AWAKEN_MAT: Record<string, string> = { kenji: 'petal', taro: 'petal', bo: 'circuit', aya: 'feather', mina: 'feather' };
 
 export function awakenNeeds(def: UnitDef, u: Owned): string[] {
     const out: string[] = [];
@@ -120,7 +119,7 @@ export function awakenNeeds(def: UnitDef, u: Owned): string[] {
 export function awaken(s: Save, id: string): boolean {
     const def = UNITS.get(id), u = s.units[id];
     if (!def || !u || awakenNeeds(def, u).length) return false;
-    const mat = AWAKEN_MAT[id] ?? 'petal';
+    const mat = def.awaken!.mat;
     if ((s.mats[mat] ?? 0) < AWAKEN_MATS || s.gold < AWAKEN_GOLD) return false;
     s.mats[mat]! -= AWAKEN_MATS; s.gold -= AWAKEN_GOLD;
     u.aw = true;

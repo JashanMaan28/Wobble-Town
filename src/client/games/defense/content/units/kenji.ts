@@ -15,7 +15,7 @@ export default {
         { cost: 1250, damage: 84, cooldown: 0.9, hybrid: true, note: 'Wind slash: hits flyers' },
     ],
     awaken: {
-        name: 'Moonlit Edge', cost: 1800, damage: 130, cooldown: 0.85,
+        name: 'Moonlit Edge', mat: 'petal', cost: 1800, damage: 130, cooldown: 0.85,
         payoffs: [{ kind: 'vsState', states: ['stunned', 'frozen', 'knocked'], bonus: 0.6 }],
         note: '+60% against stunned, frozen or knocked back',
     },

@@ -113,7 +113,11 @@ export interface UnitDef {
     blurb: string;
     levels: UnitLevel[];
     /** the 8th level unlocked by awakening (Rares only) */
-    awaken?: UnitLevel & { name: string };
+    awaken?: UnitLevel & {
+        name: string;
+        /** the world material awakening takes (a world's `material.id`), so the unit sends players to that world */
+        mat: string;
+    };
     look: UnitLook;
     /** 'farm' and 'support' units are balanced by their own rules, not by damage */
     kind?: 'damage' | 'farm' | 'support';

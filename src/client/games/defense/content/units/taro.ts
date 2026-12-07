@@ -15,7 +15,7 @@ export default {
         { cost: 1250, damage: 70, applies: [{ kind: 'stun', dur: 1.2, every: 2 }, { kind: 'knockback', dist: 4, every: 2 }], note: 'Stuns knock back too' },
     ],
     awaken: {
-        name: 'Unmoving Mountain', cost: 1800, damage: 90, cooldown: 1.15, shape: { kind: 'circle', radius: 3.2 },
+        name: 'Unmoving Mountain', mat: 'petal', cost: 1800, damage: 90, cooldown: 1.15, shape: { kind: 'circle', radius: 3.2 },
         applies: [{ kind: 'stun', dur: 1.6, every: 2 }, { kind: 'knockback', dist: 5, every: 2 }],
         note: 'Longer stun, bigger circle',
     },
