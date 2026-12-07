@@ -7,7 +7,7 @@ map and picture is original. Nothing is copied from those games or from any anim
 
 The name "Wobble Defense" and the game id `defense` are placeholders until they are confirmed.
 
-Status: **draft, nothing built yet.** Open questions are listed at the end.
+Status: **plan, nothing built yet.** Decisions taken so far are in section 7.
 
 ---
 
@@ -27,7 +27,8 @@ Status: **draft, nothing built yet.** Open questions are listed at the end.
 | Gacha | Gems → summon; rarities; banners rotating; pity | Yes: 4 rarities, featured banner, soft and hard pity |
 | Duplicates | Feed into stars / evolution | Yes: duplicates raise a unit's star level (small stat bonus) |
 | Traits | Random rolled modifiers on a unit | Framework only in v1 (one reroll item later) |
-| Co-op | Up to 4 players share a map and a base | Yes (see question 2) |
+| Co-op | Up to 4 players share a map and a base | Yes, in the first version |
+| Lobby / hub | Players walk around a hub and on the map as their avatar | Yes: you walk the map as your own Wobble character and place units where you stand |
 
 Sources consulted: guides at Gamezebo, Pocket Tactics, Prima Games, game.guide, bloxodes and
 Sportskeeda on Anime Last Stand and Anime Adventures. Exact rates in those games are not
@@ -41,8 +42,17 @@ It is one minigame folder, `src/client/games/defense/`, following `src/client/ga
 
 - `def.ts` adds a building to the town (a pagoda-style gate) and lazy-loads the game.
 - The game runs in its own scene (not `inTown`).
-- Solo works first (`ctx.mesh === null`). Online co-op uses the existing room + mesh: the sim
-  owns enemies, waves and the base; each player owns their own cash and placed units.
+- **You play as your own character.** Each player walks the map as their Wobble avatar (the
+  engine's `Character` and humanoid controller, third-person camera that follows you). To place a
+  unit you pick it from your hotbar (1–6, or tap on touch); a ghost of it appears where you aim,
+  within a reach radius of your character (tunable, about 25 studs), green where it may go and
+  red where it may not. Click or tap to place. Walking up to any placed unit of yours and
+  pressing E (or tapping it) opens its upgrade / sell / targeting card. Walking matters (you go
+  where the trouble is) without being a chore.
+- Enemies don't touch players: players can't block the path or be hurt. That keeps the game a
+  tower defense and keeps co-op fair.
+- **Solo and co-op, both in the first version** (up to 4 players), using the existing room and
+  mesh (see section 3, "Co-op").
 - Progress (units owned, gems, clears) is kept with `ctx.save` / `ctx.load`, which is the
   account's save when logged in and the browser's for a guest.
 - Stats: `ctx.stats({ wins, w_defense, mins })`, plus a best-infinite-wave stat for leaderboards.
@@ -101,7 +111,8 @@ src/client/games/defense/
     scene.ts  mapBuild.ts  unitModel.ts  enemyModel.ts  fx.ts  rangeRing.ts  camera.ts
 
   ui/                   React screens shown before a match (play, summon, units, team)
-  net/                  co-op: commands go to the sim, the sim sends snapshots
+  net/                  co-op: commands go to the sim, the sim sends snapshots and events
+  player/               your avatar on the map: movement, aim ghost, reach, interact
 
   sim/                  balance tooling, run with vitest
     autoplayer.ts       a bot that plays a level with a given team
@@ -133,6 +144,31 @@ src/client/games/defense/
 - **Validation tests** check every content file: unique ids, upgrades cost more each level,
   stats inside the rarity's budget, every act winnable by the autoplayer. A broken new unit fails
   a test rather than shipping.
+
+### Co-op
+
+Written the way `games/README.md` requires: one match code that runs alone, as the sim, as a
+player and as a watcher.
+
+- **The sim owns the shared match:** enemies, waves, the base's HP, the clock, the end. It runs
+  `core/step.ts`.
+- **Players own their avatar and their own cash.** Each player brings their own 6-unit team.
+  Placing, upgrading, selling, changing targeting and voting to skip a wave are sent as
+  `core/commands.ts` objects to the sim (reliable), which checks them (enough cash, legal spot,
+  copy cap) and applies them. Alone, the same commands are applied locally.
+- **What goes over the network:** avatar positions (unreliable, about 20 a second, interpolated,
+  like the other games); command results and wave events (reliable); a compact snapshot of
+  enemies about 10 times a second (unreliable) that clients interpolate along the path, since an
+  enemy's position is just "which path, how far along".
+- **The sim leaving:** every client keeps the latest full state (from snapshots and events), so
+  whoever becomes sim (`onSimChange`) carries on from there. Watchers get one full snapshot from
+  `onWatcher`.
+- **Scaling with players:** enemy HP × (1 + 0.65 × (players − 1)); each player earns the full
+  per-wave cash for themselves; each player's copy caps are their own. Tested so 1 to 4 players
+  clear the same acts with the same teams.
+- **Rewards** are given to each player from their own save when the match ends; a player who
+  leaves early gets nothing for that act.
+- Skip wave is a vote: all players (solo: you) agree, which gives a small cash bonus.
 
 ---
 
@@ -237,17 +273,25 @@ Each phase ends playable, tested and committed.
 
 1. **Core.** State, tick, paths, targeting, attacks, effects, economy, waves, commands. Unit tests.
 2. **First playable.** World 1 act 1, the five Rares, a simple map view, the in-match HUD
-   (cash, wave, place/upgrade/sell, targeting, skip wave). Solo only.
-3. **Meta.** Save format, gems, summon screen with pity, unit list, team picker, act select,
+   (cash, wave, place/upgrade/sell, targeting, skip wave). Solo.
+   Your character walks the map; place by aiming within reach.
+3. **Co-op.** Commands through the sim, snapshots, avatars, sim handover, watchers, player
+   scaling. Done early so every later feature is built co-op from the start.
+4. **Meta.** Save format, gems, summon screen with pity, unit list, team picker, act select,
    rewards. Starter flow for a new player.
-4. **Content.** All 15 units, all enemies, Worlds 2 and 3, bosses, Hard, Infinite.
-5. **Balance.** Autoplayer, budget tests, tuning pass across every act.
-6. **Co-op** (if wanted). Up to 4 players: shared base and waves, own cash and units.
+5. **Content.** All 15 units, all enemies, Worlds 2 and 3, bosses, Hard, Infinite.
+6. **Balance.** Autoplayer, budget tests, tuning pass across every act, for 1 to 4 players.
 7. **Polish and docs.** Effects, sound, phones and low quality, browser tests, the docs
    folder, the README of the repo.
 
 ---
 
-## 7. Open questions
+## 7. Decisions
 
-Listed in the session; answers will be folded back into this file before building starts.
+| Question | Decision |
+|---|---|
+| Where it lives | A Wobble Town minigame, `src/client/games/defense/`, entered from a building in the town |
+| Co-op | In the first version, up to 4 players |
+| Camera and controls | You walk the map as your own Wobble character and place units where you aim, within reach |
+| Cheating | Saves stay client-side for now (checked for impossible values on load); the save format leaves room to move summoning to the server later |
+| Name | Open: "Wobble Defense" is a placeholder |
