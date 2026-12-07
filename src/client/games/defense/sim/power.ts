@@ -22,18 +22,23 @@ export function areaFactor(shape: Shape, targets: number): number {
     }
 }
 
-/** the value of an effect, as a share of the unit's damage */
-export function effectValue(fx: EffectSpec): number {
+/**
+ * The value of an effect, as a share of the unit's own damage. Set-ups are priced high because most of
+ * their worth goes to the partners that pay them off; damage over time is priced at the rate it adds
+ * while the unit keeps it topped up (`cooldown` seconds between attacks).
+ */
+export function effectValue(fx: EffectSpec, cooldown: number): number {
     const often = 1 / Math.max(1, fx.every ?? 1);
+    const dot = (mult: number, dur: number): number => Math.min(mult, (mult / dur) * cooldown * often);
     switch (fx.kind) {
-        case 'chill': return (0.2 + fx.slow * 0.6 + fx.freezeDur * 0.08 / Math.max(1, fx.freezeAt - 1)) * often;
-        case 'stun': return 0.12 + fx.dur * 0.25 * often;
-        case 'knockback': return fx.dist * 0.05 * often;
-        case 'burn': return fx.mult * 0.55 * often;
-        case 'bleed': return (fx.mult * 0.55 + 0.05) * often;
+        case 'chill': return (0.6 + fx.slow * 2 + (fx.freezeDur * 0.6) / Math.max(1, fx.freezeAt - 1)) * often;
+        case 'stun': return (0.3 + fx.dur * 0.6) * often;
+        case 'knockback': return fx.dist * 0.12 * often;
+        case 'burn': return dot(fx.mult, fx.dur);
+        case 'bleed': return dot(fx.mult, fx.dur) + 0.1 * often;
         case 'shock': return 0.2 * often;
-        case 'armorBreak': return fx.amount * 1.6 * often;
-        case 'voidMark': return fx.amount * 2.2 * often;
+        case 'armorBreak': return fx.amount * 2 * often;
+        case 'voidMark': return fx.amount * 2.5 * often;
     }
 }
 
@@ -54,11 +59,11 @@ export function power(def: UnitDef, awakened = false): PowerReport {
     const s = levelStats(def, top, awakened);
     const cost = spentTo(def, top, awakened);
     let extra = s.hybrid && def.terrain !== 'hill' ? 0.1 : 0;
-    for (const fx of s.applies) extra += effectValue(fx);
+    for (const fx of s.applies) extra += effectValue(fx, s.cooldown);
     for (const p of s.payoffs) extra += payoffValue(p);
     for (const a of s.auras) {
-        if (a.kind === 'buff') extra += ((a.damage ?? 0) + (a.speed ?? 0)) * 2.5;
-        else if (a.kind === 'burnAmp') extra += a.amount * 0.8;
+        if (a.kind === 'buff') extra += ((a.damage ?? 0) + (a.speed ?? 0)) * 5;
+        else if (a.kind === 'burnAmp') extra += a.amount * 3;
         else extra += a.amount * 2;
     }
     if (s.heal) extra += s.heal * 0.02;

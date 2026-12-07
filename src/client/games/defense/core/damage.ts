@@ -65,7 +65,7 @@ export function dotDamage(e: Enemy, dot: Dot, kind: 'burn' | 'bleed', burnAmp: n
 
 /** take HP off an enemy and remember who did it (for takedowns and the damage meter) */
 export function hurt(e: Enemy, amount: number, u: Placed | undefined): void {
-    if (amount <= 0 || e.dead) return;
+    if (amount <= 0 || e.dead || e.hp <= 0) return;
     const dealt = Math.min(e.hp, amount);
     e.hp -= amount;
     if (u) {

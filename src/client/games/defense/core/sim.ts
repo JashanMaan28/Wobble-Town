@@ -9,7 +9,7 @@ import { Path } from './path';
 import { Rng } from './rng';
 import { BASE_HP, BREATHER, PER_PLAYER_HP, PREP_TIME, WAVE_TIMEOUT, type Enemy, type MatchOpts, type Placed, type State } from './state';
 import { candidates, nearest, reached } from './targeting';
-import { actWave, infiniteHp, infiniteWave, toSpawns, waveHp } from './waves';
+import { actWave, bossHp, infiniteHp, infiniteWave, toSpawns, waveHp } from './waves';
 
 /** how far a detonation arcs to other enemies */
 export const ARC_RADIUS = 10;
@@ -40,12 +40,13 @@ function startWave(s: State, w: number): void {
     const o = s.o, cat = o.catalog;
     const wave = o.act ? actWave(o.world, o.act, w, cat) : infiniteWave(o.world, w, cat);
     const hp = o.act ? waveHp(o.act, w, o.hard) : infiniteHp(o.world, w);
-    s.spawns.push(...toSpawns(wave, s.t, hp, w, cat, s.paths.length));
+    const boss = o.act ? bossHp(o.act, o.hard) : hp;
+    s.spawns.push(...toSpawns(wave, s.t, hp, w, cat, s.paths.length, boss));
     s.spawns.sort((a, b) => a.at - b.at);
     s.wave = w; s.spawned = false; s.phase = 'run'; s.nextAt = Infinity;
     for (const p of s.players) p.skip = false;
-    const boss = wave.groups.some((g) => cat.enemy(g.enemy)?.traits.includes('boss'));
-    s.events.push({ k: 'wave', wave: w, boss, intro: o.act && w === 1 ? o.act.intro ?? null : null });
+    const hasBoss = wave.groups.some((g) => cat.enemy(g.enemy)?.traits.includes('boss'));
+    s.events.push({ k: 'wave', wave: w, boss: hasBoss, intro: o.act && w === 1 ? o.act.intro ?? null : null });
 }
 
 function spawnEnemy(s: State, def: EnemyDef, path: number, dist: number, scale: number, wave: number): Enemy {
@@ -76,7 +77,7 @@ function attack(s: State, u: Placed, cands: Enemy[]): void {
         const hitList = bolts ? [t] : reached(s, u, t, st.shape);
         for (const e of hitList) {
             let last = 0;
-            for (let h = 0; h < st.hits && !e.dead; h++) {
+            for (let h = 0; h < st.hits && !e.dead && e.hp > 0; h++) {
                 if (e.shield > 0) {
                     e.shield--;
                     if (e.shield === 0) s.events.push({ k: 'fx', what: 'shield', eid: e.id, x: e.x, z: e.z });

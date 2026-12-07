@@ -10,13 +10,18 @@ import type { Catalog, Spawn } from './state';
 export const WAVE_HP_GROWTH = 1.075;
 /** and this much each wave of Infinite */
 export const INFINITE_HP_GROWTH = 1.11;
-export const HARD_HP = 1.7;
+export const HARD_HP = 1.5;
 /** a boss every this many waves in Infinite */
 export const INFINITE_BOSS_EVERY = 10;
 
 /** the HP multiplier for wave `w` (1-based) of an act */
 export function waveHp(act: ActDef, w: number, hard: boolean): number {
     return act.hp * Math.pow(WAVE_HP_GROWTH, w - 1) * (hard ? HARD_HP : 1);
+}
+
+/** a boss's HP multiplier: the act's, without the growth over waves (its own HP is set for the last wave) */
+export function bossHp(act: ActDef, hard: boolean): number {
+    return act.hp * (hard ? HARD_HP : 1);
 }
 
 export function infiniteHp(world: WorldDef, w: number): number {
@@ -69,7 +74,7 @@ export function actWave(world: WorldDef, act: ActDef, w: number, cat: Catalog): 
 
 export function infiniteWave(world: WorldDef, w: number, cat: Catalog): WaveDef {
     const inf = world.infinite;
-    const wave = composeWave(inf.pool, 5 + 1.6 * (w - 1), w, hashSeed(world.id, 'inf', w), cat, world.map.paths.length);
+    const wave = composeWave(inf.pool, 5 + 0.6 * (w - 1), w, hashSeed(world.id, 'inf', w), cat, world.map.paths.length);
     if (w % INFINITE_BOSS_EVERY === 0 && inf.bosses.length) {
         const boss = inf.bosses[(w / INFINITE_BOSS_EVERY - 1) % inf.bosses.length]!;
         wave.groups.push({ enemy: boss, count: 1, gap: 1, delay: lastDelay(wave) + 3, path: 0 });
@@ -84,13 +89,14 @@ function lastDelay(w: WaveDef): number {
 }
 
 /** a wave's groups as spawns starting at time `t0` */
-export function toSpawns(wave: WaveDef, t0: number, hp: number, w: number, cat: Catalog, paths: number): Spawn[] {
+export function toSpawns(wave: WaveDef, t0: number, hp: number, w: number, cat: Catalog, paths: number, bossMult = hp): Spawn[] {
     const out: Spawn[] = [];
     for (const g of wave.groups) {
         const d = cat.enemy(g.enemy);
         if (!d) continue;
         for (let i = 0; i < g.count; i++) {
-            out.push({ at: t0 + g.delay + i * g.gap, enemy: g.enemy, path: (g.path ?? 0) % Math.max(1, paths), hp, boss: d.traits.includes('boss'), wave: w });
+            const boss = d.traits.includes('boss');
+            out.push({ at: t0 + g.delay + i * g.gap, enemy: g.enemy, path: (g.path ?? 0) % Math.max(1, paths), hp: boss ? bossMult : hp, boss, wave: w });
         }
     }
     return out.sort((a, b) => a.at - b.at);

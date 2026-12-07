@@ -4,7 +4,7 @@ import type { Shape } from './defs';
 import type { Enemy, Placed, State } from './state';
 
 /** a unit hits flyers only if it stands on a hill or is Hybrid */
-export const canHit = (u: Placed, e: Enemy): boolean => !e.dead && (!e.flying || u.stats.hybrid);
+export const canHit = (u: Placed, e: Enemy): boolean => !e.dead && e.hp > 0 && (!e.flying || u.stats.hybrid);
 
 const d2 = (ax: number, az: number, bx: number, bz: number): number => (ax - bx) ** 2 + (az - bz) ** 2;
 
