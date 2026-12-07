@@ -55,7 +55,11 @@ describe('wobble gum numbers', () => {
         expect(readSave(null).coins).toBe(0);
         expect(readSave('nonsense').flavor).toBe(0);
         const s = readSave(JSON.stringify({ coins: 12.7, flavor: 99, gum: -3, top: 4, at: 7, bubble: 1e12 }));
-        expect(s).toEqual({ coins: 12, flavor: FLAVORS.length - 1, gum: 0, top: 4, at: 4, bubble: FLAVORS[FLAVORS.length - 1]!.cap });
+        expect(s).toEqual({ coins: 12, flavor: FLAVORS.length - 1, gum: 0, top: 4, at: 4, bubble: FLAVORS[FLAVORS.length - 1]!.cap, pets: {}, eq: [], rolls: 0 });
+        const t = readSave(JSON.stringify({ pets: { pup: 3, nope: 2, cat: 0 }, eq: ['pup', 'pup', 'cat', 'fox'], rolls: 9 }));
+        expect(t.pets).toEqual({ pup: 3 });
+        expect(t.eq).toEqual(['pup']);
+        expect(t.rolls).toBe(9);
     });
 
     it('shortens big numbers', () => {

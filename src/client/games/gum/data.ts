@@ -2,6 +2,7 @@
 // Pure tables and formulas (no three.js, no DOM), so the tests can check that the game can be finished.
 
 import { GRAV, JUMP } from '../../engine/constants';
+import { MAX_EQUIPPED, petById } from './pets';
 
 export interface Zone {
     name: string;
@@ -87,7 +88,7 @@ export function jumpArc(bubble: number): { v: number; g: number; h: number } {
 }
 
 /** what a bubble sells for on island `zone` */
-export const sellValue = (bubble: number, zone: number): number => Math.floor(bubble) * (ZONES[zone]?.mult ?? 1);
+export const sellValue = (bubble: number, zone: number, pets = 1): number => Math.floor(Math.floor(bubble) * (ZONES[zone]?.mult ?? 1) * pets);
 /** coins for the first landing on an island */
 export const firstVisit = (zone: number): number => zone <= 0 ? 0 : 25 * ZONES[zone]!.mult * zone;
 /** a coin lying on an island */
@@ -107,8 +108,12 @@ export function short(n: number): string {
 }
 
 // ---------- what's kept between visits ----------
-export interface Save { coins: number; bubble: number; flavor: number; gum: number; top: number; at: number }
-export const newSave = (): Save => ({ coins: 0, bubble: 0, flavor: 0, gum: 0, top: 0, at: 0 });
+export interface Save {
+    coins: number; bubble: number; flavor: number; gum: number; top: number; at: number;
+    /** pets owned (id -> how many), the ones walking with me, and how many summons so far */
+    pets: Record<string, number>; eq: string[]; rolls: number;
+}
+export const newSave = (): Save => ({ coins: 0, bubble: 0, flavor: 0, gum: 0, top: 0, at: 0, pets: {}, eq: [], rolls: 0 });
 
 const int = (v: unknown, max: number): number => typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0;
 /** read a save, whatever state it's in */
@@ -123,6 +128,9 @@ export function readSave(text: string | null): Save {
         s.top = int(o.top, ZONES.length - 1);
         s.at = Math.min(s.top, int(o.at, ZONES.length - 1));
         s.bubble = Math.min(FLAVORS[s.flavor]!.cap, int(o.bubble, 1e9));
+        s.rolls = int(o.rolls, 1e12);
+        if (o.pets && typeof o.pets === 'object') for (const [id, n] of Object.entries(o.pets as Record<string, unknown>)) if (petById(id) && int(n, 1e9) > 0) s.pets[id] = int(n, 1e9);
+        if (Array.isArray(o.eq)) for (const id of o.eq) if (typeof id === 'string' && s.pets[id] && !s.eq.includes(id) && s.eq.length < MAX_EQUIPPED) s.eq.push(id);
     } catch { /* a broken save starts over */ }
     return s;
 }

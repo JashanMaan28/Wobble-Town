@@ -9,10 +9,12 @@ import {
     AIR_SPEED, FLAVORS, GUMS, ISLE, PUFF, THICK, ZONES, bubbleFor, bubbleRadius, firstVisit, jumpArc, jumpHeight, pickupValue, readSave, sellValue, short, zonePos,
     type Save,
 } from './data';
+import { CAPSULES, MAX_EQUIPPED, RARITY, bestPets, petById, petMult, rank, rollPet, type Pet } from './pets';
+import { PetTrail } from './petMesh';
 import { gumActions, gumHud, initialHud, type ShopTab } from './store';
 
 /** someone else in the world */
-interface Remote { ch: Character; ball: THREE.Mesh; mat: THREE.MeshStandardMaterial; x: number; y: number; z: number; yaw: number; bubble: number; r: number; seen: number }
+interface Remote { ch: Character; trail: PetTrail; ball: THREE.Mesh; mat: THREE.MeshStandardMaterial; x: number; y: number; z: number; yaw: number; bubble: number; r: number; seen: number }
 interface Coin { m: THREE.Mesh; x: number; y: number; z: number; zone: number; back: number }
 /** where things stand on an island */
 interface Isle { x: number; y: number; z: number; stall: { x: number; z: number }; ground: Solid }
@@ -43,6 +45,7 @@ export class GumMatch implements Scene {
     private isles: Isle[] = [];
     private coins: Coin[] = [];
     private remotes = new Map<string, Remote>();
+    private trail = new PetTrail(this.scene, petById);
     private offs: (() => void)[] = [];
     private buttons: TouchButton[] = [];
     save: Save;
@@ -80,6 +83,11 @@ export class GumMatch implements Scene {
         gumActions.warp = (i) => this.warp(i);
         gumActions.shop = (tab) => this.openShop(tab);
         gumActions.blow = (on) => { this.touchBlow = on; };
+        gumActions.pets = (open) => { gumHud.setState({ petsOpen: open, shop: null }); this.engine?.sound.click(); };
+        gumActions.summon = (tier, n) => this.summon(tier, n);
+        gumActions.equip = (id) => this.equip(id);
+        gumActions.equipBest = () => { this.save.eq = bestPets(this.save.pets); this.petsChanged(); };
+        gumActions.closeReveal = () => gumHud.setState({ reveal: null });
     }
 
     // ---------- the Scene ----------
@@ -116,9 +124,10 @@ export class GumMatch implements Scene {
         this.ball = ball.ball; this.ballMat = ball.mat;
         this.me.av.root.add(this.ball);
         this.setArc();
+        this.trail.set(this.save.eq);
 
         const inp = engine.input;
-        this.offs.push(inp.pushBindings({ gBlow: ['KeyF'], gShop: ['KeyB'] }));
+        this.offs.push(inp.pushBindings({ gBlow: ['KeyF'], gShop: ['KeyB'], gPets: ['KeyP'] }));
         inp.wantLock = false;
         inp.touch.showBuiltIn('use', false);
         this.buttons.push(inp.touch.addButton({ action: 'gBlow', label: 'BLOW', big: true }));
@@ -282,8 +291,9 @@ export class GumMatch implements Scene {
         gumHud.setState({
             coins: s.coins, bubble: s.bubble, cap: f.cap, flavor: s.flavor, gum: s.gum, zone: s.at, top: s.top, jump: Math.round(jumpHeight(s.bubble)),
             next: nz ? { name: nz.name, need, fits: f.cap >= need } : null,
-            sell: this.near ? { value: sellValue(s.bubble, s.at), mult: here.mult } : null,
+            sell: this.near ? { value: sellValue(s.bubble, s.at, petMult(s.eq)), mult: here.mult } : null,
             others: this.remotes.size,
+            pets: { ...s.pets }, eq: s.eq.slice(), mult: petMult(s.eq), rolls: s.rolls,
         });
     }
 
@@ -324,7 +334,7 @@ export class GumMatch implements Scene {
         const s = this.save;
         if (!this.near) { this.say('Stand at the SELL stand to sell your bubble'); return; }
         if (s.bubble <= 0) { this.say('Blow a bubble first'); return; }
-        const coins = sellValue(s.bubble, s.at);
+        const coins = sellValue(s.bubble, s.at, petMult(s.eq));
         s.bubble = 0; this.fullSaid = false;
         this.earn(coins);
         const snd = this.engine?.sound;
@@ -364,7 +374,61 @@ export class GumMatch implements Scene {
         this.sync();
     }
 
-    private openShop(tab: ShopTab | null): void { gumHud.setState({ shop: tab }); this.engine?.sound.click(); }
+    private openShop(tab: ShopTab | null): void { gumHud.setState({ shop: tab, petsOpen: false }); this.engine?.sound.click(); }
+
+    // ---------- pets ----------
+    private petsChanged(): void {
+        this.trail.set(this.save.eq);
+        this.dirty = true;
+        this.sync(); this.writeSave(false);
+    }
+
+    /** take a pet along, or leave it at home */
+    private equip(id: string): void {
+        const s = this.save, i = s.eq.indexOf(id);
+        if (i >= 0) s.eq.splice(i, 1);
+        else if (!s.pets[id]) return;
+        else { if (s.eq.length >= MAX_EQUIPPED) s.eq.shift(); s.eq.push(id); }
+        this.engine?.sound.click();
+        this.petsChanged();
+    }
+
+    /** open `n` capsules of kind `tier` */
+    private summon(tier: number, n: number): void {
+        const s = this.save, C = CAPSULES[tier], snd = this.engine?.sound;
+        if (!C || !(n >= 1 && n <= 10) || gumHud.getState().reveal) return;
+        if (s.top < C.zone) { this.say(`Reach ${ZONES[C.zone]!.name} to open the ${C.name}`); return; }
+        const cost = C.price * n;
+        if (s.coins < cost) { this.say(`You need ${short(cost - s.coins)} more coins`); snd?.tone(180, 0.15, 'square', 0.04); return; }
+        s.coins -= cost; s.rolls += n;
+        const items: { pet: string; isNew: boolean }[] = [];
+        let best = 0, top: Pet | null = null;
+        for (let i = 0; i < n; i++) {
+            const p = rollPet(tier, Math.random());
+            items.push({ pet: p.id, isNew: !s.pets[p.id] });
+            s.pets[p.id] = (s.pets[p.id] ?? 0) + 1;
+            if (!top || rank(p.rarity) > rank(top.rarity)) { top = p; best = i; }
+        }
+        // the best ones come along by themselves
+        s.eq = bestPets(s.pets);
+        gumHud.setState({ reveal: { id: ++this.msgId, tier, items, best } });
+        this.petsChanged(); this.writeSave(true);
+        if (!top) return;
+        // the capsule rattles, then pops: the rarer the pet, the longer the fanfare
+        const r = rank(top.rarity);
+        if (snd) {
+            for (let i = 0; i < 6; i++) snd.noise(0.05, 0.05, 700 + i * 180, 3, i * 0.13);
+            snd.tone(200, 0.5, 'sawtooth', 0.03, 900, 0.3);
+            const notes = [523, 659, 784, 1046, 1318, 1568, 2093, 2637].slice(0, 2 + r);
+            notes.forEach((f, i) => snd.tone(f, 0.22, 'triangle', 0.07, null, 0.9 + i * 0.09));
+            if (r >= 4) notes.forEach((f, i) => snd.tone(f * 1.5, 0.3, 'sine', 0.05, null, 1.0 + notes.length * 0.09 + i * 0.07));
+        }
+        if (r >= 3) setTimeout(() => { if (!this.gone) { this.fx?.confetti(this.me.x, this.me.y, this.me.z, 60 + r * 40); this.rig.shake = Math.max(this.rig.shake, r >= 5 ? 1.2 : 0.5); } }, 900);
+        if (r >= 5) {
+            this.ctx.mesh?.send({ w: top.id }, { reliable: true });
+            setTimeout(() => { if (!this.gone) this.engine?.sound.win(); }, 1500);
+        }
+    }
 
     private writeSave(now: boolean): void {
         const t = performance.now();
@@ -402,9 +466,11 @@ export class GumMatch implements Scene {
 
         // blowing
         this.puffT -= dt;
-        const blowing = inp.held('gBlow') || this.touchBlow || (inp.held('mouse0') && !hud.shop);
+        const menu = !!hud.shop || hud.petsOpen || !!hud.reveal;
+        const blowing = inp.held('gBlow') || this.touchBlow || (inp.held('mouse0') && !menu);
         if ((blowing || inp.pressed('gBlow')) && this.puffT <= 0) this.puff();
         if (inp.pressed('gShop')) this.openShop(hud.shop ? null : 'flavors');
+        if (inp.pressed('gPets') && !hud.reveal) gumActions.pets(!hud.petsOpen);
 
         // the sell stand
         const near = Math.hypot(me.x - home.stall.x, me.z - home.stall.z) < SELL_R && Math.abs(me.y - home.y) < 6;
@@ -439,7 +505,7 @@ export class GumMatch implements Scene {
         if (this.ctx.mesh && this.sendT >= SEND) {
             this.sendT = 0;
             const r2 = (v: number): number => Math.round(v * 100) / 100;
-            this.ctx.mesh.send({ p: [r2(me.x), r2(me.y), r2(me.z), r2(me.yaw)], b: s.bubble, f: s.flavor, s: b.grounded ? (me.speed > 1 ? 1 : 0) : 2 }, { reliable: false });
+            this.ctx.mesh.send({ p: [r2(me.x), r2(me.y), r2(me.z), r2(me.yaw)], b: s.bubble, f: s.flavor, e: s.eq, s: b.grounded ? (me.speed > 1 ? 1 : 0) : 2 }, { reliable: false });
         }
         if (this.dirty && performance.now() - this.savedAt > 15000) this.writeSave(true);
     }
@@ -450,8 +516,11 @@ export class GumMatch implements Scene {
         const me = this.me;
         me.animate(dt, eng.time, alpha);
         this.ballR = this.poseBall(this.ball, this.ballR, bubbleRadius(this.save.bubble), dt);
+        this.trail.update(dt, this.t, me.av.root.position.x, me.av.root.position.y, me.av.root.position.z, me.yaw);
         for (const r of this.remotes.values()) {
             r.ch.animate(dt, eng.time, alpha);
+            const rp = r.ch.av.root.position;
+            r.trail.update(dt, this.t, rp.x, rp.y, rp.z, r.ch.yaw);
             r.r = this.poseBall(r.ball, r.r, bubbleRadius(r.bubble), dt);
         }
         for (const c of this.coins) if (c.m.visible) { c.m.rotation.y += dt * 2.4; c.m.position.y = c.y + 2.4 + Math.sin(this.t * 2 + c.x) * 0.3; }
@@ -487,7 +556,12 @@ export class GumMatch implements Scene {
     // ---------- the others ----------
     private onMessage(from: string, d: unknown): void {
         if (this.gone || !this.engine || from === this.ctx.me || !d || typeof d !== 'object') return;
-        const m = d as { p?: unknown; b?: unknown; f?: unknown; s?: unknown };
+        const m = d as { p?: unknown; b?: unknown; f?: unknown; s?: unknown; e?: unknown; w?: unknown };
+        if (typeof m.w === 'string') {
+            const pet = petById(m.w);
+            if (pet && rank(pet.rarity) >= 5) { this.say(`${this.ctx.nameOf(from)} summoned a ${RARITY[pet.rarity].name.toUpperCase()} pet: ${pet.name}!`); this.engine.sound.win(); }
+            return;
+        }
         const p = m.p;
         if (!Array.isArray(p) || p.length < 4 || !p.every(num)) return;
         const [x, y, z, yaw] = p as [number, number, number, number];
@@ -499,7 +573,7 @@ export class GumMatch implements Scene {
             ch.place(x, y, z, yaw);
             const { ball, mat } = this.makeBall(FLAVORS[0]!.col);
             ch.av.root.add(ball);
-            r = { ch, ball, mat, x, y, z, yaw, bubble: 0, r: 0, seen: 0 };
+            r = { ch, trail: new PetTrail(this.scene, petById), ball, mat, x, y, z, yaw, bubble: 0, r: 0, seen: 0 };
             this.remotes.set(from, r);
             this.sync();
         }
@@ -507,13 +581,14 @@ export class GumMatch implements Scene {
         const fl = num(m.f) ? FLAVORS[Math.max(0, Math.min(FLAVORS.length - 1, Math.floor(m.f)))]! : FLAVORS[0]!;
         r.bubble = num(m.b) ? Math.max(0, Math.min(fl.cap, m.b)) : 0;
         r.mat.color.set(fl.col); r.mat.emissive.set(fl.col);
+        if (Array.isArray(m.e)) r.trail.set(m.e.filter((id): id is string => typeof id === 'string').slice(0, MAX_EQUIPPED));
         r.ch.netState = m.s === 2 ? 'jump' : m.s === 1 ? 'walk' : 'idle';
         r.ch.netSpeed = m.s === 1 ? WALK : 0;
     }
 
     private dropRemote(id: string): void {
         const r = this.remotes.get(id); if (!r) return;
-        r.ball.removeFromParent(); r.mat.dispose(); r.ch.dispose();
+        r.ball.removeFromParent(); r.mat.dispose(); r.trail.dispose(); r.ch.dispose();
         this.remotes.delete(id);
     }
 
@@ -528,12 +603,13 @@ export class GumMatch implements Scene {
         this.engine?.input.touch.showBuiltIn('use', true);
         for (const id of [...this.remotes.keys()]) this.dropRemote(id);
         if (this.me) { this.ball.removeFromParent(); this.ballMat.dispose(); this.me.dispose(); }
+        this.trail.dispose();
         this.ballGeo.dispose();
         this.fx?.dispose(); this.sky?.dispose();
         this.world.dispose(); this.lib.dispose();
         this.sun.shadow.map?.dispose();
         const idle = (): void => {};
-        Object.assign(gumActions, { sell: idle, buyFlavor: idle, buyGum: idle, warp: idle, shop: idle, blow: idle });
+        Object.assign(gumActions, { sell: idle, buyFlavor: idle, buyGum: idle, warp: idle, shop: idle, blow: idle, pets: idle, summon: idle, equip: idle, equipBest: idle, closeReveal: idle });
         gumHud.setState(initialHud());
     }
 }

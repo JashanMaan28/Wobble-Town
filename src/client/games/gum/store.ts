@@ -27,10 +27,21 @@ export interface GumHud {
     gain: { id: number; text: string } | null;
     /** other people in this world */
     others: number;
+    /** pets I own (id -> how many), the ones walking with me, what they multiply coins by, and summons so far */
+    pets: Record<string, number>;
+    eq: string[];
+    mult: number;
+    rolls: number;
+    petsOpen: boolean;
+    /** a summon being shown: what came out, which were new, and which is the rarest */
+    reveal: Reveal | null;
 }
+
+export interface Reveal { id: number; tier: number; items: { pet: string; isNew: boolean }[]; best: number }
 
 export const initialHud = (): GumHud => ({
     on: false, coins: 0, bubble: 0, cap: 25, flavor: 0, gum: 0, zone: 0, top: 0, jump: 0, next: null, sell: null, shop: null, msg: null, gain: null, others: 0,
+    pets: {}, eq: [], mult: 1, rolls: 0, petsOpen: false, reveal: null,
 });
 
 export const gumHud = createStore<GumHud>(initialHud);
@@ -42,6 +53,11 @@ export const gumActions = {
     buyGum: (_i: number): void => {},
     warp: (_i: number): void => {},
     shop: (_tab: ShopTab | null): void => {},
+    pets: (_open: boolean): void => {},
+    summon: (_tier: number, _n: number): void => {},
+    equip: (_id: string): void => {},
+    equipBest: (): void => {},
+    closeReveal: (): void => {},
     /** the on-screen blow button (touch): held or let go */
     blow: (_on: boolean): void => {},
 };
