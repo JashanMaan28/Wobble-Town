@@ -1,10 +1,11 @@
-// Watch a modelled unit's animation clips through the game's own model code (open /e2e/harness/anim-viewer.html)
+// Watch a modelled unit's animation clips through the game's own model code:
+// /e2e/harness/anim-viewer.html?unit=<id> on the dev server (Harry & AJ by default)
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { MaterialLib } from '../../src/client/engine';
 import { loadAllUnitArt, playClip, setPips, setState, setTree, setTreeLevel, unitModel, type UnitModel } from '../../src/client/games/defense/view/models';
 import type { UnitClip } from '../../src/client/games/defense/view/anim';
-import harry from '../../src/client/games/defense/content/units/harry';
+import { UNITS } from '../../src/client/games/defense/content/index';
 
 const r = new THREE.WebGLRenderer({ antialias: true });
 r.setPixelRatio(devicePixelRatio);
@@ -28,14 +29,14 @@ const resize = (): void => { r.setSize(innerWidth, innerHeight); cam.aspect = in
 addEventListener('resize', resize); resize();
 
 const lib = new MaterialLib();
-await loadAllUnitArt();
+const def = UNITS.get(new URLSearchParams(location.search).get('unit') ?? 'harry')!;
+await loadAllUnitArt([def]);
 let level = 6;
 let v: UnitModel = build();
 function build(): UnitModel {
-    const m = unitModel(lib, harry);
-    setPips(lib, m, level, 7); setTreeLevel(m, level); setTree(lib, m, harry.fruit[level]!, 0.7);
-    if (m.aj) m.aj.visible = true;
-    scene.add(m.root);
+    const m = unitModel(lib, def);
+    setPips(lib, m, level, 7); setTreeLevel(m, level); setTree(lib, m, def.fruit?.[level] ?? '', 0.7);
+        scene.add(m.root);
     return m;
 }
 
@@ -56,7 +57,7 @@ const check = (text: string): HTMLInputElement => {
     fire.append(l);
     return l.querySelector('input')!;
 };
-const summonBox = check('Summon AJ (Harry on his phone)');
+const summonBox = check('Ability out (summoned)');
 const autoBox = check('AJ keeps firing');
 let out = false;
 const summon = (on: boolean): void => {

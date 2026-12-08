@@ -1,4 +1,4 @@
-# Builds every tier: collection HarryAJ_Lv{n} under HarryAJ, each with an empty at its centre.
+# The preview scene: every tier side by side (collections <unit>_Lv{n}), each with an empty at its centre.
 SPACING = 18.0
 HARRY_AT, HARRY_YAW = (-3.1, -1.7, 0.0), -0.15
 AJ_AT, AJ_YAW = (2.7, 3.0, 0.0), -0.4
@@ -22,9 +22,9 @@ def label(name, text, c, parent, loc):
 
 
 def build_tier(tier, top):
-    c = coll(f'HarryAJ_Lv{tier}', top)
+    c = coll(f'{SCN}_Lv{tier}', top)
     clear_coll(c)
-    root = empty(f'HarryAJ_Lv{tier}', c, ((tier - 1) * SPACING, 0, 0))
+    root = empty(f'{SCN}_Lv{tier}', c, ((tier - 1) * SPACING, 0, 0))
     root.empty_display_type = 'CIRCLE'
     root.empty_display_size = 6
     plot(f'Plot{tier}', c, root, tree_mats(), tier)
@@ -32,9 +32,9 @@ def build_tier(tier, top):
     h = harry(c, HARRY_AT, HARRY_YAW)
     a = aj(c, AJ_AT, AJ_YAW)
     gun = rifle('AJ_Rifle', c, a['root'])
-    place_rifle(a, gun)
+    hold_low_ready(a, gun)
     for o in list(c.objects):   # names unique per tier
-        if not o.name.startswith(('HarryAJ_', 'Plot', 'Tree', 'Label')):
+        if not o.name.startswith((SCN + '_', 'Plot', 'Tree', 'Label')):
             o.name = f'L{tier}_' + o.name
     for b in (h, a):
         b['root'].parent = root
@@ -43,7 +43,18 @@ def build_tier(tier, top):
 
 
 def build_all(tiers=range(1, 7)):
-    top = coll('HarryAJ')
+    top = coll(SCN + '_Tiers')
     for t in tiers:
         build_tier(t, top)
     return top
+
+
+def preview():
+    """the six tiers side by side, then each up close (renders go to OUTDIR)"""
+    cam = setup_stage()
+    build_all()
+    aim(cam, (5 * SPACING / 2, 0, 4), 150, yaw=-10, pitch=9)
+    render('lineup.png', (2400, 750))
+    for t in range(1, 7):
+        aim(cam, ((t - 1) * SPACING, 0.6, {1: 3.2, 2: 3.4, 3: 3.8, 4: 4.6, 5: 4.9, 6: 5.3}[t]), {1: 24, 2: 25, 3: 27, 4: 32, 5: 34, 6: 37}[t], yaw=-24, pitch=8)
+        render(f'lv{t}.png', (700, 850))

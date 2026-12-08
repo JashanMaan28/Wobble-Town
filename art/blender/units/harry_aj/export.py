@@ -1,128 +1,33 @@
-# Exports the Harry & AJ unit for Wobble Defense: public/defense/units/harry.glb (see ../rig.py for the rig
-# and clip conventions). Run after lib.py, chars.py, trees.py and ../rig.py with EXPORT = True, or headless:
-#   blender -b --factory-startup --python art/blender/units/harry_aj/run.py -- -export
+# Harry & AJ for Wobble Defense: public/defense/units/harry.glb. Run by ../run.py (-- harry_aj -export); the
+# rig, clip and export conventions are in ../rig.py, the body and posing tools in ../r6.py.
 #
 # Nodes (glTF: Y up, the unit faces +Z), in studs inside the unit's root:
-#   harry            Harry at the origin, rigged (harry_torso, _head, _armL, _armR, _legL, _legR): turns toward targets
-#   harry_phone      Harry's phone, in his right hand; shown only while AJ is out (summoned)
-#   aj               AJ behind the tree, rigged the same way plus aj_rifle; aj_muzzle marks the barrel's end
-#   aj_flash         the muzzle flash, shown for a frame or two of each shot
+#   harry            Harry at the origin (the unit's body: named after the unit), rigged harry_torso, _head,
+#                    _armL, _armR, _legL, _legR, plus harry_phone (in his right hand, shown while AJ is out)
+#   aj               AJ behind the tree (a companion: the game turns him where he stands), rigged the same way
+#                    plus aj_rifle and aj_flash; aj_muzzle marks the barrel's end
 #   tree1 .. tree6   the plot and tree of each tier; tree<n>_fruit<i> empties mark the fruit spots (scale = size)
 # Clips: harry.idle / place / harvest / upgrade / summoned (on his phone),
 #        aj.idle / attack / summon (jumps out front) / summoned / summoned_attack / dismiss (jumps back).
-# Every material is a flat colour: the game swaps each for its shared MaterialLib material of that colour.
 import math
 
-from mathutils import Euler, Matrix, Quaternion, Vector
-
-S = 0.62                              # preview units -> studs
-TREE_AT = Vector((2.9, 1.7, 0))       # the plot centre, beside and behind Harry (Blender coords, preview units)
+OUT = 'harry.glb'
+TREE_AT = Vector((2.9, 1.7, 0))       # the plot centre, beside and behind Harry (modelling units)
 AJ_AT = Vector((4.4, 3.7, 0))         # AJ behind the tree
 BUDGET = {'harry': 5000, 'aj': 7000, 'tree1': 700, 'tree2': 1600, 'tree3': 2600, 'tree4': 4000, 'tree5': 5000, 'tree6': 7000}
 TAU = 2 * math.pi
-
-
-def body_parts(actor, b, extra=()):
-    """the R6 parts of a body() result, pivots in world space"""
-    root = b['root'].matrix_world
-    head, arms, legs = b['head'], b['arms'], b['legs']
-    t = f'{actor}_torso'
-    return [
-        (t, None, root @ Vector((0, 0, 2)), descendants(b['torso'])),
-        (f'{actor}_head', t, head.matrix_world.translation.copy(), descendants(head)),
-        (f'{actor}_armR', t, arms['R'].matrix_world.translation.copy(), descendants(arms['R'])),
-        (f'{actor}_armL', t, arms['L'].matrix_world.translation.copy(), descendants(arms['L'])),
-        (f'{actor}_legR', None, legs['R'].matrix_world.translation.copy(), descendants(legs['R'])),
-        (f'{actor}_legL', None, legs['L'].matrix_world.translation.copy(), descendants(legs['L'])),
-        *extra,
-    ]
-
-
-PHONE_HAND = Vector((-0.95, -1.2, 3.3))   # Harry's right hand on his phone (body space)
-AIM_YAW = -0.5                           # AJ's bladed aiming stance: his left shoulder forward
-FRONT = (-0.35, -3.7, 0.0)               # summoned: AJ's move from behind the tree to in front of it (studs)
-
-
-def rel(q, parent_q):
-    """a world-space turn as the key of a node whose parent is turned by parent_q"""
-    return tuple((parent_q.inverted() @ q).to_euler('XYZ'))
+PHONE_HAND = (-0.95, -1.2, 3.3)       # Harry's right hand on his phone (body space)
+FRONT = (-0.35, -3.7, 0.0)            # summoned: AJ's move from behind the tree to in front of it (studs)
 
 
 def phone(h, work):
-    """Harry's phone, modelled in his hand as he holds it, then carried back with his arm to its rest pose.
-    Returns (the phone's root empty, the arm's turn from rest to holding it)"""
-    SC.view_layers[0].update()
-    M = h['root'].matrix_world
-    arm = h['arms']['R']
-    s = arm.matrix_world.translation.copy()
-    hand = M @ PHONE_HAND
-    q = (arm.matrix_world.to_3x3() @ Vector((0, 0, -1))).rotation_difference(hand - s)
-    ph = empty('Harry_Phone', work, hand + Vector((0.08, -0.14, 0.55)), rot=(0.45, 0, -0.2))
+    """Harry's phone, in his right hand as he holds it while AJ is out. Returns (its empty, the arm's turn)"""
+    ph = empty('Harry_Phone', work, h['root'].matrix_world @ Vector(PHONE_HAND) + Vector((0.08, -0.14, 0.55)), rot=(0.45, 0, -0.2))
     case = mat('harry_phone', (0.2, 0.42, 0.9), rough=0.35)   # a bright case reads from the game camera
     screen = mat('harry_screen', (0.55, 0.85, 1.0), emit=1.6)
     rbox('Harry_PhoneCase', (0.68, 0.1, 1.16), (0, 0, 0), 0.08, work, case, parent=ph)
     rbox('Harry_PhoneScreen', (0.58, 0.02, 1.0), (0, 0.055, 0), 0.04, work, screen, parent=ph)
-    SC.view_layers[0].update()   # ph.matrix_world is stale until then
-    back = Matrix.Translation(s) @ q.inverted().to_matrix().to_4x4() @ Matrix.Translation(-s)
-    ph.matrix_world = back @ ph.matrix_world
-    return ph, q
-
-
-def flash(gun, work):
-    """the muzzle flash: a star of light at the barrel's end, built along the rifle (barrel = its +X)"""
-    fl = empty('AJ_Flash', work, (4.15, 0, 0.55), parent=gun)
-    hot = mat('aj_flash', (1.0, 0.86, 0.4), emit=8.0, emit_col=(1.0, 0.72, 0.25))
-    core = mat('aj_flash_core', (1.0, 0.97, 0.85), emit=10.0)
-    rbox('AJ_FlashLong', (1.1, 0.26, 0.26), (0.1, 0, 0), 0.1, work, hot, parent=fl)
-    rbox('AJ_FlashUp', (0.3, 0.16, 0.9), (0, 0, 0), 0.07, work, hot, rot=(0.785, 0, 0), parent=fl)
-    rbox('AJ_FlashSide', (0.3, 0.16, 0.9), (0, 0, 0), 0.07, work, hot, rot=(-0.785, 0, 0), parent=fl)
-    rbox('AJ_FlashCore', (0.42, 0.42, 0.42), (-0.05, 0, 0), 0.18, work, core, parent=fl)
-    return fl
-
-
-def aim(a, gun):
-    """AJ aiming down the barrel (bladed, rifle at the shoulder, both hands on it, like a shooter in a Roblox
-    tower defense). Returns ({node: (rot, loc)}, the recoil kick as a torso-space offset)"""
-    SC.view_layers[0].update()
-    M = a['root'].matrix_world
-    T = M @ Vector((0, 0, 2))
-    tq = Quaternion((0, 0, 1), AIM_YAW)
-    sR, sL = (a['arms'][k].matrix_world.translation.copy() for k in 'RL')
-    hR, hL = M @ GRIP, M @ (GRIP + BARREL * 1.65 * 1.05)       # where the hands rest (place_rifle)
-    lR, lL = (hR - sR).length, (hL - sL).length                # and so how far each arm reaches
-    sR2, sL2 = T + tq @ (sR - T), T + tq @ (sL - T)             # shoulders once the torso turns
-    D = Vector((0.0, -1.0, -0.03)).normalized()                 # the barrel: straight ahead
-    best = None
-    for i in range(15):
-        for j in range(14):
-            for k in range(10):
-                G = sR2 + Vector((i * 0.1, -0.3 - j * 0.1, -0.7 + k * 0.1))
-                if G.y > T.y - 0.75:   # keep the rifle out of the chest
-                    continue
-                er = ((G - sR2).length - lR) ** 2
-                for m in range(14):
-                    dh = 0.5 + m * 0.1
-                    H = G + D * dh
-                    cost = er + ((H - sL2).length - lL) ** 2 + 0.05 * max(0.0, 1.3 - dh) ** 2
-                    if best is None or cost < best[0]:
-                        best = (cost, G, H)
-    _, G, H = best
-    x = D
-    z = (Vector((0, 0, 1)) - x * x.z).normalized()
-    g1 = Matrix((x, z.cross(x), z)).transposed().to_quaternion()
-    qG = g1 @ gun.matrix_world.to_quaternion().inverted()
-    grip = gun.matrix_world.translation.copy()
-    tinv = tq.inverted()
-    pose = {
-        'aj_torso': ((0, 0, AIM_YAW), None),
-        'aj_head': (rel(Euler((0.06, 0, 0.12)).to_quaternion(), tq), None),
-        'aj_armR': (rel((hR - sR).rotation_difference(G - sR2), tq), None),
-        'aj_armL': (rel((hL - sL).rotation_difference(H - sL2), tq), None),
-        'aj_rifle': (rel(qG, tq), tuple((tinv @ (G - T) - (grip - T)) * S)),
-        'aj_legL': ((-0.2, 0, 0), None),
-        'aj_legR': ((0.15, 0, 0), None),
-    }
-    return pose, tuple(tinv @ (-D * 0.17) * S)
+    return ph, hand_prop(h, 'R', PHONE_HAND, ph)
 
 
 def harry_clips(n, phone_turn):
@@ -174,9 +79,7 @@ def aj_clips(n, aimed, kick):
         'aj_head': [(0, None, None), (0.7, (0, 0, 0.18), None), (1.5, (0.04, 0, -0.14), None), (2.4, None, None)],
     }, 2.4)
     out = plus(aimed, {'aj': (None, FRONT)})
-    fire = {'aj_rifle': (None, kick), 'aj_armR': (None, kick), 'aj_armL': (None, kick),
-            'aj_torso': ((-0.06, 0, 0), None), 'aj_head': ((-0.04, 0, 0), None), 'aj_flash': (None, None, 1.0)}
-    settle = {'aj_rifle': (None, tuple(k * 0.4 for k in kick)), 'aj_flash': (None, None, 0.6)}
+    fire, settle = shot('aj', kick)
     f = 1 / FPS
     # from low ready: snap up to aim, fire, hold the aim a moment (the game fades back to idle after)
     clip('aj', 'attack', n, poses(
@@ -209,27 +112,15 @@ def aj_clips(n, aimed, kick):
 
 
 def export_unit(path):
-    global SC
-    old_sc = SC
-    scn = bpy.data.scenes.get('HarryAJ_Export') or bpy.data.scenes.new('HarryAJ_Export')
-    for o in list(scn.objects):
-        bpy.data.objects.remove(o, do_unlink=True)
-    for ch in list(scn.collection.children):
-        clear_coll(ch)
-        bpy.data.collections.remove(ch)
-    for a in [a for a in bpy.data.actions if '|harry.' in a.name or '|aj.' in a.name]:
-        bpy.data.actions.remove(a)
-    SC = scn
-    try:
-        work = coll('HAJX_work')
+    with export_scene() as (scn, work):
         stats = {}
         h = harry(work, (0, 0, 0), 0.0)                 # Harry at the origin, facing -Y (the game's +Z)
         a = aj(work, tuple(AJ_AT), 0.0)
         gun = rifle('AJ_Rifle', work, a['root'])
-        place_rifle(a, gun)
+        hands = hold_low_ready(a, gun)
         ph, phone_turn = phone(h, work)
-        fl = flash(gun, work)
-        aimed, kick = aim(a, gun)
+        fl = muzzle_flash('AJ_Flash', work, gun, (4.15, 0, 0.55))
+        aimed, kick = two_hand_aim('aj', a, gun, hands)
         trees = []
         for t in range(1, 7):
             e = empty(f'tierroot{t}', work, (TREE_AT.x, TREE_AT.y - 0.8, 0))
@@ -237,17 +128,15 @@ def export_unit(path):
             trees.append((t, e, tree(t, work, e)))
         scn.view_layers[0].update()
         grip = gun.matrix_world.translation.copy()
-        muzzle = gun.matrix_world @ Vector((3.6, 0, 0.55))
         flash_objs = descendants(fl)
-        gun_objs = [o for o in descendants(gun) if o not in flash_objs]
         hn = rig_actor('harry', body_parts('harry', h, [('harry_phone', 'harry_armR', ph.matrix_world.translation.copy(), descendants(ph))]),
                        Vector((0, 0, 0)), scn, BUDGET['harry'])
-        an = rig_actor('aj', body_parts('aj', a, [('aj_rifle', 'aj_torso', grip, gun_objs),
+        an = rig_actor('aj', body_parts('aj', a, [('aj_rifle', 'aj_torso', grip, [o for o in descendants(gun) if o not in flash_objs]),
                                                   ('aj_flash', 'aj_rifle', fl.matrix_world.translation.copy(), flash_objs)]),
                        AJ_AT.copy(), scn, BUDGET['aj'])
         hide_at_rest(hn['harry_phone'])
         hide_at_rest(an['aj_flash'])
-        marker('aj_muzzle', an['aj_rifle'], muzzle, grip, 1.0, scn)
+        marker('aj_muzzle', an['aj_rifle'], gun.matrix_world @ Vector((3.6, 0, 0.55)), grip, 1.0, scn)
         for t, e, slots in trees:
             tn = merge(f'tree{t}', descendants(e), TREE_AT.copy(), scn, BUDGET[f'tree{t}'])
             for i, (x, y, z, sz) in enumerate(slots):
@@ -255,11 +144,7 @@ def export_unit(path):
             stats[tn.name] = (tri_count([tn]), len(slots))
         stats['harry'] = (tri_count(list(hn.values())), len(hn))
         stats['aj'] = (tri_count(list(an.values())), len(an))
-        clear_coll(work)
-        bpy.data.collections.remove(work)
         harry_clips(hn, phone_turn)
         aj_clips(an, aimed, kick)
         stats['bytes'] = export_glb(path, scn)
         return stats
-    finally:
-        SC = old_sc

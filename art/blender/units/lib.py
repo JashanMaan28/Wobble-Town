@@ -1,10 +1,11 @@
-# Harry & AJ: shared helpers. Same conventions as wobble-town art/blender/common.py:
-# Z up, characters face -Y, the Roblox-style body (legs 1x1x2, torso 2x1x2 at z=3, arms at x=+-1.5, head 1.3 cube r0.3 above z=4).
+# Modelling helpers for unit models: scenes, collections, materials and rounded primitives. Same conventions as
+# art/blender/common.py: Z up, characters face -Y. Run by run.py, which sets UNIT (the unit's folder, also its
+# scene's name) and EXPORT (True: flat glTF materials and lighter geometry for the game).
 import bpy, bmesh, math, random
-from mathutils import Vector, Matrix, Euler
+from mathutils import Vector, Matrix, Euler, Quaternion
 
-SCN = 'HarryAJ'
-EXPORT = False   # True: flat glTF materials and lighter geometry for the game
+SCN = globals().get('UNIT', 'unit')
+EXPORT = globals().get('EXPORT', False)
 SC = bpy.data.scenes.get(SCN) or bpy.data.scenes.new(SCN)
 
 
@@ -35,7 +36,7 @@ def lin(c):
 
 def mat(name, col, rough=0.7, metal=0.0, emit=0.0, var=0.12, scale=8.0, emit_col=None):
     """flat colour (sRGB tuple) with a little noise variation, like the painted textures in Roblox games"""
-    key = ('HAJX_' if EXPORT else 'HAJ_') + name
+    key = f'{SCN}{"X" if EXPORT else ""}_{name}'
     m = bpy.data.materials.get(key) or bpy.data.materials.new(key)
     m.use_nodes = True
     nt = m.node_tree

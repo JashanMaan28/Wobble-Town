@@ -81,7 +81,7 @@ export class DefenseMatch implements Scene {
     private evBuf: MatchEvent[] = [];
     private matchStart = 0;
 
-    private units = new Map<number, UnitModel & { level: number; stash?: number; ajOut?: boolean }>();
+    private units = new Map<number, UnitModel & { level: number; stash?: number; fighterOut?: boolean }>();
     private enemies = new Map<number, EnemyModel>();
     private tracers: Tracer[] = [];
     private tracerGeo = new THREE.CylinderGeometry(0.08, 0.08, 1, 5);
@@ -163,7 +163,7 @@ export class DefenseMatch implements Scene {
 
     // ---------- the Match ----------
     start(): void {
-        void loadAllUnitArt();   // units placed before it arrives are boxes until then
+        void loadAllUnitArt(UNITS.values());   // units placed before it arrives are boxes until then
         this.hello();
     }
 
@@ -505,7 +505,7 @@ export class DefenseMatch implements Scene {
             switch (e.k) {
                 case 'hit': {
                     const u = s?.byUid.get(e.uid), v = this.units.get(e.uid);
-                    if (v) { v.swing = 1; v.body.rotation.y = Math.atan2(e.tx - e.x, e.tz - e.z); if (v.aj) ((v.aj.userData.turn as THREE.Object3D | undefined) ?? v.aj).rotation.y = v.body.rotation.y; playClip(v, 'attack'); }
+                    if (v) { v.swing = 1; v.body.rotation.y = Math.atan2(e.tx - e.x, e.tz - e.z); if (v.fighter) ((v.fighter.userData.turn as THREE.Object3D | undefined) ?? v.fighter).rotation.y = v.body.rotation.y; playClip(v, 'attack'); }
                     if (u) this.tracer(e.x, e.z, e.tx, e.tz, ELEMENT_COL[u.def.element] ?? '#ffffff', u.stats.hill);
                     if (snd && hitSounds++ < 2) snd.tone(900 + Math.random() * 300, 0.04, 'square', 0.012);
                     break;
@@ -705,20 +705,20 @@ export class DefenseMatch implements Scene {
             v.swing = Math.max(0, v.swing - dt * 5);
             v.arm.rotation.x = -v.swing * 1.6;
             if (v.tree && u.stats.stash) setTree(L, v, u.def.fruit?.[u.level] ?? '', u.stash / Math.max(1, Math.round(u.stats.income) * u.stats.stash.waves));
-            if (v.aj) {
+            if (v.fighter) {
                 const out = u.active > 0;
                 if (v.anims.size) {
                     // modelled: AJ waits behind the tree, jumps out front for the ability (Harry gets on his
                     // phone) and back when it ends
-                    if (out !== (v.ajOut ?? false)) {
+                    if (out !== (v.fighterOut ?? false)) {
                         playClip(v, out ? 'summon' : 'dismiss');
                         setState(v, out ? 'summoned' : 'idle');
-                        v.ajOut = out;
+                        v.fighterOut = out;
                     }
                 } else {
                     // boxes: shown only while out, kicking back by hand
-                    v.aj.visible = out;
-                    v.aj.position.z = (v.aj.userData.base as THREE.Vector3).z - v.swing * 0.25;
+                    v.fighter.visible = out;
+                    v.fighter.position.z = (v.fighter.userData.base as THREE.Vector3).z - v.swing * 0.25;
                 }
             }
             if (u.stats.stash) {

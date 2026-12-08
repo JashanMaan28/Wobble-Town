@@ -125,35 +125,59 @@ gauntlets, fan, cannon, lance, parasol, hammer, halo or scythe. A new weapon is 
 
 ### Modelled units
 
-A unit can be drawn from a Blender model instead of boxes: list its file in `ART_FILES` in `view/models.ts`
-and put it in `public/defense/units/`. The match loads it at start; a unit placed before it arrives is drawn
-from boxes and swapped once it does (and stays boxes if the file is missing).
+A unit can be drawn from a Blender model instead of boxes: set `look.model` in its content file to its file
+in `public/defense/units/` (Harry & AJ: `model: 'harry.glb'`). No game code changes: the match loads every
+unit's model at start; a unit placed before its file arrives is drawn from boxes and swapped once it does
+(and stays boxes if the file is missing).
 
-AJ & Harry is the one so far. `art/blender/units/harry_aj/` builds it in Blender from code:
+Models are built in Blender from code under `art/blender/units/`. The shared modules do the heavy lifting;
+a unit's folder only holds what is its own:
+
+| File | What it is |
+|---|---|
+| `run.py` | builds any unit: `-- <folder> -export` (the game file) or `-- <folder> -preview` (renders) |
+| `lib.py` | scenes, collections, flat/painted materials, rounded boxes, spheres, cylinders |
+| `r6.py` | the R6 body (`body`), posing (`aim_arm`), held props (`hand_prop`), gunners (`hold_low_ready`, `two_hand_aim`, `muzzle_flash`, `shot`) |
+| `rig.py` | rigging (`rig_actor`, `merge`, `marker`), clips (`clip`, `poses`, `plus`, `hide_at_rest`), `export_scene`, `export_glb` |
+| `stage.py` | lights, camera and renders for previews |
+| `<unit>/` | its look (`chars.py` etc.), `build.py` (`preview()`), `export.py` (`OUT`, `export_unit(path)`, its clips) |
 
 ```bash
 B="/c/Program Files/Blender Foundation/Blender 5.3/blender.exe"
-"$B" -b --factory-startup --python art/blender/units/harry_aj/run.py -- -export    # -> public/defense/units/harry.glb
-"$B" -b --factory-startup --python art/blender/units/harry_aj/run.py -- -preview   # renders of all six tiers
+"$B" -b --factory-startup --python art/blender/units/run.py -- harry_aj -export    # -> public/defense/units/harry.glb
+"$B" -b --factory-startup --python art/blender/units/run.py -- harry_aj -preview   # renders of all six tiers
 ```
 
-Files are Draco-compressed (the decoder ships in `public/draco/`); Harry & AJ is about 230 KB.
+Files are Draco-compressed (the decoder ships in `public/draco/`); Harry & AJ is about 290 KB.
 
-The file's nodes are in studs inside the unit's root (Y up, facing +Z):
+The game finds a file's nodes by name (studs inside the unit's root, Y up, facing +Z):
 
-| Node | What it is |
+| Node | What the game does with it |
 |---|---|
-| `harry` | the body: turns toward targets |
-| `aj` | the fighter, waiting behind the tree; his clips jump him out front while the ability is out. The game turns him to his target through an `aj_turn` group it adds under his node, so he turns where he stands |
-| `harry_*`, `aj_*` | their parts (torso, head, arms, legs, rifle), animated by the clips below |
-| `aj_muzzle` | empty at the rifle's muzzle |
-| `harry_phone`, `aj_flash` | props shown only in some clips (Harry's phone while AJ is out, the muzzle flash on a shot): they rest scaled to nothing |
-| `tree1` .. `tree6` | the plot and tree of each tier; `TREE_TIER` picks one per level (placed, upgrades 1–6, awakened) |
-| `tree<n>_fruit<i>` | empties where fruit hangs (scale = its size); `setTree` fills them with the level's fruit as the stash grows |
+| `<unit id>` | the body (Harry: `harry`): turns toward targets; the level pips sit above it |
+| any other top-level node with clips | a companion (Harry & AJ: `aj`): stands at its own spot and turns where it stands; the first one is the unit's summoned fighter |
+| `tree1` .. `tree6` | a stash unit's plot and tree per tier; `TREE_TIER` picks one per level, and `tree<n>_fruit<i>` empties mark where fruit hangs (scale = its size) |
+| anything else at the top | scenery, shown as it is |
+
+Harry & AJ's parts: `harry_*` and `aj_*` (torso, head, arms, legs), `aj_rifle` with `aj_muzzle` at its end, and
+the props `harry_phone` (while AJ is out) and `aj_flash` (on a shot), which rest scaled to nothing.
 
 Materials are flat colours. The game swaps each for the scene's `MaterialLib` material of the same colour,
 so a model matches the boxes' lighting. Keep a model under about 15k triangles on screen (the exporter decimates
 each node to a budget).
+
+#### A new modelled unit, step by step
+
+1. `art/blender/units/<folder>/`: model the character(s) with `body()` from `r6.py` (pass a palette, add
+   hair, face and outfit details on the parts it returns) and any props.
+2. `export.py`: `OUT = '<id>.glb'` and `export_unit(path)`: inside `with export_scene() as (scn, work):`, build
+   into `work`, `rig_actor('<id>', body_parts('<id>', b, ...), ...)`, key clips with `clip(...)`, then
+   `export_glb(path, scn)`. Harry & AJ's `export.py` is a complete example; a gunner gets its aim, recoil and
+   flash from `r6.py`.
+3. Optional `build.py` with `preview()` for renders.
+4. `run.py -- <folder> -export`, then set `look.model` in the unit's content file.
+5. Check it on the dev server at `e2e/harness/anim-viewer.html?unit=<id>`: every clip, the summoned state,
+   each level, at any speed.
 
 #### Rig and animation
 
@@ -185,8 +209,8 @@ the actor has it, and an `attack` never cuts into another one-shot (a jump). The
 | `summoned_attack` | every shot while out | AJ fires from out front |
 | `dismiss` | the ability ends | AJ jumps back behind the tree |
 
-`e2e/harness/anim-viewer.html` (on the dev server) plays any of these on the real model, with a level picker,
-a summon toggle and a speed slider.
+`e2e/harness/anim-viewer.html?unit=<id>` (on the dev server) plays any of these on the real model, with a level
+picker, an ability toggle and a speed slider.
 
-To animate a new character: build its parts with `rig_actor`, key its clips with `clip` (see `harry_clips` and
-`aj_clips` in `harry_aj/export.py`), export, and add the file to `ART_FILES`.
+Clips are keyed per node as `(time, euler, offset[, scale])`, or from whole poses with `poses((t, pose), ...)`;
+see `harry_clips` and `aj_clips` in `harry_aj/export.py`.

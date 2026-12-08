@@ -38,10 +38,11 @@ export interface UnitModel {
     /** stars of level: pips over the head */
     pips: THREE.Group;
     swing: number;
-    /** stash units: the tree beside the unit (its fruit is shown by `setTree`, its tier by `setTreeLevel`) and the
-     *  summoned fighter (its resting position in userData.base) */
+    /** stash units: the tree beside the unit (its fruit is shown by `setTree`, its tier by `setTreeLevel`) */
     tree: StashTree | null;
-    aj: THREE.Group | null;
+    /** the unit's summoned fighter or other companion (its resting position in userData.base; modelled ones turn
+     *  by userData.turn) */
+    fighter: THREE.Group | null;
     /** built from boxes while the unit's modelled art was still loading: rebuild it once `unitArtLoaded(id)` */
     pending: boolean;
     /** its animated characters, by actor name (modelled units only; see anim.ts and `playClip`) */
@@ -59,15 +60,13 @@ interface StashTree {
 }
 
 // ---------- modelled units ----------
-// A unit with a file in public/defense/units/ is drawn from it instead of boxes (art/blender/units/harry_aj makes
-// harry.glb; art/blender/units/rig.py has the conventions). The file is Draco-compressed (the decoder is
-// public/draco/). Its nodes are in studs inside the unit's root (Y up, facing +Z): `harry` (the body that turns)
-// and `aj` (the summoned fighter), rigged R6-style with clips "<actor>.<clip>" (anim.ts plays them), and
-// `tree1`..`tree6` (the plot and tree per tier), whose `tree<n>_fruit<i>` empties mark where fruit hangs (their
-// scale is the fruit's size). Every material is a flat colour, swapped for the scene's shared MaterialLib
-// material of that colour.
-
-const ART_FILES: Record<string, string> = { harry: 'harry.glb' };
+// A unit whose look names a model (UnitLook.model) is drawn from that file in public/defense/units/ instead of
+// boxes; art/blender/units/ builds them (run.py, with rig.py's conventions). Files are Draco-compressed (the
+// decoder is public/draco/). Nodes are in studs inside the unit's root (Y up, facing +Z) and found by name (see
+// artUnit): the body is the node named after the unit, other top-level nodes with clips are companions, and
+// `tree1`.. are a stash unit's tree tiers (their `tree<n>_fruit<i>` empties mark where fruit hangs, scaled to its
+// size). Characters are rigged R6-style with clips "<actor>.<clip>" (anim.ts plays them). Every material is a
+// flat colour, swapped for the scene's shared MaterialLib material of that colour.
 
 /** the tree tier (1..6) each level shows: placed, upgrades 1..6, awakened */
 export const TREE_TIER = [1, 2, 3, 4, 4, 5, 6, 6];
@@ -77,9 +76,10 @@ let loader: GLTFLoader | null = null;
 const artLoads = new Map<string, Promise<void>>();
 const artFailed = new Set<string>();
 
-/** load a unit's modelled art (once); resolves when it is in, or when it failed and the unit stays boxes */
-export function loadUnitArt(id: string): Promise<void> {
-    const file = ART_FILES[id];
+/** load a unit's modelled art (once, if its look names a model); resolves when it is in, or when it failed and
+ *  the unit stays boxes */
+export function loadUnitArt(def: UnitDef): Promise<void> {
+    const id = def.id, file = def.look.model;
     if (!file) return Promise.resolve();
     let p = artLoads.get(id);
     if (!p) {
@@ -96,9 +96,9 @@ export function loadUnitArt(id: string): Promise<void> {
     return p;
 }
 
-/** load every unit's art */
-export function loadAllUnitArt(): Promise<void> {
-    return Promise.all(Object.keys(ART_FILES).map(loadUnitArt)).then(() => undefined);
+/** load the art of every unit that has some */
+export function loadAllUnitArt(defs: Iterable<UnitDef>): Promise<void> {
+    return Promise.all([...defs].map(loadUnitArt)).then(() => undefined);
 }
 
 /** true when the unit has art and it has loaded */
@@ -220,31 +220,48 @@ export function setTree(lib: MaterialLib, m: UnitModel, fruit: string, fill: num
     t.fruits.forEach((f, i) => { f.visible = i < n; });
 }
 
-/** a stash unit drawn from its art: the body, the tree tiers and the summoned fighter (null if a node is missing) */
-function artUnit(lib: MaterialLib, def: UnitDef, root: THREE.Group, body: THREE.Group, arm: THREE.Group): Pick<UnitModel, 'tree' | 'aj' | 'anims'> | null {
-    const me = artNode(lib, def.id, 'harry'), fighter = artNode(lib, def.id, 'aj'), tree = artTree(lib, def.id);
-    if (!me || !fighter || !tree) return null;
+/**
+ * A unit drawn from its file, by node name: the node named after the unit is its body (it turns to the target);
+ * any other top-level node with clips is a companion that stands at its own spot and turns where it stands
+ * (the first is the unit's `fighter`); `tree1`.. are stash tree tiers; anything else is scenery. Null if the
+ * file has no body node.
+ */
+function artUnit(lib: MaterialLib, def: UnitDef, root: THREE.Group, body: THREE.Group, arm: THREE.Group): Pick<UnitModel, 'tree' | 'fighter' | 'anims'> & { top: number } | null {
+    const a = art.get(def.id)!;
+    const me = artNode(lib, def.id, def.id);
+    if (!me) return null;
     const anims = new Map<string, Actor>();
-    for (const node of [me, fighter]) {
-        const clips = art.get(def.id)!.clips.get(node.name);
+    const animate = (node: THREE.Object3D): void => {
+        const clips = a.clips.get(node.name);
         if (clips) anims.set(node.name, new Actor(node, clips));
-    }
+    };
+    animate(me);
     body.add(me);
-    body.add(arm);   // nothing in it: the fighter does the shooting
-    root.add(tree.group);
-    // the fighter stays in view behind the tree (his summon clip jumps him out front). He turns where he
-    // stands, wherever his clips have moved him: the match turns `turn`, between his node and his parts
-    const aj = new THREE.Group();
-    aj.position.copy(fighter.position); fighter.position.set(0, 0, 0);
-    aj.add(fighter);
-    const turn = new THREE.Group();
-    turn.name = 'aj_turn';
-    for (const c of [...fighter.children]) turn.add(c);
-    fighter.add(turn);
-    aj.userData.base = aj.position.clone();
-    aj.userData.turn = turn;
-    root.add(aj);
-    return { tree, aj, anims };
+    body.add(arm);   // empty: modelled units show their weapon swing through their attack clip
+    const tree = a.scene.getObjectByName('tree1') ? artTree(lib, def.id) : null;
+    if (tree) root.add(tree.group);
+    let fighter: THREE.Group | null = null;
+    for (const src of a.scene.children) {
+        if (src.name === def.id || /^tree\d+$/.test(src.name)) continue;
+        const node = artNode(lib, def.id, src.name)!;
+        if (!a.clips.has(node.name)) { root.add(node); continue; }
+        // a companion: its clips move its node about inside a group at its spot; `turn`, between the node and
+        // its parts, is what the match turns to face the target, so it turns where it stands
+        const g = new THREE.Group();
+        g.position.copy(node.position); node.position.set(0, 0, 0);
+        g.add(node);
+        const turn = new THREE.Group();
+        turn.name = `${node.name}_turn`;
+        for (const c of [...node.children]) turn.add(c);
+        node.add(turn);
+        g.userData.base = g.position.clone();
+        g.userData.turn = turn;
+        root.add(g);
+        animate(node);
+        fighter ??= g;
+    }
+    const top = new THREE.Box3().setFromObject(me).max.y;
+    return { tree, fighter, anims, top };
 }
 
 /** loop `state` on every actor of a unit (those without it loop idle) */
@@ -272,11 +289,11 @@ export function unitModel(lib: MaterialLib, def: UnitDef): UnitModel {
     const pips = new THREE.Group(); pips.position.y = 4.1;
     root.add(pips);
     root.scale.setScalar(1.15);
-    if (def.kind === 'stash' && unitArtLoaded(def.id)) {
+    if (unitArtLoaded(def.id)) {
         const a = artUnit(lib, def, root, body, arm);
         if (a) {
-            pips.position.y = 3.3;   // Harry is short
-            return { root, body, arm, range, pips, swing: 0, tree: a.tree, aj: a.aj, anims: a.anims, pending: false };
+            pips.position.y = a.top + 0.6;
+            return { root, body, arm, range, pips, swing: 0, tree: a.tree, fighter: a.fighter, anims: a.anims, pending: false };
         }
     }
     // legs, body, head, hair, eyes
@@ -302,9 +319,9 @@ export function unitModel(lib: MaterialLib, def: UnitDef): UnitModel {
     }
     const tree = def.kind === 'stash' ? stashTree(lib) : null;
     if (tree) root.add(tree.group);
-    const aj = def.kind === 'stash' ? summonedFighter(lib) : null;
-    if (aj) root.add(aj);
-    return { root, body, arm, range, pips, swing: 0, tree, aj, anims: new Map(), pending: def.id in ART_FILES && !unitArtLoaded(def.id) && !artFailed.has(def.id) };
+    const fighter = def.kind === 'stash' ? summonedFighter(lib) : null;
+    if (fighter) root.add(fighter);
+    return { root, body, arm, range, pips, swing: 0, tree, fighter, anims: new Map(), pending: !!L.model && !unitArtLoaded(def.id) && !artFailed.has(def.id) };
 }
 
 /** pips over a unit for its upgrade level */

@@ -25,5 +25,5 @@ export default {
         name: 'Tiramisu & Ajolt', mat: 'petal', cost: 3500, damage: 120, income: 1300, stash: { waves: 4, scale: 0.06 },
         note: 'Cacao: the tree holds 4 waves and AJ takes 6% of it',
     },
-    look: { col: '#4f9d4a', col2: '#6b4a2a', hair: '#1d1b22', weapon: 'sapling', aura: '#ff9a6b' },
+    look: { col: '#4f9d4a', col2: '#6b4a2a', hair: '#1d1b22', weapon: 'sapling', aura: '#ff9a6b', model: 'harry.glb' },
 } satisfies UnitDef;

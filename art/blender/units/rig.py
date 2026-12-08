@@ -1,6 +1,6 @@
 # Rigs, animation clips and export for Wobble Defense unit models (src/client/games/defense/view/models.ts).
 #
-# A unit model is built from code in Blender (see harry_aj/), then exported as one Draco-compressed GLB.
+# A unit model is built from code in Blender (see run.py; harry_aj/ is an example), then exported as one Draco-compressed GLB.
 # Characters are rigged the Roblox R6 way: no skinning, every body part is its own node with its origin at its
 # joint, so a clip only turns and moves whole parts. Conventions the game relies on:
 #
@@ -27,10 +27,12 @@
 # has it (aj.summoned_attack: AJ shoots from where the summon left him, not from his resting spot).
 # Props that only show up in some clips (a phone, a muzzle flash) rest scaled to nothing (hide_at_rest) and are
 # scaled up by those clips. An actor doesn't need every clip: the game skips what it lacks.
-# Run after lib.py (it uses S and EXPORT).
+# Run by run.py after lib.py.
+import contextlib
 import os
 
 FPS = 30
+S = 0.62   # modelling units (the R6 body is about 5.5 tall) -> studs; a unit may set its own
 
 
 def tri_count(objs):
@@ -180,9 +182,35 @@ def clip(actor, name, nodes, keys, length):
         tr.mute = False
 
 
+@contextlib.contextmanager
+def export_scene():
+    """A clean "<unit>_Export" scene to build the game model in: `with export_scene() as (scn, work):` model into
+    the `work` collection, rig_actor / merge from it (they add to the scene's top level), key clips, export_glb.
+    SC points at the scene meanwhile; the unit's clips from an earlier export are dropped."""
+    global SC
+    old = SC
+    scn = bpy.data.scenes.get(f'{SCN}_Export') or bpy.data.scenes.new(f'{SCN}_Export')
+    for o in list(scn.objects):
+        bpy.data.objects.remove(o, do_unlink=True)
+    for ch in list(scn.collection.children):
+        clear_coll(ch)
+        bpy.data.collections.remove(ch)
+    for a in [a for a in bpy.data.actions if '|' in a.name and a.users == 0]:
+        bpy.data.actions.remove(a)
+    SC = scn
+    try:
+        yield scn, coll(f'{SCN}X_work')
+    finally:
+        SC = old
+
+
 def export_glb(path, scn):
-    """the scene, Draco-compressed (the game's decoder is public/draco/), with every NLA track as a clip"""
+    """the scene, Draco-compressed (the game's decoder is public/draco/), with every NLA track as a clip. Child
+    collections (modelling scratch, e.g. export_scene's `work`) are removed first: the model is what was rigged."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    for ch in list(scn.collection.children):
+        clear_coll(ch)
+        bpy.data.collections.remove(ch)
     scn.render.fps, scn.render.fps_base = FPS, 1.0   # clip keys are placed at FPS
     win = bpy.context.window
     prev = win.scene if win else None

@@ -102,6 +102,8 @@ export interface UnitLook {
     weapon: 'katana' | 'bow' | 'sapling' | 'abacus' | 'staff' | 'fists' | 'kunai' | 'orb' | 'gauntlets' | 'fan' | 'cannon' | 'lance' | 'parasol' | 'hammer' | 'halo' | 'scythe';
     /** a glow round the unit, for the rarer ones */
     aura?: string;
+    /** a modelled unit: its file in public/defense/units/ (see docs/adding-a-unit.md), drawn instead of boxes */
+    model?: string;
 }
 
 export interface UnitDef {
