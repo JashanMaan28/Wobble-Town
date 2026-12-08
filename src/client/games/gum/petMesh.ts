@@ -1,12 +1,13 @@
 // A pet in the world: a small blocky creature made of a few boxes, floating along behind its owner.
 import * as THREE from 'three';
-import { rank, type Pet } from './pets';
+import { petById, rank, readCode, type Pet } from './pets';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
+const RING = new THREE.TorusGeometry(1.1, 0.13, 6, 20);
 
 /** build one pet (about 2 studs across). Its materials are its own: dispose with freePet. */
-export function makePet(p: Pet): THREE.Group {
-    const g = new THREE.Group(), glow = rank(p.rarity) >= 4 ? 0.45 : rank(p.rarity) >= 3 ? 0.2 : 0;
+export function makePet(p: Pet, shiny = false): THREE.Group {
+    const g = new THREE.Group(), glow = shiny ? 0.7 : rank(p.rarity) >= 4 ? 0.45 : rank(p.rarity) >= 3 ? 0.2 : 0;
     const m1 = new THREE.MeshStandardMaterial({ color: p.col, roughness: 0.45, emissive: p.col, emissiveIntensity: glow, metalness: p.rarity === 'secret' ? 0.7 : 0 });
     const m2 = new THREE.MeshStandardMaterial({ color: p.col2, roughness: 0.45, emissive: p.col2, emissiveIntensity: glow });
     const dark = new THREE.MeshStandardMaterial({ color: '#1d2350', roughness: 0.6 });
@@ -35,7 +36,14 @@ export function makePet(p: Pet): THREE.Group {
     if (L === 'mane') { box(m2, 0, 0.15, -0.2, 2.3, 2.0, 0.9); }
     if (L === 'blob') { box(m2, 0, 0.95, 0, 1.2, 0.4, 1.1); box(m2, 0, 1.3, 0, 0.6, 0.35, 0.55); }
     if (L === 'crown') { box(m2, 0, 0.9, 0, 1.5, 0.3, 1.3); box(m2, 0, 1.25, 0, 0.3, 0.9, 0.3); }
-    g.userData.mats = [m1, m2, dark];
+    const mats: THREE.Material[] = [m1, m2, dark];
+    if (shiny) {
+        // a shiny wears a spinning ring of light
+        const hm = new THREE.MeshBasicMaterial({ color: '#fff7c2', transparent: true, opacity: 0.85 });
+        const halo = new THREE.Mesh(RING, hm); halo.position.y = 2.1; halo.rotation.x = Math.PI / 2; halo.name = 'halo';
+        g.add(halo); mats.push(hm);
+    }
+    g.userData.mats = mats;
     return g;
 }
 
@@ -49,9 +57,9 @@ export class PetTrail {
     private pets: { id: string; g: THREE.Group; x: number; y: number; z: number }[] = [];
     private key = '';
 
-    constructor(private parent: THREE.Object3D, private byId: (id: string) => Pet | undefined) {}
+    constructor(private parent: THREE.Object3D) {}
 
-    /** which pets follow now */
+    /** which pets follow now, as codes (see petCode) */
     set(ids: readonly string[]): void {
         const key = ids.join(',');
         if (key === this.key) return;
@@ -59,10 +67,10 @@ export class PetTrail {
         const keep = this.pets;
         this.pets = [];
         for (const id of ids) {
-            const p = this.byId(id); if (!p) continue;
+            const c = readCode(id), p = c && petById(c.k); if (!c || !p) continue;
             const old = keep.findIndex((k) => k.id === id);
             if (old >= 0) { this.pets.push(keep.splice(old, 1)[0]!); continue; }
-            const g = makePet(p); g.visible = false; this.parent.add(g);
+            const g = makePet(p, !!c.s); g.visible = false; this.parent.add(g);
             this.pets.push({ id, g, x: NaN, y: 0, z: 0 });
         }
         for (const k of keep) freePet(k.g);
@@ -80,6 +88,7 @@ export class PetTrail {
             p.g.position.set(p.x, p.y + Math.sin(t * 3 + i * 1.7) * 0.35, p.z);
             p.g.rotation.y = Math.atan2(x - p.x, z - p.z);
             p.g.rotation.z = Math.sin(t * 2.2 + i) * 0.08;
+            const halo = p.g.getObjectByName('halo'); if (halo) halo.rotation.z = t * 2;
         });
     }
 
