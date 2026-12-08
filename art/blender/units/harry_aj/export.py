@@ -7,13 +7,16 @@
 #                    _armL, _armR, _legL, _legR, plus harry_phone (in his right hand, shown while AJ is out)
 #   aj               AJ behind the tree (a companion: the game turns him where he stands), rigged the same way
 #                    plus aj_rifle and aj_flash; aj_muzzle marks the barrel's end
-#   tree1 .. tree6   the plot and tree of each tier; tree<n>_fruit<i> empties mark the fruit spots (scale = size)
+#   tree_lv<a>to<b>  the plot and tree of each tier, shown at levels a..b (TREE_LEVELS); its <node>_fruit<i> empties
+#                    mark the fruit spots (scale = size). The stash mechanic's view hangs fruit on the one on show.
 # Clips: harry.idle / place / harvest / upgrade / summoned (on his phone),
 #        aj.idle / attack / summon (jumps out front) / summoned / summoned_attack / dismiss (jumps back).
 OUT = 'harry.glb'
 TREE_AT = Vector((2.9, 1.7, 0))       # the plot centre, beside and behind Harry (modelling units)
 AJ_AT = Vector((4.4, 3.7, 0))         # AJ behind the tree
-BUDGET = {'harry': 5000, 'aj': 7000, 'tree1': 700, 'tree2': 1600, 'tree3': 2600, 'tree4': 4000, 'tree5': 5000, 'tree6': 7000}
+BUDGET = {'harry': 5000, 'aj': 7000, 1: 700, 2: 1600, 3: 2600, 4: 4000, 5: 5000, 6: 7000}
+# the upgrade levels each tree tier shows at (0 placed .. 6 top, 7 awakened)
+TREE_LEVELS = {1: (0, 0), 2: (1, 1), 3: (2, 2), 4: (3, 4), 5: (5, 5), 6: (6, 7)}
 TAU = 2 * math.pi
 PHONE_HAND = (-0.95, -1.2, 3.3)       # Harry's right hand on his phone (body space)
 FRONT = (-0.35, -3.7, 0.0)            # summoned: AJ's move from behind the tree to in front of it (studs)
@@ -137,9 +140,9 @@ def export_unit(path):
         hide_at_rest(an['aj_flash'])
         marker('aj_muzzle', an['aj_rifle'], gun.matrix_world @ Vector((3.6, 0, 0.55)), grip, 1.0, scn)
         for t, e, slots in trees:
-            tn = merge(f'tree{t}', descendants(e), TREE_AT.copy(), scn, BUDGET[f'tree{t}'])
+            tn = merge(level_name('tree', *TREE_LEVELS[t]), descendants(e), TREE_AT.copy(), scn, BUDGET[t])
             for i, (x, y, z, sz) in enumerate(slots):
-                marker(f'tree{t}_fruit{i}', tn, e.matrix_world @ Vector((x, y, z)), TREE_AT, 0.5 * sz * S, scn)
+                marker(f'{tn.name}_fruit{i}', tn, e.matrix_world @ Vector((x, y, z)), TREE_AT, 0.5 * sz * S, scn)
             stats[tn.name] = (tri_count([tn]), len(slots))
         stats['harry'] = (tri_count(list(hn.values())), len(hn))
         stats['aj'] = (tri_count(list(an.values())), len(an))

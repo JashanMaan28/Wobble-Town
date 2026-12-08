@@ -47,7 +47,9 @@ export function payoffBonus(u: Placed, e: Enemy): number {
 /** one hit from unit `u` on enemy `e` */
 export function hitDamage(u: Placed, e: Enemy, shape: Shape): number {
     const st = u.stats;
-    let d = (st.damage + (st.stash ? u.stash * st.stash.scale : 0)) * st.own;
+    let base = st.damage;
+    for (const { m, spec } of st.mechs) if (m.hitBonus) base += m.hitBonus(u, spec);
+    let d = base * st.own;
     d *= 1 + Math.min(MAX_BUFF, u.buff.damage);
     d *= 1 + amplifiers(e, u.def.school === 'phys');
     d *= matchup(e, u.def.element);

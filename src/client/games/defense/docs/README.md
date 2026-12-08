@@ -58,6 +58,7 @@ Saves are client-side (`ctx.save`), so cheating is possible. That is accepted fo
 ## Guides
 
 - [Adding a unit](adding-a-unit.md)
+- [Adding a mechanic](adding-a-mechanic.md) (what a unit does beyond attacking: stash, summon, sleep)
 - [Adding an enemy](adding-an-enemy.md)
 - [Adding a world or an act](adding-a-world.md)
 - [Adding a mode, challenge, curse, feat or quest](adding-a-mode.md)

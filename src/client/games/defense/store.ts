@@ -25,9 +25,18 @@ export interface CardView {
     lines: string[];
     kills: number;
     dealt: number;
-    /** stash units: cash in the tree and what it holds at most, the fruit it is growing, and AJ's state */
-    tree: { have: number; cap: number; fruit: string } | null;
-    aj: { name: string; ready: boolean; wait: number; out: number } | null;
+    /** its mechanics' bars (a stash tree filling up) */
+    bars: { label: string; have: number; cap: number }[];
+    /** its mechanics' buttons (only its owner can use them); the first two get the C and V keys */
+    actions: CardAction[];
+}
+
+export interface CardAction {
+    id: string;
+    label: string;
+    ready: boolean;
+    tone: 'sun' | 'leaf' | 'sky' | 'grape';
+    icon: 'coins' | 'fast' | 'sparkle' | 'up';
 }
 
 export interface MatchView {
@@ -96,8 +105,8 @@ export const defenseActions = {
     place: (): void => {},
     upgrade: (): void => {},
     sell: (): void => {},
-    harvest: (): void => {},
-    callAj: (): void => {},
+    /** use one of the picked unit's mechanic actions (CardAction.id) */
+    act: (_id: string): void => {},
     target: (_mode: TargetMode): void => {},
     closeCard: (): void => {},
     skip: (): void => {},

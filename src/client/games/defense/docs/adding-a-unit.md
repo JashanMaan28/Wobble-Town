@@ -1,11 +1,16 @@
 # Adding a unit
 
-A unit is one file in `content/units/`. Drop it in and it is in the game: the summon pool of its rarity,
-the Units panel and the balance checks all pick it up. Nothing else needs registering.
+A unit is one file in `content/units/`. Drop it in and it's in the game: the summon pool of its rarity, the Units
+panel, its portrait, the unit viewer and the balance checks all pick it up. Nothing else needs registering.
+
+What makes a unit unusual (a stash tree, a summoned fighter, naps) is a **mechanic**: a level field such as
+`sleep: { chance, dur }` that a module in `core/mechanics/` owns end to end. Use the mechanics that exist; if a unit
+needs something new, write a mechanic first ([adding-a-mechanic.md](adding-a-mechanic.md)). A unit file never
+needs code.
+
+There's a Claude skill for this whole process: `.claude/skills/wobble-defense-unit/SKILL.md`.
 
 ## 1. Copy a unit that plays like yours
-
-Here is what the 15 launch units do:
 
 | Unit | Rarity | Role | What it does |
 |---|---|---|---|
@@ -19,12 +24,13 @@ Here is what the 15 launch units do:
 | rei | Epic | Single target | Bleeds her target, which stops it healing. |
 | sora | Epic | Anti-air, shields | A spread of pellets; tears through shields and flyers. |
 | yuki | Epic | Magic support | Magic units near her do more damage. |
+| harry | Epic | Stash farm | `stash` + `summon`: a tree of cash you harvest by hand; AJ hits harder the fuller it is. Modelled. |
+| ajit | Epic | Melee burst, naps | `sleep`: a huge hip-thrust cone; naps now and then; upgrades only cut the naps. Modelled. |
 | daichi | Legendary | Physical support | Slams knock enemies back; Physical units nearby hit harder. |
 | kaede | Legendary | Map-wide | Lightning on several enemies anywhere in range. |
 | ryuu | Legendary | Boss killer | Breaks armour down a line; hits bosses harder. |
 | akari | Mythic | Fire support | Every burn near her burns hotter. |
 | zero | Mythic | Late carry | Void sweeps that mark; far stronger on stopped enemies. |
-| ajit | Epic | Melee burst, naps | A huge hip-thrust cone; falls asleep now and then. Upgrades only cut the naps. |
 
 ## 2. Fill in the fields
 
@@ -45,7 +51,7 @@ export default {
 } satisfies UnitDef;
 ```
 
-Each level lists only what changes. Everything else carries over from the level before.
+Each level lists only what changes. Everything else, mechanic specs included, carries over from the level before.
 
 - `cost`: cash for this level. Index 0 is the placement price. Upgrade costs must rise.
 - `damage` and `cooldown` (seconds between attacks). `range` is in studs. The road is about 5 wide.
@@ -54,52 +60,47 @@ Each level lists only what changes. Everything else carries over from the level 
 - `hits`: hits per attack. Each one strips a shield point.
 - `hybrid: true` lets a ground unit hit flyers.
 - `applies`: set-ups (chill, stun, burn, bleed, shock, armorBreak, voidMark, knockback). `every: n` means
-  every n-th attack. There are no dice in these.
-- `sleep: { chance, dur }`: after each attack, a `chance` of falling asleep for `dur` seconds (a "dozer"). It is
-  the one roll in a unit, seeded from the match, the unit and its attack count (`sleepRoll` in `core/sim.ts`), so
-  every client and the balance bot agree. `power.ts` counts it as `cooldown + chance × dur` per attack.
+  every n-th attack.
 - `payoffs`: more damage against enemies in a state (`vsState`) or with a trait (`vsTrait`), or `detonate`
   on Shocked enemies.
 - `auras`: `buff` (damage or speed for a school), `burnAmp`, `discount`.
 - `income` (farms) and `heal` (base HP after each wave).
 - `note`: a few words for the upgrade button, on the levels that add something new.
+- **Mechanics**, below.
 
-Mark farms `kind: 'farm'` and pure supports `kind: 'support'`. Those are balanced by their own rules
-(farm payback, aura value), not by damage.
+Mark farms `kind: 'farm'` and pure supports `kind: 'support'`; they're balanced by payback and aura value. Damage
+units and stash units (`kind: 'stash'`) are balanced by `power()`.
 
-### Stash units
+### Mechanics
 
-`kind: 'stash'` is a farm whose cash stays in the unit until the owner harvests it (`collect` command), plus a
-summoned fighter (`summon` command) whose hits add a share of that stash to their damage:
+| Field | Module | What it does | Card | Looping state (clips) |
+|---|---|---|---|---|
+| `stash: { waves, scale }` | `stash.ts` | Income goes into a tree that holds `waves` waves; hits add `scale` × the tree. Selling harvests it. Set `fruit` (one name per level, plus awakened). | **Harvest** button, tree bar | – (plays `harvest`) |
+| `summon: { cooldown, duration, name }` | `summon.ts` | The unit only attacks while its fighter is out: `duration` s, callable every `cooldown` s, from the card. | **Call AJ** button | `summoned` (`summon` / `dismiss`) |
+| `sleep: { chance, dur }` | `sleep.ts` | After each attack, a `chance` of napping `dur` s. Seeded, so co-op agrees. | nap odds, "Asleep!" | `asleep` (`doze` / `wake`) |
 
-```ts
-{ cost: 300, damage: 12, cooldown: 0.6, range: 12, income: 50,
-  stash: { waves: 3, scale: 0.04 },        // holds 3 waves of income; +4% of the stash per hit
-  ability: { cooldown: 25, duration: 10 } } // out for 10 s, ready again 25 s after the cast
-```
+They combine freely (Harry is `stash` + `summon`), and any can start at a later level. Each one prices itself into
+`power()`, adds its own card buttons, bars and lines, drives its own animation states, travels in co-op snapshots,
+and tells the balance bot when to use its buttons. Its first two buttons get the C and V keys.
 
-Set `fruit` to one name per level (and the awakening) for the tree's look. The fighter reads the stash live,
-so harvesting while he is out weakens him. It is priced by `stashPower` and the payback test, not `power`.
-`harry.ts` is the one example.
-
-### Awakening (Rares, and stash units)
+### Awakening (any unit)
 
 ```ts
 awaken: { name: 'Moonlit Edge', mat: 'petal', cost: 1800, damage: 130, note: '...' },
 ```
 
-`mat` is the material a world drops (`material.id` in `content/worlds/`). Choose it to send players to the
-world you want them to replay. The user decided only the five launch Rares awaken, and AJ & Harry (Tiramisu & Ajolt). The content test
-allows awakening on Rares and stash units only.
+An eighth level, unlocked per player at 5 stars and level 40. `mat` is a material a world drops (`material.id` in
+`content/worlds/`). An awakened unit is priced at the **next** rarity's budget (an Epic awakens to a Legendary).
+It can change mechanic specs like any level (Harry's awakening makes the tree hold 4 waves).
 
 ## 3. Check its power
 
 ```bash
+npm run power -- mika                                                # the rating at every level
 npx vitest run -c vitest.unit.config.ts src/client/games/defense/content
 ```
 
-`sim/power.ts` rates a fully upgraded unit as damage per second per cash spent. It counts area, set-ups
-and pay-offs. The test requires each damage unit to sit within ±10% of its rarity's budget:
+`power()` (`sim/power.ts`) rates the top level as damage per second per cash spent, against the rarity's budget:
 
 | Rarity | Budget |
 |---|---|
@@ -108,129 +109,96 @@ and pay-offs. The test requires each damage unit to sit within ±10% of its rari
 | Legendary | 1.55 |
 | Mythic | 1.90 |
 
-An awakened Rare reaches about 1.25, never more. If the test says your unit is at 1.4 against a budget of
-1.25, scale its `damage` down by about 1.25 / 1.4. Set-ups are priced high on purpose, because most of
-their value goes to the partners that pay them off. A unit that stuns a lot should hit softly.
+The content test requires the top level (and the awakened level, against the next rarity) within ±10%. Early
+levels may sit above budget; the report shows the whole curve. Mechanics change the rating through their `power`
+hooks: damage added per hit (stash), downtime per attack (sleep), the share of the time it fights (summon), the
+share of the price that buys damage (stash). If the test says 1.4 against 1.25, scale `damage` by about 1.25 / 1.4.
+Set-ups are priced high on purpose, so a unit that stuns a lot should hit softly.
 
-## 4. Play it
+## 4. Test it
 
-Run the balance tests (see [balance.md](balance.md)). To see the unit with a real team, add it to an
-archetype in `sim/teams.ts`. Then run the game and give yourself the unit from the browser console:
+```ts
+import { duel } from '../sim/testkit';
+const d = duel('mika', { level: 6, seconds: 60 });
+d.u.attacks;        // attacks made
+d.acts.sleep;       // 'act' events by name (mechanic actions and transitions)
+d.time.summonOut;   // seconds a var spent above zero
+d.dealt;            // damage done to the parked enemy
+d.act('summon');    // use an action, as a player would
+```
+
+`duel` places the unit against one enemy that never moves or dies. Use it for any behaviour that's particular to
+the unit. The balance tests (see [balance.md](balance.md)) play whole acts with archetype teams in `sim/teams.ts`.
+
+## 5. Look at it
+
+```bash
+npm run harness          # then open /e2e/harness/anim-viewer.html?unit=mika
+```
+
+The **unit viewer** draws any unit with the game's own view code:
+
+- **Posed:** every clip its file has, every state its mechanics declare, and every level, awakened included.
+- **Live:** the real sim against a parked enemy, with attacks, naps and the mechanics' card buttons.
+
+`window.viewer` scripts it (`unit`, `pose`, `live`, `play`, `step`, `pause`, `look`, `frame`). To try a unit in a
+real match, run the game and give it to yourself:
 
 ```js
 const m = window.__defense; m.save.units.mika = { lv: 20, xp: 0, st: 3, tr: null, td: 0, pk: [-1, -1, -1], mg: false, aw: false };
 ```
 
+`npm run harness` is plain Vite, so it starts where the full dev server can't (see "Windows" below).
+
 ## Looks
 
-`look.weapon` picks a model from `view/models.ts`: katana, bow, abacus, staff, fists, kunai, orb,
-gauntlets, fan, cannon, lance, parasol, hammer, halo or scythe. A new weapon is a new `case` in
-`unitModel`'s weapon switch.
+Every unit gets a **portrait** for the HUD: its own model's head and chest at level 0, rendered once in the
+browser (`view/portrait.ts`). It needs no setup; boxes and modelled units both work.
 
-### Modelled units
+**Boxes.** Without `look.model`, a unit is built from boxes in its `look` colours, holding `look.weapon`: katana,
+bow, abacus, staff, fists, kunai, orb, gauntlets, fan, cannon, lance, parasol, hammer, halo or scythe (`fists` if
+unset). Its mechanics add stand-ins: the stash tree, the summoned fighter, a dozer tipping back with Zs.
 
-A unit can be drawn from a Blender model instead of boxes: set `look.model` in its content file to its file
-in `public/defense/units/` (Harry & AJ: `model: 'harry.glb'`). Keep the rest of `look` (colours and so on)
-filled in as for any unit: it draws the boxes until the file arrives, and if it never does. No game code changes: the match loads every
-unit's model at start; a unit placed before its file arrives is drawn from boxes and swapped once it does
-(and stays boxes if the file is missing).
+**Modelled.** Set `look.model` to a file in `public/defense/units/`. `look.weapon` is then optional. Keep the
+colours: the boxes draw until the file arrives, and if it never does.
 
-Models are built in Blender from code under `art/blender/units/`. The shared modules do the heavy lifting;
-a unit's folder only holds what is its own:
+### What the game reads from a model file
 
-| File | What it is |
-|---|---|
-| `run.py` | builds any unit: `-- <folder> -export` (the game file) or `-- <folder> -preview` (renders) |
-| `lib.py` | scenes, collections, flat/painted materials, rounded boxes, spheres, cylinders |
-| `r6.py` | the R6 body (`body`), posing (`aim_arm`), held props (`hand_prop`) |
-| `gunner.py` | a long gun held in both hands: `hold_low_ready`, `two_hand_aim`, `muzzle_flash`, `shot` |
-| `rig.py` | rigging (`rig_actor`, `merge`, `marker`), clips (`clip`, `poses`, `plus`, `hide_at_rest`), `export_scene`, `export_glb` |
-| `stage.py` | lights, camera and renders for previews |
-| `<unit>/` | its look (`chars.py` etc.), `build.py` (`preview()`), `export.py` (`OUT`, `export_unit(path)`, its clips) |
-
-`run.py` runs all of these into one namespace, so a name defined twice silently takes the later file's value:
-give preview-only settings in `build.py` a `PREVIEW_` prefix.
-
-```bash
-B="/c/Program Files/Blender Foundation/Blender 5.3/blender.exe"
-"$B" -b --factory-startup --python art/blender/units/run.py -- harry_aj -export    # -> public/defense/units/harry.glb
-"$B" -b --factory-startup --python art/blender/units/run.py -- harry_aj -preview   # renders of all six tiers
-```
-
-Files are Draco-compressed (the decoder ships in `public/draco/`); Harry & AJ is about 290 KB.
-
-The game finds a file's nodes by name (studs inside the unit's root, Y up, facing +Z):
+Nodes are found by name (in studs inside the unit's root, Y up, facing +Z):
 
 | Node | What the game does with it |
 |---|---|
-| `<unit id>` | the body (Harry: `harry`): turns toward targets; the level pips sit above it |
-| any other top-level node with clips | a companion (Harry & AJ: `aj`): stands at its own spot and turns where it stands; the first one is the unit's summoned fighter |
-| `<name>_lv<a>to<b>` | shown only while the unit's level is a..b (an outfit that changes with upgrades; Ajit's `ajit_hoodie_lv0to4` / `_lv5to6`, one `ajit_eyes_lv<n>to<n>` per level) |
-| `tree1` .. `tree6` | a stash unit's plot and tree per tier; `TREE_TIER` picks one per level, and `tree<n>_fruit<i>` empties mark where fruit hangs (scale = its size) |
-| anything else at the top | scenery, shown as it is |
+| `<unit id>` | the body: turns toward targets; the pips sit above it; the portrait frames it |
+| another top-level node with clips | a companion that stands at its own spot and turns where it stands; the first one is the unit's fighter (`summon`) |
+| `<name>_lv<a>to<b>` | shown only at levels a..b (0 placed, 6 the top upgrade, 7 awakened). If nothing named `<name>` covers a level, the part that ends highest below it stays on, so a file with no awakened parts keeps its top look. Ajit's outfit (`ajit_hoodie_lv0to4`), Harry's trees (`tree_lv0to0` .. `tree_lv6to7`) |
+| `tree…` (top level) with `<node>_fruit<i>` empties | the stash mechanic hangs fruit on the shown tree's spots (scale = fruit size) |
+| anything else | scenery |
 
-Harry & AJ's parts: `harry_*` and `aj_*` (torso, head, arms, legs), `aj_rifle` with `aj_muzzle` at its end, and
-the props `harry_phone` (while AJ is out) and `aj_flash` (on a shot), which rest scaled to nothing.
+Clips are named `<actor>.<clip>`. The match plays `place`, `upgrade` and `attack` on every unit, and whatever the
+unit's mechanics ask for: the clips that start and end their states (`summon`, `dismiss`, `doze`, `wake`), their
+action clips (`harvest`), and their loops (`summoned`, `asleep`). In a state, `<state>_<clip>` replaces `<clip>`
+when the actor has it (`aj.summoned_attack`). A clip the file lacks is skipped. The viewer lists exactly what a
+file has.
 
-Materials are flat colours. The game swaps each for the scene's `MaterialLib` material of the same colour,
-so a model matches the boxes' lighting. Keep what is on screen at once under about 20k triangles (the exporter
-decimates each node to its budget; Harry & AJ: Harry 5k + AJ 7k + the largest tree 7k, one tree shown at a time).
+Materials are flat colours, swapped for the scene's shared `MaterialLib` materials. Keep what's on screen at once
+under about 20k triangles. Count per level, since only one variant of each part shows at a time.
 
-#### A new modelled unit, step by step
+### Building a model in Blender
 
-1. `art/blender/units/<folder>/`: model the character(s) with `body()` from `r6.py` (pass a palette, add
-   hair, face and outfit details on the parts it returns) and any props.
-2. `export.py`: `OUT = '<id>.glb'` and `export_unit(path)`: inside `with export_scene() as (scn, work):`, build
-   into `work`, `rig_actor('<id>', body_parts('<id>', b, ...), ...)`, key clips with `clip(...)`, then
-   `export_glb(path, scn)`. Harry & AJ's `export.py` is a complete example; a gunner gets its aim, recoil and
-   flash from `gunner.py`.
-3. Optional `build.py` with `preview()` for renders.
-4. `run.py -- <folder> -export`, then set `look.model` in the unit's content file.
-5. Check it on the dev server at `e2e/harness/anim-viewer.html?unit=<id>`: every clip, the summoned and asleep
-   states, each level, at any speed.
+Models are built from code under `art/blender/units/`; see [the art README](../../../../../art/blender/units/README.md).
+In short:
 
-A look that changes with the level is one variant per range, rigged as its own node under the part that carries it
-and named `<actor>_<piece>_lv<a>to<b>` (see `ajit/chars.py` and `ajit/export.py`). Only one variant of each piece
-shows at a time, so count triangles on screen per level, not in the file.
+1. `art/blender/units/<folder>/`: the character(s) with `body()` from `r6.py`, props, and `export.py` with
+   `OUT = '<id>.glb'` and `export_unit(path)`: build inside `with export_scene() as (scn, work):`, rig with
+   `rig_actor`, key clips with `clip(...)`, name level parts with `level_name(base, a, b)`, then `export_glb`.
+2. `blender -b --factory-startup --python art/blender/units/run.py -- <folder> -export`. Through Blender MCP it
+   works the same, and removes everything it made from the open file afterwards.
+3. Set `look.model`, then check every clip, state and level in the unit viewer.
 
-#### Rig and animation
+## Windows
 
-`art/blender/units/rig.py` is shared by every modelled unit. A character ("actor") is rigged R6-style, from
-rigid parts with no skinning: an actor node → `<actor>_torso` → head and arms; legs hang off the actor. A prop hangs off whatever holds
-it (Harry & AJ: `harry_phone` off `harry_armR`, `aj_rifle` off `aj_torso`, `aj_flash` off `aj_rifle`).
-`rig_actor` merges each part's objects into one mesh pivoted at its joint, and `clip(actor, name, nodes, keys,
-length)` keys a clip as euler/offset/scale keys per part; parts not listed are keyed at rest (`poses` and `plus`
-build those keys from whole poses). A prop that only shows in some clips is made with `hide_at_rest` and scaled up
-by them. `export_glb` writes the file with every clip as an animation named `<actor>.<clip>`, plus each node's rest
-location (and scale) as `rest` / `rest_scale` extras: the exporter's own node transforms come out mid-clip, so the
-game resets to these.
-
-In the game, `view/anim.ts` takes it from there: `restPose` puts the nodes at rest, `clipsByActor` sorts the
-clips (an actor's own moves are made relative to where the game places it), and an `Actor` per character loops
-its state (`idle`, or `summoned` while the ability is out) and fades back to it after a one-shot.
-`playClip(model, clip)` plays a clip on every actor that has it and `setUnitState(model, state)` changes the loop; a
-clip the file lacks is just skipped. In the `summoned` state, `summoned_<clip>` plays in place of `<clip>` when
-the actor has it, and an `attack` never cuts into another one-shot (a jump). The match plays them from the
-sim's events (`place`, `upgrade`, `collect`, `summon`, `hit`), so a player joining late doesn't see them
-replayed; only `dismiss` comes from the ability running out. It plays:
-
-| Clip | When | Harry & AJ |
-|---|---|---|
-| `idle` | loops, normally | Harry tips his cap; AJ waits behind the tree at low ready |
-| `place` | the unit is placed | Harry drops in |
-| `upgrade` | its level goes up | Harry jumps and spins |
-| `harvest` | a stash unit's stash is cashed in | Harry cheers |
-| `attack` | every shot | AJ raises the rifle to aim and fires: muzzle flash and recoil |
-| `summon` | the ability goes out | AJ jumps around the tree to stand in front of it |
-| `summoned` | loops while the ability is out | Harry is on his phone; AJ holds his aim out front |
-| `summoned_attack` | every shot while out | AJ fires from out front |
-| `dismiss` | the ability ends | AJ jumps back behind the tree |
-| `doze` | a dozer falls asleep (then the `asleep` loop) | Ajit nods, then flops back, mouth open |
-| `asleep` | loops while a dozer naps | Ajit snoozes; the game floats Zs over him |
-| `wake` | a dozer wakes (then `idle`) | Ajit jolts up |
-
-`e2e/harness/anim-viewer.html?unit=<id>` (on the dev server) plays any of these on the real model, with a level
-picker, an ability toggle and a speed slider.
-
-Clips are keyed per node as `(time, euler, offset[, scale])`, or from whole poses with `poses((t, pose), ...)`;
-see `harry_clips` and `aj_clips` in `harry_aj/export.py`.
+- `npm ci` can fail on esbuild's install script: `npm ci --ignore-scripts`. Vite still finds esbuild's binary
+  package.
+- The full dev server (`npm run dev`) runs the Worker's local database under `.wrangler/state`; in a deeply nested
+  folder it can fail with `SQLITE_CANTOPEN`. `WT_STATE` moves it (`vite.config.ts`); a short path such as
+  `C:/wt-state` may help (not yet confirmed). For anything that doesn't need the server, use `npm run harness`.

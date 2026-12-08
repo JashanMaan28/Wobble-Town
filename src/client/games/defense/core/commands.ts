@@ -2,20 +2,20 @@
 // network all go through `applyCommand`, so there is one place that checks and changes the state.
 
 import { TARGET_MODES, type TargetMode } from './defs';
-import { applySupports, harvest, refund } from './economy';
+import { applySupports, refund } from './economy';
 import { canPlace, isFarm, upgradeCost } from './placement';
-import type { Placed, State } from './state';
-import { unitStats } from './stats';
+import type { State } from './state';
+import { newPlaced, statsFor } from './units';
+
+export { statsFor };
 
 export type Command =
     | { c: 'place'; p: string; slot: number; x: number; z: number }
     | { c: 'upgrade'; p: string; uid: number }
     | { c: 'sell'; p: string; uid: number }
     | { c: 'target'; p: string; uid: number; mode: TargetMode }
-    /** stash units: take everything in the tree (the owner only) */
-    | { c: 'collect'; p: string; uid: number }
-    /** stash units: call the summoned fighter out */
-    | { c: 'summon'; p: string; uid: number }
+    /** use one of the unit's mechanic actions (core/mechanics/): 'collect' (harvest a stash), 'summon' (call a fighter out) */
+    | { c: 'act'; p: string; uid: number; act: string }
     /** vote to start the next wave now (or end the countdown before the first) */
     | { c: 'skip'; p: string };
 
@@ -30,15 +30,12 @@ export function isCommand(v: unknown): v is Command {
     if (typeof o.p !== 'string') return false;
     switch (o.c) {
         case 'place': return num(o.slot) && num(o.x) && num(o.z);
-        case 'upgrade': case 'sell': case 'collect': case 'summon': return num(o.uid);
+        case 'upgrade': case 'sell': return num(o.uid);
+        case 'act': return num(o.uid) && typeof o.act === 'string' && o.act.length < 32;
         case 'target': return num(o.uid) && TARGET_MODES.includes(o.mode as TargetMode);
         case 'skip': return true;
         default: return false;
     }
-}
-
-export function statsFor(s: State, u: Pick<Placed, 'def' | 'level' | 'load'>): Placed['stats'] {
-    return unitStats(u.def, u.level, u.load, { basics: s.rules.basics, range: s.rules.range, hillRange: s.rules.hillRange });
 }
 
 export function applyCommand(s: State, cmd: Command): Result {
@@ -51,11 +48,7 @@ export function applyCommand(s: State, cmd: Command): Result {
             if (!chk.ok) return chk;
             const load = p.team[cmd.slot]!, def = s.o.catalog.unit(load.unit)!;
             p.cash -= chk.cost;
-            const u: Placed = {
-                uid: s.nextId++, owner: p.id, slot: cmd.slot, def, load, x: cmd.x, z: cmd.z, level: 0, spent: chk.cost, cd: 0.2,
-                mode: 'first', attacks: 0, stats: statsFor(s, { def, level: 0, load }),
-                buff: { damage: 0, speed: 0 }, discount: 0, kills: 0, takedowns: 0, dealt: 0, face: 0, stash: 0, abil: 0, active: 0, sleep: 0,
-            };
+            const u = newPlaced(s, { uid: s.nextId++, owner: p.id, slot: cmd.slot, def, load, x: cmd.x, z: cmd.z, spent: chk.cost });
             s.units.push(u); s.byUid.set(u.uid, u);
             s.dirty = true;
             const rp = s.report.players[p.id];
@@ -83,30 +76,21 @@ export function applyCommand(s: State, cmd: Command): Result {
         case 'sell': {
             const u = s.byUid.get(cmd.uid);
             if (!u || u.owner !== p.id) return { ok: false, why: 'Not your unit' };
-            harvest(s, u);
+            for (const { m, spec } of u.stats.mechs) m.sold?.(s, u, spec);
             p.cash += refund(u);
             s.units.splice(s.units.indexOf(u), 1); s.byUid.delete(u.uid);
             s.dirty = true;
             s.events.push({ k: 'sell', uid: u.uid, owner: p.id });
             return { ok: true };
         }
-        case 'collect': {
+        case 'act': {
             const u = s.byUid.get(cmd.uid);
             if (!u || u.owner !== p.id) return { ok: false, why: 'Not your unit' };
-            if (!u.stats.stash) return { ok: false, why: 'Nothing to harvest' };
-            if (!harvest(s, u)) return { ok: false, why: 'The tree is empty' };
-            s.events.push({ k: 'collect', uid: u.uid, owner: p.id });
-            return { ok: true, uid: u.uid };
-        }
-        case 'summon': {
-            const u = s.byUid.get(cmd.uid);
-            if (!u || u.owner !== p.id) return { ok: false, why: 'Not your unit' };
-            const ab = u.stats.ability;
-            if (!ab) return { ok: false, why: 'Nothing to summon' };
-            if (s.phase !== 'run') return { ok: false, why: 'Wait for a wave' };
-            if (u.abil > 0) return { ok: false, why: `Ready in ${Math.ceil(u.abil)} s` };
-            u.abil = ab.cooldown; u.active = ab.duration; u.cd = 0;
-            s.events.push({ k: 'summon', uid: u.uid, owner: p.id });
+            const use = u.stats.mechs.find(({ m }) => m.actions?.[cmd.act]);
+            if (!use) return { ok: false, why: "It can't do that" };
+            const r = use.m.actions![cmd.act]!.run(s, u, use.spec);
+            if (!r.ok) return r;
+            s.events.push({ k: 'act', uid: u.uid, owner: p.id, act: cmd.act });
             return { ok: true, uid: u.uid };
         }
         case 'target': {

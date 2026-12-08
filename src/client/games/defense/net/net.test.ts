@@ -11,7 +11,7 @@ import { addPlayer, applySnapshot, snapshot, takeOver } from './mirror';
 import { cleanTeam, isMsg, type Snapshot } from './protocol';
 
 const world = worldOf('blossom')!;
-const team = ['kenji', 'mina', 'taro', 'aya', 'hana', 'bo'].map((u) => load(u, 10, 2));
+const team = ['kenji', 'mina', 'taro', 'aya', 'harry', 'bo'].map((u) => load(u, 10, 2));
 const players = [{ id: 'a', name: 'A', team }, { id: 'b', name: 'B', team }];
 const make = (seed: number): State => createState({ world, act: world.acts[1]!, hard: false, seed, catalog: CATALOG, rules: resolveRules([]), players });
 
@@ -44,7 +44,7 @@ describe('co-op mirror', () => {
         expect(applyCommand(sim, { c: 'skip', p: 'b' }).ok).toBe(true);
         run(sim, 25);
         expect(sim.enemies.some((e) => !e.dead)).toBe(true);
-        const n = wire(snapshot(sim, true, []));
+        const n = wire(snapshot(sim, 'all', []));
         expect(isMsg(n)).toBe(true);
         applySnapshot(mirror, n);
         expect(mirror.units.map((u) => [u.uid, u.def.id, u.level, u.owner])).toEqual(sim.units.map((u) => [u.uid, u.def.id, u.level, u.owner]));
@@ -58,9 +58,29 @@ describe('co-op mirror', () => {
         }
         // a later snapshot without units keeps the units, and drops the dead
         run(sim, 2);
-        applySnapshot(mirror, wire(snapshot(sim, false, [])));
+        applySnapshot(mirror, wire(snapshot(sim, 'diff', [])));
         expect(mirror.units.length).toBe(sim.units.length);
         expect(mirror.enemies.length).toBe(sim.enemies.filter((e) => !e.dead).length);
+        // nothing changed: the next diff carries no units; a sale carries only the ids
+        expect(snapshot(sim, 'diff', []).u).toBeUndefined();
+        const gone = sim.units[0]!;
+        expect(applyCommand(sim, { c: 'sell', p: gone.owner, uid: gone.uid }).ok).toBe(true);
+        const sold = wire(snapshot(sim, 'diff', []));
+        expect(sold.ids).toEqual(sim.units.map((u) => u.uid));
+        applySnapshot(mirror, sold);
+        expect(mirror.units.map((u) => u.uid)).toEqual(sim.units.map((u) => u.uid));
+    });
+
+    it('mechanic vars travel in snapshots', () => {
+        const sim = make(4), mirror = make(8);
+        place(sim, 'a', 4);
+        const u = sim.units[0]!;
+        expect(Object.keys(u.vars).length).toBeGreaterThan(0);
+        u.vars.probe = 0; // vars the unit's mechanics do not declare are not sent
+        for (const name of Object.keys(u.vars)) if (name !== 'probe') u.vars[name] = 3.14159;
+        applySnapshot(mirror, wire(snapshot(sim, 'diff', [])));
+        const m = mirror.byUid.get(u.uid)!;
+        for (const name of Object.keys(u.vars)) if (name !== 'probe') expect(Math.abs(m.vars[name]! - 3.14159)).toBeLessThan(0.6);
     });
 
     it('a mirror that takes over finishes the wave', () => {
@@ -71,7 +91,7 @@ describe('co-op mirror', () => {
         expect(sim.phase).toBe('run');
         const left = sim.spawns.length;
         expect(left).toBeGreaterThan(0);
-        applySnapshot(mirror, wire(snapshot(sim, true, [])));
+        applySnapshot(mirror, wire(snapshot(sim, 'all', [])));
         takeOver(mirror);
         expect(mirror.spawns.length).toBe(left);
         const wave = mirror.wave;
@@ -99,7 +119,7 @@ describe('co-op mirror', () => {
         for (let i = 0; i < 200; i++) s.spawns.push({ at: i * 0.01, enemy: proto.id, hp: 1000, path: 0, boss: false, wave: 1 });
         s.phase = 'run'; s.wave = 1;
         run(s, 3);
-        const n = snapshot(s, true, []);
+        const n = snapshot(s, 'all', []);
         expect(JSON.stringify({ t: 'game', d: n }).length).toBeLessThan(MAX_MSG_BYTES);
     });
 

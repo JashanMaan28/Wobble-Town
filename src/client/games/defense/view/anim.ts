@@ -3,24 +3,20 @@
 // A unit file's characters are rigged like Roblox R6 bodies: every part is its own node turning on its joint,
 // no skinning. Its animations are named "<actor>.<clip>" (harry.idle, aj.attack). The game plays the clips
 // below on whichever actor has them; an actor without a clip just skips it. Every actor loops its state
-// (`idle`, `summoned` while the unit's ability is out, or `asleep` while a dozer naps) and goes back to it after a one-shot clip. In a state
-// other than idle, "<state>_<clip>" plays in place of <clip> when the actor has it (aj.summoned_attack).
+// (`idle`, or a state one of the unit's mechanics declares, like `summoned` or `asleep`) and goes back to it after a
+// one-shot clip. In a state other than idle, "<state>_<clip>" plays in place of <clip> when the actor has it (aj.summoned_attack).
 
 import * as THREE from 'three';
 
-/** the one-shot clips the match plays, and when */
-export type UnitClip =
-    | 'place'     // the unit is put down
-    | 'attack'    // every attack (never cuts into another one-shot)
-    | 'summon'    // the ability goes out (then the `summoned` state)
-    | 'dismiss'   // the ability ends (then `idle`)
-    | 'harvest'   // the owner collects a stash
-    | 'upgrade'   // every upgrade
-    | 'doze'      // a dozer nods off (then the `asleep` state)
-    | 'wake';     // a dozer jolts awake (then `idle`)
+/**
+ * A one-shot clip's name. The match plays these on every unit: `place`, `upgrade`, `attack` (never cuts into
+ * another one-shot). Mechanics (core/mechanics/) add their own: the clips their states play as they start and
+ * end (summon/dismiss, doze/wake) and the clips their actions play (harvest). Any name a file has works.
+ */
+export type UnitClip = string;
 
-/** the looping states */
-export type UnitState = 'idle' | 'summoned' | 'asleep';
+/** a looping state: `idle`, or one a mechanic declares (`summoned`, `asleep`) */
+export type UnitState = string;
 
 /** one-shots that only play when nothing else is: a shot doesn't cut a jump short */
 const MINOR = new Set<string>(['attack']);
@@ -90,6 +86,9 @@ export class Actor {
         });
         this.run('idle', 0);
     }
+
+    /** every clip it has, by name (states and their variants included) */
+    clipNames(): string[] { return [...this.clips.keys()]; }
 
     /** true if it has the clip (or a variant of it for its state) */
     has(clip: UnitClip | UnitState): boolean { return this.clips.has(this.variant(clip)); }

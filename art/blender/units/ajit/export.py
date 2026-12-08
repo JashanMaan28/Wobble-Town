@@ -112,7 +112,7 @@ def export_unit(path):
         groups = {}
         for piece, key, a, z, objs in variants:
             groups.setdefault((piece, key, a, z), []).extend(objs)
-        extra = [(f'ajit_{piece}{"" if key in ("torso", "head") else key[-1]}_lv{a}to{z}', f'ajit_{key}', pivot[f'ajit_{key}'], objs)
+        extra = [(level_name(f'ajit_{piece}{"" if key in ("torso", "head") else key[-1]}', a, z), f'ajit_{key}', pivot[f'ajit_{key}'], objs)
                  for (piece, key, a, z), objs in groups.items()]
         extra += [('ajit_mouth', 'ajit_head', mouth.matrix_world.translation.copy(), descendants(mouth)),
                   ('ajit_wave', None, wave.matrix_world.translation.copy(), descendants(wave))]

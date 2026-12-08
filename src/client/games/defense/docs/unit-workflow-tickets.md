@@ -7,26 +7,29 @@ merged into the code; a rebuild should replace them with the general version, th
 
 Paths are from the repository root. Line numbers are as of the Ajit change and will drift.
 
-| # | Ticket | Area | Priority |
-|---|---|---|---|
-| 1 | A new mechanic touches ten files and no guide says which | core, net, view | High |
-| 2 | Unit fields are listed by hand in two constructors | core, net | High |
-| 3 | Co-op unit snapshots are positional tuples | net | High |
-| 4 | Units are only re-sent when a hard-coded event list fires | match, net | High |
-| 5 | Dev server crashes on Windows (worker SQLite) | tooling | High |
-| 6 | `npm ci` fails on esbuild's install script | tooling | Medium |
-| 7 | No convention for a look that changes with level | view, art | Medium (workaround merged) |
-| 8 | Recolouring part of an R6 body fights `merge` / `body_parts` | art | Medium |
-| 9 | The power model only knows damage-per-cooldown at the top level | balance | Medium |
-| 10 | No per-level power report | balance | Low |
-| 11 | Animation states and clips are closed unions | view | Medium |
-| 12 | The anim viewer was written for Harry & AJ | tooling | Low (partly fixed) |
-| 13 | Box fallback can't show new states or level looks | view | Low |
-| 14 | Building through Blender MCP leaves scenes in the user's open file | art tooling | Medium |
-| 15 | `run.py`'s shared namespace makes name clashes silent | art tooling | Low |
-| 16 | No shared test helper for "a unit hitting a parked enemy" | tests | Low |
-| 17 | Awakening rules disagree between the docs and the test | docs | Low |
-| 18 | `look.weapon` is required even for modelled units | content | Low |
+**Status.** The unit framework (branch `defense/unit-framework`) resolves all but ticket 8; see the Status column.
+The current workflow is in `adding-a-unit.md`, `adding-a-mechanic.md` and the `wobble-defense-unit` skill.
+
+| # | Ticket | Area | Priority | Status (unit framework) |
+|---|---|---|---|---|
+| 1 | A new mechanic touches ten files and no guide says which | core, net, view | High | Resolved: `core/mechanics/`, docs/adding-a-mechanic.md |
+| 2 | Unit fields are listed by hand in two constructors | core, net | High | Resolved: `newPlaced` (`core/units.ts`), `u.vars` |
+| 3 | Co-op unit snapshots are positional tuples | net | High | Resolved: keyed `SnapUnit` with `v` vars |
+| 4 | Units are only re-sent when a hard-coded event list fires | match, net | High | Resolved: per-unit diffs + `ids` (`net/mirror.ts`) |
+| 5 | Dev server crashes on Windows (worker SQLite) | tooling | High | Worked round: `npm run harness` (plain Vite); `WT_STATE` documented, unconfirmed |
+| 6 | `npm ci` fails on esbuild's install script | tooling | Medium | Documented: `npm ci --ignore-scripts` |
+| 7 | No convention for a look that changes with level | view, art | Medium (workaround merged) | Resolved: `tree_lv*`, `level_name`, awakened fallback in `setLevelParts` |
+| 8 | Recolouring part of an R6 body fights `merge` / `body_parts` | art | Medium | **Open** |
+| 9 | The power model only knows damage-per-cooldown at the top level | balance | Medium | Resolved: mechanic `power` hooks |
+| 10 | No per-level power report | balance | Low | Resolved: `npm run power -- <id>` |
+| 11 | Animation states and clips are closed unions | view | Medium | Resolved: clip and state names are strings, from mechanics |
+| 12 | The anim viewer was written for Harry & AJ | tooling | Low (partly fixed) | Resolved: viewer rebuilt from unit data, posed + live |
+| 13 | Box fallback can't show new states or level looks | view | Low | Partly: mechanic stand-ins and states on boxes (`view/mechanics.ts`); boxes still have no per-level look |
+| 14 | Building through Blender MCP leaves scenes in the user's open file | art tooling | Medium | Resolved: `run.py` removes what it made (`-keep` to keep); `export_scene` never deletes existing data |
+| 15 | `run.py`'s shared namespace makes name clashes silent | art tooling | Low | Mitigated: `run.py` warns on redefined shared names |
+| 16 | No shared test helper for "a unit hitting a parked enemy" | tests | Low | Resolved: `duel` (`sim/testkit.ts`) |
+| 17 | Awakening rules disagree between the docs and the test | docs | Low | Resolved: any unit may awaken, at the next rarity's budget |
+| 18 | `look.weapon` is required even for modelled units | content | Low | Resolved: `look.weapon` optional (`fists`) |
 
 ---
 
