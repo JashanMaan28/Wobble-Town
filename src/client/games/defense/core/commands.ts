@@ -54,7 +54,7 @@ export function applyCommand(s: State, cmd: Command): Result {
             const u: Placed = {
                 uid: s.nextId++, owner: p.id, slot: cmd.slot, def, load, x: cmd.x, z: cmd.z, level: 0, spent: chk.cost, cd: 0.2,
                 mode: 'first', attacks: 0, stats: statsFor(s, { def, level: 0, load }),
-                buff: { damage: 0, speed: 0 }, discount: 0, kills: 0, takedowns: 0, dealt: 0, face: 0, stash: 0, abil: 0, active: 0,
+                buff: { damage: 0, speed: 0 }, discount: 0, kills: 0, takedowns: 0, dealt: 0, face: 0, stash: 0, abil: 0, active: 0, sleep: 0,
             };
             s.units.push(u); s.byUid.set(u.uid, u);
             s.dirty = true;

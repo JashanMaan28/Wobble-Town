@@ -26,7 +26,7 @@ export type Shape =
     | { kind: 'full' };
 
 // ---------- status effects (set-ups) ----------
-/** `every`: applied on every Nth attack (1 or missing = every attack). Deterministic on purpose: no dice. */
+/** `every`: applied on every Nth attack (1 or missing = every attack). Deterministic on purpose: no dice (a dozer's `sleep` is the one seeded roll). */
 export type EffectSpec =
     | { kind: 'chill'; slow: number; dur: number; freezeAt: number; freezeDur: number; every?: number }
     | { kind: 'stun'; dur: number; every?: number }
@@ -89,6 +89,11 @@ export interface UnitLevel {
     stash?: { waves: number; scale: number };
     /** a summoned fighter: out for `duration` seconds, then `cooldown` seconds from the cast until the next cast */
     ability?: { cooldown: number; duration: number };
+    /**
+     * dozers: after each attack, a `chance` (0..1) of falling asleep for `dur` seconds, doing nothing meanwhile.
+     * The one roll in a unit: seeded by the match, the unit and its attack count, so every client agrees.
+     */
+    sleep?: { chance: number; dur: number };
     /** what this level adds, in a few words, for the upgrade card */
     note?: string;
 }

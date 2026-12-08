@@ -263,3 +263,46 @@ describe('stash units (AJ & Harry)', () => {
         expect(isCommand({ c: 'summon', p: 'a' })).toBe(false);
     });
 });
+
+describe('dozers', () => {
+    /** Ajit placed with an enemy parked in front of him; returns what he did over `seconds` */
+    function nap(seconds: number, level = 0): { attacks: number; naps: number; asleep: number; s: State } {
+        const s = match(['ajit', 'kenji']);
+        s.players[0]!.cash = 1e6;
+        const [x, z] = spot(s, 0);
+        expect(applyCommand(s, { c: 'place', p: 'a', slot: 0, x, z }).ok).toBe(true);
+        const u = s.units[0]!;
+        for (let i = 0; i < level; i++) expect(applyCommand(s, { c: 'upgrade', p: 'a', uid: u.uid }).ok).toBe(true);
+        s.phase = 'run'; s.nextAt = Infinity; s.spawned = true;
+        let naps = 0, asleep = 0;
+        for (let t = 0; t < seconds * 30; t++) {
+            const e = s.enemies[0] ?? enemy(s);
+            e.hp = e.max = 1e9; e.x = u.x; e.z = u.z + 1; e.dist = 1; e.speed = 0;
+            step(s, 1 / 30);
+            naps += s.events.filter((v) => v.k === 'sleep').length;
+            s.events.length = 0;
+            if (u.sleep > 0) asleep++;
+        }
+        return { attacks: u.attacks, naps, asleep: asleep / 30, s };
+    }
+
+    it('fall asleep now and then, doing nothing while asleep', () => {
+        const r = nap(300);
+        expect(r.naps).toBeGreaterThan(0);
+        // a nap per ~35% of attacks, 7 s each: well over half the time asleep at level 0
+        expect(r.naps / r.attacks).toBeGreaterThan(0.2);
+        expect(r.naps / r.attacks).toBeLessThan(0.5);
+        expect(r.asleep).toBeGreaterThan(150);
+    });
+
+    it('nap less as they are upgraded, with the same damage', () => {
+        const low = nap(300, 0), high = nap(300, 6);
+        expect(high.attacks).toBeGreaterThan(low.attacks * 2);
+        expect(high.asleep).toBeLessThan(low.asleep / 5);
+        expect(low.s.units[0]!.stats.damage).toBe(high.s.units[0]!.stats.damage);
+    });
+
+    it('nap the same way every run of the same match (the roll is seeded)', () => {
+        expect(nap(120).naps).toBe(nap(120).naps);
+    });
+});

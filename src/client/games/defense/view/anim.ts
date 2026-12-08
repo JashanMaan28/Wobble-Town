@@ -3,7 +3,7 @@
 // A unit file's characters are rigged like Roblox R6 bodies: every part is its own node turning on its joint,
 // no skinning. Its animations are named "<actor>.<clip>" (harry.idle, aj.attack). The game plays the clips
 // below on whichever actor has them; an actor without a clip just skips it. Every actor loops its state
-// (`idle`, or `summoned` while the unit's ability is out) and goes back to it after a one-shot clip. In a state
+// (`idle`, `summoned` while the unit's ability is out, or `asleep` while a dozer naps) and goes back to it after a one-shot clip. In a state
 // other than idle, "<state>_<clip>" plays in place of <clip> when the actor has it (aj.summoned_attack).
 
 import * as THREE from 'three';
@@ -15,10 +15,12 @@ export type UnitClip =
     | 'summon'    // the ability goes out (then the `summoned` state)
     | 'dismiss'   // the ability ends (then `idle`)
     | 'harvest'   // the owner collects a stash
-    | 'upgrade';  // every upgrade
+    | 'upgrade'   // every upgrade
+    | 'doze'      // a dozer nods off (then the `asleep` state)
+    | 'wake';     // a dozer jolts awake (then `idle`)
 
 /** the looping states */
-export type UnitState = 'idle' | 'summoned';
+export type UnitState = 'idle' | 'summoned' | 'asleep';
 
 /** one-shots that only play when nothing else is: a shot doesn't cut a jump short */
 const MINOR = new Set<string>(['attack']);

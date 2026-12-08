@@ -48,6 +48,10 @@ export interface UnitModel {
     pending: boolean;
     /** its animated characters, by actor name (modelled units only; see anim.ts and `playClip`) */
     anims: Map<string, Actor>;
+    /** modelled parts shown only at some levels: a node named `<name>_lv<a>to<b>` shows at levels a..b */
+    leveled?: { node: THREE.Object3D; from: number; to: number }[];
+    /** dozers: the floating Zs shown while asleep (made the first time it naps) */
+    zzz?: THREE.Sprite;
 }
 
 interface StashTree {
@@ -168,6 +172,47 @@ export function setTreeLevel(m: UnitModel, level: number): void {
     });
     t.fruits = t.tiers[tier - 1]!.fruits;
     t.fruit = '';   // setTree paints the new tier's fruit
+}
+
+const LEVELED = /_lv(\d+)to(\d+)$/;
+
+/** show the parts of a modelled unit meant for its level (`<name>_lv<a>to<b>` nodes: an outfit that changes as it
+ *  is upgraded) */
+export function setLevelParts(m: UnitModel, level: number): void {
+    if (!m.leveled) {
+        m.leveled = [];
+        m.root.traverse((o) => {
+            const r = LEVELED.exec(o.name);
+            if (r) m.leveled!.push({ node: o, from: Number(r[1]), to: Number(r[2]) });
+        });
+    }
+    for (const p of m.leveled) p.node.visible = level >= p.from && level <= p.to;
+}
+
+let zzzMat: THREE.SpriteMaterial | null = null;
+
+/** show or hide a dozer's floating Zs over its head; `t` (seconds) bobs them */
+export function setZzz(m: UnitModel, asleep: boolean, t: number): void {
+    if (!asleep && !m.zzz) return;
+    if (!m.zzz) {
+        if (!zzzMat) {
+            const c = document.createElement('canvas');
+            c.width = 128; c.height = 128;
+            const g = c.getContext('2d')!;
+            g.font = 'bold 54px sans-serif'; g.lineWidth = 8; g.strokeStyle = '#1d2a4a'; g.fillStyle = '#dbe7ff';
+            for (const [txt, x, y, sz] of [['Z', 62, 60, 54], ['z', 28, 92, 40], ['z', 96, 30, 32]] as const) {
+                g.font = `bold ${sz}px sans-serif`; g.strokeText(txt, x - sz / 3, y + sz / 3); g.fillText(txt, x - sz / 3, y + sz / 3);
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            zzzMat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+        }
+        m.zzz = new THREE.Sprite(zzzMat);
+        m.zzz.scale.setScalar(1.6);
+        m.root.add(m.zzz);
+    }
+    m.zzz.visible = asleep;
+    if (asleep) m.zzz.position.set(0.6, 4.6 + Math.sin(t * 2.2) * 0.2, 0);
 }
 
 /** Grow a Garden fruit colours for the stash tree */

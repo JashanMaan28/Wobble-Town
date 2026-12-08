@@ -1,9 +1,9 @@
 // Watch a modelled unit's animation clips through the game's own model code:
-// /e2e/harness/anim-viewer.html?unit=<id> on the dev server (Harry & AJ by default)
+// /e2e/harness/anim-viewer.html?unit=<id> on the dev server (Harry & AJ by default; ?unit=ajit for the dozer)
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { MaterialLib } from '../../src/client/engine';
-import { loadAllUnitArt, playClip, setPips, setUnitState, setTree, setTreeLevel, unitModel, type UnitModel } from '../../src/client/games/defense/view/models';
+import { loadAllUnitArt, playClip, setLevelParts, setPips, setUnitState, setTree, setTreeLevel, setZzz, unitModel, type UnitModel } from '../../src/client/games/defense/view/models';
 import type { UnitClip } from '../../src/client/games/defense/view/anim';
 import { UNITS } from '../../src/client/games/defense/content/index';
 
@@ -35,15 +35,15 @@ let level = 6;
 let v: UnitModel = build();
 function build(): UnitModel {
     const m = unitModel(lib, def);
-    setPips(lib, m, level, 7); setTreeLevel(m, level); setTree(lib, m, def.fruit?.[level] ?? '', 0.7);
-        scene.add(m.root);
+    setPips(lib, m, level, 7); setTreeLevel(m, level); setLevelParts(m, level); setTree(lib, m, def.fruit?.[level] ?? '', 0.7);
+    scene.add(m.root);
     return m;
 }
 
 // controls
 const ui = document.getElementById('ui')!;
 const row = (title: string): HTMLDivElement => { const d = document.createElement('div'); d.className = 'row'; d.append(title); ui.append(d); return d; };
-const clips: UnitClip[] = ['place', 'upgrade', 'harvest', 'attack'];
+const clips: UnitClip[] = ['place', 'upgrade', 'harvest', 'attack', 'doze', 'wake'];
 const clipRow = row('Play:');
 for (const c of clips) {
     const b = document.createElement('button'); b.textContent = c;
@@ -58,7 +58,16 @@ const check = (text: string): HTMLInputElement => {
     return l.querySelector('input')!;
 };
 const summonBox = check('Ability out (summoned)');
-const autoBox = check('AJ keeps firing');
+const autoBox = check('Keeps attacking');
+const sleepBox = check('Asleep (dozers)');
+let asleep = false;
+const nap = (on: boolean): void => {
+    if (on === asleep) return;
+    asleep = on;
+    playClip(v, on ? 'doze' : 'wake');
+    setUnitState(v, on ? 'asleep' : 'idle');
+};
+sleepBox.onchange = () => nap(sleepBox.checked);
 let out = false;
 const summon = (on: boolean): void => {
     if (on === out) return;
@@ -76,8 +85,9 @@ sel.onchange = () => {
     scene.remove(v.root);
     for (const a of v.anims.values()) a.dispose();
     v = build();
-    out = false;
+    out = false; asleep = false;
     summon(summonBox.checked);
+    nap(sleepBox.checked);
 };
 lvRow.append(sel);
 const speedRow = row('Speed:');
@@ -91,14 +101,15 @@ const clock = new THREE.Clock();
 let shot = 0, paused = false;
 // for scripted checks: freeze the clock and step it by hand
 (window as unknown as Record<string, unknown>).viewer = {
-    get model() { return v; }, summon,
+    get model() { return v; }, summon, nap,
     look(x: number, y: number, z: number) { cam.position.set(x, y, z); orbit.update(); },
     pause(on: boolean) { paused = on; },
     step(t: number) { for (let left = t; left > 0; left -= 1 / 60) for (const a of v.anims.values()) a.update(Math.min(1 / 60, left)); },
 };
 r.setAnimationLoop(() => {
     const dt = paused ? (clock.getDelta(), 0) : clock.getDelta() * Number(speed.value);
-    if (autoBox.checked && (shot -= dt) <= 0) { playClip(v, 'attack', 'aj'); shot = 0.5; }
+    if (autoBox.checked && !asleep && (shot -= dt) <= 0) { playClip(v, 'attack', def.kind === 'stash' ? 'aj' : undefined); shot = def.levels[0]!.cooldown ?? 0.5; }
+    setZzz(v, asleep, clock.elapsedTime);
     for (const a of v.anims.values()) a.update(dt);
     orbit.update();
     r.render(scene, cam);

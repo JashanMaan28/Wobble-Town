@@ -30,7 +30,7 @@ import { cleanTeam, isMsg, type Msg, type PlayerInfo, type Selection, type Snaps
 import { SIM_DT } from './sim/autoplayer';
 import { defaultSel, defenseActions, defenseHud, initialHud, type CardView, type SlotView } from './store';
 import { HILL_H, buildMap, type MapView } from './view/mapView';
-import { setTree, setTreeLevel, enemyModel, setPips, unitModel, loadAllUnitArt, unitArtLoaded, playClip, setUnitState, type EnemyModel, type UnitModel } from './view/models';
+import { setTree, setTreeLevel, setLevelParts, setZzz, enemyModel, setPips, unitModel, loadAllUnitArt, unitArtLoaded, playClip, setUnitState, type EnemyModel, type UnitModel } from './view/models';
 import type { UnitClip } from './view/anim';
 
 /** how far from my character I may place or pick a unit */
@@ -82,7 +82,7 @@ export class DefenseMatch implements Scene {
     private evBuf: MatchEvent[] = [];
     private matchStart = 0;
 
-    private units = new Map<number, UnitModel & { level: number; fighterOut?: boolean }>();
+    private units = new Map<number, UnitModel & { level: number; fighterOut?: boolean; asleep?: boolean }>();
     /** clips the sim's events asked for, played when the unit is next drawn (a placed unit has no view yet) */
     private clipQueue = new Map<number, UnitClip[]>();
     private enemies = new Map<number, EnemyModel>();
@@ -442,7 +442,7 @@ export class DefenseMatch implements Scene {
             step(s, SIM_DT);
             for (const e of s.events) {
                 this.evBuf.push(e);
-                if (e.k === 'place' || e.k === 'upgrade' || e.k === 'sell' || e.k === 'summon' || e.k === 'collect') this.unitsChanged = true;
+                if (e.k === 'place' || e.k === 'upgrade' || e.k === 'sell' || e.k === 'summon' || e.k === 'collect' || e.k === 'sleep' || e.k === 'wake') this.unitsChanged = true;
             }
             this.onEvents(s.events);
             s.events.length = 0;
@@ -453,8 +453,8 @@ export class DefenseMatch implements Scene {
             // hits are many: keep a few for the effects
             let hits = 0;
             const ev = this.evBuf.filter((e) => e.k !== 'hit' || ++hits <= 24);
-            // stash units keep timers and a tree that fills: send them every time
-            this.broadcast(snapshot(s, this.unitsChanged || s.units.some((u) => u.stats.stash), ev));
+            // stash units keep timers and a tree that fills, dozers a nap timer: send them every time
+            this.broadcast(snapshot(s, this.unitsChanged || s.units.some((u) => u.stats.stash || u.sleep > 0), ev));
             this.unitsChanged = false;
         }
         this.evBuf.length = 0;
@@ -535,6 +535,8 @@ export class DefenseMatch implements Scene {
                 case 'upgrade': this.queueClip(e.uid, 'upgrade'); break;
                 case 'summon': snd?.spawn(); { const v = this.units.get(e.uid); if (v) this.fx?.confetti(v.root.position.x, 2, v.root.position.z, 24); } this.queueClip(e.uid, 'summon'); break;
                 case 'collect': snd?.win(); this.queueClip(e.uid, 'harvest'); break;
+                case 'sleep': snd?.tone(220, 0.5, 'sine', 0.03, 140); break;
+                case 'wake': snd?.tone(520, 0.08, 'square', 0.02, 900); break;
                 case 'cash': if (e.owner === this.ctx.me && e.why === 'farm') snd?.tone(1320, 0.08, 'triangle', 0.04, 1760); break;
                 default: break;
             }
@@ -708,6 +710,7 @@ export class DefenseMatch implements Scene {
                 v.level = u.level;
                 setPips(L, v, u.level, maxLevel(u.def, u.load.awakened));
                 setTreeLevel(v, u.level);
+                setLevelParts(v, u.level);
                 this.units.set(u.uid, v);
             }
             v.root.position.set(u.x, u.stats.hill ? HILL_H : 0, u.z);
@@ -731,6 +734,16 @@ export class DefenseMatch implements Scene {
                     v.fighter.visible = out;
                     v.fighter.position.z = (v.fighter.userData.base as THREE.Vector3).z - v.swing * 0.25;
                 }
+            }
+            if (u.stats.sleep) {
+                // dozers: nod off and jolt awake (modelled), or tip back (boxes); Zs either way
+                const asleep = u.sleep > 0;
+                if (asleep !== (v.asleep ?? false)) {
+                    v.asleep = asleep;
+                    if (v.anims.size) { playClip(v, asleep ? 'doze' : 'wake'); setUnitState(v, asleep ? 'asleep' : 'idle'); }
+                }
+                if (!v.anims.size) v.body.rotation.x = asleep ? -0.35 : 0;
+                setZzz(v, asleep, s.t);
             }
             for (const a of v.anims.values()) a.update(dt);
             v.range.visible = u.uid === this.cardUid;
@@ -799,6 +812,8 @@ export class DefenseMatch implements Scene {
                 st.stash ? `+${Math.round(st.income)} into the tree a wave` : st.income > 0 ? `+${Math.round(st.income)} cash a wave` : '',
                 st.stash ? `AJ shoots for ${Math.round((st.damage + u.stash * st.stash.scale) * st.own * (1 + u.buff.damage))} now (${Math.round(st.stash.scale * 100)}% of the tree)` : '',
                 u.buff.damage > 0 ? `Ally buffs +${Math.round(u.buff.damage * 100)}%` : '',
+                st.sleep ? `Naps: ${Math.round(st.sleep.chance * 100)}% a hit, ${st.sleep.dur} s` : '',
+                u.sleep > 0 ? `Asleep! (${Math.ceil(u.sleep)} s)` : '',
                 st.hybrid ? 'Hits flyers' : 'Ground only',
             ].filter(Boolean);
             const nextLv = levelsOf(u.def, u.load.awakened && !s.rules.basics)[u.level + 1];

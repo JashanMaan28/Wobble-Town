@@ -67,7 +67,9 @@ export function power(def: UnitDef, awakened = false): PowerReport {
         else extra += a.amount * 2;
     }
     if (s.heal) extra += s.heal * 0.02;
-    const dps = (s.damage * s.hits * areaFactor(s.shape, s.targets)) / s.cooldown;
+    // a dozer naps `chance` of its attacks for `dur` s: on average each attack takes cooldown + chance × dur
+    const nap = s.sleep ? s.sleep.chance * s.sleep.dur : 0;
+    const dps = (s.damage * s.hits * areaFactor(s.shape, s.targets)) / (s.cooldown + nap);
     const range = Math.pow(s.range / 12, 0.35);
     const cap = Math.pow(def.cap / 3, 0.15);
     const rating = (dps * range * (1 + extra) * cap) / cost;

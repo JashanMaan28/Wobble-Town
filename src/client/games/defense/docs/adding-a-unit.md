@@ -24,6 +24,7 @@ Here is what the 15 launch units do:
 | ryuu | Legendary | Boss killer | Breaks armour down a line; hits bosses harder. |
 | akari | Mythic | Fire support | Every burn near her burns hotter. |
 | zero | Mythic | Late carry | Void sweeps that mark; far stronger on stopped enemies. |
+| ajit | Epic | Melee burst, naps | A huge hip-thrust cone; falls asleep now and then. Upgrades only cut the naps. |
 
 ## 2. Fill in the fields
 
@@ -53,7 +54,10 @@ Each level lists only what changes. Everything else carries over from the level 
 - `hits`: hits per attack. Each one strips a shield point.
 - `hybrid: true` lets a ground unit hit flyers.
 - `applies`: set-ups (chill, stun, burn, bleed, shock, armorBreak, voidMark, knockback). `every: n` means
-  every n-th attack. There are no dice anywhere.
+  every n-th attack. There are no dice in these.
+- `sleep: { chance, dur }`: after each attack, a `chance` of falling asleep for `dur` seconds (a "dozer"). It is
+  the one roll in a unit, seeded from the match, the unit and its attack count (`sleepRoll` in `core/sim.ts`), so
+  every client and the balance bot agree. `power.ts` counts it as `cooldown + chance × dur` per attack.
 - `payoffs`: more damage against enemies in a state (`vsState`) or with a trait (`vsTrait`), or `detonate`
   on Shocked enemies.
 - `auras`: `buff` (damage or speed for a school), `burnAmp`, `discount`.
@@ -161,6 +165,7 @@ The game finds a file's nodes by name (studs inside the unit's root, Y up, facin
 |---|---|
 | `<unit id>` | the body (Harry: `harry`): turns toward targets; the level pips sit above it |
 | any other top-level node with clips | a companion (Harry & AJ: `aj`): stands at its own spot and turns where it stands; the first one is the unit's summoned fighter |
+| `<name>_lv<a>to<b>` | shown only while the unit's level is a..b (an outfit that changes with upgrades; Ajit's `ajit_hoodie_lv0to4` / `_lv5to6`, one `ajit_eyes_lv<n>to<n>` per level) |
 | `tree1` .. `tree6` | a stash unit's plot and tree per tier; `TREE_TIER` picks one per level, and `tree<n>_fruit<i>` empties mark where fruit hangs (scale = its size) |
 | anything else at the top | scenery, shown as it is |
 
@@ -181,8 +186,12 @@ decimates each node to its budget; Harry & AJ: Harry 5k + AJ 7k + the largest tr
    flash from `gunner.py`.
 3. Optional `build.py` with `preview()` for renders.
 4. `run.py -- <folder> -export`, then set `look.model` in the unit's content file.
-5. Check it on the dev server at `e2e/harness/anim-viewer.html?unit=<id>`: every clip, the summoned state,
-   each level, at any speed.
+5. Check it on the dev server at `e2e/harness/anim-viewer.html?unit=<id>`: every clip, the summoned and asleep
+   states, each level, at any speed.
+
+A look that changes with the level is one variant per range, rigged as its own node under the part that carries it
+and named `<actor>_<piece>_lv<a>to<b>` (see `ajit/chars.py` and `ajit/export.py`). Only one variant of each piece
+shows at a time, so count triangles on screen per level, not in the file.
 
 #### Rig and animation
 
@@ -216,6 +225,9 @@ replayed; only `dismiss` comes from the ability running out. It plays:
 | `summoned` | loops while the ability is out | Harry is on his phone; AJ holds his aim out front |
 | `summoned_attack` | every shot while out | AJ fires from out front |
 | `dismiss` | the ability ends | AJ jumps back behind the tree |
+| `doze` | a dozer falls asleep (then the `asleep` loop) | Ajit nods, then flops back, mouth open |
+| `asleep` | loops while a dozer naps | Ajit snoozes; the game floats Zs over him |
+| `wake` | a dozer wakes (then `idle`) | Ajit jolts up |
 
 `e2e/harness/anim-viewer.html?unit=<id>` (on the dev server) plays any of these on the real model, with a level
 picker, an ability toggle and a speed slider.
