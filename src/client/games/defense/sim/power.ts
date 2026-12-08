@@ -3,6 +3,7 @@
 // balance bot (autoplayer.ts) checks the real thing.
 
 import type { EffectSpec, PayoffSpec, Rarity, Shape, UnitDef } from '../core/defs';
+import { mechUses } from '../core/mechanics/index';
 import { levelStats, maxLevel, spentTo } from '../core/stats';
 
 /** damage per second per cash a Rare is meant to give at full upgrade; the other rarities are multiples */
@@ -53,11 +54,18 @@ export function payoffValue(p: PayoffSpec): number {
 
 export interface PowerReport { dps: number; cost: number; rating: number; budget: number; ratio: number }
 
-/** a damage unit's rating at its top level, against its rarity's budget */
-export function power(def: UnitDef, awakened = false): PowerReport {
-    const top = maxLevel(def, awakened);
-    const s = levelStats(def, top, awakened);
-    const cost = spentTo(def, top, awakened);
+/** an awakened unit is priced at the budget of the rarity above its own */
+export const NEXT: Record<Rarity, Rarity> = { rare: 'epic', epic: 'legendary', legendary: 'mythic', mythic: 'mythic' };
+
+/**
+ * A unit's rating at `level` (default: its top level), against its rarity's budget (the next rarity's when
+ * awakened). Mechanics (core/mechanics/) change it through their `power` hooks: damage added to each hit,
+ * downtime added to each attack, the share of the time the unit fights at all, and the share of the price
+ * that buys damage.
+ */
+export function power(def: UnitDef, awakened = false, level = maxLevel(def, awakened)): PowerReport {
+    const s = levelStats(def, level, awakened);
+    let cost = spentTo(def, level, awakened);
     let extra = s.hybrid && def.terrain !== 'hill' ? 0.1 : 0;
     for (const fx of s.applies) extra += effectValue(fx, s.cooldown);
     for (const p of s.payoffs) extra += payoffValue(p);
@@ -67,12 +75,28 @@ export function power(def: UnitDef, awakened = false): PowerReport {
         else extra += a.amount * 2;
     }
     if (s.heal) extra += s.heal * 0.02;
-    const dps = (s.damage * s.hits * areaFactor(s.shape, s.targets)) / s.cooldown;
+    let hit = s.damage, cycle = s.cooldown, share = 1;
+    for (const { m, spec } of mechUses(s.mech)) {
+        const pw = m.power;
+        if (!pw) continue;
+        hit += pw.damage?.(spec, s) ?? 0;
+        cycle += pw.downtime?.(spec, s) ?? 0;
+        share *= pw.share?.(spec, s) ?? 1;
+        cost *= pw.costShare ?? 1;
+    }
+    const dps = ((hit * s.hits * areaFactor(s.shape, s.targets)) / cycle) * share;
     const range = Math.pow(s.range / 12, 0.35);
     const cap = Math.pow(def.cap / 3, 0.15);
     const rating = (dps * range * (1 + extra) * cap) / cost;
-    const budget = BASE_POWER * BUDGET[def.rarity];
+    const budget = BASE_POWER * BUDGET[awakened ? NEXT[def.rarity] : def.rarity];
     return { dps, cost, rating, budget, ratio: rating / budget };
+}
+
+/** the ratio at every level, so a unit's curve can be read at a glance (npm run power -- <id>) */
+export function powerCurve(def: UnitDef, awakened = false): PowerReport[] {
+    const out: PowerReport[] = [];
+    for (let i = 0; i <= maxLevel(def, awakened); i++) out.push(power(def, awakened, i));
+    return out;
 }
 
 /** a farm's payback in waves for each level: the extra cost over the extra income */

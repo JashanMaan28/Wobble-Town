@@ -1,6 +1,8 @@
 // What content is made of: the shapes of units, enemies, maps, acts, worlds and modifiers.
 // Content files in ../content fill these in; the rules in this folder read them. Pure types and a few helpers.
 
+import type { MechSpecs } from './mechanics/types';
+
 export type Rarity = 'rare' | 'epic' | 'legendary' | 'mythic';
 /** Physical or Magic: buffs, debuffs and resistances refer to schools. 'none' for farms. */
 export type School = 'phys' | 'magic' | 'none';
@@ -26,7 +28,7 @@ export type Shape =
     | { kind: 'full' };
 
 // ---------- status effects (set-ups) ----------
-/** `every`: applied on every Nth attack (1 or missing = every attack). Deterministic on purpose: no dice. */
+/** `every`: applied on every Nth attack (1 or missing = every attack). Deterministic on purpose: no dice (a dozer's `sleep` is the one seeded roll). */
 export type EffectSpec =
     | { kind: 'chill'; slow: number; dur: number; freezeAt: number; freezeDur: number; every?: number }
     | { kind: 'stun'; dur: number; every?: number }
@@ -59,8 +61,11 @@ export type AuraSpec =
     /** upgrades of units within range cost less */
     | { kind: 'discount'; amount: number };
 
-/** one level of a unit: index 0 is placing it, 1..6 its upgrades, 7 (Rares only) its awakening. Missing fields carry over from the level before. */
-export interface UnitLevel {
+/**
+ * one level of a unit: index 0 is placing it, 1..6 its upgrades, 7 its awakening (any unit with `awaken`). Missing
+ * fields carry over from the level before. Mechanics (core/mechanics/) add their own fields: `stash`, `summon`, `sleep`.
+ */
+export interface UnitLevel extends MechSpecs {
     /** cash to reach this level (index 0: to place) */
     cost: number;
     damage?: number;
@@ -92,9 +97,12 @@ export interface UnitLook {
     col: string;
     col2: string;
     hair: string;
-    weapon: 'katana' | 'bow' | 'abacus' | 'staff' | 'fists' | 'kunai' | 'orb' | 'gauntlets' | 'fan' | 'cannon' | 'lance' | 'parasol' | 'hammer' | 'halo' | 'scythe';
+    /** the box model's weapon; optional for a modelled unit (its boxes then carry `fists`) */
+    weapon?: 'katana' | 'bow' | 'sapling' | 'abacus' | 'staff' | 'fists' | 'kunai' | 'orb' | 'gauntlets' | 'fan' | 'cannon' | 'lance' | 'parasol' | 'hammer' | 'halo' | 'scythe';
     /** a glow round the unit, for the rarer ones */
     aura?: string;
+    /** a modelled unit: its file in public/defense/units/ (see docs/adding-a-unit.md), drawn instead of boxes */
+    model?: string;
 }
 
 export interface UnitDef {
@@ -112,15 +120,20 @@ export interface UnitDef {
     /** one line for the unit card */
     blurb: string;
     levels: UnitLevel[];
-    /** the 8th level unlocked by awakening (Rares only) */
+    /** the 8th level unlocked by awakening (any unit may have one; it is rated at the next rarity's budget) */
     awaken?: UnitLevel & {
         name: string;
         /** the world material awakening takes (a world's `material.id`), so the unit sends players to that world */
         mat: string;
     };
     look: UnitLook;
-    /** 'farm' and 'support' units are balanced by their own rules, not by damage */
-    kind?: 'damage' | 'farm' | 'support';
+    /**
+     * how it is balanced: 'damage' (and unset) by its power rating; 'farm' and 'support' by their own rules; 'stash'
+     * by its power rating on the damage share of its price plus farm payback (sim/power.ts)
+     */
+    kind?: 'damage' | 'farm' | 'support' | 'stash';
+    /** the fruit the tree grows at each level (cosmetic; stash units) */
+    fruit?: readonly string[];
 }
 
 // ---------- enemies ----------

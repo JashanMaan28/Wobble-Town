@@ -105,6 +105,7 @@ function attack(s: State, u: Placed, cands: Enemy[]): void {
         s.events.push({ k: 'hit', uid: u.uid, eid: t.id, x: u.x, z: u.z, tx: t.x, tz: t.z, shape: st.shape.kind });
     }
     u.cd = st.cooldown;
+    for (const { m, spec } of st.mechs) m.attacked?.(s, u, spec);
 }
 
 /** burn amplifiers (Akari) in play: where they stand and how far they reach */
@@ -176,8 +177,11 @@ function stepEnemies(s: State, dt: number): void {
 }
 
 function stepUnits(s: State, dt: number): void {
-    for (const u of s.units) {
+    units: for (const u of s.units) {
+        const mechs = u.stats.mechs;
+        for (const { m, spec } of mechs) m.tick?.(s, u, spec, dt);
         if (u.stats.damage <= 0) continue;
+        for (const { m, spec } of mechs) if (m.ready && !m.ready(u, spec)) continue units;
         u.cd -= dt * (1 + Math.min(0.6, u.buff.speed));
         if (u.cd > 0) continue;
         const c = candidates(s, u);

@@ -25,6 +25,18 @@ export interface CardView {
     lines: string[];
     kills: number;
     dealt: number;
+    /** its mechanics' bars (a stash tree filling up) */
+    bars: { label: string; have: number; cap: number }[];
+    /** its mechanics' buttons (only its owner can use them); the first two get the C and V keys */
+    actions: CardAction[];
+}
+
+export interface CardAction {
+    id: string;
+    label: string;
+    ready: boolean;
+    tone: 'sun' | 'leaf' | 'sky' | 'grape';
+    icon: 'coins' | 'fast' | 'sparkle' | 'up';
 }
 
 export interface MatchView {
@@ -93,6 +105,8 @@ export const defenseActions = {
     place: (): void => {},
     upgrade: (): void => {},
     sell: (): void => {},
+    /** use one of the picked unit's mechanic actions (CardAction.id) */
+    act: (_id: string): void => {},
     target: (_mode: TargetMode): void => {},
     closeCard: (): void => {},
     skip: (): void => {},

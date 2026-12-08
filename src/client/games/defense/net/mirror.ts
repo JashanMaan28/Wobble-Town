@@ -1,19 +1,56 @@
 // Turning a State into snapshots (on the sim) and snapshots back into a State (everyone else), and adding a
 // player who drops in. A mirrored State is a real one: when the sim leaves, the next one keeps stepping it.
 
-import { statsFor } from '../core/commands';
+import { ALL_VARS, varsFor } from '../core/mechanics/index';
 import { newStatus } from '../core/effects';
 import type { Enemy, Placed, State } from '../core/state';
+import { mechanicKeys, newPlaced, statsFor } from '../core/units';
 import { actWave, infiniteHp, infiniteWave, toSpawns, waveHp, bossHp } from '../core/waves';
 import { F_BLEEDING, F_BURNING, F_CHILLED, F_FLYING, F_FROZEN, F_MARKED, F_SHOCKED, F_STUNNED, type PlayerInfo, type SnapEnemy, type SnapUnit, type Snapshot } from './protocol';
 
 const r1 = (v: number): number => Math.round(v * 10) / 10;
 
-export function snapUnits(s: State): SnapUnit[] {
-    return s.units.map((u) => [u.uid, u.owner, u.slot, r1(u.x), r1(u.z), u.level, u.spent, u.mode, u.kills, Math.round(u.dealt)]);
+export function snapUnit(u: Placed): SnapUnit {
+    const out: SnapUnit = { i: u.uid, o: u.owner, s: u.slot, x: r1(u.x), z: r1(u.z), l: u.level, sp: u.spent, m: u.mode, k: u.kills, d: Math.round(u.dealt) };
+    for (const [name, val] of Object.entries(u.vars)) {
+        const spec = ALL_VARS.get(name);
+        if (!spec || val === spec.init) continue;
+        const f = Math.pow(10, spec.net ?? 1);
+        (out.v ??= {})[name] = Math.round(val * f) / f;
+    }
+    return out;
 }
 
-export function snapshot(s: State, withUnits: boolean, ev: Snapshot['ev']): Snapshot {
+/** what each State last sent of each unit, so a snapshot carries only the units that changed */
+const lastSent = new WeakMap<State, Map<number, string>>();
+
+/**
+ * A snapshot of the match. `units`: 'all' sends every unit (to someone who just joined), 'diff' the ones that
+ * changed since the last 'diff' snapshot of this State, plus `ids` when one left.
+ */
+export function snapshot(s: State, units: 'all' | 'diff', ev: Snapshot['ev']): Snapshot {
+    const out = snapshotBase(s, ev);
+    if (units === 'all') {
+        out.u = s.units.map(snapUnit);
+        out.ids = s.units.map((u) => u.uid);
+        return out;
+    }
+    let sent = lastSent.get(s);
+    if (!sent) lastSent.set(s, (sent = new Map()));
+    const changed: SnapUnit[] = [];
+    for (const u of s.units) {
+        const n = snapUnit(u), j = JSON.stringify(n);
+        if (sent.get(u.uid) !== j) { changed.push(n); sent.set(u.uid, j); }
+    }
+    if (sent.size !== s.units.length) {
+        for (const uid of [...sent.keys()]) if (!s.byUid.has(uid)) sent.delete(uid);
+        out.ids = s.units.map((u) => u.uid);
+    }
+    if (changed.length) out.u = changed;
+    return out;
+}
+
+function snapshotBase(s: State, ev: Snapshot['ev']): Snapshot {
     const cash: Record<string, number> = {};
     for (const p of s.players) cash[p.id] = Math.floor(p.cash);
     const e: SnapEnemy[] = [];
@@ -27,29 +64,35 @@ export function snapshot(s: State, withUnits: boolean, ev: Snapshot['ev']): Snap
     return {
         t: 'snap', time: r1(s.t), ph: s.phase, wv: s.wave, ws: s.waves, nx: isFinite(s.nextAt) ? r1(s.nextAt - s.t) : -1, sl: s.spawns.length,
         base: Math.ceil(s.base), bmax: s.baseMax, cash, skip: s.players.filter((p) => p.skip).map((p) => p.id), e,
-        ...(withUnits ? { u: snapUnits(s) } : {}), ev,
+        ev,
     };
 }
 
-/** put a unit list into a State (replacing what was there, keeping objects for units that stay) */
-export function applyUnits(s: State, list: SnapUnit[]): void {
-    const keep = new Map<number, Placed>();
-    for (const [uid, owner, slot, x, z, level, spent, mode, kills, dealt] of list) {
-        const p = s.players.find((q) => q.id === owner);
-        const load = p?.team[slot];
+/** put units into a State: update or create the ones listed, and when `ids` is given drop every unit not in it */
+export function applyUnits(s: State, list: SnapUnit[], ids?: number[]): void {
+    for (const n of list) {
+        const p = s.players.find((q) => q.id === n.o);
+        const load = p?.team[n.s];
         const def = load && s.o.catalog.unit(load.unit);
         if (!def || !load) continue;
-        let u = s.byUid.get(uid);
-        if (!u || u.level !== level || u.def !== def) {
-            const base = u ?? { uid, owner, slot, def, load, x, z, level, spent, cd: 0.5, mode, attacks: 0, buff: { damage: 0, speed: 0 }, discount: 0, kills, takedowns: 0, dealt, face: 0 } as Omit<Placed, 'stats'>;
-            u = { ...base, def, load, level, stats: statsFor(s, { def, level, load }) } as Placed;
+        let u = s.byUid.get(n.i);
+        if (!u || u.def !== def) {
+            u = newPlaced(s, { uid: n.i, owner: n.o, slot: n.s, def, load, x: n.x, z: n.z, level: n.l, spent: n.sp, mode: n.m });
+            u.cd = 0.5;
+            s.byUid.set(n.i, u);
+        } else if (u.level !== n.l) {
+            u.level = n.l;
+            u.stats = statsFor(s, u);
         }
-        Object.assign(u, { x, z, spent, mode, kills, dealt, owner, slot });
-        keep.set(uid, u);
-        s.nextId = Math.max(s.nextId, uid + 1);
+        Object.assign(u, { x: n.x, z: n.z, spent: n.sp, mode: n.m, kills: n.k, dealt: n.d, owner: n.o, slot: n.s });
+        u.vars = { ...varsFor(mechanicKeys(def)), ...n.v };
+        s.nextId = Math.max(s.nextId, n.i + 1);
     }
-    s.units = [...keep.values()];
-    s.byUid = keep;
+    if (ids) {
+        const keep = new Set(ids);
+        for (const uid of [...s.byUid.keys()]) if (!keep.has(uid)) s.byUid.delete(uid);
+    }
+    s.units = [...s.byUid.values()].sort((a, b) => a.uid - b.uid);
     s.dirty = true;
 }
 
@@ -60,7 +103,7 @@ export function applySnapshot(s: State, n: Snapshot): void {
     s.spawned = n.sl === 0;
     s.base = n.base; s.baseMax = n.bmax;
     for (const p of s.players) { if (n.cash[p.id] !== undefined) p.cash = n.cash[p.id]!; p.skip = n.skip.includes(p.id); }
-    if (n.u) applyUnits(s, n.u);
+    if (n.u || n.ids) applyUnits(s, n.u ?? [], n.ids);
     const byId = new Map(s.enemies.map((e) => [e.id, e]));
     const next: Enemy[] = [];
     const pt: [number, number] = [0, 0];

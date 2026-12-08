@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { EnemyTrait, UnitDef } from '../core/defs';
 import { PATH_CLEAR } from '../core/placement';
 import { Path } from '../core/path';
+import { ALL_VARS, MECHANICS } from '../core/mechanics/index';
 import { BUDGET_SLACK, payback, power } from '../sim/power';
 import { featOf } from './feats';
 import { CATALOG, ENEMIES, UNITS, WORLDS, unitsOf } from './index';
@@ -26,17 +27,34 @@ describe('units', () => {
         expect(u.cap).toBeGreaterThanOrEqual(1);
     });
 
-    it('only Rares awaken, each with a material a world drops', () => {
+    it('awakenings use a material a world drops', () => {
         const mats = new Set(WORLDS.map((w) => w.material.id));
-        for (const u of units) if (u.awaken) { expect(u.rarity).toBe('rare'); expect(mats.has(u.awaken.mat), u.id).toBe(true); }
+        for (const u of units) if (u.awaken) expect(mats.has(u.awaken.mat), u.id).toBe(true);
     });
 
-    it.each(units.filter((u) => !u.kind || u.kind === 'damage').map((u) => [u.id, u] as const))('%s is within its power budget', (_id, u: UnitDef) => {
-        const p = power(u);
-        expect(p.ratio).toBeGreaterThan(1 - BUDGET_SLACK);
-        expect(p.ratio).toBeLessThan(1 + BUDGET_SLACK);
-        // an awakened Rare reaches about an Epic's budget, no further
-        if (u.awaken) expect(power(u, true).ratio).toBeLessThan(1.25 + BUDGET_SLACK);
+    it('mechanics have unique keys and never share a var name', () => {
+        expect(new Set(MECHANICS.map((m) => m.key)).size).toBe(MECHANICS.length);
+        const seen = new Map<string, string>();
+        for (const m of MECHANICS) for (const v of Object.keys(m.vars ?? {})) {
+            expect(seen.get(v), `${m.key}.${v} is also ${seen.get(v)}'s`).toBeUndefined();
+            seen.set(v, m.key);
+        }
+        expect(ALL_VARS.size).toBe(seen.size);
+    });
+
+    it.each(units.filter((u) => !u.kind || u.kind === 'damage' || u.kind === 'stash').map((u) => [u.id, u] as const))('%s is within its power budget', (_id, u: UnitDef) => {
+        // awakened units are priced at the next rarity's budget
+        for (const awakened of u.awaken ? [false, true] : [false]) {
+            const p = power(u, awakened);
+            expect(p.ratio, `${u.id} awakened=${awakened}`).toBeGreaterThan(1 - BUDGET_SLACK);
+            expect(p.ratio, `${u.id} awakened=${awakened}`).toBeLessThan(1 + BUDGET_SLACK);
+        }
+    });
+
+    it.each(units.filter((u) => u.kind === 'stash').map((u) => [u.id, u] as const))('%s pays back slower than a farm and has fruit for every level', (_id, u: UnitDef) => {
+        for (const w of payback(u).slice(0, 7)) { expect(w).toBeGreaterThan(4.5); expect(w).toBeLessThan(8.5); }
+        expect(u.levels[0]!.stash).toBeTruthy();
+        expect(u.fruit?.length).toBe(u.levels.length + (u.awaken ? 1 : 0));
     });
 
     it('farms pay back in about 3 waves early and about 6 at the end', () => {

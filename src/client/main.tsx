@@ -4,6 +4,7 @@
 // ?autoplay skips the title screen (and the town tour): the browser tests use it to drive the game straight away.
 
 import { createApp } from './app';
+import { loadAvatarModels } from './engine/avatar/models';
 import { GAME_DEFS } from './games/registry';
 import './styles/global.css';
 
@@ -27,7 +28,11 @@ if (import.meta.env.DEV) {
     (window as unknown as { __wt: unknown }).__wt = handle;
 }
 
-void import('./ui/mount').then((m) => {
+// the Blender-made hair, hats and back items (a few hundred KB): the menus wait for them so item pictures have them
+// (but never for long: avatars put them on whenever they arrive)
+const models = Promise.race([loadAvatarModels(), new Promise((r) => setTimeout(r, 5000))]);
+
+void Promise.all([import('./ui/mount'), models]).then(([m]) => {
     m.mountUi(app, document.getElementById('root')!, { autoplay });
     if (import.meta.env.DEV) handle.ui = m.uiStore;
 });

@@ -101,11 +101,12 @@ export function payMastery(s: Save): number {
     return g;
 }
 
-// awakening: Rares only, at 5 stars and level 40, with a world's material and gold
+// awakening: any unit with an `awaken` level (priced at the next rarity's budget), at 5 stars and level 40, with a
+// world's material and gold
 export const AWAKEN_LEVEL = 40;
 export const AWAKEN_MATS = 10;
 export const AWAKEN_GOLD = 5000;
-/** which world's material each awakening Rare needs */
+/** what a unit still needs to awaken */
 
 export function awakenNeeds(def: UnitDef, u: Owned): string[] {
     const out: string[] = [];

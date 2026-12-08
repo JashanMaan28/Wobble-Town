@@ -5,9 +5,10 @@
 import * as THREE from 'three';
 import { animateAvatar, type AnimState } from './animate';
 import { buildAvatar, disposeAvatar } from './build';
-import { DEFAULT_AVATAR, avatarKey, type AvatarConfig } from './items';
+import { AVATAR_ITEMS, DEFAULT_AVATAR, avatarKey, type AvatarConfig } from './items';
+import { modelsLoaded } from './models';
 
-export type ThumbMode = 'head' | 'body' | 'back';
+export type ThumbMode = 'head' | 'bust' | 'body' | 'back';
 
 const SRGB = (() => {   // linear byte -> sRGB byte
     const t = new Uint8Array(256);
@@ -17,6 +18,7 @@ const SRGB = (() => {   // linear byte -> sRGB byte
 
 function aimCamera(cam: THREE.PerspectiveCamera, mode: ThumbMode): void {
     if (mode === 'head') { cam.position.set(0, 4.95, 4.8); cam.lookAt(0, 4.7, 0); }
+    else if (mode === 'bust') { cam.position.set(0.75, 4.7, 6.4); cam.lookAt(0.65, 4.15, 0); }
     else if (mode === 'back') { cam.position.set(0, 3.6, 13); cam.lookAt(0, 3, 0); }
     else { cam.position.set(0, 3.2, 15); cam.lookAt(0, 2.9, 0); }
 }
@@ -34,9 +36,9 @@ export class Thumbnails {
         const l = new THREE.DirectionalLight('#ffffff', 1.6); l.position.set(3, 5, 6); this.scene.add(l);
     }
 
-    /** a picture of an avatar as a PNG data URL: 'head' (a headshot), 'body' (full length) or 'back' */
+    /** a picture of an avatar as a PNG data URL: 'head' (a headshot), 'bust' (head and shoulders), 'body' (full length) or 'back' */
     avatar(cfg: AvatarConfig, mode: ThumbMode = 'head', size = 160): string {
-        const key = mode + size + avatarKey(cfg);
+        const key = mode + size + (modelsLoaded() ? 'm' : '') + avatarKey(cfg);   // pictures from before the Blender models arrived aren't reused
         const hit = this.cache.get(key);
         if (hit) return hit;
         const url = this.draw(cfg, mode, size).toDataURL();
@@ -46,16 +48,17 @@ export class Thumbnails {
     }
 
     /**
-     * A picture of one item for the editor: `base` wearing it (default: the default avatar). hair, hat and face are
-     * headshots; shirt and pants full length; back from behind.
+     * A picture of one item for the editor: `base` wearing it (default: the default avatar). hair, hat and face items
+     * are headshots; neck items and pets head and shoulders; shirt and pants full length; back from behind.
      */
-    item(category: 'hair' | 'hat' | 'face' | 'shirt' | 'pants' | 'back', id: string, base: AvatarConfig = DEFAULT_AVATAR, size = 96): string {
+    item(category: keyof typeof AVATAR_ITEMS, id: string, base: AvatarConfig = DEFAULT_AVATAR, size = 96): string {
         const c: AvatarConfig = JSON.parse(JSON.stringify(base));
         const r = c as unknown as Record<string, unknown>;
         if (category === 'shirt') c.shirt.style = id as AvatarConfig['shirt']['style'];
         else if (category === 'pants') c.pants.style = id as AvatarConfig['pants']['style'];
         else r[category] = id;
-        return this.avatar(c, category === 'back' ? 'back' : category === 'shirt' || category === 'pants' ? 'body' : 'head', size);
+        const mode: ThumbMode = category === 'back' ? 'back' : category === 'shirt' || category === 'pants' ? 'body' : category === 'neck' || category === 'shoulder' ? 'bust' : 'head';
+        return this.avatar(c, mode, size);
     }
 
     /** draw an avatar picture into a new 2D canvas */

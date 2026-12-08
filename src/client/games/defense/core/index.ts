@@ -13,3 +13,5 @@ export * from './economy';
 export * from './waves';
 export * from './commands';
 export * from './sim';
+export * from './units';
+export * from './mechanics/index';

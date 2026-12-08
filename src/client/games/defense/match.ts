@@ -30,7 +30,9 @@ import { cleanTeam, isMsg, type Msg, type PlayerInfo, type Selection, type Snaps
 import { SIM_DT } from './sim/autoplayer';
 import { defaultSel, defenseActions, defenseHud, initialHud, type CardView, type SlotView } from './store';
 import { HILL_H, buildMap, type MapView } from './view/mapView';
-import { enemyModel, setPips, unitModel, type EnemyModel, type UnitModel } from './view/models';
+import { enemyModel, unitModel, loadAllUnitArt, unitArtLoaded, playClip, type EnemyModel, type UnitModel } from './view/models';
+import { clipForAct, syncUnitView } from './view/unitView';
+import type { UnitClip } from './view/anim';
 
 /** how far from my character I may place or pick a unit */
 export const REACH = 26;
@@ -77,11 +79,12 @@ export class DefenseMatch implements Scene {
     private ended = false;
     private acc = 0;
     private snapT = 0;
-    private unitsChanged = false;
     private evBuf: MatchEvent[] = [];
     private matchStart = 0;
 
-    private units = new Map<number, UnitModel & { level: number }>();
+    private units = new Map<number, UnitModel>();
+    /** clips the sim's events asked for, played when the unit is next drawn (a placed unit has no view yet) */
+    private clipQueue = new Map<number, UnitClip[]>();
     private enemies = new Map<number, EnemyModel>();
     private tracers: Tracer[] = [];
     private tracerGeo = new THREE.CylinderGeometry(0.08, 0.08, 1, 5);
@@ -135,7 +138,7 @@ export class DefenseMatch implements Scene {
         const inp = engine.input;
         this.offs.push(inp.pushBindings({
             dSlot1: ['Digit1'], dSlot2: ['Digit2'], dSlot3: ['Digit3'], dSlot4: ['Digit4'], dSlot5: ['Digit5'], dSlot6: ['Digit6'],
-            dCancel: ['KeyQ'], dUpgrade: ['KeyF'], dSell: ['KeyX'], dTarget: ['KeyR'], dSkip: ['KeyG'],
+            dCancel: ['KeyQ'], dUpgrade: ['KeyF'], dSell: ['KeyX'], dTarget: ['KeyR'], dSkip: ['KeyG'], dAct1: ['KeyC'], dAct2: ['KeyV'],
         }));
         inp.wantLock = false;
         inp.touch.showBuiltIn('use', false);
@@ -163,6 +166,7 @@ export class DefenseMatch implements Scene {
 
     // ---------- the Match ----------
     start(): void {
+        void loadAllUnitArt(UNITS.values());   // units placed before it arrives are boxes until then
         this.hello();
     }
 
@@ -185,7 +189,7 @@ export class DefenseMatch implements Scene {
         this.send({ t: 'sel', sel: this.sel }, id);
         if (this.state && !this.ended) {
             this.send({ t: 'go', sel: this.sel, seed: 0, players: this.state.players.map((p) => ({ id: p.id, name: p.name, team: p.team })) }, id);
-            this.send(snapshot(this.state, true, []), id);
+            this.send(snapshot(this.state, 'all', []), id);
         }
     }
 
@@ -259,6 +263,7 @@ export class DefenseMatch implements Scene {
         A.place = () => this.tryPlace();
         A.upgrade = () => this.cardCmd('upgrade');
         A.sell = () => this.cardCmd('sell');
+        A.act = (id) => this.cardAct(id);
         A.target = (mode) => this.cardCmd('target', mode);
         A.closeCard = () => { this.cardUid = -1; defenseHud.setState({ card: null }); };
         A.skip = () => this.skip();
@@ -322,7 +327,7 @@ export class DefenseMatch implements Scene {
         this.loadWorld(sel.world);
         this.clearViews();
         this.state = createState({ world: w, act, hard: sel.hard, seed, rules: resolveRules(this.modsOf(sel)), catalog: CATALOG, players: players.map((p) => ({ id: p.id, name: p.name, team: p.team })) });
-        this.ended = false; this.acc = 0; this.snapT = 0; this.unitsChanged = true; this.evBuf = [];
+        this.ended = false; this.acc = 0; this.snapT = 0; this.evBuf = [];
         this.matchStart = performance.now();
         this.picked = -1; this.cardUid = -1;
         const title = act ? `${w.name} · ${act.name}${sel.hard ? ' · Hard' : ''}` : `${w.name} · Infinite`;
@@ -332,9 +337,9 @@ export class DefenseMatch implements Scene {
     }
 
     private clearViews(): void {
-        for (const v of this.units.values()) v.root.removeFromParent();
+        for (const v of this.units.values()) { v.root.removeFromParent(); for (const a of v.anims.values()) a.dispose(); }
         for (const v of this.enemies.values()) v.root.removeFromParent();
-        this.units.clear(); this.enemies.clear();
+        this.units.clear(); this.enemies.clear(); this.clipQueue.clear();
         for (const t of this.tracers) { t.m.visible = false; t.t = 0; }
     }
 
@@ -371,7 +376,7 @@ export class DefenseMatch implements Scene {
         if (this.isSim) {
             const r = applyCommand(this.state, cmd);
             if (!r.ok) { this.say(r.why); this.engine?.sound.tone(180, 0.12, 'square', 0.04); return; }
-            this.unitsChanged = true;
+            // (units travel as diffs: nothing to flag)
             if (cmd.c === 'place' && r.uid) { this.cardUid = -1; }
         } else {
             this.send({ t: 'cmd', cmd }, this.ctx.simId());
@@ -396,6 +401,16 @@ export class DefenseMatch implements Scene {
         if (!chk.ok) { this.say(chk.why); this.engine?.sound.tone(180, 0.12, 'square', 0.04); return; }
         this.issue({ c: 'place', p: this.ctx.me, slot: this.picked, x: Math.round(this.aim.x * 10) / 10, z: Math.round(this.aim.z * 10) / 10 });
         this.engine?.sound.pop();
+    }
+
+    /** use the picked unit's `n`th mechanic action (C and V), or the one named `id` */
+    private cardAct(id: string | number): void {
+        const s = this.state, u = s?.byUid.get(this.cardUid);
+        if (!s || !u) return;
+        if (u.owner !== this.ctx.me) { this.say('That one belongs to someone else'); return; }
+        const ids = u.stats.mechs.flatMap(({ m }) => Object.keys(m.actions ?? {}));
+        const act = typeof id === 'number' ? ids[id] : id;
+        if (act && ids.includes(act)) this.issue({ c: 'act', p: this.ctx.me, uid: u.uid, act });
     }
 
     private cardCmd(c: 'upgrade' | 'sell' | 'target', mode?: TargetMode): void {
@@ -433,10 +448,7 @@ export class DefenseMatch implements Scene {
         while (this.acc >= SIM_DT) {
             this.acc -= SIM_DT;
             step(s, SIM_DT);
-            for (const e of s.events) {
-                this.evBuf.push(e);
-                if (e.k === 'place' || e.k === 'upgrade' || e.k === 'sell') this.unitsChanged = true;
-            }
+            for (const e of s.events) this.evBuf.push(e);
             this.onEvents(s.events);
             s.events.length = 0;
         }
@@ -446,8 +458,8 @@ export class DefenseMatch implements Scene {
             // hits are many: keep a few for the effects
             let hits = 0;
             const ev = this.evBuf.filter((e) => e.k !== 'hit' || ++hits <= 24);
-            this.broadcast(snapshot(s, this.unitsChanged, ev));
-            this.unitsChanged = false;
+            // only the units that changed travel (net/mirror.ts)
+            this.broadcast(snapshot(s, 'diff', ev));
         }
         this.evBuf.length = 0;
         if ((s.phase === 'won' || s.phase === 'lost') && !this.ended) {
@@ -500,7 +512,7 @@ export class DefenseMatch implements Scene {
             switch (e.k) {
                 case 'hit': {
                     const u = s?.byUid.get(e.uid), v = this.units.get(e.uid);
-                    if (v) { v.swing = 1; v.body.rotation.y = Math.atan2(e.tx - e.x, e.tz - e.z); }
+                    if (v) { v.swing = 1; v.body.rotation.y = Math.atan2(e.tx - e.x, e.tz - e.z); if (v.fighter) ((v.fighter.userData.turn as THREE.Object3D | undefined) ?? v.fighter).rotation.y = v.body.rotation.y; playClip(v, 'attack'); }
                     if (u) this.tracer(e.x, e.z, e.tx, e.tz, ELEMENT_COL[u.def.element] ?? '#ffffff', u.stats.hill);
                     if (snd && hitSounds++ < 2) snd.tone(900 + Math.random() * 300, 0.04, 'square', 0.012);
                     break;
@@ -523,10 +535,27 @@ export class DefenseMatch implements Scene {
                     } else if (e.what === 'freeze') snd?.tone(1500, 0.12, 'sine', 0.03, 2200);
                     else if (e.what === 'detonate') snd?.noise(0.12, 0.06, 2500, 2);
                     break;
+                case 'place': this.queueClip(e.uid, 'place'); break;
+                case 'upgrade': this.queueClip(e.uid, 'upgrade'); break;
+                case 'act': {
+                    // a mechanic's event: its clip (state clips are played by drawMatch from the unit's vars), and a sound
+                    const u = s?.byUid.get(e.uid), clip = u && clipForAct(u, e.act);
+                    if (clip) this.queueClip(e.uid, clip);
+                    if (e.act === 'summon') { snd?.spawn(); const v = this.units.get(e.uid); if (v) this.fx?.confetti(v.root.position.x, 2, v.root.position.z, 24); }
+                    else if (e.act === 'collect') snd?.win();
+                    else if (e.act === 'sleep') snd?.tone(220, 0.5, 'sine', 0.03, 140);
+                    else if (e.act === 'wake') snd?.tone(520, 0.08, 'square', 0.02, 900);
+                    break;
+                }
                 case 'cash': if (e.owner === this.ctx.me && e.why === 'farm') snd?.tone(1320, 0.08, 'triangle', 0.04, 1760); break;
                 default: break;
             }
         }
+    }
+
+    private queueClip(uid: number, clip: UnitClip): void {
+        const q = this.clipQueue.get(uid);
+        if (q) q.push(clip); else this.clipQueue.set(uid, [clip]);
     }
 
     private tracer(x0: number, z0: number, x1: number, z1: number, col: string, hill: boolean): void {
@@ -564,6 +593,8 @@ export class DefenseMatch implements Scene {
                 if (inp.pressed('dUpgrade')) this.cardCmd('upgrade');
                 if (inp.pressed('dSell')) this.cardCmd('sell');
                 if (inp.pressed('dTarget')) this.cardCmd('target');
+                if (inp.pressed('dAct1')) this.cardAct(0);
+                if (inp.pressed('dAct2')) this.cardAct(1);
             }
             this.updateAim();
             if (inp.pressed('dPlace')) this.picked >= 0 ? this.tryPlace() : this.pickNear();
@@ -670,24 +701,31 @@ export class DefenseMatch implements Scene {
         for (const u of s.units) {
             seen.add(u.uid);
             let v = this.units.get(u.uid);
-            if (!v || v.level !== u.level) {
-                if (!v) {
-                    v = { ...unitModel(L, u.def), level: -1 };
-                    this.viewRoot.add(v.root);
-                    v.root.position.set(u.x, u.stats.hill ? HILL_H : 0, u.z);
-                    this.fx?.confetti(u.x, 1, u.z, 14);
-                }
-                v.level = u.level;
-                setPips(L, v, u.level, maxLevel(u.def, u.load.awakened));
+            if (v?.pending && unitArtLoaded(u.def.id)) {
+                // its modelled art arrived after it was placed: swap the boxes for it, quietly
+                const turn = v.body.rotation.y;
+                v.root.removeFromParent();
+                for (const a of v.anims.values()) a.dispose();
+                v = unitModel(L, u.def);
+                v.body.rotation.y = turn;
+                this.viewRoot.add(v.root);
+                this.units.set(u.uid, v);
+            }
+            if (!v) {
+                v = unitModel(L, u.def);
+                this.viewRoot.add(v.root);
+                v.root.position.set(u.x, u.stats.hill ? HILL_H : 0, u.z);
+                this.fx?.confetti(u.x, 1, u.z, 14);
                 this.units.set(u.uid, v);
             }
             v.root.position.set(u.x, u.stats.hill ? HILL_H : 0, u.z);
-            v.swing = Math.max(0, v.swing - dt * 5);
-            v.arm.rotation.x = -v.swing * 1.6;
+            const queued = this.clipQueue.get(u.uid);
+            if (queued) { for (const c of queued) playClip(v, c); this.clipQueue.delete(u.uid); }
+            syncUnitView(L, v, u, dt, s.t);
             v.range.visible = u.uid === this.cardUid;
             if (v.range.visible) v.range.scale.setScalar(u.stats.range / v.root.scale.x);
         }
-        for (const [uid, v] of this.units) if (!seen.has(uid)) { v.root.removeFromParent(); this.units.delete(uid); }
+        for (const [uid, v] of this.units) if (!seen.has(uid)) { v.root.removeFromParent(); for (const a of v.anims.values()) a.dispose(); this.units.delete(uid); this.clipQueue.delete(uid); }
         // enemies
         const alive = new Set<number>();
         const k = Math.min(1, dt * 12);
@@ -747,7 +785,8 @@ export class DefenseMatch implements Scene {
                 st.damage > 0 ? `Damage ${Math.round(st.damage * st.own * (1 + u.buff.damage))}${st.hits > 1 ? ` × ${st.hits}` : ''}` : '',
                 st.damage > 0 ? `Every ${(st.cooldown / (1 + u.buff.speed)).toFixed(2)} s` : '',
                 `Range ${st.range.toFixed(1)}`,
-                st.income > 0 ? `+${Math.round(st.income)} cash a wave` : '',
+                st.income > 0 && !st.mechs.some(({ m }) => m.wave) ? `+${Math.round(st.income)} cash a wave` : '',
+                ...st.mechs.flatMap(({ m, spec }) => m.card?.(u, spec, s) ?? []),
                 u.buff.damage > 0 ? `Ally buffs +${Math.round(u.buff.damage * 100)}%` : '',
                 st.hybrid ? 'Hits flyers' : 'Ground only',
             ].filter(Boolean);
@@ -755,6 +794,10 @@ export class DefenseMatch implements Scene {
             card = {
                 uid: u.uid, unit: u.def.id, mine: u.owner === this.ctx.me, owner: s.players.find((p) => p.id === u.owner)?.name ?? '',
                 level: u.level, top, next: upgradeCost(s, u), nextNote: nextLv?.note ?? null, sell: refund(u), mode: u.mode, lines, kills: u.kills, dealt: Math.round(u.dealt),
+                bars: st.mechs.flatMap(({ m, spec }) => { const b = m.bar?.(u, spec, s); return b ? [b] : []; }),
+                actions: st.mechs.flatMap(({ m, spec }) => Object.entries(m.actions ?? {}).map(([id, a]) => ({
+                    id, label: a.label(u, spec, s), ready: a.ready(u, spec, s), tone: a.tone ?? 'sky', icon: a.icon ?? 'sparkle',
+                }))),
             };
         } else if (this.cardUid >= 0) this.cardUid = -1;
         defenseHud.setState({
@@ -817,7 +860,7 @@ export class DefenseMatch implements Scene {
                         addPlayer(this.state, info);
                         this.broadcast({ t: 'join', player: info });
                         this.send({ t: 'go', sel: this.sel, seed: 0, players: this.state.players.map((p) => ({ id: p.id, name: p.name, team: p.team })) }, from);
-                        this.unitsChanged = true;
+                        this.send(snapshot(this.state, 'all', []), from);
                     }
                 }
                 this.syncHub();
@@ -826,8 +869,7 @@ export class DefenseMatch implements Scene {
             case 'cmd':
                 if (this.isSim && this.state && !this.ended && isCommand(d.cmd) && d.cmd.p === from) {
                     const r = applyCommand(this.state, d.cmd);
-                    if (r.ok) this.unitsChanged = true;
-                    else this.send({ t: 'say', text: r.why }, from);
+                    if (!r.ok) this.send({ t: 'say', text: r.why }, from);
                 }
                 return;
             case 'say': if (typeof d.text === 'string') this.say(d.text.slice(0, 120)); return;

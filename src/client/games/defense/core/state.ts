@@ -51,6 +51,8 @@ export interface Placed {
     dealt: number;
     /** facing angle, for drawing */
     face: number;
+    /** numbers the unit's mechanics keep (core/mechanics/): `stash`, `summonCd`, `sleep`... Made by `newPlaced`. */
+    vars: Record<string, number>;
 }
 
 export interface Dot { uid: number; src: string; dps: number; t: number }
@@ -104,6 +106,8 @@ export type MatchEvent =
     | { k: 'die'; eid: number; x: number; z: number; boss: boolean; by: string | null }
     | { k: 'leak'; eid: number; dmg: number }
     | { k: 'place' | 'upgrade' | 'sell'; uid: number; owner: string }
+    /** a mechanic's event: 'collect', 'summon', 'dismiss', 'sleep', 'wake'... (an action's name when the owner used one) */
+    | { k: 'act'; uid: number; owner: string; act: string }
     | { k: 'fx'; what: 'freeze' | 'stun' | 'detonate' | 'knock' | 'shield' | 'phase'; eid: number; x: number; z: number }
     | { k: 'wave'; wave: number; boss: boolean; intro: string | null }
     | { k: 'cash'; owner: string; amount: number; why: 'wave' | 'skip' | 'kill' | 'farm' }

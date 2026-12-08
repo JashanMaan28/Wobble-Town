@@ -2,6 +2,7 @@
 // mastery). Worked out once when a unit is placed or upgraded, not every hit.
 
 import type { AuraSpec, EffectSpec, PayoffSpec, Shape, UnitDef, UnitLevel } from './defs';
+import { MECHANICS, mechUses, type MechSpecs, type MechUse } from './mechanics/index';
 
 /** the player's own bonuses for one unit: from its trait and mastery perks (see meta/) */
 export interface Bonuses {
@@ -69,11 +70,13 @@ export interface LevelStats {
     auras: AuraSpec[];
     income: number;
     heal: number;
+    /** each mechanic's spec at this level (carried over like everything else) */
+    mech: MechSpecs;
 }
 
 export function levelStats(def: UnitDef, level: number, awakened = false): LevelStats {
     const ls = levelsOf(def, awakened);
-    const s: LevelStats = { damage: 0, cooldown: 1, range: 10, shape: { kind: 'single' }, hits: 1, targets: 0, hybrid: false, applies: [], payoffs: [], auras: [], income: 0, heal: 0 };
+    const s: LevelStats = { damage: 0, cooldown: 1, range: 10, shape: { kind: 'single' }, hits: 1, targets: 0, hybrid: false, applies: [], payoffs: [], auras: [], income: 0, heal: 0, mech: {} };
     for (let i = 0; i <= level && i < ls.length; i++) {
         const l = ls[i]!;
         if (l.damage !== undefined) s.damage = l.damage;
@@ -88,6 +91,10 @@ export function levelStats(def: UnitDef, level: number, awakened = false): Level
         if (l.auras) s.auras = l.auras;
         if (l.income !== undefined) s.income = l.income;
         if (l.heal !== undefined) s.heal = l.heal;
+        for (const m of MECHANICS) {
+            const v = (l as unknown as Record<string, unknown>)[m.key];
+            if (v !== undefined) (s.mech as Record<string, unknown>)[m.key] = v;
+        }
     }
     return s;
 }
@@ -105,6 +112,8 @@ export interface UnitStats extends LevelStats {
     /** damage multiplier from the unit's own growth and bonuses (the "own" buckets) */
     own: number;
     hill: boolean;
+    /** the mechanics in play at this level, with their specs, in priority order */
+    mechs: MechUse[];
 }
 
 export function unitStats(def: UnitDef, level: number, load: Loadout, opts: { basics: boolean; range: number; hillRange: number }): UnitStats {
@@ -120,5 +129,6 @@ export function unitStats(def: UnitDef, level: number, load: Loadout, opts: { ba
         income: ls.income * (1 + b.income),
         hill,
         hybrid: ls.hybrid || hill,
+        mechs: mechUses(ls.mech),
     };
 }

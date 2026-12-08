@@ -26,7 +26,17 @@ Each rarity has a budget, and every damage unit must sit within ±10% of its own
 | Epic | 1.25 |
 | Legendary | 1.55 |
 | Mythic | 1.90 |
-| Awakened Rare | about 1.25 |
+| Awakened (any unit) | the next rarity's budget |
+
+Stash units (AJ & Harry) are priced twice. About 60% of the price buys a farm whose income goes into a stash on
+the unit instead of the wallet (payback 5 to 8 waves a level, against 3 to 5 for Bo; the stash holds a few waves
+of income and the owner harvests it by hand). The tree grows every second while a wave runs, at a wave's income
+over a played-out wave (37 s), and each wave tops it up to at least that wave's income, so skipping never pays
+less than a per-wave farm and the rating can keep counting income a wave. The other 40% buys the summoned fighter. `power()` in
+`sim/power.ts` rates it like any unit, through its mechanics' `power` hooks (core/mechanics/): the stash adds a
+half-full tree's share to each hit and prices only 40% of the cost as damage, and the summon counts only the
+share of the time the fighter is out. `npm run power -- harry` prints the curve. Cash left in the tree is damage and cash taken out
+is spending power, so the unit can't have both.
 
 Farms are priced by payback instead: the cash a level costs, against what it returns. Early farm levels
 pay back in about 3 waves and the last in about 6. Farm spending is a decision, not a free win. Supports
@@ -84,6 +94,7 @@ and upgrades what is worth the most.
 | Normal | every act is cleared by its world's reference team at the expected level |
 | Hard | every act is cleared by the next world's reference team (level 50 for World 3) |
 | Hard is harder | the reference team at its own level loses at least half of the Hard acts |
+| Stash unit | AJ & Harry in Bo's slot (the bot summons and harvests for him) clears at least two thirds of all acts on Normal and Hard, and no more than 1.25 × what Rei does in the same slot |
 | Archetypes | shatter, storm, blaze and steel (`ARCHETYPES`) each clear at least two thirds of all acts, and none clears more than 1.25 × the median |
 | Challenges | each one is cleared by at least two teams on World 1 act 3 |
 | Co-op | 1 to 4 players with reference teams all clear act 3 of each world |

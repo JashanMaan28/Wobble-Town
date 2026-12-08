@@ -7,6 +7,7 @@ import { useStore } from 'zustand';
 import { Icon } from '../../icons/Icon';
 import { TARGET_MODES, RARITY_ORDER, type Rarity, type UnitDef } from './core/defs';
 import { levelsOf, maxLevel } from './core/stats';
+import { mechUses } from './core/mechanics/index';
 import { ENEMIES, UNITS, WORLDS, actOf, unitsOf, worldOf } from './content/index';
 import { featOf } from './content/feats';
 import { MASTERY } from './content/mastery';
@@ -19,6 +20,7 @@ import { PITY_LEGENDARY, PITY_MYTHIC, RATES, SUMMON_COST, TEN_COST } from './met
 import { AWAKEN_GOLD, AWAKEN_LEVEL, AWAKEN_MATS, ECHO_PRICE, awakenNeeds, goldToNext, masteryTier, xpToNext } from './meta/units';
 import { defenseActions as A, defenseHud, type DefenseHud, type Panel } from './store';
 import { RARITY_COL } from './view/models';
+import { portrait, portraitNow } from './view/portrait';
 import type { Selection } from './net/protocol';
 import './hud.css';
 
@@ -32,11 +34,19 @@ const short = (n: number): string => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n 
 const clock = (ms: number): string => { const m = Math.max(0, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
 const cssVar = (o: Record<string, string | number>): React.CSSProperties => o as React.CSSProperties;
 
-/** a unit's face: its outfit colours, its initial and a rarity rim */
+/** a unit's portrait (view/portrait.ts: its own model's head and chest) on a rarity rim; its outfit colours and
+ *  initial until the portrait is drawn, or where it can't be */
 function Face({ def, size = 'md', dim }: { def: UnitDef; size?: 'sm' | 'md' | 'lg'; dim?: boolean }) {
-    return <span className={`defense-face defense-face--${size}` + (dim ? ' is-dim' : '')}
+    const [url, setUrl] = useState(() => portraitNow(def.id));
+    useEffect(() => {
+        let live = true;
+        setUrl(portraitNow(def.id));
+        void portrait(def).then((u) => { if (live) setUrl(u); });
+        return () => { live = false; };
+    }, [def]);
+    return <span className={`defense-face defense-face--${size}` + (dim ? ' is-dim' : '') + (url ? ' has-pic' : '')}
         style={cssVar({ '--c1': def.look.col, '--c2': def.look.col2, '--hair': def.look.hair, '--rar': RARITY_COL[def.rarity] })}>
-        <i className="defense-face__hair" /><b>{def.name[0]}</b>
+        {url ? <img src={url} alt="" draggable={false} /> : <><i className="defense-face__hair" /><b>{def.name[0]}</b></>}
     </span>;
 }
 
@@ -305,7 +315,7 @@ function UnitPage({ id }: { id: string }) {
                     <span className="defense-rar" style={cssVar({ '--rar': RARITY_COL[d.rarity] })}>{RAR_NAME[d.rarity]}</span>
                     <span className="defense-tags">{[d.role, SCHOOL[d.school], ELEMENT[d.element], d.terrain === 'hill' ? 'Hill' : d.terrain === 'any' ? 'Hill or ground' : 'Ground'].filter(Boolean).map((t) => <i key={t}>{t}</i>)}</span>
                     <p>{d.blurb}</p>
-                    <p className="defense-up__nums">Places for {L0.cost} · up to {d.cap} at once · {top} upgrades{Lt.damage ? ` · max ${Lt.damage} damage` : ''}{Lt.income ? ` · max +${Lt.income} a wave` : ''}</p>
+                    <p className="defense-up__nums">Places for {L0.cost} · up to {d.cap} at once · {top} upgrades{Lt.damage ? ` · max ${Lt.damage} damage` : ''}{Lt.income ? ` · max +${Lt.income} a wave${d.kind === 'stash' ? ' into the tree' : ''}` : ''}</p>
                 </div>
             </div>
             {!u ? <div className="defense-box">
@@ -343,7 +353,7 @@ function UnitPage({ id }: { id: string }) {
                 </div>}
                 <div className="defense-box">
                     <b>Upgrades in a match</b>
-                    <ol className="defense-levels">{lv.map((l, i) => <li key={i}><span>{i === 0 ? 'Place' : `Lv ${i + 1}`} · {l.cost}</span>{l.damage ? <span>{l.damage} dmg</span> : null}{l.income ? <span>+{l.income}/wave</span> : null}{l.note ? <em>{l.note}</em> : null}</li>)}</ol>
+                    <ol className="defense-levels">{lv.map((l, i) => <li key={i}><span>{i === 0 ? 'Place' : `Lv ${i + 1}`} · {l.cost}</span>{l.damage ? <span>{l.damage} dmg</span> : null}{l.income ? <span>+{l.income}/wave{d.kind === 'stash' ? ' (tree)' : ''}</span> : null}{mechUses(l).map(({ m, spec }) => m.describe ? <span key={m.key}>{m.describe(spec)}</span> : null)}{l.note ? <em>{l.note}</em> : null}</li>)}</ol>
                 </div>
             </>}
         </div>
@@ -473,7 +483,15 @@ function Card() {
             <button type="button" className="wk-btn wk-btn--paper wk-btn--icon wk-btn--sm" aria-label="Close" onClick={() => A.closeCard()}><Icon name="close" /></button>
         </div>
         <ul className="defense-ucard__lines">{c.lines.map((l) => <li key={l}>{l}</li>)}<li>{c.kills} takedowns · {short(c.dealt)} damage</li></ul>
+        {c.bars.map((b) => <div key={b.label} className="defense-ucard__tree">
+            <span>{b.label} · {b.have} / {b.cap}</span>
+            <div className="defense-ucard__bar"><i style={{ width: `${Math.min(100, (b.have / Math.max(1, b.cap)) * 100)}%` }} /></div>
+        </div>)}
         {c.mine && <>
+            {c.actions.length > 0 && <div className="defense-ucard__btns">
+                {c.actions.map((a, i) => <button key={a.id} type="button" className={'wk-btn wk-btn--sm ' + (a.ready ? `wk-btn--${a.tone}` : 'wk-btn--paper')} onClick={() => A.act(a.id)}>
+                    <Icon name={a.icon} />{a.label}{!touch && i < 2 && <kbd className="wk-key wk-key--sm">{i === 0 ? 'C' : 'V'}</kbd>}</button>)}
+            </div>}
             {d.kind !== 'farm' && <div className="defense-modes">{TARGET_MODES.map((m) => <button key={m} type="button" className={'defense-mode' + (c.mode === m ? ' is-on' : '')} onClick={() => A.target(m)}>{MODE_NAME[m]}</button>)}</div>}
             <div className="defense-ucard__btns">
                 {c.next !== null ? <button type="button" className={'wk-btn wk-btn--sm ' + (cash >= c.next ? 'wk-btn--sun' : 'wk-btn--paper')} onClick={() => A.upgrade()}>

@@ -23,7 +23,9 @@ export function payWave(s: State, w: number): void {
     const cash = waveCash(s, w);
     for (const p of s.players) give(s, p.id, cash, 'wave');
     for (const u of s.units) {
-        if (u.stats.income > 0) give(s, u.owner, Math.round(u.stats.income), 'farm');
+        let kept = false;
+        for (const { m, spec } of u.stats.mechs) if (m.wave?.(s, u, spec)) kept = true;
+        if (!kept && u.stats.income > 0) give(s, u.owner, Math.round(u.stats.income), 'farm');
         if (u.stats.heal > 0) s.base = Math.min(s.baseMax, s.base + u.stats.heal);
     }
 }
