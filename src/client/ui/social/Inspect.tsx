@@ -19,7 +19,10 @@ const nice = (id: string) => NICE[id] ?? id;
 
 /** what they wear, as the old panel listed it */
 function wearing(c: AvatarConfig): [IconName, string, string][] {
-    return [['emote', 'Face', nice(c.face)], ['scissors', 'Hair', nice(c.hair)], ['cap', 'Hat', nice(c.hat)], ['shirt', 'Shirt', nice(c.shirt.style)], ['pants', 'Pants', nice(c.pants.style)], ['backpack', 'Back', nice(c.back)]];
+    const out: [IconName, string, string][] = [['emote', 'Face', nice(c.face)], ['scissors', 'Hair', nice(c.hair)], ['cap', 'Hat', nice(c.hat)], ['shirt', 'Shirt', nice(c.shirt.style)], ['pants', 'Pants', nice(c.pants.style)], ['backpack', 'Back', nice(c.back)]];
+    const extras = [c.faceAcc, c.neck, c.shoulder].filter((x) => x !== 'none').map(nice);
+    if (extras.length) out.push(['sparkle', 'Extras', extras.join(', ')]);
+    return out;
 }
 
 export function Inspect() {

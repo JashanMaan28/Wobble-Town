@@ -1,5 +1,6 @@
 // The Locker: you, big and turning, on the left; categories with icons and a grid of item cards with pictures on the
 // right; colours as round swatches; your name. Changes show at once; Done (or leaving) wears them and saves them.
+// "Extras" holds the face items (glasses, masks), neck items and shoulder pets, which share one colour.
 
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
@@ -7,7 +8,7 @@ import { profileStore } from '../../state/profile';
 import { accountStore } from '../../state/account';
 import { ui } from '../store';
 import {
-    AVATAR_ITEMS, BACKS, COLORS, FACES, HAIRS, HAIR_COLORS, HATS, NICE, PANTS, PANTS_COLORS, SHIRTS, SHOE_COLORS, SKINS,
+    AVATAR_ITEMS, BACKS, COLORS, FACEACCS, FACES, HAIRS, HAIR_COLORS, HATS, NECKS, NICE, PANTS, PANTS_COLORS, SHIRTS, SHOE_COLORS, SHOULDERS, SKINS,
     avatarKey, randomAvatar, type AvatarConfig,
 } from '../../engine';
 import { nameIsBad } from '../../../shared/filter';
@@ -18,10 +19,10 @@ import type { IconName } from '../../icons/core';
 import { Button, Icon, Note, Seg, Swatches, Tag, cx } from '../kit';
 import { SubScreen } from './SubScreen';
 
-type Cat = 'body' | 'face' | 'hair' | 'hat' | 'shirt' | 'pants' | 'back' | 'name';
+type Cat = 'face' | 'hair' | 'hat' | 'extras' | 'shirt' | 'pants' | 'back' | 'name';
 type ItemCat = keyof typeof AVATAR_ITEMS;
 const CATS: [Cat, string, IconName][] = [
-    ['body', 'Body', 'body'], ['face', 'Face', 'emote'], ['hair', 'Hair', 'scissors'], ['hat', 'Hats', 'cap'],
+    ['face', 'Face', 'emote'], ['hair', 'Hair', 'scissors'], ['hat', 'Hats', 'cap'], ['extras', 'Extras', 'sparkle'],
     ['shirt', 'Shirts', 'shirt'], ['pants', 'Pants', 'pants'], ['back', 'Back', 'backpack'], ['name', 'Name', 'tag'],
 ];
 const copy = (a: AvatarConfig): AvatarConfig => JSON.parse(JSON.stringify(a)) as AvatarConfig;
@@ -73,7 +74,7 @@ function NameTab({ A, setA }: { A: AvatarConfig; setA: (a: AvatarConfig) => void
 export function AvatarEditor() {
     const app = useApp();
     const saved = useStore(profileStore, (s) => s.avatar);
-    const [cat, setCat] = useState<Cat>('body');
+    const [cat, setCat] = useState<Cat>('hair');
     const [A, setA] = useState(() => copy(saved));
     const draft = useRef(A);
     draft.current = A;
@@ -118,8 +119,19 @@ export function AvatarEditor() {
                         ))}
                     </div>
                     <div className="edbody wk-panel" role="tabpanel">
-                        {cat === 'body' && <Colors label="Skin tone" list={SKINS} value={A.skin} onPick={(c) => set((a) => { a.skin = c; })} />}
-                        {cat === 'face' && grid('face', FACES, A.face, noHat, (a, id) => { a.face = id as AvatarConfig['face']; })}
+                        {cat === 'face' && <>
+                            <Colors label="Skin tone" list={SKINS} value={A.skin} onPick={(c) => set((a) => { a.skin = c; })} />
+                            {grid('face', FACES, A.face, noHat, (a, id) => { a.face = id as AvatarConfig['face']; })}
+                        </>}
+                        {cat === 'extras' && <>
+                            <div className="wk-label edhead">Glasses &amp; masks</div>
+                            {grid('faceAcc', FACEACCS, A.faceAcc, noHat, (a, id) => { a.faceAcc = id as AvatarConfig['faceAcc']; })}
+                            <div className="wk-label edhead">Neck</div>
+                            {grid('neck', NECKS, A.neck, noHat, (a, id) => { a.neck = id as AvatarConfig['neck']; })}
+                            <div className="wk-label edhead">Shoulder pets</div>
+                            {grid('shoulder', SHOULDERS, A.shoulder, noHat, (a, id) => { a.shoulder = id as AvatarConfig['shoulder']; })}
+                            <Colors label="Colour (goggles, scarf, phones, collar)" list={COLORS} value={A.accColor} onPick={(c) => set((a) => { a.accColor = c; })} />
+                        </>}
                         {cat === 'hair' && <>{grid('hair', HAIRS, A.hair, noHat, (a, id) => { a.hair = id as AvatarConfig['hair']; })}<Colors label="Hair colour" list={HAIR_COLORS} value={A.hairColor} onPick={(c) => set((a) => { a.hairColor = c; })} /></>}
                         {cat === 'hat' && <>{grid('hat', HATS, A.hat, A, (a, id) => { a.hat = id as AvatarConfig['hat']; })}<Colors label="Hat colour" list={COLORS} value={A.hatColor} onPick={(c) => set((a) => { a.hatColor = c; })} /></>}
                         {cat === 'shirt' && <>

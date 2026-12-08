@@ -73,7 +73,7 @@ export const def: MinigameDef = {
             c.addMesh(brush);
             // two statues: a fresh white hider, and one painted to vanish into the stripes behind it (the paint comes from ./entrance)
             for (const [x, painted] of [[220.5, true], [212.5, false]] as const) {
-                const av = buildAvatar(fixAvatar({ name: 'Statue', hair: painted ? 'short' : 'swoop', hat: 'none', back: 'none' }));
+                const av = buildAvatar(fixAvatar({ name: 'Statue', hair: painted ? 'buzz' : 'kpop', hat: 'none', back: 'none' }));
                 av.root.position.set(x, 0.5, z0 + 1.62); c.addMesh(av.root);
                 if (painted) { av.armL.rotation.z = 0.03; av.armR.rotation.z = -0.03; } else { av.armL.rotation.z = 1.57; av.armR.rotation.z = -1.57; }
                 void import('./entrance').then((e) => e.paintStatue(av, painted, x0)).catch(() => { /* the statue just stays as it is */ });

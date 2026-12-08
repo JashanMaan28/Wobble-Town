@@ -8,16 +8,25 @@ export const COLORS = ['#1d1d1f', '#ffffff', '#e74c3c', '#e67e22', '#f1c40f', '#
 export const HAIR_COLORS = ['#1b1b1b', '#3b2416', '#6b3f1f', '#a0522d', '#c68642', '#e6be8a', '#f5e6a8', '#d35400', '#c0392b', '#ff6fae', '#3498db', '#9b59b6', '#ecf0f1', '#2ecc71'] as const;
 export const PANTS_COLORS = ['#2d3436', '#34495e', '#0b3d91', '#7f8c8d', '#8b5a2b', '#1d1d1f', '#c0392b', '#ecf0f1'] as const;
 export const SHOE_COLORS = ['#ffffff', '#1d1d1f', '#e74c3c', '#3498db', '#8b5a2b'] as const;
-/** hair, hats and back items modelled in Blender (models.ts loads them); the rest are built from shapes in code */
-export const MODEL_HAIRS = ['fluffy', 'ponytail', 'spacebuns', 'wavy', 'afro', 'braids', 'emo', 'wolfcut', 'quiff', 'bob'] as const;
-export const MODEL_HATS = ['fedora', 'cowboy', 'bucket', 'bunny', 'horns', 'flowers', 'bow', 'party', 'viking', 'propeller', 'chef', 'antlers', 'tiara'] as const;
-export const MODEL_BACKS = ['jetpack', 'sword', 'teddy'] as const;
-export const HAIRS = ['none', 'short', 'swoop', 'spiky', 'long', 'bun', 'curly', 'mohawk', 'pigtails', 'buzz', ...MODEL_HAIRS] as const;
-export const HATS = ['none', 'cap', 'beanie', 'tophat', 'crown', 'headphones', 'catears', 'halo', 'wizard', 'bandana', ...MODEL_HATS] as const;
+/**
+ * The accessories, all modelled and textured in Blender (art/blender, loaded by models.ts): hair, hats, face items
+ * (glasses, masks), neck items, shoulder pets and back items. 'none' is the only one that isn't a model.
+ */
+export const MODEL_HAIRS = ['kpop', 'messy', 'spiky', 'fluffy', 'sidepart', 'curly', 'buzz', 'swoop', 'wolfcut', 'bob', 'messybun', 'buns', 'afro', 'long', 'wavy', 'ponytail', 'twintails'] as const;
+export const MODEL_HATS = ['cap', 'capback', 'beanie', 'catbeanie', 'bucket', 'frog', 'cowboy', 'tophat', 'witch', 'straw', 'crown', 'tiara', 'headphones', 'halo', 'horns', 'bunny', 'sprout'] as const;
+export const MODEL_FACEACC = ['shades', 'round', 'heart', 'stars', 'visor', 'goggles', 'mask', 'eyepatch'] as const;
+export const MODEL_NECKS = ['scarf', 'chain', 'bowtie', 'pearls', 'bandana', 'phones', 'bell'] as const;
+export const MODEL_SHOULDERS = ['kitty', 'duck', 'parrot', 'froggy', 'slime', 'dragon'] as const;
+export const MODEL_BACKS = ['angel', 'bat', 'fairy', 'backpack', 'cape', 'katana', 'guitar', 'jetpack', 'teddy', 'skateboard'] as const;
+export const HAIRS = ['none', ...MODEL_HAIRS] as const;
+export const HATS = ['none', ...MODEL_HATS] as const;
+export const FACEACCS = ['none', ...MODEL_FACEACC] as const;
+export const NECKS = ['none', ...MODEL_NECKS] as const;
+export const SHOULDERS = ['none', ...MODEL_SHOULDERS] as const;
 export const FACES = ['smile', 'grin', 'happy', 'cool', 'wink', 'shock', 'angry', 'sleepy', 'tongue', 'blush'] as const;
 export const SHIRTS = ['tee', 'stripes', 'hoodie', 'jacket', 'star', 'suit', 'sport', 'tank'] as const;
 export const PANTS = ['jeans', 'plain', 'shorts', 'cargo', 'track'] as const;
-export const BACKS = ['none', 'backpack', 'cape', 'wings', 'guitar', ...MODEL_BACKS] as const;
+export const BACKS = ['none', ...MODEL_BACKS] as const;
 export const SLEEVES = ['short', 'long'] as const;
 
 export type Hair = (typeof HAIRS)[number];
@@ -26,18 +35,25 @@ export type Face = (typeof FACES)[number];
 export type ShirtStyle = (typeof SHIRTS)[number];
 export type PantsStyle = (typeof PANTS)[number];
 export type Back = (typeof BACKS)[number];
+export type FaceAcc = (typeof FACEACCS)[number];
+export type Neck = (typeof NECKS)[number];
+export type Shoulder = (typeof SHOULDERS)[number];
 export type Sleeves = (typeof SLEEVES)[number];
 
 /** display names for every item */
 export const NICE: Record<string, string> = {
-    none: 'None', short: 'Short', swoop: 'Swoop', spiky: 'Spiky', long: 'Long', bun: 'Bun', curly: 'Curly', mohawk: 'Mohawk', pigtails: 'Pigtails', buzz: 'Buzz Cut',
-    cap: 'Cap', beanie: 'Beanie', tophat: 'Top Hat', crown: 'Crown', headphones: 'Headphones', catears: 'Cat Ears', halo: 'Halo', wizard: 'Wizard Hat', bandana: 'Bandana',
+    none: 'None',
     smile: 'Smile', grin: 'Grin', happy: 'Happy', cool: 'Cool Shades', wink: 'Wink', shock: 'Shocked', angry: 'Grumpy', sleepy: 'Sleepy', tongue: 'Silly', blush: 'Blush',
     tee: 'T-Shirt', stripes: 'Stripes', hoodie: 'Hoodie', jacket: 'Jacket', star: 'Star Tee', suit: 'Suit', sport: 'Jersey', tank: 'Tank Top',
-    jeans: 'Jeans', plain: 'Pants', shorts: 'Shorts', cargo: 'Cargo', track: 'Track Pants', backpack: 'Backpack', cape: 'Cape', wings: 'Wings', guitar: 'Guitar',
-    fluffy: 'Fluffy', ponytail: 'Ponytail', spacebuns: 'Space Buns', wavy: 'Long Waves', afro: 'Afro', braids: 'Braids', emo: 'Side Fringe', wolfcut: 'Wolf Cut', quiff: 'Quiff', bob: 'Bob',
-    fedora: 'Fedora', cowboy: 'Cowboy Hat', bucket: 'Bucket Hat', bunny: 'Bunny Ears', horns: 'Devil Horns', flowers: 'Flower Crown', bow: 'Big Bow', party: 'Party Hat', viking: 'Viking Helm',
-    propeller: 'Propeller Cap', chef: 'Chef Hat', antlers: 'Antlers', tiara: 'Tiara', jetpack: 'Jetpack', sword: 'Sword', teddy: 'Teddy Pack',
+    jeans: 'Jeans', plain: 'Pants', shorts: 'Shorts', cargo: 'Cargo', track: 'Track Pants',
+    kpop: 'Curtain Fringe', messy: 'Messy Anime', spiky: 'Spiky Hero', fluffy: 'Fluffy', sidepart: 'Side Part', curly: 'Curly Top', buzz: 'Buzz Cut', swoop: 'Side Swoop',
+    wolfcut: 'Wolf Cut', bob: 'Bob', messybun: 'Messy Bun', buns: 'Space Buns', afro: 'Afro', long: 'Long Straight', wavy: 'Long Waves', ponytail: 'Ponytail', twintails: 'Twin Tails',
+    cap: 'Cap', capback: 'Backwards Cap', beanie: 'Beanie', catbeanie: 'Cat Beanie', bucket: 'Bucket Hat', frog: 'Frog Hat', cowboy: 'Cowboy Hat', tophat: 'Top Hat', witch: 'Witch Hat',
+    straw: 'Straw Hat', crown: 'Crown', tiara: 'Tiara', headphones: 'Headphones', halo: 'Halo', horns: 'Devil Horns', bunny: 'Bunny Ears', sprout: 'Sprout',
+    shades: 'Shades', round: 'Round Glasses', heart: 'Heart Shades', stars: 'Star Shades', visor: 'Cyber Visor', goggles: 'Ski Goggles', mask: 'Face Mask', eyepatch: 'Eye Patch',
+    scarf: 'Scarf', chain: 'Gold Chain', bowtie: 'Bow Tie', pearls: 'Pearls', bandana: 'Bandana', phones: 'Neck Phones', bell: 'Bell Collar',
+    kitty: 'Kitty', duck: 'Duckling', parrot: 'Parrot', froggy: 'Froggy', slime: 'Slime', dragon: 'Baby Dragon',
+    angel: 'Angel Wings', bat: 'Bat Wings', fairy: 'Fairy Wings', backpack: 'Backpack', cape: 'Cape', katana: 'Katana', guitar: 'Guitar', jetpack: 'Jetpack', teddy: 'Teddy Pack', skateboard: 'Skateboard',
 };
 
 /**
@@ -58,18 +74,27 @@ export type AvatarConfig = {
     shoes: string;
     back: Back;
     backColor: string;
+    /** glasses and masks, the neck item and the pet on the shoulder; accColor tints the ones that take a colour */
+    faceAcc: FaceAcc;
+    neck: Neck;
+    shoulder: Shoulder;
+    accColor: string;
 };
 
 export const DEFAULT_AVATAR: AvatarConfig = {
-    name: 'Wobbler', user: '', skin: '#f5cd9f', face: 'smile', hair: 'swoop', hairColor: '#a0522d', hat: 'none', hatColor: '#e74c3c',
+    name: 'Wobbler', user: '', skin: '#f5cd9f', face: 'smile', hair: 'kpop', hairColor: '#6b3f1f', hat: 'none', hatColor: '#e74c3c',
     shirt: { style: 'jacket', color: '#1d1d1f', color2: '#3498db', sleeves: 'short' }, pants: { style: 'jeans', color: '#2d3436' }, shoes: '#ffffff', back: 'none', backColor: '#e74c3c',
+    faceAcc: 'none', neck: 'none', shoulder: 'none', accColor: '#e74c3c',
 };
 
 /** hats that stick up high (the name tag goes a little higher) */
-export const TALL_HATS: readonly Hat[] = ['tophat', 'wizard', 'halo', 'bunny', 'party', 'viking', 'chef', 'antlers'];
+export const TALL_HATS: readonly Hat[] = ['tophat', 'witch', 'halo', 'bunny', 'horns', 'sprout', 'crown'];
 
-/** how far a hat is lifted to sit on top of a big hairdo */
-export const HAIR_LIFT: Partial<Record<Hair, number>> = { spiky: 0.18, curly: 0.18, mohawk: 0.18, bun: 0.18, fluffy: 0.14, spacebuns: 0.1, afro: 0.5, wolfcut: 0.14, quiff: 0.22, bob: 0.08, wavy: 0.04, emo: 0.06 };
+/** how far a hat is lifted to sit on top of a big hairdo (measured from the models: how far each sticks up past the usual) */
+export const HAIR_LIFT: Partial<Record<Hair, number>> = { afro: 0.5, spiky: 0.3, buns: 0.22, messybun: 0.22, fluffy: 0.2, curly: 0.1, sidepart: 0.05, swoop: 0.05 };
+
+/** how much of that lift a hat takes: headphones wrap the head and stay put, a tiara sits in the hair */
+export const HAT_LIFT: Partial<Record<Hat, number>> = { headphones: 0, tiara: 0.5, bunny: 0.6 };
 
 const randomUser = (rng: Rng) => 'Wobbler' + Math.floor(1000 + rng() * 9000);
 
@@ -80,6 +105,8 @@ export function randomAvatar(name?: string, rng: Rng = Math.random): AvatarConfi
         shirt: { style: pick(SHIRTS, rng), color: pick(COLORS, rng), color2: pick(COLORS, rng), sleeves: rng() < 0.5 ? 'short' : 'long' },
         pants: { style: pick(PANTS, rng), color: pick(PANTS_COLORS, rng) },
         shoes: pick(SHOE_COLORS, rng), back: rng() < 0.25 ? pick(BACKS.slice(1), rng) : 'none', backColor: pick(COLORS, rng),
+        faceAcc: rng() < 0.2 ? pick(FACEACCS.slice(1), rng) : 'none', neck: rng() < 0.2 ? pick(NECKS.slice(1), rng) : 'none',
+        shoulder: rng() < 0.12 ? pick(SHOULDERS.slice(1), rng) : 'none', accColor: pick(COLORS, rng),
     };
 }
 
@@ -107,11 +134,15 @@ export function fixAvatar(a: unknown, rng: Rng = Math.random): AvatarConfig {
         shoes: colour(r.shoes, d.shoes),
         back: oneOf(BACKS, r.back, d.back, 'none'),
         backColor: colour(r.backColor, d.backColor),
+        faceAcc: oneOf(FACEACCS, r.faceAcc, d.faceAcc, 'none'),
+        neck: oneOf(NECKS, r.neck, d.neck, 'none'),
+        shoulder: oneOf(SHOULDERS, r.shoulder, d.shoulder, 'none'),
+        accColor: colour(r.accColor, d.accColor),
     };
 }
 
 /** a stable text key for an avatar's look (caches, "did it change") */
-export const avatarKey = (a: AvatarConfig): string => JSON.stringify([a.skin, a.face, a.hair, a.hairColor, a.hat, a.hatColor, a.shirt, a.pants, a.shoes, a.back, a.backColor]);
+export const avatarKey = (a: AvatarConfig): string => JSON.stringify([a.skin, a.face, a.hair, a.hairColor, a.hat, a.hatColor, a.shirt, a.pants, a.shoes, a.back, a.backColor, a.faceAcc, a.neck, a.shoulder, a.accColor]);
 
 /** every item an editor can show, by category */
-export const AVATAR_ITEMS = { hair: HAIRS, hat: HATS, face: FACES, shirt: SHIRTS, pants: PANTS, back: BACKS } as const;
+export const AVATAR_ITEMS = { hair: HAIRS, hat: HATS, face: FACES, shirt: SHIRTS, pants: PANTS, back: BACKS, faceAcc: FACEACCS, neck: NECKS, shoulder: SHOULDERS } as const;

@@ -237,6 +237,8 @@
 .item__tick .wk-ico { width: 18px; height: 18px; filter: none; }
 .edcolors { margin: 10px 0 4px; }
 .edcolors .wk-label { margin-bottom: 6px; }
+.edhead { margin: 12px 0 6px; }
+.edhead:first-child { margin-top: 0; }
 .edname { display: flex; flex-direction: column; gap: 8px; max-width: 420px; }
 
 /* ---------- Inspect ---------- */
