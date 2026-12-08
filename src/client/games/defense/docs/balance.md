@@ -26,13 +26,16 @@ Each rarity has a budget, and every damage unit must sit within ±10% of its own
 | Epic | 1.25 |
 | Legendary | 1.55 |
 | Mythic | 1.90 |
-| Awakened Rare | about 1.25 |
+| Awakened (any unit) | the next rarity's budget |
 
 Stash units (AJ & Harry) are priced twice. About 60% of the price buys a farm whose income goes into a stash on
 the unit instead of the wallet (payback 5 to 8 waves a level, against 3 to 5 for Bo; the stash holds a few waves
-of income and the owner harvests it by hand). The other 40% buys the summoned fighter, rated by `stashPower`
-in `sim/power.ts`: his damage a second at a half-full tree, averaged over his cooldown, against the unit's
-rarity budget (awakened: the budget of the next rarity up). Cash left in the tree is damage and cash taken out
+of income and the owner harvests it by hand). The tree grows every second while a wave runs, at a wave's income
+over a played-out wave (37 s), and each wave tops it up to at least that wave's income, so skipping never pays
+less than a per-wave farm and the rating can keep counting income a wave. The other 40% buys the summoned fighter. `power()` in
+`sim/power.ts` rates it like any unit, through its mechanics' `power` hooks (core/mechanics/): the stash adds a
+half-full tree's share to each hit and prices only 40% of the cost as damage, and the summon counts only the
+share of the time the fighter is out. `npm run power -- harry` prints the curve. Cash left in the tree is damage and cash taken out
 is spending power, so the unit can't have both.
 
 Farms are priced by payback instead: the cash a level costs, against what it returns. Early farm levels

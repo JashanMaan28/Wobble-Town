@@ -12,6 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
+    "harness": "vite --config vite.harness.config.ts",
+    "power": "node scripts/power.mjs",
     "types": "wrangler types",
     "deploy": "npm run build && wrangler deploy"
   },

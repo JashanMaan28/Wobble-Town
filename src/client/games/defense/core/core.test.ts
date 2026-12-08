@@ -5,6 +5,7 @@ import { load } from '../sim/autoplayer';
 import { applyCommand, isCommand } from './commands';
 import { MAX_AMP, MAX_BUFF, hitDamage } from './damage';
 import { payWave } from './economy';
+import { stash, STASH_WAVE_SECONDS } from './mechanics/stash';
 import { applyEffect, BOSS_CONTROL, inState } from './effects';
 import { Path } from './path';
 import { canPlace } from './placement';
@@ -12,6 +13,7 @@ import { resolveRules, MAX_BONUS } from './rules';
 import { createState, step } from './sim';
 import type { Enemy, State } from './state';
 import { actWave } from './waves';
+import { duel } from '../sim/testkit';
 
 const world = worldOf('blossom')!;
 function match(team = ['kenji', 'mina', 'taro', 'yuki', 'hana', 'bo'], mods: string[] = []): State {
@@ -192,10 +194,10 @@ describe('stash units (AJ & Harry)', () => {
         const s = match(team), uid = put(s, 6), u = s.byUid.get(uid)!;
         const cash = s.players[0]!.cash;
         payWave(s, 1);
-        expect(u.stash).toBe(900);
+        expect(u.vars.stash).toBe(900);
         expect(s.players[0]!.cash - cash).toBe(Math.round(s.o.world.cash.wave[0]));
         for (let i = 0; i < 6; i++) payWave(s, 1);
-        expect(u.stash).toBe(2700);
+        expect(u.vars.stash).toBe(2700);
     });
 
     it('harvests all of it at once, for the owner only', () => {
@@ -204,38 +206,63 @@ describe('stash units (AJ & Harry)', () => {
             players: [{ id: 'a', name: 'A', team: team.map((t) => load(t)) }, { id: 'b', name: 'B', team: [load('kenji')] }],
         });
         const uid = put(s, 3), u = s.byUid.get(uid)!;
-        expect(applyCommand(s, { c: 'collect', p: 'a', uid }).ok).toBe(false);
+        expect(applyCommand(s, { c: 'act', p: 'a', uid, act: 'collect' }).ok).toBe(false);
         payWave(s, 1); payWave(s, 1);
-        const stash = u.stash;
+        const stash = u.vars.stash;
         expect(stash).toBe(600);
-        expect(applyCommand(s, { c: 'collect', p: 'b', uid }).ok).toBe(false);
-        expect(u.stash).toBe(stash);
+        expect(applyCommand(s, { c: 'act', p: 'b', uid, act: 'collect' }).ok).toBe(false);
+        expect(u.vars.stash).toBe(stash);
         const before = s.players[0]!.cash;
-        expect(applyCommand(s, { c: 'collect', p: 'a', uid }).ok).toBe(true);
+        expect(applyCommand(s, { c: 'act', p: 'a', uid, act: 'collect' }).ok).toBe(true);
         expect(s.players[0]!.cash - before).toBe(stash);
-        expect(u.stash).toBe(0);
+        expect(u.vars.stash).toBe(0);
     });
 
     it('selling pays out the stash too', () => {
         const s = match(team), uid = put(s, 3), u = s.byUid.get(uid)!;
         payWave(s, 1);
-        const stash = u.stash, spent = u.spent, before = s.players[0]!.cash;
+        const stash = u.vars.stash, spent = u.spent, before = s.players[0]!.cash;
         applyCommand(s, { c: 'sell', p: 'a', uid });
         expect(s.players[0]!.cash - before).toBe(stash + Math.round(spent * 0.25));
     });
 
+    it('grows every second while a wave runs, not during prep', () => {
+        const s = match(team), uid = put(s, 6), u = s.byUid.get(uid)!;
+        const spec = u.stats.mechs.find((x) => x.m === stash)!.spec as never;
+        for (let i = 0; i < 30 * 5; i++) stash.tick!(s, u, spec, 1 / 30);
+        expect(u.vars.stash).toBe(0); // prep
+        s.phase = 'run';
+        for (let i = 0; i < 30 * 10; i++) stash.tick!(s, u, spec, 1 / 30);
+        expect(u.vars.stash).toBeCloseTo((900 / STASH_WAVE_SECONDS) * 10, 3);
+    });
+
+    it('tops a short wave up to one wave of income, and keeps the extra from a long one', () => {
+        const s = match(team), uid = put(s, 6), u = s.byUid.get(uid)!;
+        const spec = u.stats.mechs.find((x) => x.m === stash)!.spec as never;
+        s.phase = 'run';
+        for (let i = 0; i < 30 * 10; i++) stash.tick!(s, u, spec, 1 / 30); // skipped after 10 s
+        payWave(s, 1);
+        expect(u.vars.stash).toBeCloseTo(900, 3);
+        u.vars.stash = 0;
+        for (let i = 0; i < 30 * 74; i++) stash.tick!(s, u, spec, 1 / 30); // a long wave: two waves' worth
+        payWave(s, 1);
+        expect(u.vars.stash).toBeCloseTo(1800, 3);
+        for (let i = 0; i < 30 * 200; i++) stash.tick!(s, u, spec, 1 / 30);
+        expect(u.vars.stash).toBe(2700); // the cap
+    });
+
     it('AJ is out only after a summon, for its time, then waits out the cooldown from the cast', () => {
         const s = match(team), uid = put(s), u = s.byUid.get(uid)!;
-        expect(applyCommand(s, { c: 'summon', p: 'a', uid }).ok).toBe(false); // not during prep
+        expect(applyCommand(s, { c: 'act', p: 'a', uid, act: 'summon' }).ok).toBe(false); // not during prep
         s.phase = 'run';
-        expect(applyCommand(s, { c: 'summon', p: 'a', uid }).ok).toBe(true);
-        expect(u.active).toBe(10); expect(u.abil).toBe(25);
-        expect(applyCommand(s, { c: 'summon', p: 'a', uid }).ok).toBe(false);
+        expect(applyCommand(s, { c: 'act', p: 'a', uid, act: 'summon' }).ok).toBe(true);
+        expect(u.vars.summonOut).toBe(10); expect(u.vars.summonCd).toBe(25);
+        expect(applyCommand(s, { c: 'act', p: 'a', uid, act: 'summon' }).ok).toBe(false);
         for (let i = 0; i < 30 * 11; i++) step(s, 1 / 30);
-        expect(u.active).toBe(0);
-        expect(applyCommand(s, { c: 'summon', p: 'a', uid }).ok).toBe(false);
+        expect(u.vars.summonOut).toBe(0);
+        expect(applyCommand(s, { c: 'act', p: 'a', uid, act: 'summon' }).ok).toBe(false);
         for (let i = 0; i < 30 * 15; i++) step(s, 1 / 30);
-        expect(applyCommand(s, { c: 'summon', p: 'a', uid }).ok).toBe(true);
+        expect(applyCommand(s, { c: 'act', p: 'a', uid, act: 'summon' }).ok).toBe(true);
     });
 
     it('AJ shoots only while out, and hits harder with a fuller tree (read live)', () => {
@@ -246,44 +273,65 @@ describe('stash units (AJ & Harry)', () => {
         for (let i = 0; i < 30; i++) step(s, 1 / 30);
         expect(e.hp).toBe(before);
         const dmg = (): number => hitDamage(u, e, u.stats.shape);
+        u.vars.stash = 0; // it grew while the wave ran
         const empty = dmg();
-        u.stash = 2700;
+        u.vars.stash = 2700;
         expect(dmg()).toBeCloseTo(empty + 108, 5);
-        u.stash = 1350; // harvesting mid-summon drops it
+        u.vars.stash = 1350; // harvesting mid-summon drops it
         expect(dmg()).toBeCloseTo(empty + 54, 5);
-        applyCommand(s, { c: 'summon', p: 'a', uid });
+        applyCommand(s, { c: 'act', p: 'a', uid, act: 'summon' });
         s.phase = 'run';
         for (let i = 0; i < 30; i++) step(s, 1 / 30);
         expect(e.hp).toBeLessThan(before);
     });
 
-    it('collect and summon pass the network check', () => {
-        expect(isCommand({ c: 'collect', p: 'a', uid: 3 })).toBe(true);
-        expect(isCommand({ c: 'summon', p: 'a', uid: 3 })).toBe(true);
-        expect(isCommand({ c: 'summon', p: 'a' })).toBe(false);
+    it('mechanic actions pass the network check', () => {
+        expect(isCommand({ c: 'act', p: 'a', uid: 3, act: 'collect' })).toBe(true);
+        expect(isCommand({ c: 'act', p: 'a', uid: 3 })).toBe(false);
+        expect(isCommand({ c: 'act', p: 'a', act: 'summon' })).toBe(false);
+    });
+
+    it('a unit without the mechanic cannot use its action', () => {
+        const s = match(['kenji']);
+        s.players[0]!.cash = 99999;
+        const [x, z] = spot(s, 0);
+        const r = applyCommand(s, { c: 'place', p: 'a', slot: 0, x, z });
+        if (!r.ok) throw new Error(r.why);
+        const uid = r.uid!;
+        expect(applyCommand(s, { c: 'act', p: 'a', uid, act: 'collect' }).ok).toBe(false);
+    });
+
+    it("an action name only finds the mechanic's own actions (never Object's)", () => {
+        const d = duel('harry');
+        for (const act of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+            expect(() => applyCommand(d.s, { c: 'act', p: 'a', uid: d.u.uid, act }), act).not.toThrow();
+            expect(applyCommand(d.s, { c: 'act', p: 'a', uid: d.u.uid, act }).ok, act).toBe(false);
+        }
+    });
+
+    it('an action is refused while it is not ready, even if its run would allow it', () => {
+        const d = duel('harry');
+        const summon = d.u.stats.mechs.find(({ m }) => m.key === 'summon')!.m.actions!.summon!;
+        const run = summon.run;
+        let ran = 0;
+        summon.run = (...a) => { ran++; return run(...a); };
+        try {
+            d.s.phase = 'run';
+            d.u.vars.summonCd = 5;   // cooling down: not ready
+            expect(applyCommand(d.s, { c: 'act', p: 'a', uid: d.u.uid, act: 'summon' })).toEqual({ ok: false, why: 'Not ready yet' });
+            expect(ran).toBe(0);
+            d.u.vars.summonCd = 0;
+            expect(applyCommand(d.s, { c: 'act', p: 'a', uid: d.u.uid, act: 'summon' }).ok).toBe(true);
+            expect(ran).toBe(1);
+        } finally { summon.run = run; }
     });
 });
 
 describe('dozers', () => {
-    /** Ajit placed with an enemy parked in front of him; returns what he did over `seconds` */
+    /** Ajit with an enemy parked in front of him; what he did over `seconds` */
     function nap(seconds: number, level = 0): { attacks: number; naps: number; asleep: number; s: State } {
-        const s = match(['ajit', 'kenji']);
-        s.players[0]!.cash = 1e6;
-        const [x, z] = spot(s, 0);
-        expect(applyCommand(s, { c: 'place', p: 'a', slot: 0, x, z }).ok).toBe(true);
-        const u = s.units[0]!;
-        for (let i = 0; i < level; i++) expect(applyCommand(s, { c: 'upgrade', p: 'a', uid: u.uid }).ok).toBe(true);
-        s.phase = 'run'; s.nextAt = Infinity; s.spawned = true;
-        let naps = 0, asleep = 0;
-        for (let t = 0; t < seconds * 30; t++) {
-            const e = s.enemies[0] ?? enemy(s);
-            e.hp = e.max = 1e9; e.x = u.x; e.z = u.z + 1; e.dist = 1; e.speed = 0;
-            step(s, 1 / 30);
-            naps += s.events.filter((v) => v.k === 'sleep').length;
-            s.events.length = 0;
-            if (u.sleep > 0) asleep++;
-        }
-        return { attacks: u.attacks, naps, asleep: asleep / 30, s };
+        const d = duel('ajit', { level, seconds });
+        return { attacks: d.u.attacks, naps: d.acts.sleep ?? 0, asleep: d.time.sleep ?? 0, s: d.s };
     }
 
     it('fall asleep now and then, doing nothing while asleep', () => {

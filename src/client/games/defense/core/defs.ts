@@ -1,6 +1,8 @@
 // What content is made of: the shapes of units, enemies, maps, acts, worlds and modifiers.
 // Content files in ../content fill these in; the rules in this folder read them. Pure types and a few helpers.
 
+import type { MechSpecs } from './mechanics/types';
+
 export type Rarity = 'rare' | 'epic' | 'legendary' | 'mythic';
 /** Physical or Magic: buffs, debuffs and resistances refer to schools. 'none' for farms. */
 export type School = 'phys' | 'magic' | 'none';
@@ -59,8 +61,11 @@ export type AuraSpec =
     /** upgrades of units within range cost less */
     | { kind: 'discount'; amount: number };
 
-/** one level of a unit: index 0 is placing it, 1..6 its upgrades, 7 (Rares only) its awakening. Missing fields carry over from the level before. */
-export interface UnitLevel {
+/**
+ * one level of a unit: index 0 is placing it, 1..6 its upgrades, 7 its awakening (any unit with `awaken`). Missing
+ * fields carry over from the level before. Mechanics (core/mechanics/) add their own fields: `stash`, `summon`, `sleep`.
+ */
+export interface UnitLevel extends MechSpecs {
     /** cash to reach this level (index 0: to place) */
     cost: number;
     damage?: number;
@@ -82,18 +87,6 @@ export interface UnitLevel {
     income?: number;
     /** base HP restored at the end of every wave */
     heal?: number;
-    /**
-     * stash units: `income` goes into a stash on the unit instead of the wallet (the owner harvests it),
-     * which holds `waves` waves of income; every hit gets `scale` × the stash added to its damage
-     */
-    stash?: { waves: number; scale: number };
-    /** a summoned fighter: out for `duration` seconds, then `cooldown` seconds from the cast until the next cast */
-    ability?: { cooldown: number; duration: number };
-    /**
-     * dozers: after each attack, a `chance` (0..1) of falling asleep for `dur` seconds, doing nothing meanwhile.
-     * The one roll in a unit: seeded by the match, the unit and its attack count, so every client agrees.
-     */
-    sleep?: { chance: number; dur: number };
     /** what this level adds, in a few words, for the upgrade card */
     note?: string;
 }
@@ -104,7 +97,8 @@ export interface UnitLook {
     col: string;
     col2: string;
     hair: string;
-    weapon: 'katana' | 'bow' | 'sapling' | 'abacus' | 'staff' | 'fists' | 'kunai' | 'orb' | 'gauntlets' | 'fan' | 'cannon' | 'lance' | 'parasol' | 'hammer' | 'halo' | 'scythe';
+    /** the box model's weapon; optional for a modelled unit (its boxes then carry `fists`) */
+    weapon?: 'katana' | 'bow' | 'sapling' | 'abacus' | 'staff' | 'fists' | 'kunai' | 'orb' | 'gauntlets' | 'fan' | 'cannon' | 'lance' | 'parasol' | 'hammer' | 'halo' | 'scythe';
     /** a glow round the unit, for the rarer ones */
     aura?: string;
     /** a modelled unit: its file in public/defense/units/ (see docs/adding-a-unit.md), drawn instead of boxes */
@@ -126,14 +120,17 @@ export interface UnitDef {
     /** one line for the unit card */
     blurb: string;
     levels: UnitLevel[];
-    /** the 8th level unlocked by awakening (Rares only) */
+    /** the 8th level unlocked by awakening (any unit may have one; it is rated at the next rarity's budget) */
     awaken?: UnitLevel & {
         name: string;
         /** the world material awakening takes (a world's `material.id`), so the unit sends players to that world */
         mat: string;
     };
     look: UnitLook;
-    /** 'farm', 'stash' and 'support' units are balanced by their own rules, not by damage */
+    /**
+     * how it is balanced: 'damage' (and unset) by its power rating; 'farm' and 'support' by their own rules; 'stash'
+     * by its power rating on the damage share of its price plus farm payback (sim/power.ts)
+     */
     kind?: 'damage' | 'farm' | 'support' | 'stash';
     /** the fruit the tree grows at each level (cosmetic; stash units) */
     fruit?: readonly string[];

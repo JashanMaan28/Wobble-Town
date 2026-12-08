@@ -2,9 +2,9 @@ import type { UnitDef } from '../../core/defs';
 
 // The dozer. One huge hip-thrust shockwave in a short cone, the same hit at every level, but he keeps falling
 // asleep: after any attack there's a chance he nods off for a few seconds. Upgrades never add damage; they keep
-// him awake (less often, shorter naps). Priced at full upgrade with his naps counted (power.ts: cooldown +
-// chance × nap), so early on he is a big hitter you can't rely on, and fully upgraded a reliable one.
-// The naps are rolled from the match seed, the unit and its attack count (sim.ts: sleepRoll), so co-op agrees.
+// him awake (less often, shorter naps). The `sleep` mechanic (core/mechanics/sleep.ts) does the napping and adds
+// chance × nap to each attack in his power rating, so early on he is a big hitter you can't rely on, and fully
+// upgraded a reliable one. Naps are rolled from the match seed, the unit and its attack count, so co-op agrees.
 // Looks: every upgrade puts him in more white (shoes, drawstrings, joggers, sleeves, hoodie, then the patka) and
 // his eyes glow brighter (art/blender/units/ajit/).
 export default {

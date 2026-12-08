@@ -25,9 +25,11 @@ export interface PlayerInfo { id: string; name: string; team: Loadout[] }
 
 /** an enemy in a snapshot: id, def, path, dist, hp, max, shield, flags, phase, wave, scale×100 */
 export type SnapEnemy = [number, string, number, number, number, number, number, number, number, number, number];
-/** a placed unit: uid, owner, slot, x, z, level, spent, mode, kills, dealt, stash, summon cooldown, summon time left */
-/** uid, owner, slot, x, z, level, spent, mode, kills, dealt, stash, abil, active, sleep (missing from older peers) */
-export type SnapUnit = [number, string, number, number, number, number, number, TargetMode, number, number, number, number, number, number?];
+/**
+ * A placed unit: uid, owner, slot, x, z, level, spent, target mode, kills, damage dealt, and its mechanics' vars
+ * (core/mechanics/), rounded to each var's `net` decimals; vars at their starting value are left out.
+ */
+export interface SnapUnit { i: number; o: string; s: number; x: number; z: number; l: number; sp: number; m: TargetMode; k: number; d: number; v?: Record<string, number> }
 
 export const F_FLYING = 1, F_FROZEN = 2, F_STUNNED = 4, F_BURNING = 8, F_SHOCKED = 16, F_CHILLED = 32, F_BLEEDING = 64, F_MARKED = 128;
 
@@ -39,8 +41,10 @@ export interface Snapshot {
     /** per player: cash and skip vote */
     cash: Record<string, number>; skip: string[];
     e: SnapEnemy[];
-    /** units, only when they changed */
+    /** units that changed since the last snapshot (every unit when `ids` lists them all) */
     u?: SnapUnit[];
+    /** every live unit's uid, sent when one left (and with every full snapshot): units not listed are gone */
+    ids?: number[];
     /** what happened since the last snapshot, for effects and sounds */
     ev: MatchEvent[];
 }

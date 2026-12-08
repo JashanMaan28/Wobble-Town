@@ -88,19 +88,16 @@ class Bot {
         return l;
     }
 
-    /**
-     * stash units: call AJ out while enemies are on the road, and harvest between waves when the cash is
-     * what it is saving for (or the tree is nearly full and would start to rot)
-     */
+    /** let each of its units' mechanics (core/mechanics/) use their actions: their `bot` hooks decide when */
     tend(): void {
-        const s = this.s, me = s.players.find((x) => x.id === this.p.id)!;
-        const quiet = !s.enemies.length && !s.spawns.length;
-        for (const u of s.units) {
-            if (u.owner !== me.id || !u.stats.stash) continue;
-            if (!quiet && u.abil <= 0 && s.enemies.some((e) => !e.dead)) applyCommand(s, { c: 'summon', p: me.id, uid: u.uid });
-            const cap = Math.round(u.stats.income) * u.stats.stash.waves;
-            const wanted = this.need > me.cash && u.stash >= this.need - me.cash;
-            if (u.active <= 0 && (wanted || (cap > 0 && u.stash >= cap * 0.9))) applyCommand(s, { c: 'collect', p: me.id, uid: u.uid });
+        const s = this.s, me = this.p.id;
+        const view = {
+            me, need: this.need, quiet: !s.enemies.length && !s.spawns.length,
+            act: (u: Placed, act: string) => { applyCommand(s, { c: 'act', p: me, uid: u.uid, act }); },
+        };
+        for (const u of [...s.units]) {
+            if (u.owner !== me) continue;
+            for (const { m, spec } of u.stats.mechs) m.bot?.(s, u, spec, view);
         }
     }
 

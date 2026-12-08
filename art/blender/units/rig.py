@@ -25,6 +25,14 @@
 #
 # While a loop other than idle is the actor's state, "<state>_<clip>" is played in place of <clip> if the actor
 # has it (aj.summoned_attack: AJ shoots from where the summon left him, not from his resting spot).
+# A mechanic (src/client/games/defense/core/mechanics/) adds its own clips and looping states: summon / summoned /
+# dismiss (a summoned fighter), harvest (a stash), doze / asleep / wake (sleep). Any clip name works: the game plays
+# whatever the unit's mechanics ask for and skips what the file lacks.
+#
+# A node that should show only at some upgrade levels is named "<name>_lv<a>to<b>" (level_name): an outfit, a tree
+# that grows. Level 0 is placed, 6 the top upgrade, 7 awakened. A part shows only in its own range, except that an
+# awakened unit with no part of a name for level 7 keeps the one that covers 6 (so a file without awakened parts
+# keeps its top look). export_glb refuses `.001` names and malformed level parts (check_names).
 # Props that only show up in some clips (a phone, a muzzle flash) rest scaled to nothing (hide_at_rest) and are
 # scaled up by those clips. An actor doesn't need every clip: the game skips what it lacks.
 # Run by run.py after lib.py.
@@ -33,6 +41,12 @@ import os
 
 FPS = 30
 S = 0.62   # modelling units (the R6 body is about 5.5 tall) -> studs; a unit may set its own
+
+
+def level_name(base, a, b):
+    """the node name for a part shown at upgrade levels a..b (0 placed, 6 top, 7 awakened)"""
+    assert 0 <= a <= b <= 7, (base, a, b)
+    return f'{base}_lv{a}to{b}'
 
 
 def tri_count(objs):
@@ -184,24 +198,62 @@ def clip(actor, name, nodes, keys, length):
 
 @contextlib.contextmanager
 def export_scene():
-    """A clean "<unit>_Export" scene to build the game model in: `with export_scene() as (scn, work):` model into
+    """A new "<unit>_Export" scene to build the game model in: `with export_scene() as (scn, work):` model into
     the `work` collection, rig_actor / merge from it (they add to the scene's top level), key clips, export_glb.
-    SC points at the scene meanwhile; the unit's clips from an earlier export are dropped."""
+    SC points at the scene meanwhile.
+
+    Node names must come out exact ("harry", "tree_lv0to0"), so any object already in the file under the name
+    of one of ours (an older export scene saved in the open file) is renamed aside while this runs and named back
+    after. Nothing that was there is deleted. Unless run.py was given -keep, the new scene's objects are removed on
+    the way out (run.py removes the rest of what the run made)."""
     global SC
     old = SC
-    scn = bpy.data.scenes.get(f'{SCN}_Export') or bpy.data.scenes.new(f'{SCN}_Export')
-    for o in list(scn.objects):
-        bpy.data.objects.remove(o, do_unlink=True)
-    for ch in list(scn.collection.children):
-        clear_coll(ch)
-        bpy.data.collections.remove(ch)
-    for a in [a for a in bpy.data.actions if '|' in a.name and a.users == 0]:
-        bpy.data.actions.remove(a)
+    # bpy.data.objects re-sorts as names change: take the list (and every name) first. Only names an export node
+    # could have are moved aside, each to a name no object has.
+    aside = {o: o.name for o in list(bpy.data.objects) if _export_name(o.name)}
+    taken = {o.name for o in bpy.data.objects}
+    for i, o in enumerate(aside):
+        tmp = f'~wt_aside_{i}'
+        while tmp in taken:
+            tmp += '_'
+        o.name = tmp
+    scn = bpy.data.scenes.new(f'{SCN}_Export')
     SC = scn
     try:
         yield scn, coll(f'{SCN}X_work')
     finally:
         SC = old
+        if not globals().get('KEEP'):
+            for o in list(scn.objects):
+                bpy.data.objects.remove(o, do_unlink=True)
+            bpy.data.scenes.remove(scn)
+        for o, name in aside.items():
+            try:
+                o.name = name
+            except ReferenceError:
+                pass
+            if o.name != name:
+                print(f'export_scene: warning: could not give {name!r} back its name (now {o.name!r})')
+
+
+def _export_name(name):
+    """could this be a node our export makes? (the unit's actors and parts are lowercase; the modelling scratch
+    and every preview object start with a capital)"""
+    return name[:1].islower()
+
+
+def check_names(scn):
+    """the game finds nodes by name: refuse a name Blender suffixed (`.001`: the loader glues it onto the name, so
+    `x_lv3to6.001` would read as levels 3..6001) or a level part that isn't `<name>_lv<a>to<b>` (use level_name)"""
+    import re
+    bad = []
+    for o in scn.objects:
+        if re.search(r'\.\d{3}$', o.name):
+            bad.append(f'{o.name}: Blender added a number, so another object already has that name')
+        elif re.search(r'_lv\d', o.name) and not re.search(r'_lv[0-7]to[0-7](_fruit\d+)?$', o.name):
+            bad.append(f'{o.name}: a level part must end _lv<a>to<b>, levels 0..7 (level_name)')
+    if bad:
+        raise ValueError('export_glb: bad node names:\n  ' + '\n  '.join(bad))
 
 
 def export_glb(path, scn):
@@ -211,6 +263,7 @@ def export_glb(path, scn):
     for ch in list(scn.collection.children):
         clear_coll(ch)
         bpy.data.collections.remove(ch)
+    check_names(scn)   # what's left is what's exported
     scn.render.fps, scn.render.fps_base = FPS, 1.0   # clip keys are placed at FPS
     win = bpy.context.window
     prev = win.scene if win else None

@@ -9,6 +9,8 @@
 .defense-face--lg { --s: 76px; border-width: var(--wk-line); }
 .defense-face__hair { position: absolute; top: 0; left: 0; right: 0; height: 30%; background: var(--hair); }
 .defense-face b { position: relative; margin-bottom: 4%; font: 400 calc(var(--s) * 0.42)/1 var(--wk-font-d); color: #fff; -webkit-text-stroke: 3px var(--wk-ink); paint-order: stroke fill; }
+.defense-face.has-pic { overflow: hidden; }
+.defense-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .defense-face.is-dim { filter: grayscale(1) brightness(0.7); opacity: 0.7; }
 
 .defense-stars { display: inline-flex; gap: 2px; }
