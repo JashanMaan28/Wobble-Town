@@ -16,6 +16,7 @@ const mod: MinigameModule = {
             onPeerLeft: (id) => m.onPeerLeft(id),
             onSimChange: (sim, mine) => m.onSimChange(sim, mine),
             onWatcher: (id) => m.onWatcher(id),
+            cheats: () => m.cheats(),
             dispose: () => {
                 m.dispose();
                 if (import.meta.env.DEV) { const w = window as unknown as { __defense: DefenseMatch | null }; if (w.__defense === m) w.__defense = null; }

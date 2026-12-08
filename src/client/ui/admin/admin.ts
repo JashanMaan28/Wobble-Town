@@ -7,6 +7,7 @@ import type { AdminBoard, AdminState, AdminStats } from '../../../shared/protoco
 import { systemLine } from '../../state/session';
 import { toast } from '../../state/hud';
 import { uiStore } from '../store';
+import { NO_POWERS, powersStore } from '../../state/powers';
 
 export interface Admin {
     on: boolean;
@@ -61,6 +62,7 @@ export function bindAdmin(n: NetClient): Off {
             if (m.ok) {
                 const first = !adminStore.getState().on;
                 if (trying) { pw = trying; trying = null; }
+                if (!powersStore.getState().on) powersStore.setState({ on: true });
                 adminStore.setState({ on: true, busy: false, msg: '', ...(m.state ? { state: m.state } : {}), ...(m.stats ? { stats: m.stats } : {}), ...(m.board ? { board: m.board } : {}) });
                 if (first && uiStore.getState().admin === 'login') { uiStore.setState({ admin: 'panel' }); toast('Logged in as admin', 2000); }
                 if (m.note) { adminStore.setState({ note: m.note }); toast(m.note, 2200); }
@@ -68,13 +70,14 @@ export function bindAdmin(n: NetClient): Off {
             }
             if (m.out) {
                 pw = null;
+                powersStore.setState({ ...NO_POWERS, on: false });
                 adminStore.setState({ on: false, state: null, stats: null, board: null });
                 if (uiStore.getState().admin) closeAdmin();
                 toast('Logged out of admin');
                 return;
             }
             trying = null;
-            if (pw && !adminStore.getState().on) { pw = null; systemLine('Admin: couldn\'t log back in · ' + (m.e ?? '')); return; }
+            if (pw && !adminStore.getState().on) { pw = null; powersStore.setState({ ...NO_POWERS, on: false }); systemLine('Admin: couldn\'t log back in · ' + (m.e ?? '')); return; }
             adminStore.setState({ msg: m.e || 'Wrong password', busy: false });
         }),
         // logged in before the connection dropped: log back in

@@ -145,6 +145,9 @@ export class CamoMatch implements Scene {
     private releaseKeys: (() => void) | null = null;
     private statted = false;
     private hsv: [number, number, number] = [0, 0, 1];
+    /** admin cheats (cheats.ts flips them): markers over every hider, twice the speed, tags on me don't count (sim), bots stand still (sim) */
+    readonly cheat = { xray: false, fast: false, safe: false, freeze: false };
+    private xrayKey = '';
 
     constructor(readonly ctx: MatchContext) {
         this.cfg = readCfg(ctx.cfg);
@@ -207,13 +210,16 @@ export class CamoMatch implements Scene {
             world: this.world, get boxes() { return host.map!.boxes; }, nav: this.nav, spots: () => this.spots(), ents: () => this.ents, phase: () => this.rules.phase,
             diff: this.cfg.diff, hideT: this.cfg.hide,
             painted: (e) => { const x = e as Ent; x.pdirty = true; x.skin?.draw(x.paint); },
-            find: (h, by) => this.rules.find(h, by),
+            find: (h, by) => { if (this.canFind(h)) this.rules.find(h, by); },
             miss: (by, x, y, z) => { const p = new V(x, y, z), n = new V(0, 1, 0); this.missFx(p, n, by); this.rules.miss(by); this.send({ k: 'miss', by, p: [r2(x), r2(y), r2(z)], n: [0, 1, 0] }); },
         });
         const host = this;
     }
 
     spots(): Spot[] { return this.spotList ??= makeSpots(this.world, this.map!.boxes, this.map!.rooms, this.nav); }
+
+    /** the sim: may hider h be found? (not me while the "can't be found" cheat is on) */
+    private canFind(h: number): boolean { return !(this.cheat.safe && !!this.me && this.ents[h] === this.me); }
 
     // ---------- the Scene ----------
     enter(engine: Engine): void {
@@ -437,7 +443,7 @@ export class CamoMatch implements Scene {
         this.time += dt;
         const me = this.me;
         if (me && !me.p.gone) this.moveMe(dt);
-        if (this.sim) for (const e of this.ents) if (e.ctl === 'bot' && !e.p.gone) { e.ch.beginStep(); this.bots.step(e, dt); }
+        if (this.sim) for (const e of this.ents) if (e.ctl === 'bot' && !e.p.gone) { e.ch.beginStep(); if (!this.cheat.freeze) this.bots.step(e, dt); }
         // don't stand inside each other
         for (const a of this.ents) {
             if (a.p.gone || a.ctl === 'peer' || a.p.spect) continue;
@@ -476,6 +482,7 @@ export class CamoMatch implements Scene {
         }
         let wx = 0, wz = 0;
         if (!fr) { const s = Math.sin(this.cy), c = Math.cos(this.cy); wx = -s * mv.y + c * mv.x; wz = -c * mv.y - s * mv.x; const l = Math.hypot(wx, wz); if (l > 1) { wx /= l; wz /= l; } }
+        if (this.cheat.fast) { wx *= 2; wz *= 2; }
         C.jumpHeld = jump;
         if (this.bodyOfEnt(me) !== 'normal') {
             const r = stepBox(b, this.world, dt, wx, wz, !fr && jump, B.R, B.R, B.H);
@@ -778,7 +785,7 @@ export class CamoMatch implements Scene {
                 const S_ = this.ents[idx(d.by)], H = this.ents[idx(d.h)];
                 if (!S_ || !H || S_.p.bot || S_.e.id !== from) return;
                 const sp = S_.buf?.latest ?? S_.ch, hp = H.buf?.latest ?? H.ch;   // where they are now, not where they're drawn
-                if (Math.hypot(sp.x - hp.x, sp.z - hp.z) < TAGR + 14) this.rules.find(H.i, S_.i);
+                if (Math.hypot(sp.x - hp.x, sp.z - hp.z) < TAGR + 14 && this.canFind(H.i)) this.rules.find(H.i, S_.i);
                 return;
             }
             case 'miss': {
@@ -879,6 +886,7 @@ export class CamoMatch implements Scene {
                 }
             }
         }
+        this.xrayStep();
         this.fx.update(dt, this.gt, (i) => this.ents[i]?.ch.av.root.position ?? null);
         this.cameraUpdate(dt);
         this.applyLight();
@@ -887,6 +895,29 @@ export class CamoMatch implements Scene {
         this.engine.input.wantLock = !touch && !this.paintMode && this.phase !== 'over' && !this.resultsShown && this.started;
         this.touchButtons(touch);
         this.publish(dt);
+    }
+
+    /** the x-ray cheat: a marker over every hider still hidden (rebuilt only when that list changes) */
+    private xrayStep(): void {
+        const ph = this.phase, on = this.cheat.xray && (ph === 'hide' || ph === 'hunt');
+        const list = on ? this.ents.filter((e) => e !== this.me && e.p.role === 'hider' && !e.p.found && !e.p.gone).map((e) => ({ i: e.i, name: e.p.name })) : [];
+        const key = list.map((h) => h.i + ':' + h.name).join(',');
+        if (key !== this.xrayKey) { this.xrayKey = key; this.fx.setXray(list); }
+    }
+
+    /** cheat, alone: swap between hider and seeker in the middle of a round */
+    switchRole(): void {
+        const e = this.me; if (!e || this.online) return;
+        const P = e.p, R = this.rules;
+        if (this.paintMode) this.setPaintMode(false);
+        this.peek = false; this.spectating = false; P.spect = false;
+        if (this.climber) this.climber.c = null;
+        if (P.role === 'seeker') { P.role = 'hider'; P.found = false; P.wasHider = false; R.sk = R.sk.filter((i) => i !== e.i); }
+        else { P.role = 'seeker'; P.found = false; P.wasHider = false; if (!R.sk.includes(e.i)) R.sk.push(e.i); }
+        this.updateLook(e);
+        this.resetCharacter();
+        this.cy = e.ch.yaw + Math.PI; this.cp = P.role === 'seeker' ? 0.05 : 0.3; this.camSnap = true;
+        this.showMsg('', P.role === 'seeker' ? 'You\'re a ##SEEKER## now' : 'You\'re a %%HIDER%% now', 1.6);
     }
 
     firstPerson(): boolean { const e = this.me; return !!e && e.p.role === 'seeker' && !this.spectating && this.phase !== 'reveal' && !this.paintMode; }
@@ -1097,6 +1128,7 @@ export class CamoMatch implements Scene {
         this.sky?.dispose(); this.sky = null;
         this.sun.shadow.map?.dispose();
         resetCamoHud();
+        Object.assign(this.cheat, { xray: false, fast: false, safe: false, freeze: false });
     }
 }
 

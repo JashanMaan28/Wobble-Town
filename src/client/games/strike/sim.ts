@@ -97,6 +97,15 @@ export interface PlayerInput {
     ads: boolean;
 }
 
+/**
+ * Admin powers (the admin panel's Powers tab; the list is in cheats.ts). They change only my own fighter, except
+ * `freeze`, which stops the bots this game runs (so only the sim's game can use it).
+ */
+export interface StrikeCheats {
+    god: boolean; oneHit: boolean; ammo: boolean; fast: boolean; jump: boolean; abil: boolean; wall: boolean; freeze: boolean;
+}
+export const noCheats = (): StrikeCheats => ({ god: false, oneHit: false, ammo: false, fast: false, jump: false, abil: false, wall: false, freeze: false });
+
 const KILL_LINES = ['bruh', 'nice shot', 'lag!!', 'how', 'ok ok', 'gg', 'they\'re on me'];
 const STATUS_T = ['tagT', 'slowT', 'stunT', 'blindT', 'nearT', 'revealT', 'lockT', 'buffT'] as const;
 
@@ -144,6 +153,8 @@ export class Strike {
     /** my guns in the free modes: what I get every time I respawn */
     dmPick: { primary: string | null; secondary: string | null } = { primary: 'reaper', secondary: null };
     buyOpen = false;
+    /** admin powers that are switched on (the scene hands in its own, so they last through a rematch) */
+    cheat: StrikeCheats = noCheats();
     /** bots play my fighter too (screenshots and tests) */
     auto = false;
     playerInput: ((f: Fighter) => PlayerInput) | null = null;
@@ -289,6 +300,8 @@ export class Strike {
         if (attacker && attacker !== target && !isEnemy(attacker, target)) return;   // no friendly fire
         if (this.rd && this.rd.phase === 'buy') return;
         if (target.ff > 0 && attacker !== target) return;
+        if (target.me && this.cheat.god && wid !== 'fall') return;   // falling out of the map (or the reset key) still respawns you
+        if (attacker?.me && attacker !== target && this.cheat.oneHit) amount = Math.max(amount, 999);
         if (this.net && !target.local) {
             if (this.watching) return;
             this.send({ k: 'dmg', ti: target.idx, ai: attacker ? attacker.idx : -1, n: Math.round(amount * 10) / 10, p: part, w: wid }, target.owner);
@@ -400,6 +413,7 @@ export class Strike {
     /** one shot from a fighter's gun; false if it can't shoot right now */
     tryFire(f: Fighter, eye: V3, dir: V3 | null, from: V3 | null, spreadOverride?: number): boolean {
         const ws = f.ws, slot = ws.cur, wid = curWid(f), w = WEAPONS[wid]!;
+        if (f.me && this.cheat.ammo && !w.melee && slot !== 'melee') { f.mag[slot] = w.mag; ws.reloadT = 0; ws.autoReload = 0; }
         if (ws.cool > 0 || ws.switchT > 0 || ws.reloadT > 0 || ws.useT) return false;
         if (w.melee) { ws.swingT = 0.32; ws.swingHit = false; ws.cool = 1 / w.rate; this.snd('swing', f.me ? null : f.pos); return true; }
         if (slot === 'melee') return false;
@@ -414,7 +428,7 @@ export class Strike {
 
     shooter(f: Fighter) { return { vel: f.vel, grounded: f.body.grounded, crouch: f.crouch, stunT: f.stunT, buffT: f.buffT, lockT: f.lockT, tagT: f.tagT, slowT: f.slowT }; }
     spreadNow(f: Fighter): number { const w = WEAPONS[curWid(f)]!; return w.melee ? 0.005 : spreadOf(this.shooter(f), w, f.ws); }
-    speedOf(f: Fighter): number { return moveSpeed(this.shooter(f), WEAPONS[curWid(f)]!, f.ws, !!this.rd && this.rd.phase === 'end' && f.local && !f.me); }
+    speedOf(f: Fighter): number { return moveSpeed(this.shooter(f), WEAPONS[curWid(f)]!, f.ws, !!this.rd && this.rd.phase === 'end' && f.local && !f.me) * (f.me && this.cheat.fast ? 1.6 : 1); }
 
     /** move a fighter this game runs (the humanoid physics, with the gun's speed) */
     move(f: Fighter, dt: number, wx: number, wz: number, jump: boolean): void {
@@ -424,6 +438,7 @@ export class Strike {
         let ev;
         if (f.dashT > 0) { f.dashT -= dt; ev = b.step(dt, f.dashDir.x, f.dashDir.z, false, DASH); }
         else ev = b.step(dt, wx, wz, jump, this.speedOf(f));
+        if (ev.jumped && f.me && this.cheat.jump) b.vy *= 1.8;
         f.pos.set(b.x, b.y, b.z); f.vel.set(b.vx, b.vy, b.vz); f.jumped = b.jumped;
         if (f.me && ev.jumped) this.snd('jump');
         if (f.me && ev.landed > 40) this.snd('land');
@@ -550,6 +565,7 @@ export class Strike {
             const f = b.f;
             if (!f.local || (f.me && !this.auto)) continue;
             if (f.dead) { this.deadStep(f, dt); continue; }
+            if (this.cheat.freeze && !f.me) { this.move(f, dt, 0, 0, false); continue; }   // frozen: they stand there and don't shoot
             const o = b.think(dt);
             this.move(f, dt, o.wx, o.wz, o.jump);
             this.footsteps(f, dt);
@@ -563,11 +579,26 @@ export class Strike {
                 if (d < 2.1 && d > 0.001 && Math.abs(a.pos.y - o.pos.y) < 4) { a.pos.x += dx / d * (2.1 - d) * 0.5; a.pos.z += dz / d * (2.1 - d) * 0.5; }
             }
         }
+        this.cheatStep();
         entsStep(this, dt);
         if (this.net) for (const f of this.fighters) if (!f.local) this.remoteStep(f, dt);
         for (const f of this.fighters) if (!f.local && !f.dead && !f.gone) this.footsteps(f, dt);
         this.flashT = Math.max(0, this.flashT - dt);
         this.hurtT = Math.max(0, this.hurtT - dt * 0.9);
+    }
+
+    /** the admin powers that keep working every step */
+    private cheatStep(): void {
+        const me = this.me, C = this.cheat; if (!me || !me.local) return;
+        if (C.abil && !me.dead) this.refillAbilities(me);
+        if (C.wall) for (const f of this.fighters) if (isEnemy(me, f)) { f.revealT = Math.max(f.revealT, 0.3); f.revealTeam = me.team; }
+    }
+
+    /** every ability charge back, and the ultimate ready */
+    refillAbilities(f: Fighter): void {
+        const A = AGENTS[f.agent]; if (!A || !this.M.abil) return;
+        f.ab.C = Math.max(f.ab.C, A.ab.C.max); f.ab.Q = Math.max(f.ab.Q, A.ab.Q.max); f.ab.E = Math.max(f.ab.E, A.ab.E.free, 1);
+        f.ult = Math.max(f.ult, A.ab.X.pts);
     }
 
     private timeUpEnd(): void {

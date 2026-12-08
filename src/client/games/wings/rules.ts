@@ -89,6 +89,8 @@ export class Dogfight {
     result: { rows: ResultRow[]; sc: [number, number] } | null = null;
     me: Plane | null = null;
     hooks: WingsHooks = {};
+    /** admin power: my plane takes no damage and bounces off the ground instead of crashing */
+    god = false;
     isSim: () => boolean;
     rnd: () => number;
     private misN = 0;
@@ -147,6 +149,7 @@ export class Dogfight {
     flyPlane(e: Plane, dt: number, turn: number, pitch: number, thr: number, boost: boolean): void {
         const r = fly(e, dt, turn, pitch, thr, boost, this.height);
         if (r === 'edge' && e.mine && this.time - this.edgeT > 3) { this.edgeT = this.time; this.hooks.msg?.('', 'Leaving the battle area · turning back', 1.4); }
+        if (r === 'crash' && e.mine && this.god) { e.pos.y = this.height(e.pos.x, e.pos.z) + 3; e.pitch = Math.max(e.pitch, 0.35); return; }
         if (r === 'crash' && e.local) this.die(e, -1);
     }
 
@@ -283,7 +286,7 @@ export class Dogfight {
 
     /** damage to a plane this screen simulates */
     applyDamage(t: Plane, dmg: number, byI: number): void {
-        if (!t.alive || t.invT > 0 || !t.local) return;
+        if (!t.alive || t.invT > 0 || !t.local || (t.mine && this.god)) return;
         t.hp -= dmg; t.lastHitBy = byI;
         if (t.mine) { this.hooks.shake?.(dmg > 20 ? 1.4 : 0.35); this.hooks.sound?.('hurt', t); }
         if (t.hp <= 0) this.die(t, byI);

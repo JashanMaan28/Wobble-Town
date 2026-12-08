@@ -2,6 +2,7 @@
 import { randomAvatar } from '../../engine/avatar';
 import type { Json } from '../../../shared/protocol';
 import type { MinigameModule } from '../types';
+import { propCheats } from './cheats';
 import { Hud } from './hud';
 import { PropMatch } from './match';
 import { buildRoster as propRoster } from './rules';
@@ -20,6 +21,7 @@ const mod: MinigameModule = {
             onPeerLeft: (id) => m.onPeerLeft(id),
             onSimChange: (sim, mine) => m.onSimChange(sim, mine),
             onWatcher: (id) => m.onWatcher(id),
+            cheats: () => propCheats(m),
             dispose: () => {
                 m.dispose();
                 if (import.meta.env.DEV) { const w = window as unknown as W; if (w.__prop === m) w.__prop = null; }

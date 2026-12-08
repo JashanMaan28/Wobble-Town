@@ -59,6 +59,18 @@ admin approves it onto the vote board (`open`). Admins act through the World's a
 balance in the `wallet` table, shown in every account view. Nothing grants them yet, and `save`
 can't change them.
 
+### Admin powers
+
+Type `/admin` in chat and log in with the password; the panel opens on **Powers**. The switches an admin
+flips for themselves (fly, noclip, god mode, speed, jump, gravity, size, game speed, the free camera, hide
+the HUD, collision boxes) live in `client/state/powers.ts`; the town reads them every step, the engine has
+`timeScale` and `freecam`, and `ui/admin/powers.ts` holds the glue and the admin keys (` panel, F fly,
+N noclip, T teleport to the mouse, F2 free camera, F4 HUD). Powers over other players go through the World
+(`wobux`, `freeze`, `launch`, `slay`, `bringall`, `whisper`, `time`, `world`, `boom`, `vanish`,
+`badge`, `endroom`, `closeroom`), which sends the player an `afx` message (or everyone a `pflag`).
+The clock and the world event are kept in storage so people who join later get them. A minigame offers its
+own cheats with `Match.cheats()` (see `games/README.md`).
+
 ### Why it's shaped this way (free-plan budget)
 
 - Incoming WebSocket messages are what's billed (20 messages = 1 request, 100,000 requests a day).

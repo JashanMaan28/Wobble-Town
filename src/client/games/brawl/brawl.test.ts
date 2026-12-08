@@ -9,6 +9,7 @@ import { CHAMP_ORDER, type ChampId } from './info';
 import type { Fighter } from './model';
 import { decodeState, emptyState, encodeState, FL, InterpBuffer, isState, type NetState } from './netcode';
 import { brawlSlots, buildRoster, champOf, damageOf, decideEnd, hitStun, knockback, launch, modeOf, normCfg, STOCKS, teamSplit } from './rules';
+import { brawlCheats } from './cheats';
 import { Brawl, type SimHooks } from './sim';
 import { edgeDist, platUnder, stageData, teamSpawn } from './stagedata';
 
@@ -394,5 +395,31 @@ describe('hits across the network', () => {
         B.simChanged('b', true, false);
         expect(bot.local).toBe(true); expect(bot.owner).toBe('b');
         expect(fa.out).toBe(true);             // the leaver is out of the match (as in the old game)
+    });
+});
+
+describe('admin powers', () => {
+    it('god mode: hits miss me, and falling off costs no life', () => {
+        const { B } = makeSim(buildRoster({ cfg: { count: 2 }, players: [player('me')], seed: 1 })); fight(B);
+        const me = B.me!, foe = B.fighters.find((f) => f !== me)!;
+        me.inv = 0; B.cheat.god = true;
+        expect(B.hit(foe, me, { dmg: 20, kb: 40 }, foe.pos)).toBe(false);
+        expect(me.pct).toBe(0);
+        me.pos.y = -100; B.step(1 / 60);
+        expect(me.stocks).toBe(STOCKS);
+        expect(me.dead).toBe(false);
+    });
+
+    it('mega hits launch hard; winning ends the match; bot powers only on the sim', () => {
+        const { B } = makeSim(buildRoster({ cfg: { count: 2 }, players: [player('me')], seed: 1 })); fight(B);
+        const me = B.me!, foe = B.fighters.find((f) => f !== me)!;
+        foe.inv = 0; B.cheat.mega = true;
+        B.applyHit(me, foe, { dmg: 3, kb: 4, g: 0.02 }, me.pos);
+        expect(foe.vel.length()).toBeGreaterThan(40);
+        const ids = (sim: boolean) => brawlCheats(B, sim).map((c) => c.id);
+        for (const id of ['win', 'freeze', 'koBots']) { expect(ids(true)).toContain(id); expect(ids(false)).not.toContain(id); }
+        brawlCheats(B, true).find((c) => c.id === 'win')!.act();
+        expect(B.phase).toBe('over');
+        expect(B.winner).toBe(me);
     });
 });

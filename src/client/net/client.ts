@@ -296,6 +296,21 @@ export function createNet(options: NetOptions = {}): NetClientControl {
                 ev.emit('renamed', m.name, m.user, !!m.filter);
                 break;
             case 'tp': ev.emit('teleport', m.x, m.y, m.z, m.by); break;
+            case 'afx': {
+                const { t: _t, ...fx } = m;
+                // my Wobux changed: fetch the account again so every screen shows the new balance
+                if (fx.k === 'wobux') void accounts.refresh();
+                ev.emit('adminFx', fx);
+                break;
+            }
+            case 'pflag': {
+                const p = players.get(m.id);
+                if (!p) break;
+                if (m.hid) p.hid = true; else delete p.hid;
+                if (m.adm) p.adm = true; else delete p.adm;
+                ev.emit('player', p);
+                break;
+            }
             case 'admin': { const { t: _t, ...rest } = m; ev.emit('admin', rest); break; }
         }
     }

@@ -33,7 +33,22 @@ export interface PublicPlayer {
     afk: boolean;
     guest: boolean;
     tier: DeviceTier;
+    /** an admin who vanished: not drawn in town (left out when false) */
+    hid?: boolean;
+    /** an admin showing the admin badge on their name tag (left out when false) */
+    adm?: boolean;
 }
+
+/** what an admin's powers do to players (S2C 'afx'): to one player, or to everyone */
+export type AdminFx =
+    | { k: 'freeze'; on: boolean }                                // stop moving (or move again)
+    | { k: 'launch'; power: number }                              // thrown into the air
+    | { k: 'slay' }                                               // fall apart and respawn
+    | { k: 'time'; min: number; stop: boolean }                   // the town clock, minutes since midnight
+    | { k: 'boom'; x: number; y: number; z: number }              // fireworks at a spot
+    | { k: 'world'; grav: number; speed: number; jump: number }   // a world event: gravity, speed and jump for everyone
+    | { k: 'note'; text: string; by: string }                     // a private message from an admin
+    | { k: 'wobux'; n: number; delta: number };                   // your Wobux changed
 
 export interface PartyView { id: string; leader: PlayerId; members: PlayerId[]; invited: PlayerId[] }
 
@@ -142,6 +157,8 @@ export type S2C =
     | { t: 'banned'; reason: string; until: number }
     | { t: 'rename'; name: string; user: string; filter?: boolean }
     | { t: 'tp'; x: number; y: number; z: number; by: string }
+    | ({ t: 'afx' } & AdminFx)                               // an admin power acting on you (see AdminFx)
+    | { t: 'pflag'; id: PlayerId; hid: boolean; adm: boolean } // an admin vanished, came back, or showed the badge
     | { t: 'admin'; ok: boolean; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard };
 
 /** one UTC day of what the server counted (the World keeps the last 35) */
@@ -193,7 +210,12 @@ export interface AdminState {
     motd: string;
     online: number;
     bans: { k: string; name: string; until: number; reason: string; at: number; net: boolean; kick: boolean }[];
-    players: { id: PlayerId; name: string; user: string; zone: Zone; muted: number; admin: boolean; acct: string }[];
+    players: { id: PlayerId; name: string; user: string; zone: Zone; muted: number; admin: boolean; acct: string; frozen: boolean }[];
+    /** the admin asking: vanished, showing the badge */
+    you: { hid: boolean; badge: boolean };
+    /** what's set for everyone: a world event (1 = normal) and the clock an admin set (null = nobody did) */
+    world: { grav: number; speed: number; jump: number };
+    clock: { min: number; stop: boolean } | null;
 }
 
 /** the admin panel's Community tab: suggestions waiting for a yes or no, the approved ones, the ads */

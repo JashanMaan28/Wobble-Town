@@ -8,13 +8,13 @@ import type { Engine, Scene } from '../../engine';
 import type { TouchButton } from '../../engine/touch';
 import type { Json } from '../../../shared/protocol';
 import { hudStore, toast } from '../../state/hud';
-import type { LobbyPlayer, MatchContext } from '../types';
+import type { Cheat, LobbyPlayer, MatchContext } from '../types';
 import { drawSoccer } from './draw';
 import type { SndKind } from './fx';
-import { SoccerGame } from './game';
+import { SoccerGame, type SoccerCheats } from './game';
 import { MODES, fmtClock } from './info';
-import { RESULTS_FOR, buildRoster, lookOf, normCfg, type Keys, type SoccerCfg, type SoccerEntry, type Team } from './rules';
-import type { Held, SimEvent } from './sim';
+import { GROUND, RESULTS_FOR, buildRoster, lookOf, normCfg, type Keys, type SoccerCfg, type SoccerEntry, type Team } from './rules';
+import { endMatch, forceGoal, type Held, type SimEvent } from './sim';
 import { soccerSound } from './sound';
 import { resetSoccerHud, soccerActions, soccerStore, type SoccerResults } from './store';
 import { ICONS, svgIcon } from '../../icons';
@@ -54,6 +54,8 @@ export class SoccerMatch implements Scene {
     private ended = false;
     private playSecs = 0;
     private labels: string[] = [];
+    /** admin powers that stay on (the game reads this same object; see cheats()) */
+    private cheat: SoccerCheats = { freeze: false, kick: false };
 
     constructor(readonly ctx: MatchContext) {
         this.cfg = normCfg(ctx.cfg);
@@ -84,6 +86,7 @@ export class SoccerMatch implements Scene {
             teamName: (t) => this.teamName(t),
             event: (e) => this.onEvent(e),
         });
+        this.game.cheat = this.cheat;
         this.labels = this.makeLabels();
     }
 
@@ -349,6 +352,49 @@ export class SoccerMatch implements Scene {
         soccerStore.setState({ hint: false });
     }
 
+    // ---------- admin powers ----------
+    /**
+     * The admin panel's list (read again every time it draws). Everything in soccer (the ball, the bots, the score,
+     * even my own blob) is run by the sim, so online the list is empty unless I'm the sim.
+     */
+    cheats(): Cheat[] {
+        const g = this.game, s = g.s, C = this.cheat;
+        if (this.watching || !this.ctx.isSim() || g.me < 0 || s.phase === 'over') return [];
+        const mine: Team = s.players[g.me]?.playerNum ?? this.myTeam(), other: Team = mine === 1 ? 2 : 1;
+        // a button pressed a moment after the list was drawn: check again
+        const live = (): boolean => !this.disposed && this.ctx.isSim() && this.game.s.phase !== 'over';
+        const flag = (id: keyof SoccerCheats, label: string, hint: string): Cheat => ({ id, label, hint, on: () => C[id], act: () => { C[id] = !C[id]; } });
+        const out: Cheat[] = [flag('kick', 'Super kick', 'Every ball you kick or dig flies hard at their goal')];
+        if (s.players.some((p) => p.isBot)) out.push(flag('freeze', 'Freeze bots', 'Bots stop thinking and stand still'));
+        if (s.phase === 'countdown') out.push({ id: 'go', label: 'Skip countdown', hint: 'Kick off now', act: () => { const S = this.game.s; if (live() && S.phase === 'countdown') S.countdown = 1; } });
+        out.push(
+            { id: 'ball', label: 'Ball to my feet', hint: 'The nearest ball drops in front of you', act: () => { if (live()) this.ballToFeet(); } },
+            { id: 'goal', label: 'Goal for my team', hint: 'Score one for your side now', act: () => { if (live()) forceGoal(this.game.s, mine); } },
+            { id: 'goalThem', label: 'Goal for the others', hint: 'Score one for the other side now', act: () => { if (live()) forceGoal(this.game.s, other); } },
+            { id: 'win', label: 'Win the match', hint: 'Go a goal ahead and blow the final whistle', act: () => {
+                const S = this.game.s; if (!live()) return;
+                S.score[mine - 1] = Math.max(S.score[mine - 1], S.score[other - 1] + 1);
+                S.duel = null; endMatch(S);
+            } },
+            { id: 'end', label: 'End the match', hint: 'Final whistle now with the score as it is (a draw goes to Red)', act: () => {
+                const S = this.game.s; if (!live()) return;
+                S.duel = null; endMatch(S);
+            } },
+        );
+        return out;
+    }
+
+    /** the ball nearest my blob, put down just in front of it, facing their goal */
+    private ballToFeet(): void {
+        const g = this.game, s = g.s, p = s.players[g.me];
+        if (!p || !s.balls.length || s.phase === 'duel') return;
+        let b = s.balls[0];
+        for (const x of s.balls) if (Math.abs(x.x - p.x) < Math.abs(b.x - p.x)) b = x;
+        const dir = p.playerNum === 1 ? 1 : -1;
+        b.x = Math.max(b.radius, Math.min(s.fieldW - b.radius, p.x + dir * (p.radius + b.radius + 6)));
+        b.y = GROUND - b.radius; b.vx = 0; b.vy = 0;
+    }
+
     // ---------- done ----------
     private cleanup(): void {
         if (!this.engine) return;
@@ -360,6 +406,7 @@ export class SoccerMatch implements Scene {
     dispose(): void {
         if (this.disposed) return;
         this.disposed = true;
+        this.cheat.freeze = this.cheat.kick = false;
         if (!this.watching) { const mins = Math.floor(this.playSecs / 60); if (mins > 0) this.ctx.stats({ mins }); }
         for (const off of this.offs) off();
         this.offs = [];

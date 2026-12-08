@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_AVATAR } from '../../engine/avatar/items';
 import type { Json } from '../../../shared/protocol';
 import type { RosterEntry } from '../types';
+import { smashCheats } from './cheats';
 import { SmashGame, type Hooks, type MyInput, type Res } from './game';
 import { DT, L, buildRoster, normCfg } from './rules';
 
@@ -187,5 +188,26 @@ describe('online', () => {
         expect(w.phase).toBe('serve');
         expect(w.me).toBeNull();
         expect(w.ents.every((e) => !e.local)).toBe(true);
+    });
+});
+
+describe('admin powers', () => {
+    it('skip the countdown, then the sim wins the match at once; only the sim gets the point powers', () => {
+        const g = solo(1);
+        smashCheats(g, true).find((c) => c.id === 'skip')!.act();
+        g.step(DT, { my: idle() });
+        expect(g.phase).toBe('serve');
+        expect(smashCheats(g, false).map((c) => c.id)).not.toContain('win');
+        smashCheats(g, true).find((c) => c.id === 'win')!.act();
+        expect(g.score[g.me!.team]).toBe(7);
+        expect(g.phase).toBe('ending');
+    });
+
+    it('freeze opponents holds the other side', () => {
+        const g = solo(1);
+        g.cheat.freeze = true;
+        g.step(DT, { my: idle() });
+        const foe = g.ents.find((e) => e.team !== g.me!.team)!;
+        expect(foe.frozenT).toBeGreaterThan(0);
     });
 });

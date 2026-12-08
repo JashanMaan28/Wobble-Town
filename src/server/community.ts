@@ -32,7 +32,7 @@ export const COMMUNITY_SCHEMA = [
     `CREATE TABLE IF NOT EXISTS votes (sid INTEGER NOT NULL, lu TEXT NOT NULL, PRIMARY KEY (sid, lu)) WITHOUT ROWID`,
     `CREATE INDEX IF NOT EXISTS votes_lu ON votes (lu)`,
     `CREATE TABLE IF NOT EXISTS ads (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, text TEXT NOT NULL, tone TEXT NOT NULL, created INTEGER NOT NULL)`,
-    // Wobux: one row per account that has ever had any (no row = 0). Nothing gives them out yet.
+    // Wobux: one row per account that has ever had any (no row = 0). Only admins give them out so far (giveWobux).
     `CREATE TABLE IF NOT EXISTS wallet (lu TEXT PRIMARY KEY, wobux INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID`,
 ];
 
@@ -46,6 +46,22 @@ const aView = (r: ARow): AdView => ({ id: r.id, title: r.title, text: r.text, to
 export async function wobuxOf(db: D1Database, lu: string): Promise<number> {
     const r = await db.prepare('SELECT wobux FROM wallet WHERE lu = ?').bind(lu).first<{ wobux: number }>();
     return Math.max(0, r?.wobux ?? 0);
+}
+
+/**
+ * Admin: give an account Wobux (a negative amount takes them away; the balance never goes below 0).
+ * Returns the new balance, or null when there's no such account.
+ */
+export async function giveWobux(db: D1Database, u: string, delta: number): Promise<{ u: string; n: number } | null> {
+    const lu = u.toLowerCase();
+    const a = await db.prepare('SELECT u FROM accounts WHERE lu = ?').bind(lu).first<{ u: string }>();
+    if (!a) return null;
+    const d = Math.trunc(Math.max(-1e9, Math.min(1e9, delta)));
+    await db.batch([
+        db.prepare('INSERT OR IGNORE INTO wallet (lu, wobux) VALUES (?, 0)').bind(lu),
+        db.prepare('UPDATE wallet SET wobux = MAX(0, MIN(1000000000, wobux + ?)) WHERE lu = ?').bind(d, lu),
+    ]);
+    return { u: a.u, n: await wobuxOf(db, lu) };
 }
 
 async function openList(db: D1Database): Promise<SuggestionView[]> {

@@ -13,7 +13,8 @@
 import * as THREE from 'three';
 import { CameraRig } from '../engine/camera';
 import { Character } from '../engine/character';
-import { SPRINT, STAMINA_REFILL, STAMINA_RUN, STAMINA_WAIT, WALK } from '../engine/constants';
+import { JUMP, SPRINT, STAMINA_REFILL, STAMINA_RUN, STAMINA_WAIT, WALK } from '../engine/constants';
+import { activePowers, powersStore } from '../state/powers';
 import { Emitter } from '../engine/emitter';
 import type { Engine, Scene } from '../engine/engine';
 import { Effects } from '../engine/fx';
@@ -104,8 +105,12 @@ export class TownScene implements Scene {
     /** sprint stamina 0..1 */
     stamina = 1;
     sprinting = false;
+    /** an admin stopped the clock (for everyone, or just for themselves) */
+    clockFrozen = false;
 
     private built = false;
+    private boxes: THREE.LineSegments | null = null;
+    private ray = new THREE.Raycaster();
     private builders: ((c: TownBuildContext) => void)[] = [];
     private ctx!: TownBuildContext;
     private sky: Sky;
@@ -201,6 +206,8 @@ export class TownScene implements Scene {
         this.engine = engine;
         if (!this.built) this.build();
         const inp = engine.input;
+        // admin fly: Space climbs, Q or C sinks
+        this.offs.push(inp.pushBindings({ flyDown: ['KeyQ', 'KeyC'] }));
         this.offs.push(inp.onPress('shiftLock', () => {
             if (!settingsStore.getState().shiftLock || this.takeover || this.vehicles.myCar) return;
             this.setShiftLock(!this.rig.shiftLock);
@@ -396,18 +403,28 @@ export class TownScene implements Scene {
         const eng = this.engine;
         if (!eng || !this.built) return;
         const input = eng.input, me = this.me, s = settingsStore.getState();
-        this.day.advance(dt, s.dayCycle);
+        this.day.advance(dt, s.dayCycle && !this.clockFrozen);
         me.beginStep();
         const mv = input.readMove();
         // held (hold to keep hopping), or tapped since the last step (a tap shorter than a frame still counts)
         const jump = input.held('jump') || input.pressed('jump');
+        // admin powers (only while nothing else drives you), and what an admin set for everyone
+        const P = activePowers(), ps = powersStore.getState(), mine = !this.takeover;
+        const b = me.body;
+        b.fly = mine && P.fly; b.noclip = mine && P.noclip;
+        b.gravMul = mine ? P.grav * ps.event.grav : 1; b.jumpMul = mine ? P.jump * ps.event.jump : 1;
+        me.god = mine && P.god; me.flying = b.fly;
         if (this.takeover?.step) this.takeover.step(dt, input);
         else if (me.dead) me.stepDead(dt);
         else if (this.vehicles.stepMe(dt, input, mv)) { /* driving, riding along or flying */ }
-        else if (me.seat) { if (jump || mv.x || mv.y) me.standUp(); }
+        else if (me.seat) { if (!ps.frozen && (jump || mv.x || mv.y)) me.standUp(); }
+        else if (ps.frozen) { me.walk(dt, 0, 0, false); }
         else {
             const wish = this.rig.wish(mv.x, mv.y, this.tmpWish);
-            me.walk(dt, wish.x, wish.z, jump, this.sprintSpeed(dt, input, wish.x * wish.x + wish.z * wish.z));
+            const up = b.fly ? (input.held('jump') ? 1 : 0) - (input.held('flyDown') ? 1 : 0) : 0;
+            if (P.airJump && !b.fly && !me.grounded && input.pressed('jump')) { b.vy = JUMP * b.jumpMul; b.jumped = true; eng.sound.jump(); }
+            const spd = this.sprintSpeed(dt, input, wish.x * wish.x + wish.z * wish.z) * P.speed * ps.event.speed * (b.fly ? 1.5 : 1);
+            me.walk(dt, wish.x, wish.z, jump && !b.fly, spd, up);
             if (this.rig.shiftLock || this.rig.first) me.yaw = this.rig.facing;
             else me.faceMove(dt, wish.x, wish.z);
             this.rig.follow(dt, me.yaw, me.speed, mv.y);
@@ -426,8 +443,10 @@ export class TownScene implements Scene {
     /** hold Shift (or the run button) to sprint: stamina lasts about 5 s and refills */
     private sprintSpeed(dt: number, input: Input, wishLen2: number): number {
         const want = input.held('sprint') && wishLen2 > 0.05;
+        const endless = activePowers().stamina;
+        if (endless) this.stamina = 1;
         const run = want && this.stamina > 0.02;
-        if (run) { this.stamina = Math.max(0, this.stamina - dt / STAMINA_RUN); this.stamWait = STAMINA_WAIT; }
+        if (run && !endless) { this.stamina = Math.max(0, this.stamina - dt / STAMINA_RUN); this.stamWait = STAMINA_WAIT; }
         else if (this.stamWait > 0) this.stamWait -= dt;
         else this.stamina = Math.min(1, this.stamina + dt / STAMINA_REFILL);
         this.sprinting = run;
@@ -446,6 +465,9 @@ export class TownScene implements Scene {
         this.remotes.update(now, dt, t);
         me.hidden = !this.vehicles.active && (this.rig.first || !!this.takeover?.hideMe);
         me.animate(dt, t, alpha);
+        // admin size (only drawn on this screen)
+        const size = this.takeover || this.vehicles.active ? 1 : activePowers().size;
+        if (me.av.root.scale.x !== size) me.av.root.scale.setScalar(size);
         this.vehicles.afterMe();
         // camera
         if (this.takeover?.camera) this.takeover.camera(dt, alpha, this.camera);
@@ -453,7 +475,7 @@ export class TownScene implements Scene {
         else {
             this.rig.applyInput(input);
             this.feet.copy(me.av.root.position);
-            if (!(me.dead && me.debrisFocus(this.focusV))) me.focus(this.focusV);
+            if (!(me.dead && me.debrisFocus(this.focusV))) me.focus(this.focusV, 4.6 * size);
             this.rig.update(dt, this.camera, this.feet, this.focusV, this.world);
         }
         input.wantLock = this.takeover ? !!this.takeover.wantLock : this.vehicles.active ? this.vehicles.wantLock && !input.touch.visible : this.rig.wantsLock;
@@ -516,10 +538,88 @@ export class TownScene implements Scene {
         return best;
     }
 
+    // ---------- admin powers ----------
+    /** confetti at a spot (an admin's fireworks) */
+    celebrate(x: number, y: number, z: number): void {
+        this.fx.confetti(x, y, z);
+        this.engine?.sound.win();
+    }
+
+    /** set the clock (minutes since midnight) */
+    setClock(min: number): void {
+        if (!this.built || !Number.isFinite(min)) return;
+        this.day.clockMin = ((min % 1440) + 1440) % 1440;
+        this.day.apply(this.feet.copy(this.me.av.root.position));
+    }
+
+    /** an admin threw you into the air */
+    launch(power = 1): void {
+        if (!this.built || this.me.dead) return;
+        this.vehicles.freeMe(true);
+        if (this.me.seat) this.me.standUp();
+        const b = this.me.body, a = Math.random() * Math.PI * 2;
+        b.vy = 140 * power; b.vx = Math.sin(a) * 30 * power; b.vz = Math.cos(a) * 30 * power;
+        b.grounded = false; b.jumped = true;
+        this.engine?.sound.jump();
+    }
+
+    /** the point in the world under a spot on the screen (-1..1 both ways, like three.js NDC), or null */
+    pickPoint(nx: number, ny: number): THREE.Vector3 | null {
+        if (!this.built) return null;
+        this.ray.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+        this.ray.far = 1500;
+        const meRoot = this.me.av.root;
+        const hits = this.ray.intersectObjects(this.scene.children, true);
+        for (const h of hits) {
+            let o: THREE.Object3D | null = h.object, skip = false;
+            if ((o as THREE.Sprite).isSprite || o === this.sky.mesh || !o.visible) continue;
+            while (o) { if (o === meRoot) { skip = true; break; } o = o.parent; }
+            if (!skip) return h.point.clone();
+        }
+        // nothing in the way: the ground
+        const r = this.ray.ray;
+        if (r.direction.y < -0.01) { const k = -r.origin.y / r.direction.y; return r.origin.clone().addScaledVector(r.direction, k); }
+        return null;
+    }
+
+    /** jump to where that spot on the screen points (see pickPoint) */
+    teleportToScreen(nx: number, ny: number): boolean {
+        const p = this.pickPoint(nx, ny);
+        if (!p) return false;
+        this.teleport(p.x, p.y + 0.2, p.z);
+        this.fx.confetti(p.x, p.y, p.z);
+        return true;
+    }
+
+    /** draw every collision box (red: kills, green: checkpoints) */
+    showBoxes(on: boolean): void {
+        if (!this.built) return;
+        if (!on) {
+            if (this.boxes) { this.scene.remove(this.boxes); this.boxes.geometry.dispose(); (this.boxes.material as THREE.Material).dispose(); this.boxes = null; }
+            return;
+        }
+        if (this.boxes) return;
+        const pos: number[] = [], col: number[] = [];
+        const E = [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7]] as const;
+        for (const s of this.world.solids) {
+            const c = s.kill ? [1, 0.2, 0.2] : s.checkpoint || s.finish ? [0.2, 1, 0.3] : s.cam === false ? [0.4, 0.6, 1] : [0, 0.9, 1];
+            const P = [[s.x0, s.y0, s.z0], [s.x1, s.y0, s.z0], [s.x0, s.y0, s.z1], [s.x1, s.y0, s.z1], [s.x0, s.y1, s.z0], [s.x1, s.y1, s.z0], [s.x0, s.y1, s.z1], [s.x1, s.y1, s.z1]];
+            for (const [a, b] of E) { pos.push(...P[a]!, ...P[b]!); col.push(...c, ...c); }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        this.boxes = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false, transparent: true, opacity: 0.75, fog: false }));
+        this.boxes.renderOrder = 999;
+        this.boxes.frustumCulled = false;
+        this.scene.add(this.boxes);
+    }
+
     /** use the current prompt (the HUD calls this when it's tapped) */
     usePrompt(): void { if (this.prompt) { this.prompt.act(); this.engine?.sound.click(); } }
 
     dispose(): void {
+        this.showBoxes(false);
         this.exit();
         this.remotes.detach();
         this.vehicles.dispose();

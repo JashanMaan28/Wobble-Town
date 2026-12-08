@@ -26,7 +26,7 @@ import { drawMinimap } from './minimap';
 import type { Fighter, Seg, V3 } from './model';
 import { decodeState, encodeState } from './netcode';
 import { agentOf, buildRoster, curWid, mapOf, normCfg, type StrikeCfg } from './rules';
-import { Strike, TEAM_COL, TEAM_NAME, type PlayerInput } from './sim';
+import { noCheats, Strike, TEAM_COL, TEAM_NAME, type PlayerInput } from './sim';
 import { strikeSound } from './sound';
 import { patchHud, resetStrikeHud, strikeActions, strikeLive, strikeStore, type AbilView, type BuyItem, type BuyView, type FeedLine, type Group, type HSeg, type Port, type Row, type StrikeHud } from './store';
 import { canSee, chestOf, isEnemy } from './trace';
@@ -59,6 +59,8 @@ export class StrikeMatch implements Scene {
     readonly scene = new THREE.Scene();
     readonly camera = new THREE.PerspectiveCamera(70, 1, 0.1, 3000);
     sim!: Strike;
+    /** the admin powers switched on; every new sim (a rematch) gets the same ones */
+    readonly cheat = noCheats();
     readonly cfg: StrikeCfg;
     private engine: Engine | null = null;
     private world: World | null = null;
@@ -186,6 +188,7 @@ export class StrikeMatch implements Scene {
             ended: (w) => this.onEnded(w),
             roundStarted: () => this.onRoundStarted(),
         });
+        this.sim.cheat = this.cheat;
         this.sim.playerInput = (f) => this.playerInput(f);
         this.sim.muzzle = () => this.sim.me ? this.vm.muzzleWorld(this.sim.me, this.camera) : this.camera.position.clone();
         this.sim.scopeOut = () => { this.adsHeld = false; };
@@ -951,6 +954,7 @@ export class StrikeMatch implements Scene {
         this.sun.shadow.map?.dispose();
         this.scene.onAfterRender = () => {};
         resetStrikeHud();
+        Object.assign(this.cheat, noCheats());
         for (const k of Object.keys(strikeActions) as (keyof typeof strikeActions)[]) (strikeActions as unknown as Record<string, () => void>)[k] = () => {};
     }
 }

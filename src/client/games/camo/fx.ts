@@ -11,6 +11,7 @@ interface Mark { i: number; s: THREE.Sprite }
 export class CamoFx {
     private fx: Fx[] = [];
     private marks: Mark[] = [];
+    private xray: Mark[] = [];
     private puffG = new THREE.BoxGeometry(0.55, 0.55, 0.55);
     private splatG = new THREE.PlaneGeometry(2.4, 2.4);
     private splatT: THREE.Texture;
@@ -39,15 +40,24 @@ export class CamoFx {
         this.fx.push({ m, life: 7, t: 0, kind: 'splat' });
     }
 
-    mark(i: number, name: string): void {
-        const s = textSprite((g, w, h) => {
-            g.font = '900 44px "Segoe UI", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,0.75)';
-            const t = '▼ ' + name; g.strokeText(t, w / 2, h / 2); g.fillStyle = '#ffd23f'; g.fillText(t, w / 2, h / 2);
-        }, 512, 72, 9, 1.27);
-        s.material.depthTest = false; s.renderOrder = 10; this.parent.add(s); this.marks.push({ i, s });
-    }
+    mark(i: number, name: string): void { this.marks.push({ i, s: this.label(name, '#ffd23f') }); }
 
     clearMarks(): void { for (const m of this.marks) disposeSprite(m.s); this.marks = []; }
+
+    /** the admin x-ray: markers over these hiders, seen through walls (separate from the reveal's markers) */
+    setXray(list: readonly { i: number; name: string }[]): void {
+        for (const m of this.xray) disposeSprite(m.s);
+        this.xray = list.map((h) => ({ i: h.i, s: this.label(h.name, '#7cf0ff') }));
+    }
+
+    private label(name: string, col: string): THREE.Sprite {
+        const s = textSprite((g, w, h) => {
+            g.font = '900 44px "Segoe UI", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,0.75)';
+            const t = '▼ ' + name; g.strokeText(t, w / 2, h / 2); g.fillStyle = col; g.fillText(t, w / 2, h / 2);
+        }, 512, 72, 9, 1.27);
+        s.material.depthTest = false; s.renderOrder = 10; this.parent.add(s);
+        return s;
+    }
 
     /** every frame; `where(i)` says where player i is now */
     update(dt: number, gt: number, where: (i: number) => THREE.Vector3 | null): void {
@@ -59,6 +69,7 @@ export class CamoFx {
             if (f.t >= f.life) { f.m.removeFromParent(); mat.dispose(); this.fx.splice(i, 1); }
         }
         for (const mk of this.marks) { const p = where(mk.i); if (p) mk.s.position.set(p.x, p.y + 8.5 + Math.sin(gt * 5) * 0.4, p.z); }
+        for (const mk of this.xray) { const p = where(mk.i); if (p) mk.s.position.set(p.x, p.y + 7 + Math.sin(gt * 5) * 0.4, p.z); }
         this.confetti.update(dt);
     }
 
@@ -66,6 +77,7 @@ export class CamoFx {
         for (const f of this.fx) { f.m.removeFromParent(); (f.m.material as THREE.Material).dispose(); }
         this.fx = [];
         this.clearMarks();
+        this.setXray([]);
         this.confetti.dispose();
         this.puffG.dispose(); this.splatG.dispose(); this.splatT.dispose();
     }

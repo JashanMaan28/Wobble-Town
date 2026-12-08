@@ -13,6 +13,8 @@ import { Menu } from './menu/Menu';
 import { Lobby } from './games/Lobby';
 import { GameHud, Loading, MatchError, Pause } from './games/Match';
 import { AdminLogin, AdminPanel } from './admin/AdminPanel';
+import { PowersHud } from './admin/PowersHud';
+import { powersStore } from '../state/powers';
 import { Tour } from './tour/Tour';
 import { Button, Dialog } from './kit';
 import { Inspect } from './social/Inspect';
@@ -42,15 +44,18 @@ export function Root() {
     const phase = useStore(gameStore, (s) => s.phase);
     const g = useStore(gameStore, (s) => s.g);
     const lobby = useStore(gameStore, (s) => s.lobby);
+    // an admin hid the HUD (screenshots): only menus and dialogs still show
+    const bare = useStore(powersStore, (s) => s.on && s.hideHud);
     const playing = phase === 'playing';
     // a game played inside the town keeps the town HUD; any other match draws only its own. Full-screen menus hide it.
     // Under a lobby it stays (inert, covered by the lobby screen, its chat docked in the lobby instead).
-    const townHud = !title && tour === null && !menu && (!playing || !!(g && gameDef(g)?.inTown));
+    const townHud = !bare && !title && tour === null && !menu && (!playing || !!(g && gameDef(g)?.inTown));
     return (
         <>
             {townHud && <TownHud under={!!lobby && !playing} />}
-            {playing && <GameHud />}
-            {!title && <Notes />}
+            {playing && !bare && <GameHud />}
+            {!title && !bare && <Notes />}
+            {!title && !bare && !menu && <PowersHud />}
             <MatchError />
             {phase === 'loading' && <Loading />}
             {lobby && !playing && <Lobby />}

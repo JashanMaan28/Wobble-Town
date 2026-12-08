@@ -18,6 +18,7 @@ import {
     absorb, addCredits, blastDamage, botBuy, buildRoster, coreBeepGap, damageFor, ECON, flashTime, knifeDamage, mapOf, matchWinner, normCfg, resetsLoadouts, roundByElim, roundCredits, roundEnd,
     roundStart, slotsOf, teamSplit, TIMES, useStep, type Sides, type StrikeCfg,
 } from './rules';
+import { strikeCheats } from './cheats';
 import { Strike, type Fx, type SimHooks } from './sim';
 import { canSee, losClear, smokeBlocks, traceShot } from './trace';
 import { AGENTS, WEAPONS } from './weapons';
@@ -526,5 +527,32 @@ describe('the bots', () => {
             if (S.rd!.phase === 'end') break;
         }
         expect(planted).toBe(true);
+    });
+});
+
+describe('admin powers', () => {
+    it('god mode keeps me from being hurt, one-hit kills drop an enemy in one hit', () => {
+        const { S } = makeSim({ mode: 'tdm', size: 3 }); S.start();
+        const me = S.me!, foe = enemiesOf(S, me)[0]!;
+        me.ff = 0; foe.ff = 0;
+        S.cheat.god = true;
+        S.damage(me, 80, foe, 1, 'reaper');
+        expect(me.hp).toBe(100);
+        S.cheat.oneHit = true;
+        S.damage(foe, 5, me, 2, 'pip');
+        expect(foe.dead).toBe(true);
+    });
+
+    it('lists the powers over bots, rounds and the end only on the sim, and none when watching', () => {
+        const { S } = makeSim({ mode: 'std', size: 3 }); S.start();
+        const ids = (sim: boolean) => strikeCheats(S, sim).map((c) => c.id);
+        expect(ids(false)).toContain('god');
+        for (const id of ['winMatch', 'winRound', 'freeze', 'killBots', 'skip']) { expect(ids(true)).toContain(id); expect(ids(false)).not.toContain(id); }
+        const god = strikeCheats(S, false).find((c) => c.id === 'god')!;
+        expect(god.on?.()).toBe(false); god.act(); expect(god.on?.()).toBe(true);
+        strikeCheats(S, true).find((c) => c.id === 'winMatch')!.act();
+        expect(S.over).toBe(true);
+        expect(S.winner).toBe(S.me!.team);
+        expect(strikeCheats(makeSim({ mode: 'std', size: 3 }, { watching: true }).S, true)).toEqual([]);
     });
 });
