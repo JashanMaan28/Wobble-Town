@@ -1,6 +1,7 @@
 // Wobble Strike's code chunk: the roster, the match and its HUD.
 import type { MinigameModule } from '../types';
 import { Hud } from './hud';
+import { strikeCheats } from './cheats';
 import { buildRoster as strikeRoster } from './rules';
 import { StrikeMatch } from './scene';
 
@@ -18,6 +19,7 @@ const mod: MinigameModule = {
             onPeerLeft: (id) => m.onPeerLeft(id),
             onSimChange: (sim, mine) => m.onSimChange(sim, mine),
             onWatcher: (id) => m.onWatcher(id),
+            cheats: () => ctx.watching ? [] : strikeCheats(m.sim, ctx.isSim()),
             dispose: () => {
                 m.dispose();
                 if (import.meta.env.DEV) { const w = window as unknown as W; if (w.__strike === m) w.__strike = null; }

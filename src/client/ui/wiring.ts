@@ -12,6 +12,8 @@ import { uiStore, uiBlocks, ui } from './store';
 import { bindSocial } from './social/friends';
 import { bindAsk } from './social/ask';
 import { bindAdmin, closeAdmin } from './admin/admin';
+import { bindPowers } from './admin/powers';
+import { powersStore } from '../state/powers';
 import { leaveLobby, myPick } from './flow';
 import { skipTour } from './tour/Tour';
 import { isTouchDevice } from '../engine';
@@ -54,7 +56,7 @@ export function escape(app: App): void {
 
 export function wire(app: App, opts: { autoplay: boolean }): Off {
     const { engine, net } = app;
-    const offs: Off[] = [bindSocial(net), bindAsk(app), bindAdmin(net)];
+    const offs: Off[] = [bindSocial(net), bindAsk(app), bindAdmin(net), bindPowers(app)];
     if (opts.autoplay) uiStore.setState({ title: false, chatShown: !isTouchDevice() });
 
     // the Community Center in town: its boards open the Community Center screen, its posters the newest games
@@ -65,7 +67,8 @@ export function wire(app: App, opts: { autoplay: boolean }): Off {
     });
 
     // ---------- the game reads the keyboard and mouse only when nothing is open ----------
-    const blocked = () => uiBlocks(uiStore.getState()) || !!gameStore.getState().lobby;
+    // (the admin free camera reads the keys itself, so the game doesn't move under it)
+    const blocked = () => uiBlocks(uiStore.getState()) || !!gameStore.getState().lobby || (powersStore.getState().on && powersStore.getState().freecam);
     let was = engine.input.enabled;
     const sync = () => {
         const on = !blocked();
@@ -74,7 +77,7 @@ export function wire(app: App, opts: { autoplay: boolean }): Off {
         engine.input.enabled = on;
         if (!on) { engine.input.clear(); if (document.pointerLockElement) document.exitPointerLock(); }
     };
-    offs.push(uiStore.subscribe(sync), gameStore.subscribe(sync));
+    offs.push(uiStore.subscribe(sync), gameStore.subscribe(sync), powersStore.subscribe(sync));
     sync();
 
     const focus = () => { const t = isField(document.activeElement); if (t !== uiStore.getState().typing) uiStore.setState({ typing: t }); };

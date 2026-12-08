@@ -44,6 +44,10 @@ export interface Remote {
     seat: SeatLike | null;
 }
 
+/** an admin showing the badge gets a gold name tag that says so */
+const tagName = (p: PublicPlayer): string => (p.adm ? `[Admin] ${p.name}` : p.name);
+const tagColor = (p: PublicPlayer): string => (p.adm ? '#ffd23f' : '#ffffff');
+
 export class Remotes {
     readonly list = new Map<PlayerId, Remote>();
     private net: NetClient | null = null;
@@ -95,10 +99,10 @@ export class Remotes {
         if (this.list.has(p.id) || (this.net && p.id === this.net.id)) return;
         const av = fixAvatar(p.av ?? { name: p.name });
         av.name = p.name || av.name;
-        const ch = new Character({ parent: this.host.root, world: this.host.world, avatar: av, name: p.name });
+        const ch = new Character({ parent: this.host.root, world: this.host.world, avatar: av, name: tagName(p), tagColor: tagColor(p) });
         ch.hidden = true;
         ch.data.remoteId = p.id;
-        this.list.set(p.id, { id: p.id, p, ch, buf: new MoveBuffer(), avKey: avatarKey(av) + p.name, seat: null });
+        this.list.set(p.id, { id: p.id, p, ch, buf: new MoveBuffer(), avKey: avatarKey(av) + tagName(p), seat: null });
     }
 
     private changed(p: PublicPlayer): void {
@@ -107,8 +111,8 @@ export class Remotes {
         r.p = p;
         const av = fixAvatar(p.av ?? { name: p.name });
         av.name = p.name || av.name;
-        const key = avatarKey(av) + p.name;
-        if (key !== r.avKey) { r.avKey = key; r.ch.setAvatar(av, p.name); }
+        const key = avatarKey(av) + tagName(p);
+        if (key !== r.avKey) { r.avKey = key; r.ch.tagColor = tagColor(p); r.ch.setAvatar(av, tagName(p)); }
     }
 
     private remove(id: PlayerId): void {
@@ -132,7 +136,7 @@ export class Remotes {
             const ch = r.ch;
             const got = r.buf.sample(now, pose);
             const inTown = r.p.zone === 'town';
-            ch.hidden = !inTown || !got || pose.st === 'dead';
+            ch.hidden = !inTown || !got || pose.st === 'dead' || !!r.p.hid;
             if (!got) { ch.animate(dt, t, 1); continue; }
             const veh = this.host.vehicles;
             if (veh && !ch.hidden && veh.place(r, pose, inTown, dt)) {

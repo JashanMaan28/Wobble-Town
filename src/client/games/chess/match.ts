@@ -12,10 +12,11 @@ import * as THREE from 'three';
 import type { Engine, Scene } from '../../engine';
 import type { QualitySpec, QualityTier } from '../../engine/quality';
 import type { Json } from '../../../shared/protocol';
-import type { MatchContext } from '../types';
+import type { Cheat, MatchContext } from '../types';
+import { toast } from '../../state/hud';
 import {
     MatchPhase, MatchResult, MatchState, PlayerProfile, Side, Tiers, Coord, Deploy, Move,
-    applyCommand, armyEntries, cpuPlanArmy, defaultLibrary, defaultMedalRules, moveCommand, deployCommand, openingCommand, parseCommand, startMatch,
+    applyCommand, armyEntries, cpuPlanArmy, defaultLibrary, defaultMedalRules, moveCommand, deployCommand, openingCommand, parseCommand, replay, startMatch,
     type ArmyEntryJson, type CpuRequest, type CpuResponse, type MatchCommand, type MatchEvent, type MatchSetupJson,
     type MedalRules, type Piece, type PieceDefinition, type PieceLibrary, type AnyMatchEvent, SeededRandom,
 } from './core';
@@ -85,6 +86,8 @@ export class ChessGame implements Scene {
     private profile: PlayerProfile;
     private medalsShown = 0;
     private allRealmsOpen = false;
+    /** admin power: the CPU plays a random legal move instead of thinking */
+    private cheatDumb = false;
 
     // online
     private armies: Record<Side, ArmyEntryJson[] | null> = { White: null, Black: null };
@@ -242,6 +245,7 @@ export class ChessGame implements Scene {
         this.cpuWaits.clear();
         this.anims.clear();
         this.look.dispose();
+        this.cheatDumb = false;
         chessStore.setState(initialHud(), true);
     }
 
@@ -391,6 +395,7 @@ export class ChessGame implements Scene {
         this.busy = false; this.cpuThinking = false; this.oppActing = false;
         this.grabPress = null; this.selected = null; this.deployPick = null; this.targets.clear();
         this.deployer = Side.White; this.handoff = null; this.promotion = null;
+        if (this.mode !== 'online') this.forfeit = null;   // alone, an admin's "win now" result goes with the old board
         this.screen = 'loading';
         this.refreshHud();
 
@@ -634,7 +639,8 @@ export class ChessGame implements Scene {
         this.cpuThinking = true;
         this.refreshHud();
         const gen = this.gen, side = this.state.toMove, t0 = performance.now();
-        const res = await this.askCpu({ kind: 'action', log: { setup: this.setup, commands: this.commands.slice() }, side, budgetMs: 1200 });
+        const res = (this.cheatDumb ? this.randomAction(side) : null)
+            ?? await this.askCpu({ kind: 'action', log: { setup: this.setup, commands: this.commands.slice() }, side, budgetMs: 1200 });
         if (gen !== this.gen || this.ended) return;
         if (res.kind !== 'action') {
             console.error('[chess] CPU failed to choose a move:', res);
@@ -1302,6 +1308,130 @@ export class ChessGame implements Scene {
             view.position.y += Math.sin(t * Math.PI) * lift;
         }, 'sine', 'inOut');
         this.vfx?.play('dust', target.clone()); // landing puff
+    }
+
+    // ================= admin powers =================
+
+    /**
+     * The admin panel's powers. Alone everything works. Online the match is rebuilt by every client from the same
+     * commands, so a result or a take-back can't be forced there: only my own moves, the CPU (when I'm the sim and
+     * run it), ending the match (sim) and my own saved medals.
+     */
+    cheats(): Cheat[] {
+        if (this.ctx.watching || this.ended) return [];
+        const out: Cheat[] = [];
+        const alone = this.mode !== 'online', sim = this.ctx.isSim();
+        const hasCpu = this.mode === 'cpu' || (this.mode === 'online' && this.botSide !== null);
+        if (alone) {
+            out.push(
+                { id: 'win', label: 'Win now', hint: 'Ends this board with me as the winner (vs the CPU it counts for medals)', act: () => this.cheatEnd(true) },
+                { id: 'lose', label: 'Lose now', hint: 'Ends this board with me losing (vs the CPU it costs medals)', act: () => this.cheatEnd(false) },
+                { id: 'undo', label: 'Take back my move', hint: 'Undoes my last move (and the CPU\'s answer to it)', act: () => this.cheatUndo() },
+            );
+        }
+        out.push({ id: 'best', label: 'Play the best move for me', hint: 'The CPU thinks for me and plays my turn', act: () => { void this.cheatBestMove(); } });
+        if (hasCpu && (alone || sim)) {
+            out.push({ id: 'dumb', label: 'CPU plays random moves', hint: 'The CPU stops thinking and plays any legal move', on: () => this.cheatDumb, act: () => { this.cheatDumb = !this.cheatDumb; } });
+        }
+        if (!alone && sim) out.push({ id: 'end', label: 'End the match', hint: 'Everyone goes back to the lobby now', act: () => this.ctx.end() });
+        const road = this.rules.road, last = road.steps[road.steps.length - 1]!;
+        out.push(
+            { id: 'realm', label: 'Reach the next realm', hint: 'Sets my medals to what the next realm on the road needs', act: () => this.cheatMedals(road.next(this.profile.medals)?.medals ?? this.profile.medals) },
+            { id: 'medals', label: 'Max medals', hint: `Every realm reached (${last.medals} medals)`, act: () => this.cheatMedals(Math.max(this.profile.medals, last.medals)) },
+            { id: 'reset', label: 'Reset medals', hint: 'Back to 0 medals and the first realm', act: () => this.cheatMedals(0) },
+        );
+        if (alone) {
+            out.push({
+                id: 'realms', label: 'Every realm open', hint: 'Lets me pick any realm on the main page, whatever my medals',
+                on: () => this.allRealmsOpen,
+                act: () => { this.allRealmsOpen = !this.allRealmsOpen; if (this.screen === 'home') void this.showHome(); },
+            });
+        }
+        return out;
+    }
+
+    /** alone: end the board now with me winning or losing (medals change vs the CPU; no win goes to my stats) */
+    private cheatEnd(win: boolean): void {
+        if (this.mode === 'online' || this.screen !== 'match' || this.over) { toast('No board is being played right now', 2000); return; }
+        const me = this.mode === 'cpu' ? Side.White : this.acting ?? this.state.toMove;
+        const other = me === Side.White ? Side.Black : Side.White;
+        const result = new MatchResult(win ? me : other, 'admin');
+        // a CPU turn or an animation in flight is dropped
+        this.gen++;
+        this.busy = false; this.cpuThinking = false; this.oppActing = false;
+        this.promotion = null; this.handoff = null;
+        this.hand.unlock();
+        this.forfeit = result;
+        if (this.mode === 'cpu') { this.profile = this.profile.afterCpuMatch(result, Side.White, this.rules); this.saveProfile(); }
+        this.clearSelection();
+    }
+
+    /** alone: back to before my last move (vs the CPU, its answer goes too), replayed from the commands */
+    private cheatUndo(): void {
+        if (this.mode === 'online' || this.screen !== 'match' || this.busy || this.promotion || this.handoff) { toast('Wait for the board to settle first', 2000); return; }
+        for (let n = this.commands.length - 1; n > 0; n--) {
+            let st: MatchState;
+            try { st = replay({ setup: this.setup, commands: this.commands.slice(0, n) }, this.lib); } catch { return; }
+            if (st.phase !== MatchPhase.Play) break;   // that would undo the deployment: nothing played to take back
+            if (this.mode === 'cpu' && st.toMove !== Side.White) continue;
+            this.state = st;
+            this.commands = this.commands.slice(0, n);
+            this.forfeit = null;
+            this.clearSelection();
+            this.hand.unlock();
+            this.rebuildPieces();
+            void this.restorePerks();
+            if (this.mode === 'hotseat') this.rig.faceSide(st.toMove);
+            this.refreshHud();
+            return;
+        }
+        toast('No move to take back yet', 2000);
+    }
+
+    /** the bonus tiles a take-back brought back (rebuildPieces only removes the ones taken) */
+    private async restorePerks(): Promise<void> {
+        const gen = this.gen, board = this.board, st = this.state.stadium;
+        if (!board) return;
+        for (let x = 0; x < st.width; x++) for (let y = 0; y < st.height; y++) {
+            const c = new Coord(x, y), p = this.state.perks.get(c);
+            if (!p || this.perkViews.has(c.key)) continue;
+            const view = await perkModel(p as PerkName, this.anims);
+            if (gen !== this.gen || this.board !== board || this.perkViews.has(c.key)) { releaseModel(view, this.anims); if (gen !== this.gen || this.board !== board) return; continue; }
+            view.position.add(toWorld(c));
+            if (y >= st.height / 2) view.rotation.y = Math.PI;
+            useLightSpecular([view], this.specs);
+            board.add(view);
+            this.perkViews.set(c.key, view);
+        }
+    }
+
+    /** my turn, played by the CPU's search (alone or online: it's my own move) */
+    private async cheatBestMove(): Promise<void> {
+        if (!this.myTurn || this.busy || this.promotion || this.handoff || this.state.phase !== MatchPhase.Play) { toast('Only on my turn, once the pieces are deployed', 2000); return; }
+        const gen = this.gen, side = this.state.toMove;
+        this.clearSelection();
+        this.busy = true;
+        this.refreshHud();
+        const res = await this.askCpu({ kind: 'action', log: { setup: this.setup, commands: this.commands.slice() }, side, budgetMs: 1200 });
+        if (gen !== this.gen || this.ended) return;
+        this.busy = false;
+        if (res.kind !== 'action' || this.over || this.state.toMove !== side) { this.refreshHud(); return; }
+        void this.play(this.execLocal(res.command));
+    }
+
+    /** a random legal move for the CPU (the "random moves" power); null = it has none, so let it think */
+    private randomAction(side: Side): CpuResponse | null {
+        const moves = this.state.legalMoves();
+        const m = moves[Math.floor(Math.random() * moves.length)];
+        return m ? { id: 0, kind: 'action', command: moveCommand(side, m), depth: 0 } : null;
+    }
+
+    /** set my saved medals (written through the profile's own JSON) and redraw the main page if it's up */
+    private cheatMedals(medals: number): void {
+        this.profile = this.profile.with({ medals: Math.max(0, Math.floor(medals)) });
+        this.saveProfile();
+        toast(`Medals: ${this.profile.medals}`, 1800);
+        if (this.screen === 'home') void this.showHome();
     }
 
     // ================= the end =================

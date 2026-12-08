@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { CameraRig, Character, Effects, MaterialLib, Sky, WALK, World, type Engine, type QualitySpec, type QualityTier, type Scene, type TouchButton } from '../../engine';
-import type { MatchContext } from '../types';
+import type { Cheat, MatchContext } from '../types';
 import type { Json } from '../../../shared/protocol';
 import { applyCommand, isCommand, type Command } from './core/commands';
 import { TARGET_MODES, type ModifierDef, type TargetMode } from './core/defs';
@@ -16,13 +16,14 @@ import { refund } from './core/economy';
 import { resolveRules } from './core/rules';
 import { createState, step } from './core/sim';
 import type { MatchEvent, State } from './core/state';
-import { levelsOf, maxLevel } from './core/stats';
-import { CATALOG, UNITS, actOf, worldOf } from './content/index';
+import { MAX_LEVEL, MAX_STARS, levelsOf, maxLevel } from './core/stats';
+import { CATALOG, UNITS, WORLDS, actOf, worldOf } from './content/index';
+import { MASTERY } from './content/mastery';
 import { MODIFIERS } from './content/modifiers';
 import { applyMatch } from './meta/rewards';
-import { actOpen, challengesOpen, infiniteOpen } from './meta/progress';
+import { HARD, NORMAL, actOpen, challengesOpen, infiniteOpen } from './meta/progress';
 import { challengeKey, challenges } from './meta/rotation';
-import { readSave, writeSave, SAVE_KEY, type Save } from './meta/save';
+import { newOwned, readSave, writeSave, SAVE_KEY, type Save } from './meta/save';
 import { summon } from './meta/summon';
 import { awaken, buyWithEchoes, choosePerk, goldToNext, loadoutOf, rerollTrait, setTeam, train } from './meta/units';
 import { addPlayer, applySnapshot, snapshot, takeOver } from './net/mirror';
@@ -106,6 +107,10 @@ export class DefenseMatch implements Scene {
     private dirty = false;
     private savedAt = 0;
     private minutes = 0;
+    /** admin powers that stay on (see cheats()), and whether this match used any (then it adds no wins or kills to my stats) */
+    private cheatGod = false;
+    private cheatFast = false;
+    private cheated = false;
     private readonly tmp = { x: 0, z: 0 };
     private readonly v3 = new THREE.Vector3();
     private readonly v2 = new THREE.Vector2();
@@ -328,7 +333,7 @@ export class DefenseMatch implements Scene {
         this.loadWorld(sel.world);
         this.clearViews();
         this.state = createState({ world: w, act, hard: sel.hard, seed, rules: resolveRules(this.modsOf(sel)), catalog: CATALOG, players: players.map((p) => ({ id: p.id, name: p.name, team: p.team })) });
-        this.ended = false; this.acc = 0; this.snapT = 0; this.unitsChanged = true; this.evBuf = [];
+        this.ended = false; this.acc = 0; this.snapT = 0; this.unitsChanged = true; this.evBuf = []; this.cheated = false;
         this.matchStart = performance.now();
         this.picked = -1; this.cardUid = -1;
         const title = act ? `${w.name} · ${act.name}${sel.hard ? ' · Hard' : ''}` : `${w.name} · Infinite`;
@@ -436,9 +441,10 @@ export class DefenseMatch implements Scene {
         const s = this.state!;
         // alone, a pause menu pauses the match
         if (!this.ctx.mesh && this.engine && !this.engine.input.enabled) return;
-        this.acc += dt;
+        this.acc += dt * (this.cheatFast ? 4 : 1);
         while (this.acc >= SIM_DT) {
             this.acc -= SIM_DT;
+            if (this.cheatGod) this.guardBase(s);
             step(s, SIM_DT);
             for (const e of s.events) {
                 this.evBuf.push(e);
@@ -482,9 +488,9 @@ export class DefenseMatch implements Scene {
             });
             this.saved(true);
             this.hello();
-            if (won) this.ctx.stats({ wins: 1, w_defense: 1 });
+            if (won && !this.cheated) this.ctx.stats({ wins: 1, w_defense: 1 });
             const kills = s.report.players[this.ctx.me]?.kills ?? 0;
-            if (kills) this.ctx.stats({ kills: Math.min(kills, 2000) });
+            if (kills && !this.cheated) this.ctx.stats({ kills: Math.min(kills, 2000) });
         }
         const w = worldOf(sel.world);
         const act = sel.act ? actOf(sel.act)?.act : null;
@@ -780,6 +786,120 @@ export class DefenseMatch implements Scene {
         for (const [id, v] of this.enemies) if (!alive.has(id)) { v.root.removeFromParent(); this.enemies.delete(id); }
     }
 
+    // ---------- admin powers ----------
+    /**
+     * The admin panel's powers. My saved progress (currency, units, acts) is mine alone and works anywhere. The match
+     * itself (cash, waves, the base, enemies) is run by the sim, so those powers are left out when I'm not it.
+     */
+    cheats(): Cheat[] {
+        if (this.ctx.watching || this.gone) return [];
+        const out: Cheat[] = [];
+        const s = this.state;
+        if (s && !this.ended && this.isSim) {
+            const run = (fn: (s: State) => void) => () => { const st = this.state; if (!st || this.ended || !this.isSim) return; this.cheated = true; fn(st); this.unitsChanged = true; this.syncMatch(); };
+            out.push(
+                { id: 'cash', label: 'Lots of cash', hint: 'Everyone in the match gets 10,000 cash', act: run((st) => { for (const p of st.players) p.cash += 10000; this.say('+10,000 cash for everyone'); }) },
+                { id: 'maxunits', label: 'Max my placed units', hint: 'Upgrades every unit I placed to its top level, for free', act: run((st) => this.cheatMaxPlaced(st)) },
+                { id: 'kill', label: 'Kill every enemy', hint: 'Every enemy on the map drops at once (no cash for them)', act: run((st) => this.cheatKill(st)) },
+                { id: 'clear', label: 'Clear this wave', hint: 'Kills every enemy and cancels the rest of this wave', act: run((st) => { st.spawns = st.spawns.filter((x) => x.wave !== st.wave); this.cheatKill(st); }) },
+                {
+                    id: 'next', label: 'Next wave now', hint: 'Starts the next wave without waiting',
+                    act: run((st) => { if (st.phase === 'prep' || st.waves === 0 || st.wave < st.waves) st.nextAt = st.t; else this.say('This is the last wave'); }),
+                },
+            );
+            if (s.waves > 0) out.push({ id: 'win', label: 'Win the act', hint: 'Ends the match as won, with the act\'s rewards (no win added to my stats)', act: run((st) => this.cheatWin(st)) });
+            out.push(
+                { id: 'lose', label: 'Lose now', hint: 'The gate falls and the match ends', act: run((st) => { this.cheatGod = false; st.base = 0; }) },
+                { id: 'god', label: 'God base', hint: 'The gate never loses HP and nothing gets through', on: () => this.cheatGod, act: () => { this.cheatGod = !this.cheatGod; } },
+                { id: 'fast', label: 'Fast-forward (4x)', hint: 'The match runs four times as fast', on: () => this.cheatFast, act: () => { this.cheatFast = !this.cheatFast; } },
+            );
+        }
+        const prog = (fn: (sv: Save) => string) => () => {
+            if (this.gone) return;
+            const msg = fn(this.save);
+            // through the save's own reader, so whatever was changed lands in a valid save
+            this.save = readSave(writeSave(this.save));
+            this.saved(true);
+            this.hello();
+            this.say(msg);
+        };
+        out.push(
+            {
+                id: 'currency', label: 'Lots of currency', hint: '100,000 gems, a million gold, 100 Trait Crystals, 10,000 Echoes and 100 of every material',
+                act: prog((sv) => {
+                    sv.gems += 100000; sv.gold += 1000000; sv.crystals += 100; sv.echoes += 10000;
+                    for (const w of WORLDS) sv.mats[w.material.id] = (sv.mats[w.material.id] ?? 0) + 100;
+                    return 'Currency added';
+                }),
+            },
+            {
+                id: 'units', label: 'Unlock every unit', hint: 'Adds every unit to my collection',
+                act: prog((sv) => { let n = 0; for (const id of UNITS.keys()) if (!sv.units[id]) { sv.units[id] = newOwned(); n++; } return n ? `${n} units unlocked` : 'I already own every unit'; }),
+            },
+            {
+                id: 'maxlevels', label: 'Max every unit', hint: `Level ${MAX_LEVEL}, ${MAX_STARS} stars, every mastery tier and awakened, for every unit I own`,
+                act: prog((sv) => {
+                    const td = MASTERY[MASTERY.length - 1]?.takedowns ?? 0;
+                    for (const [id, u] of Object.entries(sv.units)) {
+                        u.lv = MAX_LEVEL; u.xp = 0; u.st = MAX_STARS; u.td = Math.max(u.td, td); u.mg = true;
+                        u.aw = UNITS.get(id)?.awaken !== undefined;
+                    }
+                    return 'Every unit I own is maxed';
+                }),
+            },
+            {
+                id: 'acts', label: 'Open every act', hint: 'Marks every act cleared on Normal and Hard: opens Hard, Infinite and challenges',
+                act: prog((sv) => { for (const w of WORLDS) for (const a of w.acts) sv.clears[a.id] = NORMAL | HARD; return 'Every act is open'; }),
+            },
+        );
+        return out;
+    }
+
+    /** god base, before each step: the gate is topped up and anyone about to walk through it is taken off the map */
+    private guardBase(s: State): void {
+        this.cheated = true;
+        s.base = s.baseMax;
+        for (const e of s.enemies) {
+            const path = s.paths[e.path];
+            if (!e.dead && path && e.dist + e.speed * SIM_DT * 3 >= path.length) { e.dead = true; s.events.push({ k: 'die', eid: e.id, x: e.x, z: e.z, boss: e.boss, by: null }); }
+        }
+    }
+
+    private cheatKill(s: State): void {
+        let n = 0;
+        for (const e of s.enemies) if (!e.dead) { e.dead = true; n++; s.events.push({ k: 'die', eid: e.id, x: e.x, z: e.z, boss: e.boss, by: null }); }
+        this.say(n ? `${n} enemies gone` : 'No enemies on the map');
+    }
+
+    /** every unit I placed, upgraded through the game's own command until it can't go higher (the cash is given) */
+    private cheatMaxPlaced(s: State): void {
+        const me = s.players.find((p) => p.id === this.ctx.me);
+        if (!me) return;
+        let n = 0;
+        for (const u of s.units) {
+            if (u.owner !== this.ctx.me) continue;
+            for (let i = 0; i < 12; i++) {
+                const cost = upgradeCost(s, u);
+                if (cost === null) break;
+                me.cash += cost;
+                if (!applyCommand(s, { c: 'upgrade', p: this.ctx.me, uid: u.uid }).ok) { me.cash -= cost; break; }
+                n++;
+            }
+        }
+        this.say(n ? `${n} upgrades done` : 'Nothing to upgrade: place some units first');
+    }
+
+    /** the act ends as won, the way the rules end it (sim.ts end()) */
+    private cheatWin(s: State): void {
+        s.spawns = [];
+        s.enemies = [];
+        s.phase = 'won';
+        s.report.won = true;
+        s.report.waves = s.waves;
+        s.report.seconds = Math.round(s.t);
+        s.events.push({ k: 'end', won: true });
+    }
+
     // ---------- the HUD ----------
     private syncHub(): void {
         defenseHud.setState({
@@ -932,6 +1052,7 @@ export class DefenseMatch implements Scene {
     dispose(): void {
         if (this.gone) return;
         this.gone = true;
+        this.cheatGod = this.cheatFast = false;
         const mins = Math.floor((performance.now() - (this.matchStart || performance.now())) / 60000);
         if (mins > 0 && this.minutes === 0) this.ctx.stats({ mins });
         this.saved(true);

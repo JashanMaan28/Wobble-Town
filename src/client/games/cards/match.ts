@@ -19,10 +19,10 @@ import type { TownScene } from '../../town/town';
 import type { Off } from '../../net/types';
 import type { Json } from '../../../shared/protocol';
 import { toast } from '../../state/hud';
-import type { MatchContext, RosterEntry } from '../types';
+import type { Cheat, MatchContext, RosterEntry } from '../types';
 import { CSX, CSZ, CS_TOP, CS_TURN, SEATS, standSpot } from './consts';
 import { seatOf, turnTable } from './roster';
-import { claimWords, rankOf, RANKS, sortHand, Table, type Ev, type PubState, type SeatIn } from './rules';
+import { claimWords, isOk, rankOf, RANKS, sortHand, Table, type Ev, type PubState, type SeatIn } from './rules';
 import { playCardSound, type CardSound } from './sound';
 import { CAFE } from './spot';
 import { cardsActions, cardsLive, cardsStore, resetCardsHud, type Badge, type ResultRow, type Seg } from './store';
@@ -100,6 +100,10 @@ export class CardsMatch {
     private spinN = 0;
     private revN = 0;
     private lastCall: { rank: number; c: number[] } | null = null;
+    /** admin powers that stay on (see cheats()) */
+    private cheatLucky = false;
+    private cheatTrust = false;
+    private cheatClock = false;
 
     constructor(readonly ctx: MatchContext) {
         this.engine = ctx.engine;
@@ -211,6 +215,7 @@ export class CardsMatch {
         this.hiddenTags.clear();
         this.view.dispose();
         this.later = [];
+        this.cheatLucky = this.cheatTrust = this.cheatClock = false;
         resetCardsHud();
         for (const k of Object.keys(cardsActions) as (keyof typeof cardsActions)[]) cardsActions[k] = () => {};
     }
@@ -445,6 +450,69 @@ export class CardsMatch {
         this.flushSim();
     }
 
+    // ---------- admin powers ----------
+    /**
+     * The admin panel's powers. They act on the whole truth (every hand, the bots, the timeline), which only the
+     * dealer holds: alone, or online as the sim. A player who isn't the sim, or someone watching, gets none.
+     */
+    cheats(): Cheat[] {
+        if (this.watching || !this.T || this.disposed) return [];
+        const act = (fn: (T: Table) => void) => () => { const T = this.T; if (!T || this.disposed) return; fn(T); this.flushSim(); this.refresh(); };
+        return [
+            { id: 'hands', label: 'Show every hand', hint: 'Writes everyone else\'s cards into the table log', act: act((T) => this.cheatHands(T)) },
+            { id: 'peek', label: 'Peek at the last play', hint: 'Shows the cards under the last claim, and whether it was a bluff', act: act((T) => this.cheatPeek(T)) },
+            {
+                id: 'stack', label: 'Deal me a winning hand', hint: 'Swaps my off-rank cards for table-rank ones, so every claim I make is true',
+                act: act((T) => { if (!T.stackHand(this.mySeat)) toast('Nothing to swap: my hand is already all good (or I\'m out)', 2400); }),
+            },
+            {
+                id: 'skip', label: 'Skip this turn', hint: 'Whoever is playing now passes without playing a card',
+                act: act((T) => {
+                    const s = T.d.turn;
+                    if (T.skipTurn()) this.logLine([{ t: `${this.nm(s)} ${this.v(s, 'skip')} a turn (admin)` }]);
+                    else toast('There is no turn to skip right now', 2000);
+                }),
+            },
+            {
+                id: 'win', label: 'Win the game', hint: 'Everyone else gets jellied at once and I win (no win added to my stats)',
+                act: act((T) => {
+                    const sent = this.statsSent;
+                    this.statsSent = true;   // a forced win isn't counted
+                    if (!T.forceWin(this.mySeat)) { this.statsSent = sent; toast('The game is already over, or I\'m out', 2000); }
+                }),
+            },
+            { id: 'lucky', label: 'Lucky Jelly Dial', hint: 'My spins of the Jelly Dial never hit', on: () => this.cheatLucky, act: () => { this.cheatLucky = !this.cheatLucky; } },
+            { id: 'trust', label: 'Bots never call bluff', hint: 'Bots believe every claim, unless they have to call', on: () => this.cheatTrust, act: () => { this.cheatTrust = !this.cheatTrust; } },
+            { id: 'clock', label: 'No turn timer', hint: 'My turn never runs out', on: () => this.cheatClock, act: () => { this.cheatClock = !this.cheatClock; } },
+        ];
+    }
+
+    /** the toggles, handed to the table before every step (it may be a new table: a rematch, a takeover) */
+    private applyCheats(T: Table): void {
+        T.cheat.lucky = this.cheatLucky ? this.mySeat : -1;
+        T.cheat.trusting = this.cheatTrust;
+        // no turn timer: my clock is wound back up before it runs out (and sent, so the bar refills)
+        if (this.cheatClock && T.d.ph === 'turn' && T.d.turn === this.mySeat && T.d.tl < 2) { T.d.tl = CS_TURN; T.dirty = true; }
+    }
+
+    private cheatHands(T: Table): void {
+        const others = T.players.filter((p) => p.s !== this.mySeat && !p.out);
+        if (!others.length) { toast('Nobody else holds cards', 2000); return; }
+        for (const p of others) {
+            const segs: Seg[] = [{ t: `${p.nm}: `, c: 'b' }];
+            if (p.hand.length) for (const c of sortHand(p.hand)) segs.push({ icon: rankOf(c) });
+            else segs.push({ t: 'no cards' });
+            this.logLine(segs);
+        }
+    }
+
+    private cheatPeek(T: Table): void {
+        const L = T.last;
+        if (!L) { toast('Nothing on the pile yet', 2000); return; }
+        const liar = L.cards.some((c) => !isOk(c, T.d.rank));
+        this.logLine([{ t: `${this.nm(L.s)}: ` }, ...L.cards.map((c): Seg => ({ icon: rankOf(c) })), { t: liar ? ' · a bluff' : ' · all true', c: liar ? 'berry' : 'leaf' }]);
+    }
+
     // ---------- every step ----------
     private step(dt: number, input: Input): void {
         if (this.disposed) return;
@@ -463,6 +531,7 @@ export class CardsMatch {
         const T = this.T;
         if (T) {
             const paused = !this.online && !input.enabled;   // alone, a menu is open
+            this.applyCheats(T);
             if (!paused) T.step(dt);
             this.flushSim();
         }

@@ -446,6 +446,81 @@ describe('admin', () => {
         adm.send({ t: 'a', a: 'logout' });
         expect(await adm.next('admin', m => !!m.out)).toMatchObject({ ok: false, out: true });
     });
+
+    it('admin powers: Wobux, freeze, launch, bring everyone, the clock, world events, vanish and the badge, rooms', async () => {
+        const w = freshWorld();
+        const A = await account(), T = await account();
+        const [adm, wadm] = await Client.join(w, { tok: A.tok });
+        const [t, wt] = await Client.join(w, { tok: T.tok });
+        const [g] = await Client.join(w, {});
+        adm.send({ t: 'alogin', pw: 'test-admin-pw' });
+        const ok = await adm.next('admin');
+        expect(ok.state!.you).toEqual({ hid: false, badge: false });
+        expect(ok.state!.world).toEqual({ grav: 1, speed: 1, jump: 1 });
+        expect(ok.state!.clock).toBeNull();
+
+        // Wobux: to an online player (they hear), by username, and never below 0
+        adm.send({ t: 'a', a: 'wobux', id: wt.id, n: 250 });
+        expect(await t.next('afx')).toEqual({ t: 'afx', k: 'wobux', n: 250, delta: 250 });
+        expect((await adm.next('admin', m => !!m.note?.startsWith('Gave'))).note).toBe(`Gave 250 Wobux to @${T.u} · they have 250 now`);
+        adm.send({ t: 'a', a: 'wobux', u: T.u.toUpperCase(), n: -1000 });
+        expect(await t.next('afx')).toEqual({ t: 'afx', k: 'wobux', n: 0, delta: -1000 });
+        adm.send({ t: 'a', a: 'wobux', u: 'nobody_here_x', n: 5 });
+        expect((await adm.next('admin', m => m.note === 'No account called that')).ok).toBe(true);
+
+        // freeze one, then everyone (admins never), and it shows in the player list
+        adm.send({ t: 'a', a: 'freeze', id: wt.id, on: true });
+        expect(await t.next('afx')).toEqual({ t: 'afx', k: 'freeze', on: true });
+        expect((await adm.next('admin', m => !!m.note?.startsWith('Froze'))).state!.players.find(p => p.id === wt.id)!.frozen).toBe(true);
+        adm.send({ t: 'a', a: 'freeze', id: '*', on: false });
+        expect(await t.next('afx')).toEqual({ t: 'afx', k: 'freeze', on: false });
+        expect((await g.next('afx')).k).toBe('freeze');
+        await adm.none('afx', 100);
+
+        adm.send({ t: 'a', a: 'launch', id: wt.id, power: 9 });
+        expect(await t.next('afx')).toEqual({ t: 'afx', k: 'launch', power: 4 });
+        adm.send({ t: 'a', a: 'slay', id: '*' });
+        expect(await t.next('afx')).toEqual({ t: 'afx', k: 'slay' });
+        adm.send({ t: 'a', a: 'whisper', id: wt.id, text: 'hi there' });
+        expect(await t.next('afx')).toEqual({ t: 'afx', k: 'note', text: 'hi there', by: wadm.you.name });
+        adm.send({ t: 'a', a: 'bringall', x: 10, y: 1, z: 20 });
+        const tp = await t.next('tp');
+        expect(Math.hypot(tp.x - 10, tp.z - 20)).toBeCloseTo(5);
+        await adm.none('tp', 100);
+
+        // the clock and a world event reach everyone, and newcomers get them too
+        adm.send({ t: 'a', a: 'time', min: 1500, stop: true });
+        expect(await t.next('afx')).toEqual({ t: 'afx', k: 'time', min: 60, stop: true });
+        adm.send({ t: 'a', a: 'world', grav: 0.25, speed: 99, jump: 2 });
+        expect(await t.next('afx')).toEqual({ t: 'afx', k: 'world', grav: 0.25, speed: 5, jump: 2 });
+        const [late] = await Client.join(w, {});
+        expect(await late.next('afx')).toEqual({ t: 'afx', k: 'world', grav: 0.25, speed: 5, jump: 2 });
+        expect(await late.next('afx')).toEqual({ t: 'afx', k: 'time', min: 60, stop: true });
+
+        // vanish: others hear, my movement stops reaching them, newcomers see the flag; the badge too
+        adm.send({ t: 'a', a: 'vanish', on: true });
+        expect(await t.next('pflag')).toEqual({ t: 'pflag', id: wadm.id, hid: true, adm: false });
+        adm.send({ t: 'a', a: 'badge', on: true });
+        expect(await t.next('pflag')).toEqual({ t: 'pflag', id: wadm.id, hid: true, adm: true });
+        const [, wl2] = await Client.join(w, {});
+        expect(wl2.players.find(p => p.id === wadm.id)).toMatchObject({ hid: true, adm: true });
+        expect((await adm.next('admin', m => m.note === 'Admin badge on')).state!.you).toEqual({ hid: true, badge: true });
+
+        // rooms: end a match, close a room
+        t.send({ t: 'rjoin', g: 'kart' });
+        const r = (await t.next('room')).r!;
+        t.send({ t: 'rstart', roster: [] });
+        await t.next('rstart');
+        adm.send({ t: 'a', a: 'endroom', g: 'kart', room: r.id });
+        expect(await t.next('rend')).toEqual({ t: 'rend', res: null });
+        adm.send({ t: 'a', a: 'closeroom', g: 'kart', room: r.id });
+        expect(await t.next('room', m => m.r === null)).toEqual({ t: 'room', r: null });
+        expect((await adm.next('admin', m => !!m.note?.startsWith('Closed'))).ok).toBe(true);
+
+        // logging out drops the vanish and the badge
+        adm.send({ t: 'a', a: 'logout' });
+        expect(await t.next('pflag')).toEqual({ t: 'pflag', id: wadm.id, hid: false, adm: false });
+    });
 });
 
 describe('taking over the old game\'s storage', () => {

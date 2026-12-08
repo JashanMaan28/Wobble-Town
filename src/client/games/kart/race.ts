@@ -91,6 +91,8 @@ export class Race {
     hzPrefix = 'x';
     /** whose karts count as "near" for sounds and rubber banding: mine, else the one being watched */
     focus: Racer | null = null;
+    /** admin power: my kart drives through the others without bumping */
+    ghost = false;
     private lastLight = 4;
 
     constructor(readonly track: Track, readonly laps: number, speed: SpeedId, readonly hooks: RaceHooks) {
@@ -151,7 +153,7 @@ export class Race {
             if (k.mine) { const t = this.track.t[k.idx], fd = Math.sin(k.h) * t.x + Math.cos(k.h) * t.z; k.wrongT = fd < -0.35 && Math.abs(k.speed) > 6 ? k.wrongT + dt : 0; }
         }
         const R = this.racers;
-        for (let a = 0; a < R.length; a++) for (let b = a + 1; b < R.length; b++) { const A = R[a], B = R[b]; if (A.left || B.left) continue; if (A.local || B.local) this.collide(A, B); }
+        for (let a = 0; a < R.length; a++) for (let b = a + 1; b < R.length; b++) { const A = R[a], B = R[b]; if (A.left || B.left) continue; if (this.ghost && (A.mine || B.mine)) continue; if (A.local || B.local) this.collide(A, B); }
         this.updateHazards(dt);
     }
 

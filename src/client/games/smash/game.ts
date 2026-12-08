@@ -128,6 +128,13 @@ const num = (v: Json | undefined, d = 0): number => (typeof v === 'number' && Nu
 const nums = (v: Json | undefined, n: number): number[] | null => Array.isArray(v) && v.length >= n && v.slice(0, n).every((x) => typeof x === 'number' && Number.isFinite(x)) ? (v as number[]).slice(0, n) : null;
 const SHOTS: readonly string[] = ['smash', 'drive', 'lob', 'lift', 'set', 'serve'];
 
+/**
+ * Admin powers (the admin panel's Powers tab; the list is in cheats.ts). They change only my own player, except
+ * `freeze`, which holds the other side's players this game runs (the bots, so only on the sim's game).
+ */
+export interface SmashCheats { noCd: boolean; fast: boolean; charge: boolean; immune: boolean; freeze: boolean }
+export const noCheats = (): SmashCheats => ({ noCd: false, fast: false, charge: false, immune: false, freeze: false });
+
 /** the prediction of the current flight, step by step */
 export interface Pred { n: number; xs: Float32Array; ys: Float32Array; zs: Float32Array; t0: number; land: { x: number; z: number }; landN: number; claim: [Ent | null, Ent | null] }
 
@@ -159,6 +166,8 @@ export class SmashGame {
     shake = 0;
     /** a bot plays me (tests, and a player who wants to watch the bots) */
     auto = false;
+    /** admin powers that are switched on (the scene hands in its own, so they last through a rematch) */
+    cheat: SmashCheats = noCheats();
     readonly sh: Ball = { ...newShuttle(), held: null, n: 0, down: false };
     readonly pred: Pred = { n: 0, xs: new Float32Array(600), ys: new Float32Array(600), zs: new Float32Array(600), t0: 0, land: { x: 0, z: 0 }, landN: 0, claim: [null, null] };
     /** where I look (camera angle `a`, 0 = toward -z on my side's view, and pitch) — set by the scene every step */
@@ -391,7 +400,7 @@ export class SmashGame {
 
     fx(e: Ent, kind: string, send: boolean): void {
         if (send) this.send({ k: 'FX', i: e.i, kd: kind, x: r2(e.p.x), z: r2(e.p.z) });
-        const opp = this.team(1 - e.team), mates = this.team(e.team);
+        const opp = this.team(1 - e.team).filter((q) => !(q.mine && this.cheat.immune)), mates = this.team(e.team);
         if (kind === 'freeze') {
             for (const q of opp) {
                 q.frozenT = 1.5;
@@ -497,6 +506,7 @@ export class SmashGame {
         const serving = this.phase === 'serve' && this.sh.held === e;
         if (down && (e.swingCD > 0 || e.charging) && !serving) down = false;   // still recovering from the last swing
         if (down) { e.charging = true; e.chargeT = 0; }   // press: charge · release: swing
+        if (e.charging && this.cheat.charge) e.chargeT = Math.max(e.chargeT, CHARGE_T);
         if (e.charging) {
             const b = e.chargeT; e.chargeT += dt;
             if (b < CHARGE_T && e.chargeT >= CHARGE_T) { this.snd('charged'); this.burst(e.p.x, 1.2, e.p.z, 12, '#f1c40f', 2, 2, 0.4, 0); }
@@ -532,8 +542,9 @@ export class SmashGame {
     move(e: Ent, dt: number, ctl: { mx: number; mz: number; jump: boolean }, shiftLock: boolean): void {
         e.hitCD = Math.max(0, e.hitCD - dt); e.dashCD = Math.max(0, e.dashCD - dt); e.powerCD = Math.max(0, e.powerCD - dt);
         e.slowT = Math.max(0, e.slowT - dt); e.boostT = Math.max(0, e.boostT - dt);
+        if (e.mine && this.cheat.noCd) { e.dashCD = 0; e.powerCD = 0; e.swingCD = 0; e.setCD = 0; }
         const b = e.body;
-        let spd = SPEED * SMS * (e.slowT > 0 ? 0.55 : 1) * (e.boostT > 0 ? 1.4 : 1) * (e.charging ? 0.6 : 1);
+        let spd = SPEED * SMS * (e.slowT > 0 ? 0.55 : 1) * (e.boostT > 0 ? 1.4 : 1) * (e.charging ? 0.6 : 1) * (e.mine && this.cheat.fast ? 1.6 : 1);
         let wx = 0, wz = 0;
         if (e.frozenT > 0) { e.frozenT -= dt; b.vx = b.vz = 0; }
         else if (e.dashT > 0) {
@@ -581,6 +592,8 @@ export class SmashGame {
         if (st === 'serve' || st === 'rally') this.clock += dt;
         if (st === 'point' && this.stateT > POINT_T) { this.resetPositions(); this.phase = 'serve'; this.stateT = 0; }
         if (st === 'ending' && this.stateT > ENDING_T && this.isSim) this.simEnd();
+        const me = this.me;
+        if (this.cheat.freeze && me) for (const e of this.ents) if (e.local && !e.mine && e.team !== me.team) e.frozenT = Math.max(e.frozenT, 0.1);
         for (const e of this.ents) {
             if (!e.local || e.gone) continue;
             let ctl;

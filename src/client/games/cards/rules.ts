@@ -139,6 +139,8 @@ export class Table {
     resultsFor: number;
     /** the results have been up long enough */
     finished = false;
+    /** admin powers (match.ts sets them): a seat whose Jelly Dial never hits (-1 = nobody), and bots that never call bluff unless they must */
+    cheat = { lucky: -1, trusting: false };
 
     constructor(roster: SeatIn[], private rng: Rng, opts: { resultsFor?: number; gid?: number } = {}) {
         const pl: (Player | null)[] = [null, null, null, null];
@@ -233,7 +235,7 @@ export class Table {
         const D = this.d, p = D.pl[s];
         if (!p || p.out) { this.after(s); return; }   // they left during the reveal
         p.dk++;
-        const k = Math.min(6, p.dk), hit = this.rng() < k / 6, slot = hit ? (this.rng() * k) | 0 : k + ((this.rng() * (6 - k)) | 0);
+        const k = Math.min(6, p.dk), hit = this.rng() < k / 6 && s !== this.cheat.lucky, slot = hit ? (this.rng() * k) | 0 : k + ((this.rng() * (6 - k)) | 0);
         const sp: Spin = { s, k, hit: hit ? 1 : 0, slot };
         this.ev({ e: 'spin', ...sp });
         D.sp = sp; D.lo = s;
@@ -321,7 +323,63 @@ export class Table {
 
     private botTurn(p: Player): void {
         const m = botMove(this, p, this.rng);
-        if (m.a === 'call') this.call(p.s); else this.play(p.s, m.c);
+        if (m.a === 'call' && this.cheat.trusting && !this.d.must) {
+            // admin power: bots believe everyone, so they play a card instead (a good one if they have it)
+            const good = p.hand.filter((c) => isOk(c, this.d.rank));
+            this.play(p.s, [good[0] ?? p.hand[0]!]);
+        } else if (m.a === 'call') this.call(p.s); else this.play(p.s, m.c);
+    }
+
+    // ---------- admin powers (match.ts cheats) ----------
+
+    /** the player whose turn it is passes without playing; false = nobody else can take the turn */
+    skipTurn(): boolean {
+        const D = this.d;
+        if (D.ph !== 'turn') return false;
+        const nx = this.nextSeat(D.turn);
+        if (nx < 0 || nx === D.turn) return false;
+        this.turnAt(nx);
+        return true;
+    }
+
+    /**
+     * Seat s swaps its off-rank cards for table-rank (or wild) ones: first from the cards nobody was dealt, then from
+     * the other hands (who get the off-rank card back), so the deck stays whole. False = nothing to swap.
+     */
+    stackHand(s: number): boolean {
+        const D = this.d, me = D.pl[s];
+        if (!me || me.out || !me.hand.length || (D.ph !== 'turn' && D.ph !== 'deal')) return false;
+        const used = new Set([...this.players.flatMap((p) => p.hand), ...D.pile.flatMap((q) => q.cards)]);
+        const spare = [...Array(DECK).keys()].filter((c) => !used.has(c) && isOk(c, D.rank));
+        let changed = false;
+        for (let i = 0; i < me.hand.length; i++) {
+            const c = me.hand[i]!;
+            if (isOk(c, D.rank)) continue;
+            const free = spare.pop();
+            if (free !== undefined) { me.hand[i] = free; changed = true; continue; }
+            const from = this.players.find((q) => q.s !== s && q.hand.some((x) => isOk(x, D.rank)));
+            if (!from) break;
+            const j = from.hand.findIndex((x) => isOk(x, D.rank));
+            me.hand[i] = from.hand[j]!; from.hand[j] = c;
+            this.handChanged(from);
+            changed = true;
+        }
+        if (changed) this.handChanged(me);
+        return changed;
+    }
+
+    /** everyone but seat s gets jellied at once, and s wins */
+    forceWin(s: number): boolean {
+        const D = this.d, w = D.pl[s];
+        if (!w || w.out || D.ph === 'over' || D.ph === 'res') return false;
+        for (const p of this.alive()) {
+            if (p.s === s) continue;
+            p.out = 1; p.hand = []; D.order.push(p.nm);
+            this.handChanged(p);
+            this.ev({ e: 'dunk', s: p.s });
+        }
+        this.over();
+        return true;
     }
 
     /** what everyone may see */

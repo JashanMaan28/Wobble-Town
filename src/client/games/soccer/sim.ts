@@ -289,6 +289,15 @@ function goalScored(s: SoccerState, side: Team, bi: number): void {
     s.ev.push({ k: 'goal', side, b: bi, x: b.x, y: b.y, sc: [s.score[0], s.score[1]], streak: s.streak });
 }
 
+/** admin power: a goal for `side` right now, as if the first ball went in (the sim only) */
+export function forceGoal(s: SoccerState, side: Team): void {
+    if (s.phase === 'over' || s.phase === 'goal' || !s.balls.length) return;
+    s.duel = null; s.lockFrames = 0; s.lockBall = -1; s.lockPair = null;
+    const b = s.balls[0];
+    b.x = side === 1 ? s.fieldW - GOAL_W / 2 : GOAL_W / 2; b.y = GROUND - b.radius; b.vx = 0; b.vy = 0;
+    goalScored(s, side, 0);
+}
+
 export function endMatch(s: SoccerState): void {
     s.phase = 'over';
     s.winner = s.score[0] > s.score[1] ? 1 : 2;

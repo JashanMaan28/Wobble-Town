@@ -9,7 +9,7 @@ import { clamp, lerp } from '../../engine/math';
 import { planeColor } from '../../town/vehicles/planePhysics';
 import { VehicleParts, type PlaneMesh } from '../../town/vehicles/models';
 import type { Json } from '../../../shared/protocol';
-import type { MatchContext, RosterEntry } from '../types';
+import type { Cheat, MatchContext, RosterEntry } from '../types';
 import { fmtClock, LOAD_GRACE, RESULTS_HOLD, TEAM_COL, TEAM_NAME, WG_GUN_DMG, WG_HP, WG_MIS_DMG, WG_MAPS } from './constants';
 import { fwd, makePlane, type Plane } from './flight';
 import { WingsFx } from './fx';
@@ -103,6 +103,8 @@ export class WingsMatch implements Scene {
     private flash = 0;
     private pastSims = new Set<string>();
     private hudKey = '';
+    // admin powers that stay on (see cheats())
+    private cheat = { god: false, boost: false, ammo: false, lock: false, calm: false };
 
     constructor(readonly ctx: MatchContext) {
         this.cfg = readCfg(ctx.cfg);
@@ -301,6 +303,7 @@ export class WingsMatch implements Scene {
         if (this.online && ctx.room) R.syncClock(this.elapsed());
         this.poseRemotes();
         const my = this.watching || !R.me ? NO_INPUT : this.readInput();
+        if (!this.watching) this.applyCheats();
         // tests: a bot flies me (the rules treat my plane as a bot for this step)
         if (this.auto && R.me) { R.me.mine = false; R.step(dt, NO_INPUT); R.me.mine = true; }
         else R.step(dt, my);
@@ -733,7 +736,62 @@ export class WingsMatch implements Scene {
         return out;
     }
 
+    // ---------- admin powers ----------
+    /** the admin panel's list (read again every time it draws). Bots, the score and the end belong to the sim. */
+    cheats(): Cheat[] {
+        const R = this.rules, me = R.me, C = this.cheat;
+        if (this.watching || !me || R.phase === 'over') return [];
+        const sim = this.sim(), fight = R.phase === 'fight';
+        const flag = (id: keyof typeof C, label: string, hint: string, act?: () => void): Cheat => ({ id, label, hint, on: () => C[id], act: () => { C[id] = !C[id]; act?.(); } });
+        const out: Cheat[] = [
+            flag('god', 'God mode', 'No damage, and the ground bounces you back up'),
+            flag('boost', 'Endless boost', 'The boost tank never runs dry'),
+            flag('ammo', 'Endless ammo', 'Guns never overheat; missiles and flares have no cooldown'),
+            flag('lock', 'Instant lock', 'Missile lock is full the moment an enemy is near your nose'),
+        ];
+        if (sim) out.push(flag('calm', 'Calm bots', 'Bots stop chasing and shooting and just fly straight on', () => { if (!C.calm) for (const p of this.rules.planes) if (!p.human) p.bot.hold = false; }));
+        if (R.phase === 'intro' && !this.online) out.push({ id: 'go', label: 'Skip countdown', hint: 'Start the fight now', act: () => { if (this.rules.phase === 'intro') this.rules.introT = 0; } });
+        if (me.alive) out.push({ id: 'fix', label: 'Repair', hint: 'Back to full health', act: () => { const e = this.rules.me; if (e?.alive) e.hp = WG_HP; } });
+        else if (!me.left) out.push({ id: 'respawn', label: 'Respawn now', hint: 'Skip the wait after being shot down', act: () => { const e = this.rules.me; if (e && !e.alive && !e.left) e.respawnT = 0; } });
+        if (sim && fight) {
+            out.push(
+                { id: 'kill', label: 'Shoot down bots', hint: 'Every enemy bot in the air goes down; the kills are yours', act: () => {
+                    const D = this.rules, e = D.me; if (!this.sim() || D.phase !== 'fight' || !e) return;
+                    for (const p of D.planes) {
+                        if (D.phase !== 'fight') break;   // the kills just won it
+                        if (!p.human && p.local && p.alive && !p.left && D.enemy(e, p)) D.die(p, e.i);
+                    }
+                } },
+                { id: 'win', label: 'Win the match', hint: 'Jump to the kill target and end the match', act: () => {
+                    const D = this.rules, e = D.me; if (!this.sim() || D.phase !== 'fight' || !e) return;
+                    if (D.mode === 'teams') { const t = e.team === 1 ? 1 : 0; D.score[t] = Math.max(D.score[t], D.target); }
+                    else e.kills = Math.max(e.kills, D.target);
+                    D.checkEnd();
+                } },
+                { id: 'end', label: 'End the match', hint: 'Stop now with the score as it is', act: () => {
+                    const D = this.rules; if (!this.sim() || D.phase === 'over') return;
+                    const rows = D.rows(), sc: [number, number] = [D.score[0], D.score[1]];
+                    D.hooks.send?.({ k: 'over', rows, sc });
+                    D.finish(rows, sc);
+                } },
+            );
+        }
+        return out;
+    }
+
+    /** the toggles, once a step before the rules move */
+    private applyCheats(): void {
+        const R = this.rules, me = R.me, C = this.cheat;
+        R.god = C.god;
+        if (C.calm && this.sim()) for (const p of R.planes) if (!p.human) p.bot.hold = true;
+        if (!me || !me.alive) return;
+        if (C.boost) me.boost = 1;
+        if (C.ammo) { me.heat = 0; me.overheat = false; me.misCd = 0; me.flareCd = 0; }
+        if (C.lock && me.lockC) me.lockT = 1;
+    }
+
     dispose(): void {
+        this.cheat = { god: false, boost: false, ammo: false, lock: false, calm: false };
         if (!this.watching && this.playSecs >= 30) this.ctx.stats({ mins: Math.max(1, Math.round(this.playSecs / 60)) });
         for (const off of this.offs) off();
         this.offs = [];

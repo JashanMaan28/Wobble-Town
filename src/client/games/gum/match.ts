@@ -6,14 +6,14 @@
 
 import * as THREE from 'three';
 import { CameraRig, Character, Effects, GRAV, MaterialLib, Sky, WALK, World, signTex, type Engine, type QualitySpec, type QualityTier, type Scene, type Solid, type TouchButton } from '../../engine';
-import type { MatchContext } from '../types';
+import type { Cheat, MatchContext } from '../types';
 import type { Json } from '../../../shared/protocol';
 import {
     AIR_SPEED, FLAVORS, GUMS, ISLE, PUFF, THICK, ZONES, bubbleFor, bubbleRadius, cloudsOf, firstVisit, jumpArc, jumpHeight, pickupValue, readSave, rebirthCoins, rebirthCost,
     rebirthPuff, rebirthZone, sellValue, short, zonePos, type Save,
 } from './data';
 import {
-    EGGS, FUSE, MAX_EQUIPPED, RARITY, SHINY_CHANCE, SLOT_PRICES, bestPets, maxPets, petById, petCode, petMult, rank, readCode, rollPet, type Pet, type PetInst,
+    EGGS, FUSE, MAX_EQUIPPED, PETS, RARITY, SHINY_CHANCE, SLOT_PRICES, bestPets, maxPets, petById, petCode, petMult, rank, readCode, rollPet, type Pet, type PetInst,
 } from './pets';
 import { PetTrail, freePet, makePet } from './petMesh';
 import { gumActions, gumHud, initialHud, resetActions, type PetsTab, type ShopTab } from './store';
@@ -85,6 +85,8 @@ export class GumMatch implements Scene {
     private msgId = 0;
     private t = 0;
     private gone = false;
+    /** admin power: the bubble is kept full */
+    private cheatFull = false;
     private readonly tmp = { x: 0, z: 0 };
     private readonly v3 = new THREE.Vector3();
     private readonly cTop = new THREE.Color();
@@ -732,6 +734,50 @@ export class GumMatch implements Scene {
         this.sync();
     }
 
+    // ---------- admin powers ----------
+    /** the admin panel's powers. Everyone in Wobble Gum runs only themselves, so they all work alone and online. */
+    cheats(): Cheat[] {
+        if (this.ctx.watching || this.gone || !this.me) return [];
+        const s = this.save, last = ZONES.length - 1;
+        const done = (msg: string) => { this.say(msg); this.engine?.sound.spawn(); this.sync(); this.writeSave(true); };
+        return [
+            { id: 'coins', label: 'Lots of coins', hint: 'Adds a trillion coins', act: () => { this.earn(1e12); done('A trillion coins'); } },
+            {
+                id: 'gear', label: 'Best flavour and gum', hint: `${FLAVORS[FLAVORS.length - 1]!.name} and ${GUMS[GUMS.length - 1]!.name}`,
+                act: () => {
+                    s.flavor = FLAVORS.length - 1; s.gum = GUMS.length - 1; this.fullSaid = false;
+                    const f = FLAVORS[s.flavor]!;
+                    this.ballMat.color.set(f.col); this.ballMat.emissive.set(f.col);
+                    this.setArc();
+                    done('The best flavour and gum');
+                },
+            },
+            { id: 'fill', label: 'Fill my bubble', hint: 'Blows my bubble up to the flavour\'s limit at once', act: () => { this.fillBubble(); done('Bubble full'); } },
+            { id: 'full', label: 'Bubble always full', hint: 'My bubble refills by itself, even after selling it', on: () => this.cheatFull, act: () => { this.cheatFull = !this.cheatFull; } },
+            { id: 'isles', label: 'Unlock every island', hint: 'Every island opens for warping (no first-visit coins)', act: () => { s.top = last; done('Every island is open'); } },
+            { id: 'top', label: 'Warp to the top island', hint: `Opens and goes to ${ZONES[last]!.name}`, act: () => { s.top = last; this.warp(last); done(ZONES[last]!.name); } },
+            {
+                id: 'pets', label: 'Every pet (shiny)', hint: 'The most pet storage, and a shiny of every kind of pet that still fits',
+                act: () => {
+                    s.slots = SLOT_PRICES.length;
+                    let n = 0;
+                    for (const p of PETS) { if (s.inv.length >= Math.min(500, maxPets(s.slots))) break; this.addPet(p.id, 1); n++; }
+                    s.eq = bestPets(s.inv);
+                    this.petsChanged();
+                    done(n ? `${n} shiny pets added` : 'No room for more pets');
+                },
+            },
+            { id: 'rebirth', label: 'Add a rebirth', hint: 'One more rebirth boost, keeping everything else', act: () => { s.rebirths++; this.setArc(); done(`Rebirth ${s.rebirths}: coins ×${rebirthCoins(s.rebirths)}, puffs ×${rebirthPuff(s.rebirths)}`); } },
+        ];
+    }
+
+    private fillBubble(): void {
+        const s = this.save;
+        s.bubble = FLAVORS[s.flavor]!.cap;
+        this.fullSaid = true; this.dirty = true;
+        this.setArc(); this.sync();
+    }
+
     private writeSave(now: boolean): void {
         const t = performance.now();
         if (!now && t - this.savedAt < 4000) { this.dirty = true; return; }
@@ -745,6 +791,7 @@ export class GumMatch implements Scene {
         if (!eng || this.gone) return;
         this.t += dt;
         const inp = eng.input, me = this.me, b = me.body, s = this.save, hud = gumHud.getState();
+        if (this.cheatFull && s.bubble < FLAVORS[s.flavor]!.cap) this.fillBubble();
 
         // islands and clouds are solid only from above: a bubble carries you up through the one you're aiming for
         for (const pl of this.plats) { const under = b.y < pl.y - 0.05, th = pl.s.y1 - pl.s.y0; pl.s.y1 = under ? -1e6 : pl.y; pl.s.y0 = pl.s.y1 - th; }
@@ -910,6 +957,7 @@ export class GumMatch implements Scene {
         if (this.trade) this.tradeEnd('', true);
         this.endHatch();
         this.gone = true;
+        this.cheatFull = false;
         if (this.me) this.writeSave(true);
         for (const off of this.offs) off();
         this.offs = [];

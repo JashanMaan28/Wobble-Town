@@ -26,6 +26,14 @@ export interface GameHooks extends FxOpts {
     event?: (e: SimEvent) => void;
 }
 
+/** admin powers that stay on (match.ts owns the object; they only do anything on the sim) */
+export interface SoccerCheats {
+    /** bots stop thinking and pressing buttons */
+    freeze: boolean;
+    /** every ball my player kicks or digs flies hard at the other goal */
+    kick: boolean;
+}
+
 /** how far behind the newest frame the others are drawn (steps); more when frames come slowly (the relay) */
 const MIN_DELAY = 6;
 const STEP_MS = 1000 / 60;
@@ -42,6 +50,7 @@ export class SoccerGame {
     readonly left = new Set<number>();
     /** a bot plays for me (tests, demos) */
     auto = false;
+    cheat: SoccerCheats = { freeze: false, kick: false };
     private snaps: Snap[] = [];
     private latestT = -1;
     private latestAt = 0;
@@ -86,8 +95,13 @@ export class SoccerGame {
         if (paused) return;
         if (this.auto && this.me >= 0 && !s.players[this.me].isBot) makeBot(s, this.me, 'normal');
         for (const [i, h] of held) if (!s.players[i]?.isBot) applyHeld(s, i, h);
+        // frozen bots: for this step they count as people with no buttons down, so they neither think nor move themselves
+        const frozen = this.cheat.freeze ? s.players.filter((p) => p.isBot) : [];
+        for (const p of frozen) { p.isBot = false; p.input.left = p.input.right = false; p.isCharging = false; p.chargeAmount = 0; p.digCharging = false; p.digCharge = 0; }
         stepSim(s);
+        for (const p of frozen) p.isBot = true;
         const ev = s.ev.splice(0);
+        if (this.cheat.kick) this.superKick(s, ev);
         for (const e of ev) this.show(s, e);
         stepFx(s, this.hooks);
         if (!this.online) return;
@@ -97,6 +111,17 @@ export class SoccerGame {
         }
         while (this.recent.length && s.tick - this.recent[0].at >= 12) this.recent.shift();
         if (s.tick % 3 === 0) this.hooks.send!(encodeFrame(s, this.recent), { reliable: false });
+    }
+
+    /** admin power: a ball my player just kicked or dug flies low and hard at the other goal */
+    private superKick(s: SoccerState, ev: SimEvent[]): void {
+        const p = s.players[this.me]; if (!p) return;
+        const dir = p.playerNum === 1 ? 1 : -1;
+        for (const e of ev) {
+            if ((e.k !== 'kick' && e.k !== 'dig') || e.p !== this.me) continue;
+            const b = s.balls[e.b]; if (!b) continue;
+            b.vx = dir * 24; b.vy = -6;
+        }
     }
 
     private show(s: SoccerState, e: SimEvent): void {

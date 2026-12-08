@@ -1,5 +1,6 @@
 // Paint & Seek's code chunk: the roster, the match and its HUD.
 import type { MinigameModule } from '../types';
+import { camoCheats } from './cheats';
 import { Hud } from './hud';
 import { CamoMatch } from './match';
 import { buildRoster as camoRoster } from './rules';
@@ -18,6 +19,7 @@ const mod: MinigameModule = {
             onPeerLeft: (id) => m.onPeerLeft(id),
             onSimChange: (sim, mine) => m.onSimChange(sim, mine),
             onWatcher: (id) => m.onWatcher(id),
+            cheats: () => camoCheats(m),
             dispose: () => {
                 m.dispose();
                 if (import.meta.env.DEV) { const w = window as unknown as W; if (w.__camo === m) w.__camo = null; }
