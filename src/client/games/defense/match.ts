@@ -30,7 +30,8 @@ import { cleanTeam, isMsg, type Msg, type PlayerInfo, type Selection, type Snaps
 import { SIM_DT } from './sim/autoplayer';
 import { defaultSel, defenseActions, defenseHud, initialHud, type CardView, type SlotView } from './store';
 import { HILL_H, buildMap, type MapView } from './view/mapView';
-import { enemyModel, setPips, unitModel, type EnemyModel, type UnitModel } from './view/models';
+import { setTree, setTreeLevel, setLevelParts, setZzz, enemyModel, setPips, unitModel, loadAllUnitArt, unitArtLoaded, playClip, setUnitState, type EnemyModel, type UnitModel } from './view/models';
+import type { UnitClip } from './view/anim';
 
 /** how far from my character I may place or pick a unit */
 export const REACH = 26;
@@ -81,7 +82,9 @@ export class DefenseMatch implements Scene {
     private evBuf: MatchEvent[] = [];
     private matchStart = 0;
 
-    private units = new Map<number, UnitModel & { level: number }>();
+    private units = new Map<number, UnitModel & { level: number; fighterOut?: boolean; asleep?: boolean }>();
+    /** clips the sim's events asked for, played when the unit is next drawn (a placed unit has no view yet) */
+    private clipQueue = new Map<number, UnitClip[]>();
     private enemies = new Map<number, EnemyModel>();
     private tracers: Tracer[] = [];
     private tracerGeo = new THREE.CylinderGeometry(0.08, 0.08, 1, 5);
@@ -135,7 +138,7 @@ export class DefenseMatch implements Scene {
         const inp = engine.input;
         this.offs.push(inp.pushBindings({
             dSlot1: ['Digit1'], dSlot2: ['Digit2'], dSlot3: ['Digit3'], dSlot4: ['Digit4'], dSlot5: ['Digit5'], dSlot6: ['Digit6'],
-            dCancel: ['KeyQ'], dUpgrade: ['KeyF'], dSell: ['KeyX'], dTarget: ['KeyR'], dSkip: ['KeyG'],
+            dCancel: ['KeyQ'], dUpgrade: ['KeyF'], dSell: ['KeyX'], dTarget: ['KeyR'], dSkip: ['KeyG'], dHarvest: ['KeyC'], dSummon: ['KeyV'],
         }));
         inp.wantLock = false;
         inp.touch.showBuiltIn('use', false);
@@ -163,6 +166,7 @@ export class DefenseMatch implements Scene {
 
     // ---------- the Match ----------
     start(): void {
+        void loadAllUnitArt(UNITS.values());   // units placed before it arrives are boxes until then
         this.hello();
     }
 
@@ -259,6 +263,8 @@ export class DefenseMatch implements Scene {
         A.place = () => this.tryPlace();
         A.upgrade = () => this.cardCmd('upgrade');
         A.sell = () => this.cardCmd('sell');
+        A.harvest = () => this.cardCmd('collect');
+        A.callAj = () => this.cardCmd('summon');
         A.target = (mode) => this.cardCmd('target', mode);
         A.closeCard = () => { this.cardUid = -1; defenseHud.setState({ card: null }); };
         A.skip = () => this.skip();
@@ -332,9 +338,9 @@ export class DefenseMatch implements Scene {
     }
 
     private clearViews(): void {
-        for (const v of this.units.values()) v.root.removeFromParent();
+        for (const v of this.units.values()) { v.root.removeFromParent(); for (const a of v.anims.values()) a.dispose(); }
         for (const v of this.enemies.values()) v.root.removeFromParent();
-        this.units.clear(); this.enemies.clear();
+        this.units.clear(); this.enemies.clear(); this.clipQueue.clear();
         for (const t of this.tracers) { t.m.visible = false; t.t = 0; }
     }
 
@@ -398,11 +404,12 @@ export class DefenseMatch implements Scene {
         this.engine?.sound.pop();
     }
 
-    private cardCmd(c: 'upgrade' | 'sell' | 'target', mode?: TargetMode): void {
+    private cardCmd(c: 'upgrade' | 'sell' | 'target' | 'collect' | 'summon', mode?: TargetMode): void {
         const s = this.state, u = s?.byUid.get(this.cardUid);
         if (!s || !u) return;
         if (u.owner !== this.ctx.me) { this.say('That one belongs to someone else'); return; }
         if (c === 'upgrade') { this.issue({ c: 'upgrade', p: this.ctx.me, uid: u.uid }); this.engine?.sound.tone(660, 0.1, 'triangle', 0.06, 990); }
+        else if (c === 'collect' || c === 'summon') this.issue({ c, p: this.ctx.me, uid: u.uid });
         else if (c === 'sell') { this.issue({ c: 'sell', p: this.ctx.me, uid: u.uid }); this.cardUid = -1; defenseHud.setState({ card: null }); this.engine?.sound.pop(); }
         else {
             const next = mode ?? TARGET_MODES[(TARGET_MODES.indexOf(u.mode) + 1) % TARGET_MODES.length]!;
@@ -435,7 +442,7 @@ export class DefenseMatch implements Scene {
             step(s, SIM_DT);
             for (const e of s.events) {
                 this.evBuf.push(e);
-                if (e.k === 'place' || e.k === 'upgrade' || e.k === 'sell') this.unitsChanged = true;
+                if (e.k === 'place' || e.k === 'upgrade' || e.k === 'sell' || e.k === 'summon' || e.k === 'collect' || e.k === 'sleep' || e.k === 'wake') this.unitsChanged = true;
             }
             this.onEvents(s.events);
             s.events.length = 0;
@@ -446,7 +453,8 @@ export class DefenseMatch implements Scene {
             // hits are many: keep a few for the effects
             let hits = 0;
             const ev = this.evBuf.filter((e) => e.k !== 'hit' || ++hits <= 24);
-            this.broadcast(snapshot(s, this.unitsChanged, ev));
+            // stash units keep timers and a tree that fills, dozers a nap timer: send them every time
+            this.broadcast(snapshot(s, this.unitsChanged || s.units.some((u) => u.stats.stash || u.sleep > 0), ev));
             this.unitsChanged = false;
         }
         this.evBuf.length = 0;
@@ -500,7 +508,7 @@ export class DefenseMatch implements Scene {
             switch (e.k) {
                 case 'hit': {
                     const u = s?.byUid.get(e.uid), v = this.units.get(e.uid);
-                    if (v) { v.swing = 1; v.body.rotation.y = Math.atan2(e.tx - e.x, e.tz - e.z); }
+                    if (v) { v.swing = 1; v.body.rotation.y = Math.atan2(e.tx - e.x, e.tz - e.z); if (v.fighter) ((v.fighter.userData.turn as THREE.Object3D | undefined) ?? v.fighter).rotation.y = v.body.rotation.y; playClip(v, 'attack'); }
                     if (u) this.tracer(e.x, e.z, e.tx, e.tz, ELEMENT_COL[u.def.element] ?? '#ffffff', u.stats.hill);
                     if (snd && hitSounds++ < 2) snd.tone(900 + Math.random() * 300, 0.04, 'square', 0.012);
                     break;
@@ -523,10 +531,21 @@ export class DefenseMatch implements Scene {
                     } else if (e.what === 'freeze') snd?.tone(1500, 0.12, 'sine', 0.03, 2200);
                     else if (e.what === 'detonate') snd?.noise(0.12, 0.06, 2500, 2);
                     break;
+                case 'place': this.queueClip(e.uid, 'place'); break;
+                case 'upgrade': this.queueClip(e.uid, 'upgrade'); break;
+                case 'summon': snd?.spawn(); { const v = this.units.get(e.uid); if (v) this.fx?.confetti(v.root.position.x, 2, v.root.position.z, 24); } this.queueClip(e.uid, 'summon'); break;
+                case 'collect': snd?.win(); this.queueClip(e.uid, 'harvest'); break;
+                case 'sleep': snd?.tone(220, 0.5, 'sine', 0.03, 140); break;
+                case 'wake': snd?.tone(520, 0.08, 'square', 0.02, 900); break;
                 case 'cash': if (e.owner === this.ctx.me && e.why === 'farm') snd?.tone(1320, 0.08, 'triangle', 0.04, 1760); break;
                 default: break;
             }
         }
+    }
+
+    private queueClip(uid: number, clip: UnitClip): void {
+        const q = this.clipQueue.get(uid);
+        if (q) q.push(clip); else this.clipQueue.set(uid, [clip]);
     }
 
     private tracer(x0: number, z0: number, x1: number, z1: number, col: string, hill: boolean): void {
@@ -564,6 +583,8 @@ export class DefenseMatch implements Scene {
                 if (inp.pressed('dUpgrade')) this.cardCmd('upgrade');
                 if (inp.pressed('dSell')) this.cardCmd('sell');
                 if (inp.pressed('dTarget')) this.cardCmd('target');
+                if (inp.pressed('dHarvest')) this.cardCmd('collect');
+                if (inp.pressed('dSummon')) this.cardCmd('summon');
             }
             this.updateAim();
             if (inp.pressed('dPlace')) this.picked >= 0 ? this.tryPlace() : this.pickNear();
@@ -670,6 +691,15 @@ export class DefenseMatch implements Scene {
         for (const u of s.units) {
             seen.add(u.uid);
             let v = this.units.get(u.uid);
+            if (v?.pending && unitArtLoaded(u.def.id)) {
+                // its modelled art arrived after it was placed: swap the boxes for it, quietly
+                const turn = v.body.rotation.y;
+                v.root.removeFromParent();
+                for (const a of v.anims.values()) a.dispose();
+                v = { ...unitModel(L, u.def), level: -1 };
+                v.body.rotation.y = turn;
+                this.viewRoot.add(v.root);
+            }
             if (!v || v.level !== u.level) {
                 if (!v) {
                     v = { ...unitModel(L, u.def), level: -1 };
@@ -679,15 +709,47 @@ export class DefenseMatch implements Scene {
                 }
                 v.level = u.level;
                 setPips(L, v, u.level, maxLevel(u.def, u.load.awakened));
+                setTreeLevel(v, u.level);
+                setLevelParts(v, u.level);
                 this.units.set(u.uid, v);
             }
             v.root.position.set(u.x, u.stats.hill ? HILL_H : 0, u.z);
             v.swing = Math.max(0, v.swing - dt * 5);
             v.arm.rotation.x = -v.swing * 1.6;
+            if (v.tree && u.stats.stash) setTree(L, v, u.def.fruit?.[u.level] ?? '', u.stash / Math.max(1, Math.round(u.stats.income) * u.stats.stash.waves));
+            const queued = this.clipQueue.get(u.uid);
+            if (queued) { for (const c of queued) playClip(v, c); this.clipQueue.delete(u.uid); }
+            if (v.fighter) {
+                const out = u.active > 0;
+                if (v.anims.size) {
+                    // modelled: AJ waits behind the tree, jumps out front for the ability (the summon event plays
+                    // that; Harry gets on his phone) and back when it runs out (no event: its timer ends)
+                    if (out !== (v.fighterOut ?? false)) {
+                        if (!out) playClip(v, 'dismiss');
+                        setUnitState(v, out ? 'summoned' : 'idle');
+                        v.fighterOut = out;
+                    }
+                } else {
+                    // boxes: shown only while out, kicking back by hand
+                    v.fighter.visible = out;
+                    v.fighter.position.z = (v.fighter.userData.base as THREE.Vector3).z - v.swing * 0.25;
+                }
+            }
+            if (u.stats.sleep) {
+                // dozers: nod off and jolt awake (modelled), or tip back (boxes); Zs either way
+                const asleep = u.sleep > 0;
+                if (asleep !== (v.asleep ?? false)) {
+                    v.asleep = asleep;
+                    if (v.anims.size) { playClip(v, asleep ? 'doze' : 'wake'); setUnitState(v, asleep ? 'asleep' : 'idle'); }
+                }
+                if (!v.anims.size) v.body.rotation.x = asleep ? -0.35 : 0;
+                setZzz(v, asleep, s.t);
+            }
+            for (const a of v.anims.values()) a.update(dt);
             v.range.visible = u.uid === this.cardUid;
             if (v.range.visible) v.range.scale.setScalar(u.stats.range / v.root.scale.x);
         }
-        for (const [uid, v] of this.units) if (!seen.has(uid)) { v.root.removeFromParent(); this.units.delete(uid); }
+        for (const [uid, v] of this.units) if (!seen.has(uid)) { v.root.removeFromParent(); for (const a of v.anims.values()) a.dispose(); this.units.delete(uid); this.clipQueue.delete(uid); }
         // enemies
         const alive = new Set<number>();
         const k = Math.min(1, dt * 12);
@@ -747,14 +809,19 @@ export class DefenseMatch implements Scene {
                 st.damage > 0 ? `Damage ${Math.round(st.damage * st.own * (1 + u.buff.damage))}${st.hits > 1 ? ` × ${st.hits}` : ''}` : '',
                 st.damage > 0 ? `Every ${(st.cooldown / (1 + u.buff.speed)).toFixed(2)} s` : '',
                 `Range ${st.range.toFixed(1)}`,
-                st.income > 0 ? `+${Math.round(st.income)} cash a wave` : '',
+                st.stash ? `+${Math.round(st.income)} into the tree a wave` : st.income > 0 ? `+${Math.round(st.income)} cash a wave` : '',
+                st.stash ? `AJ shoots for ${Math.round((st.damage + u.stash * st.stash.scale) * st.own * (1 + u.buff.damage))} now (${Math.round(st.stash.scale * 100)}% of the tree)` : '',
                 u.buff.damage > 0 ? `Ally buffs +${Math.round(u.buff.damage * 100)}%` : '',
+                st.sleep ? `Naps: ${Math.round(st.sleep.chance * 100)}% a hit, ${st.sleep.dur} s` : '',
+                u.sleep > 0 ? `Asleep! (${Math.ceil(u.sleep)} s)` : '',
                 st.hybrid ? 'Hits flyers' : 'Ground only',
             ].filter(Boolean);
             const nextLv = levelsOf(u.def, u.load.awakened && !s.rules.basics)[u.level + 1];
             card = {
                 uid: u.uid, unit: u.def.id, mine: u.owner === this.ctx.me, owner: s.players.find((p) => p.id === u.owner)?.name ?? '',
                 level: u.level, top, next: upgradeCost(s, u), nextNote: nextLv?.note ?? null, sell: refund(u), mode: u.mode, lines, kills: u.kills, dealt: Math.round(u.dealt),
+                tree: st.stash ? { have: Math.floor(u.stash), cap: Math.round(st.income) * st.stash.waves, fruit: u.def.fruit?.[u.level] ?? '' } : null,
+                aj: st.ability ? { name: u.def.name.split(' & ')[0]!, ready: u.abil <= 0, wait: Math.ceil(u.abil), out: Math.ceil(u.active) } : null,
             };
         } else if (this.cardUid >= 0) this.cardUid = -1;
         defenseHud.setState({

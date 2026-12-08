@@ -188,6 +188,9 @@
 .defense-ucard__head span { font-size: var(--wk-fs-xs); color: var(--wk-ink-2); }
 .defense-ucard__lines { margin: 0; padding-left: 16px; font-size: var(--wk-fs-sm); }
 .defense-ucard__btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.defense-ucard__tree { display: flex; flex-direction: column; gap: 3px; font-size: var(--wk-fs-xs); font-weight: 700; color: var(--wk-ink-2); }
+.defense-ucard__bar { height: 8px; border-radius: 4px; background: rgba(0, 0, 0, 0.15); overflow: hidden; }
+.defense-ucard__bar i { display: block; height: 100%; background: linear-gradient(90deg, #ff8a5c, #ffd43b); transition: width 0.2s; }
 .defense-ucard__note { font-size: var(--wk-fs-xs); font-weight: 700; color: var(--wk-ink-2); }
 .defense-modes { display: flex; flex-wrap: wrap; gap: 4px; }
 .defense-mode { padding: 2px 8px 3px; font: inherit; font-size: var(--wk-fs-xs); font-weight: 700; color: var(--wk-ink); cursor: pointer; background: var(--wk-paper); border: 2px solid var(--wk-ink); border-radius: var(--wk-r-pill); }

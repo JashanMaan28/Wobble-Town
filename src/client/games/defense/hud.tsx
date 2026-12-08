@@ -305,7 +305,7 @@ function UnitPage({ id }: { id: string }) {
                     <span className="defense-rar" style={cssVar({ '--rar': RARITY_COL[d.rarity] })}>{RAR_NAME[d.rarity]}</span>
                     <span className="defense-tags">{[d.role, SCHOOL[d.school], ELEMENT[d.element], d.terrain === 'hill' ? 'Hill' : d.terrain === 'any' ? 'Hill or ground' : 'Ground'].filter(Boolean).map((t) => <i key={t}>{t}</i>)}</span>
                     <p>{d.blurb}</p>
-                    <p className="defense-up__nums">Places for {L0.cost} · up to {d.cap} at once · {top} upgrades{Lt.damage ? ` · max ${Lt.damage} damage` : ''}{Lt.income ? ` · max +${Lt.income} a wave` : ''}</p>
+                    <p className="defense-up__nums">Places for {L0.cost} · up to {d.cap} at once · {top} upgrades{Lt.damage ? ` · max ${Lt.damage} damage` : ''}{Lt.income ? ` · max +${Lt.income} a wave${d.kind === 'stash' ? ' into the tree' : ''}` : ''}</p>
                 </div>
             </div>
             {!u ? <div className="defense-box">
@@ -343,7 +343,7 @@ function UnitPage({ id }: { id: string }) {
                 </div>}
                 <div className="defense-box">
                     <b>Upgrades in a match</b>
-                    <ol className="defense-levels">{lv.map((l, i) => <li key={i}><span>{i === 0 ? 'Place' : `Lv ${i + 1}`} · {l.cost}</span>{l.damage ? <span>{l.damage} dmg</span> : null}{l.income ? <span>+{l.income}/wave</span> : null}{l.note ? <em>{l.note}</em> : null}</li>)}</ol>
+                    <ol className="defense-levels">{lv.map((l, i) => <li key={i}><span>{i === 0 ? 'Place' : `Lv ${i + 1}`} · {l.cost}</span>{l.damage ? <span>{l.damage} dmg</span> : null}{l.income ? <span>+{l.income}/wave{d.kind === 'stash' ? ' (tree)' : ''}</span> : null}{l.note ? <em>{l.note}</em> : null}</li>)}</ol>
                 </div>
             </>}
         </div>
@@ -473,7 +473,17 @@ function Card() {
             <button type="button" className="wk-btn wk-btn--paper wk-btn--icon wk-btn--sm" aria-label="Close" onClick={() => A.closeCard()}><Icon name="close" /></button>
         </div>
         <ul className="defense-ucard__lines">{c.lines.map((l) => <li key={l}>{l}</li>)}<li>{c.kills} takedowns · {short(c.dealt)} damage</li></ul>
+        {c.tree && <div className="defense-ucard__tree">
+            <span>{c.tree.fruit} tree · {c.tree.have} / {c.tree.cap}</span>
+            <div className="defense-ucard__bar"><i style={{ width: `${Math.min(100, (c.tree.have / Math.max(1, c.tree.cap)) * 100)}%` }} /></div>
+        </div>}
         {c.mine && <>
+            {c.tree && c.aj && <div className="defense-ucard__btns">
+                <button type="button" className={'wk-btn wk-btn--sm ' + (c.tree.have > 0 ? 'wk-btn--sun' : 'wk-btn--paper')} onClick={() => A.harvest()}>
+                    <Icon name="coins" />Harvest · {c.tree.have}{!touch && <kbd className="wk-key wk-key--sm">C</kbd>}</button>
+                <button type="button" className={'wk-btn wk-btn--sm ' + (c.aj.ready ? 'wk-btn--leaf' : 'wk-btn--paper')} onClick={() => A.callAj()}>
+                    <Icon name="fast" />{c.aj.out > 0 ? `${c.aj.name} out · ${c.aj.out}s` : c.aj.ready ? `Call ${c.aj.name}` : `${c.aj.name} · ${c.aj.wait}s`}{!touch && <kbd className="wk-key wk-key--sm">V</kbd>}</button>
+            </div>}
             {d.kind !== 'farm' && <div className="defense-modes">{TARGET_MODES.map((m) => <button key={m} type="button" className={'defense-mode' + (c.mode === m ? ' is-on' : '')} onClick={() => A.target(m)}>{MODE_NAME[m]}</button>)}</div>}
             <div className="defense-ucard__btns">
                 {c.next !== null ? <button type="button" className={'wk-btn wk-btn--sm ' + (cash >= c.next ? 'wk-btn--sun' : 'wk-btn--paper')} onClick={() => A.upgrade()}>

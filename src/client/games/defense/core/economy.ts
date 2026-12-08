@@ -23,7 +23,9 @@ export function payWave(s: State, w: number): void {
     const cash = waveCash(s, w);
     for (const p of s.players) give(s, p.id, cash, 'wave');
     for (const u of s.units) {
-        if (u.stats.income > 0) give(s, u.owner, Math.round(u.stats.income), 'farm');
+        const st = u.stats.stash;
+        if (st) u.stash = Math.min(Math.round(u.stats.income) * st.waves, u.stash + Math.round(u.stats.income));
+        else if (u.stats.income > 0) give(s, u.owner, Math.round(u.stats.income), 'farm');
         if (u.stats.heal > 0) s.base = Math.min(s.baseMax, s.base + u.stats.heal);
     }
 }
@@ -47,6 +49,15 @@ export function payKill(s: State, e: Enemy, killer: Placed | undefined): void {
     give(s, killer.owner, Math.round(total * KILLER_SHARE * (1 + (s.rules.basics ? 0 : killer.load.bonus.killCash))), 'kill');
     const each = Math.round((total * (1 - KILLER_SHARE)) / n);
     for (const p of s.players) give(s, p.id, each, 'kill');
+}
+
+/** harvest a stash unit: everything in the tree goes to its owner */
+export function harvest(s: State, u: Placed): number {
+    const n = Math.floor(u.stash);
+    if (n <= 0) return 0;
+    u.stash = 0;
+    give(s, u.owner, n, 'farm');
+    return n;
 }
 
 export const refund = (u: Placed): number => Math.round(u.spent * (isFarm(u.def) ? FARM_REFUND : SELL_REFUND));

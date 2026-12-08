@@ -64,6 +64,8 @@ class Bot {
     private farmUntil: number;
     /** how much more anti-air is worth right now */
     private flyers = 1;
+    /** what the best thing it is saving for costs (0 = nothing), so it knows when a harvest is worth it */
+    private need = 0;
     constructor(private s: State, private p: BotPlayer) {
         this.farmUntil = Math.max(3, Math.floor((s.waves || 30) * 0.45));
     }
@@ -84,6 +86,22 @@ class Bot {
             this.spotCache.set(key, l);
         }
         return l;
+    }
+
+    /**
+     * stash units: call AJ out while enemies are on the road, and harvest between waves when the cash is
+     * what it is saving for (or the tree is nearly full and would start to rot)
+     */
+    tend(): void {
+        const s = this.s, me = s.players.find((x) => x.id === this.p.id)!;
+        const quiet = !s.enemies.length && !s.spawns.length;
+        for (const u of s.units) {
+            if (u.owner !== me.id || !u.stats.stash) continue;
+            if (!quiet && u.abil <= 0 && s.enemies.some((e) => !e.dead)) applyCommand(s, { c: 'summon', p: me.id, uid: u.uid });
+            const cap = Math.round(u.stats.income) * u.stats.stash.waves;
+            const wanted = this.need > me.cash && u.stash >= this.need - me.cash;
+            if (u.active <= 0 && (wanted || (cap > 0 && u.stash >= cap * 0.9))) applyCommand(s, { c: 'collect', p: me.id, uid: u.uid });
+        }
     }
 
     /** one decision: buy the best value we can afford, or save for it */
@@ -121,6 +139,7 @@ class Bot {
             const gain = worth(s, u.def, u.level + 1, me.id, true, this.flyers) - worth(s, u.def, u.level, me.id, true, this.flyers);
             choices.push({ gain, cost: c, run: () => applyCommand(s, { c: 'upgrade', p: me.id, uid: u.uid }).ok });
         }
+        this.need = 0;
         if (!choices.length) return;
         choices.sort((a, b) => (b.gain === Infinity ? 1 : 0) - (a.gain === Infinity ? 1 : 0) || b.gain / b.cost - a.gain / a.cost);
         // nothing placed yet: take the cheapest damage dealer we can
@@ -131,7 +150,7 @@ class Bot {
         }
         for (const c of choices.slice(0, 3)) {
             if (c.cost <= me.cash) { if (c.run()) return; }
-            else return; // save up for the best
+            else { this.need = c.cost; return; } // save up for the best
         }
     }
 
@@ -175,7 +194,7 @@ export function playMatch(m: BotMatch): BotResult {
         think -= SIM_DT;
         if (think <= 0) {
             think = 0.5;
-            for (const b of bots) b.act();
+            for (const b of bots) { b.tend(); b.act(); }
             if (s.phase === 'prep' && s.units.length) for (const p of m.players) applyCommand(s, { c: 'skip', p: p.id });
             if (m.skip && s.spawned && s.phase === 'run') for (const p of m.players) if (!s.players.find((x) => x.id === p.id)!.skip) applyCommand(s, { c: 'skip', p: p.id });
         }

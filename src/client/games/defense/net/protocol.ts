@@ -25,8 +25,9 @@ export interface PlayerInfo { id: string; name: string; team: Loadout[] }
 
 /** an enemy in a snapshot: id, def, path, dist, hp, max, shield, flags, phase, wave, scale×100 */
 export type SnapEnemy = [number, string, number, number, number, number, number, number, number, number, number];
-/** a placed unit: uid, owner, slot, x, z, level, spent, mode, kills, dealt */
-export type SnapUnit = [number, string, number, number, number, number, number, TargetMode, number, number];
+/** a placed unit: uid, owner, slot, x, z, level, spent, mode, kills, dealt, stash, summon cooldown, summon time left */
+/** uid, owner, slot, x, z, level, spent, mode, kills, dealt, stash, abil, active, sleep (missing from older peers) */
+export type SnapUnit = [number, string, number, number, number, number, number, TargetMode, number, number, number, number, number, number?];
 
 export const F_FLYING = 1, F_FROZEN = 2, F_STUNNED = 4, F_BURNING = 8, F_SHOCKED = 16, F_CHILLED = 32, F_BLEEDING = 64, F_MARKED = 128;
 

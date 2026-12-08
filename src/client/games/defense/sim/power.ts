@@ -67,7 +67,9 @@ export function power(def: UnitDef, awakened = false): PowerReport {
         else extra += a.amount * 2;
     }
     if (s.heal) extra += s.heal * 0.02;
-    const dps = (s.damage * s.hits * areaFactor(s.shape, s.targets)) / s.cooldown;
+    // a dozer naps `chance` of its attacks for `dur` s: on average each attack takes cooldown + chance × dur
+    const nap = s.sleep ? s.sleep.chance * s.sleep.dur : 0;
+    const dps = (s.damage * s.hits * areaFactor(s.shape, s.targets)) / (s.cooldown + nap);
     const range = Math.pow(s.range / 12, 0.35);
     const cap = Math.pow(def.cap / 3, 0.15);
     const rating = (dps * range * (1 + extra) * cap) / cost;
@@ -86,4 +88,28 @@ export function payback(def: UnitDef, awakened = false): number[] {
         prevIncome = s.income;
     }
     return out;
+}
+
+/** how much of a stash unit's cost is priced as damage; the rest buys the farm half */
+export const STASH_DAMAGE_SHARE = 0.4;
+/** how full the tree is, on average, while the summoned fighter is out */
+export const STASH_FILL = 0.5;
+/** an awakened unit reaches the budget of the rarity above its own */
+const NEXT: Record<Rarity, Rarity> = { rare: 'epic', epic: 'legendary', legendary: 'mythic', mythic: 'mythic' };
+
+/**
+ * A stash unit's rating: its summoned fighter's damage a second at half a tree, averaged over the cooldown,
+ * per cash of the share of the price that pays for damage. Collecting (farm side) is priced by `payback`.
+ */
+export function stashPower(def: UnitDef, awakened = false): PowerReport {
+    const top = maxLevel(def, awakened);
+    const s = levelStats(def, top, awakened);
+    const cost = spentTo(def, top, awakened) * STASH_DAMAGE_SHARE;
+    const ab = s.ability!, st = s.stash!;
+    const shot = s.damage + s.income * st.waves * STASH_FILL * st.scale;
+    const dps = ((shot * s.hits * areaFactor(s.shape, s.targets)) / s.cooldown) * (ab.duration / ab.cooldown);
+    const extra = s.hybrid && def.terrain !== 'hill' ? 0.1 : 0;
+    const rating = (dps * Math.pow(s.range / 12, 0.35) * (1 + extra) * Math.pow(def.cap / 3, 0.15)) / cost;
+    const budget = BASE_POWER * BUDGET[awakened ? NEXT[def.rarity] : def.rarity];
+    return { dps, cost, rating, budget, ratio: rating / budget };
 }
