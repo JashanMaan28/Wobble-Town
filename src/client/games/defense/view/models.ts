@@ -125,30 +125,39 @@ function artNode(lib: MaterialLib, id: string, name: string): THREE.Object3D | n
     return o;
 }
 
-const LEVELED = /_lv(\d+)to(\d+)$/;
+/** a level part: a node named `<name>_lv<from>to<to>` */
+export interface LevelPart { name: string; from: number; to: number }
 
 /**
- * Show the parts of a modelled unit meant for its level: a node named `<name>_lv<a>to<b>` shows at levels a..b (an
- * outfit that changes as it is upgraded, a tree that grows). When no part of a name covers the level (an awakened
- * unit past the file's last level), the one that ends highest below it stays on.
+ * Which level parts show at `level`: those whose range covers it. Past `top`, the unit's last regular level (an
+ * awakened unit at 7, in a file made for 0..6), a name with no part for the level keeps the part that covers `top`
+ * on, so the unit keeps its top look. Otherwise a part shows only in its own range: `x_lv0to2` is gone from 3.
  */
-export function setLevelParts(m: UnitModel, level: number): void {
+export function levelPartsShown(parts: readonly LevelPart[], level: number, top = 6): boolean[] {
+    const covered = new Set(parts.filter((p) => level >= p.from && level <= p.to).map((p) => p.name));
+    return parts.map((p) => {
+        if (level >= p.from && level <= p.to) return true;
+        return level > top && !covered.has(p.name) && top >= p.from && top <= p.to;
+    });
+}
+
+/** `<name>_lv<a>to<b>`, levels 0..7. A name that ends like one but isn't is warned about: Blender's `.001` comes
+ *  through the loader glued to the number (`_lv3to6001`) */
+const LEVELED_STRICT = /^(.+)_lv([0-7])to([0-7])$/;
+
+/** Show the parts of a modelled unit meant for its level (`levelPartsShown`): an outfit that changes as it is
+ *  upgraded, a tree that grows. */
+export function setLevelParts(m: UnitModel, level: number, top = 6): void {
     if (!m.leveled) {
         m.leveled = [];
         m.root.traverse((o) => {
-            const r = LEVELED.exec(o.name);
-            if (r) m.leveled!.push({ node: o, name: o.name.slice(0, r.index), from: Number(r[1]), to: Number(r[2]) });
+            const r = LEVELED_STRICT.exec(o.name);
+            if (r && Number(r[2]) <= Number(r[3])) m.leveled!.push({ node: o, name: r[1]!, from: Number(r[2]), to: Number(r[3]) });
+            else if (/_lv\d+to\d+$/.test(o.name)) console.warn(`defense: "${o.name}" looks like a level part but isn't <name>_lv<a>to<b> (levels 0..7); it shows at every level`);
         });
     }
-    const best = new Map<string, number>();
-    for (const p of m.leveled) {
-        if (level >= p.from && level <= p.to) best.set(p.name, Infinity);
-        else if (p.to < level && (best.get(p.name) ?? -1) < p.to) best.set(p.name, p.to);
-    }
-    for (const p of m.leveled) {
-        const b = best.get(p.name);
-        p.node.visible = b === Infinity ? level >= p.from && level <= p.to : p.to === b;
-    }
+    const shown = levelPartsShown(m.leveled, level, top);
+    m.leveled.forEach((p, i) => { p.node.visible = shown[i]!; });
 }
 
 /**

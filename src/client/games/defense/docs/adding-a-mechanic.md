@@ -1,13 +1,17 @@
 # Adding a mechanic
 
 A mechanic is anything a unit does beyond "hit what's in range": a stash tree, a summoned fighter, naps. It's a
-level field (`sleep: { chance, dur }`) that a unit opts into, and one module that owns everything about it. The
-rest of the game loops over the mechanics and never names one, so a new mechanic touches:
+level field (`sleep: { chance, dur }`) that a unit opts into, and one module that owns everything about it. The sim,
+co-op, card, power, bot and viewer loop over the mechanics, so a new mechanic touches:
 
 1. `core/mechanics/<name>.ts`: the rules, card, states, power and bot (below).
-2. `core/mechanics/index.ts`: one line in `MECHANICS` (its order is the priority of its looping states).
+2. `core/mechanics/index.ts`: one line in `MECHANICS`. Its place in the list matters: it's the priority of looping
+   states, the order hooks run and card lines show, and which actions get the C and V keys (the first two). Add new
+   mechanics at the end, or existing units' keys move.
 3. Optionally `view/mechanics.ts`: what it looks like, if more than clips (a tree, Zs, a box stand-in).
 4. A test with `duel` (`sim/testkit.ts`), and a row in the mechanics table in [adding-a-unit.md](adding-a-unit.md).
+5. If its actions should make a sound or an effect: a line in `match.ts` (`onEvents`, the `'act'` branch). Today
+   only `summon`, `collect`, `sleep` and `wake` have one; anything else is silent.
 
 Then any unit can use it from its content file.
 
@@ -36,8 +40,9 @@ export const shield: Mechanic<'shield'> = {
     actions: {                     // unit card buttons; the `act` command runs them. The first two get C and V.
         raise: {
             label: (u) => 'Raise shield',
+            // the `act` command refuses the action while this is false, so `run` needn't check it again
             ready: (u, spec, s) => (u.vars.shieldCd ?? 0) <= 0,
-            run: (s, u, spec) => ({ ok: true }),   // or { ok: false, why: 'shown to the player' }
+            run: (s, u, spec) => { u.vars.shieldCd = 20; return { ok: true }; },   // or { ok: false, why: '...' }
             tone: 'sky', icon: 'sparkle',
         },
     },
@@ -55,12 +60,18 @@ export const shield: Mechanic<'shield'> = {
 
 Every part is optional. The rules are pure: no three.js, no DOM, no clock and no `Math.random`. A mechanic that
 rolls uses `roll(s, u, salt)` from `util.ts`, which is seeded from the match, the unit and its attack count, so
-every client and the balance bot agree.
+every client and the balance bot agree. Two things follow: the roll only changes when the unit attacks (roll in
+`attacked`, not `tick`, or it's the same number every tick), and two rolls in one hook need different salts.
+
+Vars reach co-op players rounded to `net` decimals (default 1). A `when` that compares a var to an exact threshold
+can miss on their screens: keep state vars as timers counting down to 0 (`when: v > 0`), or raise `net`.
 
 ### Events
 
 `emit(s, u, 'name')` pushes `{ k: 'act', uid, owner, act: 'name' }`. A successful action emits its own name. The
-match plays `clips[name]` and its sound, the viewer shows them, and `duel(...).acts[name]` counts them.
+match plays `clips[name]` (and a sound, for the names `match.ts` knows), the viewer shows them, and
+`duel(...).acts[name]` counts them. Action names are looked up across all of a unit's mechanics, so keep them
+unique.
 
 ### Power
 

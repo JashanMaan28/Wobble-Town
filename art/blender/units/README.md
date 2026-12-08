@@ -35,9 +35,13 @@ exec(open('art/blender/units/run.py', encoding='utf-8').read(), {'__name__': '__
 ```
 
 A run cleans up after itself. It removes every scene, object, mesh, material, action and collection it created, so
-the open file is left as it was. Pass `-keep` to leave the preview or `<unit>_Export` scene to inspect. Nothing in
-the file is ever deleted. Objects that happen to have one of the export's node names are renamed aside while it
-runs and given their names back afterwards. Even so, **don't save someone's file after building into it** unless
+the open file is left as it was. `-keep` skips that cleanup entirely, leaving everything the run made (the preview
+or `<unit>_Export` scene among it) to inspect. Nothing that was in the file is deleted. While an export runs, every
+object in the file whose name starts with a lowercase letter (the form the export's node names take) is renamed
+aside and given its name back afterwards; with `-keep`, one whose name the kept export now uses ends up `.001`.
+
+`export_glb` refuses to write a file with a node name Blender suffixed (`.001`) or a level part not in the
+`_lv<a>to<b>` form, since the game would show those parts at the wrong levels. Even so, **don't save someone's file after building into it** unless
 they ask. The safest place to try a change to `rig.py` or `run.py` is headless, and that's where to test changes to
 those two files.
 
@@ -51,6 +55,7 @@ meant to be set per unit.
 ## Looks that change with level
 
 Name a part `level_name(base, a, b)`, which gives `<base>_lv<a>to<b>`: shown at levels a..b, where 0 is placed, 6
-the top upgrade and 7 awakened. Cover levels 0..6 for each base name; the awakened level (7) falls back to the part that ends highest. Ajit's outfit (`ajit/chars.py` makes
+the top upgrade and 7 awakened. A part shows only in its own range, except that an awakened unit (level 7) with no
+part of a name for 7 keeps the one that covers 6. Ajit's outfit (`ajit/chars.py` makes
 the variants, `ajit/export.py` rigs each as its own node under the body part that carries it) and Harry's trees
 (`TREE_LEVELS` in `harry_aj/export.py`) are the two examples.

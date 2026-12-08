@@ -30,8 +30,9 @@
 # whatever the unit's mechanics ask for and skips what the file lacks.
 #
 # A node that should show only at some upgrade levels is named "<name>_lv<a>to<b>" (level_name): an outfit, a tree
-# that grows. Level 0 is placed, 6 the top upgrade, 7 awakened; where no part of a name covers a level, the one that
-# ends highest below it stays on (so a file without awakened parts keeps its top look).
+# that grows. Level 0 is placed, 6 the top upgrade, 7 awakened. A part shows only in its own range, except that an
+# awakened unit with no part of a name for level 7 keeps the one that covers 6 (so a file without awakened parts
+# keeps its top look). export_glb refuses `.001` names and malformed level parts (check_names).
 # Props that only show up in some clips (a phone, a muzzle flash) rest scaled to nothing (hide_at_rest) and are
 # scaled up by those clips. An actor doesn't need every clip: the game skips what it lacks.
 # Run by run.py after lib.py.
@@ -241,6 +242,20 @@ def _export_name(name):
     return name[:1].islower()
 
 
+def check_names(scn):
+    """the game finds nodes by name: refuse a name Blender suffixed (`.001`: the loader glues it onto the name, so
+    `x_lv3to6.001` would read as levels 3..6001) or a level part that isn't `<name>_lv<a>to<b>` (use level_name)"""
+    import re
+    bad = []
+    for o in scn.objects:
+        if re.search(r'\.\d{3}$', o.name):
+            bad.append(f'{o.name}: Blender added a number, so another object already has that name')
+        elif re.search(r'_lv\d', o.name) and not re.search(r'_lv[0-7]to[0-7](_fruit\d+)?$', o.name):
+            bad.append(f'{o.name}: a level part must end _lv<a>to<b>, levels 0..7 (level_name)')
+    if bad:
+        raise ValueError('export_glb: bad node names:\n  ' + '\n  '.join(bad))
+
+
 def export_glb(path, scn):
     """the scene, Draco-compressed (the game's decoder is public/draco/), with every NLA track as a clip. Child
     collections (modelling scratch, e.g. export_scene's `work`) are removed first: the model is what was rigged."""
@@ -248,6 +263,7 @@ def export_glb(path, scn):
     for ch in list(scn.collection.children):
         clear_coll(ch)
         bpy.data.collections.remove(ch)
+    check_names(scn)   # what's left is what's exported
     scn.render.fps, scn.render.fps_base = FPS, 1.0   # clip keys are placed at FPS
     win = bpy.context.window
     prev = win.scene if win else None

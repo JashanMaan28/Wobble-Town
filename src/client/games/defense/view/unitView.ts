@@ -32,7 +32,7 @@ export function syncUnitView(lib: MaterialLib, v: UnitModel, u: Placed, dt: numb
     if (v.level !== u.level) {
         v.level = u.level;
         setPips(lib, v, u.level, maxLevel(u.def, u.load.awakened));
-        setLevelParts(v, u.level);
+        setLevelParts(v, u.level, u.def.levels.length - 1);
     }
     const now = stateOf(u);
     if (now.state !== v.state) {

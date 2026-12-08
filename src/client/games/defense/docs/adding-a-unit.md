@@ -8,6 +8,11 @@ What makes a unit unusual (a stash tree, a summoned fighter, naps) is a **mechan
 needs something new, write a mechanic first ([adding-a-mechanic.md](adding-a-mechanic.md)). A unit file never
 needs code.
 
+Some things still need a shared file. A new action's sound or effect is a `case` in `match.ts` (`onEvents`, the
+`'act'` branch), and a button's colour and icon come from fixed lists (`MechanicAction.tone` / `icon`). Anything a
+hook can't do yet (speed or damage multipliers, on-kill, shields against leaks, new enemy effects) means a core
+change; see the open items in `unit-workflow-tickets.md`.
+
 There's a Claude skill for this whole process: `.claude/skills/wobble-defense-unit/SKILL.md`.
 
 ## 1. Copy a unit that plays like yours
@@ -69,13 +74,14 @@ Each level lists only what changes. Everything else, mechanic specs included, ca
 - **Mechanics**, below.
 
 Mark farms `kind: 'farm'` and pure supports `kind: 'support'`; they're balanced by payback and aura value. Damage
-units and stash units (`kind: 'stash'`) are balanced by `power()`.
+units and stash units are balanced by `power()`. A unit with the `stash` mechanic must be `kind: 'stash'` and have
+`fruit`: `kind` is what makes the farm rules (refunds, the no-farms modifier) and the payback test apply to it.
 
 ### Mechanics
 
 | Field | Module | What it does | Card | Looping state (clips) |
 |---|---|---|---|---|
-| `stash: { waves, scale }` | `stash.ts` | Income goes into a tree that holds `waves` waves; hits add `scale` × the tree. Selling harvests it. Set `fruit` (one name per level, plus awakened). | **Harvest** button, tree bar | – (plays `harvest`) |
+| `stash: { waves, scale }` | `stash.ts` | Income goes into a tree that holds `waves` waves; hits add `scale` × the tree. Selling harvests it. Needs `kind: 'stash'` and `fruit` (one name per level, plus awakened). | **Harvest** button, tree bar | – (plays `harvest`) |
 | `summon: { cooldown, duration, name }` | `summon.ts` | The unit only attacks while its fighter is out: `duration` s, callable every `cooldown` s, from the card. | **Call AJ** button | `summoned` (`summon` / `dismiss`) |
 | `sleep: { chance, dur }` | `sleep.ts` | After each attack, a `chance` of napping `dur` s. Seeded, so co-op agrees. | nap odds, "Asleep!" | `asleep` (`doze` / `wake`) |
 
@@ -112,7 +118,8 @@ npx vitest run -c vitest.unit.config.ts src/client/games/defense/content
 The content test requires the top level (and the awakened level, against the next rarity) within ±10%. Early
 levels may sit above budget; the report shows the whole curve. Mechanics change the rating through their `power`
 hooks: damage added per hit (stash), downtime per attack (sleep), the share of the time it fights (summon), the
-share of the price that buys damage (stash). If the test says 1.4 against 1.25, scale `damage` by about 1.25 / 1.4.
+share of the price that buys damage (stash). The report's `ratio` is rating ÷ budget, so to bring a unit to 1.0 scale
+`damage` by about 1 ÷ ratio (a ratio of 1.4: damage × 0.71). With the stash's per-hit bonus it's approximate: rerun.
 Set-ups are priced high on purpose, so a unit that stuns a lot should hit softly.
 
 ## 4. Test it
@@ -170,7 +177,7 @@ Nodes are found by name (in studs inside the unit's root, Y up, facing +Z):
 |---|---|
 | `<unit id>` | the body: turns toward targets; the pips sit above it; the portrait frames it |
 | another top-level node with clips | a companion that stands at its own spot and turns where it stands; the first one is the unit's fighter (`summon`) |
-| `<name>_lv<a>to<b>` | shown only at levels a..b (0 placed, 6 the top upgrade, 7 awakened). If nothing named `<name>` covers a level, the part that ends highest below it stays on, so a file with no awakened parts keeps its top look. Ajit's outfit (`ajit_hoodie_lv0to4`), Harry's trees (`tree_lv0to0` .. `tree_lv6to7`) |
+| `<name>_lv<a>to<b>` | shown only at levels a..b (0 placed, 6 the top upgrade, 7 awakened): `x_lv0to2` is gone from level 3. The one exception is past the top regular level: an awakened unit with no part of a name for level 7 keeps the part that covers level 6, so a file with no awakened parts keeps its top look. Ajit's outfit (`ajit_hoodie_lv0to4`), Harry's trees (`tree_lv0to0` .. `tree_lv6to7`) |
 | `tree…` (top level) with `<node>_fruit<i>` empties | the stash mechanic hangs fruit on the shown tree's spots (scale = fruit size) |
 | anything else | scenery |
 

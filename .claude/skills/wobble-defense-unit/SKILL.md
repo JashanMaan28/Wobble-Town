@@ -8,8 +8,10 @@ description: Create or change a Wobble Defense unit (src/client/games/defense) e
 The game is in `src/client/games/defense/`. Read `docs/adding-a-unit.md` first; it is the reference this skill
 follows. A unit is one data file. Anything unusual it does is a **mechanic** (`core/mechanics/`) that the unit
 turns on with a level field. The rest of the game (sim, co-op, card, HUD, power, bot, viewer) picks up both
-without changes. If you find yourself editing `sim.ts`, `match.ts`, `hud.tsx` or `net/` for one unit, stop and
-write a mechanic instead (`docs/adding-a-mechanic.md`).
+without changes. If you find yourself writing unit-specific logic in `sim.ts`, `match.ts`, `hud.tsx` or `net/`,
+stop and write a mechanic instead (`docs/adding-a-mechanic.md`). The known exceptions are small and generic: a
+sound or effect for a new action name (`match.ts`, `onEvents`), and a new button colour or icon. Hooks that don't
+exist yet (multipliers, on-kill, leaks, enemy effects) are core changes: agree them with the user first.
 
 ## 1. Design it with the user, before any code
 
@@ -26,6 +28,8 @@ Ask (one round, AskUserQuestion) whatever the request leaves open:
 - **What upgrades do**: more damage, or something else (Ajit's only cut his naps). And whether it awakens; any unit
   may, priced at the next rarity's budget.
 - **Looks**: boxes (colours plus a weapon) or a Blender model, and how the look changes with level.
+
+A `stash` unit must also be `kind: 'stash'` with a `fruit` name per level (the farm rules and payback test key on it).
 
 Don't pick these for them when they matter to the user; do pick sensible defaults for the rest and say so.
 
@@ -61,7 +65,7 @@ npx vitest run -c vitest.unit.config.ts src/client/games/defense/content
 ```
 
 The top level, and the awakened level against the next rarity, must be within 1 ± 0.1. Tune `damage` (scale by
-budget ÷ ratio) or the mechanic's numbers. Show the user the curve when the design has a deliberate shape (strong
+1 ÷ ratio: the report's ratio is already rating ÷ budget) or the mechanic's numbers. Show the user the curve when the design has a deliberate shape (strong
 early, weak early).
 
 ## 5. Test

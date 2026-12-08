@@ -12,8 +12,9 @@
 #   exec(open('art/blender/units/run.py').read())
 #
 # Cleaning up: everything a run creates (scenes, collections, objects, meshes, materials, actions, curves, images) is
-# removed again when it is done, so the open file is left as it was. Pass -keep to leave the "<unit>" preview scene
-# or the "<unit>_Export" scene to look at. Nothing that existed before the run is touched.
+# removed again when it is done, so the open file is left as it was. -keep skips that cleanup entirely (to look at
+# the "<unit>" preview or "<unit>_Export" scene). Nothing that existed before the run is deleted; see export_scene
+# in rig.py for the objects it renames aside while it runs.
 #
 # A unit's export.py defines OUT (its file name) and export_unit(path) -> stats; build.py, if any, defines
 # preview() (build the preview scene and render it).

@@ -86,9 +86,12 @@ export function applyCommand(s: State, cmd: Command): Result {
         case 'act': {
             const u = s.byUid.get(cmd.uid);
             if (!u || u.owner !== p.id) return { ok: false, why: 'Not your unit' };
-            const use = u.stats.mechs.find(({ m }) => m.actions?.[cmd.act]);
+            // own keys only: a name like 'constructor' must not find Object's
+            const use = u.stats.mechs.find(({ m }) => !!m.actions && Object.hasOwn(m.actions, cmd.act));
             if (!use) return { ok: false, why: "It can't do that" };
-            const r = use.m.actions![cmd.act]!.run(s, u, use.spec);
+            const action = use.m.actions![cmd.act]!;
+            if (!action.ready(u, use.spec, s)) return { ok: false, why: 'Not ready yet' };
+            const r = action.run(s, u, use.spec);
             if (!r.ok) return r;
             s.events.push({ k: 'act', uid: u.uid, owner: p.id, act: cmd.act });
             return { ok: true, uid: u.uid };

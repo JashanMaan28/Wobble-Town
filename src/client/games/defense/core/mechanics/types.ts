@@ -2,9 +2,10 @@
 // asleep. Each mechanic is one module in this folder that owns everything about itself: the field it adds to a
 // unit's levels, the numbers it keeps on a placed unit, its hooks into the sim, the buttons on the unit card, the
 // looping animation states it drives, how it changes the unit's power rating and what the balance bot does with it.
-// The rest of the game loops over `MECHANICS` (index.ts) and never names one. See docs/adding-a-mechanic.md.
+// The sim, co-op, card, power, bot and viewer loop over `MECHANICS` (index.ts); per-action sounds are still named in
+// match.ts. See docs/adding-a-mechanic.md.
 //
-// Pure rules: no three.js, no DOM, no clock, no Math.random (a mechanic that rolls uses `roll` in ../sim.ts).
+// Pure rules: no three.js, no DOM, no clock, no Math.random (a mechanic that rolls uses `roll` in util.ts).
 
 import type { Placed, State } from '../state';
 import type { LevelStats } from '../stats';
@@ -36,9 +37,9 @@ export interface MechanicVar {
 export interface MechanicAction<S> {
     /** the button's text right now: "Harvest · 340", "AJ · 12s" */
     label: (u: Placed, spec: S, s: State) => string;
-    /** lit, and the command will work */
+    /** lit; the `act` command refuses the action while this is false, so `run` needn't check it again */
     ready: (u: Placed, spec: S, s: State) => boolean;
-    /** do it; an `{ ok: false, why }` is shown to the player */
+    /** do it (only called when `ready`); an `{ ok: false, why }` is shown to the player */
     run: (s: State, u: Placed, spec: S) => { ok: true } | { ok: false; why: string };
     /** the card button's look */
     tone?: 'sun' | 'leaf' | 'sky' | 'grape';

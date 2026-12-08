@@ -273,6 +273,31 @@ describe('stash units (AJ & Harry)', () => {
         const uid = r.uid!;
         expect(applyCommand(s, { c: 'act', p: 'a', uid, act: 'collect' }).ok).toBe(false);
     });
+
+    it("an action name only finds the mechanic's own actions (never Object's)", () => {
+        const d = duel('harry');
+        for (const act of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+            expect(() => applyCommand(d.s, { c: 'act', p: 'a', uid: d.u.uid, act }), act).not.toThrow();
+            expect(applyCommand(d.s, { c: 'act', p: 'a', uid: d.u.uid, act }).ok, act).toBe(false);
+        }
+    });
+
+    it('an action is refused while it is not ready, even if its run would allow it', () => {
+        const d = duel('harry');
+        const summon = d.u.stats.mechs.find(({ m }) => m.key === 'summon')!.m.actions!.summon!;
+        const run = summon.run;
+        let ran = 0;
+        summon.run = (...a) => { ran++; return run(...a); };
+        try {
+            d.s.phase = 'run';
+            d.u.vars.summonCd = 5;   // cooling down: not ready
+            expect(applyCommand(d.s, { c: 'act', p: 'a', uid: d.u.uid, act: 'summon' })).toEqual({ ok: false, why: 'Not ready yet' });
+            expect(ran).toBe(0);
+            d.u.vars.summonCd = 0;
+            expect(applyCommand(d.s, { c: 'act', p: 'a', uid: d.u.uid, act: 'summon' }).ok).toBe(true);
+            expect(ran).toBe(1);
+        } finally { summon.run = run; }
+    });
 });
 
 describe('dozers', () => {

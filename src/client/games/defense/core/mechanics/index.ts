@@ -1,5 +1,6 @@
 // Every mechanic, in priority order (the first looping state that holds is the one shown). A new mechanic is a
-// module in this folder plus one line here; nothing else in the game names it. See docs/adding-a-mechanic.md.
+// module in this folder plus one line here (add at the end: the order is also state priority and the C/V keys).
+// See docs/adding-a-mechanic.md.
 
 import { sleep } from './sleep';
 import { stash } from './stash';
