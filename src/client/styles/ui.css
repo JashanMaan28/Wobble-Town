@@ -4,6 +4,7 @@
 @import './ui-hud.css';
 @import './ui-menus.css';
 @import './ui-games.css';
+@import './ui-community.css';
 
 #root button, #root input, #root select, #root textarea, #root a, #root label, #root [tabindex] { pointer-events: auto; }
 #root :focus { outline: none; }

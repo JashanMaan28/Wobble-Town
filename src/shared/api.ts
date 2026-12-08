@@ -28,6 +28,34 @@ export interface AccountView {
     save: Record<string, string>;
     stats: Record<string, number>;
     created: number;
+    /** Wobux: the town-wide premium currency, kept by the server (never in `save`, which players can write).
+     *  A view saved by an older version has none: read it as `acct.wobux ?? 0`. */
+    wobux: number;
+}
+
+// ---------- the community center: the suggestion box, the voting board and the ads board ----------
+/** the most one suggestion may say, and the least */
+export const MAX_SUGGESTION = 200, MIN_SUGGESTION = 6;
+/** suggestions one account may have waiting for an admin at once */
+export const MAX_PENDING_PER_ACCOUNT = 3;
+export const MAX_AD_TITLE = 48, MAX_AD_TEXT = 200;
+/** ads on the board at once */
+export const MAX_ADS = 12;
+export const AD_TONES = ['sun', 'sky', 'leaf', 'berry', 'grape', 'tang'] as const;
+export type AdTone = (typeof AD_TONES)[number];
+
+/** a suggestion: who wrote it (their username), what it says, its votes, when it was written */
+export interface SuggestionView { id: number; u: string; text: string; votes: number; at: number }
+/** an ad an admin pinned to the board */
+export interface AdView { id: number; title: string; text: string; tone: AdTone; at: number }
+export interface BoardView {
+    ads: AdView[];
+    /** the approved suggestions, most votes first */
+    open: SuggestionView[];
+    /** the ones I voted for (empty for guests) */
+    voted: number[];
+    /** how many of mine are waiting for an admin */
+    pending: number;
 }
 
 export type ApiFail = { ok: false; e: string };
@@ -47,5 +75,11 @@ export interface Api {
     email: { req: { tok: string; em?: string; cred?: string }; res: { acct: AccountView } };
     /** forgotten password: sign in with Google. Without `p` it only says which account; with `p` it sets the new password and logs in. */
     recover: { req: { cred: string; p?: string }; res: { u?: string; tok?: string; acct?: AccountView } };
+    /** the community center's boards (anyone; with a token it also says what I voted for) */
+    board: { req: { tok?: string }; res: BoardView };
+    /** drop a suggestion in the box: it waits for an admin before anyone can vote on it */
+    suggest: { req: { tok: string; text: string }; res: { pending: number } };
+    /** vote for an approved suggestion (on), or take the vote back */
+    vote: { req: { tok: string; id: number; on: boolean }; res: { id: number; votes: number; on: boolean } };
 }
 export type ApiName = keyof Api;

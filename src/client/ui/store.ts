@@ -4,7 +4,7 @@
 import { createStore } from 'zustand/vanilla';
 
 /** the full-screen menus you reach from the pause screen (or straight from a HUD button) */
-export type Tab = 'people' | 'friends' | 'games' | 'avatar' | 'settings' | 'account' | 'lb' | 'help';
+export type Tab = 'people' | 'friends' | 'games' | 'avatar' | 'settings' | 'account' | 'lb' | 'help' | 'community';
 /** 'pause' is the pause screen itself: big buttons that open the others */
 export type MenuScreen = 'pause' | Tab;
 export type Chan = 'all' | 'party';
@@ -42,11 +42,13 @@ export interface UiState {
     typing: boolean;
     /** the player whose inspect panel is open (their look, where they are, try on), or null */
     inspect: string | null;
+    /** the little panel about Wobux (the premium currency) is open */
+    wobux: boolean;
 }
 
 export const uiStore = createStore<UiState>(() => ({
     title: true, menu: null, menuBack: false, pause: false, chatOpen: false, chatShown: true, chan: 'all', unread: 0,
-    admin: null, tour: null, tourHi: null, boot: null, banner: null, people: true, typing: false, inspect: null,
+    admin: null, tour: null, tourHi: null, boot: null, banner: null, people: true, typing: false, inspect: null, wobux: false,
 }));
 
 export const ui = {
@@ -66,5 +68,5 @@ export const ui = {
 
 /** is anything open that should stop the game from reading the keyboard and mouse? (the lobby is in gameStore) */
 export function uiBlocks(s: UiState): boolean {
-    return s.title || !!s.menu || !!s.inspect || s.pause || !!s.admin || s.tour !== null || !!s.boot || s.typing;
+    return s.title || !!s.menu || !!s.inspect || s.pause || !!s.admin || s.tour !== null || !!s.boot || s.typing || s.wobux;
 }

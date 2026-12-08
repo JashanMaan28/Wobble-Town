@@ -1,5 +1,5 @@
 // Every layer of the UI, in the order they stack: the town HUD (or the match's HUD), notices, the lobby, the
-// in-match pause, the main menu, the full-screen menus, inspect, admin, the tour, toasts on top.
+// in-match pause, the main menu, the full-screen menus, inspect, the Wobux panel, admin, the tour, toasts on top.
 
 import { useStore } from 'zustand';
 import { gameStore } from '../state/game';
@@ -16,6 +16,7 @@ import { AdminLogin, AdminPanel } from './admin/AdminPanel';
 import { Tour } from './tour/Tour';
 import { Button, Dialog } from './kit';
 import { Inspect } from './social/Inspect';
+import { WobuxInfo } from './common/Wobux';
 
 /** kicked or banned */
 function Boot() {
@@ -37,6 +38,7 @@ export function Root() {
     const tour = useStore(uiStore, (s) => s.tour);
     const boot = useStore(uiStore, (s) => s.boot);
     const inspect = useStore(uiStore, (s) => s.inspect);
+    const wobux = useStore(uiStore, (s) => s.wobux);
     const phase = useStore(gameStore, (s) => s.phase);
     const g = useStore(gameStore, (s) => s.g);
     const lobby = useStore(gameStore, (s) => s.lobby);
@@ -56,6 +58,7 @@ export function Root() {
             {title && !menu && <MainMenu />}
             {menu && <Menu />}
             {inspect && !title && <Inspect />}
+            {wobux && !(title && !menu) && <WobuxInfo />}
             {admin === 'login' && <AdminLogin />}
             {admin === 'panel' && <AdminPanel />}
             {tour !== null && !title && <Tour />}

@@ -10,6 +10,7 @@
 import { nameIsBad } from '../shared/filter';
 import type { AdminStats } from '../shared/protocol';
 import { LB_KEYS, LB_SIZE, MAX_SAVE, SAVE_KEY_RE, STAT_CAP, USER_RE, type AccountView, type Api, type ApiName } from '../shared/api';
+import { COMMUNITY_SCHEMA, board, suggest, vote, wobuxOf } from './community';
 import { hex, ipOf, isObj, json, randHex } from './util';
 
 const GMAIL_RE = /^[a-z0-9][a-z0-9.+_-]{0,63}@(gmail|googlemail)\.com$/;
@@ -46,6 +47,8 @@ const SCHEMA = [
     `CREATE INDEX IF NOT EXISTS stats_lb ON stats (k, v DESC, t)`,
     // rate limits that must hold across isolates: new accounts, wrong passwords and recovery per address
     `CREATE TABLE IF NOT EXISTS limits (k TEXT PRIMARY KEY, t INTEGER NOT NULL, n INTEGER NOT NULL)`,
+    // the community center (suggestions, votes, ads) and Wobux: community.ts
+    ...COMMUNITY_SCHEMA,
 ];
 let schemaReady: Promise<void> | null = null;
 export function ensureSchema(db: D1Database): Promise<void> {
@@ -131,7 +134,8 @@ async function statsOf(db: D1Database, lu: string): Promise<Record<string, numbe
 }
 function parseSave(s: string): Record<string, string> { try { const v: unknown = JSON.parse(s); return isObj(v) ? v as Record<string, string> : {}; } catch { return {}; } }
 async function view(db: D1Database, a: Row): Promise<AccountView> {
-    return { u: a.u, pid: a.pid, em: a.em || '', emv: !!a.emv, rev: a.rev || 0, save: parseSave(a.save), stats: await statsOf(db, a.lu), created: a.created };
+    const [stats, wobux] = await Promise.all([statsOf(db, a.lu), wobuxOf(db, a.lu)]);
+    return { u: a.u, pid: a.pid, em: a.em || '', emv: !!a.emv, rev: a.rev || 0, save: parseSave(a.save), stats, created: a.created, wobux };
 }
 
 /** saved progress: only allowed keys with text values. null when it's too big. */
@@ -309,6 +313,22 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
             const pw = await pwMake(b.p as string);
             await db.prepare('UPDATE accounts SET h = ?, s = ?, it = ?, fails = 0, lock_t = 0, last = ? WHERE lu = ?').bind(pw.h, pw.s, pw.it, Date.now(), a.lu).run();
             return ok('recover', { tok: await newToken(db, a.lu), acct: await view(db, a) });
+        }
+        // the community center (community.ts)
+        case 'board': {
+            const a = b.tok ? await auth() : null;
+            return ok('board', await board(db, a ? a.lu : null));
+        }
+        case 'suggest': {
+            const a = await auth(); if (!a) return err('Make an account to use the suggestion box');
+            const r = await suggest(db, a, b.text, () => bump(db, 'suggest:' + a.lu, DAY));
+            return r.e ? err(r.e) : ok('suggest', { pending: r.pending });
+        }
+        case 'vote': {
+            const a = await auth(); if (!a) return err('Make an account to vote');
+            const on = b.on !== false;
+            const r = await vote(db, a.lu, b.id, on);
+            return r.e ? err(r.e) : ok('vote', { id: Number(b.id), votes: r.votes, on });
         }
     }
     return json({ ok: false, e: 'Unknown request' }, 404);

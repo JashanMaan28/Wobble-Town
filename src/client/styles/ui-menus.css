@@ -4,47 +4,61 @@
 /* ---------- the main menu: the live town behind, the logo, your card, you, one huge PLAY ---------- */
 #title { position: fixed; inset: 0; z-index: var(--wk-z-title); pointer-events: auto; overflow: hidden;
     background: radial-gradient(ellipse 120% 90% at 50% 40%, transparent 55%, rgba(29, 35, 80, 0.32) 100%); animation: wk-fade-in 300ms ease-out both; }
-.mm-logo { position: absolute; left: max(36px, env(safe-area-inset-left)); top: max(34px, env(safe-area-inset-top)); display: flex; flex-direction: column; align-items: flex-start;
-    line-height: 0.86; rotate: -6deg; transform-origin: left center; animation: wk-drop-in 600ms var(--wk-pop) both; pointer-events: none; }
-.mm-logo .wk-title { font-size: clamp(56px, 9vw, 116px); -webkit-text-stroke-width: clamp(10px, 1.3vw, 16px); text-shadow: 0 0.08em 0 var(--wk-ink); letter-spacing: 1px; }
+/* two columns and you in the gap between them: --lw and --rw are their widths */
+#title { --lw: min(540px, 42vw); --rw: min(420px, 32vw); --pad-l: max(36px, env(safe-area-inset-left)); --pad-r: max(24px, env(safe-area-inset-right)); }
+/* the left column: the logo at the top, PLAY and the big buttons at the bottom */
+.mm-left { position: absolute; left: var(--pad-l); top: max(30px, env(safe-area-inset-top)); bottom: max(20px, env(safe-area-inset-bottom)); width: var(--lw);
+    display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: 14px; pointer-events: none; }
+.mm-logo { display: flex; flex-direction: column; align-items: flex-start; margin: 0; line-height: 0.86; rotate: -6deg; transform-origin: left center; animation: wk-drop-in 600ms var(--wk-pop) both; pointer-events: none; }
+.mm-logo .wk-title { font-size: clamp(56px, 8.4vw, 112px); -webkit-text-stroke-width: clamp(10px, 1.3vw, 16px); text-shadow: 0 0.08em 0 var(--wk-ink); letter-spacing: 1px; }
 .mm-logo__row { display: flex; align-items: center; margin-left: 0.2em; }
 .mm-logo__b { margin: 0 0.06em; }
-.mm-logo__spark { font-size: clamp(38px, 5.4vw, 70px); }
+.mm-logo__spark { font-size: clamp(38px, 5.2vw, 68px); }
 
-.mm-corner { position: absolute; right: max(24px, env(safe-area-inset-right)); top: max(18px, env(safe-area-inset-top)); display: flex; flex-direction: column; align-items: flex-end; gap: 14px;
-    animation: wk-drop-in 520ms 80ms var(--wk-pop) both; }
-.mm-corner__row { display: flex; align-items: center; gap: 10px; }
-.mm-card { pointer-events: auto; cursor: pointer; display: flex; align-items: center; gap: 16px; width: min(460px, 42vw); padding: 12px 20px 12px 12px; text-align: left; font: inherit; color: var(--wk-ink);
+/* the right column: your card, your Wobux and who's online, then What's New down to the bottom */
+.mm-right { position: absolute; right: var(--pad-r); top: max(18px, env(safe-area-inset-top)); bottom: max(20px, env(safe-area-inset-bottom)); width: var(--rw);
+    display: flex; flex-direction: column; align-items: stretch; gap: 14px; pointer-events: none; animation: wk-drop-in 520ms 80ms var(--wk-pop) both; }
+.mm-corner__row { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
+.mm-card { pointer-events: auto; cursor: pointer; display: flex; align-items: center; gap: 16px; width: 100%; padding: 12px 20px 12px 12px; text-align: left; font: inherit; color: var(--wk-ink);
     transition: transform var(--wk-smooth) var(--wk-pop); }
 .mm-card:hover { transform: translateY(-3px) rotate(-0.6deg); }
 .mm-card:active { transform: translateY(3px); }
-.mm-card__head.wk-head { width: 104px; height: 104px; border-radius: 22px; background: linear-gradient(180deg, #8fd8ff, #3aa9ff); }
+.mm-card__head.wk-head { width: 96px; height: 96px; border-radius: 22px; background: linear-gradient(180deg, #8fd8ff, #3aa9ff); }
 .mm-card__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.mm-card__name { font: 400 clamp(26px, 3vw, 40px)/1 var(--wk-font-d); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 3px; }
+.mm-card__name { font: 400 clamp(24px, 2.6vw, 36px)/1 var(--wk-font-d); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 3px; }
 .mm-card__lv { display: flex; align-items: center; gap: 10px; }
-.mm-card__lvn { --size: 30px; flex: none; }
-.mm-card__lv .wk-bar { flex: 1; height: 26px; }
+.mm-card__lvn { --size: 28px; flex: none; }
+.mm-card__lv .wk-bar { flex: 1; height: 24px; }
 .mm-card__guest { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
 .mm-card__guest small { font: 600 14px/1.2 var(--wk-font); color: var(--wk-ink-2); }
-.mm-net { min-height: 54px; padding: 6px 22px 8px 14px; font-size: 22px; }
-.mm-net .wk-ico { width: 36px; height: 36px; }
+.mm-net { min-height: 46px; padding: 4px 18px 6px 12px; font-size: 20px; }
+.mm-net .wk-ico { width: 30px; height: 30px; }
+.mm-out { margin: 0; }
 .mm-out .wk-ico { width: 20px; height: 20px; }
+.mm-news { flex: 1 1 auto; min-height: 0; pointer-events: auto; }
+/* What's New as a button and a dialog: only where there's no room for the panel */
+.mm-newsbtn.wk-btn { display: none; margin: 0; }
+.mm-newsdlg { width: min(560px, 100%); }
 
-.mm-hero { --h: min(84vh, 720px); position: absolute; left: -2vw; bottom: 0; width: min(42vw, 600px); height: var(--h); animation: wk-rise-in 600ms 120ms var(--wk-pop) both; }
+/* you, waving, in the gap between the columns */
+.mm-hero { --h: min(72vh, 600px); position: absolute; bottom: 0; width: min(34vw, 460px); height: var(--h);
+    left: calc((var(--pad-l) + var(--lw) + 100vw - var(--pad-r) - var(--rw)) / 2); transform: translateX(-50%); animation: wk-rise-in 600ms 120ms var(--wk-pop) both; }
 /* the preview stands on a dark disc: keep only a little of it round the feet, as a soft shadow */
 .mm-hero canvas { -webkit-mask-image: linear-gradient(to bottom, #000 71%, transparent 74%), radial-gradient(calc(var(--h) * 0.14) calc(var(--h) * 0.07) at 50% 81%, #000 55%, transparent 100%);
     mask-image: linear-gradient(to bottom, #000 71%, transparent 74%), radial-gradient(calc(var(--h) * 0.14) calc(var(--h) * 0.07) at 50% 81%, #000 55%, transparent 100%); }
-.mm-main { position: absolute; left: 56%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(900px, 76vw); display: flex; flex-direction: column; align-items: center; gap: 26px;
-    animation: wk-rise-in 460ms 160ms var(--wk-pop) both; }
-.mm-play.wk-btn--xl { width: min(640px, 52vw); min-height: clamp(110px, 21vh, 168px); padding: 8px 40px 18px; gap: 0.3em; border-width: 7px; border-radius: 999px; font-size: clamp(64px, 10vw, 124px); letter-spacing: 3px;
+
+.mm-main { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 22px; animation: wk-rise-in 460ms 160ms var(--wk-pop) both; }
+.mm-play.wk-btn--xl { width: 100%; min-height: clamp(104px, 19vh, 156px); padding: 8px 32px 18px; gap: 0.3em; border-width: 7px; border-radius: 999px; font-size: clamp(60px, 8.2vw, 116px); letter-spacing: 3px; margin: 0 0 10px;
     --stroke: 15px; text-shadow: 0 7px 0 var(--wk-ink);
     background: var(--wk-glint) 46px 18px / 80px 20px no-repeat, var(--wk-glint) 136px 22px / 18px 14px no-repeat, linear-gradient(180deg, var(--wk-sun-l) 0%, var(--wk-sun) 40%, var(--wk-sun) 62%, var(--wk-sun-d) 100%);
     box-shadow: inset 0 5px 0 rgba(255, 255, 255, 0.55), inset 0 -12px 0 rgba(0, 0, 40, 0.16), 0 12px 0 var(--wk-ink), 0 22px 30px rgba(20, 24, 70, 0.35); animation: mm-breathe 2.4s ease-in-out infinite; }
 .mm-play__text { padding: 0.02em 0.04em 0.06em; }
 .mm-play__spark { font-size: 0.55em; }
-.mm-row { display: flex; justify-content: center; gap: 14px 16px; }
-.mm-row .wk-btn--lg { flex: 1 1 0; min-height: 82px; min-width: 0; max-width: 270px; padding: 8px 18px 14px; font-size: clamp(22px, 2.6vw, 34px); border-radius: 28px; }
-.mm-row .wk-btn--lg .wk-ico { width: 46px; height: 46px; }
+/* the big buttons two by two (an odd one out takes the whole row) */
+.mm-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.mm-row > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.mm-row .wk-btn--lg { min-width: 0; min-height: 70px; margin: 0 0 6px; padding: 6px 16px 12px; font-size: clamp(20px, 2.2vw, 30px); border-radius: 26px; }
+.mm-row .wk-btn--lg .wk-ico { width: 40px; height: 40px; }
 @keyframes mm-breathe { 0%, 100% { scale: 1; } 50% { scale: 1.025; } }
 /* the log-in panel over it */
 .mm-auth { width: min(520px, 100%); }
@@ -54,47 +68,76 @@
 .mm-link { display: inline-flex; align-items: center; gap: 4px; pointer-events: auto; cursor: pointer; padding: 2px 0; font: 700 14px var(--wk-font); color: var(--wk-sky-d); text-decoration: underline; text-underline-offset: 3px; }
 .mm-link .wk-ico { width: 16px; height: 16px; }
 
+
 /* not very tall (a laptop with bars, a phone on its side): everything smaller */
 @media (max-height: 640px) {
-    .mm-card__head.wk-head { width: 76px; height: 76px; border-radius: 18px; }
-    .mm-card { width: min(400px, 40vw); padding: 8px 16px 8px 8px; }
-    .mm-net { min-height: 44px; font-size: 18px; } .mm-net .wk-ico { width: 28px; height: 28px; }
-    .mm-main { gap: 18px; }
-    .mm-row .wk-btn--lg { min-height: 64px; font-size: 24px; }
-    .mm-row .wk-btn--lg .wk-ico { width: 34px; height: 34px; }
+    .mm-card__head.wk-head { width: 72px; height: 72px; border-radius: 18px; }
+    .mm-card { padding: 8px 16px 8px 8px; }
+    .mm-main { gap: 16px; }
+    .mm-play.wk-btn--xl { min-height: 96px; font-size: clamp(56px, 7.4vw, 92px); }
+    .mm-row { gap: 8px 12px; }
+    .mm-row .wk-btn--lg { min-height: 58px; font-size: 22px; }
+    .mm-row .wk-btn--lg .wk-ico { width: 32px; height: 32px; }
+    .mm-right { gap: 10px; }
 }
 @media (max-height: 480px) {
-    .mm-logo .wk-title { font-size: 48px; -webkit-text-stroke-width: 9px; }
-    .mm-logo__spark { font-size: 32px; }
-    .mm-corner { gap: 8px; }
-    .mm-card { width: auto; max-width: 300px; gap: 10px; }
-    .mm-card__head.wk-head { width: 56px; height: 56px; border-radius: 14px; }
-    .mm-card__name { font-size: 22px; } .mm-card__lvn { --size: 20px; } .mm-card__lv .wk-bar { height: 18px; min-width: 90px; }
+    .mm-left { top: max(16px, env(safe-area-inset-top)); bottom: max(12px, env(safe-area-inset-bottom)); }
+    .mm-right { top: max(10px, env(safe-area-inset-top)); bottom: max(12px, env(safe-area-inset-bottom)); gap: 8px; }
+    .mm-logo .wk-title { font-size: 46px; -webkit-text-stroke-width: 9px; }
+    .mm-logo__spark { font-size: 30px; }
+    .mm-card { gap: 10px; }
+    .mm-card__head.wk-head { width: 52px; height: 52px; border-radius: 14px; }
+    .mm-card__name { font-size: 22px; } .mm-card__lvn { --size: 20px; } .mm-card__lv .wk-bar { height: 18px; min-width: 70px; }
     .mm-card__guest small { display: none; }
-    .mm-net { min-height: 38px; padding: 3px 14px 5px 8px; font-size: 15px; } .mm-net .wk-ico { width: 24px; height: 24px; }
-    .mm-main { gap: 12px; width: 66vw; left: 60%; }
-    .mm-play.wk-btn--xl { min-height: 96px; font-size: 64px; --stroke: 11px; border-width: 5px; width: min(420px, 50vw); }
-    .mm-row { gap: 8px 10px; }
-    .mm-row .wk-btn--lg { min-height: 54px; min-width: 0; padding: 4px 14px 9px; font-size: 19px; border-radius: 18px; }
-    .mm-row .wk-btn--lg .wk-ico { width: 28px; height: 28px; }
-    .mm-hero { --h: 92vh; width: 34vw; }
+    .mm-corner__row { gap: 8px; }
+    .mm-net { min-height: 36px; padding: 2px 12px 4px 8px; font-size: 15px; } .mm-net .wk-ico { width: 22px; height: 22px; }
+    #tWobux { min-height: 36px; font-size: 17px; padding: 2px 12px 4px 6px; } #tWobux .wbx-ico { width: 32px; height: 32px; margin: -4px 0 -4px -4px; }
+    .mm-main { gap: 10px; }
+    .mm-play.wk-btn--xl { min-height: 80px; font-size: 56px; --stroke: 11px; border-width: 5px; margin-bottom: 8px; }
+    .mm-row { gap: 6px 8px; }
+    .mm-row .wk-btn--lg { min-height: 46px; padding: 3px 12px 7px; font-size: 18px; border-radius: 16px; margin-bottom: 4px; }
+    .mm-row .wk-btn--lg .wk-ico { width: 26px; height: 26px; }
+    .mm-hero { --h: 92vh; }
+}
+/* not wide enough for What's New beside everything: it becomes a button */
+@media (max-width: 760px) {
+    #title .mm-news { display: none; }
+    .mm-newsbtn.wk-btn { display: inline-flex; }
+    #title { --rw: min(400px, 44vw); }
 }
 /* a phone held upright: the logo and the card at the top, you in the middle, the buttons at the bottom */
 @media (max-width: 640px) and (orientation: portrait) {
-    .mm-logo { left: 50%; transform: translateX(-50%); align-items: center; rotate: -4deg; transform-origin: center; top: max(24px, env(safe-area-inset-top)); }
+    .mm-left { left: 16px; right: 16px; width: auto; top: max(24px, env(safe-area-inset-top)); align-items: center; }
+    .mm-logo { align-items: center; rotate: -4deg; transform-origin: center; }
     .mm-logo .wk-title { font-size: 64px; -webkit-text-stroke-width: 11px; }
     .mm-logo__spark { font-size: 40px; }
-    .mm-corner { left: 16px; right: 16px; top: calc(max(24px, env(safe-area-inset-top)) + 150px); align-items: stretch; }
-    .mm-card { width: 100%; }
+    .mm-right { left: 16px; right: 16px; width: auto; bottom: auto; top: calc(max(24px, env(safe-area-inset-top)) + 150px); }
+    .mm-corner__row { justify-content: center; }
     .mm-card__head.wk-head { width: 72px; height: 72px; }
-    .mm-corner__row { justify-content: flex-end; }
-    .mm-hero { --h: 38vh; left: 50%; transform: translateX(-50%); bottom: 250px; width: 80vw; }
-    .mm-main { left: 50%; width: calc(100vw - 32px); gap: 16px; }
-    .mm-play.wk-btn--xl { width: 100%; min-height: 112px; font-size: 76px; --stroke: 12px; }
-    .mm-row { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: 10px; }
-    .mm-row .wk-btn--lg { max-width: none; min-height: 62px; font-size: 22px; padding: 6px 10px 10px; }
+    .mm-hero { --h: 38vh; left: 50%; bottom: 250px; width: 80vw; }
+    .mm-main { gap: 16px; }
+    .mm-play.wk-btn--xl { min-height: 112px; font-size: 76px; --stroke: 12px; }
+    .mm-row .wk-btn--lg { min-height: 62px; font-size: 22px; padding: 6px 10px 10px; }
     .mm-row .wk-btn--lg .wk-ico { width: 30px; height: 30px; }
 }
+
+/* What's New: each update a date tag, its name and what changed */
+.cl { display: flex; flex-direction: column; padding-bottom: 8px; }
+.cl .wk-ribbon { min-height: 52px; padding: 7px 16px 11px; font-size: 23px; margin-bottom: 0; }
+.cl .wt-ribbon__icon .wk-ico { width: 30px; height: 30px; }
+.cl-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -14px; padding: 12px 14px 4px; scrollbar-width: thin; scrollbar-color: var(--wk-ink-3) transparent; }
+.cl--bare { max-height: min(60vh, 520px); overflow-y: auto; padding-right: 4px; }
+.cl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.cl-entry { padding: 10px 2px 12px; }
+.cl-entry + .cl-entry { border-top: 3px dashed color-mix(in srgb, var(--wk-ink) 22%, transparent); }
+.cl-entry:first-child { padding-top: 2px; }
+.cl-entry__head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 6px; }
+.cl-entry__date { flex: none; }
+.cl-entry__title { font: 400 20px/1.1 var(--wk-font-d); letter-spacing: 0.3px; color: var(--wk-ink); }
+.cl-entry.is-latest .cl-entry__title { color: var(--wk-berry-d); }
+.cl-entry__items { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 3px; font: 600 14px/1.35 var(--wk-font); color: var(--wk-ink-2); }
+.cl-entry__items li::marker { color: var(--wk-sky-d); }
+@media (max-height: 640px) { .cl .wk-ribbon { min-height: 44px; padding: 5px 14px 9px; font-size: 20px; } .cl-entry__title { font-size: 18px; } .cl-entry__items { font-size: 13px; } }
 
 /* ---------- the pause screen ---------- */
 .ps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 24px; align-items: start; max-width: 1120px; margin: 0 auto; }
@@ -371,6 +414,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #title, .mm-logo, .mm-corner, .mm-hero, .mm-main, .mm-play.wk-btn--xl, .lbpod__spot, .lbpod__spot--1 .lbpod__medal .wk-ico, .item__tick { animation: none; }
+    #title, .mm-logo, .mm-right, .mm-hero, .mm-main, .mm-play.wk-btn--xl, .lbpod__spot, .lbpod__spot--1 .lbpod__medal .wk-ico, .item__tick { animation: none; }
     .mm-card:hover { transform: none; }
 }

@@ -18,7 +18,8 @@ import { cleanName, cleanText, nameIsBad } from '../shared/filter';
 import { decodeMoveUp, encodeMoveDown } from '../shared/frames';
 import { GAMES, GAME_IDS, MAX_AVATAR_JSON, MAX_CHAT, MAX_MSG_BYTES, MAX_NAME, MAX_PARTY, MAX_PLAYERS, MAX_RATE, MAX_ROOMS_PER_GAME, MAX_ROOM_PEERS, TOWN_FLUSH_MS, isGameId, type GameId } from '../shared/games';
 import { PROTO, type AdminState, type AdminStats, type Avatar, type DeviceTier, type Json, type PartyView, type PlayerId, type PublicPlayer, type RoomSummary, type RoomView, type S2C, type Zone } from '../shared/protocol';
-import { acctFromToken, adminAccount, adminAccountStats, adminResetPassword } from './accounts';
+import { acctFromToken, adminAccount, adminAccountStats, adminResetPassword, ensureSchema } from './accounts';
+import { adminBoard, approve, postAd, removeAd, removeSuggestion } from './community';
 import { Daily } from './daily';
 import { iceServers, turnReport, turnUsage } from './turn';
 import { CORS, ipOf, isObj, jsonLen, randHex, str } from './util';
@@ -786,6 +787,23 @@ export class World extends DurableObject<Env> {
                 const a = await adminAccount(this.env.DB, str(m.u, 16)).catch(() => null);
                 const day = (t: number): string => new Date(t).toISOString().slice(0, 10);
                 reply(a ? `@${a.u} · Gmail: ${a.em || 'none'}${a.em ? (a.emv ? ' (verified)' : ' (not verified)') : ''} · joined ${day(a.created)} · last seen ${day(a.last || a.created)}${a.locked ? ' · locked' : ''}` : 'No account called that');
+                return;
+            }
+            // the community center (the Community tab): each answer carries the boards as they are now
+            case 'board': case 'sok': case 'sno': case 'adpost': case 'addel': {
+                const db = this.env.DB;
+                let note = '';
+                try {
+                    await ensureSchema(db);
+                    if (m.a === 'sok') note = await approve(db, m.id) || 'Approved · it\'s on the voting board';
+                    else if (m.a === 'sno') note = await removeSuggestion(db, m.id) || 'Suggestion removed';
+                    else if (m.a === 'adpost') note = await postAd(db, m.title, m.text, m.tone) || 'Ad pinned to the board';
+                    else if (m.a === 'addel') note = await removeAd(db, m.id) || 'Ad taken down';
+                    this.send(me, { t: 'admin', ok: true, board: await adminBoard(db), ...(note ? { note } : {}) });
+                } catch (e) {
+                    console.warn('admin community', e);
+                    this.send(me, { t: 'admin', ok: true, note: 'The community boards didn\'t load · try again' });
+                }
                 return;
             }
             case 'logout': me.admin = false; this.saveAtt(me); this.send(me, { t: 'admin', ok: false, out: true }); return;
