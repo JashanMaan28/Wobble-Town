@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { MaterialLib } from '../../src/client/engine';
-import { loadAllUnitArt, playClip, setPips, setState, setTree, setTreeLevel, unitModel, type UnitModel } from '../../src/client/games/defense/view/models';
+import { loadAllUnitArt, playClip, setPips, setUnitState, setTree, setTreeLevel, unitModel, type UnitModel } from '../../src/client/games/defense/view/models';
 import type { UnitClip } from '../../src/client/games/defense/view/anim';
 import { UNITS } from '../../src/client/games/defense/content/index';
 
@@ -64,7 +64,7 @@ const summon = (on: boolean): void => {
     if (on === out) return;
     out = on;
     playClip(v, on ? 'summon' : 'dismiss');
-    setState(v, on ? 'summoned' : 'idle');
+    setUnitState(v, on ? 'summoned' : 'idle');
 };
 summonBox.onchange = () => summon(summonBox.checked);
 const lvRow = row('Level:');

@@ -1,7 +1,8 @@
 # The preview scene: every tier side by side (collections <unit>_Lv{n}), each with an empty at its centre.
 SPACING = 18.0
-HARRY_AT, HARRY_YAW = (-3.1, -1.7, 0.0), -0.15
-AJ_AT, AJ_YAW = (2.7, 3.0, 0.0), -0.4
+# every unit file shares one namespace, so preview-only names carry a PREVIEW_ prefix
+PREVIEW_HARRY_AT, PREVIEW_HARRY_YAW = (-3.1, -1.7, 0.0), -0.15
+PREVIEW_AJ_AT, PREVIEW_AJ_YAW = (2.7, 3.0, 0.0), -0.4
 # the fruit each tier first shows in the game (FRUIT_COL in src/client/games/defense/view/models.ts)
 PREVIEW_FRUIT = {1: (1.0, 0.23, 0.31), 2: (0.23, 0.42, 1.0), 3: (1.0, 0.35, 0.21), 4: (0.91, 0.15, 0.18), 5: (1.0, 0.69, 0.18), 6: (1.0, 0.31, 0.64)}
 
@@ -29,8 +30,8 @@ def build_tier(tier, top):
     root.empty_display_size = 6
     plot(f'Plot{tier}', c, root, tree_mats(), tier)
     tree(tier, c, root, fruit_col=PREVIEW_FRUIT[tier])
-    h = harry(c, HARRY_AT, HARRY_YAW)
-    a = aj(c, AJ_AT, AJ_YAW)
+    h = harry(c, PREVIEW_HARRY_AT, PREVIEW_HARRY_YAW)
+    a = aj(c, PREVIEW_AJ_AT, PREVIEW_AJ_YAW)
     gun = rifle('AJ_Rifle', c, a['root'])
     hold_low_ready(a, gun)
     for o in list(c.objects):   # names unique per tier

@@ -75,13 +75,16 @@ export class Actor {
     private readonly mixer: THREE.AnimationMixer;
     private readonly actions = new Map<string, THREE.AnimationAction>();
     private current: THREE.AnimationAction | null = null;
-    private currentName = '';
+    /** the clip `current` plays, as the match named it (attack, not summoned_attack) */
+    private currentClip = '';
     private state: UnitState = 'idle';
+    /** a one-shot just finished: go back to the loop after this mixer update */
+    private backToLoop = false;
 
     constructor(root: THREE.Object3D, private readonly clips: Map<string, THREE.AnimationClip>) {
         this.mixer = new THREE.AnimationMixer(root);
         this.mixer.addEventListener('finished', (e) => {
-            if ((e as unknown as { action: THREE.AnimationAction }).action === this.current) this.run(this.loop(), 0.2);
+            if ((e as unknown as { action: THREE.AnimationAction }).action === this.current) this.backToLoop = true;
         });
         this.run('idle', 0);
     }
@@ -94,8 +97,8 @@ export class Actor {
     play(clip: UnitClip, fade = 0.1): void {
         const name = this.variant(clip);
         if (!this.clips.has(name)) return;
-        if (MINOR.has(clip) && this.oneShotRunning() && !MINOR.has(this.currentName.replace(/^.*_/, ''))) return;
-        this.run(name, fade);
+        if (MINOR.has(clip) && this.oneShotRunning() && !MINOR.has(this.currentClip)) return;
+        this.run(name, fade, clip);
     }
 
     /** loop `state` from now on (idle if it has no such clip): at once, or after the one-shot playing */
@@ -115,7 +118,7 @@ export class Actor {
         return !!this.current && this.current.loop === THREE.LoopOnce && this.current.isRunning();
     }
 
-    private run(name: string, fade: number): void {
+    private run(name: string, fade: number, clip: string = name): void {
         const c = this.clips.get(name);
         if (!c) return;
         const looping = name === 'idle' || name === this.state;
@@ -131,10 +134,14 @@ export class Actor {
         a.reset().setEffectiveWeight(1).play();
         if (prev && prev !== a) { if (fade > 0) prev.crossFadeTo(a, fade, false); else prev.stop(); }
         this.current = a;
-        this.currentName = name;
+        this.currentClip = clip;
+        this.backToLoop = false;
     }
 
-    update(dt: number): void { this.mixer.update(dt); }
+    update(dt: number): void {
+        this.mixer.update(dt);
+        if (this.backToLoop) this.run(this.loop(), 0.2);
+    }
 
     /** stop and free its actions (the clips are shared and stay) */
     dispose(): void { this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.mixer.getRoot()); }

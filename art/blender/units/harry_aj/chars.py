@@ -26,8 +26,7 @@ def harry(c, loc, yaw):
     # face: big anime eyes, a cheeky grin
     eyes(n, c, head, mat('harry_iris', (0.3, 0.17, 0.08), var=0), w=0.21, h=0.29, z=0.62, brow_tilt=-0.12, lid_tilt=-0.1)
     # a wide grin: a half-moon mouth, top row of teeth
-    ell(n + '_mouth', (0.03, -0.645, 0.4), (0.19, 0.03, 0.13), c, k['mouth'], parent=head, seg=20, rings=10)
-    cut_top = bpy.data.objects[n + '_mouth']
+    cut_top = ell(n + '_mouth', (0.03, -0.645, 0.4), (0.19, 0.03, 0.13), c, k['mouth'], parent=head, seg=20, rings=10)
     bm = bmesh.new(); bm.from_mesh(cut_top.data)
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z > 0.405], context='VERTS')
     bm.to_mesh(cut_top.data); bm.free()

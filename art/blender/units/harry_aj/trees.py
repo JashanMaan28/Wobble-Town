@@ -1,6 +1,8 @@
 # The six upgrade trees, blocky "garden game" style: stacked studded trunk blocks, slabby leaf canopies,
 # hanging leaf drips; fruit from tier 4, purple crystal fruit and glow from tier 5. Run after lib.py.
 
+PLOT_Y = 0.8   # the soil (and the tree on it) sits this far behind its tier's centre
+
 
 def tree_mats():
     return {
@@ -56,7 +58,7 @@ def column(name, c, parent, base, w, height, T, rnd, studded=True):
     return top
 
 
-def branch(name, c, parent, start, d, length, w, T, rnd):
+def branch(name, c, parent, start, d, length, w, T):
     """a sideways arm out of the trunk, then up"""
     sx, sy, sz = start
     vox(name + 'h', (length if d[0] else w, length if d[1] else w, w), (sx + d[0] * length / 2, sy + d[1] * length / 2, sz), c, T['bark_dk'], parent=parent)
@@ -104,7 +106,7 @@ def plot(name, c, parent, T, tier, base=True):
         cyl(name + '_grass', (0, 0, -0.08), 6.4, 6.4, 0.16, c, T['grass'], parent=parent, seg=48)
         cyl(name + '_dirt', (0, 0, -0.5), 6.4, 6.0, 0.7, c, T['dirt'], parent=parent, seg=48)
     S, w, h = 3.6, 0.32, 0.42
-    py = 0.8
+    py = PLOT_Y
     vox(name + '_soil', (S - 0.1, S - 0.1, 0.3), (0, py, 0.15), c, T['soil'], parent=parent, bevel=0.05)
     rnd = random.Random(tier * 31)
     for i in range(10):
@@ -130,21 +132,21 @@ def ring_slots(ctr, size, n, rnd, out, phase=0.0):
     return pts
 
 
-def fruit(name, c, parent, p, size, col):
+def fruit(name, c, parent, p, size, col, stem):
     """a blocky fruit for previews (the game draws its own at the same spots)"""
     m = mat('fruit_%02x%02x%02x' % tuple(int(x * 255) for x in col), col, rough=0.35, var=0.1)
     s = 0.5 * size
     vox(name, (s, s, s * 0.95), p, c, m, parent=parent, bevel=0.12 * size)
-    vox(name + 's', (0.07, 0.07, 0.2 * size), (p[0], p[1], p[2] + 0.6 * s), c, tree_mats()['stem'], parent=parent, bevel=0.02)
+    vox(name + 's', (0.07, 0.07, 0.2 * size), (p[0], p[1], p[2] + 0.6 * s), c, stem, parent=parent, bevel=0.02)
 
 
-def tree(tier, c, parent, fruit_col=None, slots_out=None):
-    """the tree for upgrade `tier` (1..6), standing on the plot centre (0, 0.8). Returns its fruit spots
+def tree(tier, c, parent, fruit_col=None):
+    """the tree for upgrade `tier` (1..6), standing on the plot centre (0, PLOT_Y). Returns its fruit spots
     [(x, y, z, size)]; with fruit_col, also hangs a preview fruit on each"""
     T = tree_mats()
     rnd = random.Random(1000 + tier)
     n = f'Tree{tier}'
-    X, Y, G = 0.0, 0.8, 0.3
+    X, Y, G = 0.0, PLOT_Y, 0.3
     slots = []
     if tier == 1:   # a sprout; its fruit sits on the soil like strawberries
         column(n + '_trunk', c, parent, (X, Y, G), 0.3, 0.75, T, rnd, studded=False)
@@ -161,7 +163,7 @@ def tree(tier, c, parent, fruit_col=None, slots_out=None):
         slots = [(*p, 0.8) for p in ring_slots((X, Y, cz), (2.2, 2.2, 1.0), 6, rnd, 0.45)]
     elif tier == 3:   # a leafy young tree
         top = column(n + '_trunk', c, parent, (X, Y, G), 0.75, 3.6, T, rnd)
-        branch(n + '_br', c, parent, (X, Y, G + 2.4), (1, 0, 0), 1.0, 0.4, T, rnd)
+        branch(n + '_br', c, parent, (X, Y, G + 2.4), (1, 0, 0), 1.0, 0.4, T)
         cz = top + 0.5
         canopy(n + '_can', c, parent, (X, Y, cz), (3.2, 3.2, 1.2), T, rnd, lumps=5, drips=4, drip_len=(0.6, 1.1))
         canopy(n + '_can2', c, parent, (X + 0.2, Y - 0.1, cz + 1.05), (2.2, 2.2, 0.9), T, rnd, lumps=3, drips=0)
@@ -172,7 +174,7 @@ def tree(tier, c, parent, fruit_col=None, slots_out=None):
         slots = big_tree(tier, n, c, parent, T, rnd, X, Y, G)
     if fruit_col:
         for i, (x, y, z, sz) in enumerate(slots):
-            fruit(f'{n}_fruit{i}', c, parent, (x, y, z), sz, fruit_col)
+            fruit(f'{n}_fruit{i}', c, parent, (x, y, z), sz, fruit_col, T['stem'])
     return slots
 
 
@@ -186,7 +188,7 @@ def big_tree(tier, n, c, parent, T, rnd, X, Y, G):
         vox(f'{n}_root{i}', (0.6 + 0.4 * abs(dx), 0.6 + 0.4 * abs(dy), 0.5), (X + dx * w * 0.6, Y + dy * w * 0.6, G + 0.2), c, T['bark_dk'], parent=parent, bevel=0.06)
     # branches stepping out, like the reference
     for i, (d, zf, L) in enumerate((((-1, 0), 0.55, 1.3), ((0, -1), 0.72, 0.9), ((0, 1), 0.62, 1.0))[: tier - 3]):
-        end = branch(f'{n}_br{i}', c, parent, (X, Y, G + hgt * zf), d, L + w / 2, w * 0.55, T, rnd)
+        end = branch(f'{n}_br{i}', c, parent, (X, Y, G + hgt * zf), d, L + w / 2, w * 0.55, T)
         column(f'{n}_bru{i}', c, parent, (end[0] - d[0] * w * 0.27, end[1] - d[1] * w * 0.27, end[2]), w * 0.55, hgt * (1 - zf) + 0.3, T, rnd, studded=tier >= 5)
     cz = top + 0.6
     s1 = (big, big, 1.4)

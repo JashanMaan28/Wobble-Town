@@ -30,7 +30,8 @@ import { cleanTeam, isMsg, type Msg, type PlayerInfo, type Selection, type Snaps
 import { SIM_DT } from './sim/autoplayer';
 import { defaultSel, defenseActions, defenseHud, initialHud, type CardView, type SlotView } from './store';
 import { HILL_H, buildMap, type MapView } from './view/mapView';
-import { setTree, setTreeLevel, enemyModel, setPips, unitModel, loadAllUnitArt, unitArtLoaded, playClip, setState, type EnemyModel, type UnitModel } from './view/models';
+import { setTree, setTreeLevel, enemyModel, setPips, unitModel, loadAllUnitArt, unitArtLoaded, playClip, setUnitState, type EnemyModel, type UnitModel } from './view/models';
+import type { UnitClip } from './view/anim';
 
 /** how far from my character I may place or pick a unit */
 export const REACH = 26;
@@ -81,7 +82,9 @@ export class DefenseMatch implements Scene {
     private evBuf: MatchEvent[] = [];
     private matchStart = 0;
 
-    private units = new Map<number, UnitModel & { level: number; stash?: number; fighterOut?: boolean }>();
+    private units = new Map<number, UnitModel & { level: number; fighterOut?: boolean }>();
+    /** clips the sim's events asked for, played when the unit is next drawn (a placed unit has no view yet) */
+    private clipQueue = new Map<number, UnitClip[]>();
     private enemies = new Map<number, EnemyModel>();
     private tracers: Tracer[] = [];
     private tracerGeo = new THREE.CylinderGeometry(0.08, 0.08, 1, 5);
@@ -337,7 +340,7 @@ export class DefenseMatch implements Scene {
     private clearViews(): void {
         for (const v of this.units.values()) { v.root.removeFromParent(); for (const a of v.anims.values()) a.dispose(); }
         for (const v of this.enemies.values()) v.root.removeFromParent();
-        this.units.clear(); this.enemies.clear();
+        this.units.clear(); this.enemies.clear(); this.clipQueue.clear();
         for (const t of this.tracers) { t.m.visible = false; t.t = 0; }
     }
 
@@ -528,12 +531,19 @@ export class DefenseMatch implements Scene {
                     } else if (e.what === 'freeze') snd?.tone(1500, 0.12, 'sine', 0.03, 2200);
                     else if (e.what === 'detonate') snd?.noise(0.12, 0.06, 2500, 2);
                     break;
-                case 'summon': snd?.spawn(); { const v = this.units.get(e.uid); if (v) this.fx?.confetti(v.root.position.x, 2, v.root.position.z, 24); } break;
-                case 'collect': snd?.win(); break;
+                case 'place': this.queueClip(e.uid, 'place'); break;
+                case 'upgrade': this.queueClip(e.uid, 'upgrade'); break;
+                case 'summon': snd?.spawn(); { const v = this.units.get(e.uid); if (v) this.fx?.confetti(v.root.position.x, 2, v.root.position.z, 24); } this.queueClip(e.uid, 'summon'); break;
+                case 'collect': snd?.win(); this.queueClip(e.uid, 'harvest'); break;
                 case 'cash': if (e.owner === this.ctx.me && e.why === 'farm') snd?.tone(1320, 0.08, 'triangle', 0.04, 1760); break;
                 default: break;
             }
         }
+    }
+
+    private queueClip(uid: number, clip: UnitClip): void {
+        const q = this.clipQueue.get(uid);
+        if (q) q.push(clip); else this.clipQueue.set(uid, [clip]);
     }
 
     private tracer(x0: number, z0: number, x1: number, z1: number, col: string, hill: boolean): void {
@@ -694,8 +704,7 @@ export class DefenseMatch implements Scene {
                     this.viewRoot.add(v.root);
                     v.root.position.set(u.x, u.stats.hill ? HILL_H : 0, u.z);
                     this.fx?.confetti(u.x, 1, u.z, 14);
-                    playClip(v, 'place');
-                } else if (v.level >= 0 && u.level > v.level) playClip(v, 'upgrade');
+                }
                 v.level = u.level;
                 setPips(L, v, u.level, maxLevel(u.def, u.load.awakened));
                 setTreeLevel(v, u.level);
@@ -705,14 +714,16 @@ export class DefenseMatch implements Scene {
             v.swing = Math.max(0, v.swing - dt * 5);
             v.arm.rotation.x = -v.swing * 1.6;
             if (v.tree && u.stats.stash) setTree(L, v, u.def.fruit?.[u.level] ?? '', u.stash / Math.max(1, Math.round(u.stats.income) * u.stats.stash.waves));
+            const queued = this.clipQueue.get(u.uid);
+            if (queued) { for (const c of queued) playClip(v, c); this.clipQueue.delete(u.uid); }
             if (v.fighter) {
                 const out = u.active > 0;
                 if (v.anims.size) {
-                    // modelled: AJ waits behind the tree, jumps out front for the ability (Harry gets on his
-                    // phone) and back when it ends
+                    // modelled: AJ waits behind the tree, jumps out front for the ability (the summon event plays
+                    // that; Harry gets on his phone) and back when it runs out (no event: its timer ends)
                     if (out !== (v.fighterOut ?? false)) {
-                        playClip(v, out ? 'summon' : 'dismiss');
-                        setState(v, out ? 'summoned' : 'idle');
+                        if (!out) playClip(v, 'dismiss');
+                        setUnitState(v, out ? 'summoned' : 'idle');
                         v.fighterOut = out;
                     }
                 } else {
@@ -721,16 +732,11 @@ export class DefenseMatch implements Scene {
                     v.fighter.position.z = (v.fighter.userData.base as THREE.Vector3).z - v.swing * 0.25;
                 }
             }
-            if (u.stats.stash) {
-                // the stash emptied all at once: the owner harvested it
-                if (v.stash !== undefined && v.stash > 1 && u.stash < v.stash * 0.5) playClip(v, 'harvest');
-                v.stash = u.stash;
-            }
             for (const a of v.anims.values()) a.update(dt);
             v.range.visible = u.uid === this.cardUid;
             if (v.range.visible) v.range.scale.setScalar(u.stats.range / v.root.scale.x);
         }
-        for (const [uid, v] of this.units) if (!seen.has(uid)) { v.root.removeFromParent(); for (const a of v.anims.values()) a.dispose(); this.units.delete(uid); }
+        for (const [uid, v] of this.units) if (!seen.has(uid)) { v.root.removeFromParent(); for (const a of v.anims.values()) a.dispose(); this.units.delete(uid); this.clipQueue.delete(uid); }
         // enemies
         const alive = new Set<number>();
         const k = Math.min(1, dt * 12);

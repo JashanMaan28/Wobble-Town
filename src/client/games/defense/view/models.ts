@@ -1,5 +1,6 @@
 // Unit and enemy models: blocky little figures in the Wobble style, built from boxes from their look data
-// (UnitDef.look, EnemyDef.look). Geometry is shared; materials come from the scene's MaterialLib.
+// (UnitDef.look, EnemyDef.look), or, for a unit whose look names a model, drawn from its file (see "modelled
+// units" below). Geometry is shared; materials come from the scene's MaterialLib.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -40,8 +41,8 @@ export interface UnitModel {
     swing: number;
     /** stash units: the tree beside the unit (its fruit is shown by `setTree`, its tier by `setTreeLevel`) */
     tree: StashTree | null;
-    /** the unit's summoned fighter or other companion (its resting position in userData.base; modelled ones turn
-     *  by userData.turn) */
+    /** the unit's summoned fighter or other companion (boxes: its resting position in userData.base; modelled:
+     *  turned by userData.turn) */
     fighter: THREE.Group | null;
     /** built from boxes while the unit's modelled art was still loading: rebuild it once `unitArtLoaded(id)` */
     pending: boolean;
@@ -90,7 +91,10 @@ export function loadUnitArt(def: UnitDef): Promise<void> {
                 const rest = (a: string): THREE.Vector3 | null => g.scene.getObjectByName(a)?.position.clone() ?? null;
                 art.set(id, { scene: g.scene, clips: clipsByActor(g.animations, rest) });
             })
-            .catch(() => { artFailed.add(id); });   // no file: it stays boxes
+            .catch((err: unknown) => {   // it stays boxes
+                artFailed.add(id);
+                console.warn(`defense: could not load ${file} for ${id}; drawing it from boxes`, err);
+            });
         artLoads.set(id, p);
     }
     return p;
@@ -236,7 +240,7 @@ function artUnit(lib: MaterialLib, def: UnitDef, root: THREE.Group, body: THREE.
         if (clips) anims.set(node.name, new Actor(node, clips));
     };
     animate(me);
-    body.add(me);
+    body.add(standing(me));
     body.add(arm);   // empty: modelled units show their weapon swing through their attack clip
     const tree = a.scene.getObjectByName('tree1') ? artTree(lib, def.id) : null;
     if (tree) root.add(tree.group);
@@ -247,14 +251,11 @@ function artUnit(lib: MaterialLib, def: UnitDef, root: THREE.Group, body: THREE.
         if (!a.clips.has(node.name)) { root.add(node); continue; }
         // a companion: its clips move its node about inside a group at its spot; `turn`, between the node and
         // its parts, is what the match turns to face the target, so it turns where it stands
-        const g = new THREE.Group();
-        g.position.copy(node.position); node.position.set(0, 0, 0);
-        g.add(node);
+        const g = standing(node);
         const turn = new THREE.Group();
         turn.name = `${node.name}_turn`;
         for (const c of [...node.children]) turn.add(c);
         node.add(turn);
-        g.userData.base = g.position.clone();
         g.userData.turn = turn;
         root.add(g);
         animate(node);
@@ -264,8 +265,18 @@ function artUnit(lib: MaterialLib, def: UnitDef, root: THREE.Group, body: THREE.
     return { tree, fighter, anims, top };
 }
 
+/** a group at a node's spot holding the node, which moves to the group's origin: its clips' moves are relative to
+ *  that spot (clipsByActor), so they play wherever the file put it */
+function standing(node: THREE.Object3D): THREE.Group {
+    const g = new THREE.Group();
+    g.position.copy(node.position);
+    node.position.set(0, 0, 0);
+    g.add(node);
+    return g;
+}
+
 /** loop `state` on every actor of a unit (those without it loop idle) */
-export function setState(m: UnitModel, state: UnitState): void {
+export function setUnitState(m: UnitModel, state: UnitState): void {
     for (const a of m.anims.values()) a.setState(state);
 }
 

@@ -1,5 +1,5 @@
 # Builds a unit model in Blender: its preview scene, or its game file. Every unit has a folder here; run.py loads
-# the shared modules (lib.py, rig.py, r6.py, stage.py), then the unit's own .py files (alphabetically, then
+# the shared modules (lib.py, rig.py, r6.py, gunner.py, stage.py), then the unit's own .py files (alphabetically, then
 # build.py, then export.py) into one namespace.
 #
 #   B="/c/Program Files/Blender Foundation/Blender 5.3/blender.exe"
@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)) if '__file__' in globals() els
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 UNIT = next((a for a in ARGS if not a.startswith('-')), None)
-SHARED = ('lib.py', 'rig.py', 'r6.py', 'stage.py')
+SHARED = ('lib.py', 'rig.py', 'r6.py', 'gunner.py', 'stage.py')
 
 
 def load(unit, export):
@@ -43,5 +43,8 @@ else:
         print(f'{UNIT} export:', g['export_unit'](out), '->', out)
     if '-preview' in ARGS or len(ARGS) == 1:
         g = load(UNIT, False)
-        g['preview']()
-        print(f'{UNIT} preview ->', g['OUTDIR'])
+        if 'preview' in g:
+            g['preview']()
+            print(f'{UNIT} preview ->', g['OUTDIR'])
+        else:
+            print(f'{UNIT} has no build.py, so no preview')

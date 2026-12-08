@@ -126,7 +126,8 @@ gauntlets, fan, cannon, lance, parasol, hammer, halo or scythe. A new weapon is 
 ### Modelled units
 
 A unit can be drawn from a Blender model instead of boxes: set `look.model` in its content file to its file
-in `public/defense/units/` (Harry & AJ: `model: 'harry.glb'`). No game code changes: the match loads every
+in `public/defense/units/` (Harry & AJ: `model: 'harry.glb'`). Keep the rest of `look` (colours and so on)
+filled in as for any unit: it draws the boxes until the file arrives, and if it never does. No game code changes: the match loads every
 unit's model at start; a unit placed before its file arrives is drawn from boxes and swapped once it does
 (and stays boxes if the file is missing).
 
@@ -137,10 +138,14 @@ a unit's folder only holds what is its own:
 |---|---|
 | `run.py` | builds any unit: `-- <folder> -export` (the game file) or `-- <folder> -preview` (renders) |
 | `lib.py` | scenes, collections, flat/painted materials, rounded boxes, spheres, cylinders |
-| `r6.py` | the R6 body (`body`), posing (`aim_arm`), held props (`hand_prop`), gunners (`hold_low_ready`, `two_hand_aim`, `muzzle_flash`, `shot`) |
+| `r6.py` | the R6 body (`body`), posing (`aim_arm`), held props (`hand_prop`) |
+| `gunner.py` | a long gun held in both hands: `hold_low_ready`, `two_hand_aim`, `muzzle_flash`, `shot` |
 | `rig.py` | rigging (`rig_actor`, `merge`, `marker`), clips (`clip`, `poses`, `plus`, `hide_at_rest`), `export_scene`, `export_glb` |
 | `stage.py` | lights, camera and renders for previews |
 | `<unit>/` | its look (`chars.py` etc.), `build.py` (`preview()`), `export.py` (`OUT`, `export_unit(path)`, its clips) |
+
+`run.py` runs all of these into one namespace, so a name defined twice silently takes the later file's value:
+give preview-only settings in `build.py` a `PREVIEW_` prefix.
 
 ```bash
 B="/c/Program Files/Blender Foundation/Blender 5.3/blender.exe"
@@ -163,8 +168,8 @@ Harry & AJ's parts: `harry_*` and `aj_*` (torso, head, arms, legs), `aj_rifle` w
 the props `harry_phone` (while AJ is out) and `aj_flash` (on a shot), which rest scaled to nothing.
 
 Materials are flat colours. The game swaps each for the scene's `MaterialLib` material of the same colour,
-so a model matches the boxes' lighting. Keep a model under about 15k triangles on screen (the exporter decimates
-each node to a budget).
+so a model matches the boxes' lighting. Keep what is on screen at once under about 20k triangles (the exporter
+decimates each node to its budget; Harry & AJ: Harry 5k + AJ 7k + the largest tree 7k, one tree shown at a time).
 
 #### A new modelled unit, step by step
 
@@ -173,7 +178,7 @@ each node to a budget).
 2. `export.py`: `OUT = '<id>.glb'` and `export_unit(path)`: inside `with export_scene() as (scn, work):`, build
    into `work`, `rig_actor('<id>', body_parts('<id>', b, ...), ...)`, key clips with `clip(...)`, then
    `export_glb(path, scn)`. Harry & AJ's `export.py` is a complete example; a gunner gets its aim, recoil and
-   flash from `r6.py`.
+   flash from `gunner.py`.
 3. Optional `build.py` with `preview()` for renders.
 4. `run.py -- <folder> -export`, then set `look.model` in the unit's content file.
 5. Check it on the dev server at `e2e/harness/anim-viewer.html?unit=<id>`: every clip, the summoned state,
@@ -182,7 +187,8 @@ each node to a budget).
 #### Rig and animation
 
 `art/blender/units/rig.py` is shared by every modelled unit. A character ("actor") is rigged R6-style, from
-rigid parts with no skinning: an actor node → `<actor>_torso` → head, arms and props; legs hang off the actor.
+rigid parts with no skinning: an actor node → `<actor>_torso` → head and arms; legs hang off the actor. A prop hangs off whatever holds
+it (Harry & AJ: `harry_phone` off `harry_armR`, `aj_rifle` off `aj_torso`, `aj_flash` off `aj_rifle`).
 `rig_actor` merges each part's objects into one mesh pivoted at its joint, and `clip(actor, name, nodes, keys,
 length)` keys a clip as euler/offset/scale keys per part; parts not listed are keyed at rest (`poses` and `plus`
 build those keys from whole poses). A prop that only shows in some clips is made with `hide_at_rest` and scaled up
@@ -193,9 +199,11 @@ game resets to these.
 In the game, `view/anim.ts` takes it from there: `restPose` puts the nodes at rest, `clipsByActor` sorts the
 clips (an actor's own moves are made relative to where the game places it), and an `Actor` per character loops
 its state (`idle`, or `summoned` while the ability is out) and fades back to it after a one-shot.
-`playClip(model, clip)` plays a clip on every actor that has it and `setState(model, state)` changes the loop; a
+`playClip(model, clip)` plays a clip on every actor that has it and `setUnitState(model, state)` changes the loop; a
 clip the file lacks is just skipped. In the `summoned` state, `summoned_<clip>` plays in place of `<clip>` when
-the actor has it, and an `attack` never cuts into another one-shot (a jump). The match plays:
+the actor has it, and an `attack` never cuts into another one-shot (a jump). The match plays them from the
+sim's events (`place`, `upgrade`, `collect`, `summon`, `hit`), so a player joining late doesn't see them
+replayed; only `dismiss` comes from the ability running out. It plays:
 
 | Clip | When | Harry & AJ |
 |---|---|---|

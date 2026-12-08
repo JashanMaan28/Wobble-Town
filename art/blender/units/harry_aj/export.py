@@ -1,5 +1,6 @@
 # Harry & AJ for Wobble Defense: public/defense/units/harry.glb. Run by ../run.py (-- harry_aj -export); the
-# rig, clip and export conventions are in ../rig.py, the body and posing tools in ../r6.py.
+# rig, clip and export conventions are in ../rig.py, the body and posing tools in ../r6.py and
+# ../gunner.py.
 #
 # Nodes (glTF: Y up, the unit faces +Z), in studs inside the unit's root:
 #   harry            Harry at the origin (the unit's body: named after the unit), rigged harry_torso, _head,
@@ -9,8 +10,6 @@
 #   tree1 .. tree6   the plot and tree of each tier; tree<n>_fruit<i> empties mark the fruit spots (scale = size)
 # Clips: harry.idle / place / harvest / upgrade / summoned (on his phone),
 #        aj.idle / attack / summon (jumps out front) / summoned / summoned_attack / dismiss (jumps back).
-import math
-
 OUT = 'harry.glb'
 TREE_AT = Vector((2.9, 1.7, 0))       # the plot centre, beside and behind Harry (modelling units)
 AJ_AT = Vector((4.4, 3.7, 0))         # AJ behind the tree
@@ -123,7 +122,7 @@ def export_unit(path):
         aimed, kick = two_hand_aim('aj', a, gun, hands)
         trees = []
         for t in range(1, 7):
-            e = empty(f'tierroot{t}', work, (TREE_AT.x, TREE_AT.y - 0.8, 0))
+            e = empty(f'tierroot{t}', work, (TREE_AT.x, TREE_AT.y - PLOT_Y, 0))
             plot(f'Plot{t}', work, e, tree_mats(), t, base=False)
             trees.append((t, e, tree(t, work, e)))
         scn.view_layers[0].update()
