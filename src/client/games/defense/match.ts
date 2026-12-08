@@ -30,7 +30,7 @@ import { cleanTeam, isMsg, type Msg, type PlayerInfo, type Selection, type Snaps
 import { SIM_DT } from './sim/autoplayer';
 import { defaultSel, defenseActions, defenseHud, initialHud, type CardView, type SlotView } from './store';
 import { HILL_H, buildMap, type MapView } from './view/mapView';
-import { setTree, enemyModel, setPips, unitModel, type EnemyModel, type UnitModel } from './view/models';
+import { setTree, setTreeLevel, enemyModel, setPips, unitModel, loadAllUnitArt, unitArtLoaded, playClip, setState, type EnemyModel, type UnitModel } from './view/models';
 
 /** how far from my character I may place or pick a unit */
 export const REACH = 26;
@@ -81,7 +81,7 @@ export class DefenseMatch implements Scene {
     private evBuf: MatchEvent[] = [];
     private matchStart = 0;
 
-    private units = new Map<number, UnitModel & { level: number }>();
+    private units = new Map<number, UnitModel & { level: number; stash?: number; ajOut?: boolean }>();
     private enemies = new Map<number, EnemyModel>();
     private tracers: Tracer[] = [];
     private tracerGeo = new THREE.CylinderGeometry(0.08, 0.08, 1, 5);
@@ -163,6 +163,7 @@ export class DefenseMatch implements Scene {
 
     // ---------- the Match ----------
     start(): void {
+        void loadAllUnitArt();   // units placed before it arrives are boxes until then
         this.hello();
     }
 
@@ -334,7 +335,7 @@ export class DefenseMatch implements Scene {
     }
 
     private clearViews(): void {
-        for (const v of this.units.values()) v.root.removeFromParent();
+        for (const v of this.units.values()) { v.root.removeFromParent(); for (const a of v.anims.values()) a.dispose(); }
         for (const v of this.enemies.values()) v.root.removeFromParent();
         this.units.clear(); this.enemies.clear();
         for (const t of this.tracers) { t.m.visible = false; t.t = 0; }
@@ -504,7 +505,7 @@ export class DefenseMatch implements Scene {
             switch (e.k) {
                 case 'hit': {
                     const u = s?.byUid.get(e.uid), v = this.units.get(e.uid);
-                    if (v) { v.swing = 1; v.body.rotation.y = Math.atan2(e.tx - e.x, e.tz - e.z); if (v.aj) v.aj.rotation.y = v.body.rotation.y; }
+                    if (v) { v.swing = 1; v.body.rotation.y = Math.atan2(e.tx - e.x, e.tz - e.z); if (v.aj) ((v.aj.userData.turn as THREE.Object3D | undefined) ?? v.aj).rotation.y = v.body.rotation.y; playClip(v, 'attack'); }
                     if (u) this.tracer(e.x, e.z, e.tx, e.tz, ELEMENT_COL[u.def.element] ?? '#ffffff', u.stats.hill);
                     if (snd && hitSounds++ < 2) snd.tone(900 + Math.random() * 300, 0.04, 'square', 0.012);
                     break;
@@ -678,26 +679,58 @@ export class DefenseMatch implements Scene {
         for (const u of s.units) {
             seen.add(u.uid);
             let v = this.units.get(u.uid);
+            if (v?.pending && unitArtLoaded(u.def.id)) {
+                // its modelled art arrived after it was placed: swap the boxes for it, quietly
+                const turn = v.body.rotation.y;
+                v.root.removeFromParent();
+                for (const a of v.anims.values()) a.dispose();
+                v = { ...unitModel(L, u.def), level: -1 };
+                v.body.rotation.y = turn;
+                this.viewRoot.add(v.root);
+            }
             if (!v || v.level !== u.level) {
                 if (!v) {
                     v = { ...unitModel(L, u.def), level: -1 };
                     this.viewRoot.add(v.root);
                     v.root.position.set(u.x, u.stats.hill ? HILL_H : 0, u.z);
                     this.fx?.confetti(u.x, 1, u.z, 14);
-                }
+                    playClip(v, 'place');
+                } else if (v.level >= 0 && u.level > v.level) playClip(v, 'upgrade');
                 v.level = u.level;
                 setPips(L, v, u.level, maxLevel(u.def, u.load.awakened));
+                setTreeLevel(v, u.level);
                 this.units.set(u.uid, v);
             }
             v.root.position.set(u.x, u.stats.hill ? HILL_H : 0, u.z);
             v.swing = Math.max(0, v.swing - dt * 5);
             v.arm.rotation.x = -v.swing * 1.6;
             if (v.tree && u.stats.stash) setTree(L, v, u.def.fruit?.[u.level] ?? '', u.stash / Math.max(1, Math.round(u.stats.income) * u.stats.stash.waves));
-            if (v.aj) { v.aj.visible = u.active > 0; v.aj.position.z = 0.4 - v.swing * 0.25; }
+            if (v.aj) {
+                const out = u.active > 0;
+                if (v.anims.size) {
+                    // modelled: AJ waits behind the tree, jumps out front for the ability (Harry gets on his
+                    // phone) and back when it ends
+                    if (out !== (v.ajOut ?? false)) {
+                        playClip(v, out ? 'summon' : 'dismiss');
+                        setState(v, out ? 'summoned' : 'idle');
+                        v.ajOut = out;
+                    }
+                } else {
+                    // boxes: shown only while out, kicking back by hand
+                    v.aj.visible = out;
+                    v.aj.position.z = (v.aj.userData.base as THREE.Vector3).z - v.swing * 0.25;
+                }
+            }
+            if (u.stats.stash) {
+                // the stash emptied all at once: the owner harvested it
+                if (v.stash !== undefined && v.stash > 1 && u.stash < v.stash * 0.5) playClip(v, 'harvest');
+                v.stash = u.stash;
+            }
+            for (const a of v.anims.values()) a.update(dt);
             v.range.visible = u.uid === this.cardUid;
             if (v.range.visible) v.range.scale.setScalar(u.stats.range / v.root.scale.x);
         }
-        for (const [uid, v] of this.units) if (!seen.has(uid)) { v.root.removeFromParent(); this.units.delete(uid); }
+        for (const [uid, v] of this.units) if (!seen.has(uid)) { v.root.removeFromParent(); for (const a of v.anims.values()) a.dispose(); this.units.delete(uid); }
         // enemies
         const alive = new Set<number>();
         const k = Math.min(1, dt * 12);

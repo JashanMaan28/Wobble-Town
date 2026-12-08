@@ -122,3 +122,71 @@ const m = window.__defense; m.save.units.mika = { lv: 20, xp: 0, st: 3, tr: null
 `look.weapon` picks a model from `view/models.ts`: katana, bow, abacus, staff, fists, kunai, orb,
 gauntlets, fan, cannon, lance, parasol, hammer, halo or scythe. A new weapon is a new `case` in
 `unitModel`'s weapon switch.
+
+### Modelled units
+
+A unit can be drawn from a Blender model instead of boxes: list its file in `ART_FILES` in `view/models.ts`
+and put it in `public/defense/units/`. The match loads it at start; a unit placed before it arrives is drawn
+from boxes and swapped once it does (and stays boxes if the file is missing).
+
+AJ & Harry is the one so far. `art/blender/units/harry_aj/` builds it in Blender from code:
+
+```bash
+B="/c/Program Files/Blender Foundation/Blender 5.3/blender.exe"
+"$B" -b --factory-startup --python art/blender/units/harry_aj/run.py -- -export    # -> public/defense/units/harry.glb
+"$B" -b --factory-startup --python art/blender/units/harry_aj/run.py -- -preview   # renders of all six tiers
+```
+
+Files are Draco-compressed (the decoder ships in `public/draco/`); Harry & AJ is about 230 KB.
+
+The file's nodes are in studs inside the unit's root (Y up, facing +Z):
+
+| Node | What it is |
+|---|---|
+| `harry` | the body: turns toward targets |
+| `aj` | the fighter, waiting behind the tree; his clips jump him out front while the ability is out. The game turns him to his target through an `aj_turn` group it adds under his node, so he turns where he stands |
+| `harry_*`, `aj_*` | their parts (torso, head, arms, legs, rifle), animated by the clips below |
+| `aj_muzzle` | empty at the rifle's muzzle |
+| `harry_phone`, `aj_flash` | props shown only in some clips (Harry's phone while AJ is out, the muzzle flash on a shot): they rest scaled to nothing |
+| `tree1` .. `tree6` | the plot and tree of each tier; `TREE_TIER` picks one per level (placed, upgrades 1–6, awakened) |
+| `tree<n>_fruit<i>` | empties where fruit hangs (scale = its size); `setTree` fills them with the level's fruit as the stash grows |
+
+Materials are flat colours. The game swaps each for the scene's `MaterialLib` material of the same colour,
+so a model matches the boxes' lighting. Keep a model under about 15k triangles on screen (the exporter decimates
+each node to a budget).
+
+#### Rig and animation
+
+`art/blender/units/rig.py` is shared by every modelled unit. A character ("actor") is rigged R6-style, from
+rigid parts with no skinning: an actor node → `<actor>_torso` → head, arms and props; legs hang off the actor.
+`rig_actor` merges each part's objects into one mesh pivoted at its joint, and `clip(actor, name, nodes, keys,
+length)` keys a clip as euler/offset/scale keys per part; parts not listed are keyed at rest (`poses` and `plus`
+build those keys from whole poses). A prop that only shows in some clips is made with `hide_at_rest` and scaled up
+by them. `export_glb` writes the file with every clip as an animation named `<actor>.<clip>`, plus each node's rest
+location (and scale) as `rest` / `rest_scale` extras: the exporter's own node transforms come out mid-clip, so the
+game resets to these.
+
+In the game, `view/anim.ts` takes it from there: `restPose` puts the nodes at rest, `clipsByActor` sorts the
+clips (an actor's own moves are made relative to where the game places it), and an `Actor` per character loops
+its state (`idle`, or `summoned` while the ability is out) and fades back to it after a one-shot.
+`playClip(model, clip)` plays a clip on every actor that has it and `setState(model, state)` changes the loop; a
+clip the file lacks is just skipped. In the `summoned` state, `summoned_<clip>` plays in place of `<clip>` when
+the actor has it, and an `attack` never cuts into another one-shot (a jump). The match plays:
+
+| Clip | When | Harry & AJ |
+|---|---|---|
+| `idle` | loops, normally | Harry tips his cap; AJ waits behind the tree at low ready |
+| `place` | the unit is placed | Harry drops in |
+| `upgrade` | its level goes up | Harry jumps and spins |
+| `harvest` | a stash unit's stash is cashed in | Harry cheers |
+| `attack` | every shot | AJ raises the rifle to aim and fires: muzzle flash and recoil |
+| `summon` | the ability goes out | AJ jumps around the tree to stand in front of it |
+| `summoned` | loops while the ability is out | Harry is on his phone; AJ holds his aim out front |
+| `summoned_attack` | every shot while out | AJ fires from out front |
+| `dismiss` | the ability ends | AJ jumps back behind the tree |
+
+`e2e/harness/anim-viewer.html` (on the dev server) plays any of these on the real model, with a level picker,
+a summon toggle and a speed slider.
+
+To animate a new character: build its parts with `rig_actor`, key its clips with `clip` (see `harry_clips` and
+`aj_clips` in `harry_aj/export.py`), export, and add the file to `ART_FILES`.
