@@ -19,6 +19,7 @@ off the object `createEngine()` returns, so a minigame can bring its own scene, 
 | `character.ts` | `Character`: avatar + name tag + chat bubble + `Body`; sits, dies into pieces, respawns, animates |
 | `avatar/items.ts` | item lists, `AvatarConfig`, `DEFAULT_AVATAR`, `randomAvatar`, `fixAvatar`, `NICE` names |
 | `avatar/build.ts` | `buildAvatar` / `disposeAvatar` (shared geometry, materials shared by look and ref-counted) |
+| `avatar/models.ts` | the hair, hats and back items modelled in Blender (`public/avatar/*.glb`, made by `art/blender/accessories.py`): `loadAvatarModels`, `modelParts` |
 | `avatar/animate.ts` | `animateAvatar`, `EMOTES` |
 | `avatar/thumbnails.ts` | `Thumbnails` (headshots and item pictures as data URLs), `createAvatarPreview` (live, rotating, in any canvas) |
 | `materials.ts` | `mat()` and `MaterialLib` (shared world materials, freed together) |

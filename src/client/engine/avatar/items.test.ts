@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Avatar } from '../../../shared/protocol';
-import { DEFAULT_AVATAR, FACES, HAIRS, fixAvatar, randomAvatar, type AvatarConfig } from './items';
+import { BACKS, DEFAULT_AVATAR, FACES, HAIRS, HATS, MODEL_BACKS, MODEL_HAIRS, MODEL_HATS, NICE, fixAvatar, randomAvatar, type AvatarConfig } from './items';
 import { seededRng } from '../math';
 
 describe('fixAvatar', () => {
@@ -43,5 +43,17 @@ describe('fixAvatar', () => {
         const a: AvatarConfig = randomAvatar('X');
         const wire: Avatar = a;
         expect(JSON.parse(JSON.stringify(wire))).toEqual(a);
+    });
+});
+
+describe('Blender-made items', () => {
+    it('are in the item lists, have names, and survive fixAvatar', () => {
+        for (const [list, all, key] of [[MODEL_HAIRS, HAIRS, 'hair'], [MODEL_HATS, HATS, 'hat'], [MODEL_BACKS, BACKS, 'back']] as const) {
+            for (const id of list) {
+                expect(all).toContain(id);
+                expect(NICE[id]).toBeTruthy();
+                expect(fixAvatar({ [key]: id })[key]).toBe(id);
+            }
+        }
     });
 });

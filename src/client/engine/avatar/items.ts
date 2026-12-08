@@ -8,12 +8,16 @@ export const COLORS = ['#1d1d1f', '#ffffff', '#e74c3c', '#e67e22', '#f1c40f', '#
 export const HAIR_COLORS = ['#1b1b1b', '#3b2416', '#6b3f1f', '#a0522d', '#c68642', '#e6be8a', '#f5e6a8', '#d35400', '#c0392b', '#ff6fae', '#3498db', '#9b59b6', '#ecf0f1', '#2ecc71'] as const;
 export const PANTS_COLORS = ['#2d3436', '#34495e', '#0b3d91', '#7f8c8d', '#8b5a2b', '#1d1d1f', '#c0392b', '#ecf0f1'] as const;
 export const SHOE_COLORS = ['#ffffff', '#1d1d1f', '#e74c3c', '#3498db', '#8b5a2b'] as const;
-export const HAIRS = ['none', 'short', 'swoop', 'spiky', 'long', 'bun', 'curly', 'mohawk', 'pigtails', 'buzz'] as const;
-export const HATS = ['none', 'cap', 'beanie', 'tophat', 'crown', 'headphones', 'catears', 'halo', 'wizard', 'bandana'] as const;
+/** hair, hats and back items modelled in Blender (models.ts loads them); the rest are built from shapes in code */
+export const MODEL_HAIRS = ['fluffy', 'ponytail', 'spacebuns', 'wavy', 'afro', 'braids', 'emo', 'wolfcut', 'quiff', 'bob'] as const;
+export const MODEL_HATS = ['fedora', 'cowboy', 'bucket', 'bunny', 'horns', 'flowers', 'bow', 'party', 'viking', 'propeller', 'chef', 'antlers', 'tiara'] as const;
+export const MODEL_BACKS = ['jetpack', 'sword', 'teddy'] as const;
+export const HAIRS = ['none', 'short', 'swoop', 'spiky', 'long', 'bun', 'curly', 'mohawk', 'pigtails', 'buzz', ...MODEL_HAIRS] as const;
+export const HATS = ['none', 'cap', 'beanie', 'tophat', 'crown', 'headphones', 'catears', 'halo', 'wizard', 'bandana', ...MODEL_HATS] as const;
 export const FACES = ['smile', 'grin', 'happy', 'cool', 'wink', 'shock', 'angry', 'sleepy', 'tongue', 'blush'] as const;
 export const SHIRTS = ['tee', 'stripes', 'hoodie', 'jacket', 'star', 'suit', 'sport', 'tank'] as const;
 export const PANTS = ['jeans', 'plain', 'shorts', 'cargo', 'track'] as const;
-export const BACKS = ['none', 'backpack', 'cape', 'wings', 'guitar'] as const;
+export const BACKS = ['none', 'backpack', 'cape', 'wings', 'guitar', ...MODEL_BACKS] as const;
 export const SLEEVES = ['short', 'long'] as const;
 
 export type Hair = (typeof HAIRS)[number];
@@ -31,6 +35,9 @@ export const NICE: Record<string, string> = {
     smile: 'Smile', grin: 'Grin', happy: 'Happy', cool: 'Cool Shades', wink: 'Wink', shock: 'Shocked', angry: 'Grumpy', sleepy: 'Sleepy', tongue: 'Silly', blush: 'Blush',
     tee: 'T-Shirt', stripes: 'Stripes', hoodie: 'Hoodie', jacket: 'Jacket', star: 'Star Tee', suit: 'Suit', sport: 'Jersey', tank: 'Tank Top',
     jeans: 'Jeans', plain: 'Pants', shorts: 'Shorts', cargo: 'Cargo', track: 'Track Pants', backpack: 'Backpack', cape: 'Cape', wings: 'Wings', guitar: 'Guitar',
+    fluffy: 'Fluffy', ponytail: 'Ponytail', spacebuns: 'Space Buns', wavy: 'Long Waves', afro: 'Afro', braids: 'Braids', emo: 'Side Fringe', wolfcut: 'Wolf Cut', quiff: 'Quiff', bob: 'Bob',
+    fedora: 'Fedora', cowboy: 'Cowboy Hat', bucket: 'Bucket Hat', bunny: 'Bunny Ears', horns: 'Devil Horns', flowers: 'Flower Crown', bow: 'Big Bow', party: 'Party Hat', viking: 'Viking Helm',
+    propeller: 'Propeller Cap', chef: 'Chef Hat', antlers: 'Antlers', tiara: 'Tiara', jetpack: 'Jetpack', sword: 'Sword', teddy: 'Teddy Pack',
 };
 
 /**
@@ -59,7 +66,10 @@ export const DEFAULT_AVATAR: AvatarConfig = {
 };
 
 /** hats that stick up high (the name tag goes a little higher) */
-export const TALL_HATS: readonly Hat[] = ['tophat', 'wizard', 'halo'];
+export const TALL_HATS: readonly Hat[] = ['tophat', 'wizard', 'halo', 'bunny', 'party', 'viking', 'chef', 'antlers'];
+
+/** how far a hat is lifted to sit on top of a big hairdo */
+export const HAIR_LIFT: Partial<Record<Hair, number>> = { spiky: 0.18, curly: 0.18, mohawk: 0.18, bun: 0.18, fluffy: 0.14, spacebuns: 0.1, afro: 0.5, wolfcut: 0.14, quiff: 0.22, bob: 0.08, wavy: 0.04, emo: 0.06 };
 
 const randomUser = (rng: Rng) => 'Wobbler' + Math.floor(1000 + rng() * 9000);
 

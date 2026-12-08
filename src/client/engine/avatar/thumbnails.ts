@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { animateAvatar, type AnimState } from './animate';
 import { buildAvatar, disposeAvatar } from './build';
 import { DEFAULT_AVATAR, avatarKey, type AvatarConfig } from './items';
+import { modelsLoaded } from './models';
 
 export type ThumbMode = 'head' | 'body' | 'back';
 
@@ -36,7 +37,7 @@ export class Thumbnails {
 
     /** a picture of an avatar as a PNG data URL: 'head' (a headshot), 'body' (full length) or 'back' */
     avatar(cfg: AvatarConfig, mode: ThumbMode = 'head', size = 160): string {
-        const key = mode + size + avatarKey(cfg);
+        const key = mode + size + (modelsLoaded() ? 'm' : '') + avatarKey(cfg);   // pictures from before the Blender models arrived aren't reused
         const hit = this.cache.get(key);
         if (hit) return hit;
         const url = this.draw(cfg, mode, size).toDataURL();
