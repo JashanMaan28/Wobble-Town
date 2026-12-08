@@ -39,7 +39,7 @@ const TOUCH: [string, string][] = [
 
 const PLACES: [IconName, 'sun' | 'sky' | 'leaf' | 'berry' | 'grape' | 'tang', string][] = [
     ['store', 'berry', 'The shops on the pink promenade (walk in through the doors)'], ['joystick', 'grape', 'The Pixel Arcade, and the Soccer Arcade by the courts'], ['flag', 'sky', 'The race track'],
-    ['tree', 'leaf', 'The plaza, the fountain and the gardens'], ['house', 'sky', 'The Community Center at the head of the plaza, past the fountain: vote on ideas, read the news'], ['fire', 'tang', 'The obby, west of the plaza'], ['plane', 'sun', 'The airfield, east of the plaza'],
+    ['tree', 'leaf', 'The plaza, the fountain and the gardens'], ['house', 'sky', 'The Community Center, the domed hall in the middle of the shops: vote on ideas, read the news'], ['fire', 'tang', 'The obby, west of the plaza'], ['plane', 'sun', 'The airfield, east of the plaza'],
 ];
 
 function Rows({ rows }: { rows: [string, ReactNode][] }) {

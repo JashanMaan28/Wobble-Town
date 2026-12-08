@@ -16,7 +16,7 @@ export const CHANGELOG: readonly ChangeEntry[] = [
     {
         date: '2026-12-08', title: 'The Community Center',
         items: [
-            'A grand Community Center at the head of the plaza, facing the fountain: walk through its arch, under the golden dome',
+            'A grand, domed Community Center in the middle of the shop row (the Corner Market and the Town Bank made way for it)',
             'Drop ideas in the suggestion box: once an admin approves them, everyone can vote',
             'An ads board for news and events, and a wall of the newest games',
             'Wobux: Wobble Town\'s new premium currency, one wallet for every game (no way to get any yet!)',

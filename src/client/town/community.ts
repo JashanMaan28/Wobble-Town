@@ -1,7 +1,8 @@
-// The Community Center: a grand civic hall at the head of the plaza, on its north path, facing the fountain. Two
-// wings stand either side of a great arch that the path runs through, under a bell tower with a gold dome:
-//   the Idea Hall (west wing): the idea board to vote on, with the suggestion box out in the arch;
-//   the News & Games Hall (east wing): the town news board, and posters of the newest games.
+// The Community Center: the town's civic hall, in the middle of the shop row on the pink promenade. A pillared
+// portico under a pediment leads in from the promenade, and a dome on a ring of columns rises over everything else
+// in the row. Inside is one great hall:
+//   at the back, the idea board to vote on; on the west wall, the town news board; on the east wall, posters of the
+//   newest games; and by the door, the suggestion box.
 // Pressing E at each opens that part of the Community Center screen; a poster opens its game's lobby. The town only
 // builds it: what each part does is passed in.
 
@@ -28,19 +29,12 @@ export interface CommunityHooks {
 }
 
 /**
- * The hall's plan. x is the plaza's north axis; z runs from the back (north) to the front (south, the fountain side).
- * The wings are x0..x1 each side; the arch between them is ±arch, inside piers out to ±pier. The podium, its steps and
- * the front of the middle block reach further south than the wings.
+ * The hall's plan: its middle (x, z), half its width (x) and its back and front (z). It fills the shop row's two
+ * middle slots (the shops either side end inside its side walls) and stands a little proud of the row at both ends.
  */
 export const COMMUNITY_HALL = {
     x: SPOTS.community.x, z: SPOTS.community.z,
-    back: SPOTS.community.z - 15, front: SPOTS.community.z + 15,
-    /** half the arch's width, and to the outside of its piers */
-    arch: 6, pier: 8,
-    /** half the whole width (the wings' outer walls), and of the podium */
-    half: 23, podium: 25,
-    /** how far the podium and its steps reach in front of the wings */
-    steps: 8.4,
+    half: 30.5, back: SPOTS.community.z - 19, front: SPOTS.community.z + 19,
 } as const;
 
 const added = new WeakSet<TownScene>();
@@ -132,218 +126,194 @@ function posterTex(p: Poster): THREE.CanvasTexture {
 }
 
 // ---------- the hall ----------
-/** the crest on the bell tower: a gold ring, a star and the town's name */
+/** the crest on the pediment: a gold ring and a star on stone */
 function crestTex(): THREE.CanvasTexture {
     return tex(256, 256, (g) => {
-        g.fillStyle = '#fff1d9'; g.fillRect(0, 0, 256, 256);
-        g.fillStyle = '#1d2350'; g.beginPath(); g.arc(128, 128, 124, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#ffcc33'; g.beginPath(); g.arc(128, 128, 114, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#1272e0'; g.beginPath(); g.arc(128, 128, 94, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#ffffff'; g.beginPath();
-        for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 26 : 58; g.lineTo(128 + Math.cos(a) * r, 112 + Math.sin(a) * r); }
+        g.fillStyle = '#efeae1'; g.fillRect(0, 0, 256, 256);
+        g.fillStyle = '#4a4641'; g.beginPath(); g.arc(128, 128, 124, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#d6b25e'; g.beginPath(); g.arc(128, 128, 114, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#efeae1'; g.beginPath(); g.arc(128, 128, 100, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#4a4641'; g.beginPath();
+        for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 26 : 60; g.lineTo(128 + Math.cos(a) * r, 116 + Math.sin(a) * r); }
         g.closePath(); g.fill();
-        g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 22px ${FONT}`;
-        g.fillText('WOBBLE TOWN', 128, 190);
+        g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 20px ${FONT}`; g.fillText('WOBBLE TOWN', 128, 190);
     });
 }
 
 export function buildCommunityCenter(c: TownBuildContext, hooks: CommunityHooks): void {
-    const W = c.world, L = COMMUNITY_HALL, cx = L.x, cz = L.z, zb = L.back, zf = L.front;
-    // heights: the podium, the wings' roof, the arch, the middle block's roof, the bell tower's top
-    const P = 1.2, H = P + 11, PH = P + 9, CH = P + 17, TT = CH + 9;
-    const t = 0.8, DOOR = 2.6, DH = P + 6.5, FB = zf + 4.5;   // wall thickness, half a door, door top, the middle block's front
-    const wallM = c.cmat('#fff1d9'), stone = c.cmat('#ddd3c3', { rough: 0.9 }), white = c.cmat('#ffffff');
-    const trim = c.cmat('#35b4ff'), trimD = c.cmat('#1272e0'), ink = c.cmat('#1d2350');
-    const roofM = c.cmat('#ff5d8f', { rough: 0.7 }), roofL = c.cmat('#ff8fb1', { rough: 0.7 }), wood = c.cmat('#a0683a');
-    const glowM = c.cmat('#fff4e2', { emissive: '#fff1d9', ei: 0.35, noShadow: true });
+    const W = c.world, L = COMMUNITY_HALL, cx = L.x, cz = L.z, x0 = cx - L.half, x1 = cx + L.half, zb = L.back, zf = L.front;
+    // the promenade's top; the hall's floor; its ceiling inside; the top of its walls
+    const G = 0.5, P = 1.7, CEIL = P + 20, H = 34;
+    const t = 0.8, ix0 = x0 + t, ix1 = x1 - t, izb = zb + t, izf = zf - t;   // the inside faces of the walls
+    const DOOR = 4, DH = P + 11;                                             // half the front door, and its top
+    // neutral stone: limestone walls, white columns and trim, grey stone at the foot, slate roofs, a pale dome
+    const wallM = c.cmat('#ebe6dc', { map: c.tex.plaster, tile: 8 }), white = c.cmat('#f8f6f1'), stone = c.cmat('#cfc7b8', { rough: 0.9 });
+    const stoneD = c.cmat('#a39b8e', { rough: 0.9 }), slate = c.cmat('#5f656c', { rough: 0.8 }), frame = c.cmat('#4a4641');
+    const domeM = c.cmat('#f1eee8', { rough: 0.6 }), wood = c.cmat('#6b5440'), door = c.cmat('#3f342b');
+    const glowM = c.cmat('#fff8ec', { emissive: '#fff4e2', ei: 0.35, noShadow: true });
     const kit = new Kit(c, c.M.lamp);
     let s = 91;
     const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-
-    // ---------- the podium, the grand steps down to the fountain, and steps down to the path at the back ----------
-    W.solid(cx - L.podium, 0, zb - 1, cx + L.podium, P, zf + 6, stone);
-    W.solid(cx - L.podium, 0, zf + 6, cx + L.podium, 0.8, zf + 7.2, stone);
-    W.solid(cx - L.podium, 0, zf + 7.2, cx + L.podium, 0.4, zf + L.steps, stone);
-    W.solid(cx - L.pier, 0, zb - 2.2, cx + L.pier, 0.8, zb - 1, stone);
-    W.solid(cx - L.pier, 0, zb - 3.4, cx + L.pier, 0.4, zb - 2.2, stone);
-    for (const [y, z] of [[P, zf + 6], [0.8, zf + 7.2], [0.4, zf + L.steps]] as const) W.deco(cx - L.podium - 0.04, y - 0.12, z - 0.04, cx + L.podium + 0.04, y + 0.02, z + 0.04, white);
-
-    // ---------- the wings ----------
-    const wings = [
-        { a: cx - L.half + t, b: cx - L.pier, wall: [cx - L.half, cx - L.half + t] as const, name: 'IDEA HALL', sub: 'VOTE ON THE TOWN\'S IDEAS' },
-        { a: cx + L.pier, b: cx + L.half - t, wall: [cx + L.half - t, cx + L.half] as const, name: 'NEWS & GAMES', sub: 'TOWN NEWS · NEW GAMES' },
-    ];
-    const win = (ax: 'x' | 'z', at: number, side: number, u0: number, u1: number, y0: number, y1: number) => {
-        const f = at + side * 0.1, a = at + side * 0.06;
-        if (ax === 'x') { W.deco(Math.min(at, f), y0 - 0.25, u0 - 0.25, Math.max(at, f), y1 + 0.25, u1 + 0.25, ink); W.deco(Math.min(at, a) - 0.05, y0, u0, Math.max(at, a) + 0.05, y1, u1, c.M.window); }
-        else { W.deco(u0 - 0.25, y0 - 0.25, Math.min(at, f), u1 + 0.25, y1 + 0.25, Math.max(at, f), ink); W.deco(u0, y0, Math.min(at, a) - 0.05, u1, y1, Math.max(at, a) + 0.05, c.M.window); }
+    /** a mesh at (x, y, z), turned ry about y then rz about its own z (meshes keep the matrix they are given) */
+    const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, ry = 0, rz = 0) => {
+        const o = c.addMesh(new THREE.Mesh(c.lib.own(g), m));
+        o.position.set(x, y, z); o.rotation.set(0, ry, rz, 'YXZ'); o.castShadow = true; o.receiveShadow = true;
+        o.updateMatrix(); return o;
     };
-    for (const [k, w] of wings.entries()) {
-        const mx = (w.a + w.b) / 2, x0 = Math.min(w.wall[0], w.a), x1 = Math.max(w.wall[1], w.b), side = k ? 1 : -1;
-        // walls: the outer side, the back, and the front with its door
-        W.solid(w.wall[0], P, zb, w.wall[1], H, zf, wallM);
-        W.solid(x0, P, zb, x1, H, zb + t, wallM);
-        W.solid(x0, P, zf - t, mx - DOOR, H, zf, wallM);
-        W.solid(mx + DOOR, P, zf - t, x1, H, zf, wallM);
-        W.solid(mx - DOOR, DH, zf - t, mx + DOOR, H, zf, wallM);
-        for (const sx of [-1, 1]) W.deco(mx + sx * DOOR - 0.4, P, zf - 0.06, mx + sx * DOOR + 0.4, DH + 0.4, zf + 0.14, trimD);
-        W.deco(mx - DOOR - 0.4, DH, zf - 0.06, mx + DOOR + 0.4, DH + 0.5, zf + 0.14, trimD);
-        // outside: a blue base band and a white cornice; tall windows
-        const ox = side < 0 ? w.wall[0] : w.wall[1];
-        W.deco(Math.min(ox, ox + side * 0.06), P, zb - 0.06, Math.max(ox, ox + side * 0.06), P + 1, zf, trim);
-        W.deco(x0 - 0.06, P, zb - 0.06, x1 + 0.06, P + 1, zb, trim);
-        W.deco(Math.min(ox, ox + side * 0.3), H - 0.7, zb - 0.3, Math.max(ox, ox + side * 0.3), H, zf, white);
-        W.deco(x0 - 0.3, H - 0.7, zb - 0.3, x1 + 0.3, H, zb, white);
-        for (const u of [-8, 0, 8]) win('x', ox, side, cz + u - 1.6, cz + u + 1.6, P + 2.2, P + 9);
-        for (const u of [-4.2, 4.2]) win('z', zb, -1, mx + u - 1.5, mx + u + 1.5, P + 2.2, P + 9);
-        for (const u of [-5.2, 5.2]) win('z', zf, 1, mx + u - 1.2, mx + u + 1.2, P + 2.2, P + 7.5);
-        // the roof: a pink slab behind a white parapet
-        W.solid(x0 - 0.5, H, zb - 0.5, x1 + (k ? 0.5 : 0), H + 0.6, zf, roofM);
-        W.solid(x0 - 0.5, H + 0.6, zb - 0.5, x1 + (k ? 0.5 : 0), H + 1.4, zb + 0.1, white);
-        W.solid(k ? x1 - 0.1 : x0 - 0.5, H + 0.6, zb - 0.5, k ? x1 + 0.5 : x0 + 0.1, H + 1.4, zf, white);
-        // the portico: four columns on a beam, a stepped pediment over it, the hall's name on the beam
-        const zc = zf + 3;
-        W.solid(x0 - 0.4, H - 1.3, zf, x1 + (k ? 0.4 : 0), H, zf + 4, white);
-        W.deco(x0 - 0.44, H - 1.3, zf + 4, x1 + (k ? 0.44 : 0), H - 1.1, zf + 4.04, trim);
-        for (const u of [-6.4, -3.2, 3.2, 6.4]) {
-            const px = mx + u;
-            W.solid(px - 0.55, P, zc - 0.55, px + 0.55, H - 1.3, zc + 0.55, white);
-            W.deco(px - 0.8, P, zc - 0.8, px + 0.8, P + 0.5, zc + 0.8, stone);
-            W.deco(px - 0.8, H - 1.75, zc - 0.8, px + 0.8, H - 1.3, zc + 0.8, stone);
-        }
-        W.solid(mx - 7.4, H, zf, mx + 7.4, H + 1, zf + 4, white);
-        W.solid(mx - 5, H + 1, zf, mx + 5, H + 2, zf + 4, roofM);
-        W.solid(mx - 2.6, H + 2, zf, mx + 2.6, H + 2.8, zf + 4, white);
-        W.deco(mx - 7.5, H + 0.9, zf, mx + 7.5, H + 1.02, zf + 4.1, trim);
-        c.addSign(mx, H - 0.65, zf + 4.07, 6.6, 1.2, c.signTex(w.name, w.sub, '#1272e0'), 0);
-        kit.flag(k ? x1 : x0, zf + 0.6, k ? '#ff5d8f' : '#a45cff', 5, H + 1.4);
-        // inside: a checked floor, a runner from the door, a blue band round the walls, a lit ceiling, two chandeliers
-        W.deco(w.a, P, zb + t, w.b, P + 0.03, zf - t, c.M.checker);
-        W.deco(mx - 2.2, P + 0.03, zb + 4, mx + 2.2, P + 0.06, zf - t, c.cmat('#d81f5f'));
-        W.deco(mx - 1.8, P + 0.06, zb + 4.4, mx + 1.8, P + 0.08, zf - t, c.cmat('#ff4f8b'));
-        for (const [y0, y1] of [[P, P + 1.2], [H - 1.6, H - 1.2]] as const) {
-            W.deco(w.a, y0, zb + t, w.b, y1, zb + t + 0.04, trim);
-            W.deco(w.a, y0, zf - t - 0.04, w.b, y1, zf - t, trim);
-            if (k) W.deco(w.b - 0.04, y0, zb + t, w.b, y1, zf - t, trim); else W.deco(w.a, y0, zb + t, w.a + 0.04, y1, zf - t, trim);
-        }
-        W.deco(w.a, H - 0.06, zb + t, w.b, H, zf - t, glowM);
-        for (const lz of [zb + 9, zb + 20]) {
-            W.deco(mx - 0.06, H - 2.6, lz - 0.06, mx + 0.06, H, lz + 0.06, ink);
-            W.deco(mx - 1.4, H - 3.2, lz - 1.4, mx + 1.4, H - 2.6, lz + 1.4, c.M.gold);
-            W.deco(mx - 1, H - 3.6, lz - 1, mx + 1, H - 3.2, lz + 1, c.M.lamp);
-        }
-        // two benches facing the board at the back, and plants in the corners
-        for (const lz of [zb + 11, zb + 16]) {
-            kit.bench(mx, lz, Math.PI, P);
-            W.solid(mx - 3, P, lz - 1.1, mx + 3, P + 1.6, lz + 1.1, null);
-            c.addSeat(mx, P + 1.6, lz, Math.PI, 'Bench');
-        }
-        for (const [px, pz] of [[w.a + 1.2, zb + t + 1.2], [w.b - 1.2, zb + t + 1.2], [w.a + 1.2, zf - t - 1.2], [w.b - 1.2, zf - t - 1.2]] as const) {
-            W.solid(px - 0.7, P, pz - 0.7, px + 0.7, P + 1.1, pz + 0.7, c.cmat('#d95a00'));
-            kit.bush(px, pz, 1, null, rnd, P + 0.8);
-        }
-        // a lamp post at each front corner of the podium
-        kit.lampPost(cx + side * (L.podium - 1.2), zf + 4.8, P);
-        W.solid(cx + side * (L.podium - 1.2) - 0.4, P, zf + 4.4, cx + side * (L.podium - 1.2) + 0.4, P + 9, zf + 5.2, null);
-    }
+    /** a round column from y0 to y1 with a square base and cap; solid if it is in reach */
+    const column = (x: number, z: number, r: number, y0: number, y1: number, solid = true) => {
+        mesh(new THREE.CylinderGeometry(r, r * 1.08, y1 - y0 - 1.6, 16), white, x, (y0 + y1) / 2, z);
+        W.deco(x - r * 1.35, y0, z - r * 1.35, x + r * 1.35, y0 + 0.8, z + r * 1.35, stone);
+        W.deco(x - r * 1.35, y1 - 0.8, z - r * 1.35, x + r * 1.35, y1, z + r * 1.35, white);
+        if (solid) W.solid(x - r, y0, z - r, x + r, y1, z + r, null);
+    };
+    /** a tall window on a wall facing +z or -z (side), framed */
+    const winZ = (z: number, side: number, xa: number, xb: number, y0: number, y1: number) => {
+        const a = Math.min(z, z + side * 0.12), b = Math.max(z, z + side * 0.12), g0 = Math.min(z, z + side * 0.18), g1 = Math.max(z, z + side * 0.18);
+        W.deco(xa - 0.35, y0 - 0.35, a, xb + 0.35, y1 + 0.35, b, frame);
+        W.deco(xa, y0, g0, xb, y1, g1, c.M.window);
+        W.deco(xa - 0.6, y0 - 0.9, Math.min(z, z + side * 0.4), xb + 0.6, y0 - 0.35, Math.max(z, z + side * 0.4), white);
+    };
 
-    // ---------- the middle: two piers, the arch between them, and the block over it ----------
-    for (const side of [-1, 1]) {
-        const p0 = side < 0 ? cx - L.pier : cx + L.arch, p1 = side < 0 ? cx - L.arch : cx + L.pier;
-        // (a doorway through each pier, into its wing)
-        W.solid(p0, P, zb, p1, CH, cz - 2.5, wallM);
-        W.solid(p0, P, cz + 2.5, p1, CH, FB, wallM);
-        W.solid(p0, P + 6.5, cz - 2.5, p1, CH, cz + 2.5, wallM);
-        const inner = side < 0 ? p1 : p0;
-        W.deco(inner - 0.12, P, cz - 2.9, inner + 0.12, P + 6.9, cz - 2.5, trimD);
-        W.deco(inner - 0.12, P, cz + 2.5, inner + 0.12, P + 6.9, cz + 2.9, trimD);
-        W.deco(inner - 0.12, P + 6.5, cz - 2.9, inner + 0.12, P + 6.9, cz + 2.9, trimD);
-        c.addSign(inner - side * 0.14, P + 8, cz, 5.4, 1, c.signTex(side < 0 ? 'IDEA HALL' : 'NEWS & GAMES', side < 0 ? 'VOTE ON IDEAS' : 'NEWS · NEW GAMES', side < 0 ? '#6a2fd6' : '#d95a00'), side < 0 ? Math.PI / 2 : -Math.PI / 2);
-        // banners down the front of each pier
-        const bx = (p0 + p1) / 2;
-        W.deco(bx - 0.9, P + 9.6, FB, bx + 0.9, P + 9.9, FB + 0.2, c.M.gold);
-        W.deco(bx - 0.8, P + 2.6, FB, bx + 0.8, P + 9.6, FB + 0.1, c.cmat(side < 0 ? '#a45cff' : '#ff4f8b'));
-        W.deco(bx - 0.5, P + 6.4, FB + 0.1, bx + 0.5, P + 7.4, FB + 0.14, c.M.gold);
-        // a blue band at the foot of the piers, inside the arch
-        W.deco(Math.min(inner, inner - side * 0.06), P, zb, Math.max(inner, inner - side * 0.06), P + 1, cz - 2.9, trim);
-        W.deco(Math.min(inner, inner - side * 0.06), P, cz + 2.9, Math.max(inner, inner - side * 0.06), P + 1, FB, trim);
+    // ---------- the floor, the walls and the front door ----------
+    W.solid(x0, 0, zb, x1, P, zf, stone);
+    W.solid(x0, P, zb, x1, H, izb, wallM);                     // back
+    W.solid(x0, P, zb, ix0, H, zf, wallM);                     // west (the café is on the other side)
+    W.solid(ix1, P, zb, x1, H, zf, wallM);                     // east (the arcade)
+    W.solid(x0, P, izf, cx - DOOR, H, zf, wallM);              // front, either side of the door and over it
+    W.solid(cx + DOOR, P, izf, x1, H, zf, wallM);
+    W.solid(cx - DOOR, DH, izf, cx + DOOR, H, zf, wallM);
+    // the doorway: a stone surround, its doors folded open, and a fanlight
+    for (const sx of [-1, 1]) {
+        W.deco(cx + sx * DOOR - 0.6, P, zf, cx + sx * DOOR + 0.6, DH + 0.6, zf + 0.25, stoneD);
+        W.solid(cx + sx * (DOOR - 0.3) - 0.15, P, izf - 3.6, cx + sx * (DOOR - 0.3) + 0.15, DH - 0.4, izf, door);
     }
-    W.solid(cx - L.arch, PH, zb, cx + L.arch, CH, FB, wallM);
-    W.deco(cx - L.arch, PH - 0.06, zb, cx + L.arch, PH, FB, glowM);
-    for (const lz of [zb + 8, cz, zf - 2]) W.deco(cx - 0.7, PH - 1.4, lz - 0.7, cx + 0.7, PH - 0.06, lz + 0.7, c.M.lamp);
-    // the arch's frame, a keystone, the big sign, a cornice and a pink roof
-    for (const z of [FB, zb] as const) {
-        const d = z === FB ? 1 : -1, z0 = Math.min(z, z + d * 0.2), z1 = Math.max(z, z + d * 0.2);
-        for (const sx of [-1, 1]) W.deco(cx + sx * L.arch - 0.5, P, z0, cx + sx * L.arch + 0.5, PH, z1, trimD);
-        W.deco(cx - L.arch - 0.5, PH - 0.2, z0, cx + L.arch + 0.5, PH + 0.8, z1, trimD);
-        W.deco(cx - 0.8, PH - 0.4, Math.min(z, z + d * 0.3), cx + 0.8, PH + 1.2, Math.max(z, z + d * 0.3), c.M.gold);
+    W.deco(cx - DOOR - 0.6, DH, zf, cx + DOOR + 0.6, DH + 0.8, zf + 0.25, stoneD);
+    W.deco(cx - DOOR + 0.6, DH - 2.4, izf - 0.06, cx + DOOR - 0.6, DH - 0.3, zf + 0.06, c.M.window);
+    // outside: a grey plinth, pilasters, tall windows, a white cornice, a slate roof and a parapet
+    W.deco(x0 - 0.1, G, zf, x1 + 0.1, P + 1.2, zf + 0.15, stoneD);
+    W.deco(x0 - 0.1, G, zb - 0.15, x1 + 0.1, P + 1.2, zb, stoneD);
+    for (const px of [x0 + 0.6, x1 - 0.6, cx - 19.6, cx + 19.6]) W.deco(px - 0.9, P + 1.2, zf, px + 0.9, H - 2, zf + 0.35, white);
+    for (const sx of [-1, 1]) {
+        const wx = cx + sx * 25;
+        winZ(zf, 1, wx - 2, wx + 2, P + 4, P + 16);
+        winZ(zf, 1, wx - 2, wx + 2, P + 21, P + 28);
+        winZ(izf, -1, wx - 2, wx + 2, P + 4, P + 16);
+        for (const bx of [cx + sx * 9, cx + sx * 22]) { winZ(zb, -1, bx - 2, bx + 2, P + 4, P + 16); winZ(zb, -1, bx - 2, bx + 2, P + 21, P + 28); }
     }
-    W.deco(cx - L.pier, PH + 1.4, FB, cx + L.pier, PH + 4.6, FB + 0.04, ink);
-    c.addSign(cx, PH + 3, FB + 0.1, 14.6, 2.7, c.signTex('COMMUNITY CENTER', 'IDEAS · VOTES · TOWN NEWS · NEW GAMES', '#1272e0'), 0);
-    W.deco(cx - L.pier - 0.4, CH - 0.8, zb - 0.4, cx + L.pier + 0.4, CH, FB + 0.4, white);
-    W.solid(cx - L.pier - 0.6, CH, zb - 0.6, cx + L.pier + 0.6, CH + 0.7, FB + 0.6, roofM);
+    for (const bx of [cx - 22, cx + 22]) winZ(izb, 1, bx - 2, bx + 2, P + 4, P + 16);
+    W.deco(x0 - 0.6, H - 1.6, zf, x1 + 0.6, H, zf + 0.7, white);
+    W.deco(x0 - 0.6, H - 1.6, zb - 0.7, x1 + 0.6, H, zb, white);
+    W.deco(x0 - 0.6, H - 1.6, zb - 0.7, x0, H, zf + 0.7, white);
+    W.deco(x1, H - 1.6, zb - 0.7, x1 + 0.6, H, zf + 0.7, white);
+    W.deco(x0 - 0.6, H - 2.4, zf, x1 + 0.6, H - 2.1, zf + 0.5, stoneD);
+    W.solid(x0, H, zb, x1, H + 0.5, zf, slate);
+    W.solid(x0 - 0.3, H + 0.5, zf - 0.8, x1 + 0.3, H + 2, zf + 0.3, white);
+    W.solid(x0 - 0.3, H + 0.5, zb - 0.3, x1 + 0.3, H + 2, zb + 0.8, white);
+    W.solid(x0 - 0.3, H + 0.5, zb, x0 + 0.8, H + 2, zf, white);
+    W.solid(x1 - 0.8, H + 0.5, zb, x1 + 0.3, H + 2, zf, white);
 
-    // ---------- the bell tower: a crest, open arches, a gold dome and a spire with a flag ----------
+    // ---------- the portico: steps up from the promenade, six columns, a named beam and a pediment ----------
+    const PW = 19, PZ = zf + 9, ENT = P + 18;
+    W.solid(cx - PW, 0, zf, cx + PW, P, PZ, stone);
+    W.solid(cx - PW - 2, 0, PZ, cx + PW + 2, P - 0.4, PZ + 1.2, stone);
+    W.solid(cx - PW - 2, 0, PZ + 1.2, cx + PW + 2, P - 0.8, PZ + 2.4, stone);
+    for (const [y, z] of [[P, PZ], [P - 0.4, PZ + 1.2], [P - 0.8, PZ + 2.4]] as const) W.deco(cx - (z === PZ ? PW : PW + 2) - 0.04, y - 0.1, z - 0.04, cx + (z === PZ ? PW : PW + 2) + 0.04, y + 0.02, z + 0.04, white);
+    for (const u of [-16.5, -10.5, -4.5, 4.5, 10.5, 16.5]) column(cx + u, PZ - 2.2, 1.1, P, ENT);
+    for (const u of [-16.5, 16.5]) column(cx + u, zf + 1.6, 1.1, P, ENT);
+    W.solid(cx - PW + 0.4, ENT, zf, cx + PW - 0.4, ENT + 3, PZ - 0.6, white);
+    W.deco(cx - PW + 0.2, ENT + 2.6, zf, cx + PW - 0.2, ENT + 3.2, PZ - 0.4, white);
+    W.deco(cx - PW + 0.4, ENT - 0.06, zf, cx + PW - 0.4, ENT, PZ - 0.6, glowM);
+    c.addSign(cx, ENT + 1.45, PZ - 0.55, 26, 2.4, c.signTex('COMMUNITY CENTER', 'IDEAS · VOTES · TOWN NEWS · NEW GAMES', '#efeae1', '#3b3a36'), 0);
     {
-        const r = 5, tz = cz + 2;
-        W.solid(cx - r, CH + 0.7, tz - r, cx + r, TT, tz + r, wallM);
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) W.deco(cx + sx * r - 0.4, CH + 0.7, tz + sz * r - 0.4, cx + sx * r + 0.4, TT, tz + sz * r + 0.4, trimD);
-        W.deco(cx - r - 0.1, TT - 1, tz - r - 0.1, cx + r + 0.1, TT - 0.6, tz + r + 0.1, trim);
-        // open-looking arches on the sides and the back, the crest on the front
-        for (const sx of [-1, 1]) W.deco(Math.min(cx + sx * r, cx + sx * (r + 0.06)), CH + 2.6, tz - 1.6, Math.max(cx + sx * r, cx + sx * (r + 0.06)), CH + 7.4, tz + 1.6, ink);
-        W.deco(cx - 1.6, CH + 2.6, tz - r - 0.06, cx + 1.6, CH + 7.4, tz - r, ink);
-        c.addSign(cx, CH + 4.9, tz + r + 0.08, 6, 6, crestTex(), 0);
-        W.solid(cx - r - 0.7, TT, tz - r - 0.7, cx + r + 0.7, TT + 0.7, tz + r + 0.7, white);
-        const dome = c.addMesh(new THREE.Mesh(c.lib.own(new THREE.SphereGeometry(r - 0.4, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2)), c.M.gold));
-        dome.position.set(cx, TT + 0.7, tz); dome.castShadow = true; dome.updateMatrix();
-        const spire = c.addMesh(new THREE.Mesh(c.lib.own(new THREE.ConeGeometry(0.7, 4, 10)), c.M.gold));
-        spire.position.set(cx, TT + 0.7 + (r - 0.4) + 1.6, tz); spire.castShadow = true; spire.updateMatrix();
-        W.solid(cx - 2, TT + 0.7, tz - 2, cx + 2, TT + 0.7 + (r - 0.4), tz + 2, null);
-        kit.flag(cx, tz, '#ffc928', 4, TT + 0.7 + (r - 0.4) + 3);
+        const tri = (w: number, h: number) => { const sh = new THREE.Shape(); sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(0, h); sh.closePath(); return sh; };
+        mesh(new THREE.ExtrudeGeometry(tri(2 * PW + 1.6, 9.2), { depth: PZ - zf + 0.2, bevelEnabled: false }), slate, cx, ENT + 3.2, zf - 0.2);
+        mesh(new THREE.ExtrudeGeometry(tri(2 * PW - 1, 7.6), { depth: PZ - zf - 0.1, bevelEnabled: false }), white, cx, ENT + 3.2, zf - 0.4);
+        c.addSign(cx, ENT + 6.1, PZ - 0.42, 5, 5, crestTex(), 0);
+        W.solid(cx - PW, ENT + 3.2, zf, cx + PW, ENT + 8, PZ - 0.6, null);
+    }
+    // lamps either side of the steps
+    for (const sx of [-1, 1]) { const lx = cx + sx * (PW + 4); W.solid(lx - 0.4, G, PZ + 1 - 0.4, lx + 0.4, G + 9, PZ + 1 + 0.4, null); kit.lampPost(lx, PZ + 1, G); }
+
+    // ---------- the dome: a drum ringed with columns, a pale dome, a lantern and a gold finial ----------
+    {
+        const dz = cz - 2, R = 10, D0 = H + 0.5, D1 = D0 + 8;
+        mesh(new THREE.CylinderGeometry(R + 1.4, R + 1.6, 1.2, 40), stone, cx, D0 + 0.6, dz);
+        mesh(new THREE.CylinderGeometry(R, R, D1 - D0, 40), wallM, cx, (D0 + D1) / 2, dz);
+        for (let i = 0; i < 16; i++) {
+            const a = (i / 16) * Math.PI * 2, px = cx + Math.cos(a) * (R + 0.7), pz = dz + Math.sin(a) * (R + 0.7);
+            mesh(new THREE.CylinderGeometry(0.45, 0.5, D1 - D0 - 1.2, 10), white, px, (D0 + 1.2 + D1) / 2, pz);
+            const wa = a + Math.PI / 16, wx = cx + Math.cos(wa) * (R + 0.02), wz = dz + Math.sin(wa) * (R + 0.02);
+            mesh(new THREE.BoxGeometry(0.1, 4.4, 2), frame, wx, D0 + 4.4, wz, -wa);
+        }
+        mesh(new THREE.CylinderGeometry(R + 1.6, R + 1.4, 1.2, 40), white, cx, D1 + 0.6, dz);
+        mesh(new THREE.SphereGeometry(R, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2), domeM, cx, D1 + 1.2, dz);
+        // ribs: quarter rings from the rim to the top (a torus arc lies in its xy plane, from +x up to +y)
+        for (let i = 0; i < 12; i++) mesh(new THREE.TorusGeometry(R + 0.05, 0.16, 6, 24, Math.PI / 2), white, cx, D1 + 1.2, dz, (i / 12) * Math.PI * 2);
+        const LT = D1 + 1.2 + R - 0.4;
+        mesh(new THREE.CylinderGeometry(2.2, 2.2, 3.4, 16), white, cx, LT + 1.7, dz);
+        for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; mesh(new THREE.BoxGeometry(0.5, 2.4, 0.5), frame, cx + Math.cos(a) * 2.25, LT + 1.7, dz + Math.sin(a) * 2.25); }
+        mesh(new THREE.SphereGeometry(2.4, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), domeM, cx, LT + 3.4, dz);
+        mesh(new THREE.ConeGeometry(0.45, 4, 10), c.M.gold, cx, LT + 3.4 + 2.4 + 1.8, dz);
+        mesh(new THREE.SphereGeometry(0.6, 12, 8), c.M.gold, cx, LT + 3.4 + 2.2, dz);
+        W.solid(cx - R - 1.6, D0, dz - R - 1.6, cx + R + 1.6, D1 + 1.2, dz + R + 1.6, null);
+        W.solid(cx - R * 0.7, D1 + 1.2, dz - R * 0.7, cx + R * 0.7, D1 + 1.2 + R * 0.75, dz + R * 0.7, null);
     }
 
-    // ---------- the suggestion box, in the arch by the Idea Hall's door ----------
-    {
-        const x0 = cx - L.arch, bz = zf - 3.5, f = x0 + 2;   // against the west pier, facing into the arch (+x)
-        W.solid(x0 + 0.7, P, bz - 0.3, x0 + 1.3, P + 1.4, bz + 0.3, ink);
-        W.solid(x0, P + 1.4, bz - 1.1, f, P + 3.2, bz + 1.1, c.cmat('#ffc928'));
-        W.deco(x0 - 0.1, P + 3.2, bz - 1.25, f + 0.15, P + 3.55, bz + 1.25, c.cmat('#f08a00'));
-        W.deco(f, P + 2.75, bz - 0.7, f + 0.06, P + 2.92, bz + 0.7, ink);           // the slot
-        const card = tex(256, 96, (g) => {
-            g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 96);
-            g.fillStyle = '#1d2350'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 34px ${FONT}`; g.fillText('IDEAS', 128, 40);
-            g.font = `700 20px ${FONT}`; g.fillText('drop them in!', 128, 74);
-        });
-        c.addSign(f + 0.08, P + 2.05, bz, 1.7, 0.64, card, Math.PI / 2);
-        c.addSign(x0 + 0.14, P + 4.7, bz, 4.2, 0.8, c.signTex('SUGGESTION BOX', 'PRESS E · DROP IN AN IDEA', '#f08a00'), Math.PI / 2);
-        c.addInteractable({ x: f + 1.2, y: P, z: bz, r: 3.6, h: 3.6, text: 'Drop an idea', obj: 'Suggestion Box', act: () => hooks.open('suggest') });
+    // ---------- inside: a pale tiled floor, a runner, columns, a lit ceiling, chandeliers ----------
+    W.deco(ix0, P, izb, ix1, P + 0.03, izf, c.M.tile);
+    W.deco(cx - 3, P + 0.03, izb + 5, cx + 3, P + 0.06, izf, c.cmat('#7d6f62'));
+    W.deco(cx - 2.4, P + 0.06, izb + 5.4, cx + 2.4, P + 0.08, izf, c.cmat('#9b8b7a'));
+    for (const [y0, y1] of [[P, P + 1.4], [CEIL - 1.8, CEIL - 1.3]] as const) {
+        W.deco(ix0, y0, izb, ix1, y1, izb + 0.05, stone);
+        W.deco(ix0, y0, izf - 0.05, ix1, y1, izf, stone);
+        W.deco(ix0, y0, izb, ix0 + 0.05, y1, izf, stone);
+        W.deco(ix1 - 0.05, y0, izb, ix1, y1, izf, stone);
+    }
+    W.solid(ix0, CEIL, izb, ix1, CEIL + 0.6, izf, wallM);
+    W.deco(ix0, CEIL - 0.06, izb, ix1, CEIL, izf, glowM);
+    for (const u of [-13, 13]) for (const z of [cz - 10, cz, cz + 10]) column(cx + u, z, 0.9, P, CEIL);
+    for (const [lx, lz] of [[cx, cz - 9], [cx, cz + 5], [cx - 21, cz - 2], [cx + 21, cz - 2]] as const) {
+        W.deco(lx - 0.06, CEIL - 5, lz - 0.06, lx + 0.06, CEIL, lz + 0.06, frame);
+        W.deco(lx - 1.8, CEIL - 5.6, lz - 1.8, lx + 1.8, CEIL - 5, lz + 1.8, c.M.gold);
+        W.deco(lx - 1.3, CEIL - 6.1, lz - 1.3, lx + 1.3, CEIL - 5.6, lz + 1.3, c.M.lamp);
+    }
+    // benches in two blocks facing the idea board, and potted plants in the corners
+    for (const u of [-7.5, 7.5]) for (const lz of [cz - 6, cz - 1, cz + 4]) {
+        kit.bench(cx + u, lz, Math.PI, P);
+        W.solid(cx + u - 3, P, lz - 1.1, cx + u + 3, P + 1.6, lz + 1.1, null);
+        c.addSeat(cx + u, P + 1.6, lz, Math.PI, 'Bench');
+    }
+    for (const [px, pz] of [[ix0 + 1.4, izb + 1.4], [ix1 - 1.4, izb + 1.4], [ix0 + 1.4, izf - 1.4], [ix1 - 1.4, izf - 1.4]] as const) {
+        W.solid(px - 0.8, P, pz - 0.8, px + 0.8, P + 1.2, pz + 0.8, stoneD);
+        kit.bush(px, pz, 1.1, null, rnd, P + 0.9);
     }
 
-    // ---------- the Idea Hall's board, at its back ----------
+    // ---------- the idea board, at the back ----------
     {
-        const w = wings[0]!, mx = (w.a + w.b) / 2, bw = 12, bh = 5.6, by = P + 5.4, bz = zb + t + 0.14;
-        W.deco(mx - bw / 2 - 0.5, by - bh / 2 - 0.5, zb + t, mx + bw / 2 + 0.5, by + bh / 2 + 0.5, bz - 0.04, wood);
-        W.deco(mx - bw / 2 - 0.7, by + bh / 2 + 0.5, zb + t, mx + bw / 2 + 0.7, by + bh / 2 + 0.8, bz + 0.1, c.M.gold);
-        const board = tex(1024, 478, (g) => {
-            cork(g, 1024, 478, 'VOTE ON IDEAS', 'PRESS E · THE TOWN\'S FAVOURITES RISE TO THE TOP', '#a45cff');
+        const bw = 16, bh = 7.5, by = P + 7, bz = izb + 0.14;
+        W.deco(cx - bw / 2 - 0.6, by - bh / 2 - 0.6, izb, cx + bw / 2 + 0.6, by + bh / 2 + 0.6, bz - 0.04, wood);
+        W.deco(cx - bw / 2 - 0.8, by + bh / 2 + 0.6, izb, cx + bw / 2 + 0.8, by + bh / 2 + 0.9, bz + 0.12, c.M.gold);
+        const board = tex(1024, 480, (g) => {
+            cork(g, 1024, 480, 'VOTE ON IDEAS', 'PRESS E · THE TOWN\'S FAVOURITES RISE TO THE TOP', '#6a5d50');
             const papers = ['#fff3a8', '#bdf0ff', '#ffd1e3', '#d4ffc2', '#ffe0b8', '#e6d4ff'];
             for (let i = 0; i < 6; i++) note(g, 40 + i * 162, 124 + (i % 2) * 22, 136, 136 + (i % 3) * 14, papers[i]!, (i % 2 ? 1 : -1) * (0.03 + (i % 3) * 0.02), 4, true);
             for (let i = 0; i < 4; i++) note(g, 120 + i * 220, 320, 120, 110, papers[(i + 3) % 6]!, (i % 2 ? -1 : 1) * 0.04, 3);
         });
-        c.addSign(mx, by, bz, bw, bh, board, 0);
-        c.addInteractable({ x: mx, y: P, z: zb + 5, r: 5.4, h: 3, text: 'Vote on ideas', obj: 'Idea Board', act: () => hooks.open('vote') });
+        c.addSign(cx, by, bz, bw, bh, board, 0);
+        c.addInteractable({ x: cx, y: P, z: izb + 6, r: 6, h: 3, text: 'Vote on ideas', obj: 'Idea Board', act: () => hooks.open('vote') });
     }
 
-    // ---------- the News & Games Hall: the news board at its back, the newest games down its east wall ----------
+    // ---------- the town news board, on the west wall ----------
     {
-        const w = wings[1]!, mx = (w.a + w.b) / 2, bw = 12, bh = 5, by = P + 5.2, bz = zb + t + 0.14;
-        W.deco(mx - bw / 2 - 0.5, by - bh / 2 - 0.5, zb + t, mx + bw / 2 + 0.5, by + bh / 2 + 0.5, bz - 0.04, wood);
-        W.deco(mx - bw / 2 - 0.7, by + bh / 2 + 0.5, zb + t, mx + bw / 2 + 0.7, by + bh / 2 + 0.8, bz + 0.1, c.M.gold);
-        const board = tex(1024, 428, (g) => {
-            cork(g, 1024, 428, 'TOWN NEWS', 'PRESS E · EVENTS, NEWS AND ADS', '#ff8a2b');
+        const bw = 12, bh = 5.6, by = P + 6.4, bx = ix0 + 0.14, bzc = cz - 2;
+        W.deco(ix0, by - bh / 2 - 0.5, bzc - bw / 2 - 0.5, bx - 0.04, by + bh / 2 + 0.5, bzc + bw / 2 + 0.5, wood);
+        W.deco(ix0, by + bh / 2 + 0.5, bzc - bw / 2 - 0.7, bx + 0.12, by + bh / 2 + 0.8, bzc + bw / 2 + 0.7, c.M.gold);
+        const board = tex(1024, 478, (g) => {
+            cork(g, 1024, 478, 'TOWN NEWS', 'PRESS E · EVENTS, NEWS AND ADS', '#6a5d50');
             const cols = ['#35b4ff', '#ff4f8b', '#58d93f', '#ffc928'];
             for (let i = 0; i < 4; i++) {
-                g.save(); g.translate(60 + i * 240 + 100, 265); g.rotate((i % 2 ? 1 : -1) * 0.035);
+                g.save(); g.translate(60 + i * 240 + 100, 290); g.rotate((i % 2 ? 1 : -1) * 0.035);
                 g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(-95, -125, 200, 260);
                 g.fillStyle = '#ffffff'; g.fillRect(-100, -130, 200, 260);
                 g.fillStyle = cols[i]!; g.fillRect(-88, -118, 176, 96);
@@ -355,21 +325,48 @@ export function buildCommunityCenter(c: TownBuildContext, hooks: CommunityHooks)
                 g.restore();
             }
         });
-        c.addSign(mx, by, bz, bw, bh, board, 0);
-        c.addInteractable({ x: mx, y: P, z: zb + 5, r: 5.4, h: 3, text: 'Read the news', obj: 'Town News', act: () => hooks.open('news') });
-        const px = w.b - 0.14, py = P + 3.8, pw = 3.6, ph = 4.5;
-        c.addSign(px, P + 8, cz, 8, 1.5, c.signTex('NEW GAMES', 'FRESH IN WOBBLE TOWN', '#d81f5f'), -Math.PI / 2);
-        const list = hooks.posters.slice(0, 3);
+        c.addSign(bx, by, bzc, bw, bh, board, Math.PI / 2);
+        c.addInteractable({ x: ix0 + 4.2, y: P, z: bzc, r: 5.4, h: 3, text: 'Read the news', obj: 'Town News', act: () => hooks.open('news') });
+    }
+
+    // ---------- the newest games, on the east wall ----------
+    {
+        const px = ix1 - 0.14, py = P + 4, pw = 3.8, ph = 4.75, list = hooks.posters.slice(0, 3);
+        c.addSign(px, P + 9.4, cz - 2, 9, 1.7, c.signTex('NEW GAMES', 'FRESH IN WOBBLE TOWN', '#4a4641'), -Math.PI / 2);
         list.forEach((p, i) => {
-            const pz = cz + (i - (list.length - 1) / 2) * 6;
-            W.deco(px - 0.02, py - ph / 2 - 0.25, pz - pw / 2 - 0.25, w.b, py + ph / 2 + 0.25, pz + pw / 2 + 0.25, ink);
-            c.addSign(px - 0.07, py, pz, pw, ph, posterTex(p), -Math.PI / 2);
-            c.addInteractable({ x: w.b - 3.2, y: P, z: pz, r: 2.8, h: 3, text: 'Play', obj: p.name, act: () => hooks.play(p.id) });
+            const pz = cz - 2 + (i - (list.length - 1) / 2) * 6;
+            W.deco(px + 0.02, py - ph / 2 - 0.3, pz - pw / 2 - 0.3, ix1, py + ph / 2 + 0.3, pz + pw / 2 + 0.3, frame);
+            c.addSign(px - 0.05, py, pz, pw, ph, posterTex(p), -Math.PI / 2);
+            c.addInteractable({ x: ix1 - 3.4, y: P, z: pz, r: 2.8, h: 3, text: 'Play', obj: p.name, act: () => hooks.play(p.id) });
         });
     }
 
-    // ---------- flowers along the foot of the podium ----------
-    const flowers = ['#ff6fa5', '#ffd84a', '#b06cff', '#ffffff'];
-    for (const side of [-1, 1]) for (let i = 0; i < 6; i++) kit.bush(cx + side * (L.podium + 1.4), zb + 3 + i * 5.4, 0.9, flowers[i % 4]!, rnd, 0.25);
+    // ---------- the suggestion box, just inside the door on the left ----------
+    {
+        const bx1 = cx - 8, bx0 = bx1 - 2, bz = izf - 5;   // its front faces the aisle (+x)
+        W.solid(bx0 + 0.7, P, bz - 0.3, bx0 + 1.3, P + 1.4, bz + 0.3, frame);
+        W.solid(bx0, P + 1.4, bz - 1.1, bx1, P + 3.2, bz + 1.1, wood);
+        W.deco(bx0 - 0.1, P + 3.2, bz - 1.25, bx1 + 0.15, P + 3.55, bz + 1.25, c.M.gold);
+        W.deco(bx1, P + 2.75, bz - 0.7, bx1 + 0.06, P + 2.92, bz + 0.7, frame);          // the slot
+        const card = tex(256, 96, (g) => {
+            g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 96);
+            g.fillStyle = '#3b3a36'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 34px ${FONT}`; g.fillText('IDEAS', 128, 40);
+            g.font = `700 20px ${FONT}`; g.fillText('drop them in!', 128, 74);
+        });
+        c.addSign(bx1 + 0.08, P + 2.05, bz, 1.7, 0.64, card, Math.PI / 2);
+        c.addSign(bx0 + 1, P + 4.8, bz, 4.2, 0.8, c.signTex('SUGGESTION BOX', 'PRESS E · DROP IN AN IDEA', '#6a5d50'), Math.PI / 2);
+        c.addInteractable({ x: bx1 + 1.4, y: P, z: bz, r: 3.4, h: 3.6, text: 'Drop an idea', obj: 'Suggestion Box', act: () => hooks.open('suggest') });
+    }
+
+    // ---------- the forecourt on the promenade: benches and planters either side of the steps (the row's lamps stand by them) ----------
+    for (const sx of [-1, 1]) {
+        const bx = cx + sx * 14;
+        W.solid(bx - 3, G, 5 - 1.1, bx + 3, G + 1.6, 5 + 1.1, null);
+        kit.bench(bx, 5, Math.PI, G);
+        c.addSeat(bx, G + 1.6, 5, Math.PI, 'Bench');
+        const px = cx + sx * 26;
+        W.solid(px - 2.5, G, 6, px + 2.5, G + 1.5, 11, stone);
+        kit.bush(px, 8.5, 1.4, null, rnd, G + 1.2);
+    }
     kit.flush();
 }

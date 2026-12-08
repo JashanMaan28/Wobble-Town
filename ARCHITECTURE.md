@@ -22,7 +22,7 @@ the reference for behaviour and content. Comments here that mention `build/...` 
     engine/      renderer, loop, scenes, input (keyboard, mouse, touch), sound, quality, avatars, characters.
     town/        the town scene: world, seats, day and night, remote players,
                  vehicles/ (cars, passengers, the plane), tv/ (Wobble TV at the Jelly Bar) and
-                 community.ts (the Community Center, at the head of the plaza; the UI passes in what its boards open).
+                 community.ts (the Community Center, in the middle of the shop row; the UI passes in what its boards open).
     games/       the minigame framework and one folder per minigame (each is its own lazy chunk).
     state/       zustand vanilla stores: the only thing the engine/net and the UI share.
     styles/      kit.css: the one look (tokens and .wk-* classes) every screen and HUD is built from.
