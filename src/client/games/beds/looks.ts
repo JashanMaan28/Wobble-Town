@@ -146,7 +146,7 @@ export function disposeGen(V: GenLook): void {
 // ---------- shopkeepers ----------
 const NO_WORLD = new World();
 export function shopkeeper(parent: THREE.Object3D, pos: { x: number; y: number; z: number }, name: string, seed: string, T: Team): Character {
-    const av = fixAvatar(randomAvatar(seed)); av.name = name; av.hat = name === 'ITEM SHOP' ? 'cap' : 'wizard'; av.hatColor = T.col;
+    const av = fixAvatar(randomAvatar(seed)); av.name = name; av.hat = name === 'ITEM SHOP' ? 'cap' : 'witch'; av.hatColor = T.col;
     const ch = new Character({ parent, world: NO_WORLD, avatar: av, name, tagColor: '#ffd23f' });
     ch.place(pos.x * BS, pos.y * BS, pos.z * BS, Math.atan2(T.center.x - pos.x, T.center.z - pos.z));
     ch.snap();

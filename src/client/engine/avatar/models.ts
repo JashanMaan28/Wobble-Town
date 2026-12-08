@@ -1,7 +1,9 @@
-// Avatar items modelled in Blender (art/blender/accessories.py): public/avatar/{hair,hat,back}.glb.
-// Each item is one or more meshes named "<id>__<group>", already in the avatar's own space (hair and hats in
-// head-pivot space, back items in body space), so they're added to the avatar as they are. The groups:
-//   tint   a greyscale texture multiplied by the player's colour (hair colour, hat colour, back colour)
+// Avatar items modelled in Blender (art/blender/accessories.py): public/avatar/{hair,hat,face,neck,shoulder,back}.glb.
+// Each item is one or more meshes named "<id>__<group>", already in the avatar's own space (hair, hats and face
+// items in head-pivot space; neck, shoulder and back items in body space), so they're added to the avatar as they
+// are. The groups:
+//   tint   a greyscale texture multiplied by the player's colour (hair, hat, back or accessory colour)
+//   gloss  the same, shiny (hair)
 //   fixed  a full-colour texture
 //   metal  a full-colour texture, shiny
 //   glow   a full-colour texture that also glows
@@ -11,17 +13,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 
-export type ModelCat = 'hair' | 'hat' | 'back';
-export type ModelGroup = 'tint' | 'fixed' | 'metal' | 'glow';
+export type ModelCat = 'hair' | 'hat' | 'face' | 'neck' | 'shoulder' | 'back';
+export type ModelGroup = 'tint' | 'gloss' | 'fixed' | 'metal' | 'glow';
 
 export interface ModelPart { geo: THREE.BufferGeometry; map: THREE.Texture | null; group: ModelGroup }
 
 /** how each group looks (roughness, metalness) */
 export const GROUP_LOOK: Record<ModelGroup, { roughness: number; metalness: number }> = {
-    tint: { roughness: 0.75, metalness: 0 }, fixed: { roughness: 0.62, metalness: 0 }, metal: { roughness: 0.35, metalness: 0.25 }, glow: { roughness: 0.4, metalness: 0 },
+    tint: { roughness: 0.75, metalness: 0 }, gloss: { roughness: 0.4, metalness: 0 }, fixed: { roughness: 0.62, metalness: 0 }, metal: { roughness: 0.35, metalness: 0.25 }, glow: { roughness: 0.4, metalness: 0 },
 };
 
-const CATS: readonly ModelCat[] = ['hair', 'hat', 'back'];
+const CATS: readonly ModelCat[] = ['hair', 'hat', 'face', 'neck', 'shoulder', 'back'];
+
+/** the groups the player's colour tints */
+export const tinted = (g: ModelGroup): boolean => g === 'tint' || g === 'gloss';
 const models = new Map<string, ModelPart[]>();     // "cat/id" -> parts
 const waiting: (() => void)[] = [];
 let loading: Promise<void> | null = null;
