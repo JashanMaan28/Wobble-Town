@@ -1,6 +1,6 @@
 // The minigames, and the limits the server and the client both need to agree on.
 
-export const GAME_IDS = ['brawl', 'kart', 'strike', 'soccer', 'prop', 'camo', 'cards', 'smash', 'wings', 'beds', 'chess', 'gum'] as const;
+export const GAME_IDS = ['brawl', 'kart', 'strike', 'soccer', 'prop', 'camo', 'cards', 'smash', 'wings', 'beds', 'chess', 'gum', 'defense'] as const;
 export type GameId = (typeof GAME_IDS)[number];
 
 export interface GameInfo {
@@ -27,6 +27,7 @@ export const GAMES: Record<GameId, GameInfo> = {
     beds: { id: 'beds', name: 'Wobble Beds', maxPlayers: 12 },
     chess: { id: 'chess', name: 'Wobble Chess', maxPlayers: 2 },
     gum: { id: 'gum', name: 'Wobble Gum', maxPlayers: 12, dropIn: true },
+    defense: { id: 'defense', name: 'Wobble Defense', maxPlayers: 4, dropIn: true },
 };
 
 export const isGameId = (v: unknown): v is GameId => typeof v === 'string' && (GAME_IDS as readonly string[]).includes(v);

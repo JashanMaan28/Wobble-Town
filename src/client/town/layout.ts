@@ -34,6 +34,8 @@ export const SPOTS = {
     kart: { x: -105, z: 273 },
     /** the giant gumball machine in the plaza's south-east garden: the way into Wobble Gum */
     gum: { x: 62, z: 160 },
+    /** the torii gate and pagoda in the plaza's north-east garden: the way into Wobble Defense */
+    defense: { x: 63, z: 95 },
 } as const;
 
 /** the airfield's grass runway runs north-south; the plane waits at the south end facing north (-z) */
