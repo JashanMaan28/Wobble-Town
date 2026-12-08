@@ -173,7 +173,7 @@ export function buildScenery(T: Track, lib: MaterialLib, lite: boolean): Scenery
     const boxGeo = roundedBox(2.8, 2.8, 2.8, 0.5, 3);
     for (const bp of T.boxes) { const m = KG(new THREE.Mesh(boxGeo, boxMat)); m.position.copy(bp); m.castShadow = true; out.boxes.push({ m, base: bp.y }); }
     // ---- billboards ----
-    const ads: [string, string, string][] = [['SCOOPS', 'ICE CREAM', '#ff5fa2'], ['SLICE', 'PIZZA', '#e74c3c'], ['PIXEL ARCADE', 'STRIKE · SOCCER', '#7b2ff7'], ['DRIFT!', 'HOLD SPACE', '#1e88e5'], ['BEAN THERE', 'CAFÉ', '#6f4e37'], ['WOBBLE KART', T.def.name.toUpperCase(), '#ff4b2b'], ['CORNER MARKET', 'GROCERIES', '#16a085'], ['TOWN BANK', 'SAVE YOUR COINS', '#34495e'], ['GO FASTER', 'BOOST PADS AHEAD', '#ff9f1c'], ['WOBBLE TOWN', 'WELCOMES YOU', '#2e86de']];
+    const ads: [string, string, string][] = [['SCOOPS', 'ICE CREAM', '#ff5fa2'], ['SLICE', 'PIZZA', '#e74c3c'], ['PIXEL ARCADE', 'STRIKE · SOCCER', '#7b2ff7'], ['DRIFT!', 'HOLD SPACE', '#1e88e5'], ['BEAN THERE', 'CAFÉ', '#6f4e37'], ['WOBBLE KART', T.def.name.toUpperCase(), '#ff4b2b'], ['COMMUNITY CENTER', 'VOTE ON IDEAS', '#6a5d50'], ['BOOK NOOK', 'BOOKS', '#2e7d32'], ['GO FASTER', 'BOOST PADS AHEAD', '#ff9f1c'], ['WOBBLE TOWN', 'WELCOMES YOU', '#2e86de']];
     const postGeo = new THREE.BoxGeometry(0.6, 10, 0.6), boardGeo = new THREE.PlaneGeometry(18, 4), backGeo = new THREE.BoxGeometry(18.4, 4.4, 0.4);
     ads.forEach(([a, b, c], n) => {
         const i = Math.round(KN * (0.06 + n * 0.093)), p = T.p[i], side = n % 2 ? 1 : -1, r = T.r[i], l = (WALL + 8) * side;

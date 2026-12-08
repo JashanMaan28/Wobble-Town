@@ -36,8 +36,8 @@ export const SPOTS = {
     gum: { x: 62, z: 160 },
     /** the torii gate and pagoda in the plaza's north-east garden: the way into Wobble Defense */
     defense: { x: 63, z: 95 },
-    /** the Community Center in the plaza's north-west garden (door to the south, toward the path) */
-    community: { x: -11, z: 91 },
+    /** the Community Center in the middle of the shop row (its doors open south, onto the promenade) */
+    community: { x: 0, z: -38 },
 } as const;
 
 /** the airfield's grass runway runs north-south; the plane waits at the south end facing north (-z) */
