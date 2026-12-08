@@ -7,6 +7,7 @@
 // (WebRTC); the server only passes the connection setup along (`sig`) and, for a pair of players
 // whose networks can't connect directly, relays their game messages (`rel`).
 
+import type { AdView, SuggestionView } from './api';
 import type { GameId } from './games';
 
 export const PROTO = 2;
@@ -141,7 +142,7 @@ export type S2C =
     | { t: 'banned'; reason: string; until: number }
     | { t: 'rename'; name: string; user: string; filter?: boolean }
     | { t: 'tp'; x: number; y: number; z: number; by: string }
-    | { t: 'admin'; ok: boolean; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats };
+    | { t: 'admin'; ok: boolean; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard };
 
 /** one UTC day of what the server counted (the World keeps the last 35) */
 export interface DayStats {
@@ -193,4 +194,11 @@ export interface AdminState {
     online: number;
     bans: { k: string; name: string; until: number; reason: string; at: number; net: boolean; kick: boolean }[];
     players: { id: PlayerId; name: string; user: string; zone: Zone; muted: number; admin: boolean; acct: string }[];
+}
+
+/** the admin panel's Community tab: suggestions waiting for a yes or no, the approved ones, the ads */
+export interface AdminBoard {
+    pending: SuggestionView[];
+    open: SuggestionView[];
+    ads: AdView[];
 }

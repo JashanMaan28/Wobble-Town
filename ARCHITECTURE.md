@@ -21,11 +21,13 @@ the reference for behaviour and content. Comments here that mention `build/...` 
     net/         WebSocket connection, rooms, parties, accounts, the WebRTC mesh. No React, no three.js.
     engine/      renderer, loop, scenes, input (keyboard, mouse, touch), sound, quality, avatars, characters.
     town/        the town scene: world, seats, day and night, remote players,
-                 vehicles/ (cars, passengers, the plane) and tv/ (Wobble TV at the Jelly Bar).
+                 vehicles/ (cars, passengers, the plane), tv/ (Wobble TV at the Jelly Bar) and
+                 community.ts (the Community Center hall; the UI passes in what its boards open).
     games/       the minigame framework and one folder per minigame (each is its own lazy chunk).
     state/       zustand vanilla stores: the only thing the engine/net and the UI share.
     styles/      kit.css: the one look (tokens and .wk-* classes) every screen and HUD is built from.
-    ui/          React: main menu, pause screen, chat, lobbies, HUD, settings, the locker.
+    ui/          React: main menu (with What's New), pause screen, chat, lobbies, HUD, settings, the locker,
+                 the Community Center screen, Wobux.
   e2e/           Playwright smoke tests.
 ```
 
@@ -47,6 +49,15 @@ One Worker (`src/server/index.ts`):
 
 `World` uses the WebSocket Hibernation API and holds presence, chat, parties, rooms and admin. It
 never sees match gameplay.
+
+### The Community Center and Wobux
+
+Both live in D1 (`src/server/community.ts`). Players read the boards and vote over HTTP
+(`/api/board`, `/api/suggest`, `/api/vote`). An idea waits in the suggestion box (`pending`) until an
+admin approves it onto the vote board (`open`). Admins act through the World's admin connection
+(`board`, `sok`, `sno`, `adpost`, `addel`), so the password check stays in one place. Wobux are a
+balance in the `wallet` table, shown in every account view. Nothing grants them yet, and `save`
+can't change them.
 
 ### Why it's shaped this way (free-plan budget)
 

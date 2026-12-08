@@ -13,4 +13,5 @@ export const SCREENS: Record<Tab, { name: string; icon: IconName; tone: Tone }> 
     settings: { name: 'Settings', icon: 'settings', tone: 'grape' },
     help: { name: 'Help', icon: 'help', tone: 'paper' },
     account: { name: 'Account', icon: 'account', tone: 'paper' },
+    community: { name: 'Community Center', icon: 'house', tone: 'sky' },
 };

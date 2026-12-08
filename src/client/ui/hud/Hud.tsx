@@ -1,4 +1,4 @@
-// The town HUD: the round menu and chat buttons with the online pill (top left), the clock (top centre), the people
+// The town HUD: the round menu and chat buttons with the online pill (top left) and your Wobux under them, the clock (top centre), the people
 // box and the column of big tile buttons (top right: Games, Locker, Vehicles, Emotes), the chat (bottom left), the use
 // prompt, stamina, the vehicle HUD and the notices. Hidden while a match draws its own.
 
@@ -16,6 +16,7 @@ import { Chat } from '../chat/Chat';
 import { Banners, Clock, Fps, NetChip, Prompt, Stamina } from './bits';
 import { PeopleBox } from './PeopleBox';
 import { VehicleHud } from './Vehicle';
+import { WobuxChip } from '../common/Wobux';
 
 const EMOTE_ICON: Record<string, IconName> = { wave: 'wave', dance: 'music', cheer: 'cheer', point: 'point', laugh: 'wink' };
 
@@ -114,6 +115,7 @@ export function TownHud({ under = false }: { under?: boolean }) {
     return (
         <div id="hud" className={cx('wk', touch && 'touch', under && 'under')} inert={under}>
             <TopBar />
+            <WobuxChip id="wobuxChip" />
             <Clock />
             {!under && <Chat />}
             <PeopleBox />
