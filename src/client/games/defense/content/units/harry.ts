@@ -1,8 +1,8 @@
 import type { UnitDef } from '../../core/defs';
 
-// The stash farm. Harry's tree grows cash into itself each wave; nothing reaches the wallet until the owner
-// harvests it, and AJ (called out on a cooldown) hits harder the fuller the tree is. So the cash in the tree is
-// either spending power or damage, never both. Priced half as a farm (about 60% of Bo's income) and half as
+// The stash farm. Harry's tree grows cash into itself every second (at least `income` a wave); nothing reaches the
+// wallet until the owner harvests it, and AJ (called out on a cooldown) hits harder the fuller the tree is. So the
+// cash in the tree is either spending power or damage, never both. Priced half as a farm (about 60% of Bo's income) and half as
 // damage (the stash mechanic's power hook, core/mechanics/stash.ts).
 const STASH = { waves: 3, scale: 0.04 };
 const AJ = { cooldown: 25, duration: 10, name: 'AJ' };

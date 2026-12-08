@@ -5,6 +5,7 @@ import { load } from '../sim/autoplayer';
 import { applyCommand, isCommand } from './commands';
 import { MAX_AMP, MAX_BUFF, hitDamage } from './damage';
 import { payWave } from './economy';
+import { stash, STASH_WAVE_SECONDS } from './mechanics/stash';
 import { applyEffect, BOSS_CONTROL, inState } from './effects';
 import { Path } from './path';
 import { canPlace } from './placement';
@@ -225,6 +226,31 @@ describe('stash units (AJ & Harry)', () => {
         expect(s.players[0]!.cash - before).toBe(stash + Math.round(spent * 0.25));
     });
 
+    it('grows every second while a wave runs, not during prep', () => {
+        const s = match(team), uid = put(s, 6), u = s.byUid.get(uid)!;
+        const spec = u.stats.mechs.find((x) => x.m === stash)!.spec as never;
+        for (let i = 0; i < 30 * 5; i++) stash.tick!(s, u, spec, 1 / 30);
+        expect(u.vars.stash).toBe(0); // prep
+        s.phase = 'run';
+        for (let i = 0; i < 30 * 10; i++) stash.tick!(s, u, spec, 1 / 30);
+        expect(u.vars.stash).toBeCloseTo((900 / STASH_WAVE_SECONDS) * 10, 3);
+    });
+
+    it('tops a short wave up to one wave of income, and keeps the extra from a long one', () => {
+        const s = match(team), uid = put(s, 6), u = s.byUid.get(uid)!;
+        const spec = u.stats.mechs.find((x) => x.m === stash)!.spec as never;
+        s.phase = 'run';
+        for (let i = 0; i < 30 * 10; i++) stash.tick!(s, u, spec, 1 / 30); // skipped after 10 s
+        payWave(s, 1);
+        expect(u.vars.stash).toBeCloseTo(900, 3);
+        u.vars.stash = 0;
+        for (let i = 0; i < 30 * 74; i++) stash.tick!(s, u, spec, 1 / 30); // a long wave: two waves' worth
+        payWave(s, 1);
+        expect(u.vars.stash).toBeCloseTo(1800, 3);
+        for (let i = 0; i < 30 * 200; i++) stash.tick!(s, u, spec, 1 / 30);
+        expect(u.vars.stash).toBe(2700); // the cap
+    });
+
     it('AJ is out only after a summon, for its time, then waits out the cooldown from the cast', () => {
         const s = match(team), uid = put(s), u = s.byUid.get(uid)!;
         expect(applyCommand(s, { c: 'act', p: 'a', uid, act: 'summon' }).ok).toBe(false); // not during prep
@@ -247,6 +273,7 @@ describe('stash units (AJ & Harry)', () => {
         for (let i = 0; i < 30; i++) step(s, 1 / 30);
         expect(e.hp).toBe(before);
         const dmg = (): number => hitDamage(u, e, u.stats.shape);
+        u.vars.stash = 0; // it grew while the wave ran
         const empty = dmg();
         u.vars.stash = 2700;
         expect(dmg()).toBeCloseTo(empty + 108, 5);

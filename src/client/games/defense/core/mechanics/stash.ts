@@ -1,6 +1,10 @@
 // Stash: the unit's income grows into a stash on the unit instead of the wallet (Harry's tree), until its owner
 // harvests it. Every hit adds a share of the stash to its damage, so the cash is spending power or damage, never
 // both. Selling harvests it.
+//
+// It grows every second while a wave runs (income ÷ STASH_WAVE_SECONDS a second), and when a wave ends it is
+// topped up to at least one wave's income for that wave. So skipping never pays less than a per-wave farm,
+// and a long wave pays a little more.
 
 import { give } from '../economy';
 import type { Placed, State } from '../state';
@@ -15,12 +19,18 @@ export interface StashSpec {
 }
 declare module './types' { interface MechanicSpecs { stash: StashSpec } }
 
+/** a wave's length when it is played out (the bot measures 36 to 40 s): income ÷ this is the growth a second */
+export const STASH_WAVE_SECONDS = 37;
+
 /** how full the stash is, on average, while it fights (sim/power.ts) */
 export const STASH_FILL = 0.5;
 /** the share of a stash unit's price that buys damage; the rest buys the farm half */
 export const STASH_DAMAGE_SHARE = 0.4;
 
 export const stashCap = (u: Placed, spec: StashSpec): number => Math.round(u.stats.income) * spec.waves;
+/** growth a second */
+export const stashRate = (u: Placed): number => Math.round(u.stats.income) / STASH_WAVE_SECONDS;
+const fmtRate = (r: number): string => (r >= 10 ? String(Math.round(r)) : r.toFixed(1));
 
 /** everything in the stash goes to the owner; returns how much */
 export function harvest(s: State, u: Placed): number {
@@ -33,10 +43,19 @@ export function harvest(s: State, u: Placed): number {
 
 export const stash: Mechanic<'stash'> = {
     key: 'stash',
-    vars: { stash: { init: 0, net: 0 } },
+    // stashGrown: what grew this wave, so the wave's end tops up only the rest
+    vars: { stash: { init: 0, net: 0 }, stashGrown: { init: 0, net: 0 } },
     hitBonus: (u, spec) => (u.vars.stash ?? 0) * spec.scale,
+    tick: (s, u, spec, dt) => {
+        if (s.phase !== 'run') return;
+        const add = stashRate(u) * dt;
+        u.vars.stash = Math.min(stashCap(u, spec), (u.vars.stash ?? 0) + add);
+        u.vars.stashGrown = (u.vars.stashGrown ?? 0) + add;
+    },
     wave: (_s, u, spec) => {
-        u.vars.stash = Math.min(stashCap(u, spec), (u.vars.stash ?? 0) + Math.round(u.stats.income));
+        const short = Math.max(0, Math.round(u.stats.income) - (u.vars.stashGrown ?? 0));
+        u.vars.stash = Math.min(stashCap(u, spec), (u.vars.stash ?? 0) + short);
+        u.vars.stashGrown = 0;
         return true;
     },
     sold: (s, u) => { harvest(s, u); },
@@ -50,7 +69,7 @@ export const stash: Mechanic<'stash'> = {
     },
     bar: (u, spec) => ({ label: `${u.def.fruit?.[u.level] ?? 'Stash'} tree`, have: Math.floor(u.vars.stash ?? 0), cap: stashCap(u, spec) }),
     card: (u, spec) => [
-        `+${Math.round(u.stats.income)} into the tree a wave`,
+        `+${fmtRate(stashRate(u))}/s into the tree (at least ${Math.round(u.stats.income)} a wave)`,
         `Hits for ${Math.round((u.stats.damage + (u.vars.stash ?? 0) * spec.scale) * u.stats.own * (1 + u.buff.damage))} now (+${pct(spec.scale)}% of the tree)`,
     ],
     describe: (spec) => `Tree holds ${spec.waves} waves; hits take ${pct(spec.scale)}% of it`,

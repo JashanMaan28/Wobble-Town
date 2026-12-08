@@ -81,7 +81,7 @@ units and stash units are balanced by `power()`. A unit with the `stash` mechani
 
 | Field | Module | What it does | Card | Looping state (clips) |
 |---|---|---|---|---|
-| `stash: { waves, scale }` | `stash.ts` | Income goes into a tree that holds `waves` waves; hits add `scale` × the tree. Selling harvests it. Needs `kind: 'stash'` and `fruit` (one name per level, plus awakened). | **Harvest** button, tree bar | – (plays `harvest`) |
+| `stash: { waves, scale }` | `stash.ts` | Income grows into a tree every second while a wave runs (income ÷ 37 a second, at least one wave's income a wave), and the tree holds `waves` waves; hits add `scale` × the tree. Selling harvests it. Needs `kind: 'stash'` and `fruit` (one name per level, plus awakened). | **Harvest** button, tree bar | – (plays `harvest`) |
 | `summon: { cooldown, duration, name }` | `summon.ts` | The unit only attacks while its fighter is out: `duration` s, callable every `cooldown` s, from the card. | **Call AJ** button | `summoned` (`summon` / `dismiss`) |
 | `sleep: { chance, dur }` | `sleep.ts` | After each attack, a `chance` of napping `dur` s. Seeded, so co-op agrees. | nap odds, "Asleep!" | `asleep` (`doze` / `wake`) |
 
