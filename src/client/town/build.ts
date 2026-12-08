@@ -489,8 +489,8 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     // the gardens: four quarters between the paths, edged with hedges, full of flowering bushes and trees
     const gardenM = plainMat('#62b043');
     const chess = SPOTS.chess, gate = SPOTS.defense, hall = SPOTS.community;
-    // the Community Center, its porch and the walk out to the path (the hall is built in community.ts)
-    const byHall = (x: number, z: number) => Math.abs(x - hall.x) < 18 && z > hall.z - 15 && z < hall.z + 34;
+    // the Community Center's podium and steps, across the north path (the hall is built in community.ts)
+    const byHall = (x: number, z: number) => Math.abs(x - hall.x) < 29 && z > hall.z - 19 && z < hall.z + 25;
     for (let q = 0; q < 4; q++) {
         const t0 = q * Math.PI / 2 + 0.2, tl = Math.PI / 2 - 0.4;
         flat(new THREE.RingGeometry(34, 76, 24, 1, t0, tl), gardenM, 0.25, true, CX, CZ);
@@ -498,7 +498,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         const at = (t: number, r: number) => [CX + Math.cos(t) * r, CZ - Math.sin(t) * r] as const;
         for (const [r, h] of [[75.5, 1.5], [35, 1]] as const) {
             const steps = Math.ceil(r * tl / 4);
-            for (let i = 0; i < steps; i++) { const t = t0 + (i + 0.5) / steps * tl, [x, z] = at(t, r); kit.hedge(x, z, r * tl / steps + 0.6, t - Math.PI / 2, h, 0.25); }
+            for (let i = 0; i < steps; i++) { const t = t0 + (i + 0.5) / steps * tl, [x, z] = at(t, r); if (r === 35 && byHall(x, z)) continue; kit.hedge(x, z, r * tl / steps + 0.6, t - Math.PI / 2, h, 0.25); }
         }
         for (let f = 0; f < 16; f++) {
             const [x, z] = at(t0 + 0.08 + rnd() * (tl - 0.16), 42 + rnd() * 28);
