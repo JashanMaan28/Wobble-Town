@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { canvasTex } from '../textures';
 import { clamp } from '../math';
-import type { AvatarConfig, Face } from './items';
+import { HAIR_LIFT, type AvatarConfig, type Face } from './items';
+import { GROUP_LOOK, modelParts, modelsLoaded, whenModelsLoaded, type ModelCat } from './models';
 
 // ---------- shared geometry ----------
 /** a box with rounded edges: the shape everything in Wobble Town is made of */
@@ -137,6 +138,8 @@ export interface AvatarMesh {
     cfg: AvatarConfig;
     /** the shared materials it uses (released by disposeAvatar) */
     keys: string[];
+    /** set by disposeAvatar (a Blender model that arrives later is then not added) */
+    disposed?: boolean;
 }
 
 export interface StdOpts { roughness?: number; metalness?: number; emissive?: string; emissiveIntensity?: number; double?: boolean }
@@ -183,6 +186,25 @@ export function buildAvatar(cfg: AvatarConfig, opts: BuildAvatarOptions = {}): A
     const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
     const parts: THREE.Mesh[] = [];
     const add = <M extends THREE.Mesh>(parent: THREE.Object3D, mesh: M): M => { mesh.castShadow = true; parent.add(mesh); parts.push(mesh); return mesh; };
+    const state = { disposed: false as boolean | undefined };
+    /** an item modelled in Blender (models.ts): its meshes are in the parent's space already; tint parts take `color` */
+    const model = (cat: ModelCat, id: string, parent: THREE.Object3D, color: string, lift = 0) => {
+        const attach = () => {
+            const list = modelParts(cat, id);
+            if (!list || state.disposed) return;
+            for (const p of list) {
+                const look = GROUP_LOOK[p.group], tint = p.group === 'tint', glow = p.group === 'glow';
+                const k = `${own}glb|${cat}|${id}|${p.group}|${tint ? color : ''}`;
+                keys.push(k);
+                const m = use(k, () => new THREE.MeshStandardMaterial({
+                    map: p.map, color: tint ? color : '#ffffff', roughness: look.roughness, metalness: look.metalness,
+                    emissive: glow ? '#ffffff' : '#000000', emissiveMap: glow ? p.map : null, emissiveIntensity: glow ? 0.7 : 1,
+                }));
+                add(parent, new THREE.Mesh(p.geo, m)).position.y = lift;
+            }
+        };
+        if (modelsLoaded()) attach(); else whenModelsLoaded(attach);
+    };
     // the merged torso geometry has groups 0 (sides), 4 (front), 5 (back)
     const torso = add(body, new THREE.Mesh(G.torso, [shirtSide, shirtSide, shirtSide, shirtSide, front, backM])); torso.position.y = 3;
     const headPivot = new THREE.Group(); headPivot.position.y = 4; body.add(headPivot);
@@ -214,11 +236,12 @@ export function buildAvatar(cfg: AvatarConfig, opts: BuildAvatarOptions = {}): A
         case 'pigtails': cap(); H(G.hairBack, 0, 0.12, -0.55, 1, 1, 1); H(G.sphere, 0.85, 0.1, -0.25, 0.3, 0.42, 0.3); H(G.sphere, -0.85, 0.1, -0.25, 0.3, 0.42, 0.3); break;
         case 'buzz': H(G.hairCap, 0, 0.5, -0.04, 0.97, 0.55, 0.97); break;
         case 'none': break;
+        default: model('hair', cfg.hair, headPivot, cfg.hairColor); break;
     }
 
     // ---- hat ----
     const T = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, ry = 0, rz = 0) => { const o = add(headPivot, new THREE.Mesh(geo, m)); o.position.set(x, 0.68 + y, z); o.scale.set(sx, sy, sz); o.rotation.set(rx, ry, rz); return o; };
-    const hairUp = cfg.hair === 'spiky' || cfg.hair === 'curly' || cfg.hair === 'mohawk' || cfg.hair === 'bun' ? 0.18 : 0;
+    const hairUp = HAIR_LIFT[cfg.hair] ?? 0;
     if (cfg.hat !== 'none') {
         const hc = std(cfg.hatColor, { roughness: 0.6 });
         switch (cfg.hat) {
@@ -231,6 +254,7 @@ export function buildAvatar(cfg: AvatarConfig, opts: BuildAvatarOptions = {}): A
             case 'halo': T(G.halo, std('#ffe066', { emissive: '#ffd000', emissiveIntensity: 0.9 }), 0, 1.25 + hairUp, 0, 1, 1, 1, Math.PI / 2); break;
             case 'wizard': T(G.cone, hc, -0.05, 1.4 + hairUp, -0.05, 0.75, 1.6, 0.75, -0.12, 0, 0.08); T(G.cyl, hc, 0, 0.62 + hairUp, 0, 1.05, 0.06, 1.05); T(G.sphere, std('#ffe066', { emissive: '#ffd000', emissiveIntensity: 0.6 }), 0.25, 1.2 + hairUp, 0.55, 0.12, 0.12, 0.12); break;
             case 'bandana': T(G.hairCap, hc, 0, 0.32, -0.02, 1.02, 0.55, 1.02); T(G.sphere, hc, 0, 0.3, -0.78, 0.18, 0.14, 0.14); break;
+            default: model('hat', cfg.hat, headPivot, cfg.hatColor, hairUp); break;
         }
     }
 
@@ -243,13 +267,17 @@ export function buildAvatar(cfg: AvatarConfig, opts: BuildAvatarOptions = {}): A
             case 'cape': B(G.cape, bc, 0, 2.5, -0.62, 1, 1, 1, 0.12); break;
             case 'wings': for (const sx of [-1, 1]) B(G.sphere, std('#ffffff', { emissive: '#dfe8ff', emissiveIntensity: 0.3 }), sx * 1.05, 3.5, -0.75, 1.1, 0.55, 0.12, 0, sx * 0.4, sx * -0.5); break;
             case 'guitar': B(G.sphere, bc, 0.3, 2.4, -0.7, 0.75, 0.9, 0.22, 0, 0, 0.5); B(G.neck, std('#5d4037'), -0.45, 3.6, -0.7, 1, 1, 1, 0, 0, 0.5); break;
+            default: model('back', cfg.back, body, cfg.backColor); break;
         }
     }
-    return { root, body, torso, headPivot, armL, armR, legL, legR, parts, cfg, keys };
+    const av: AvatarMesh = { root, body, torso, headPivot, armL, armR, legL, legR, parts, cfg, keys };
+    Object.defineProperty(av, 'disposed', { get: () => state.disposed, set: (v: boolean) => { state.disposed = v; }, enumerable: true });
+    return av;
 }
 
 /** free what buildAvatar() made (shared geometry stays; shared materials go when nobody uses them) */
 export function disposeAvatar(av: AvatarMesh): void {
+    av.disposed = true;
     av.root.removeFromParent();
     for (const p of av.parts) p.removeFromParent();
     for (const k of av.keys) release(k);
