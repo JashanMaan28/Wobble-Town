@@ -1,6 +1,6 @@
 // The avatar shop: the items you unlock with Wobux, and what each costs. Shared by the server (which sells them and
 // strips them from the look of anyone who doesn't own them) and the client (the Locker and the item lists).
-// Minigame passes are sold here too (slot 'gumpass': Wobble Gum's), bought and owned the same way but never worn.
+// Minigame passes are sold here too (slot 'gumpass': Wobble Gum's, 'defpass': Wobble Defense's), bought and owned the same way but never worn.
 //
 // The items are modelled in Sculta (art/sculta/avatar, built into public/avatar/plus/*.glb). Every item that was
 // in the game before the shop stays free.
@@ -11,7 +11,12 @@ export type ShopSlot = 'hat' | 'faceAcc' | 'neck' | 'shoulder' | 'back' | 'pkg';
 export const SHOP_SLOTS: readonly ShopSlot[] = ['hat', 'faceAcc', 'neck', 'shoulder', 'back', 'pkg'];
 
 /** a pass for a minigame: bought with Wobux like an item, never worn */
-export type PassSlot = 'gumpass';
+export type PassSlot = 'gumpass' | 'defpass';
+
+export const PASS_SLOTS: readonly PassSlot[] = ['gumpass', 'defpass'];
+
+/** true for a minigame pass (bought, never worn) */
+export const isPassSlot = (slot: string): slot is PassSlot => (PASS_SLOTS as readonly string[]).includes(slot);
 
 export interface ShopItem {
     id: string;
@@ -66,6 +71,8 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
     ...T('gumpass', 'legendary', [
         ['gum_fast', 'Fast Summon', 1000], ['gum_x10', 'Summon 10x', 1000], ['gum_luck', 'Extra Luck', 1000], ['gum_trash', 'Auto Pet Delete', 1000], ['gum_auto', 'Auto Summon', 1000],
     ]),
+    // ---- Wobble Defense passes (games/defense/speed.ts: 3x to 5x match speed) ----
+    ...T('defpass', 'legendary', [['def_speed', 'Turbo Speed', 1000]]),
 ];
 
 export const SHOP: ReadonlyMap<string, ShopItem> = new Map(SHOP_ITEMS.map((i) => [i.id, i]));

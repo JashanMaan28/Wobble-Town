@@ -21,6 +21,8 @@ import { defenseActions as A, defenseHud, type DefenseHud, type Panel } from './
 import { RARITY_COL } from './view/models';
 import { AUTO_PLANS, RESERVES, type AutoPlan, type ManagerRow } from './manager';
 import type { Selection } from './net/protocol';
+import { FREE_MAX, SPEEDS, SPEED_PASS, speedLabel } from './speed';
+import { accountStore } from '../../state/account';
 import './hud.css';
 
 const use = <T,>(f: (s: DefenseHud) => T): T => useStore(defenseHud, f);
@@ -459,7 +461,32 @@ function Hotbar() {
         {m.phase !== 'won' && m.phase !== 'lost' && <button type="button" className={'wk-btn wk-btn--sm defense-skip ' + (m.mySkip ? 'wk-btn--leaf' : 'wk-btn--paper')} onClick={() => A.skip()}>
             <Icon name="fast" />{m.wave === 0 ? 'Start now' : 'Skip'}{m.players > 1 ? ` ${m.skips}/${m.players}` : ''}{!touch && <kbd className="wk-key wk-key--sm">G</kbd>}
         </button>}
+        {m.phase !== 'won' && m.phase !== 'lost' && <Speed />}
         {picked >= 0 && <div className="defense-hint wk-plate">{touch ? 'Walk to the spot and tap PLACE' : 'Click the ground to place · Q to cancel'}</div>}
+    </div>;
+}
+
+/** the match speed slider: 1x, 1.5x and 2x for everyone, 3x to 5x with the Turbo Speed pass. The host's only. */
+function Speed() {
+    const speed = use((s) => s.speed), host = use((s) => s.host);
+    const acct = useStore(accountStore, (s) => s.acct);
+    const pass = !!acct?.owned.includes(SPEED_PASS), wobux = acct?.wobux ?? 0, price = 1000;
+    const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
+    if (!host) return null;
+    const at = Math.max(0, SPEEDS.indexOf(speed));
+    const buy = async (): Promise<void> => { setBusy(true); setErr(null); const e = await A.buySpeedPass(); setBusy(false); if (e) setErr(e); };
+    return <div className="defense-speed wk-plate">
+        <div className="defense-speed__head"><Icon name="fast" /><b>{speedLabel(speed)}</b></div>
+        <input type="range" min={0} max={SPEEDS.length - 1} step={1} value={at} aria-label="Match speed"
+            style={cssVar({ '--free': (SPEEDS.indexOf(FREE_MAX) / (SPEEDS.length - 1)) })}
+            className={'defense-speed__range' + (pass ? ' is-open' : '')}
+            onChange={(e) => A.setSpeed(SPEEDS[Number(e.currentTarget.value)] ?? 1)} />
+        <div className="defense-speed__stops">{SPEEDS.map((v) => <button key={v} type="button" className={(v === speed ? 'is-on' : '') + (!pass && v > FREE_MAX ? ' is-locked' : '')}
+            onClick={() => A.setSpeed(v)} title={!pass && v > FREE_MAX ? 'Turbo Speed pass' : speedLabel(v)}>{!pass && v > FREE_MAX && <Icon name="lock" />}{speedLabel(v)}</button>)}</div>
+        {!pass && <button type="button" disabled={!acct || busy} className={'wk-btn wk-btn--sm ' + (acct && wobux >= price ? 'wk-btn--grape' : 'wk-btn--paper')} onClick={() => void buy()}
+            title={acct ? 'Turbo Speed: 3x to 5x, yours for good' : 'Make a free account from the menu to buy passes'}>
+            {busy ? 'Buying…' : <><Icon name="coins" />3x–5x · {price.toLocaleString('en-US')} Wobux</>}</button>}
+        {err && <span className="defense-speed__err">{err}</span>}
     </div>;
 }
 

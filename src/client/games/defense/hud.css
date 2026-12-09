@@ -303,3 +303,17 @@
 @media (max-height: 500px) {
     .defense-mgr { max-height: calc(100% - var(--wk-safe-t) - var(--wk-safe-b) - 112px); width: min(380px, calc(100vw - 20px)); }
 }
+
+/* the match speed slider (speed.ts): free up to 2x, the rest behind the Turbo Speed pass */
+.defense-speed { margin-left: 8px; align-self: center; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 5px 10px 6px; border-radius: var(--wk-r-sm); pointer-events: auto; min-width: 170px; }
+.defense-speed__head { display: flex; align-items: center; gap: 5px; font-size: var(--wk-fs-sm); }
+.defense-speed__head b { font: 400 16px/1 var(--wk-font-d); }
+.defense-speed__range { width: 100%; margin: 0; accent-color: #f59f00; cursor: pointer;
+    background: linear-gradient(90deg, rgba(255, 212, 59, 0.55) 0 calc(var(--free) * 100%), rgba(134, 46, 156, 0.45) calc(var(--free) * 100%) 100%); border-radius: var(--wk-r-pill); height: 6px; }
+.defense-speed__range.is-open { background: rgba(255, 212, 59, 0.55); }
+.defense-speed__stops { display: flex; justify-content: space-between; gap: 2px; }
+.defense-speed__stops button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 1px; font-size: 11px; color: var(--wk-on-plate-2); }
+.defense-speed__stops button.is-on { color: var(--wk-on-plate); font-weight: 700; }
+.defense-speed__stops button.is-locked { opacity: 0.6; }
+.defense-speed__stops svg { width: 10px; height: 10px; }
+.defense-speed__err { font-size: 11px; color: #ff8787; }

@@ -73,6 +73,8 @@ export interface DefenseHud {
     rows: ManagerRow[];
     army: { placed: number; maxPlaced: number; dps: number; income: number; worth: number; ready: number; full: number; upgrades: number };
     auto: AutoSettings;
+    /** match speed (speed.ts): what the sim runs at, and whether 3x to 5x are open */
+    speed: number;
 }
 
 export const defaultSel = (): Selection => ({ mode: 'story', world: 'blossom', act: 'blossom-1', hard: false, curses: [], challenge: null, mod: null });
@@ -80,7 +82,7 @@ export const defaultSel = (): Selection => ({ mode: 'story', world: 'blossom', a
 export const initialHud = (): DefenseHud => ({
     on: false, screen: 'hub', panel: 'play', save: newSave(), host: true, sel: defaultSel(), others: [], now: Date.now(),
     match: null, slots: [], picked: -1, card: null, msg: null, banner: null, results: null, reveal: null, touch: false, unitPage: null,
-    mgr: false, rows: [], army: { placed: 0, maxPlaced: 0, dps: 0, income: 0, worth: 0, ready: 0, full: 0, upgrades: 0 }, auto: autoOff(),
+    mgr: false, rows: [], army: { placed: 0, maxPlaced: 0, dps: 0, income: 0, worth: 0, ready: 0, full: 0, upgrades: 0 }, auto: autoOff(), speed: 1,
 });
 
 export const defenseHud = createStore<DefenseHud>(initialHud);
@@ -129,5 +131,9 @@ export const defenseActions = {
     allSell: (_uids: number[]): void => {},
     allAuto: (_uids: number[], _on: boolean): void => {},
     setAuto: (_patch: Partial<AutoSettings>): void => {},
+    /** set the match speed (the sim only; 3x and up need the speed pass) */
+    setSpeed: (_v: number): void => {},
+    /** buy the speed pass with Wobux; resolves to an error, or null when bought */
+    buySpeedPass: async (): Promise<string | null> => null,
     closeResults: (): void => {},
 };

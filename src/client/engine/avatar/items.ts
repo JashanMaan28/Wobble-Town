@@ -2,7 +2,7 @@
 // Pure data and functions (no three.js), shared by the editor UI, the network layer and the mesh builder.
 
 import { pick, type Rng } from '../math';
-import { SHOP_ITEMS, shopIds } from '../../../shared/shop';
+import { SHOP_ITEMS, isPassSlot, shopIds } from '../../../shared/shop';
 
 export const SKINS = ['#ffe0bd', '#f5cd9f', '#eac086', '#d29b6c', '#b97a4f', '#8d5524', '#6b3e26', '#4a2a1a', '#f3f3f3', '#ffd166', '#a3d9ff', '#b8e994'] as const;
 export const COLORS = ['#1d1d1f', '#ffffff', '#e74c3c', '#e67e22', '#f1c40f', '#2ecc71', '#1abc9c', '#3498db', '#2e86de', '#9b59b6', '#ff6fae', '#95a5a6', '#34495e', '#8b5a2b', '#c0392b', '#7f8c8d', '#ffd9e8', '#0b3d91'] as const;
@@ -68,7 +68,7 @@ export const NICE: Record<string, string> = {
     scarf: 'Scarf', chain: 'Gold Chain', bowtie: 'Bow Tie', pearls: 'Pearls', bandana: 'Bandana', phones: 'Neck Phones', bell: 'Bell Collar',
     kitty: 'Kitty', duck: 'Duckling', parrot: 'Parrot', froggy: 'Froggy', slime: 'Slime', dragon: 'Baby Dragon',
     angel: 'Angel Wings', bat: 'Bat Wings', fairy: 'Fairy Wings', backpack: 'Backpack', cape: 'Cape', katana: 'Katana', guitar: 'Guitar', jetpack: 'Jetpack', teddy: 'Teddy Pack', skateboard: 'Skateboard',
-    ...Object.fromEntries(SHOP_ITEMS.filter((i) => i.slot !== 'gumpass').map((i) => [i.id, i.name])),
+    ...Object.fromEntries(SHOP_ITEMS.filter((i) => !isPassSlot(i.slot)).map((i) => [i.id, i.name])),
 };
 
 /**

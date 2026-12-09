@@ -30,6 +30,9 @@ import { awaken, buyWithEchoes, choosePerk, goldToNext, loadoutOf, rerollTrait, 
 import { addPlayer, applySnapshot, snapshot, takeOver } from './net/mirror';
 import { cleanTeam, isMsg, type Msg, type PlayerInfo, type Selection, type Snapshot } from './net/protocol';
 import { SIM_DT } from './sim/autoplayer';
+import { FREE_MAX, SPEED_PASS, allowedSpeed, speedLabel } from './speed';
+import { accountStore } from '../../state/account';
+import { theApp } from '../../ui/app';
 import { defaultSel, defenseActions, defenseHud, initialHud, type CardView, type SlotView } from './store';
 import { AUTO_KEY, abilityDue, dpsOf, newFlags, pickUpgrade, readAuto, rowOf, skipDue, treeFull, upgradesWithin, type AutoSettings } from './manager';
 import { HILL_H, buildMap, type MapView } from './view/mapView';
@@ -122,6 +125,8 @@ export class DefenseMatch implements Scene {
     /** admin powers that stay on (see cheats()), and whether this match used any (then it adds no wins or kills to my stats) */
     private cheatGod = false;
     private cheatFast = false;
+    /** the match speed (speed.ts); the cheat's fast-forward wins over it */
+    private speed = 1;
     private cheated = false;
     private readonly tmp = { x: 0, z: 0 };
     private readonly v3 = new THREE.Vector3();
@@ -322,6 +327,12 @@ export class DefenseMatch implements Scene {
             defenseHud.setState({ auto: this.auto });
             this.autoT = 0;
             this.engine?.sound.click();
+        };
+        A.setSpeed = (v) => this.setSpeed(v);
+        A.buySpeedPass = async () => {
+            const e = await theApp().buy(SPEED_PASS);
+            if (!e) { this.engine?.sound.win(); this.say('Turbo Speed is yours: 3x to 5x are open'); }
+            return e;
         };
         A.closeResults = () => this.backToHub();
     }
@@ -582,12 +593,26 @@ export class DefenseMatch implements Scene {
         return best;
     }
 
+    private hasSpeedPass(): boolean { return (accountStore.getState().acct?.owned ?? []).includes(SPEED_PASS); }
+
+    /** the slider: the sim sets the pace for everyone; 3x and up need the pass */
+    private setSpeed(v: number): void {
+        if (!this.isSim) { this.say('The host sets the speed'); return; }
+        const pass = this.hasSpeedPass(), next = allowedSpeed(v, pass);
+        if (v > FREE_MAX && !pass) this.say('3x to 5x need the Turbo Speed pass (1,000 Wobux)');
+        if (next === this.speed) return;
+        this.speed = next;
+        this.engine?.sound.click();
+        defenseHud.setState({ speed: next });
+        if (!(v > FREE_MAX && !pass)) this.say(`Speed ${speedLabel(next)}`);
+    }
+
     // ---------- the match running ----------
     private runSim(dt: number): void {
         const s = this.state!;
         // alone, a pause menu pauses the match
         if (!this.ctx.mesh && this.engine && !this.engine.input.enabled) return;
-        this.acc += dt * (this.cheatFast ? 4 : 1);
+        this.acc += dt * (this.cheatFast ? 4 : allowedSpeed(this.speed, this.hasSpeedPass()));
         while (this.acc >= SIM_DT) {
             this.acc -= SIM_DT;
             if (this.cheatGod) this.guardBase(s);
