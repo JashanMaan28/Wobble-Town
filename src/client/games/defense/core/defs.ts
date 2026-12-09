@@ -17,13 +17,19 @@ export const TARGET_MODES: readonly TargetMode[] = ['first', 'last', 'strongest'
  * single: the target. circle: everything within `radius` of the target. cone: everything in range within
  * `angle` degrees of the line to the target. line: everything in range within `width` of that line.
  * full: everything in range (or `targets` separate targets, if set).
+ * curve: a bolt that follows the graph of a function (see curve.ts), turned to pass through the target;
+ * everything within `width` of the graph and within range is hit. `amp` is how far sideways it swings, in studs.
  */
 export type Shape =
     | { kind: 'single' }
     | { kind: 'circle'; radius: number }
     | { kind: 'cone'; angle: number }
     | { kind: 'line'; width: number }
-    | { kind: 'full' };
+    | { kind: 'full' }
+    | { kind: 'curve'; fn: CurveFn; width: number; amp: number };
+
+/** the functions a curve attack can follow, from a straight line up (see curve.ts) */
+export type CurveFn = 'linear' | 'quadratic' | 'cubic' | 'quartic' | 'sine' | 'xsine' | 'chirp';
 
 // ---------- status effects (set-ups) ----------
 /** `every`: applied on every Nth attack (1 or missing = every attack). Deterministic on purpose: no dice (a dozer's `sleep` is the one seeded roll). */
@@ -104,7 +110,7 @@ export interface UnitLook {
     col: string;
     col2: string;
     hair: string;
-    weapon: 'katana' | 'bow' | 'sapling' | 'abacus' | 'staff' | 'fists' | 'kunai' | 'orb' | 'gauntlets' | 'fan' | 'cannon' | 'lance' | 'parasol' | 'hammer' | 'halo' | 'scythe';
+    weapon: 'katana' | 'bow' | 'sapling' | 'abacus' | 'staff' | 'fists' | 'kunai' | 'orb' | 'gauntlets' | 'fan' | 'cannon' | 'lance' | 'parasol' | 'hammer' | 'halo' | 'scythe' | 'chalk';
     /** a glow round the unit, for the rarer ones */
     aura?: string;
     /** a modelled unit: its file in public/defense/units/ (see docs/adding-a-unit.md), drawn instead of boxes */

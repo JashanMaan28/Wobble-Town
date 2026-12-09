@@ -15,7 +15,8 @@ import { canPlace, capOf, hillAt, placeCost, upgradeCost } from './core/placemen
 import { refund } from './core/economy';
 import { resolveRules } from './core/rules';
 import { createState, step } from './core/sim';
-import type { MatchEvent, State } from './core/state';
+import { isCurve } from './core/curve';
+import type { MatchEvent, Placed, State } from './core/state';
 import { MAX_LEVEL, MAX_STARS, levelsOf, maxLevel } from './core/stats';
 import { CATALOG, UNITS, WORLDS, actOf, worldOf } from './content/index';
 import { MASTERY } from './content/mastery';
@@ -31,6 +32,7 @@ import { cleanTeam, isMsg, type Msg, type PlayerInfo, type Selection, type Snaps
 import { SIM_DT } from './sim/autoplayer';
 import { defaultSel, defenseActions, defenseHud, initialHud, type CardView, type SlotView } from './store';
 import { HILL_H, buildMap, type MapView } from './view/mapView';
+import { ChalkFx } from './view/chalk';
 import { setTree, setTreeLevel, setLevelParts, setZzz, enemyModel, setPips, unitModel, loadAllUnitArt, unitArtLoaded, playClip, setUnitState, type EnemyModel, type UnitModel } from './view/models';
 import type { UnitClip } from './view/anim';
 
@@ -58,6 +60,7 @@ export class DefenseMatch implements Scene {
     private engine: Engine | null = null;
     private sky: Sky | null = null;
     private fx: Effects | null = null;
+    private chalk: ChalkFx | null = null;
     private sun = new THREE.DirectionalLight('#fff3dc', 2.2);
     private hemi = new THREE.HemisphereLight('#eaf6ff', '#7a6f8a', 1.1);
     private fog = new THREE.Fog('#ffe4ee', 160, 520);
@@ -137,6 +140,7 @@ export class DefenseMatch implements Scene {
         this.engine = engine;
         this.sky = new Sky(this.scene);
         this.fx = new Effects(this.scene);
+        this.chalk = new ChalkFx(this.viewRoot);
         this.buildGhost();
         this.loadWorld(this.sel.world);
         this.onQuality(engine.quality, engine.spec);
@@ -347,6 +351,7 @@ export class DefenseMatch implements Scene {
         for (const v of this.enemies.values()) v.root.removeFromParent();
         this.units.clear(); this.enemies.clear(); this.clipQueue.clear();
         for (const t of this.tracers) { t.m.visible = false; t.t = 0; }
+        this.chalk?.clear();
     }
 
     private backToHub(): void {
@@ -515,8 +520,14 @@ export class DefenseMatch implements Scene {
                 case 'hit': {
                     const u = s?.byUid.get(e.uid), v = this.units.get(e.uid);
                     if (v) { v.swing = 1; v.body.rotation.y = Math.atan2(e.tx - e.x, e.tz - e.z); if (v.fighter) ((v.fighter.userData.turn as THREE.Object3D | undefined) ?? v.fighter).rotation.y = v.body.rotation.y; playClip(v, 'attack'); }
-                    if (u) this.tracer(e.x, e.z, e.tx, e.tz, ELEMENT_COL[u.def.element] ?? '#ffffff', u.stats.hill);
-                    if (snd && hitSounds++ < 2) snd.tone(900 + Math.random() * 300, 0.04, 'square', 0.012);
+                    if (u && isCurve(u.stats.shape)) this.graphFx(u, e.x, e.z, e.tx, e.tz);
+                    else if (u) this.tracer(e.x, e.z, e.tx, e.tz, ELEMENT_COL[u.def.element] ?? '#ffffff', u.stats.hill);
+                    if (snd && hitSounds++ < 2) {
+                        if (u && isCurve(u.stats.shape)) {   // a chalk scratch: two short hisses, high and higher
+                            snd.noise(0.07, 0.035, 3600 + Math.random() * 600, 5);
+                            snd.noise(0.05, 0.03, 5200 + Math.random() * 800, 7, 0.07);
+                        } else snd.tone(900 + Math.random() * 300, 0.04, 'square', 0.012);
+                    }
                     break;
                 }
                 case 'die': snd?.pop(); if (e.boss) { snd?.win(); this.fx?.confetti(e.x, 3, e.z, 120); } break;
@@ -552,6 +563,14 @@ export class DefenseMatch implements Scene {
     private queueClip(uid: number, clip: UnitClip): void {
         const q = this.clipQueue.get(uid);
         if (q) q.push(clip); else this.clipQueue.set(uid, [clip]);
+    }
+
+    /** a graph attack: the function's curve drawn in chalk, one short tracer per piece, fading together */
+    /** a curve shot: chalk dust along its graph, then its formula (view/chalk.ts) */
+    private graphFx(u: Placed, x0: number, z0: number, tx: number, tz: number): void {
+        const shape = u.stats.shape;
+        if (!isCurve(shape)) return;
+        this.chalk?.shot(shape, u.stats.range, x0, z0, tx, tz, (u.stats.hill ? HILL_H : 0) + 2);
     }
 
     private tracer(x0: number, z0: number, x1: number, z1: number, col: string, hill: boolean): void {
@@ -682,6 +701,7 @@ export class DefenseMatch implements Scene {
         for (const t of this.tracers) if (t.t > 0) { t.t -= dt; if (t.t <= 0) t.m.visible = false; }
         if (this.map) for (const o of this.map.spin) o.rotation.y += dt * 0.8;
         this.fx?.update(dt);
+        this.chalk?.update(dt);
         const feet = me.av.root.position;
         this.rig.applyInput(eng.input);
         this.rig.update(dt, this.camera, feet, me.focus(this.v3), this.world);
@@ -1065,7 +1085,7 @@ export class DefenseMatch implements Scene {
         this.me?.dispose();
         this.clearViews();
         this.tracerGeo.dispose();
-        this.fx?.dispose(); this.sky?.dispose();
+        this.fx?.dispose(); this.chalk?.dispose(); this.sky?.dispose();
         this.world.dispose(); this.lib.dispose();
         this.sun.shadow.map?.dispose();
         const idle = (): void => {};
