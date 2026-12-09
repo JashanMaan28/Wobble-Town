@@ -14,6 +14,16 @@ export interface ChangeEntry {
 
 export const CHANGELOG: readonly ChangeEntry[] = [
     {
+        date: '2026-12-09', title: 'Wobble Defense: the Unit Manager',
+        items: [
+            'Press M (or tap UNITS) in a match to manage every unit you have placed from one list',
+            'See ability cooldowns, trees filling up, naps, damage and takedowns at a glance',
+            'Upgrade, max out, sell, change targets, call abilities and harvest for one unit or all of them',
+            'An autopilot that upgrades by your plan, calls abilities, harvests full trees and votes to skip',
+            'Star a unit to upgrade it first, or hold one so the autopilot leaves it alone',
+        ],
+    },
+    {
         date: '2026-12-08', title: 'The Community Center',
         items: [
             'A grand, domed Community Center in the middle of the shop row (the Corner Market and the Town Bank made way for it)',

@@ -25,8 +25,13 @@ export function placeCost(s: State, def: UnitDef, load: Loadout): number {
 
 /** the price of the next upgrade, or null at the top */
 export function upgradeCost(s: State, u: Placed): number | null {
+    return upgradeCostAt(s, u, u.level);
+}
+
+/** the price of going from `level` to the one after it, for unit `u` (null at the top) */
+export function upgradeCostAt(s: State, u: Placed, level: number): number | null {
     const ls = u.load.awakened && !s.rules.basics && u.def.awaken ? [...u.def.levels, u.def.awaken] : u.def.levels;
-    const next = ls[u.level + 1];
+    const next = ls[level + 1];
     if (!next) return null;
     const own = s.rules.basics ? 0 : u.load.bonus.cost;
     return Math.round(next.cost * s.rules.cost * (1 - own) * (1 - u.discount));
