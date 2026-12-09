@@ -14,6 +14,16 @@ export interface ChangeEntry {
 
 export const CHANGELOG: readonly ChangeEntry[] = [
     {
+        date: '2026-12-09', title: 'Daily Challenges: earn Wobux!',
+        items: [
+            'Three new challenges every day: open Daily Challenges from the pause screen or the Wobux chip',
+            'Every challenge pays 50 Wobux, the first way to earn Wobux by playing',
+            'Each day in a row adds 10 Wobux to every challenge (up to 100 each), and every 7th day pays a 150 Wobux bonus',
+            'Finish all three in a day for 50 Wobux more',
+            'A different game is featured every day, and some days ask you to try several games',
+        ],
+    },
+    {
         date: '2026-12-09', title: 'The Wobble Casino',
         items: [
             'A huge gold-and-velvet casino at the east end of town, with neon, chandeliers and searchlights at night',

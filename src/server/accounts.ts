@@ -11,6 +11,7 @@ import { nameIsBad } from '../shared/filter';
 import type { AdminStats } from '../shared/protocol';
 import { LB_KEYS, LB_SIZE, MAX_SAVE, SAVE_KEY_RE, STAT_CAP, USER_RE, type AccountView, type Api, type ApiName } from '../shared/api';
 import { CASINO_SCHEMA, casinoBusy, casinoState, exchange, plinkoDrop, slotSpin, tableSit, tableStand, tableTick } from './casino';
+import { CHALLENGE_SCHEMA, advance, dailyState } from './challenges';
 import { COMMUNITY_SCHEMA, board, suggest, vote, wobuxBoard, wobuxOf } from './community';
 import { SHOP_SCHEMA, buy, ownedOf } from './shop';
 import { VISIT_SCHEMA } from './visits';
@@ -56,6 +57,8 @@ const SCHEMA = [
     ...CASINO_SCHEMA,
     // the avatar shop: who owns which item, shop.ts
     ...SHOP_SCHEMA,
+    // daily challenges and streaks: challenges.ts
+    ...CHALLENGE_SCHEMA,
     // every player key ever seen, for the analytics' all-time numbers: visits.ts
     ...VISIT_SCHEMA,
 ];
@@ -180,7 +183,7 @@ function burstHit(ip: string): boolean {
 }
 
 /** what one report may add to each stat, and how often (wins: once per game every 20 s; minutes: every ~4 min) */
-const statGap = (k: string): number => k === 'wins' || k.startsWith('w_') ? 20_000 : k === 'mins' ? 230_000 : 3_000;
+const statGap = (k: string): number => k === 'wins' || k.startsWith('w_') ? 20_000 : k.startsWith('p_') ? 45_000 : k === 'mins' ? 230_000 : 3_000;
 
 // ---------- the API ----------
 type Body = Record<string, unknown>;
@@ -255,17 +258,22 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
         }
         case 'stat': {
             const a = await auth(); if (!a) return err('Logged out');
-            const add = isObj(b.add) ? b.add : {}, now = Date.now(), q: D1PreparedStatement[] = [];
+            const add = isObj(b.add) ? b.add : {}, now = Date.now(), q: D1PreparedStatement[] = [], adds: [string, number][] = [];
             for (const [k, v0] of Object.entries(add)) {
                 const cap = STAT_CAP[k]; if (!cap) continue;
                 const v = Math.floor(Number(v0)); if (!(v > 0)) continue;
-                // goes up only when the last report of this stat is at least the gap ago
+                // goes up only when the last report of this stat is at least the gap ago (no row comes back when it didn't)
                 q.push(db.prepare(`INSERT INTO stats (lu, k, v, t) VALUES (?1, ?2, ?3, ?4)
-                    ON CONFLICT (lu, k) DO UPDATE SET v = stats.v + excluded.v, t = excluded.t WHERE excluded.t - stats.t >= ?5`)
+                    ON CONFLICT (lu, k) DO UPDATE SET v = stats.v + excluded.v, t = excluded.t WHERE excluded.t - stats.t >= ?5 RETURNING k`)
                     .bind(a.lu, k, Math.min(v, cap), now, statGap(k)));
+                adds.push([k, Math.min(v, cap)]);
             }
-            if (q.length) await db.batch(q);
-            return ok('stat', { stats: await statsOf(db, a.lu) });
+            if (!q.length) return ok('stat', { stats: await statsOf(db, a.lu) });
+            const rs = await db.batch(q);
+            // daily challenges move with what was accepted
+            const accepted = Object.fromEntries(adds.filter((_, i) => rs[i]!.results.length > 0));
+            const r = await advance(db, a.lu, accepted, now);
+            return ok('stat', { stats: await statsOf(db, a.lu), daily: r.d, ...(r.got ? { got: r.got, wobux: await wobuxOf(db, a.lu) } : {}) });
         }
         case 'lb': {
             const k = typeof b.k === 'string' && LB_KEYS.includes(b.k) ? b.k : 'wins';
@@ -340,6 +348,11 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
             const on = b.on !== false;
             const r = await vote(db, a.lu, b.id, on);
             return r.e ? err(r.e) : ok('vote', { id: Number(b.id), votes: r.votes, on });
+        }
+        // daily challenges (challenges.ts)
+        case 'daily': {
+            const a = await auth(); if (!a) return err('Make an account to do daily challenges');
+            return ok('daily', { d: await dailyState(db, a.lu) });
         }
         // the avatar shop (shop.ts)
         case 'buy': {
