@@ -195,6 +195,8 @@ decimates each node to its budget; Harry & AJ: Harry 5k + AJ 7k + the largest tr
 4. `run.py -- <folder> -export`, then set `look.model` in the unit's content file.
 5. Check it on the dev server at `e2e/harness/anim-viewer.html?unit=<id>`: every clip, the summoned and asleep
    states, each level, at any speed.
+6. Try it in a fight at `e2e/harness/unit-lab.html?unit=<id>`: the real rules, any enemy (dropped on the path or
+   sent as a real wave), training dummies that never die, and a damage-a-second meter against the rest of the roster.
 
 A look that changes with the level is one variant per range, rigged as its own node under the part that carries it
 and named `<actor>_<piece>_lv<a>to<b>` (see `ajit/chars.py` and `ajit/export.py`). Only one variant of each piece
