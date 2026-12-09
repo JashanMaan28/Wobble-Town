@@ -4,6 +4,7 @@
 // could see. The round, the rank, the claims, whose turn it is, everyone's Jelly Dial and who's out stay as they were.
 
 import type { Rng } from '../../engine/math';
+import { copyTut } from '../casinokit/tutorial';
 import { DECK, isOk, newPlayer, shuffled, Table, type PileEntry, type Player, type PubState } from './rules';
 import { CS_TURN } from './consts';
 
@@ -68,6 +69,8 @@ export function rebuild(pub: PubState, reports: Map<number, Report>, rng: Rng, o
     const T = Table.from({
         gid: pub.gid, v: pub.v, rd: pub.rd, rank: pub.rank, turn: pub.turn, must: !!pub.must, pile, ph: pub.ph, tl, lo: pub.lo,
         sp: pub.sp ? { ...pub.sp } : null, winner: pub.win, order: pub.order.slice(), pl,
+        // the tutorial goes on where it was, on a clock that has run on meanwhile
+        tut: copyTut(pub.tut), ms: pub.ck + Math.max(0, o.elapsed) * 1000,
     }, rng, o.resultsFor);
     const tp = T.d.pl[pub.turn];
     if (tp) tp.botT = 1.2 + rng() * 1.9;

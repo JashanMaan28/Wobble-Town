@@ -5,6 +5,7 @@ import { CS_TURN } from './consts';
 import { buildRoster, seatOf, turnTable } from './roster';
 import { claimWords, DECK, isOk, rankOf, sortHand, Table, TIMES, type Ev, type SeatIn } from './rules';
 import { readReport, rebuild, type Report } from './takeover';
+import { tutOn } from '../casinokit/tutorial';
 
 const four: SeatIn[] = [
     { s: 0, id: 'a', nm: 'Ann', bot: false },
@@ -400,5 +401,86 @@ describe('a new sim takes over', () => {
         expect(readReport({ h: [1, 99], p: [], rd: 1, gid: 5 })).toBeNull();
         expect(readReport({ h: 'x', p: [], rd: 1, gid: 5 })).toBeNull();
         expect(readReport({ h: [], p: [], gid: 5 })).toBeNull();
+    });
+});
+
+describe('the host\'s tutorial', () => {
+    /** run the lesson to its end on the table's own clock */
+    function lessonOut(T: Table): void {
+        for (let k = 0; k < 40 && tutOn(T.d.tut); k++) T.step(Math.max(0.001, (T.d.tut.dl - T.d.ms) / 1000 + 0.001));
+    }
+
+    it('alone with bots: it starts before the deal, the timeline waits, then the game goes on', () => {
+        const T = new Table(four.map((r) => (r.s === 1 ? { ...r, id: 'bot0', bot: true } : r)), seededRng(3));
+        T.start();
+        expect(T.act('bot1', { a: 'tut', v: 'want' })).toBe(false);   // bots never vote
+        expect(T.act('a', { a: 'tut', v: 'nap' })).toBe(false);
+        expect(T.act('a', { a: 'tut', v: 'want' })).toBe(true);
+        T.step(0.01);
+        expect(tutOn(T.d.tut)).toBe(true);
+        expect(T.pub().tut.i).toBe(0);
+        const ph = T.d.ph, tl = T.d.tl, hands = T.players.map((p) => p.hand.length);
+        for (let k = 0; k < 120; k++) T.step(0.25);   // 30 s
+        expect(T.d.ph).toBe(ph); expect(T.d.tl).toBe(tl);
+        expect(T.players.map((p) => p.hand.length)).toEqual(hands);
+        lessonOut(T);
+        expect(tutOn(T.d.tut)).toBe(false);
+        for (let k = 0; k < 40 && T.d.ph !== 'turn'; k++) T.step(0.1);
+        expect(T.d.ph).toBe('turn');
+    });
+
+    it('a vote during a turn waits for the next deal; Stop needs more than half', () => {
+        const T = dealt(four, 11, 0);
+        T.act('a', { a: 'tut', v: 'want' });
+        T.act('b', { a: 'tut', v: 'want' });
+        expect(T.d.tut.due).toBe(true);
+        T.step(0.1);
+        expect(tutOn(T.d.tut)).toBe(false);   // the round goes on
+        T.play(0, T.d.pl[0]!.hand.slice(0, 1));
+        T.call(1);
+        for (let k = 0; k < 400 && !tutOn(T.d.tut); k++) T.step(0.1);
+        expect(tutOn(T.d.tut)).toBe(true);
+        expect(T.d.ph).toBe('deal');
+        T.act('a', { a: 'tut', v: 'stop' });
+        T.step(0.1);
+        expect(tutOn(T.d.tut)).toBe(true);
+        T.act('b', { a: 'tut', v: 'stop' });
+        expect(tutOn(T.d.tut)).toBe(false);
+        for (let k = 0; k < 40 && T.d.ph !== 'turn'; k++) T.step(0.1);
+        expect(T.d.ph).toBe('turn');
+    });
+
+    it('someone leaving takes their vote back; the game moving on under it ends it', () => {
+        const T = new Table(humans, seededRng(5));
+        T.start();
+        T.act('a', { a: 'tut', v: 'want' });
+        T.act('b', { a: 'tut', v: 'want' });
+        T.leave(1);
+        T.step(0.01);
+        expect(T.d.tut.want).toEqual(['a']);
+        expect(tutOn(T.d.tut)).toBe(false);
+        T.act('bot1', { a: 'tut', v: 'want' });   // all four are people here
+        T.step(0.01);
+        expect(tutOn(T.d.tut)).toBe(true);
+        T.d.ph = 'turn';   // an admin's power pushed the game on
+        T.step(0.01);
+        expect(tutOn(T.d.tut)).toBe(false);
+    });
+
+    it('a new sim carries on with the lesson, on a clock that ran on meanwhile', () => {
+        const T = new Table(four, seededRng(6));
+        T.start();
+        T.act('a', { a: 'tut', v: 'want' });
+        T.act('b', { a: 'tut', v: 'want' });
+        T.step(0.5);
+        expect(tutOn(T.d.tut)).toBe(true);
+        const pub = JSON.parse(JSON.stringify(T.pub())) as ReturnType<Table['pub']>;
+        expect(pub.ck).toBe(500);
+        const N = rebuild(pub, new Map(), seededRng(1), { elapsed: 2, resultsFor: 15, gone: new Set() });
+        expect(N.d.tut).toEqual(T.d.tut);
+        expect(N.d.ms).toBe(2500);
+        N.step(0.1);
+        expect(tutOn(N.d.tut)).toBe(true);
+        expect(N.d.ph).toBe(T.d.ph);
     });
 });

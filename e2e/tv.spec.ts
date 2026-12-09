@@ -61,12 +61,12 @@ const screenPrint = (p: Page) => p.evaluate(() => {
 
 /** stand in front of the TV, looking at it */
 async function goToTv(p: Page): Promise<void> {
-    await p.evaluate(() => { const w = (window as any).__wt; w.town.teleport(151, 0.6, -49, Math.PI); w.town.rig.yaw = 0; w.town.rig.pitch = 0.15; w.town.rig.snap(); });
+    await p.evaluate(() => { const w = (window as any).__wt; w.town.teleport(146, 0.6, -71.54, Math.PI); w.town.rig.yaw = 0; w.town.rig.pitch = 0.15; w.town.rig.snap(); });
     await p.waitForTimeout(400);
 }
 /** sit on the middle of the sofa with a real E */
 async function sitOnSofa(p: Page): Promise<void> {
-    await p.evaluate(() => { const w = (window as any).__wt; w.town.teleport(151, 0.6, -43.2, Math.PI); w.town.rig.yaw = 0; w.town.rig.snap(); });
+    await p.evaluate(() => { const w = (window as any).__wt; w.town.teleport(146, 0.6, -65.74, Math.PI); w.town.rig.yaw = 0; w.town.rig.snap(); });
     await p.waitForTimeout(400);
     await expect(p.locator('.wt-prompt .act')).toHaveText('Sit');
     await expect(p.locator('.wt-prompt .obj')).toHaveText('Sofa');
@@ -265,7 +265,7 @@ test('the live channel lists a match another browser is playing, and watching it
     await expect.poll(() => phase(a)).toBe('town');
     // back at the TV, up close again
     await expect.poll(() => zoomed(a), { timeout: 5000 }).toBe(true);
-    const at = await a.evaluate(() => { const me = (window as any).__wt.me; return Math.hypot(me.x - 151, me.z + 48.36); });
+    const at = await a.evaluate(() => { const me = (window as any).__wt.me; return Math.hypot(me.x - 146, me.z + 70.9); });
     expect(at).toBeLessThan(2);
     await press(a, 'Escape');
     await b.evaluate(() => (window as any).__wt.games.leave());
@@ -277,7 +277,7 @@ test('a touch phone: sit, tap to change the channel, 📺 for up close, ▶ and 
     test.setTimeout(90_000);
     const a = await open(browser, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, '?autoplay&touch');
     expect(await a.evaluate(() => (window as any).__wt.engine.input.touch.visible)).toBe(true);
-    await a.evaluate(() => { const w = (window as any).__wt; w.town.teleport(151, 0.6, -43.2, Math.PI); w.town.rig.yaw = 0; w.town.rig.snap(); });
+    await a.evaluate(() => { const w = (window as any).__wt; w.town.teleport(146, 0.6, -65.74, Math.PI); w.town.rig.yaw = 0; w.town.rig.snap(); });
     await a.waitForTimeout(500);
     await expect(a.locator('.wt-prompt .obj')).toHaveText('Sofa');
     await a.locator('.wt-prompt').tap();

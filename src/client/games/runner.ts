@@ -10,6 +10,8 @@ import { GAMES, type GameId } from '../../shared/games';
 import type { Json, RoomView } from '../../shared/protocol';
 import { gameStore } from '../state/game';
 import { toast } from '../state/hud';
+import { isTableGame } from '../../shared/casino/bank';
+import { sitAt, standUp } from '../state/credits';
 import { defaults, gameDef } from './registry';
 import { holdMesh, type HeldMesh } from './heldMesh';
 import type { Cheat, LobbyPlayer, Match, MatchContext, MinigameDef, MinigameModule, RosterEntry } from './types';
@@ -85,6 +87,8 @@ export class GameRunner {
         const def = gameDef(g); if (!def || this.cur) return;
         const gen = ++this.gen;
         const mod = await this.load(def); if (!mod || gen !== this.gen) return;
+        if (!(await this.seat(g))) return;
+        if (gen !== this.gen) { if (isTableGame(g)) void standUp(); return; }
         const me = this.net.id ?? 'me', seed = (Math.random() * 0x7fffffff) | 0;
         const full = { ...defaults(def.settings), ...cfg };
         const players: LobbyPlayer[] = [{ id: me, name: this.myAvatar().name, pick: { ...defaults(def.picks), ...pick }, party: null, av: this.myAvatar() }];
@@ -126,6 +130,8 @@ export class GameRunner {
         const mod = await this.load(def);
         const now = this.net.rooms.current;
         if (!mod || gen !== this.gen || !now || now.id !== r.id || now.state !== 'playing' || !this.net.id) { held?.dispose(); return; }
+        if (!watching && !(await this.seat(r.g))) { held?.dispose(); this.net.rooms.leave(); return; }
+        if (gen !== this.gen) { held?.dispose(); if (!watching && isTableGame(r.g)) void standUp(); return; }
         this.run(def, mod, {
             room: now, me: this.net.id, roster: (now.roster ?? []) as unknown as RosterEntry[],
             cfg: { ...defaults(def.settings), ...asRecord(now.cfg) }, seed: now.seed, watching, held,
@@ -180,6 +186,14 @@ export class GameRunner {
         a.held?.release();
     }
 
+    /** a casino table plays with my credits: the server puts them all on the table first. false: I can't sit (said why) */
+    private async seat(g: GameId): Promise<boolean> {
+        if (!isTableGame(g)) return true;
+        const e = await sitAt(g);
+        if (e) { toast(e, 2600); gameStore.setState({ phase: this.cur ? 'playing' : 'town' }); }
+        return !e;
+    }
+
     private stop(): void {
         this.gen++;
         const cur = this.cur;
@@ -187,6 +201,8 @@ export class GameRunner {
         this.cur = null;
         cur.held?.dispose();
         try { cur.match.dispose(); } catch (e) { console.error('ending', cur.def.info.id, e); }
+        // standing up from a casino table: my stack goes back as credits
+        if (isTableGame(cur.def.info.id) && !cur.watching) void standUp();
         if (this.engine.scene !== this.town) this.engine.setScene(this.town);
         this.engine.input.wantLock = false;
         if (!cur.def.inTown && this.net.status === 'on') { this.net.setZone('town'); this.town.remotes.resend(); }

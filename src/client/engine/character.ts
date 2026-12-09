@@ -47,6 +47,8 @@ export class Character {
     cfg: AvatarConfig;
     av: AvatarMesh;
     tag: THREE.Sprite | null = null;
+    /** the tag's height over the feet when standing; it drops with the body when sitting or driving */
+    private tagY = 7.2;
     bubble: THREE.Sprite | null = null;
     bubbleT = 0;
     name: string;
@@ -135,7 +137,8 @@ export class Character {
         if (this.tag) { disposeSprite(this.tag); this.tag = null; }
         if (!this.name) return;
         this.tag = nameTag(this.name, this.tagColor);
-        this.tag.position.y = 7.2 + (TALL_HATS.includes(this.cfg.hat) ? 0.9 : 0);
+        this.tagY = 7.2 + (TALL_HATS.includes(this.cfg.hat) ? 0.9 : 0);
+        this.tag.position.y = this.tagY;
         this.av.root.add(this.tag);
     }
 
@@ -262,6 +265,7 @@ export class Character {
             if (s !== this.lastStep) { this.lastStep = s; this.hooks.step?.(this); }
         }
         animateAvatar(this.av, st, dt, this.phase, hs, t);
+        if (this.tag) this.tag.position.y = this.tagY + Math.min(0, this.av.body.position.y);
         this.render(alpha);
     }
 

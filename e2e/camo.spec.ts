@@ -82,7 +82,7 @@ test.describe.configure({ mode: 'serial' });
 
 test('town: the paint pavilion opens the Paint & Seek lobby', async ({ browser }) => {
     const a = await open(browser);
-    await a.evaluate(() => (window as any).__wt.town.teleport(215, 0.5, -30, 0));
+    await a.evaluate(() => (window as any).__wt.town.teleport(249, 0.5, -24, 0));
     await a.waitForTimeout(500);
     await expect(a.locator('.wt-prompt .obj')).toHaveText('Paint & Seek');
     await a.keyboard.press('KeyE');

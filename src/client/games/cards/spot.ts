@@ -1,4 +1,4 @@
-// The café chairs as the town and the match share them: the seats themselves, the chair you picked, and which
+// The Bluff table's chairs as the town and the match share them: the seats themselves, the chair you picked, and which
 // chairs a running match is using. Tiny: def.ts (main bundle) uses it.
 
 import type { SeatLike } from '../../engine/character';

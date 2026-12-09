@@ -59,6 +59,19 @@ admin approves it onto the vote board (`open`). Admins act through the World's a
 balance in the `wallet` table, shown in every account view. Nothing grants them yet, and `save`
 can't change them.
 
+### The Wobble Casino and its credits
+
+The casino (`src/client/town/casino/`, the machine screens in `src/client/ui/casino/`, the tables in
+`src/client/games/{blackjack,poker,roulette,cards}` on the shared `casinokit`) plays for credits,
+never for Wobux directly. Penny the cashier swaps whole Wobux for credits and back (1 for 1); credits
+are kept in cents, so a bet can be 0.01. The server keeps them (`casino` table, `src/server/casino.ts`,
+reached over `/api/cz*`; the rules are in `src/shared/casino/`): it rolls every slot spin and Plinko
+ball itself. A table game runs in the players' browsers, so sitting down moves all your credits onto
+the table, the client reports your stack as it changes, and standing up (or the next page load, if you
+closed the page) pays it back, never more than you sat down with plus what's left of a daily cap on
+table winnings. Every change is one guarded UPDATE or a batch, so nothing is spent twice. You need an
+account to play; Bluff plays for nothing, so anyone can.
+
 ### Analytics
 
 The admin panel's Analytics tab gets everything in one `stats` reply. The World counts each UTC day

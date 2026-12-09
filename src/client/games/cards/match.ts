@@ -1,4 +1,4 @@
-// A game of Wobble Bluff at the Bluff Café, played inside the town (town.takeOver): you sit in your chair, the
+// A game of Wobble Bluff at its table in the Wobble Casino, played inside the town (town.takeOver): you sit in your chair, the
 // camera looks over your shoulder at the table, and people walking by see everyone sitting there.
 //
 // Who does what:
@@ -9,6 +9,8 @@
 //   watching    draws the public state; never gets a hand, sends nothing.
 // The sim leaving: every player sends the new sim their own hand and pile cards ({k:'mine'}); it rebuilds the
 // table from the last public state (takeover.ts) and the game goes on in the same round.
+// The tutorial: players vote ({k:'a', a:'tut', v}); the Table runs it while a round is dealt, and Coco, a host in a
+// dealer's suit, comes to stand by the table and says each step (casinokit/tutorial.ts, the steps in lesson.ts).
 
 import * as THREE from 'three';
 import type { Character } from '../../engine/character';
@@ -20,12 +22,15 @@ import type { Off } from '../../net/types';
 import type { Json } from '../../../shared/protocol';
 import { toast } from '../../state/hud';
 import type { Cheat, MatchContext, RosterEntry } from '../types';
-import { CSX, CSZ, CS_TOP, CS_TURN, SEATS, standSpot } from './consts';
+import { TableHost } from '../casinokit/people';
+import { isTutPub, newStep, tutEnded, tutOn, tutView, type TutVote } from '../casinokit/tutorial';
+import { CSX, CSY, CSZ, CS_TOP, CS_TURN, SEATS, standSpot } from './consts';
+import { HOST_NAME, LESSON } from './lesson';
 import { seatOf, turnTable } from './roster';
 import { claimWords, isOk, rankOf, RANKS, sortHand, Table, type Ev, type PubState, type SeatIn } from './rules';
 import { playCardSound, type CardSound } from './sound';
 import { CAFE } from './spot';
-import { cardsActions, cardsLive, cardsStore, resetCardsHud, type Badge, type ResultRow, type Seg } from './store';
+import { cardsActions, cardsClock, cardsLive, cardsStore, resetCardsHud, type Badge, type ResultRow, type Seg } from './store';
 import { readReport, rebuild, takesOver, type Report } from './takeover';
 import { TableView } from './view';
 
@@ -40,7 +45,10 @@ const C = new THREE.Vector3(CSX, CS_TOP, CSZ);
 
 type Msg = Record<string, unknown>;
 const isObj = (d: unknown): d is Msg => !!d && typeof d === 'object' && !Array.isArray(d) && !(d instanceof Uint8Array);
-const isPub = (s: unknown): s is PubState => isObj(s) && typeof s.v === 'number' && typeof s.gid === 'number' && typeof s.ph === 'string' && Array.isArray(s.pl) && s.pl.length === 4 && Array.isArray(s.claims);
+const isPub = (s: unknown): s is PubState => isObj(s) && typeof s.v === 'number' && typeof s.gid === 'number' && typeof s.ph === 'string' && Array.isArray(s.pl) && s.pl.length === 4 && Array.isArray(s.claims)
+    && typeof s.ck === 'number' && isTutPub(s.tut);
+/** how long the host stays after the lesson (s) */
+const HOST_STAYS = 3.5;
 
 interface Later { t: number; fn: () => void }
 
@@ -104,6 +112,9 @@ export class CardsMatch {
     private cheatLucky = false;
     private cheatTrust = false;
     private cheatClock = false;
+    /** the tutorial's host, while there's a lesson (and a moment after) */
+    private host: TableHost | null = null;
+    private hostT = 0;
 
     constructor(readonly ctx: MatchContext) {
         this.engine = ctx.engine;
@@ -134,6 +145,9 @@ export class CardsMatch {
         cardsActions.stand = () => this.stand(true);
         cardsActions.main = () => this.resultsMain();
         cardsActions.alt = () => this.resultsAlt();
+        cardsActions.tut = (v) => this.tutVote(v);
+        // the table's clock, as this screen guesses it: the sim's when the last state was made, plus the time since
+        cardsClock.now = () => (this.P ? this.P.ck + (performance.now() - this.pAt) : 0);
     }
 
     get online(): boolean { return !!this.ctx.mesh; }
@@ -170,7 +184,7 @@ export class CardsMatch {
             town.remotes.resend();
             const restore = input.pushBindings({
                 cPick1: ['Digit1', 'Numpad1'], cPick2: ['Digit2', 'Numpad2'], cPick3: ['Digit3', 'Numpad3'], cPick4: ['Digit4', 'Numpad4'], cPick5: ['Digit5', 'Numpad5'],
-                cPlay: ['Enter', 'NumpadEnter'], cCall: ['KeyB'], cStand: ['Space'],
+                cPlay: ['Enter', 'NumpadEnter'], cCall: ['KeyB'], cStand: ['Space'], cTeach: ['KeyT'], cNext: ['KeyN'],
             });
             const free = input.capture(['Enter', 'NumpadEnter']);
             this.offs.push(() => { restore(); free(); });
@@ -187,7 +201,7 @@ export class CardsMatch {
         this.camLook.copy(cam.position).add(new THREE.Vector3(0, 0, -10).applyQuaternion(cam.quaternion));
         this.offs.push(this.engine.onFrame((dt) => this.frame(dt)));
         cardsStore.setState({ open: true, watching: this.watching, seated: !this.watching });
-        this.logLine([{ t: this.watching ? 'Watching the ' : 'You sat down at the ' }, { t: 'Bluff Café', c: 'b' }, { t: ' table' }]);
+        this.logLine([{ t: this.watching ? 'Watching the ' : 'You sat down at the ' }, { t: 'Wobble Bluff', c: 'b' }, { t: ' table' }]);
         if (this.T) this.flushSim();
         this.refresh();
     }
@@ -214,6 +228,7 @@ export class CardsMatch {
         for (const ch of this.hiddenTags) if (ch.tag) ch.tag.visible = true;
         this.hiddenTags.clear();
         this.view.dispose();
+        this.host?.dispose(); this.host = null;
         this.later = [];
         this.cheatLucky = this.cheatTrust = this.cheatClock = false;
         resetCardsHud();
@@ -274,6 +289,7 @@ export class CardsMatch {
         const prev = this.P;
         if (prev && !takesOver(prev, this.pFrom, s, from)) return;
         this.P = s; this.pAt = performance.now(); this.pFrom = from;
+        this.lesson(prev, s);
         for (const e of evs) this.present(e, s);
         if (s.ph === 'turn' && (!prev || prev.turn !== s.turn || prev.ph !== 'turn') && this.myTurn()) this.sound('turn');
         if (s.ph === 'res' && prev?.ph !== 'res') this.showResults();
@@ -298,7 +314,7 @@ export class CardsMatch {
         this.street();
     }
 
-    /** sim, online: a short public summary for people walking past the café (sent from frame(), at most every 400 ms) */
+    /** sim, online: a short public summary for people walking past the table (sent from frame(), at most every 400 ms) */
     private street(): void {
         const P = this.P;
         if (!this.T || !this.online || !P || this.ended) return;
@@ -383,7 +399,7 @@ export class CardsMatch {
         return !!P && !this.watching && P.ph === 'turn' && P.turn === this.mySeat && !!P.pl[this.mySeat] && !P.pl[this.mySeat]!.out;
     }
 
-    private toHost(d: { a: 'play'; c: number[] } | { a: 'call' }): void {
+    private toHost(d: { a: 'play'; c: number[] } | { a: 'call' } | { a: 'tut'; v: TutVote }): void {
         if (this.T) { this.T.act(this.ctx.me, d); this.flushSim(); }
         else this.send({ k: 'a', ...d }, this.ctx.simId());
     }
@@ -403,6 +419,36 @@ export class CardsMatch {
         cardsStore.setState({ flying: { cards: sortHand(c), key: cardsStore.getState().played + 1 }, played: cardsStore.getState().played + 1 });
         this.toHost({ a: 'play', c });
         this.refresh();
+    }
+
+    /** a vote on the tutorial: Teach me (T) before one, Next (N) / Back / Stop during it */
+    tutVote(v: TutVote): void {
+        const P = this.P, q = P?.pl[this.mySeat];
+        if (!P || this.watching || !q || q.left) return;
+        if ((v === 'want') === tutOn(P.tut)) return;
+        this.engine.sound.click();
+        this.toHost({ a: 'tut', v });
+    }
+
+    /** the host comes over for a lesson, says each step, and goes again after */
+    private lesson(prev: PubState | null, s: PubState): void {
+        const k = newStep(prev?.tut, s.tut);
+        if (k >= 0) {
+            if (!this.host) this.host = new TableHost(this.town, HOST_NAME, this.hostSpot());
+            this.hostT = 0;
+            const S = LESSON[k];
+            if (S) this.host.say(S.say, Math.min(8, Math.max(4, s.tut.len / 1000)));
+        } else if (tutEnded(prev?.tut, s.tut) && this.host) {
+            this.host.say('Have fun, and don\'t get jellied!', HOST_STAYS);
+            this.hostT = HOST_STAYS;
+        }
+    }
+
+    /** where the host stands: by the table across from me, between two chairs (clear of the chairs and jelly rigs) */
+    private hostSpot(): { x: number; y: number; z: number; yaw: number } {
+        const S = SEATS[this.mySeat];
+        const dx = S ? -S.ox + S.px : -1, dz = S ? -S.oz + S.pz : -1, r = 4.4;
+        return { x: CSX + dx * r, y: CSY, z: CSZ + dz * r, yaw: Math.atan2(-dx, -dz) };
     }
 
     callBluff(): void {
@@ -442,7 +488,10 @@ export class CardsMatch {
     /** alone: deal again with the same people round the table */
     private rematch(): void {
         if (this.online) return;
+        const tut = this.T?.d.tut;
         this.T = new Table(this.seatIns(), Math.random, { resultsFor: Infinity });
+        // a lesson asked for at the end of the last game comes with the next one
+        if (tut?.due) { this.T.d.tut.due = true; this.T.d.tut.want = tut.want.slice(); }
         this.P = null; this.hand = []; this.myPile = []; this.sel = []; this.statsSent = false;
         this.view.fadeReveal();
         cardsStore.setState({ results: null, banner: null, dial: null });
@@ -526,6 +575,8 @@ export class CardsMatch {
             if (input.pressed('cPlay')) { if (cardsStore.getState().results && !this.online) this.rematch(); else this.playSel(); }
             if (input.pressed('cCall')) this.callBluff();
             if (input.pressed('cStand')) this.stand(true);
+            if (input.pressed('cTeach')) this.tutVote('want');
+            if (input.pressed('cNext')) this.tutVote('next');
         }
         if (this.wait) this.checkWait();
         const T = this.T;
@@ -545,6 +596,11 @@ export class CardsMatch {
         const P = this.P;
         this.view.update(dt, P, cam, !this.watching && this.hideMe ? this.mySeat : -1);
         this.streetSend();
+        // the tutorial's host: animated while here, gone a moment after the lesson
+        if (this.host) {
+            this.host.update(dt);
+            if (!P || !tutOn(P.tut)) { this.hostT -= dt; if (this.hostT <= 0) { this.host.dispose(); this.host = null; } }
+        }
         // things that happen a moment after an event
         for (let i = this.later.length - 1; i >= 0; i--) { const L = this.later[i]!; L.t -= dt; if (L.t <= 0) { this.later.splice(i, 1); L.fn(); } }
         // the big banner
@@ -732,7 +788,7 @@ export class CardsMatch {
         });
         const iWon = !!w && w.s === this.mySeat && !this.watching;
         const title = w ? (iWon ? 'YOU WIN!' : `${w.nm} wins!`) : 'Game over';
-        const sub = w ? 'Last one standing at the Bluff Café' : 'Nobody kept their head dry';
+        const sub = w ? 'Last one standing at the Bluff table' : 'Nobody kept their head dry';
         const online = this.online, sim = this.isSim;
         cardsStore.setState({
             results: {
@@ -757,7 +813,8 @@ export class CardsMatch {
         let status: Seg[] = [];
         if (P) {
             const tq = P.pl[P.turn];
-            if (P.ph === 'start' || P.ph === 'deal') status = [{ t: 'Dealing…' }];
+            if (tutOn(P.tut)) status = [{ t: 'Lesson time! ', c: 'sun' }, { t: 'The game waits until it\'s over' }];
+            else if (P.ph === 'start' || P.ph === 'deal') status = [{ t: 'Dealing…' }];
             else if (P.ph === 'turn') status = my ? (P.must ? [{ t: 'Your turn: everyone else is out of cards, call BLUFF!', c: 'sun' }] : [{ t: 'Your turn!', c: 'sun' }, { t: ` Play 1–3 cards${P.last && P.last.s !== this.mySeat ? ' or call BLUFF' : ''}` }]) : tq ? [{ t: tq.nm, c: 'b' }, { t: ' is thinking…' }] : [];
             else if (P.ph === 'reveal') status = [{ t: 'Bluff called! Flipping the cards…' }];
             else if (P.ph === 'spin' || P.ph === 'dunk') status = [{ t: 'The Jelly Dial…' }];
@@ -774,6 +831,7 @@ export class CardsMatch {
             badges, hand: q && !q.out ? hand : [], rank: P?.rank ?? 0, myTurn: my, selN: this.sel.length, note,
             canPlay: my && !P!.must && this.sel.length > 0,
             canCall: my && !!P!.last && P!.last.s !== this.mySeat,
+            tut: P ? tutView(P.tut, LESSON, P.pl.flatMap((x) => (x && !x.bot && !x.left ? [x.id] : [])), this.ctx.me) : cardsStore.getState().tut,
         });
     }
 }

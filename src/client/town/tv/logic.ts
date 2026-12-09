@@ -3,8 +3,8 @@
 // In the main bundle (the town uses it every frame); the drawing side's rules are in ./schedule and ./board.
 
 
-/** the screen's centre and size, at the Jelly Bar at the back of the Bluff Café (the old game's numbers) */
-export const TV = { x: 151, y: 10.35, z: -54.86, w: 12.8, h: 7.2 } as const;
+/** the screen's centre and size: on the back wall of the Wobble Casino, in its lounge corner (town/casino/layout.ts ZONES.tv) */
+export const TV = { x: 146, y: 10.35, z: -77.4, w: 12.8, h: 7.2 } as const;
 /** the sofa facing it: its middle (z) and the three places to sit (x offsets) */
 export const SOFA_Z = TV.z + 8.6;
 export const SOFA_SEATS = [-4.2, 0, 4.2] as const;

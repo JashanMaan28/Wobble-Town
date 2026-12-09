@@ -6,6 +6,7 @@ import type { Off } from '../net/types';
 import { gameStore, openLobby } from '../state/game';
 import { sessionStore, systemLine } from '../state/session';
 import { toast } from '../state/hud';
+import { casinoStore, closeCasino } from '../state/casino';
 import { GAMES } from '../../shared/games';
 import { gameDef } from '../games/registry';
 import { uiStore, uiBlocks, ui } from './store';
@@ -44,6 +45,7 @@ export function escape(app: App): void {
     if (u.wobux) { uiStore.setState({ wobux: false }); return; }
     if (u.admin) { closeAdmin(); return; }
     if (u.inspect) { ui.inspect(null); return; }
+    if (casinoStore.getState().panel && !u.menu && !u.title) { closeCasino(); return; }
     if (u.tour !== null) { skipTour(app); return; }
     if (u.menu) { ui.back(); return; }
     if (u.title) return;
@@ -68,7 +70,7 @@ export function wire(app: App, opts: { autoplay: boolean }): Off {
 
     // ---------- the game reads the keyboard and mouse only when nothing is open ----------
     // (the admin free camera reads the keys itself, so the game doesn't move under it)
-    const blocked = () => uiBlocks(uiStore.getState()) || !!gameStore.getState().lobby || (powersStore.getState().on && powersStore.getState().freecam);
+    const blocked = () => uiBlocks(uiStore.getState()) || !!gameStore.getState().lobby || !!casinoStore.getState().panel || (powersStore.getState().on && powersStore.getState().freecam);
     let was = engine.input.enabled;
     const sync = () => {
         const on = !blocked();
@@ -77,7 +79,7 @@ export function wire(app: App, opts: { autoplay: boolean }): Off {
         engine.input.enabled = on;
         if (!on) { engine.input.clear(); if (document.pointerLockElement) document.exitPointerLock(); }
     };
-    offs.push(uiStore.subscribe(sync), gameStore.subscribe(sync), powersStore.subscribe(sync));
+    offs.push(uiStore.subscribe(sync), gameStore.subscribe(sync), casinoStore.subscribe(sync), powersStore.subscribe(sync));
     sync();
 
     const focus = () => { const t = isField(document.activeElement); if (t !== uiStore.getState().typing) uiStore.setState({ typing: t }); };

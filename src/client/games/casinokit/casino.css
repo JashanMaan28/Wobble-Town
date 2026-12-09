@@ -1,0 +1,83 @@
+/* The casino's HUD: the Wobble kit with gold trim and felt. Every class starts with cz-. */
+
+:root {
+    --cz-gold: #ffd24a;
+    --cz-gold-d: #b8860b;
+    --cz-gold-l: #fff1b0;
+    --cz-felt: #0f6b47;
+    --cz-felt-d: #08442c;
+    --cz-wine: #7a0f2b;
+}
+
+.cz-money { font-family: var(--wk-font-d); font-weight: 400; letter-spacing: 0.3px; white-space: nowrap; }
+.cz-money.is-pos { color: var(--wk-leaf); }
+.cz-money.is-neg { color: var(--wk-berry); }
+
+/* your credits */
+.cz-wallet { position: relative; display: inline-flex; align-items: center; gap: 10px; padding: 6px 16px 8px 8px; border-color: var(--wk-ink);
+    background: linear-gradient(180deg, rgba(122, 15, 43, 0.92), rgba(60, 6, 22, 0.94)); box-shadow: inset 0 0 0 2px var(--cz-gold-d), 0 5px 0 var(--wk-ink); }
+.cz-coin { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--wk-ink);
+    background: radial-gradient(circle at 35% 30%, var(--cz-gold-l), var(--cz-gold) 55%, var(--cz-gold-d)); color: var(--wk-ink); }
+.cz-coin .wk-ico { width: 24px; height: 24px; }
+.cz-wallet__txt { display: flex; flex-direction: column; line-height: 1; gap: 2px; }
+.cz-wallet .wk-label { color: var(--cz-gold-l); font-size: 12px; }
+.cz-wallet__n { font: 400 24px/1 var(--wk-font-d); color: var(--wk-white); -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; }
+.cz-wallet__d { position: absolute; right: 8px; top: -18px; font: 400 20px/1 var(--wk-font-d); -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill;
+    animation: cz-float 1.6s ease-out forwards; pointer-events: none; }
+.cz-wallet__d.is-pos { color: var(--wk-leaf); } .cz-wallet__d.is-neg { color: var(--wk-berry); }
+@keyframes cz-float { 0% { transform: translateY(8px); opacity: 0; } 15% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-22px); opacity: 0; } }
+
+/* the bet box */
+.cz-bet { pointer-events: auto; display: flex; flex-direction: column; gap: 8px; }
+.cz-bet.is-off { opacity: 0.55; }
+.cz-bet__row { display: flex; align-items: center; gap: 10px; }
+.cz-bet__row .wk-label { color: var(--cz-gold-l); min-width: 34px; }
+.cz-bet__field { position: relative; flex: 1; display: flex; align-items: center; }
+.cz-bet__w { position: absolute; left: 14px; font: 400 20px/1 var(--wk-font-d); color: var(--cz-gold-d); pointer-events: none; }
+.cz-bet__input { min-height: 44px; padding-left: 46px; font: 400 22px/1 var(--wk-font-d); letter-spacing: 0.5px; }
+.cz-bet__chips { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+.cz-chipbtn { pointer-events: auto; cursor: pointer; width: 44px; height: 44px; padding: 0; border: 0; background: none; border-radius: 50%;
+    filter: drop-shadow(0 3px 0 var(--wk-ink)); transition: transform 90ms ease-out; }
+.cz-chipbtn img { width: 100%; height: 100%; border-radius: 50%; border: 3px solid var(--wk-ink); box-sizing: border-box; }
+.cz-chipbtn:hover:not(:disabled) { transform: translateY(-3px) rotate(-8deg); }
+.cz-chipbtn:active:not(:disabled) { transform: translateY(2px); }
+.cz-chipbtn:disabled { cursor: default; opacity: 0.35; filter: grayscale(0.6); }
+.cz-bet__ops { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.cz-bet__ops .wk-btn { min-width: 50px; }
+.cz-bet--compact .cz-chipbtn { width: 36px; height: 36px; }
+
+/* cards */
+.cz-card { display: block; border-radius: 9%; box-shadow: 0 4px 0 rgba(0, 0, 40, 0.5), 0 0 0 2px var(--wk-ink); background: #fff; user-select: none; }
+.cz-card--sm { width: 46px; } .cz-card--md { width: 70px; } .cz-card--lg { width: 96px; }
+.cz-card.is-dim { filter: brightness(0.55) saturate(0.6); }
+.cz-hand { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.cz-hand__label { font: 400 var(--wk-fs-sm)/1 var(--wk-font-d); text-transform: uppercase; letter-spacing: 1px; color: var(--cz-gold-l); }
+.cz-hand__cards { display: flex; }
+.cz-hand__cards .cz-card + .cz-card { margin-left: -22px; }
+.cz-hand__cards .cz-card--sm + .cz-card--sm { margin-left: -14px; }
+.cz-hand__cards .cz-card { animation: cz-deal 260ms ease-out both; }
+@keyframes cz-deal { from { transform: translateY(-30px) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.cz-hand__total { font: 400 22px/1 var(--wk-font-d); color: var(--wk-white); -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; }
+.cz-chip { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--wk-ink); }
+
+/* the big word */
+.cz-banner { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 6px;
+    pointer-events: none; animation: cz-pop 420ms cubic-bezier(0.2, 1.6, 0.4, 1) both; z-index: 5; }
+.cz-banner__t { font: 400 76px/0.95 var(--wk-font-d); letter-spacing: 2px; text-transform: uppercase; color: var(--wk-white);
+    -webkit-text-stroke: 12px var(--wk-ink); paint-order: stroke fill; text-shadow: 0 8px 0 var(--wk-ink); }
+.cz-banner--sun .cz-banner__t { color: var(--cz-gold); } .cz-banner--leaf .cz-banner__t { color: var(--wk-leaf); }
+.cz-banner--berry .cz-banner__t { color: var(--wk-berry); } .cz-banner--grape .cz-banner__t { color: var(--wk-grape-l); } .cz-banner--sky .cz-banner__t { color: var(--wk-sky); }
+.cz-banner__s { font: 400 26px/1 var(--wk-font-d); color: var(--wk-white); -webkit-text-stroke: 6px var(--wk-ink); paint-order: stroke fill; }
+@keyframes cz-pop { from { transform: translate(-50%, -50%) scale(0.3); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+
+.cz-timer { width: 100%; }
+
+/* a gold-trimmed plate for table HUD panels */
+.cz-plate { background: linear-gradient(180deg, rgba(16, 92, 62, 0.94), rgba(8, 54, 36, 0.96)); box-shadow: inset 0 0 0 2px var(--cz-gold-d), 0 6px 0 var(--wk-ink); }
+.cz-plate .wk-label { color: var(--cz-gold-l); }
+
+@media (max-width: 720px) {
+    .cz-banner__t { font-size: 48px; -webkit-text-stroke-width: 9px; }
+    .cz-card--md { width: 54px; } .cz-card--lg { width: 72px; }
+    .cz-chipbtn { width: 36px; height: 36px; }
+}

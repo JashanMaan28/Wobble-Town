@@ -1,6 +1,7 @@
 // Every layer of the UI, in the order they stack: the town HUD (or the match's HUD), notices, the lobby, the
 // in-match pause, the main menu, the full-screen menus, inspect, the Wobux panel, admin, the tour, toasts on top.
 
+import { lazy, Suspense } from 'react';
 import { useStore } from 'zustand';
 import { gameStore } from '../state/game';
 import { gameDef } from '../games/registry';
@@ -18,6 +19,9 @@ import { powersStore } from '../state/powers';
 import { Tour } from './tour/Tour';
 import { Button, Dialog } from './kit';
 import { Inspect } from './social/Inspect';
+import { casinoStore } from '../state/casino';
+
+const CasinoLayer = lazy(() => import('./casino/Casino'));
 import { WobuxInfo } from './common/Wobux';
 
 /** kicked or banned */
@@ -44,6 +48,7 @@ export function Root() {
     const phase = useStore(gameStore, (s) => s.phase);
     const g = useStore(gameStore, (s) => s.g);
     const lobby = useStore(gameStore, (s) => s.lobby);
+    const casino = useStore(casinoStore, (s) => !!s.panel);
     // an admin hid the HUD (screenshots): only menus and dialogs still show
     const bare = useStore(powersStore, (s) => s.on && s.hideHud);
     const playing = phase === 'playing';
@@ -59,6 +64,7 @@ export function Root() {
             <MatchError />
             {phase === 'loading' && <Loading />}
             {lobby && !playing && <Lobby />}
+            {casino && !title && !menu && <Suspense fallback={null}><CasinoLayer /></Suspense>}
             {pause && playing && <Pause />}
             {title && !menu && <MainMenu />}
             {menu && <Menu />}

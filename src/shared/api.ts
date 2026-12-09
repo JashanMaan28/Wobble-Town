@@ -1,6 +1,8 @@
 // The HTTP API for accounts (POST /api/<name> with a JSON body; GET works for config and lb).
 // Every answer is JSON: { ok: true, ... } or { ok: false, e: 'what went wrong, in plain words' }.
 
+import type { CasinoView } from './casino/bank';
+import type { Risk } from './casino/plinko';
 import { GAME_IDS } from './games';
 
 export const USER_RE = /^[A-Za-z0-9_]{3,16}$/;
@@ -82,5 +84,20 @@ export interface Api {
     suggest: { req: { tok: string; text: string }; res: { pending: number } };
     /** vote for an approved suggestion (on), or take the vote back */
     vote: { req: { tok: string; id: number; on: boolean }; res: { id: number; votes: number; on: boolean } };
+    // ---------- the casino (credits: shared/casino/bank.ts) ----------
+    /** my Wobux and credits. `settle`: a table still holding my credits (the page was closed mid-game) pays them back */
+    cz: { req: { tok: string; settle?: boolean }; res: { v: CasinoView } };
+    /** swap whole Wobux for credits ('in') or credits for whole Wobux ('out') */
+    czx: { req: { tok: string; dir: 'in' | 'out'; n: number }; res: { v: CasinoView } };
+    /** one spin of slot machine `m`: the server picks the stops */
+    czslot: { req: { tok: string; m: number; bet: number }; res: { stops: number[]; pay: number; v: CasinoView } };
+    /** drop `n` Plinko balls of `bet` each: the server picks the paths */
+    czplinko: { req: { tok: string; risk: Risk; bet: number; n: number }; res: { drops: { path: number[]; bin: number; pay: number }[]; v: CasinoView } };
+    /** sit at a table: all my credits go on it */
+    czsit: { req: { tok: string; g: string }; res: { v: CasinoView } };
+    /** my stack at the table now (the server keeps it, in case I never stand up) */
+    cztick: { req: { tok: string; g: string; stack: number }; res: {} };
+    /** stand up: my stack comes back as credits */
+    czstand: { req: { tok: string; g: string; stack: number }; res: { back: number; v: CasinoView } };
 }
 export type ApiName = keyof Api;

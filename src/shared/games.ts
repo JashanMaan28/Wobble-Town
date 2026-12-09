@@ -1,6 +1,6 @@
 // The minigames, and the limits the server and the client both need to agree on.
 
-export const GAME_IDS = ['brawl', 'kart', 'strike', 'soccer', 'prop', 'camo', 'cards', 'smash', 'wings', 'beds', 'chess', 'gum', 'defense'] as const;
+export const GAME_IDS = ['brawl', 'kart', 'strike', 'soccer', 'prop', 'camo', 'cards', 'smash', 'wings', 'beds', 'chess', 'gum', 'defense', 'blackjack', 'poker', 'roulette'] as const;
 export type GameId = (typeof GAME_IDS)[number];
 
 export interface GameInfo {
@@ -8,7 +8,7 @@ export interface GameInfo {
     name: string;
     /** humans in one match (bots fill the rest) */
     maxPlayers: number;
-    /** one shared room that everyone sees, instead of several rooms (the café card table) */
+    /** one shared room that everyone sees, instead of several rooms (a casino table) */
     single?: boolean;
     /** people may join a match that's already running (they become members straight away) */
     dropIn?: boolean;
@@ -28,6 +28,10 @@ export const GAMES: Record<GameId, GameInfo> = {
     chess: { id: 'chess', name: 'Wobble Chess', maxPlayers: 2 },
     gum: { id: 'gum', name: 'Wobble Gum', maxPlayers: 12, dropIn: true },
     defense: { id: 'defense', name: 'Wobble Defense', maxPlayers: 4, dropIn: true },
+    // the casino's tables: one table each that people sit down at and get up from whenever they like
+    blackjack: { id: 'blackjack', name: 'Wobble Blackjack', maxPlayers: 5, single: true, dropIn: true },
+    poker: { id: 'poker', name: "Wobble Hold'em", maxPlayers: 6, single: true, dropIn: true },
+    roulette: { id: 'roulette', name: 'Wobble Roulette', maxPlayers: 6, single: true, dropIn: true },
 };
 
 export const isGameId = (v: unknown): v is GameId => typeof v === 'string' && (GAME_IDS as readonly string[]).includes(v);
