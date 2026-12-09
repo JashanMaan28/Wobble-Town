@@ -15,7 +15,8 @@ import { canPlace, capOf, hillAt, placeCost, upgradeCost } from './core/placemen
 import { refund } from './core/economy';
 import { resolveRules } from './core/rules';
 import { createState, step } from './core/sim';
-import type { MatchEvent, State } from './core/state';
+import { curveWorld, isCurve } from './core/curve';
+import type { MatchEvent, Placed, State } from './core/state';
 import { MAX_LEVEL, MAX_STARS, levelsOf, maxLevel } from './core/stats';
 import { CATALOG, UNITS, WORLDS, actOf, worldOf } from './content/index';
 import { MASTERY } from './content/mastery';
@@ -237,7 +238,7 @@ export class DefenseMatch implements Scene {
         this.ghost.add(this.ghostDisc, this.ghostRange);
         this.ghost.visible = false;
         this.scene.add(this.ghost);
-        for (let i = 0; i < 48; i++) {
+        for (let i = 0; i < 96; i++) {
             const m = new THREE.Mesh(this.tracerGeo, this.lib.get('#ffffff', { emissive: '#ffffff', ei: 1.5, noShadow: true }));
             m.visible = false; m.castShadow = false;
             this.viewRoot.add(m);
@@ -515,7 +516,8 @@ export class DefenseMatch implements Scene {
                 case 'hit': {
                     const u = s?.byUid.get(e.uid), v = this.units.get(e.uid);
                     if (v) { v.swing = 1; v.body.rotation.y = Math.atan2(e.tx - e.x, e.tz - e.z); if (v.fighter) ((v.fighter.userData.turn as THREE.Object3D | undefined) ?? v.fighter).rotation.y = v.body.rotation.y; playClip(v, 'attack'); }
-                    if (u) this.tracer(e.x, e.z, e.tx, e.tz, ELEMENT_COL[u.def.element] ?? '#ffffff', u.stats.hill);
+                    if (u && isCurve(u.stats.shape)) this.graphFx(u, e.x, e.z, e.tx, e.tz);
+                    else if (u) this.tracer(e.x, e.z, e.tx, e.tz, ELEMENT_COL[u.def.element] ?? '#ffffff', u.stats.hill);
                     if (snd && hitSounds++ < 2) snd.tone(900 + Math.random() * 300, 0.04, 'square', 0.012);
                     break;
                 }
@@ -554,16 +556,24 @@ export class DefenseMatch implements Scene {
         if (q) q.push(clip); else this.clipQueue.set(uid, [clip]);
     }
 
-    private tracer(x0: number, z0: number, x1: number, z1: number, col: string, hill: boolean): void {
+    /** a graph attack: the function's curve drawn in chalk, one short tracer per piece, fading together */
+    private graphFx(u: Placed, x0: number, z0: number, tx: number, tz: number): void {
+        const shape = u.stats.shape;
+        if (!isCurve(shape)) return;
+        const pts = curveWorld(shape, u.stats.range, x0, z0, tx, tz, 16), y = (u.stats.hill ? HILL_H : 0) + 2;
+        for (let i = 1; i < pts.length; i++) this.tracer(pts[i - 1]![0], pts[i - 1]![1], pts[i]![0], pts[i]![1], '#f2efe6', false, y, 0.35);
+    }
+
+    private tracer(x0: number, z0: number, x1: number, z1: number, col: string, hill: boolean, flatY?: number, life = 0.12): void {
         const t = this.tracers.find((q) => q.t <= 0);
         if (!t) return;
-        const y0 = (hill ? HILL_H : 0) + 2.4, y1 = 1.5;
+        const y0 = flatY ?? (hill ? HILL_H : 0) + 2.4, y1 = flatY ?? 1.5;
         const a = this.v3.set(x0, y0, z0), len = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
         t.m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
         t.m.scale.set(1, Math.max(0.1, len), 1);
         t.m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x1 - a.x, y1 - y0, z1 - a.z).normalize());
         (t.m.material as THREE.MeshStandardMaterial) = this.lib.get(col, { emissive: col, ei: 1.6, noShadow: true });
-        t.m.visible = true; t.t = 0.12;
+        t.m.visible = true; t.t = life;
     }
 
     // ---------- every step ----------

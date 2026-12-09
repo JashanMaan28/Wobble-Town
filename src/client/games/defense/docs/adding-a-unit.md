@@ -25,6 +25,7 @@ Here is what the 15 launch units do:
 | akari | Mythic | Fire support | Every burn near her burns hotter. |
 | zero | Mythic | Late carry | Void sweeps that mark; far stronger on stopped enemies. |
 | ajit | Epic | Melee burst, naps | A huge hip-thrust cone; falls asleep now and then. Upgrades only cut the naps. |
+| sigma | Epic | Ranged, graph attacks | A chalk bolt that follows a function; each upgrade adds range and a harder function. |
 
 ## 2. Fill in the fields
 
@@ -49,8 +50,14 @@ Each level lists only what changes. Everything else carries over from the level 
 
 - `cost`: cash for this level. Index 0 is the placement price. Upgrade costs must rise.
 - `damage` and `cooldown` (seconds between attacks). `range` is in studs. The road is about 5 wide.
-- `shape`: `single`, `circle` (radius), `cone` (angle), `line` (width), or `full` (every enemy in range).
+- `shape`: `single`, `circle` (radius), `cone` (angle), `line` (width), `curve` (below), or `full` (every enemy in range).
   For `full`, `targets` caps it at that many bolts.
+- `curve`: `{ kind: 'curve', fn, width, amp }`. The bolt follows the graph of a function (`linear`, `quadratic`, `cubic`,
+  `quartic`, `sine`, `xsine`, `chirp`; `core/curve.ts`), `amp` studs sideways at most, over the unit's whole `range`. The
+  graph is turned so it always passes through the target; everything within `width` studs of it is hit. Wigglier
+  functions cross more of the road, which `power.ts` prices in `areaFactor`. To add a function, add it to `CurveFn` in
+  `defs.ts` and to `CURVES` / `CURVE_ORDER` in `curve.ts` (the curve test checks it starts at 0 and stays bounded).
+  The view draws the same points (`graphFx` in `match.ts`), so what you see is what hits. `sigma.ts` is the example.
 - `hits`: hits per attack. Each one strips a shield point.
 - `hybrid: true` lets a ground unit hit flyers.
 - `applies`: set-ups (chill, stun, burn, bleed, shock, armorBreak, voidMark, knockback). `every: n` means
@@ -124,7 +131,7 @@ const m = window.__defense; m.save.units.mika = { lv: 20, xp: 0, st: 3, tr: null
 ## Looks
 
 `look.weapon` picks a model from `view/models.ts`: katana, bow, abacus, staff, fists, kunai, orb,
-gauntlets, fan, cannon, lance, parasol, hammer, halo or scythe. A new weapon is a new `case` in
+gauntlets, fan, cannon, lance, parasol, hammer, halo, scythe or chalk. A new weapon is a new `case` in
 `unitModel`'s weapon switch.
 
 ### Modelled units
