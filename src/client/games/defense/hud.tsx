@@ -552,7 +552,7 @@ function Row({ r, cash, confirm, onSell }: { r: ManagerRow; cash: number; confir
             <div className="defense-mrow__tags">
                 {r.sleep > 0 && <span className="wk-tag wk-tag--grape"><Icon name="zzz" />{r.sleep}s</span>}
                 {r.focus && <span className="wk-tag wk-tag--sun"><Icon name="star" />Focus</span>}
-                {r.mine && !r.auto && <span className="wk-tag"><Icon name="lock" />Held</span>}
+                {r.mine && r.auto && !r.focus && <span className="wk-tag wk-tag--sky"><Icon name="robot" />Auto</span>}
             </div>
             <button type="button" className="defense-ibtn is-on" onClick={() => A.mLocate(r.uid)} title="Show me" aria-label="Show me"><Icon name="crosshair" /></button>
             {r.mine && <button type="button" className={'wk-btn wk-btn--sm defense-mrow__sell ' + (confirm ? 'wk-btn--berry' : 'wk-btn--paper')} onClick={onSell} title={`Sell for ${r.sell}`} aria-label={`Sell for ${r.sell}`}><Icon name="trash" />{confirm ? 'Sure?' : short(r.sell)}</button>}
@@ -579,15 +579,16 @@ function Row({ r, cash, confirm, onSell }: { r: ManagerRow; cash: number; confir
             {ab && <button type="button" className={'wk-btn wk-btn--sm ' + (ab.ready && ab.out <= 0 ? 'wk-btn--leaf' : 'wk-btn--paper')} onClick={() => A.mAbility(r.uid)} title={`Call ${ab.name}`}><Icon name="bolt" /></button>}
             {r.tree && <button type="button" className={'wk-btn wk-btn--sm ' + (r.tree.have > 0 ? 'wk-btn--sun' : 'wk-btn--paper')} onClick={() => A.mHarvest(r.uid)} title="Harvest the tree"><Icon name="tree" />{r.tree.have}</button>}
             <span className="defense-mrow__sp" />
-            <button type="button" className={'defense-ibtn' + (r.focus ? ' is-on' : '')} onClick={() => A.mFocus(r.uid)} title="Focus: auto-upgrade this one first" aria-label="Focus" aria-pressed={r.focus}><Icon name="star" /></button>
-            <button type="button" className={'defense-ibtn' + (r.auto ? ' is-on' : '')} onClick={() => A.mHold(r.uid)} title={r.auto ? 'In auto-upgrade (click to hold)' : 'Held: auto-upgrade leaves it alone'} aria-label="Auto-upgrade" aria-pressed={r.auto}><Icon name="robot" /></button>
+            <button type="button" className={'defense-ibtn' + (r.focus ? ' is-on' : '')} onClick={() => A.mFocus(r.uid)} title="Focus: auto-upgrade this one first (puts it in auto-upgrade)" aria-label="Focus" aria-pressed={r.focus}><Icon name="star" /></button>
+            <button type="button" className={'defense-ibtn' + (r.auto ? ' is-on' : '')} onClick={() => A.mAuto(r.uid)} title={r.auto ? 'In auto-upgrade (click to take it out)' : 'Held: click to let the autopilot upgrade it'} aria-label="Auto-upgrade" aria-pressed={r.auto}><Icon name="robot" /></button>
         </div>}
     </li>;
 }
 
 function Autopilot() {
-    const a = use((s) => s.auto);
+    const a = use((s) => s.auto), rows = use((s) => s.rows);
     const [more, setMore] = useState(false);
+    const inAuto = rows.filter((r) => r.mine && r.auto).length;
     const sw = (k: 'upgrade' | 'harvest' | 'ability' | 'skip', icon: Parameters<typeof Icon>[0]['name'], label: string, title: string) =>
         <button type="button" className={'defense-auto' + (a[k] ? ' is-on' : '')} aria-pressed={a[k]} onClick={() => A.setAuto({ [k]: !a[k] })} title={title}><Icon name={icon} />{label}</button>;
     const ri = RESERVES.indexOf(a.reserve);
@@ -602,10 +603,13 @@ function Autopilot() {
             {sw('harvest', 'tree', 'Harvest', 'Harvest trees when they are full')}
             {sw('skip', 'fast', 'Skip', 'Vote to skip to the next wave every time')}
         </div>
+        {a.upgrade && <span className="defense-mnote">{inAuto
+            ? `Upgrading ${inAuto} unit${inAuto > 1 ? 's' : ''}.`
+            : <>No units added yet: tap <Icon name="robot" /> on a unit to let the autopilot upgrade it.</>}</span>}
         {more && <div className="defense-mbox__more">
             <span className="defense-mlabel">Upgrade plan</span>
             <div className="defense-modes">{AUTO_PLANS.map((p) => <button key={p} type="button" className={'defense-mode' + (a.plan === p ? ' is-on' : '')} onClick={() => A.setAuto({ plan: p })}>{PLAN_NAME[p]}</button>)}</div>
-            <span className="defense-mnote">{PLAN_NOTE[a.plan]} Focused units <Icon name="star" /> come first and are saved up for; held units <Icon name="robot" /> are left alone.</span>
+            <span className="defense-mnote">{PLAN_NOTE[a.plan]} Only units you add with <Icon name="robot" /> are upgraded; focused ones <Icon name="star" /> come first and are saved up for.</span>
             <span className="defense-mlabel">Keep in reserve</span>
             <div className="defense-step">
                 <button type="button" className="defense-ibtn" disabled={ri <= 0} onClick={() => A.setAuto({ reserve: RESERVES[ri - 1]! })} aria-label="Less"><Icon name="minus" /></button>
@@ -635,7 +639,7 @@ function Manager() {
     const canUp = shown.filter((r) => r.mine && r.next !== null && r.next <= cash).length;
     const readyN = shown.filter((r) => r.mine && r.ability?.ready && r.ability.out <= 0).length;
     const treeN = shown.filter((r) => r.mine && r.tree && r.tree.have > 0).length;
-    const heldAll = ids.length > 0 && shown.every((r) => !r.mine || !r.auto);
+    const autoAll = ids.length > 0 && shown.every((r) => !r.mine || r.auto);
     const sell = (uid: number | 'all'): void => {
         if (confirm !== uid) { setConfirm(uid); return; }
         setConfirm(null);
@@ -669,7 +673,7 @@ function Manager() {
             <label className="defense-msel" title="Set the target of every unit shown"><Icon name="target" /><select value="" onChange={(e) => pick(e, (v) => A.allTarget(ids, v as typeof TARGET_MODES[number]))} aria-label="Target for all">
                 <option value="" disabled>Target all</option>
                 {TARGET_MODES.map((m) => <option key={m} value={m}>{MODE_NAME[m]}</option>)}</select></label>
-            <button type="button" className={'defense-ibtn' + (heldAll ? '' : ' is-on')} onClick={() => A.allHold(ids, !heldAll)} title={heldAll ? 'Put all shown back in auto-upgrade' : 'Hold all shown from auto-upgrade'}><Icon name="robot" /></button>
+            <button type="button" className={'defense-ibtn' + (autoAll ? ' is-on' : '')} onClick={() => A.allAuto(ids, !autoAll)} title={autoAll ? 'Take all shown out of auto-upgrade' : 'Put all shown in auto-upgrade'} aria-label="Auto-upgrade all shown" aria-pressed={autoAll}><Icon name="robot" /></button>
             <span className="defense-mrow__sp" />
             <button type="button" className={'wk-btn wk-btn--sm ' + (confirm === 'all' ? 'wk-btn--berry' : 'wk-btn--paper')} onClick={() => sell('all')} title="Sell every unit shown"><Icon name="trash" />{confirm === 'all' ? `Sell ${ids.length}?` : 'Sell all'}</button>
         </div>}

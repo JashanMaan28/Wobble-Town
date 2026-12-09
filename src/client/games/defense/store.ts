@@ -117,8 +117,8 @@ export const defenseActions = {
     mAbility: (_uid: number): void => {},
     /** open the unit's card and swing the camera to it */
     mLocate: (_uid: number): void => {},
-    /** leave a unit out of auto-upgrade (or put it back) */
-    mHold: (_uid: number): void => {},
+    /** put a unit in auto-upgrade (units start held) or take it out */
+    mAuto: (_uid: number): void => {},
     /** upgrade this unit before anything else */
     mFocus: (_uid: number): void => {},
     /** the same, for a list of units (the ones the manager shows) */
@@ -127,7 +127,7 @@ export const defenseActions = {
     allAbility: (_uids: number[]): void => {},
     allTarget: (_uids: number[], _mode: TargetMode): void => {},
     allSell: (_uids: number[]): void => {},
-    allHold: (_uids: number[], _hold: boolean): void => {},
+    allAuto: (_uids: number[], _on: boolean): void => {},
     setAuto: (_patch: Partial<AutoSettings>): void => {},
     closeResults: (): void => {},
 };

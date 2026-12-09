@@ -43,9 +43,12 @@ export function readAuto(raw: string | null): AutoSettings {
     return a;
 }
 
-/** per-unit switches the manager keeps for one match: left out of auto-upgrade, or upgraded before anything else */
-export interface UnitFlags { hold: Set<number>; focus: Set<number> }
-export const newFlags = (): UnitFlags => ({ hold: new Set(), focus: new Set() });
+/**
+ * per-unit switches the manager keeps for one match: put in auto-upgrade (units start held: the autopilot
+ * only upgrades the ones I add), and upgraded before anything else (a focused unit is always in auto-upgrade)
+ */
+export interface UnitFlags { auto: Set<number>; focus: Set<number> }
+export const newFlags = (): UnitFlags => ({ auto: new Set(), focus: new Set() });
 
 /** one line of the manager */
 export interface ManagerRow {
@@ -117,14 +120,14 @@ function powerKey(u: Placed, cost: number, statsAt: (u: Placed, level: number) =
 
 /**
  * the unit the autopilot upgrades next, or null to wait. Focused units come first and are saved up for;
- * otherwise the first affordable one in the plan's order. `hold` units are never touched.
+ * otherwise the first affordable one in the plan's order. Only units put in auto-upgrade are touched.
  */
 export function pickUpgrade(s: State, owner: string, cash: number, a: AutoSettings, f: UnitFlags,
     statsAt: (u: Placed, level: number) => Placed['stats']): Placed | null {
     const budget = cash - a.reserve;
     const cands: { u: Placed; cost: number; key: number }[] = [];
     for (const u of s.units) {
-        if (u.owner !== owner || f.hold.has(u.uid)) continue;
+        if (u.owner !== owner || !f.auto.has(u.uid)) continue;
         const cost = upgradeCostAt(s, u, u.level);
         if (cost === null) continue;
         const key = a.plan === 'cheap' ? cost : a.plan === 'even' ? u.level * 1e6 + cost : powerKey(u, cost, statsAt);
@@ -151,6 +154,6 @@ export function rowOf(s: State, u: Placed, me: string, cash: number, f: UnitFlag
         ability: st.ability ? { name: abilityName(u), ready: u.abil <= 0, wait: Math.ceil(u.abil), cooldown: st.ability.cooldown, out: Math.ceil(u.active) } : null,
         tree: st.stash ? { have: Math.floor(u.stash), cap: treeCap(u) } : null,
         sleep: Math.ceil(u.sleep),
-        auto: !f.hold.has(u.uid), focus: f.focus.has(u.uid),
+        auto: f.auto.has(u.uid), focus: f.focus.has(u.uid),
     };
 }

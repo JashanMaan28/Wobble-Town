@@ -294,9 +294,9 @@ export class DefenseMatch implements Scene {
         A.mHarvest = (uid) => this.unitCmd(uid, 'collect');
         A.mAbility = (uid) => this.unitCmd(uid, 'summon');
         A.mLocate = (uid) => { this.openCard(uid); this.peek = { uid, t: 2.5 }; };
-        A.mHold = (uid) => this.setFlag(uid, 'hold', !this.flags.hold.has(uid));
+        A.mAuto = (uid) => this.setFlag(uid, 'auto', !this.flags.auto.has(uid));
         A.mFocus = (uid) => this.setFlag(uid, 'focus', !this.flags.focus.has(uid));
-        A.allHold = (uids, hold) => { for (const uid of uids) this.setFlag(uid, 'hold', hold, true); this.engine?.sound.click(); this.syncMatch(); };
+        A.allAuto = (uids, on) => { for (const uid of uids) this.setFlag(uid, 'auto', on, true); this.engine?.sound.click(); this.syncMatch(); };
         A.allUpgrade = (uids) => this.upgradeAll(uids);
         A.allHarvest = (uids) => this.forMine(uids, (u) => u.stash >= 1, 'collect', 'No trees to harvest', (n) => `Harvested ${n} tree${n > 1 ? 's' : ''}`);
         A.allAbility = (uids) => {
@@ -523,11 +523,13 @@ export class DefenseMatch implements Scene {
         this.syncMatch();
     }
 
-    private setFlag(uid: number, k: 'hold' | 'focus', on: boolean, quiet = false): void {
+    /** a focused unit is always in auto-upgrade: focusing adds it, taking it out of auto-upgrade unfocuses it */
+    private setFlag(uid: number, k: 'auto' | 'focus', on: boolean, quiet = false): void {
         const u = this.state?.byUid.get(uid);
         if (!u || u.owner !== this.ctx.me) return;
-        const set = this.flags[k], other = this.flags[k === 'hold' ? 'focus' : 'hold'];
-        if (on) { set.add(uid); other.delete(uid); } else set.delete(uid);
+        const f = this.flags;
+        if (on) { f[k].add(uid); if (k === 'focus') f.auto.add(uid); }
+        else { f[k].delete(uid); if (k === 'auto') f.focus.delete(uid); }
         if (quiet) return;
         this.engine?.sound.click();
         this.syncMatch();

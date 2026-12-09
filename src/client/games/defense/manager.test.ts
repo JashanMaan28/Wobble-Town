@@ -57,19 +57,23 @@ describe('the unit manager', () => {
         const s = match(['kenji', 'mina']), a = put(s, 0, 'a', 2), b = put(s, 1);
         put(s, 0, 'b');   // someone else's: never mine to upgrade
         const f = newFlags();
+        // units start held: nothing to upgrade until they are put in auto-upgrade
+        expect(pickUpgrade(s, 'a', 1e6, auto(), f, statsAt(s))).toBe(null);
+        f.auto.add(a.uid); f.auto.add(b.uid);
         const cheap = [a, b].sort((x, y) => upgradeCost(s, x)! - upgradeCost(s, y)!)[0]!;
         expect(pickUpgrade(s, 'a', 1e6, auto(), f, statsAt(s))).toBe(cheap);
         expect(pickUpgrade(s, 'a', upgradeCost(s, cheap)! - 1, auto(), f, statsAt(s))).toBe(null);
         expect(pickUpgrade(s, 'a', upgradeCost(s, cheap)! + 100, auto({ reserve: 250 }), f, statsAt(s))).toBe(null);
-        f.hold.add(cheap.uid);
+        f.auto.delete(cheap.uid);
         expect(pickUpgrade(s, 'a', 1e6, auto(), f, statsAt(s))).toBe(cheap === a ? b : a);
-        f.hold.add(a.uid); f.hold.add(b.uid);
+        f.auto.clear();
         expect(pickUpgrade(s, 'a', 1e6, auto(), f, statsAt(s))).toBe(null);
     });
 
     it('evens levels out, and saves up for a focused unit', () => {
         const s = match(['kenji', 'mina']), a = put(s, 0, 'a', 3), b = put(s, 1);
         const f = newFlags();
+        f.auto.add(a.uid); f.auto.add(b.uid);
         expect(pickUpgrade(s, 'a', 1e6, auto({ plan: 'even' }), f, statsAt(s))).toBe(b);
         f.focus.add(a.uid);
         expect(pickUpgrade(s, 'a', 1e6, auto({ plan: 'even' }), f, statsAt(s))).toBe(a);
@@ -81,7 +85,9 @@ describe('the unit manager', () => {
         const s = match(['kenji', 'bo']);
         const fighter = put(s, 0), farm = put(s, 1);
         expect(farm.def.kind).toBe('farm');
-        expect(pickUpgrade(s, 'a', 1e6, auto({ plan: 'power' }), newFlags(), statsAt(s))).toBe(fighter);
+        const f = newFlags();
+        f.auto.add(fighter.uid); f.auto.add(farm.uid);
+        expect(pickUpgrade(s, 'a', 1e6, auto({ plan: 'power' }), f, statsAt(s))).toBe(fighter);
     });
 
     it('knows when a tree is full and an ability is due', () => {
@@ -104,7 +110,8 @@ describe('the unit manager', () => {
     it('a row shows what the card shows, and only my rows can be upgraded', () => {
         const s = match(['harry', 'kenji']), mine = put(s, 1, 'a', 1), tree = put(s, 0), theirs = put(s, 1, 'b');
         const f = newFlags();
-        f.focus.add(mine.uid);
+        f.focus.add(mine.uid); f.auto.add(mine.uid);
+        expect(rowOf(s, tree, 'a', 0, f, 0).auto).toBe(false);   // held until added
         const r = rowOf(s, mine, 'a', 1e6, f, 10);
         expect(r).toMatchObject({ uid: mine.uid, mine: true, level: 1, focus: true, auto: true, targets: true, sell: 10, ability: null, tree: null });
         expect(r.dps).toBeGreaterThan(0);

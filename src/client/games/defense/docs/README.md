@@ -84,7 +84,8 @@ npx vitest run -c vitest.unit.config.ts src/client/games/defense
 bulk buttons do the same for every row shown. The autopilot (upgrade, abilities, harvest, skip) runs on my
 own machine and sends the very same commands the buttons send, one at a time and spaced out, so the sim checks
 them like any other and it works the same alone, as the sim and as a mirror. Its settings are kept on the account
-(`wobbleTown.defense.auto`); the per-unit Focus and Hold switches last one match. `manager.test.ts` covers it.
+(`wobbleTown.defense.auto`); placed units start held, so auto-upgrade only touches the ones
+put in it (the robot switch, or Focus, which also puts a unit in). Those per-unit switches last one match. `manager.test.ts` covers it.
 
 ## The numbers players see
 

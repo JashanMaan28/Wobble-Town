@@ -20,7 +20,7 @@ export const CHANGELOG: readonly ChangeEntry[] = [
             'See ability cooldowns, trees filling up, naps, damage and takedowns at a glance',
             'Upgrade, max out, sell, change targets, call abilities and harvest for one unit or all of them',
             'An autopilot that upgrades by your plan, calls abilities, harvests full trees and votes to skip',
-            'Star a unit to upgrade it first, or hold one so the autopilot leaves it alone',
+            'Auto-upgrade only touches the units you add to it, and a starred unit is upgraded first',
         ],
     },
     {
