@@ -1,0 +1,20 @@
+# Ice Wisp (Blizzard egg, rare): a floating pale-ice spirit, a teardrop blob whose tip curls up like a flame, little nub
+# arms, and glowing cyan crystal shards growing out of its back and crown.
+# Z up, front faces -Y. Origin at the middle of the body, bottom at Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=12,rings=7) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=12,rings=7) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+def smile(y=0, z=0, w=0.08) = torus(w,0.022,segs=14,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,y,z)
+def blush(x=0, y=0, z=0, r=0.08) = sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(x,y,z) | add(sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(-x,y,z))
+_shard = sphere(0.12,segs=6,rings=3) | scale(1,1,3.2) | align_z0(-0.1) | flat()
+wisp__body = revolve([(0,-0.98),(0.25,-0.965),(0.45,-0.9),(0.6,-0.8),(0.71,-0.66),(0.78,-0.5),(0.81,-0.32),(0.8,-0.14),(0.76,0.04),(0.69,0.2),(0.6,0.36),(0.5,0.5),(0.4,0.64),(0.31,0.78),(0.22,0.92),(0.14,1.04),(0.07,1.14),(0,1.2)], segs=32)
+  | add(sphere(0.16,segs=12,rings=6) | scale(1.4,0.8,0.8) | rot(0,-30,0) | move(0.82,-0.05,-0.3)) | add(sphere(0.16,segs=12,rings=6) | scale(1.4,0.8,0.8) | rot(0,30,0) | move(-0.82,-0.05,-0.3))
+  | smooth(50) | vcolor(low=(0.75,0.92,0.95), high=(1,1,1), axis=z) | mat("wispice", color=(0.89,0.98,0.99), roughness=0.25, emissive=(0.12,0.25,0.28))
+wisp__glow = _shard | rot(-40,0,0) | move(0,0.45,0.3) | add(_shard | scale(0.8,0.8,0.8) | rot(-35,30,0) | move(0.35,0.4,0.15)) | add(_shard | scale(0.8,0.8,0.8) | rot(-35,-30,0) | move(-0.35,0.4,0.15))
+  | add(_shard | scale(0.7,0.7,0.7) | rot(-70,0,0) | move(0,0.65,-0.25)) | add(_shard | scale(0.6,0.6,0.6) | rot(-60,50,0) | move(0.5,0.45,-0.3)) | add(_shard | scale(0.6,0.6,0.6) | rot(-60,-50,0) | move(-0.5,0.45,-0.3))
+  | add(_shard | scale(0.55,0.55,0.55) | rot(10,35,0) | move(0.22,-0.05,0.75)) | add(_shard | scale(0.55,0.55,0.55) | rot(10,-35,0) | move(-0.22,-0.05,0.75))
+  | add(sphere(0.12,segs=6,rings=3) | scale(1,1,1.6) | flat() | move(0,0,1.25))
+  | mat("wispcrystal", color=(0.4,0.85,0.91), emissive=(0.25,0.8,0.9), roughness=0.15)
+wisp__eyes = eyes(0.26,-0.68,0.05,0.13) | add(torus(0.06,0.025,segs=12,rings=5) | rot(90,0,0) | move(0,-0.78,-0.25)) | mat("eyeblack", color=(0.05,0.08,0.12), roughness=0.15)
+wisp__shine = shines(0.26,-0.68,0.05,0.13) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+wisp__blush = blush(0.47,-0.6,-0.15,0.09) | mat("wispblush", color=(0.55,0.88,0.95), roughness=0.5)

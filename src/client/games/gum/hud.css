@@ -68,7 +68,8 @@
 .gum-pet.is-small b { font-size: 11px; }
 .gum-pet.is-small .gum-pet__bonus { font-size: 10px; }
 .gum-pet b { font: 400 var(--wk-fs-sm)/1.15 var(--wk-font-d); text-align: center; }
-.gum-pet__bonus { font-size: 12px; font-weight: 600; color: var(--wk-ink-2); }
+.gum-pet__bonus { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 2px 8px; font-size: 12px; font-weight: 600; color: var(--wk-ink-2); }
+.gum-pet__bonus > span { display: inline-flex; align-items: center; gap: 2px; }
 .gum-pet__on { position: absolute; top: 3px; right: 4px; display: inline-flex; padding: 2px; border-radius: 50%; background: var(--wk-leaf); border: 2px solid var(--wk-ink); font-size: 12px; color: #fff; }
 .gum-pet__on.is-x { background: var(--wk-berry); }
 .gum-face { width: 56px; height: 56px; flex: none; overflow: visible; }
@@ -84,7 +85,7 @@
 .gum-tside > b { display: flex; align-items: center; gap: 8px; font: 400 var(--wk-fs)/1.1 var(--wk-font-d); }
 .gum-tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 6px; }
 .gum-tnone { grid-column: 1 / -1; padding: 16px 0; text-align: center; font-size: var(--wk-fs-sm); color: var(--wk-ink-2); }
-.gum-ask { position: absolute; top: 132px; right: var(--wk-safe-r); display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: var(--wk-ink); pointer-events: auto; }
+.gum-ask { position: absolute; z-index: 3; top: 132px; right: var(--wk-safe-r); display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: var(--wk-ink); pointer-events: auto; box-shadow: 0 0 0 4px var(--wk-sun), 0 6px 0 var(--wk-ink); }
 
 /* rebirth */
 .gum-rebirth { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px; text-align: center; background: linear-gradient(180deg, #f3e8ff, #fff); border: 3px solid var(--wk-ink); border-radius: var(--wk-r-sm); }
@@ -129,4 +130,73 @@
     .gum-side { top: calc(var(--wk-safe-t) + 58px); right: auto; left: var(--wk-safe-l); transform: none; gap: 6px; align-items: flex-start; }
     .gum-sell { font-size: var(--wk-fs); min-height: 40px; padding: 4px 12px 7px; }
     .gum-where { max-width: 42vw; }
+}
+
+/* ---------- World 2 ---------- */
+.gum-zone.is-w2 { background: linear-gradient(180deg, #3b1f6e, #1d2350); }
+.gum-how { font-size: var(--wk-fs-xs); }
+.gum-gust { animation: wk-pulse 0.6s ease-in-out infinite; }
+.gum-whead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px 6px; border-radius: var(--wk-r-sm); background: var(--wk-sky-l, #d0ebff); border: 3px solid var(--wk-ink); }
+.gum-whead b { font: 400 var(--wk-fs-lg)/1.1 var(--wk-font-d); }
+.gum-whead span { display: inline-flex; align-items: center; gap: 5px; font-size: var(--wk-fs-xs); color: var(--wk-ink-2); }
+.gum-whead.is-w2 { background: linear-gradient(90deg, #e5dbff, #ffdeeb); }
+
+/* passes */
+.gum-wobux { display: inline-flex; align-items: center; gap: 5px; color: var(--wk-ink); }
+.gum-dot--pass { background: linear-gradient(180deg, var(--wk-sun-l), var(--wk-sun)); }
+.gum-pass.is-own { background: color-mix(in srgb, var(--wk-leaf) 16%, white); }
+.gum-err { margin: 0; padding: 6px 10px; border-radius: var(--wk-r-sm); background: color-mix(in srgb, var(--wk-berry) 22%, white); font-size: var(--wk-fs-sm); }
+
+/* what came out of a hatch, thrown away by Auto Pet Delete */
+.gum-mini.is-gone { filter: grayscale(1); opacity: 0.55; }
+.gum-bin { position: absolute; top: -8px; right: -8px; display: inline-flex; padding: 3px; border-radius: 50%; background: var(--wk-berry); border: 2px solid var(--wk-ink); color: #fff; font-size: 11px; }
+
+/* the egg's odds card, floating over it */
+.gum-eggcard { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; will-change: transform; padding-bottom: 16px; }
+.gum-eggcard__card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 10px 10px; color: var(--wk-ink); background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--egg) 22%, white)); max-width: min(560px, 92vw); }
+.gum-eggcard__name { display: inline-flex; align-items: center; gap: 6px; font: 400 var(--wk-fs-lg)/1.1 var(--wk-font-d); }
+.gum-eggcard__pets { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.gum-epet { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; width: 62px; padding: 4px 2px 3px; background: color-mix(in srgb, var(--rar) 26%, white); border: 3px solid var(--wk-ink); border-radius: 12px; }
+.gum-epet .gum-face { width: 42px; height: 42px; }
+.gum-epet.is-secret { background: linear-gradient(135deg, #fff3bf, #ffd43b, #ff8fd0, #91a7ff); }
+.gum-epet.is-binned { opacity: 0.5; }
+.gum-epet.is-binned .gum-face { filter: grayscale(1); }
+.gum-epet__p { font: 700 12px/1.1 var(--wk-font); color: var(--wk-ink); }
+.gum-epet__bin { pointer-events: auto; position: absolute; top: -9px; right: -9px; display: inline-flex; padding: 3px; border-radius: 50%; cursor: pointer; background: var(--wk-white); border: 2px solid var(--wk-ink); color: var(--wk-ink); font-size: 12px; }
+.gum-epet__bin.is-on { background: var(--wk-berry); color: #fff; }
+.gum-eggcard__tip { font-size: 11px; color: var(--wk-ink-2); }
+.gum-eggcard__price { display: inline-flex; align-items: center; gap: 6px; padding: 3px 14px 5px; border-radius: var(--wk-r-pill); background: var(--wk-ink); color: #fff; font: 400 var(--wk-fs-lg)/1 var(--wk-font-d); }
+.gum-eggcard__btns { display: flex; gap: 6px; }
+.gum-eggcard__btns .wk-btn { pointer-events: auto; }
+
+/* the elevation bar */
+.gum-elev { position: absolute; left: var(--wk-safe-l); top: 50%; transform: translateY(-38%); display: flex; flex-direction: column; align-items: center; gap: 6px; width: 76px; padding: 8px 6px; border-radius: var(--wk-r-sm); font-size: 11px; }
+.gum-elev__w { font: 400 var(--wk-fs-sm)/1 var(--wk-font-d); }
+.gum-elev__bar { position: relative; width: 10px; height: min(44vh, 380px); margin: 6px 0; border-radius: 6px; background: linear-gradient(0deg, rgba(255,255,255,0.15), rgba(255,255,255,0.45)); border: 2px solid var(--wk-ink); }
+.gum-elev__mark { position: absolute; left: 50%; transform: translate(-50%, 50%); display: flex; align-items: center; }
+.gum-elev__mark i { display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--c); border: 2px solid var(--wk-ink); opacity: 0.55; }
+.gum-elev__mark.is-reached i { opacity: 1; }
+.gum-elev__mark.is-here i { width: 16px; height: 16px; box-shadow: 0 0 0 3px var(--wk-white); }
+.gum-elev__mark em { position: absolute; left: 18px; white-space: nowrap; font-style: normal; font-weight: 600; opacity: 0; transition: opacity var(--wk-quick); pointer-events: none; text-shadow: 0 1px 0 var(--wk-ink); }
+.gum-elev:hover .gum-elev__mark em, .gum-elev__mark.is-here em { opacity: 1; }
+.gum-elev__me { position: absolute; left: 50%; transform: translate(-50%, 50%); display: inline-flex; padding: 3px; border-radius: 50%; background: var(--wk-sun); border: 2px solid var(--wk-ink); color: var(--wk-ink); font-size: 12px; transition: bottom 0.1s linear; z-index: 1; }
+.gum-elev__y { text-align: center; }
+.gum-elev__y b { display: block; font-size: var(--wk-fs-lg); line-height: 1; }
+.gum-elev__next { text-align: center; color: var(--wk-on-plate-2); }
+
+@media (max-width: 720px), (max-height: 480px) {
+    .gum-elev { display: none; }
+    .gum-eggcard { gap: 4px; padding-bottom: 8px; }
+    .gum-eggcard__card { padding: 6px; gap: 4px; max-width: calc(100vw - 12px); }
+    .gum-eggcard__name { font-size: var(--wk-fs); }
+    .gum-eggcard__pets { gap: 4px; flex-wrap: nowrap; }
+    .gum-epet { width: 44px; border-width: 2px; border-radius: 9px; }
+    .gum-epet .gum-face { width: 28px; height: 28px; }
+    .gum-epet__p { font-size: 10px; }
+    .gum-eggcard__tip { display: none; }
+    .gum-eggcard__btns { gap: 4px; }
+    .gum-eggcard__btns .wk-btn { padding: 3px 8px 6px; min-height: 34px; }
+    .gum-eggcard__btns .wk-key { display: none; }
+    /* no room under the coins beside the buttons */
+    .gum-purse .gum-mult, .gum-others, .gum-how { display: none; }
 }

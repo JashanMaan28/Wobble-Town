@@ -9,6 +9,12 @@ describe('the shop list', () => {
             expect(Number.isInteger(it.price) && it.price > 0).toBe(true);
         }
     });
+    it('sells the five Wobble Gum passes for 1000 Wobux each, and they are never worn', () => {
+        const passes = SHOP_ITEMS.filter((i) => i.slot === 'gumpass');
+        expect(passes.map((p) => p.id).sort()).toEqual(['gum_auto', 'gum_fast', 'gum_luck', 'gum_trash', 'gum_x10']);
+        for (const p of passes) expect(p.price).toBe(1000);
+        expect(stripUnowned({ hat: 'gum_fast' }, [])).toEqual({ hat: 'gum_fast' });
+    });
 });
 
 describe('stripUnowned', () => {

@@ -1,0 +1,51 @@
+# Prism Peaks (World 2, island 8): a six-pointed star of crystal. The top is cut into alternating gem facets, crystal
+# clusters grow on the star's points with glowing shards floating over them, the raised hex pad is a crystal block,
+# and underneath a cluster of great crystals points down. Also the crystal-slab platform.
+# Frame: pad point (u, v) is Sculta (u, -v); lawn top at Z = 0.
+units("m")
+P0 = [(29,0),(18.7,-10.75),(14.5,-25.23),(0,-21.5),(-14.5,-25.23),(-18.7,-10.75),(-29,0),(-18.7,10.75),(-14.5,25.23),(0,21.5),(14.5,25.23),(18.7,10.75)]
+P1 = [(-5,-9),(-6.5,-11.6),(-9.5,-11.6),(-11,-9),(-9.5,-6.4),(-6.5,-6.4)]
+def d2r(a) = a*pi/180
+def fac(x1, y1, x2, y2) = extrude2d([(0,0),(x1,y1),(x2,y2)], -0.5, 0)
+
+# ---- the star: two-tone gem facets on top, purple crystal cliffs ----
+prism_peaks__facetA = [fac(29,0,18.7,-10.75), fac(14.5,-25.23,0,-21.5), fac(-14.5,-25.23,-18.7,-10.75), fac(-29,0,-18.7,10.75), fac(-14.5,25.23,0,21.5), fac(14.5,25.23,18.7,10.75)] | mat("gemtop", color=(0.9,0.86,1), roughness=0.2, metallic=0.1)
+prism_peaks__facetB = [fac(18.7,-10.75,14.5,-25.23), fac(0,-21.5,-14.5,-25.23), fac(-18.7,-10.75,-29,0), fac(-18.7,10.75,-14.5,25.23), fac(0,21.5,14.5,25.23), fac(18.7,10.75,29,0)] | mat("gemtop2", color=(0.84,0.78,1), roughness=0.2, metallic=0.1)
+prism_peaks__cliff = extrude2d(P0, -8, -0.5) | flat() | vcolor(low=(0.65,0.6,0.8), high=(1,1,1), axis=z) | mat("crystalside", color=(0.69,0.59,0.99), roughness=0.25)
+prism_peaks__rimglow = extrude2d(P0, -0.9, -0.5) | mat("rimglow", color=(0.68,0.24,0.79), emissive=(0.7,0.3,0.9), emissive_strength=0.8, roughness=0.3)
+# the raised hex pad (Z 0..3): a crystal block
+prism_peaks__block = extrude2d(P1, 0, 3) | bevel(top_rim, 0.15) | flat() | vcolor(low=(0.75,0.7,0.9), high=(1,1,1), axis=z) | mat("crystalblock", color=(0.78,0.62,1), roughness=0.2)
+
+# ---- underneath: great crystals pointing down ----
+def dcry(x, y, r, l, tx, ty) = union([cyl(r, l*0.7, segs=6) | align_z0(-l*0.7), cone(0.05, r, l*0.3, segs=6) | align_z0(-l)]) | rot(tx, ty, 0) | move(x, y, -7.4)
+_under = [dcry(0, 0, 9, 24, 0, 0), dcry(10, 4, 5, 14, -10, 14), dcry(-9, 6, 5.5, 16, -12, -12), dcry(-3, -11, 5, 13, 14, -6), dcry(8, -10, 4.5, 12, 12, 12), dcry(15, -3, 3.5, 9, 4, 20), dcry(-15, -4, 3.8, 10, 6, -20), dcry(3, 14, 4, 11, -18, 4), dcry(-13, 14, 3, 8, -16, -12), dcry(13, 14, 3, 8, -16, 12), dcry(-12, -15, 3, 8, 16, -12), dcry(12, -16, 3, 8, 16, 12), dcry(20, 0, 2.6, 7, 0, 24), dcry(-20, 0, 2.6, 7, 0, -24), dcry(-6, -19, 2.4, 6, 20, -6), dcry(6, 19, 2.4, 6, -20, 6), dcry(-6, 19, 2.2, 6, -20, -6), dcry(6, -19, 2.2, 6, 20, 6)]
+prism_peaks__under = _under | intersect(extrude2d([(0.95*29,0),(0.95*18.7,-0.95*10.75),(0.95*14.5,-0.95*25.23),(0,-0.95*21.5),(-0.95*14.5,-0.95*25.23),(-0.95*18.7,-0.95*10.75),(-0.95*29,0),(-0.95*18.7,0.95*10.75),(-0.95*14.5,0.95*25.23),(0,0.95*21.5),(0.95*14.5,0.95*25.23),(0.95*18.7,0.95*10.75)], -40, -7.6)) | flat() | vcolor(low=(0.75,0.7,0.9), high=(1,1,1), axis=z) | mat("deepcrystal", color=(0.44,0.28,0.91), roughness=0.2)
+prism_peaks__undertips = cone(0.05, 1.6, 4.2, segs=6) | align_z0(-31.6) | flat() | mat("glowtip", color=(0.85,0.55,1), emissive=(0.75,0.4,1), emissive_strength=1.6)
+
+# ---- crystal clusters on the star's points (pink, violet, cyan; slightly see-through) ----
+def cry(x, y, r, h, tx, ty, a) = union([cyl(r, h*0.75, segs=6) | align_z0(-0.3), cone(r, 0.04, h*0.25, segs=6) | align_z0(h*0.75-0.31)]) | rot(tx, ty, a) | move(x, y, 0)
+def cluster(a, rr, s) = union([cry(rr*cos(d2r(a)), rr*sin(d2r(a)), 0.9*s, 6.5*s, 0, 0, 0), cry(rr*cos(d2r(a))+1.3*s*cos(d2r(a+70)), rr*sin(d2r(a))+1.3*s*sin(d2r(a+70)), 0.6*s, 4.2*s, 18*cos(d2r(a+70)), -18*sin(d2r(a+70)), 20), cry(rr*cos(d2r(a))+1.3*s*cos(d2r(a-70)), rr*sin(d2r(a))+1.3*s*sin(d2r(a-70)), 0.65*s, 4.6*s, 20*cos(d2r(a-70)), -20*sin(d2r(a-70)), 10), cry(rr*cos(d2r(a))+1.1*s*cos(d2r(a+180)), rr*sin(d2r(a))+1.1*s*sin(d2r(a+180)), 0.45*s, 2.8*s, -16*cos(d2r(a)), 16*sin(d2r(a)), 30), cry(rr*cos(d2r(a))+1.2*s*cos(d2r(a+25)), rr*sin(d2r(a))+1.2*s*sin(d2r(a+25)), 0.5*s, 5.4*s, 8, -10, 40), cry(rr*cos(d2r(a))+1.5*s*cos(d2r(a+130)), rr*sin(d2r(a))+1.5*s*sin(d2r(a+130)), 0.4*s, 2.2*s, -22, 10, 0), cry(rr*cos(d2r(a))+1.5*s*cos(d2r(a-130)), rr*sin(d2r(a))+1.5*s*sin(d2r(a-130)), 0.38*s, 2.0*s, 20, 14, 0)])
+prism_peaks__crystalpink = [cluster(60, 24, 1.45), cluster(240, 24, 1.45)] | flat() | mat("crystalpink", color=(1,0.55,0.85,0.88), alpha=0.88, emissive=(0.6,0.15,0.4), emissive_strength=0.6, roughness=0.15)
+prism_peaks__crystalviolet = [cluster(120, 24, 1.5), cluster(180, 25.6, 0.85)] | flat() | mat("crystalviolet", color=(0.72,0.5,1,0.88), alpha=0.88, emissive=(0.35,0.15,0.7), emissive_strength=0.6, roughness=0.15)
+prism_peaks__crystalcyan = [cluster(300, 24, 1.45)] | flat() | mat("crystalcyan", color=(0.5,0.9,1,0.88), alpha=0.88, emissive=(0.1,0.4,0.6), emissive_strength=0.6, roughness=0.15)
+# small crystals at the foot of the hex block and along inner edges (all short)
+prism_peaks__smallcrystals = [cry(-4.6, -11.8, 0.35, 1.3, 15, 10, 0), cry(-11.6, -6.5, 0.3, 1.1, -12, -10, 20), cry(-8, -12.6, 0.3, 1.0, 10, 0, 10), cry(17.5, -9.5, 0.4, 1.4, 10, 12, 0), cry(-17.5, 9.5, 0.4, 1.4, -10, -12, 0), cry(0, 20, 0.35, 1.2, -12, 0, 15), cry(-17.5, -9.5, 0.35, 1.2, 10, -12, 0)] | flat() | mat("crystalviolet", color=(0.72,0.5,1,0.88), alpha=0.88, emissive=(0.35,0.15,0.7), emissive_strength=0.6, roughness=0.15)
+# floating shards over the points
+def shard(a, rr, z, s) = sphere(1.0*s, segs=4, rings=3) | scale(0.7, 0.7, 1.5) | rot(0, 0, a) | move(rr*cos(d2r(a)), rr*sin(d2r(a)), z)
+prism_peaks__shards = [shard(60, 24, 12.5, 1.0), shard(120, 24, 13.5, 0.9), shard(180, 25.6, 8.5, 0.7), shard(240, 24, 12.5, 1.0), shard(300, 24, 13, 0.95)] | flat() | mat("shardglow", color=(0.95,0.8,1), emissive=(0.85,0.55,1), emissive_strength=1.8, roughness=0.2)
+
+# ---- colliders (the five point clusters) ----
+def colat(a, r, sx, sy, sz) = box(sx, sy, sz) | move(r*cos(d2r(a)), r*sin(d2r(a)), sz/2)
+prism_peaks__col_1 = colat(60, 24, 5.6, 5.6, 9.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+prism_peaks__col_2 = colat(120, 24, 5.8, 5.8, 9.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+prism_peaks__col_3 = colat(180, 25.6, 3.6, 3.6, 5.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+prism_peaks__col_4 = colat(240, 24, 5.6, 5.6, 9.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+prism_peaks__col_5 = colat(300, 24, 5.6, 5.6, 9.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+
+# ---- platform: a crystal slab (unit square top at Z = 0) ----
+def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]
+SQ = rsq(0.12)
+plat_prism_peaks__slab = extrude2d(SQ, -0.3, 0) | flat() | mat("gemtop", color=(0.9,0.86,1), roughness=0.2, metallic=0.1)
+def pc(x, y, r, l, tx, ty) = union([cyl(r, l*0.65, segs=6) | align_z0(-l*0.65), cone(0.02, r, l*0.35, segs=6) | align_z0(-l)]) | rot(tx, ty, 0) | move(x, y, -0.25)
+plat_prism_peaks__crystals = [pc(0, 0, 0.55, 1.35, 0, 0), pc(0.5, 0.45, 0.3, 0.9, -12, 12), pc(-0.5, 0.4, 0.32, 0.95, -12, -12), pc(0.45, -0.5, 0.3, 0.85, 12, 12), pc(-0.5, -0.45, 0.28, 0.8, 12, -12)] | intersect(extrude2d(SQ, -3, -0.2)) | flat() | vcolor(low=(0.75,0.7,0.9), high=(1,1,1), axis=z) | mat("deepcrystal", color=(0.62,0.45,1), roughness=0.2)
+plat_prism_peaks__glow = cone(0.02, 0.25, 0.4, segs=6) | align_z0(-1.62) | mat("glowtip", color=(0.85,0.55,1), emissive=(0.75,0.4,1), emissive_strength=1.6)

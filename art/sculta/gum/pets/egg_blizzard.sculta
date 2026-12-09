@@ -1,0 +1,23 @@
+# Blizzard egg: an ice-blue egg with a white snowcap dripping over the top, clusters of glowing frost crystals and white
+# snowflakes.
+# Z up, front faces -Y. Centred at the origin, Z from -2.2 to 2.2.
+units("m")
+# the egg: r(z) = 1.7*sqrt(1-(z/2.2)^2)*(1-0.08*z/2.2), 3.4 wide and 4.4 tall, a little fuller below the middle
+def er(z) = 1.7*sqrt(max(0,1-(z/2.2)*(z/2.2)))*(1-0.08*z/2.2)
+# on(az, z, d): the point on the surface at azimuth az (degrees, -90 = front) and height z, pushed out by d
+def ox(az, z, d=0) = (er(z)+d)*cos(az*pi/180)
+def oy(az, z, d=0) = (er(z)+d)*sin(az*pi/180)
+# lay(m, az, z): turn a flat decal (lying in XY, facing +Z) to face out of the surface there and put it on
+def lay(m, az, z, d=0) = m | rot(0,90-asin(z/2.2)*180/pi*0.85,0) | rot(0,0,az) | move(ox(az,z,d), oy(az,z,d), z)
+egg_blizzard__shell = revolve([(er(-2.2+4.4*i/20), -2.2+4.4*i/20) for i in range(21)], segs=32)
+  | smooth(50) | vcolor(low=(0.85,0.9,0.95), high=(1,1,1), axis=z) | mat("iceblue", color=(0.65,0.85,1), roughness=0.3)
+egg_blizzard__snow = revolve([(er(-2.2+4.4*i/20)+0.04, -2.2+4.4*i/20) for i in range(21)], segs=32) | intersect(box(4,4,2,z0=1.15))
+  | add([sphere(0.22+0.1*rand(k,1),segs=8,rings=5) | scale(1,1,1.2+0.8*rand(k,2)) | move(ox(30*k+8*rand(k,3),1.15-0.3*rand(k,2),-0.1), oy(30*k+8*rand(k,3),1.15-0.3*rand(k,2),-0.1), 1.15-0.3*rand(k,2)) for k in range(12)])
+  | decimate(0.5) | smooth(50) | mat("snowwhite", color=(1,1,1), roughness=0.6)
+_shard = sphere(0.14,segs=6,rings=3) | scale(1,1,3) | align_z0(-0.1) | flat()
+_cluster = _shard | add(_shard | scale(0.7,0.7,0.7) | rot(0,35,0)) | add(_shard | scale(0.6,0.6,0.6) | rot(0,-30,20)) | add(_shard | scale(0.5,0.5,0.5) | rot(30,0,0))
+egg_blizzard__glow = lay(_cluster, -130, -0.9) | add(lay(_cluster | scale(0.8,0.8,0.8), 20, -0.3)) | add(lay(_cluster | scale(0.9,0.9,0.9), 120, -1.2)) | add(lay(_cluster | scale(0.7,0.7,0.7), -40, -1.6))
+  | decimate(0.6) | mat("frostcrystal", color=(0.85,0.97,1), emissive=(0.4,0.75,1), roughness=0.15)
+_flake = extrude2d([((0.245+0.175*cos(k*pi))*cos((90+30*k)*pi/180), (0.245+0.175*cos(k*pi))*sin((90+30*k)*pi/180)) for k in range(12)], -0.03, 0.03) | add(extrude2d([((0.15+0.07*cos(k*pi))*cos((120+30*k)*pi/180), (0.15+0.07*cos(k*pi))*sin((120+30*k)*pi/180)) for k in range(12)], -0.04, 0.04))
+egg_blizzard__flakes = lay(_flake, -90, 0.2) | add(lay(_flake | scale(0.8,0.8,1), 30, 0.4)) | add(lay(_flake | scale(0.7,0.7,1), 150, 0.1))
+  | mat("flakewhite", color=(1,1,1), roughness=0.4, emissive=(0.25,0.3,0.35))

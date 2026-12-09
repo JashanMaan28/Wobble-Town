@@ -3,15 +3,25 @@
 import { createStore } from 'zustand/vanilla';
 import type { PetInst } from './pets';
 
-export type ShopTab = 'flavors' | 'gum' | 'zones' | 'rebirth';
+export type ShopTab = 'flavors' | 'gum' | 'zones' | 'rebirth' | 'passes';
 export type PetsTab = 'pets' | 'trade';
 
-/** an egg that just hatched: what came out (codes, see petCode), which were new kinds, and which is the rarest */
-export interface Hatch { id: number; items: { code: string; isNew: boolean }[]; best: number }
+/** an egg that just hatched: what came out (codes, see petCode), which were new kinds, which were thrown away (Auto
+ *  Pet Delete), and which is the rarest */
+export interface Hatch { id: number; items: { code: string; isNew: boolean; gone: boolean }[]; best: number }
+
+/** an island on the elevation bar */
+export interface ElevMark { i: number; name: string; y: number; col: string; reached: boolean; here: boolean }
+/** the elevation bar: the world I'm in, how high I am, its top, and its islands */
+export interface Elev { world: 1 | 2; y: number; top: number; marks: ElevMark[] }
+
+/** where the egg I'm standing at is on screen (px from the canvas's top left), for its odds card. Written every frame
+ *  by the match, read by the card each frame: not React state, so a moving camera doesn't re-render the HUD. */
+export const eggAnchor = { x: 0, y: 0, on: false };
 
 export interface TradeView {
-    /** 'out' = I asked and wait; 'in' = they asked me; 'open' = both choosing */
-    phase: 'out' | 'in' | 'open';
+    /** 'out' = I asked and wait; 'in' = they asked me; 'open' = both choosing; 'commit' = it's going through */
+    phase: 'out' | 'in' | 'open' | 'commit';
     name: string;
     /** my pets on the table (ids), theirs (codes) */
     mine: number[];
@@ -33,8 +43,12 @@ export interface GumHud {
     top: number;
     /** how high the bubble I'm holding carries me (studs) */
     jump: number;
-    /** the island above: its name, the bubble each cloud hop takes, and whether my flavour can hold that much */
-    next: { name: string; need: number; fits: boolean } | null;
+    /** the island above: its name, the bubble each hop takes, whether my flavour can hold that much, and the way up */
+    next: { name: string; need: number; fits: boolean; path: string } | null;
+    /** on World 1's last island: whether the portal to World 2 is open */
+    portal: { open: boolean; rebirths: number } | null;
+    /** 1 once World 2 is open */
+    w2: 0 | 1;
     /** standing at the sell stand: what the bubble is worth here */
     sell: { value: number; mult: number } | null;
     /** standing at an egg: which, and whether a hatch is going on */
@@ -53,16 +67,26 @@ export interface GumHud {
     rolls: number;
     slots: number;
     maxPets: number;
-    /** what pets and rebirths together multiply coins by */
+    /** what pets and rebirths together multiply coins by, and every puff by */
     boost: number;
+    puff: number;
     rebirths: number;
+    /** the Wobble Gum passes I own; Auto Summon is on; the pet kinds Auto Pet Delete throws away */
+    passes: string[];
+    auto: boolean;
+    trash: string[];
+    elev: Elev | null;
+    elevOn: boolean;
+    /** a gust blowing (-1..1 across the way) */
+    gust: number;
     petsOpen: PetsTab | null;
     trade: TradeView | null;
 }
 
 export const initialHud = (): GumHud => ({
-    on: false, coins: 0, bubble: 0, cap: 25, flavor: 0, gum: 0, zone: 0, top: 0, jump: 0, next: null, sell: null, egg: null, hatch: null, shop: null, msg: null, gain: null,
-    players: [], inv: [], eq: [], seen: [], rolls: 0, slots: 0, maxPets: 30, boost: 1, rebirths: 0, petsOpen: null, trade: null,
+    on: false, coins: 0, bubble: 0, cap: 25, flavor: 0, gum: 0, zone: 0, top: 0, jump: 0, next: null, portal: null, w2: 0, sell: null, egg: null, hatch: null, shop: null, msg: null, gain: null,
+    players: [], inv: [], eq: [], seen: [], rolls: 0, slots: 0, maxPets: 30, boost: 1, puff: 1, rebirths: 0, passes: [], auto: false, trash: [], elev: null, elevOn: true, gust: 0,
+    petsOpen: null, trade: null,
 });
 
 export const gumHud = createStore<GumHud>(initialHud);
@@ -77,8 +101,12 @@ export const gumActions = {
     shop: none as (tab: ShopTab | null) => void,
     rebirth: none as () => void,
     pets: none as (tab: PetsTab | null) => void,
-    /** open n eggs at the stand I'm at */
+    /** open n eggs at the stand I'm at (1, 3, or 10 with the pass) */
     hatch: none as (n: number) => void,
+    /** Auto Summon on or off; a pet kind in or out of Auto Pet Delete's bin; the elevation bar shown or hidden */
+    auto: none as () => void,
+    trash: none as (kind: string) => void,
+    elev: none as () => void,
     equip: none as (id: number) => void,
     equipBest: none as () => void,
     release: none as (id: number) => void,

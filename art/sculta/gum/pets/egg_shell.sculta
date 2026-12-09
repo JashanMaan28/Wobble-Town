@@ -1,0 +1,23 @@
+# Seashell egg: a sandy-peach egg with scallop-shell ridges running pole to pole, two wavy sea-blue bands, and blue
+# pearl dots and a little blue starfish.
+# Z up, front faces -Y. Centred at the origin, Z from -2.2 to 2.2.
+units("m")
+# the egg: r(z) = 1.7*sqrt(1-(z/2.2)^2)*(1-0.08*z/2.2), 3.4 wide and 4.4 tall, a little fuller below the middle
+def er(z) = 1.7*sqrt(max(0,1-(z/2.2)*(z/2.2)))*(1-0.08*z/2.2)
+# on(az, z, d): the point on the surface at azimuth az (degrees, -90 = front) and height z, pushed out by d
+def ox(az, z, d=0) = (er(z)+d)*cos(az*pi/180)
+def oy(az, z, d=0) = (er(z)+d)*sin(az*pi/180)
+# lay(m, az, z): turn a flat decal (lying in XY, facing +Z) to face out of the surface there and put it on
+def lay(m, az, z, d=0) = m | rot(0,90-asin(z/2.2)*180/pi*0.85,0) | rot(0,0,az) | move(ox(az,z,d), oy(az,z,d), z)
+def sec(r) = [(r*(1+0.03*cos(24*pi*i/48))*cos(2*pi*i/48), r*(1+0.03*cos(24*pi*i/48))*sin(2*pi*i/48)) for i in range(48)]
+egg_shell__shell = loft([(-2.17+4.34*j/15, sec(er(-2.17+4.34*j/15))) for j in range(16)], segs=48)
+  | smooth(50) | vcolor(low=(0.9,0.84,0.8), high=(1,1,1), axis=z) | mat("shellsand", color=(1,0.85,0.66), roughness=0.4)
+def wv(z0, k) = ((er(z0+0.12*sin(6*k*pi/18))+0.03)*cos(k*pi/18), (er(z0+0.12*sin(6*k*pi/18))+0.03)*sin(k*pi/18), z0+0.12*sin(6*k*pi/18))
+_star = extrude2d([((0.2+0.12*cos(k*pi))*cos((90+36*k)*pi/180), (0.2+0.12*cos(k*pi))*sin((90+36*k)*pi/180)) for k in range(10)], -0.06, 0.06)
+egg_shell__blue = tube([wv(0.35,k) for k in range(37)], r=0.065) | add(tube([wv(-0.75,k) for k in range(37)], r=0.05))
+  | add(lay(_star | rot(0,0,8), -75, 1.1, -0.02))
+  | add([sphere(0.1,segs=6,rings=4) | move(ox(-130+40*k,-1.35,-0.03), oy(-130+40*k,-1.35,-0.02), -1.35) for k in range(8)])
+  | add([sphere(0.08,segs=6,rings=4) | move(ox(-160+60*k,1.55,-0.03), oy(-160+60*k,1.55,-0.02), 1.55) for k in range(5)])
+  | decimate(0.4) | smooth(40) | mat("seablue", color=(0.3,0.67,0.97), roughness=0.3)
+egg_shell__pearl = sphere(0.14,segs=12,rings=7) | move(ox(-110,-0.2,0.02), oy(-110,-0.2,0.02), -0.2) | add(sphere(0.1,segs=10,rings=6) | move(ox(60,-0.2,0.01), oy(60,-0.2,0.01), -0.2)) | add(sphere(0.12,segs=10,rings=6) | move(ox(150,-0.25,0.01), oy(150,-0.25,0.01), -0.25))
+  | mat("pearl", color=(1,0.98,0.95), metallic=0.3, roughness=0.15, emissive=(0.2,0.18,0.22))

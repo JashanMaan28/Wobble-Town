@@ -1,0 +1,26 @@
+# Core egg: a glossy hot-pink gum egg wrapped in two tilted glowing cyan bands, with glowing cyan cracks splitting its
+# surface and a glowing cyan core gem on the front.
+# Z up, front faces -Y. Centred at the origin, Z from -2.2 to 2.2.
+units("m")
+# the egg: r(z) = 1.7*sqrt(1-(z/2.2)^2)*(1-0.08*z/2.2), 3.4 wide and 4.4 tall, a little fuller below the middle
+def er(z) = 1.7*sqrt(max(0,1-(z/2.2)*(z/2.2)))*(1-0.08*z/2.2)
+# on(az, z, d): the point on the surface at azimuth az (degrees, -90 = front) and height z, pushed out by d
+def ox(az, z, d=0) = (er(z)+d)*cos(az*pi/180)
+def oy(az, z, d=0) = (er(z)+d)*sin(az*pi/180)
+# lay(m, az, z): turn a flat decal (lying in XY, facing +Z) to face out of the surface there and put it on
+def lay(m, az, z, d=0) = m | rot(0,90-asin(z/2.2)*180/pi*0.85,0) | rot(0,0,az) | move(ox(az,z,d), oy(az,z,d), z)
+egg_core__shell = revolve([(er(-2.2+4.4*i/20), -2.2+4.4*i/20) for i in range(21)], segs=32)
+  | smooth(50) | vcolor(low=(0.82,0.78,0.85), high=(1,1,1), axis=z) | mat("corepink", color=(1,0.42,0.84), roughness=0.15)
+# a band: a tilted circle (tilt a about X, then turned b about Z), each point pushed onto the egg (approximately an ellipsoid 1.7/1.7/2.2)
+def bx(t, a) = cos(t*pi/180)
+def by(t, a) = sin(t*pi/180)*cos(a*pi/180)
+def bz(t, a) = sin(t*pi/180)*sin(a*pi/180)
+def bs(t, a) = 1.0/sqrt(bx(t,a)*bx(t,a)/2.89+by(t,a)*by(t,a)/2.89+bz(t,a)*bz(t,a)/4.84)
+def band(a, b) = tube([(bs(15*k,a)*bx(15*k,a), bs(15*k,a)*by(15*k,a), bs(15*k,a)*bz(15*k,a)) for k in range(25)], r=0.085) | rot(0,0,b)
+def crack(az, z0, n) = tube([(ox(az+7*cos(k*pi),z0+0.28*k,0.0), oy(az+7*cos(k*pi),z0+0.28*k,0.0), z0+0.28*k) for k in range(n)], r=0.05)
+egg_core__glow = band(28, 0) | add(band(-24, 40))
+  | add(crack(-120, 0.7, 5)) | add(crack(-50, -1.5, 4)) | add(crack(60, 0.3, 5)) | add(crack(160, -1.2, 5))
+  | add(sphere(0.22,segs=6,rings=3) | scale(1,0.5,1.4) | flat() | move(0,-er(-0.35)-0.02,-0.35))
+  | decimate(0.5) | smooth(40) | mat("coreglow", color=(0.35,0.9,0.95), emissive=(0.2,0.85,0.95), roughness=0.2)
+egg_core__dots = [sphere(0.09,segs=6,rings=4) | move(ox(rand(k,1)*360,-1.9+3.8*rand(k,2),-0.04), oy(rand(k,1)*360,-1.9+3.8*rand(k,2),-0.04), -1.9+3.8*rand(k,2)) for k in range(10)]
+  | mat("gumwhite", color=(1,0.85,0.95), roughness=0.3)

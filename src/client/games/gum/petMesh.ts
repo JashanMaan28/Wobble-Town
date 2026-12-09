@@ -1,12 +1,40 @@
-// A pet in the world: a small blocky creature made of a few boxes, floating along behind its owner.
+// A pet in the world, floating along behind its owner. World 1's are small blocky creatures made of a few boxes;
+// World 2's are modelled in Sculta (models.ts), drawn as boxes too until their models have loaded.
 import * as THREE from 'three';
+import { gumModelsVersion, placeModel } from './models';
 import { petById, rank, readCode, type Pet } from './pets';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const RING = new THREE.TorusGeometry(1.1, 0.13, 6, 20);
 
+/** a World 2 pet from its model: shinies and the rarest glow (on their own copies of the materials) */
+function modelled(p: Pet, shiny: boolean): THREE.Group | null {
+    const g = placeModel(p.id);
+    if (!g) return null;
+    const glow = shiny ? 0.55 : rank(p.rarity) >= 5 ? 0.25 : 0, mats: THREE.Material[] = [];
+    if (glow) {
+        const copies = new Map<THREE.Material, THREE.Material>();
+        g.traverse((o) => {
+            const m = o as THREE.Mesh;
+            if (!m.isMesh || Array.isArray(m.material)) return;
+            let c = copies.get(m.material);
+            if (!c) {
+                c = m.material.clone();
+                const sm = c as THREE.MeshStandardMaterial;
+                if (sm.emissive) { sm.emissive.lerp(shiny ? new THREE.Color('#fff3a8') : sm.color, 0.6); sm.emissiveIntensity = Math.max(sm.emissiveIntensity, glow); }
+                copies.set(m.material, c); mats.push(c);
+            }
+            m.material = c;
+        });
+    }
+    g.userData.mats = mats;
+    return g;
+}
+
 /** build one pet (about 2 studs across). Its materials are its own: dispose with freePet. */
 export function makePet(p: Pet, shiny = false): THREE.Group {
+    const made = p.world === 2 ? modelled(p, shiny) : null;
+    if (made) { if (shiny) addHalo(made); return made; }
     const g = new THREE.Group(), glow = shiny ? 0.7 : rank(p.rarity) >= 4 ? 0.45 : rank(p.rarity) >= 3 ? 0.2 : 0;
     const m1 = new THREE.MeshStandardMaterial({ color: p.col, roughness: 0.45, emissive: p.col, emissiveIntensity: glow, metalness: p.rarity === 'secret' ? 0.7 : 0 });
     const m2 = new THREE.MeshStandardMaterial({ color: p.col2, roughness: 0.45, emissive: p.col2, emissiveIntensity: glow });
@@ -36,15 +64,16 @@ export function makePet(p: Pet, shiny = false): THREE.Group {
     if (L === 'mane') { box(m2, 0, 0.15, -0.2, 2.3, 2.0, 0.9); }
     if (L === 'blob') { box(m2, 0, 0.95, 0, 1.2, 0.4, 1.1); box(m2, 0, 1.3, 0, 0.6, 0.35, 0.55); }
     if (L === 'crown') { box(m2, 0, 0.9, 0, 1.5, 0.3, 1.3); box(m2, 0, 1.25, 0, 0.3, 0.9, 0.3); }
-    const mats: THREE.Material[] = [m1, m2, dark];
-    if (shiny) {
-        // a shiny wears a spinning ring of light
-        const hm = new THREE.MeshBasicMaterial({ color: '#fff7c2', transparent: true, opacity: 0.85 });
-        const halo = new THREE.Mesh(RING, hm); halo.position.y = 2.1; halo.rotation.x = Math.PI / 2; halo.name = 'halo';
-        g.add(halo); mats.push(hm);
-    }
-    g.userData.mats = mats;
+    g.userData.mats = [m1, m2, dark];
+    if (shiny) addHalo(g);
     return g;
+}
+
+/** a shiny wears a spinning ring of light */
+function addHalo(g: THREE.Group): void {
+    const hm = new THREE.MeshBasicMaterial({ color: '#fff7c2', transparent: true, opacity: 0.85 });
+    const halo = new THREE.Mesh(RING, hm); halo.position.y = 2.1; halo.rotation.x = Math.PI / 2; halo.name = 'halo';
+    g.add(halo); (g.userData.mats as THREE.Material[]).push(hm);
 }
 
 export function freePet(g: THREE.Group): void {
@@ -56,6 +85,9 @@ export function freePet(g: THREE.Group): void {
 export class PetTrail {
     private pets: { id: string; g: THREE.Group; x: number; y: number; z: number }[] = [];
     private key = '';
+    private ids: readonly string[] = [];
+    /** the models there were when these were built (so the stand-ins are swapped when the models come) */
+    private ver = gumModelsVersion();
 
     constructor(private parent: THREE.Object3D) {}
 
@@ -63,7 +95,7 @@ export class PetTrail {
     set(ids: readonly string[]): void {
         const key = ids.join(',');
         if (key === this.key) return;
-        this.key = key;
+        this.key = key; this.ids = ids.slice();
         const keep = this.pets;
         this.pets = [];
         for (const id of ids) {
@@ -78,6 +110,12 @@ export class PetTrail {
 
     /** float toward a spot behind the owner (who stands at x, y, z facing yaw) */
     update(dt: number, t: number, x: number, y: number, z: number, yaw: number): void {
+        if (this.ver !== gumModelsVersion()) {
+            this.ver = gumModelsVersion();
+            for (const p of this.pets) freePet(p.g);
+            this.pets = []; this.key = '';
+            this.set(this.ids);
+        }
         const n = this.pets.length, k = Math.min(1, dt * 5);
         this.pets.forEach((p, i) => {
             const side = (i - (n - 1) / 2) * 3.2, back = 4.2 + Math.abs(side) * 0.3;

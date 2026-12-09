@@ -1,0 +1,21 @@
+# Singularity (Core egg, mythic): a dark navy orb creature with magenta galaxy swirls on its skin, glowing magenta eyes,
+# wispy tendrils underneath, and a tilted glowing accretion disk ringed by bright motes.
+# Z up, front faces -Y. Origin at the middle of the body, tendril tips at Z = -1.
+units("m")
+def sp(az, el) = (0.8*cos(el*pi/180)*cos(az*pi/180), 0.8*cos(el*pi/180)*sin(az*pi/180), -0.05+0.8*sin(el*pi/180))
+_c = [(0.1*cos(i*pi/4),0.1*sin(i*pi/4)) for i in range(8)]
+def wisp(a) = sweep(_c, nurbs([(0.35*cos(a*pi/180),0.35*sin(a*pi/180),-0.6),(0.5*cos(a*pi/180),0.5*sin(a*pi/180),-0.85),(0.45*cos((a+25)*pi/180),0.45*sin((a+25)*pi/180),-1.0),(0.62*cos((a+40)*pi/180),0.62*sin((a+40)*pi/180),-0.95)], segs=10), scale_end=0.2)
+singularity__body = sphere(0.8,segs=26,rings=14) | move(0,0,-0.05)
+  | add(wisp(30)) | add(wisp(150)) | add(wisp(270)) | add(wisp(-30)) | add(wisp(90)) | add(wisp(210))
+  | decimate(0.6) | smooth(45) | vcolor(low=(0.6,0.6,0.75), high=(1,1,1), axis=z) | mat("voidnavy", color=(0.11,0.14,0.31), roughness=0.25, metallic=0.2)
+# galaxy swirls: thin glowing arcs spiralling over the back and top of the orb
+singularity__swirl = tube([sp(-10+11*k, 72-5*k) for k in range(14)], r=0.025) | add(tube([sp(170+11*k, 72-5*k) for k in range(14)], r=0.025))
+  | add(tube([sp(40+10*k, 30-4*k) for k in range(10)], r=0.02)) | add(tube([sp(140-10*k, 30-4*k) for k in range(10)], r=0.02))
+  | decimate(0.5) | mat("swirlpink", color=(0.95,0.45,0.7), emissive=(0.8,0.2,0.5), roughness=0.3)
+singularity__glow = torus(1.18,0.13,segs=32,rings=5) | scale(1,1,0.28) | add(torus(0.98,0.05,segs=28,rings=4)) | add(torus(1.4,0.03,segs=32,rings=3))
+  | add([sphere(0.06,segs=6,rings=3) | move(1.4*cos((k*40+10)*pi/180), 1.4*sin((k*40+10)*pi/180), 0) for k in range(9)])
+  | rot(22,0,-12) | move(0,0,-0.12) | mat("accretion", color=(1,0.4,0.65), emissive=(0.95,0.25,0.55), roughness=0.3)
+singularity__eyes = sphere(0.15,segs=14,rings=8) | scale(1,0.5,1.2) | move(0.27,-0.72,0.12) | add(sphere(0.15,segs=14,rings=8) | scale(1,0.5,1.2) | move(-0.27,-0.72,0.12))
+  | add(torus(0.08,0.022,segs=12,rings=4) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,-0.79,-0.1))
+  | mat("voideyes", color=(1,0.7,0.85), emissive=(1,0.35,0.65))
+singularity__pupils = sphere(0.075,segs=10,rings=6) | scale(1,0.4,1.4) | move(0.27,-0.79,0.13) | add(sphere(0.075,segs=10,rings=6) | scale(1,0.4,1.4) | move(-0.27,-0.79,0.13)) | mat("voidpupil", color=(0.05,0.02,0.1), roughness=0.1)
