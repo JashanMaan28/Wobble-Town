@@ -10,7 +10,8 @@
 import { nameIsBad } from '../shared/filter';
 import type { AdminStats } from '../shared/protocol';
 import { LB_KEYS, LB_SIZE, MAX_SAVE, SAVE_KEY_RE, STAT_CAP, USER_RE, type AccountView, type Api, type ApiName } from '../shared/api';
-import { COMMUNITY_SCHEMA, board, suggest, vote, wobuxOf } from './community';
+import { COMMUNITY_SCHEMA, board, suggest, vote, wobuxBoard, wobuxOf } from './community';
+import { VISIT_SCHEMA } from './visits';
 import { hex, ipOf, isObj, json, randHex } from './util';
 
 const GMAIL_RE = /^[a-z0-9][a-z0-9.+_-]{0,63}@(gmail|googlemail)\.com$/;
@@ -49,6 +50,8 @@ const SCHEMA = [
     `CREATE TABLE IF NOT EXISTS limits (k TEXT PRIMARY KEY, t INTEGER NOT NULL, n INTEGER NOT NULL)`,
     // the community center (suggestions, votes, ads) and Wobux: community.ts
     ...COMMUNITY_SCHEMA,
+    // every player key ever seen, for the analytics' all-time numbers: visits.ts
+    ...VISIT_SCHEMA,
 ];
 let schemaReady: Promise<void> | null = null;
 export function ensureSchema(db: D1Database): Promise<void> {
@@ -259,6 +262,7 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
         }
         case 'lb': {
             const k = typeof b.k === 'string' && LB_KEYS.includes(b.k) ? b.k : 'wins';
+            if (k === 'wobux') return ok('lb', { k, ...(await wobuxBoard(db, b.tok ? await auth() : null)) });
             const { results } = await db.prepare('SELECT a.u AS u, s.v AS v FROM stats s JOIN accounts a ON a.lu = s.lu WHERE s.k = ? AND s.v > 0 ORDER BY s.v DESC, s.t ASC LIMIT ?')
                 .bind(k, LB_SIZE).all<{ u: string; v: number }>();
             let mine: Api['lb']['res']['mine'] = null;

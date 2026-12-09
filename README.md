@@ -27,6 +27,9 @@ database. Open a second window (a private one works well) to play against yourse
 
 - `http://localhost:5173/?touch` forces the touch controls on.
 - `http://localhost:5173/?autoplay` skips the main menu.
+- `http://localhost:5173/e2e/harness/unit-lab.html` is the Wobble Defense **Unit Lab**: place any unit, level it,
+  spawn and clear any enemy (or a real Infinite wave), and read a live damage-a-second meter. Add
+  `?world=neon&unit=sigma&enemy=golem` to preselect. `anim-viewer.html?unit=<id>` plays one unit's clips.
 - The local admin password is in `.dev.vars` (`ADMIN_PASSWORD=...`); type `/admin` in chat.
 
 ## Check it

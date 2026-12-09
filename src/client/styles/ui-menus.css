@@ -228,6 +228,10 @@
 .lbrow { border-bottom: 2px solid rgba(29, 35, 80, 0.12); font: 400 18px var(--wk-font-d); }
 .lbrow b { font-weight: 400; color: var(--wk-ink-2); }
 .lbrow em { font-style: normal; }
+/* a Wobux score: the gem, then the number */
+.lbwbx { display: inline-flex; align-items: center; gap: 5px; }
+.lbwbx .wbx-ico { width: 22px; height: 22px; }
+.lbpod__v .lbwbx .wbx-ico { width: 18px; height: 18px; }
 .lbrow.me { background: var(--wk-sun-l); border-radius: 12px; }
 .lbrow--empty { grid-template-columns: 1fr; color: var(--wk-ink-2); font: 600 14px var(--wk-font); }
 .lbme { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding: 10px 20px; font: 400 18px var(--wk-font-d);
@@ -329,6 +333,7 @@
 .admload { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 40px; color: var(--wk-ink-2); }
 .admtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .admtiles--sm { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.admtiles--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .admtile { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; min-width: 0; }
 .admtile span { font-size: 13px; color: var(--wk-ink-2); }
 .admtile b { font: 400 32px/1.1 var(--wk-font-d); color: var(--wk-ink); }

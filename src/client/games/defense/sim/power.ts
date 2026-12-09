@@ -3,6 +3,7 @@
 // balance bot (autoplayer.ts) checks the real thing.
 
 import type { EffectSpec, PayoffSpec, Rarity, Shape, UnitDef } from '../core/defs';
+import { CURVE_ORDER } from '../core/curve';
 import { levelStats, maxLevel, spentTo } from '../core/stats';
 
 /** damage per second per cash a Rare is meant to give at full upgrade; the other rarities are multiples */
@@ -19,6 +20,8 @@ export function areaFactor(shape: Shape, targets: number): number {
         case 'cone': return 1 + shape.angle / 45;
         case 'line': return 1.7;
         case 'full': return targets > 0 ? targets * 0.85 : 3;
+        // a graph sweeps the road: the wigglier the function, the more of the road it crosses
+        case 'curve': return 1.15 + CURVE_ORDER.indexOf(shape.fn) * 0.14 + shape.width * 0.25;
     }
 }
 

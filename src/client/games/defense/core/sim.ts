@@ -49,7 +49,8 @@ function startWave(s: State, w: number): void {
     s.events.push({ k: 'wave', wave: w, boss: hasBoss, intro: o.act && w === 1 ? o.act.intro ?? null : null });
 }
 
-function spawnEnemy(s: State, def: EnemyDef, path: number, dist: number, scale: number, wave: number): Enemy {
+/** put an enemy on a path, `dist` along it (the sim's spawns, and tools like the unit lab) */
+export function spawnEnemy(s: State, def: EnemyDef, path: number, dist: number, scale: number, wave: number): Enemy {
     const boss = def.traits.includes('boss');
     const n = s.players.length;
     const max = def.hp * scale * s.rules.enemyHp * (boss ? s.rules.bossHp : 1) * (1 + PER_PLAYER_HP * (n - 1));

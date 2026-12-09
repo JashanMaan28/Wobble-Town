@@ -410,6 +410,7 @@ function weapon(lib: MaterialLib, arm: THREE.Group, kind: UnitDef['look']['weapo
         case 'parasol': g(wood, 0.1, 2, 0.1, 0, 0.3, 0.2); g(col, 1.6, 0.2, 1.6, 0, 1.3, 0.2); break;
         case 'hammer': g(wood, 0.16, 2, 0.16, 0, -0.2, 0.4); g('#868e96', 0.9, 0.6, 0.6, 0, 0.8, 0.4); break;
         case 'halo': { const h = new THREE.Mesh(HALO, lib.get(glow, { emissive: glow, ei: 1.4 })); h.rotation.x = Math.PI / 2; h.position.set(-0.75, 1.5, 0); arm.add(h); g(glow, 0.3, 0.3, 0.3, 0, -0.85, 0.3, true); break; }
+        case 'chalk': g('#f2efe6', 0.1, 0.1, 1.5, 0, -0.7, 0.8); g(glow, 0.14, 0.14, 0.3, 0, -0.7, 1.6, true); break;
         case 'scythe': g('#343a40', 0.14, 2.8, 0.14, 0, 0, 0.3); g(glow, 0.12, 0.3, 1.6, 0, 1.3, 0.95, true); break;
     }
 }
