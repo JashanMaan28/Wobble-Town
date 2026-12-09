@@ -1,0 +1,70 @@
+# The Gum Core (World 2, island 10, the final arena): a pink candy disc with ringed top and candy-striped cliffs, a
+# ring of twelve striped pillars topped with gumballs, and the glowing gum core floating over the raised centre pad
+# inside two orbit rings. Underneath, glossy gum drips. Also the portal (a round candy arch with a spinning swirl).
+# Frame: pad point (u, v) is Sculta (u, -v); lawn top at Z = 0.
+units("m")
+P0 = [(30,0),(29.74,-3.92),(28.98,-7.76),(27.72,-11.48),(25.98,-15),(23.8,-18.26),(21.21,-21.21),(18.26,-23.8),(15,-25.98),(11.48,-27.72),(7.76,-28.98),(3.92,-29.74),(0,-30),(-3.92,-29.74),(-7.76,-28.98),(-11.48,-27.72),(-15,-25.98),(-18.26,-23.8),(-21.21,-21.21),(-23.8,-18.26),(-25.98,-15),(-27.72,-11.48),(-28.98,-7.76),(-29.74,-3.92),(-30,0),(-29.74,3.92),(-28.98,7.76),(-27.72,11.48),(-25.98,15),(-23.8,18.26),(-21.21,21.21),(-18.26,23.8),(-15,25.98),(-11.48,27.72),(-7.76,28.98),(-3.92,29.74),(0,30),(3.92,29.74),(7.76,28.98),(11.48,27.72),(15,25.98),(18.26,23.8),(21.21,21.21),(23.8,18.26),(25.98,15),(27.72,11.48),(28.98,7.76),(29.74,3.92)]
+P1 = [(5,0),(4.62,-1.91),(3.54,-3.54),(1.91,-4.62),(0,-5),(-1.91,-4.62),(-3.54,-3.54),(-4.62,-1.91),(-5,0),(-4.62,1.91),(-3.54,3.54),(-1.91,4.62),(0,5),(1.91,4.62),(3.54,3.54),(4.62,1.91)]
+def d2r(a) = a*pi/180
+def circ(r, n) = [(r*cos((360*i/n)*pi/180), r*sin((360*i/n)*pi/180)) for i in range(n)]
+C20 = circ(20.5, 48)
+C12 = circ(11.5, 40)
+
+# ---- the arena disc: candy rings on top ----
+gum_core__toppink = [extrude2d(P0, -0.5, 0, holes=[C20]), extrude2d(C12, -0.5, 0)] | mat("gumpink", color=(1,0.84,0.96), roughness=0.45)
+gum_core__topring = extrude2d(C20, -0.5, 0, holes=[C12]) | mat("gumlight", color=(1,0.93,0.98), roughness=0.45)
+# candy-striped cliff: alternating wedges of the rim
+def wedge(k) = extrude2d([((24+6*min(1, j-2*k+1)*min(1, 2*k+3-j))*cos((-7.5*min(max(j,2*k),2*k+2))*pi/180), (24+6*min(1, j-2*k+1)*min(1, 2*k+3-j))*sin((-7.5*min(max(j,2*k),2*k+2))*pi/180)) for j in range(2*k-1, 2*k+4)], -6, -0.5)
+gum_core__cliffpink = [wedge(2*k) for k in range(12)] | mat("gumside", color=(1,0.55,0.78), roughness=0.4)
+gum_core__cliffwhite = [wedge(2*k+1) for k in range(12)] | mat("gumwhite", color=(1,0.96,0.98), roughness=0.4)
+# the raised centre pad (Z 0..1.5)
+gum_core__pad = extrude2d(P1, 0, 1.5) | bevel(top_rim, 0.12) | mat("gumside", color=(1,0.55,0.78), roughness=0.4)
+gum_core__padswirl = tube([(0.25*j*cos((j*40)*pi/180), 0.25*j*sin((j*40)*pi/180), 1.5) for j in range(1, 18)], r=0.14) | scale(1, 1, 0.3) | move(0, 0, 1.05) | mat("gumwhite", color=(1,0.96,0.98), roughness=0.4)
+
+# ---- underneath: glossy gum drips ----
+_d0 = sphere(26, segs=28, rings=14) | scale(1, 1, 0.5) | move(0, 0, -5.6)
+_d1 = [sphere(4+2.5*rand(i,1), segs=14, rings=10) | scale(1, 1, 1.5) | move((10+9*rand(i,2))*cos(i*0.9), (10+9*rand(i,2))*sin(i*0.9), -12-4*rand(i,3)) for i in range(7)]
+_d2 = [sphere(1.4+0.9*rand(i,4), segs=12, rings=8) | scale(1, 1, 1.6) | move((6+16*rand(i,5))*cos(i*1.7+0.3), (6+16*rand(i,5))*sin(i*1.7+0.3), -17-8*rand(i,6)) for i in range(9)]
+_d3 = [cone(0.5, 2.0, 7, segs=10) | align_z0(-20-6*rand(i,6)) | move((6+16*rand(i,5))*cos(i*1.7+0.3), (6+16*rand(i,5))*sin(i*1.7+0.3), 0) for i in range(9)]
+_d4 = sphere(5, segs=16, rings=10) | scale(1, 1, 1.8) | move(0, 0, -22)
+gum_core__drips = union([_d0, _d4]) | add(_d1) | add(_d2) | add(_d3) | bisect(normal=(0,0,1), offset=-5.4) | remesh(0.8) | decimate(0.12) | intersect(extrude2d(circ(29.2, 48), -45, -5.5)) | smooth(60) | vcolor(low=(0.75,0.7,0.75), high=(1,1,1), axis=z) | mat("gumdrip", color=(0.76,0.15,0.36), roughness=0.25)
+
+# ---- ring of twelve candy pillars with gumballs ----
+def pil(a) = cyl(1.0, 7.4, segs=12) | align_z0(0.5) | add(cyl(1.4, 0.7, segs=12) | align_z0(-0.1)) | add(cyl(1.35, 0.5, segs=12) | align_z0(7.7)) | move(26*cos((a)*pi/180), 26*sin((a)*pi/180), 0)
+def stripe(a, p) = tube([(26*cos((a)*pi/180)+1.04*cos((j*50+p)*pi/180), 26*sin((a)*pi/180)+1.04*sin((j*50+p)*pi/180), 0.75+j*0.52) for j in range(14)], r=0.22, segs=6)
+gum_core__pillars = [pil(15+30*k) for k in range(12)] | smooth(40) | mat("gumwhite", color=(1,0.96,0.98), roughness=0.4)
+gum_core__pillarstripes = [stripe(15+30*k, 0) for k in range(12)] | add([stripe(15+30*k, 180) for k in range(12)]) | smooth(40) | mat("gumside", color=(1,0.55,0.78), roughness=0.4)
+def ball(a) = sphere(1.3, segs=14, rings=8) | move(26*cos((a)*pi/180), 26*sin((a)*pi/180), 9.4)
+gum_core__ballpink = [ball(15), ball(105), ball(195), ball(285)] | smooth(40) | mat("ballpink", color=(1,0.4,0.7), roughness=0.25)
+gum_core__ballblue = [ball(45), ball(135), ball(225), ball(315)] | smooth(40) | mat("ballblue", color=(0.45,0.75,1), roughness=0.25)
+gum_core__ballyellow = [ball(75), ball(165), ball(255), ball(345)] | smooth(40) | mat("ballyellow", color=(1,0.85,0.35), roughness=0.25)
+
+# ---- the gum core: a glowing sphere floating over the centre pad, two orbit rings, little bubbles ----
+gum_core__core = sphere(3.4, segs=32, rings=20) | move(0, 0, 10) | smooth(40) | mat("coreglow", color=(1,0.45,0.75), emissive=(1,0.35,0.65), emissive_strength=2.2, roughness=0.3)
+gum_core__coreshell = sphere(4.1, segs=32, rings=20) | move(0, 0, 10) | smooth(40) | mat("coreshell", color=(1,0.75,0.9,0.35), alpha=0.35, roughness=0.1)
+gum_core__orbits = [torus(5.6, 0.16, segs=40, rings=4) | rot(70, 0, 20) | move(0, 0, 10), torus(6.2, 0.13, segs=40, rings=4) | rot(-60, 25, -30) | move(0, 0, 10)] | mat("orbitgold", color=(1,0.82,0.4), metallic=0.85, roughness=0.25, emissive=(0.5,0.35,0.1), emissive_strength=0.5)
+gum_core__bubbles = [sphere(0.5+0.5*rand(i,1), segs=10, rings=6) | move((22+6*rand(i,2))*cos((30*i+15)*pi/180), (22+6*rand(i,2))*sin((30*i+15)*pi/180), 4+7*rand(i,3)) for i in range(12)] | mat("bubble", color=(1,0.7,0.88,0.45), alpha=0.45, roughness=0.05)
+
+# ---- colliders: the twelve pillars and the floating core ----
+def colat(a, r, sx, sy, sz) = box(sx, sy, sz) | move(r*cos((a)*pi/180), r*sin((a)*pi/180), sz/2)
+gum_core__col_1 = colat(15, 26, 2.8, 2.8, 10.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+gum_core__col_2 = colat(45, 26, 2.8, 2.8, 10.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+gum_core__col_3 = colat(75, 26, 2.8, 2.8, 10.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+gum_core__col_4 = colat(105, 26, 2.8, 2.8, 10.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+gum_core__col_5 = colat(135, 26, 2.8, 2.8, 10.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+gum_core__col_6 = colat(165, 26, 2.8, 2.8, 10.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+gum_core__col_7 = colat(195, 26, 2.8, 2.8, 10.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+gum_core__col_8 = colat(225, 26, 2.8, 2.8, 10.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+gum_core__col_9 = colat(255, 26, 2.8, 2.8, 10.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+gum_core__col_10 = colat(285, 26, 2.8, 2.8, 10.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+gum_core__col_11 = colat(315, 26, 2.8, 2.8, 10.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+gum_core__col_12 = colat(345, 26, 2.8, 2.8, 10.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+gum_core__col_13 = box(8.2, 8.2, 8.2) | move(0, 0, 10) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+
+# ---- portal: a round candy arch on two feet, opening facing -Y, centred on the origin, standing on Z = 0 ----
+portal__arch = torus(5.25, 0.8, segs=48, rings=12) | rot(90, 0, 0) | move(0, 0, 7.2) | add(box(2.2, 2.2, 3.4) | bevel(vertical, 0.3) | move(-5.25, 0, 1.7)) | add(box(2.2, 2.2, 3.4) | bevel(vertical, 0.3) | move(5.25, 0, 1.7)) | smooth(40) | mat("archpink", color=(1,0.55,0.78), roughness=0.35)
+portal__trim = [torus(4.5, 0.2, segs=40, rings=6) | rot(90, 0, 0) | move(0, -0.6, 7.2), torus(4.5, 0.2, segs=40, rings=6) | rot(90, 0, 0) | move(0, 0.6, 7.2), torus(6.0, 0.2, segs=40, rings=6) | rot(90, 0, 0) | move(0, -0.6, 7.2), torus(6.0, 0.2, segs=40, rings=6) | rot(90, 0, 0) | move(0, 0.6, 7.2)] | add(box(2.6, 2.6, 0.4) | bevel(vertical, 0.3) | move(-5.25, 0, 0.2)) | add(box(2.6, 2.6, 0.4) | bevel(vertical, 0.3) | move(5.25, 0, 0.2)) | add(box(2.5, 2.5, 0.3) | bevel(vertical, 0.3) | move(-5.25, 0, 3.3)) | add(box(2.5, 2.5, 0.3) | bevel(vertical, 0.3) | move(5.25, 0, 3.3)) | smooth(40) | mat("archgold", color=(1,0.8,0.38), metallic=0.85, roughness=0.25)
+portal__gems = [sphere(0.6, segs=12, rings=8) | move(5.25*cos((30+30*k)*pi/180), -1.0, 7.2+5.25*sin((30+30*k)*pi/180)) for k in range(5)] | add(sphere(0.95, segs=14, rings=8) | scale(1, 0.7, 1.2) | move(0, 0, 13.4)) | smooth(40) | mat("archgem", color=(0.75,0.45,1), emissive=(0.6,0.3,1), emissive_strength=1.2, roughness=0.2)
+portal__swirl = cyl(4.5, 0.16, segs=48, axis=y) | move(0, 0, 7.2) | add(tube([(0.28*j*cos((j*34)*pi/180), -0.12, 7.2+0.28*j*sin((j*34)*pi/180)) for j in range(1, 16)], r=0.13)) | add(tube([(0.28*j*cos((j*34+180)*pi/180), -0.12, 7.2+0.28*j*sin((j*34+180)*pi/180)) for j in range(1, 16)], r=0.13)) | add(tube([(0.28*j*cos((-j*34)*pi/180), 0.12, 7.2+0.28*j*sin((-j*34)*pi/180)) for j in range(1, 16)], r=0.13)) | add(tube([(0.28*j*cos((-j*34+180)*pi/180), 0.12, 7.2+0.28*j*sin((-j*34+180)*pi/180)) for j in range(1, 16)], r=0.13)) | smooth(40) | mat("swirl", color=(0.95,0.45,0.95), emissive=(0.9,0.35,1.0), emissive_strength=1.8, roughness=0.3)
+portal__col_1 = box(2.4, 2.4, 14) | move(-5.4, 0, 7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+portal__col_2 = box(2.4, 2.4, 14) | move(5.4, 0, 7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)

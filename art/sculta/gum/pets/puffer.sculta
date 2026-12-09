@@ -1,0 +1,23 @@
+# Puffer Pal (Seashell egg, rare): a round yellow pufferfish covered in orange spikes, with fins, a tail and a little "o" mouth.
+# Z up, front faces -Y. Origin at the middle of the body, lowest spike at Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+
+_sp = cone(0.075,0.0,0.24,segs=6) | align_z0(0) | move(0,0,0.76)
+_r1 = [_sp | rot(0,28,0) | rot(0,0,72*k) for k in range(5)]
+_r2 = [_sp | rot(0,60,0) | rot(0,0,-50+35*k) for k in range(9)]
+_r3 = [_sp | rot(0,92,0) | rot(0,0,-48+32*k) for k in range(10)]
+_r4 = [_sp | rot(0,125,0) | rot(0,0,-55+36.25*k) for k in range(9)]
+_r5 = [_sp | rot(0,155,0) | rot(0,0,60*k) for k in range(6)]
+_fin = sphere(0.26,segs=12,rings=6) | scale(0.18,0.75,1)
+puffer__body = sphere(0.82,segs=26,rings=14) | scale(1,1.05,0.95) | smooth(50) | vcolor(low=(0.85,0.8,0.7), high=(1,1,1), axis=z) | mat("pufferyellow", color=(1,0.88,0.4), roughness=0.45)
+puffer__belly = sphere(0.7,segs=20,rings=10) | scale(0.9,0.75,0.55) | move(0,-0.25,-0.33) | smooth(50) | mat("pufferbelly", color=(1,0.97,0.85), roughness=0.5)
+puffer__fins = union(_r1) | add(union(_r2)) | add(union(_r3)) | add(union(_r4)) | add(union(_r5))
+  | add(_fin | rot(0,0,-20) | rot(0,-25,0) | move(0.86,0.1,-0.05)) | add(_fin | rot(0,0,20) | rot(0,25,0) | move(-0.86,0.1,-0.05))
+  | add(sphere(0.3,segs=12,rings=6) | scale(0.15,0.8,1) | rot(-35,0,0) | move(0,1.05,0.2)) | add(sphere(0.3,segs=12,rings=6) | scale(0.15,0.8,1) | rot(35,0,0) | move(0,1.05,-0.2))
+  | add(torus(0.075,0.03,segs=14,rings=6) | rot(90,0,0) | move(0,-0.8,-0.2))
+  | smooth(40) | mat("pufferorange", color=(1,0.57,0.17), roughness=0.5)
+puffer__eyes = eyes(0.3,-0.73,0.2,0.13) | mat("eyeblack", color=(0.05,0.03,0.04), roughness=0.15)
+puffer__shine = shines(0.3,-0.73,0.2,0.13) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+puffer__blush = sphere(0.09,segs=10,rings=6) | scale(1,0.4,0.6) | move(0.5,-0.64,-0.05) | add(sphere(0.09,segs=10,rings=6) | scale(1,0.4,0.6) | move(-0.5,-0.64,-0.05)) | mat("blush", color=(1,0.5,0.45), roughness=0.6)

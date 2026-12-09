@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react';
 import { useStore } from 'zustand';
 import { accountStore } from '../../state/account';
 import { GAME_IDS, GAMES } from '../../../shared/games';
+import { gumCoinsOfScore } from '../../../shared/api';
 import { gameDef } from '../../games/registry';
 import { useApp } from '../app';
 import { AuthForm, GUEST_RULES, MsgLine, type Msg } from '../account/AuthForm';
@@ -18,8 +19,19 @@ import { SubScreen } from './SubScreen';
 export const STAT_NAMES: Record<string, string> = {
     wobux: 'Wobux', wins: 'Wins', kills: 'Kills', beds: 'Beds broken', mins: 'Time played',
     ...Object.fromEntries(GAME_IDS.map((g) => ['w_' + g, GAMES[g].name])),
+    gum_eggs: 'Gum: eggs opened', gum_coins: 'Gum: total coins', gum_rebirth: 'Gum: highest rebirth',
 };
-export const fmtStat = (k: string, v: number): string => (k === 'mins' ? (v >= 60 ? `${Math.floor(v / 60)}h ${v % 60}m` : `${v}m`) : v.toLocaleString('en-US'));
+/** 1234567 as 1.23M (Wobble Gum's coins get that big and more) */
+function shortNum(n: number): string {
+    if (n < 10000) return Math.floor(n).toLocaleString('en-US');
+    const u = ['K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
+    let i = -1, v = n;
+    while (v >= 1000 && i < u.length - 1) { v /= 1000; i++; }
+    const t = v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2);
+    return (t.includes('.') ? t.replace(/\.?0+$/, '') : t) + u[i]!;
+}
+export const fmtStat = (k: string, v: number): string => (k === 'mins' ? (v >= 60 ? `${Math.floor(v / 60)}h ${v % 60}m` : `${v}m`)
+    : k === 'gum_coins' ? shortNum(gumCoinsOfScore(v)) : v.toLocaleString('en-US'));
 
 const STAT_ICON: Record<string, [IconName, 'sun' | 'berry' | 'tang' | 'sky']> = { wins: ['trophy', 'sun'], kills: ['fist', 'berry'], beds: ['bed', 'tang'], mins: ['clock', 'sky'] };
 

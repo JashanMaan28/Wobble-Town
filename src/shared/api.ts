@@ -14,7 +14,12 @@ export const MAX_SAVE = 64 * 1024;
 export const STAT_CAP: Record<string, number> = {
     wins: 1, kills: 60, beds: 4, mins: 15,
     ...Object.fromEntries(GAME_IDS.map(g => ['w_' + g, 1])),
+    // Wobble Gum: eggs opened, coins earned (as a score: 100 x log10 of the coins, see gumCoinScore), highest rebirth
+    gum_eggs: 3000, gum_coins: 300, gum_rebirth: 5,
 };
+/** Wobble Gum's coins run past what a stat can count, so its board keeps 100 x log10 of them (to within 2.3%) */
+export const gumCoinScore = (coins: number): number => coins >= 1 ? Math.floor(100 * Math.log10(coins)) : 0;
+export const gumCoinsOfScore = (v: number): number => v > 0 ? Math.pow(10, v / 100) : 0;
 /** the leaderboards: Wobux first (read from the wallet; players never report it), then the stats */
 export const LB_KEYS = ['wobux', ...Object.keys(STAT_CAP)];
 export const LB_SIZE = 50;

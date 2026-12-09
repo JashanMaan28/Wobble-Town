@@ -28,6 +28,8 @@ export class Body {
     noclip = false;
     gravMul = 1;
     jumpMul = 1;
+    /** how well your feet hold (1; ice is much less: you slide on) */
+    grip = 1;
     readonly ev: StepEvents = { jumped: false, landed: 0, touched: null, killed: false };
     private ql: Solid[] = [];
 
@@ -39,7 +41,7 @@ export class Body {
     step(dt: number, wishX: number, wishZ: number, jump: boolean, spd = WALK, up = 0): StepEvents {
         const ev = this.ev;
         ev.jumped = false; ev.landed = 0; ev.touched = null; ev.killed = false;
-        const wantX = wishX * spd, wantZ = wishZ * spd, acc = 160 * dt;
+        const wantX = wishX * spd, wantZ = wishZ * spd, acc = 160 * dt * (this.grounded ? this.grip : 1);
         const dvx = wantX - this.vx, dvz = wantZ - this.vz, dl = Math.hypot(dvx, dvz);
         if (dl > acc) { this.vx += dvx / dl * acc; this.vz += dvz / dl * acc; } else { this.vx = wantX; this.vz = wantZ; }
         if (this.fly) {   // no gravity: ease toward the climb speed

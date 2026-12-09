@@ -1,0 +1,67 @@
+# Nebula Reef (World 2, island 9): a dark violet disc speckled with starlight and swirls, four broken-off fragments
+# floating round it at different heights, and glowing nebula "coral" (branching stalks with luminous tips, anemone
+# puffs) on the rims. Underneath: dark rock laced with glowing veins and dangling luminous tendrils. Floating orbs
+# drift above. Also the nebula-puff platform. Frame: pad point (u, v) is Sculta (u, -v); lawn top at Z = 0.
+units("m")
+P0 = [(22,0),(21.45,-4.9),(19.82,-9.55),(17.2,-13.72),(13.72,-17.2),(9.55,-19.82),(4.9,-21.45),(0,-22),(-4.9,-21.45),(-9.55,-19.82),(-13.72,-17.2),(-17.2,-13.72),(-19.82,-9.55),(-21.45,-4.9),(-22,0),(-21.45,4.9),(-19.82,9.55),(-17.2,13.72),(-13.72,17.2),(-9.55,19.82),(-4.9,21.45),(0,22),(4.9,21.45),(9.55,19.82),(13.72,17.2),(17.2,13.72),(19.82,9.55),(21.45,4.9)]
+P1 = [(27.5,-21.5),(26.91,-24.1),(25.24,-26.19),(22.84,-27.35),(20.16,-27.35),(17.76,-26.19),(16.09,-24.1),(15.5,-21.5),(16.09,-18.9),(17.76,-16.81),(20.16,-15.65),(22.84,-15.65),(25.24,-16.81),(26.91,-18.9)]
+P2 = [(-15.5,-21.5),(-16.09,-24.1),(-17.76,-26.19),(-20.16,-27.35),(-22.84,-27.35),(-25.24,-26.19),(-26.91,-24.1),(-27.5,-21.5),(-26.91,-18.9),(-25.24,-16.81),(-22.84,-15.65),(-20.16,-15.65),(-17.76,-16.81),(-16.09,-18.9)]
+P3 = [(-15.5,21.5),(-16.09,18.9),(-17.76,16.81),(-20.16,15.65),(-22.84,15.65),(-25.24,16.81),(-26.91,18.9),(-27.5,21.5),(-26.91,24.1),(-25.24,26.19),(-22.84,27.35),(-20.16,27.35),(-17.76,26.19),(-16.09,24.1)]
+P4 = [(27.5,21.5),(26.91,18.9),(25.24,16.81),(22.84,15.65),(20.16,15.65),(17.76,16.81),(16.09,18.9),(15.5,21.5),(16.09,24.1),(17.76,26.19),(20.16,27.35),(22.84,27.35),(25.24,26.19),(26.91,24.1)]
+def d2r(a) = a*pi/180
+def circ(cx, cy, r, n) = [(cx+r*cos(d2r(360*i/n)), cy+r*sin(d2r(360*i/n))) for i in range(n)]
+
+# ---- the disc and its four fragments: violet tops, deep violet sides ----
+nebula_reef__top = [extrude2d(P0, -0.5, 0), extrude2d(P1, 1.0, 1.5), extrude2d(P2, -1.5, -1), extrude2d(P3, 2.0, 2.5), extrude2d(P4, -0.5, 0)] | mat("nebulatop", color=(0.4,0.25,0.85), roughness=0.6)
+nebula_reef__side = [extrude2d(P0, -5, -0.5), extrude2d(P1, -0.5, 1.0), extrude2d(P2, -3, -1.5), extrude2d(P3, 0.5, 2.0), extrude2d(P4, -2, -0.5)] | vcolor(low=(0.7,0.7,0.8), high=(1,1,1), axis=z) | mat("nebulaside", color=(0.3,0.18,0.66), roughness=0.6)
+nebula_reef__rimglow = [extrude2d(P0, -0.75, -0.5), extrude2d(P1, 0.75, 1.0), extrude2d(P2, -1.75, -1.5), extrude2d(P3, 1.75, 2.0), extrude2d(P4, -0.75, -0.5)] | mat("rimglow", color=(0.94,0.4,0.58), emissive=(1,0.35,0.6), emissive_strength=1.2)
+# starlight specks and nebula swirls set into the tops (flat)
+nebula_reef__stars = [cyl(0.12+0.14*rand(i,1), 0.06, segs=6) | move((3+18*rand(i,2))*cos(i*2.39996), (3+18*rand(i,2))*sin(i*2.39996), -0.01) for i in range(46)] | mat("starlight", color=(1,0.95,0.85), emissive=(1,0.92,0.8), emissive_strength=1.5)
+def swirl(x, y, s, a) = tube([(x+s*(0.4+0.18*j)*cos(d2r(a+j*38)), y+s*(0.4+0.18*j)*sin(d2r(a+j*38)), 0) for j in range(14)], r=0.16) | scale(1, 1, 0.25)
+nebula_reef__swirls = [swirl(-6, 8, 2.0, 0), swirl(7, -7, 1.7, 120), swirl(-8, -7, 1.5, 240), swirl(5, 12, 1.4, 60), swirl(22, -21.5, 1.2, 30) | move(0, 0, 1.5), swirl(-21.5, 21.5, 1.2, 200) | move(0, 0, 2.5)] | mat("nebulaswirl", color=(0.6,0.45,1), emissive=(0.55,0.35,1), emissive_strength=1.0)
+
+# ---- undersides: dark rock with glowing veins, a small rock under each fragment ----
+_m0 = cone(1.5, 20, 15, segs=14) | align_z0(-19.6)
+_ml = [cone(0.5, 3+3*rand(i,1), 6+8*rand(i,2), segs=8) | align_z0(-4.6-(6+8*rand(i,2))) | move((6+9*rand(i,3))*cos(i*1.1+0.4), (6+9*rand(i,3))*sin(i*1.1+0.4), 0) for i in range(8)]
+_mt = cone(0.3, 2.5, 8, segs=8) | align_z0(-26.5) | move(1, -1, 0)
+nebula_reef__under = union([_m0, _mt]) | add(_ml) | remesh(0.8) | decimate(0.18) | intersect(extrude2d(circ(0, 0, 21.2, 28), -40, -4.6)) | flat() | vcolor(low=(0.6,0.6,0.7), high=(1,1,1), axis=z, ao=0.4) | mat("voidrock", color=(0.17,0.1,0.4), roughness=0.9)
+def frag(cx, cy, top, k) = union([cone(0.4, 5.2, 6+2*k, segs=9) | align_z0(top-6-2*k) | move(cx, cy, 0), cone(0.3, 2.4, 4+k, segs=7) | align_z0(top-4-k) | move(cx+2, cy-1.5, 0), cone(0.3, 2.2, 3.5+k, segs=7) | align_z0(top-3.5-k) | move(cx-2, cy+1.6, 0)])
+nebula_reef__underfrag = [frag(21.5, -21.5, -0.4, 1), frag(-21.5, -21.5, -2.9, 0), frag(-21.5, 21.5, 0.6, 2), frag(21.5, 21.5, -1.9, 1)] | remesh(0.55) | decimate(0.2) | intersect([extrude2d(circ(21.5, -21.5, 5.7, 14), -20, -0.4), extrude2d(circ(-21.5, -21.5, 5.7, 14), -20, -2.9), extrude2d(circ(-21.5, 21.5, 5.7, 14), -20, 0.6), extrude2d(circ(21.5, 21.5, 5.7, 14), -20, -1.9)]) | flat() | vcolor(low=(0.6,0.6,0.7), high=(1,1,1), axis=z, ao=0.4) | mat("voidrock", color=(0.17,0.1,0.4), roughness=0.9)
+def rz(z) = 20 - (-4.6 - z)/15*18.5
+nebula_reef__nodules = [sphere(0.6+0.5*rand(i,1), segs=8, rings=5) | move((rz(-6-11*rand(i,2))-0.3)*cos(i*2.1), (rz(-6-11*rand(i,2))-0.3)*sin(i*2.1), -6-11*rand(i,2)) for i in range(16)] | flat() | mat("veinglow", color=(0.94,0.4,0.58), emissive=(1,0.35,0.6), emissive_strength=1.6)
+def tendril(x, y, z, a, s) = tube(bezier([(x, y, z), (x+1.2*s*cos(d2r(a)), y+1.2*s*sin(d2r(a)), z-2.5*s), (x-0.6*s*cos(d2r(a)), y-0.6*s*sin(d2r(a)), z-5*s), (x+0.8*s*cos(d2r(a)), y+0.8*s*sin(d2r(a)), z-7.5*s)], segs=10), r=0.16*s)
+nebula_reef__tendrils = [tendril(20*cos(d2r(40)), 20*sin(d2r(40)), -5, 30, 1.2), tendril(20*cos(d2r(110)), 20*sin(d2r(110)), -5, 100, 1.0), tendril(20*cos(d2r(170)), 20*sin(d2r(170)), -5, 160, 1.3), tendril(20*cos(d2r(235)), 20*sin(d2r(235)), -5, 220, 1.1), tendril(20*cos(d2r(300)), 20*sin(d2r(300)), -5, 290, 1.2), tendril(21.5, -21.5, -4.5, 0, 0.8), tendril(-21.5, -21.5, -6.5, 90, 0.8), tendril(-21.5, 21.5, -3.5, 180, 0.9), tendril(21.5, 21.5, -6, 270, 0.8)] | smooth(50) | mat("tendril", color=(0.55,0.35,0.95), emissive=(0.4,0.2,0.8), emissive_strength=0.8)
+def ttip(x, y, z, a, s) = sphere(0.45*s, segs=10, rings=6) | move(x+0.8*s*cos(d2r(a)), y+0.8*s*sin(d2r(a)), z-7.5*s)
+nebula_reef__tendriltips = [ttip(20*cos(d2r(40)), 20*sin(d2r(40)), -5, 30, 1.2), ttip(20*cos(d2r(110)), 20*sin(d2r(110)), -5, 100, 1.0), ttip(20*cos(d2r(170)), 20*sin(d2r(170)), -5, 160, 1.3), ttip(20*cos(d2r(235)), 20*sin(d2r(235)), -5, 220, 1.1), ttip(20*cos(d2r(300)), 20*sin(d2r(300)), -5, 290, 1.2), ttip(21.5, -21.5, -4.5, 0, 0.8), ttip(-21.5, -21.5, -6.5, 90, 0.8), ttip(-21.5, 21.5, -3.5, 180, 0.9), ttip(21.5, 21.5, -6, 270, 0.8)] | mat("glowpink", color=(1,0.55,0.75), emissive=(1,0.4,0.7), emissive_strength=2.0)
+
+# ---- nebula coral on the rims: stalks with glowing tips, and anemone puffs ----
+def stalks(x, y, s, a) = union([tube([(x, y, -0.2), (x+0.2*s*cos(d2r(a)), y+0.2*s*sin(d2r(a)), 1.5*s), (x+0.5*s*cos(d2r(a)), y+0.5*s*sin(d2r(a)), 3.0*s)], r=0.22*s), tube([(x, y, 0.8*s), (x+1.0*s*cos(d2r(a+90)), y+1.0*s*sin(d2r(a+90)), 1.6*s), (x+1.3*s*cos(d2r(a+80)), y+1.3*s*sin(d2r(a+80)), 2.4*s)], r=0.17*s), tube([(x, y, 1.0*s), (x+0.9*s*cos(d2r(a-100)), y+0.9*s*sin(d2r(a-100)), 1.8*s), (x+1.1*s*cos(d2r(a-110)), y+1.1*s*sin(d2r(a-110)), 2.0*s)], r=0.15*s), tube([(x, y, 1.6*s), (x+0.7*s*cos(d2r(a+200)), y+0.7*s*sin(d2r(a+200)), 2.6*s), (x+0.8*s*cos(d2r(a+210)), y+0.8*s*sin(d2r(a+210)), 3.4*s)], r=0.14*s)])
+def tips(x, y, s, a) = union([sphere(0.42*s, segs=8, rings=5) | move(x+0.5*s*cos(d2r(a)), y+0.5*s*sin(d2r(a)), 3.0*s), sphere(0.34*s, segs=8, rings=5) | move(x+1.3*s*cos(d2r(a+80)), y+1.3*s*sin(d2r(a+80)), 2.4*s), sphere(0.3*s, segs=8, rings=5) | move(x+1.1*s*cos(d2r(a-110)), y+1.1*s*sin(d2r(a-110)), 2.0*s), sphere(0.3*s, segs=8, rings=5) | move(x+0.8*s*cos(d2r(a+210)), y+0.8*s*sin(d2r(a+210)), 3.4*s)])
+nebula_reef__corals = [stalks(19.5*cos(d2r(35)), 19.5*sin(d2r(35)), 1.3, 0), stalks(19.5*cos(d2r(125)), 19.5*sin(d2r(125)), 1.2, 60), stalks(19.5*cos(d2r(215)), 19.5*sin(d2r(215)), 1.4, 120), stalks(19.5*cos(d2r(310)), 19.5*sin(d2r(310)), 1.1, 200), stalks(25, -24.5, 0.9, 30) | move(0, 0, 1.5), stalks(-25, -24.5, 0.9, 150) | move(0, 0, -1), stalks(-25, 24.5, 1.0, 250) | move(0, 0, 2.5), stalks(25, 24.5, 0.9, 330)] | smooth(50) | mat("coralstalk", color=(0.45,0.2,0.6), emissive=(0.25,0.05,0.35), emissive_strength=0.6, roughness=0.5)
+nebula_reef__coraltips = [tips(19.5*cos(d2r(35)), 19.5*sin(d2r(35)), 1.3, 0), tips(19.5*cos(d2r(125)), 19.5*sin(d2r(125)), 1.2, 60), tips(19.5*cos(d2r(215)), 19.5*sin(d2r(215)), 1.4, 120), tips(19.5*cos(d2r(310)), 19.5*sin(d2r(310)), 1.1, 200), tips(25, -24.5, 0.9, 30) | move(0, 0, 1.5), tips(-25, -24.5, 0.9, 150) | move(0, 0, -1), tips(-25, 24.5, 1.0, 250) | move(0, 0, 2.5), tips(25, 24.5, 0.9, 330)] | mat("glowpink", color=(1,0.55,0.75), emissive=(1,0.4,0.7), emissive_strength=2.0)
+def anem(x, y, z, s) = union([sphere(0.8*s, segs=10, rings=6) | scale(1, 1, 0.7) | move(x, y, z+0.35*s)] ) | add(union([cone(0.12*s, 0.04*s, 1.0*s, segs=5) | align_z0(z+0.6*s) | rot(25*cos(k*1.2566), 25*sin(k*1.2566), 0) | move(x, y, 0) for k in range(5)]))
+nebula_reef__anemones = [anem(20*cos(d2r(60)), 20*sin(d2r(60)), 0, 1.3), anem(20.5*cos(d2r(100)), 20.5*sin(d2r(100)), 0, 1.0), anem(20*cos(d2r(160)), 20*sin(d2r(160)), 0, 1.1), anem(20.5*cos(d2r(240)), 20.5*sin(d2r(240)), 0, 1.2), anem(20*cos(d2r(290)), 20*sin(d2r(290)), 0, 1.0), anem(20.5*cos(d2r(335)), 20.5*sin(d2r(335)), 0, 0.9), anem(-24, -19, -1, 0.9), anem(24.5, 19, 0, 0.8)] | smooth(45) | mat("anemone", color=(0.35,0.85,0.95), emissive=(0.2,0.7,0.9), emissive_strength=1.2, roughness=0.4)
+
+# ---- floating orbs ----
+nebula_reef__orbs = [sphere(0.9, segs=16, rings=10) | move(-14, 16, 9), sphere(0.6, segs=14, rings=8) | move(12, -17, 8), sphere(1.2, segs=18, rings=10) | move(-19, -8, 11), sphere(0.7, segs=14, rings=8) | move(8, 18, 12), sphere(0.5, segs=12, rings=8) | move(-25, 23, 8)] | mat("orbglow", color=(1,0.85,0.95), emissive=(1,0.6,0.85), emissive_strength=1.8)
+nebula_reef__orbring = torus(1.9, 0.1, segs=32, rings=5) | rot(20, 10, 0) | move(-19, -8, 11) | mat("nebulaswirl", color=(0.6,0.45,1), emissive=(0.55,0.35,1), emissive_strength=1.0)
+
+# ---- colliders (the four big rim corals) ----
+def colat(a, r, sx, sy, sz) = box(sx, sy, sz) | move(r*cos(d2r(a)), r*sin(d2r(a)), sz/2)
+nebula_reef__col_1 = colat(35, 19.5, 2.8, 2.8, 4.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+nebula_reef__col_2 = colat(125, 19.5, 2.6, 2.6, 3.9) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+nebula_reef__col_3 = colat(215, 19.5, 3.0, 3.0, 4.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+nebula_reef__col_4 = colat(310, 19.5, 2.4, 2.4, 3.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+nebula_reef__col_5 = box(2.0, 2.0, 3.0) | move(25, -24.5, 3.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+nebula_reef__col_6 = box(2.0, 2.0, 3.0) | move(-25, -24.5, 0.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+nebula_reef__col_7 = box(2.2, 2.2, 3.2) | move(-25, 24.5, 4.1) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+nebula_reef__col_8 = box(2.0, 2.0, 3.0) | move(25, 24.5, 1.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+
+# ---- platform: a glowing nebula puff (unit square top at Z = 0) ----
+def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]
+SQ = rsq(0.12)
+plat_nebula_reef__top = extrude2d(SQ, -0.25, 0) | mat("pufftop", color=(0.72,0.55,1), emissive=(0.5,0.3,0.9), emissive_strength=0.5, roughness=0.6)
+_cp = [sphere(0.5, segs=14, rings=8) | move(0.52*cos(i*pi/3), 0.52*sin(i*pi/3), -0.45) for i in range(6)] | add(sphere(0.72, segs=16, rings=10) | move(0, 0, -0.62))
+_edge = [sphere(0.27, segs=10, rings=6) | move((i%4)*0.5-0.75, 0.78, -0.22) for i in range(4)] | add([sphere(0.27, segs=10, rings=6) | move((i%4)*0.5-0.75, -0.78, -0.22) for i in range(4)]) | add([sphere(0.27, segs=10, rings=6) | move(0.78, (i%4)*0.5-0.75, -0.22) for i in range(4)]) | add([sphere(0.27, segs=10, rings=6) | move(-0.78, (i%4)*0.5-0.75, -0.22) for i in range(4)])
+plat_nebula_reef__puff = _cp | add(_edge) | remesh(0.07) | decimate(0.2) | bisect(normal=(0,0,1), offset=-0.12) | smooth(60) | vcolor(low=(0.75,0.5,0.85), high=(1,1,1), axis=z) | mat("nebulapuff", color=(0.78,0.5,1), emissive=(0.6,0.25,0.9), emissive_strength=0.8, roughness=0.6)
+plat_nebula_reef__sparks = [sphere(0.07, segs=8, rings=5) | move(0.9*cos(i*1.7), 0.9*sin(i*1.7), -0.3-0.6*rand(i,3)) for i in range(7)] | mat("starlight", color=(1,0.95,0.85), emissive=(1,0.92,0.8), emissive_strength=1.5)

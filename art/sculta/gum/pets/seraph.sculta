@@ -1,0 +1,30 @@
+# Gum Seraph (Core egg, legendary): a round cream angel in a little gold-trimmed robe, with a floating glowing golden halo,
+# two pairs of white feathered wings tipped in glowing gold, and a glowing gold heart on its chest.
+# Z up, front faces -Y. Origin at the middle of the body, hem at Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=12,rings=7) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=12,rings=7) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+def smile(y=0, z=0, w=0.08) = torus(w,0.022,segs=14,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,y,z)
+def blush(x=0, y=0, z=0, r=0.08) = sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(x,y,z) | add(sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(-x,y,z))
+seraph__body = revolve([(0,-1),(0.62,-1.0),(0.72,-0.9),(0.66,-0.5),(0.52,-0.15),(0.38,0.12),(0,0.15)], segs=28) | add(sphere(0.48,segs=22,rings=12) | move(0,-0.05,0.4))
+  | add(tube([(0.4,-0.05,-0.05),(0.55,-0.2,-0.3),(0.4,-0.4,-0.4)], r=0.1)) | add(tube([(-0.4,-0.05,-0.05),(-0.55,-0.2,-0.3),(-0.4,-0.4,-0.4)], r=0.1))
+  | add(sphere(0.11,segs=10,rings=6) | move(0.37,-0.43,-0.4)) | add(sphere(0.11,segs=10,rings=6) | move(-0.37,-0.43,-0.4))
+  | add(torus(0.09,0.04,segs=12,rings=5) | rot(90,0,0) | bisect(normal=(0,0,-1), offset=0) | move(0,-0.02,0.86)) | add(sphere(0.07,segs=8,rings=5) | move(0.09,-0.02,0.88))
+  | decimate(0.75) | smooth(45) | vcolor(low=(0.93,0.92,0.88), high=(1,1,1), axis=z) | mat("seraphcream", color=(1,0.98,0.86), roughness=0.5)
+seraph__trim = torus(0.69,0.05,segs=24,rings=4) | move(0,0,-0.93) | add(torus(0.4,0.05,segs=20,rings=4) | move(0,0,0.07)) | add(torus(0.625,0.045,segs=22,rings=4) | move(0,0,-0.4))
+  | mat("seraphgold", color=(1,0.83,0.23), metallic=0.8, roughness=0.3)
+_fe = sphere(0.1,segs=8,rings=5) | scale(0.8,0.22,4.4) | align_z0(-0.05)
+_tip = sphere(0.075,segs=6,rings=3) | scale(1,0.5,1.8) | flat()
+_uw = [_fe | scale(1,1,1.0-0.12*k) | rot(0,35+16*k,0) for k in range(5)]
+_lw = [_fe | scale(0.8,1,0.6-0.08*k) | rot(0,95+18*k,0) for k in range(3)]
+_ut = [_tip | move(0,0,0.85*(1.0-0.12*k)) | rot(0,35+16*k,0) for k in range(5)]
+_lt = [_tip | scale(0.8,0.8,0.8) | move(0,0,0.85*(0.6-0.08*k)) | rot(0,95+18*k,0) for k in range(3)]
+seraph__wings = union(_uw) | add(union(_lw)) | rot(-25,0,0) | move(0.2,0.42,0.05) | add(union(_uw) | add(union(_lw)) | mirror(x) | rot(-25,0,0) | move(-0.2,0.42,0.05))
+  | decimate(0.38) | smooth(40) | vcolor(low=(0.92,0.9,0.85), high=(1,1,1), axis=z) | mat("seraphwing", color=(1,1,0.97), roughness=0.5)
+seraph__glow = torus(0.34,0.055,segs=24,rings=5) | rot(-12,0,0) | move(0,0.02,1.13)
+  | add(union(_ut) | add(union(_lt)) | rot(-25,0,0) | move(0.2,0.42,0.05)) | add(union(_ut) | add(union(_lt)) | mirror(x) | rot(-25,0,0) | move(-0.2,0.42,0.05))
+  | add(sphere(0.08,segs=10,rings=6) | scale(1,0.5,1) | move(0.055,-0.58,-0.28) | add(sphere(0.08,segs=10,rings=6) | scale(1,0.5,1) | move(-0.055,-0.58,-0.28)) | add(cone(0.11,0.0,0.15,segs=10) | scale(1,0.45,1) | rot(180,0,0) | move(0,-0.58,-0.36)))
+  | mat("seraphglow", color=(1,0.85,0.3), emissive=(1,0.75,0.2))
+seraph__eyes = eyes(0.18,-0.46,0.45,0.09) | add(smile(-0.52,0.3,0.06)) | mat("eyeblack", color=(0.08,0.05,0.03), roughness=0.15)
+seraph__shine = shines(0.18,-0.46,0.45,0.09) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+seraph__blush = blush(0.3,-0.4,0.3,0.07) | mat("blush", color=(1,0.6,0.6), roughness=0.6)

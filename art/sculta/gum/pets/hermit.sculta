@@ -1,0 +1,22 @@
+# Hermit Crab (Seashell egg, common): an orange crab peeking out of a cream spiral shell on its back.
+# Z up, front faces -Y. Origin at the middle of the body, feet at Z = -1.
+units("m")
+def eye(x=0, y=0, z=0, r=0.1) = sphere(r,segs=14,rings=8) | move(x,y,z)
+
+# the shell: a stepped whorl tilted so its spire points up and back, with an orange spiral ridge
+_prof = [(0.0,-0.5),(0.45,-0.48),(0.72,-0.36),(0.84,-0.18),(0.86,0.0),(0.793,0.1),(0.722,0.2),(0.647,0.3),(0.568,0.4),(0.484,0.5),(0.396,0.6),(0.303,0.7),(0.206,0.8),(0.11,0.9),(0.04,0.97),(0.0,0.99)]
+_hel = [((0.86*(1-0.9*i/40)*(1+0.225*i/40)+0.025)*cos(i*pi/5), (0.86*(1-0.9*i/40)*(1+0.225*i/40)+0.025)*sin(i*pi/5), 0.9*i/40) for i in range(41)]
+hermit__shell = revolve(_prof, segs=26) | smooth(50) | vcolor(low=(0.85,0.8,0.75), high=(1,1,1), axis=z) | rot(-40,0,0) | move(0,0.38,0.05) | mat("shellcream", color=(1,0.85,0.66), roughness=0.45)
+hermit__stripe = tube(_hel, r=0.06) | smooth(60) | rot(-40,0,0) | move(0,0.38,0.05) | mat("crabstripe", color=(1,0.54,0.36), roughness=0.5)
+
+# the crab: a round head-body poking out the front, little legs, two claws and eye stalks
+_claw = sphere(0.22,segs=14,rings=8) | scale(1,1.2,0.8) | add(sphere(0.14,segs=12,rings=6) | scale(0.7,1.4,0.6) | move(0.1,-0.2,0.08)) | add(sphere(0.12,segs=12,rings=6) | scale(0.6,1.3,0.5) | move(-0.08,-0.2,-0.05))
+_leg = tube([(0,0,0),(0.25,-0.05,-0.15),(0.42,-0.05,-0.42)], r=0.06)
+hermit__body = sphere(0.55,segs=20,rings=10) | scale(1.15,0.95,0.8) | move(0,-0.42,-0.42)
+  | add(_claw | rot(0,0,-15) | move(0.55,-0.88,-0.55)) | add(_claw | mirror(x) | rot(0,0,15) | move(-0.55,-0.88,-0.55))
+  | add(_leg | move(0.45,-0.25,-0.55)) | add(_leg | rot(0,0,-25) | move(0.42,0.0,-0.55)) | add(_leg | mirror(x) | move(-0.45,-0.25,-0.55)) | add(_leg | mirror(x) | rot(0,0,25) | move(-0.42,0.0,-0.55))
+  | add(tube([(0.18,-0.65,-0.15),(0.22,-0.72,0.15)], r=0.05)) | add(tube([(-0.18,-0.65,-0.15),(-0.22,-0.72,0.15)], r=0.05))
+  | decimate(0.65) | smooth(45) | vcolor(low=(0.8,0.75,0.75), high=(1,1,1), axis=z) | mat("crabred", color=(1,0.54,0.36), roughness=0.5)
+hermit__eyes = eye(0.22,-0.74,0.24,0.13) | add(eye(-0.22,-0.74,0.24,0.13)) | mat("eyewhite", color=(1,1,1), roughness=0.3)
+hermit__pupils = eye(0.22,-0.84,0.25,0.075) | add(eye(-0.22,-0.84,0.25,0.075)) | add(torus(0.1,0.02,segs=14,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,-0.94,-0.36)) | mat("eyeblack", color=(0.05,0.03,0.04), roughness=0.15)
+hermit__blush = sphere(0.07,segs=10,rings=6) | scale(1,0.4,0.7) | move(0.34,-0.9,-0.32) | add(sphere(0.07,segs=10,rings=6) | scale(1,0.4,0.7) | move(-0.34,-0.9,-0.32)) | mat("blush", color=(1,0.45,0.5), roughness=0.6)

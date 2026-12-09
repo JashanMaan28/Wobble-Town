@@ -1,0 +1,30 @@
+# Ink Octopus (Seashell egg, epic): a purple octopus with a tall head, eight curling tentacles with pale suckers and glowing spots.
+# Z up, front faces -Y. Origin at the middle of the body, tentacles touch Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+def smile(y=0, z=0, w=0.08) = torus(w,0.022,segs=14,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,y,z)
+# a tentacle is a tapering sweep along a shrinking spiral in its own (out, up) plane, turned to azimuth a (degrees, -90 = front)
+_c = [(0.16*cos(i*pi/5),0.16*sin(i*pi/5)) for i in range(10)]
+def rho(t) = 0.6*(1-0.5*t)
+def ang(t) = (165+250*t)*pi/180
+def dd(t) = 0.8+rho(t)*cos(ang(t))
+def zz(t) = -0.4+rho(t)*sin(ang(t))
+def tent(a) = sweep(_c, [(dd(i/13)*cos(a*pi/180), dd(i/13)*sin(a*pi/180), zz(i/13)) for i in range(14)], scale_end=0.3) | add(sphere(0.05,segs=8,rings=5) | move(dd(1)*cos(a*pi/180), dd(1)*sin(a*pi/180), zz(1)))
+def sdd(t) = dd(t)-0.14*(1-0.7*t)*cos(ang(t))
+def szz(t) = zz(t)-0.14*(1-0.7*t)*sin(ang(t))
+def suck(a, t) = sphere(0.045,segs=6,rings=4) | move(sdd(t)*cos(a*pi/180), sdd(t)*sin(a*pi/180), szz(t))
+def sucks(a) = suck(a,0.5) | add(suck(a,0.75))
+# head: centre (0,0.05,0.22), radii (0.7,0.665,0.805); hs(az, el) puts a glowing spot on its surface
+def hs(az, el, r=0.085) = sphere(r,segs=8,rings=5) | move(0.7*cos(el*pi/180)*cos(az*pi/180), 0.05+0.665*cos(el*pi/180)*sin(az*pi/180), 0.22+0.805*sin(el*pi/180))
+
+octo__body = sphere(0.7,segs=24,rings=14) | scale(1,0.95,1.15) | move(0,0.05,0.22)
+  | add(tent(-67.5)) | add(tent(-22.5)) | add(tent(22.5)) | add(tent(67.5)) | add(tent(112.5)) | add(tent(157.5)) | add(tent(202.5)) | add(tent(247.5))
+  | decimate(0.5) | smooth(45) | vcolor(low=(0.78,0.75,0.85), high=(1,1,1), axis=z) | mat("octopurple", color=(0.8,0.36,0.91), roughness=0.45)
+octo__suckers = sucks(-67.5) | add(sucks(-22.5)) | add(sucks(22.5)) | add(sucks(67.5)) | add(sucks(112.5)) | add(sucks(157.5)) | add(sucks(202.5)) | add(sucks(247.5))
+  | mat("octopale", color=(0.95,0.85,0.98), roughness=0.5)
+octo__glow = hs(-20,55) | add(hs(200,55)) | add(hs(90,45,0.1)) | add(hs(20,20)) | add(hs(160,20)) | add(hs(60,10,0.07)) | add(hs(120,10,0.07)) | add(hs(90,78,0.07)) | add(hs(-45,30,0.06)) | add(hs(225,30,0.06))
+  | mat("octoglow", color=(0.97,0.85,0.98), emissive=(0.85,0.55,0.95))
+octo__eyes = eyes(0.25,-0.6,0.15,0.12) | mat("eyeblack", color=(0.05,0.03,0.04), roughness=0.15)
+octo__shine = shines(0.25,-0.6,0.15,0.12) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+octo__mouth = smile(-0.66,-0.08,0.07) | add(sphere(0.08,segs=10,rings=6) | scale(1,0.4,0.6) | move(0.42,-0.55,-0.05)) | add(sphere(0.08,segs=10,rings=6) | scale(1,0.4,0.6) | move(-0.42,-0.55,-0.05)) | mat("octocheek", color=(1,0.45,0.7), roughness=0.5)

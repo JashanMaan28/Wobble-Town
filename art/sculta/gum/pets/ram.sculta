@@ -1,0 +1,32 @@
+# Snow Ram (Blizzard egg, uncommon): a fluffy white woolly ram with a slate-blue face, big curled ice-blue horns and
+# stubby legs.
+# Z up, front faces -Y. Origin at the middle of the body, hooves at Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=12,rings=7) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=12,rings=7) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+def smile(y=0, z=0, w=0.08) = torus(w,0.022,segs=14,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,y,z)
+def blush(x=0, y=0, z=0, r=0.08) = sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(x,y,z) | add(sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(-x,y,z))
+def wb(az, el, r=0.32) = sphere(r,segs=10,rings=6) | move(0.7*cos(el*pi/180)*cos(az*pi/180), 0.15+0.8*cos(el*pi/180)*sin(az*pi/180), -0.1+0.58*sin(el*pi/180))
+ram__wool = sphere(0.72,segs=20,rings=10) | scale(1.0,1.12,0.85) | move(0,0.15,-0.1)
+  | add(wb(0,50)) | add(wb(72,50)) | add(wb(144,50)) | add(wb(216,50)) | add(wb(288,50)) | add(wb(0,90,0.3))
+  | add(wb(22.5,10)) | add(wb(67.5,10)) | add(wb(112.5,10)) | add(wb(157.5,10)) | add(wb(202.5,10)) | add(wb(247.5,10)) | add(wb(292.5,10)) | add(wb(337.5,10))
+  | add(wb(0,-28,0.28)) | add(wb(45,-28,0.28)) | add(wb(90,-28,0.28)) | add(wb(135,-28,0.28)) | add(wb(180,-28,0.28)) | add(wb(225,-28,0.28)) | add(wb(270,-28,0.28)) | add(wb(315,-28,0.28))
+  | add(sphere(0.16,segs=10,rings=6) | move(0,-0.68,0.72)) | add(sphere(0.13,segs=10,rings=6) | move(0.14,-0.6,0.68)) | add(sphere(0.13,segs=10,rings=6) | move(-0.14,-0.6,0.68))
+  | decimate(0.45) | smooth(60) | vcolor(low=(0.8,0.84,0.9), high=(1,1,1), axis=z) | mat("wool", color=(0.97,0.98,0.99), roughness=0.8)
+_leg = cyl(0.14,0.42,segs=10) | move(0,0,-0.77)
+ram__face = sphere(0.38,segs=18,rings=10) | scale(0.9,1.1,1) | move(0,-0.74,0.32)
+  | add(_leg | move(0.36,-0.3,0)) | add(_leg | move(-0.36,-0.3,0)) | add(_leg | move(0.36,0.55,0)) | add(_leg | move(-0.36,0.55,0))
+  | add(sphere(0.12,segs=10,rings=6) | scale(1.4,0.5,0.7) | rot(0,-30,0) | move(0.36,-0.62,0.3)) | add(sphere(0.12,segs=10,rings=6) | scale(1.4,0.5,0.7) | rot(0,30,0) | move(-0.36,-0.62,0.3))
+  | smooth(45) | mat("ramface", color=(0.62,0.71,0.82), roughness=0.55)
+ram__hooves = cyl(0.15,0.1,segs=10) | move(0.36,-0.3,-0.95) | add(cyl(0.15,0.1,segs=10) | move(-0.36,-0.3,-0.95)) | add(cyl(0.15,0.1,segs=10) | move(0.36,0.55,-0.95)) | add(cyl(0.15,0.1,segs=10) | move(-0.36,0.55,-0.95))
+  | add(sphere(0.04,segs=8,rings=5) | move(0.06,-1.15,0.2)) | add(sphere(0.04,segs=8,rings=5) | move(-0.06,-1.15,0.2))
+  | mat("hoof", color=(0.3,0.34,0.42), roughness=0.5)
+# horns: a tapering sweep around a shrinking spiral in the side (y, z) plane, starting on top of the head and curling back, down and forward
+_c = [(0.14*cos(i*pi/5),0.14*sin(i*pi/5)) for i in range(10)]
+def hr(t) = 0.34*(1-0.5*t)
+def ha(t) = (115-340*t)*pi/180
+_horn = sweep(_c, [(0.22+0.4*i/16, -0.58+hr(i/16)*cos(ha(i/16)), 0.4+hr(i/16)*sin(ha(i/16))) for i in range(17)], scale_end=0.3)
+ram__horns = _horn | add(_horn | mirror(x)) | decimate(0.65) | smooth(45) | vcolor(low=(0.8,0.85,0.95), high=(1,1,1), axis=z) | mat("hornblue", color=(0.45,0.75,0.99), roughness=0.4)
+ram__eyes = eyes(0.15,-1.06,0.4,0.075) | add(smile(-1.13,0.15,0.06)) | mat("eyeblack", color=(0.05,0.03,0.04), roughness=0.15)
+ram__shine = shines(0.15,-1.06,0.4,0.075) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+ram__blush = blush(0.24,-1.0,0.2,0.06) | mat("blush", color=(1,0.6,0.7), roughness=0.6)

@@ -1,0 +1,27 @@
+# Star Jelly (Lunar egg, epic): a pale-pink jellyfish with a scalloped bell, glowing stars in a ring over its dome, four
+# frilly oral arms and eight long wavy trailing tendrils.
+# Z up, front faces -Y. Origin at the middle of the body, tendrils end at Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=12,rings=7) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=12,rings=7) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+def smile(y=0, z=0, w=0.08) = torus(w,0.022,segs=14,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,y,z)
+def blush(x=0, y=0, z=0, r=0.08) = sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(x,y,z) | add(sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(-x,y,z))
+# bell: roughly an ellipsoid with centre (0,0,0.1) and radii (0.9,0.9,0.85); st(az, el, s) lays a five-point star flat on it
+_star = extrude2d([((0.1275+0.0525*cos(k*pi))*cos((90+36*k)*pi/180), (0.1275+0.0525*cos(k*pi))*sin((90+36*k)*pi/180)) for k in range(10)], -0.03, 0.035)
+def st(az, el, s=1) = _star | scale(s,s,s) | rot(0,90-el,0) | rot(0,0,az) | move(0.9*cos(el*pi/180)*cos(az*pi/180), 0.9*cos(el*pi/180)*sin(az*pi/180), 0.1+0.85*sin(el*pi/180))
+jelly__body = revolve([(0,0.95),(0.2,0.94),(0.38,0.9),(0.53,0.83),(0.65,0.74),(0.75,0.62),(0.82,0.48),(0.87,0.33),(0.9,0.18),(0.9,0.05),(0.86,-0.06),(0.74,-0.1),(0.5,-0.06),(0.25,-0.03),(0,-0.02)], segs=32)
+  | smooth(50) | vcolor(low=(0.9,0.85,0.9), high=(1,1,1), axis=z) | mat("jellypink", color=(1,0.87,0.92), roughness=0.3, emissive=(0.12,0.06,0.09))
+def wav(a, r0, k, n) = (r0+0.06*sin(k*1.5+a))
+def tend(a, r0=0.6) = tube([(wav(a,r0,k,9)*cos(a*pi/180), wav(a,r0,k,9)*sin(a*pi/180), -0.06-0.9*k/9) for k in range(10)], r=0.035)
+_arm = [(0.035*cos(i*pi/4),0.1*sin(i*pi/4)) for i in range(8)]
+def oral(a) = sweep(_arm, [((0.2+0.07*sin(k*1.3))*cos(a*pi/180), (0.2+0.07*sin(k*1.3))*sin(a*pi/180), -0.05-0.8*k/9) for k in range(10)], scale_end=0.4)
+jelly__tendrils = tend(22.5) | add(tend(67.5)) | add(tend(112.5)) | add(tend(157.5)) | add(tend(202.5)) | add(tend(247.5)) | add(tend(292.5)) | add(tend(337.5))
+  | add([sphere(0.13,segs=10,rings=5) | scale(1,1,0.6) | move(0.84*cos(k*pi/7), 0.84*sin(k*pi/7), -0.06) for k in range(14)])
+  | decimate(0.4) | smooth(45) | mat("jellyrose", color=(0.97,0.51,0.67), roughness=0.4)
+jelly__arms = oral(45) | add(oral(135)) | add(oral(225)) | add(oral(315)) | smooth(45) | mat("jellyfrill", color=(1,0.72,0.84), roughness=0.4, emissive=(0.15,0.05,0.1))
+jelly__glow = st(0,90,1.3) | add(st(-54,50)) | add(st(18,50)) | add(st(90,50)) | add(st(162,50)) | add(st(234,50))
+  | add(sphere(0.04,segs=6,rings=4) | move(0.9*cos(55*pi/180)*cos(-18*pi/180), 0.9*cos(55*pi/180)*sin(-18*pi/180), 0.1+0.85*sin(55*pi/180)))
+  | mat("starglow", color=(1,0.95,0.75), emissive=(1,0.75,0.45), roughness=0.3)
+jelly__eyes = eyes(0.25,-0.8,0.35,0.11) | add(smile(-0.88,0.18,0.07)) | mat("eyeblack", color=(0.08,0.03,0.06), roughness=0.15)
+jelly__shine = shines(0.25,-0.8,0.35,0.11) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+jelly__blush = blush(0.45,-0.75,0.2,0.08) | mat("blush", color=(1,0.55,0.7), roughness=0.6)

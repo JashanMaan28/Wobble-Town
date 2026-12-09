@@ -1,0 +1,21 @@
+# Lunar egg: a pale-lavender moon egg dotted with violet craters, a glowing gold star on the front and a little glowing
+# crescent moon.
+# Z up, front faces -Y. Centred at the origin, Z from -2.2 to 2.2.
+units("m")
+# the egg: r(z) = 1.7*sqrt(1-(z/2.2)^2)*(1-0.08*z/2.2), 3.4 wide and 4.4 tall, a little fuller below the middle
+def er(z) = 1.7*sqrt(max(0,1-(z/2.2)*(z/2.2)))*(1-0.08*z/2.2)
+# on(az, z, d): the point on the surface at azimuth az (degrees, -90 = front) and height z, pushed out by d
+def ox(az, z, d=0) = (er(z)+d)*cos(az*pi/180)
+def oy(az, z, d=0) = (er(z)+d)*sin(az*pi/180)
+# lay(m, az, z): turn a flat decal (lying in XY, facing +Z) to face out of the surface there and put it on
+def lay(m, az, z, d=0) = m | rot(0,90-asin(z/2.2)*180/pi*0.85,0) | rot(0,0,az) | move(ox(az,z,d), oy(az,z,d), z)
+egg_lunar__shell = revolve([(er(-2.2+4.4*i/20), -2.2+4.4*i/20) for i in range(21)], segs=32)
+  | smooth(50) | vcolor(low=(0.85,0.82,0.9), high=(1,1,1), axis=z) | mat("moonlav", color=(0.9,0.86,1), roughness=0.55)
+_crater = torus(0.26,0.07,segs=14,rings=4) | scale(1,1,0.8) | add(sphere(0.25,segs=10,rings=4) | scale(1,1,0.15))
+egg_lunar__craters = lay(_crater, -50, 0.9) | add(lay(_crater | scale(0.7,0.7,0.7), -130, -0.6)) | add(lay(_crater | scale(1.2,1.2,1.2), 40, -0.2)) | add(lay(_crater | scale(0.6,0.6,0.6), 100, 1.2))
+  | add(lay(_crater | scale(0.9,0.9,0.9), 160, 0.2)) | add(lay(_crater | scale(0.55,0.55,0.55), -95, -1.4)) | add(lay(_crater | scale(0.75,0.75,0.75), -170, -1.1)) | add(lay(_crater | scale(0.5,0.5,0.5), 10, 1.5))
+  | decimate(0.5) | smooth(40) | mat("craterviolet", color=(0.52,0.37,0.97), roughness=0.6)
+_star = extrude2d([((0.27+0.17*cos(k*pi))*cos((90+36*k)*pi/180), (0.27+0.17*cos(k*pi))*sin((90+36*k)*pi/180)) for k in range(10)], -0.07, 0.07)
+_moon = cyl(0.32,0.12,segs=24) | cut(cyl(0.28,0.3,segs=24) | move(0.14,0.08,0))
+egg_lunar__glow = lay(_star, -100, 0.15, 0.0) | add(lay(_moon | rot(0,0,30), -20, 1.25, 0.0)) | add(lay(sphere(0.07,segs=6,rings=4), -150, 0.8)) | add(lay(sphere(0.06,segs=6,rings=4), 80, -0.9)) | add(lay(sphere(0.08,segs=6,rings=4), 130, 0.9)) | add(lay(sphere(0.06,segs=6,rings=4), -60, -0.7))
+  | mat("lunarglow", color=(1,0.92,0.55), emissive=(1,0.8,0.3))

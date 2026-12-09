@@ -1,5 +1,6 @@
 // The avatar shop: the items you unlock with Wobux, and what each costs. Shared by the server (which sells them and
 // strips them from the look of anyone who doesn't own them) and the client (the Locker and the item lists).
+// Minigame passes are sold here too (slot 'gumpass': Wobble Gum's), bought and owned the same way but never worn.
 //
 // The items are modelled in Sculta (art/sculta/avatar, built into public/avatar/plus/*.glb). Every item that was
 // in the game before the shop stays free.
@@ -9,9 +10,12 @@ export type ShopSlot = 'hat' | 'faceAcc' | 'neck' | 'shoulder' | 'back' | 'pkg';
 
 export const SHOP_SLOTS: readonly ShopSlot[] = ['hat', 'faceAcc', 'neck', 'shoulder', 'back', 'pkg'];
 
+/** a pass for a minigame: bought with Wobux like an item, never worn */
+export type PassSlot = 'gumpass';
+
 export interface ShopItem {
     id: string;
-    slot: ShopSlot;
+    slot: ShopSlot | PassSlot;
     name: string;
     /** in Wobux */
     price: number;
@@ -19,7 +23,7 @@ export interface ShopItem {
     tier: 'common' | 'rare' | 'epic' | 'legendary';
 }
 
-const T = (slot: ShopSlot, tier: ShopItem['tier'], list: [string, string, number][]): ShopItem[] => list.map(([id, name, price]) => ({ id, slot, name, price, tier }));
+const T = (slot: ShopSlot | PassSlot, tier: ShopItem['tier'], list: [string, string, number][]): ShopItem[] => list.map(([id, name, price]) => ({ id, slot, name, price, tier }));
 
 export const SHOP_ITEMS: readonly ShopItem[] = [
     // ---- hats ----
@@ -58,6 +62,10 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
     // ---- packages: whole characters ----
     ...T('pkg', 'epic', [['mecha', 'Mecha Bot', 3000], ['knight', 'Iron Knight', 2800], ['astro', 'Space Explorer', 2500]]),
     ...T('pkg', 'rare', [['rex', 'Rex Suit', 1800], ['pumpkin', 'Pumpkin Jack', 1500], ['bones', 'Bone Buddy', 1500], ['ginger', 'Gingerbread', 1200], ['snowpal', 'Snowpal', 1200]]),
+    // ---- Wobble Gum passes (games/gum: what each does is in pets.ts GUM_PASSES) ----
+    ...T('gumpass', 'legendary', [
+        ['gum_fast', 'Fast Summon', 1000], ['gum_x10', 'Summon 10x', 1000], ['gum_luck', 'Extra Luck', 1000], ['gum_trash', 'Auto Pet Delete', 1000], ['gum_auto', 'Auto Summon', 1000],
+    ]),
 ];
 
 export const SHOP: ReadonlyMap<string, ShopItem> = new Map(SHOP_ITEMS.map((i) => [i.id, i]));

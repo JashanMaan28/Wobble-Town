@@ -1,0 +1,63 @@
+# Mushroom Grove (World 2, island 3): the island IS a giant red toadstool. The lawn is the flat top of its spotted
+# cap, gills fan out underneath and a thick cream stem (with a skirt, bracket fungi and dangling mycelium) hangs below.
+# The two raised pads are smaller toadstools on their own stems; little mushrooms and glowing spores ring the rim.
+# Also the bouncy mushroom-cap platform. Frame: pad point (u, v) is Sculta (u, -v); lawn top at Z = 0.
+units("m")
+P0 = [(24,0),(23.64,-4.17),(22.55,-8.21),(20.78,-12),(18.39,-15.43),(15.43,-18.39),(12,-20.78),(8.21,-22.55),(4.17,-23.64),(0,-24),(-4.17,-23.64),(-8.21,-22.55),(-12,-20.78),(-15.43,-18.39),(-18.39,-15.43),(-20.78,-12),(-22.55,-8.21),(-23.64,-4.17),(-24,0),(-23.64,4.17),(-22.55,8.21),(-20.78,12),(-18.39,15.43),(-15.43,18.39),(-12,20.78),(-8.21,22.55),(-4.17,23.64),(0,24),(4.17,23.64),(8.21,22.55),(12,20.78),(15.43,18.39),(18.39,15.43),(20.78,12),(22.55,8.21),(23.64,4.17)]
+P1 = [(-8,-13),(-8.24,-14.55),(-8.95,-15.94),(-10.06,-17.05),(-11.45,-17.76),(-13,-18),(-14.55,-17.76),(-15.94,-17.05),(-17.05,-15.94),(-17.76,-14.55),(-18,-13),(-17.76,-11.45),(-17.05,-10.06),(-15.94,-8.95),(-14.55,-8.24),(-13,-8),(-11.45,-8.24),(-10.06,-8.95),(-8.95,-10.06),(-8.24,-11.45)]
+P2 = [(17,14),(16.76,12.63),(16.06,11.43),(15,10.54),(13.69,10.06),(12.31,10.06),(11,10.54),(9.94,11.43),(9.24,12.63),(9,14),(9.24,15.37),(9.94,16.57),(11,17.46),(12.31,17.94),(13.69,17.94),(15,17.46),(16.06,16.57),(16.76,15.37)]
+def d2r(a) = a*pi/180
+
+# ---- the giant cap: flat red top (the lawn), red sides, white spots set into the top ----
+mushroom_grove__cap = extrude2d(P0, -4, 0) | bevel(top_rim, 0.25, segs=2) | vcolor(low=(0.78,0.78,0.78), high=(1,1,1), axis=z) | mat("capred", color=(0.91,0.31,0.31), roughness=0.55)
+def spot(x, y, r) = cyl(r, 0.12, segs=16) | move(x, y, -0.05)
+mushroom_grove__spots = [spot(-6, 6, 2.2), spot(5, -6, 1.6), spot(-2, -20, 1.8), spot(8, 19, 2.0), spot(-19, -6, 1.4), spot(-9, 17.5, 1.7), spot(19, -11, 1.9), spot(-21, 8, 1.3), spot(3, 9, 1.2), spot(-15, -18, 1.1), spot(15, 3, 1.0), spot(-8, -6, 1.3), spot(21, 7, 1.0), spot(-3, 20.5, 1.1), spot(12, -16, 1.2)] | mat("spotwhite", color=(1,0.97,0.93), roughness=0.6)
+
+# ---- underneath: gill dome, gills, stem with a skirt, bracket fungi, mycelium ----
+mushroom_grove__gilldome = revolve([(0,-3.9),(23.4,-3.9),(22.2,-4.8),(19,-5.9),(14,-6.9),(9,-7.6),(6,-7.9),(0,-7.9)], segs=48) | smooth(40) | mat("gill", color=(0.93,0.8,0.7), roughness=0.8)
+_gill = extrude2d([(7,-3.95),(23.2,-3.95),(22.8,-4.9),(19,-6.3),(14,-7.3),(9,-8.0),(7,-8.2)], -0.09, 0.09) | rot(90, 0, 0)
+mushroom_grove__gills = [_gill | rot(0, 0, k*10) for k in range(36)] | flat() | vcolor(low=(0.8,0.7,0.65), high=(1,1,1), axis=z) | mat("gillfin", color=(0.96,0.86,0.76), roughness=0.8)
+mushroom_grove__stem = revolve([(0,-7.6),(7.4,-7.6),(6.6,-9.5),(5.8,-12),(5.3,-16),(5.4,-19.5),(6.4,-22),(6.6,-23.6),(5.6,-25.2),(3.4,-26.4),(0,-26.8)], segs=40) | smooth(50) | vcolor(low=(0.92,0.88,0.82), high=(1,1,1), axis=z) | mat("stem", color=(0.95,0.9,0.82), roughness=0.7)
+mushroom_grove__skirt = revolve([(5.6,-11.6),(6.2,-11.4),(8.6,-13.4),(8.8,-14.0),(8.4,-14.1),(5.5,-12.6)], segs=40) | smooth(40) | mat("skirt", color=(1,0.97,0.92), roughness=0.7)
+def bracket(a, z, s) = sphere(1, segs=14, rings=8) | scale(1.6*s, 1.6*s, 0.45*s) | move(5.0+0.9*s, 0, z) | rot(0, 0, a)
+mushroom_grove__brackets = [bracket(20, -17, 1.0), bracket(30, -18.2, 0.75), bracket(140, -15.5, 1.1), bracket(150, -16.8, 0.8), bracket(250, -19.5, 1.0), bracket(300, -16, 0.9), bracket(85, -20.5, 0.8)] | smooth(50) | vcolor(low=(0.75,0.6,0.5), high=(1,1,1), axis=z) | mat("bracket", color=(0.86,0.55,0.32), roughness=0.75)
+def root(a, s) = tube(bezier([(3*cos(d2r(a)), 3*sin(d2r(a)), -26), ((4+2*s)*cos(d2r(a+20)), (4+2*s)*sin(d2r(a+20)), -28), ((3+3*s)*cos(d2r(a+50)), (3+3*s)*sin(d2r(a+50)), -31-2*s)], segs=8), r=0.32)
+mushroom_grove__mycelium = [root(0, 1), root(72, 0.6), root(144, 1.2), root(216, 0.8), root(288, 1.0)] | smooth(50) | mat("mycelium", color=(0.97,0.94,0.88), roughness=0.8)
+
+# ---- the two raised toadstools (pads 1 and 2) on their stems ----
+mushroom_grove__smallcaps = [extrude2d(P1, 2.5, 4) | bevel(top_rim, 0.2), extrude2d(P2, 5.5, 7) | bevel(top_rim, 0.2)] | vcolor(low=(0.8,0.8,0.8), high=(1,1,1), axis=z) | mat("capred", color=(0.91,0.31,0.31), roughness=0.55)
+mushroom_grove__smallspots = [spot(-11, -11.5, 1.0) | move(0, 0, 4), spot(-15.2, -14.5, 0.8) | move(0, 0, 4), spot(-12.5, -16.2, 0.6) | move(0, 0, 4), spot(12, 12.8, 0.9) | move(0, 0, 7), spot(14.8, 15.4, 0.7) | move(0, 0, 7)] | mat("spotwhite", color=(1,0.97,0.93), roughness=0.6)
+mushroom_grove__smallgills = [revolve([(0,2.52),(4.9,2.52),(4.3,2.1),(2.6,1.8),(0,1.75)], segs=24) | move(-13, -13, 0), revolve([(0,5.52),(3.85,5.52),(3.3,5.1),(2.1,4.8),(0,4.75)], segs=24) | move(13, 14, 0)] | smooth(40) | mat("gill", color=(0.93,0.8,0.7), roughness=0.8)
+mushroom_grove__smallstems = [revolve([(0,-0.2),(2.1,-0.2),(1.6,0.6),(1.3,1.4),(1.35,2.2),(0,2.2)], segs=20) | move(-13, -13, 0), revolve([(0,-0.2),(2.0,-0.2),(1.5,0.8),(1.2,2.5),(1.1,4.0),(1.2,5.0),(0,5.0)], segs=20) | move(13, 14, 0)] | smooth(45) | mat("stem", color=(0.95,0.9,0.82), roughness=0.7)
+
+# ---- little mushrooms round the rim ----
+def toad(x, y, s) = union([cone(0.45*s, 0.32*s, 1.6*s, segs=10) | align_z0(-0.1) | move(x, y, 0), sphere(1.0*s, segs=14, rings=7) | scale(1, 1, 0.6) | bisect(normal=(0,0,-1), offset=0) | move(x, y, 1.45*s)])
+mushroom_grove__toads = [toad(21*cos(d2r(25)), 21*sin(d2r(25)), 1.5), toad(22.3*cos(d2r(31)), 22.3*sin(d2r(31)), 0.9), toad(21*cos(d2r(105)), 21*sin(d2r(105)), 1.7), toad(21.5*cos(d2r(155)), 21.5*sin(d2r(155)), 1.3), toad(21.5*cos(d2r(250)), 21.5*sin(d2r(250)), 1.6), toad(20.5*cos(d2r(256)), 20.5*sin(d2r(256)), 0.8), toad(21.5*cos(d2r(320)), 21.5*sin(d2r(320)), 1.4)] | smooth(45) | vcolor(low=(0.75,0.75,0.75), high=(1,1,1), axis=z) | mat("toadred", color=(0.95,0.36,0.3), roughness=0.55)
+def brown(x, y, s) = union([cyl(0.28*s, 1.4*s, segs=8) | align_z0(-0.1) | move(x, y, 0), sphere(0.75*s, segs=12, rings=6) | scale(1, 1, 0.7) | move(x, y, 1.35*s)])
+mushroom_grove__browns = [brown(21.5*cos(d2r(75)), 21.5*sin(d2r(75)), 1.4), brown(22.5*cos(d2r(80)), 22.5*sin(d2r(80)), 0.9), brown(22*cos(d2r(135)), 22*sin(d2r(135)), 1.2), brown(22*cos(d2r(205)), 22*sin(d2r(205)), 1.5), brown(22.8*cos(d2r(199)), 22.8*sin(d2r(199)), 0.8), brown(22*cos(d2r(290)), 22*sin(d2r(290)), 1.3), brown(22*cos(d2r(340)), 22*sin(d2r(340)), 1.0)] | smooth(45) | vcolor(low=(0.7,0.7,0.7), high=(1,1,1), axis=z) | mat("brownshroom", color=(0.72,0.5,0.33), roughness=0.7)
+def glowm(x, y, s) = union([cyl(0.15*s, 1.0*s, segs=8) | align_z0(-0.1) | move(x, y, 0), sphere(0.42*s, segs=12, rings=6) | scale(1, 1, 0.75) | move(x, y, 0.95*s)])
+mushroom_grove__glowshrooms = [glowm(23*cos(d2r(90)), 23*sin(d2r(90)), 1.3), glowm(22.6*cos(d2r(98)), 22.6*sin(d2r(98)), 0.9), glowm(23*cos(d2r(167)), 23*sin(d2r(167)), 1.1), glowm(23*cos(d2r(240)), 23*sin(d2r(240)), 1.2), glowm(23*cos(d2r(305)), 23*sin(d2r(305)), 1.0), glowm(23*cos(d2r(20)), 23*sin(d2r(20)), 1.0), glowm(-15, -10.5, 0.7) | move(0, 0, 4), glowm(14.6, 12.4, 0.6) | move(0, 0, 7)] | smooth(45) | mat("glowcap", color=(0.85,0.45,0.95), emissive=(0.8,0.35,1.0), emissive_strength=1.4, roughness=0.4)
+mushroom_grove__spores = [sphere(0.16, segs=8, rings=5) | move((20.5+3*rand(i,1))*cos((30+11.5*i)*pi/180), (20.5+3*rand(i,1))*sin((30+11.5*i)*pi/180), 2.5+4*rand(i,2)) for i in range(11)] | add([sphere(0.16, segs=8, rings=5) | move((20.5+3*rand(i,4))*cos((215+11.5*i)*pi/180), (20.5+3*rand(i,4))*sin((215+11.5*i)*pi/180), 2.5+4*rand(i,5)) for i in range(11)]) | mat("spore", color=(1,0.95,0.6), emissive=(1,0.85,0.4), emissive_strength=1.5)
+
+# ---- colliders: the two small toadstool stems, the bigger rim mushrooms ----
+def colat(a, r, sx, sy, sz) = box(sx, sy, sz) | move(r*cos(d2r(a)), r*sin(d2r(a)), sz/2)
+mushroom_grove__col_1 = box(3.0, 3.0, 2.5) | move(-13, -13, 1.25) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+mushroom_grove__col_2 = box(2.6, 2.6, 5.5) | move(13, 14, 2.75) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+mushroom_grove__col_3 = colat(25, 21, 2.6, 2.6, 2.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+mushroom_grove__col_4 = colat(105, 21, 3.0, 3.0, 3.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+mushroom_grove__col_5 = colat(155, 21.5, 2.4, 2.4, 2.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+mushroom_grove__col_6 = colat(250, 21.5, 2.8, 2.8, 3.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+mushroom_grove__col_7 = colat(320, 21.5, 2.6, 2.6, 2.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+mushroom_grove__col_8 = colat(75, 21.5, 1.8, 1.8, 2.3) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+mushroom_grove__col_9 = colat(205, 22, 1.9, 1.9, 2.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+mushroom_grove__col_10 = colat(290, 22, 1.7, 1.7, 2.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+mushroom_grove__col_11 = colat(135, 22, 1.6, 1.6, 2.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+
+# ---- platform: a bouncy mushroom cap (unit square top at Z = 0) ----
+def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]
+SQ = rsq(0.12)
+_capbody = sphere(1.42, segs=40, rings=20) | scale(1, 1, 0.42) | bisect(normal=(0,0,1), offset=0) | bisect(normal=(0,0,-1), offset=0.45) | intersect(extrude2d(SQ, -2, 1)) | add(extrude2d(SQ, -0.15, 0))
+plat_mushroom_grove__cap = _capbody | cut([cyl(0.2, 0.3, segs=14) | move(-0.45, 0.4, 0), cyl(0.14, 0.3, segs=12) | move(0.5, 0.55, 0), cyl(0.24, 0.3, segs=14) | move(0.35, -0.4, 0), cyl(0.12, 0.3, segs=12) | move(-0.55, -0.55, 0), cyl(0.1, 0.3, segs=12) | move(0.05, 0.05, 0)]) | smooth(40) | vcolor(low=(0.72,0.72,0.72), high=(1,1,1), axis=z) | mat("capred", color=(0.91,0.31,0.31), roughness=0.5)
+plat_mushroom_grove__spots = [cyl(0.2, 0.06, segs=14) | move(-0.45, 0.4, -0.03), cyl(0.14, 0.06, segs=12) | move(0.5, 0.55, -0.03), cyl(0.24, 0.06, segs=14) | move(0.35, -0.4, -0.03), cyl(0.12, 0.06, segs=12) | move(-0.55, -0.55, -0.03), cyl(0.1, 0.06, segs=12) | move(0.05, 0.05, -0.03)] | mat("spotwhite", color=(1,0.97,0.93), roughness=0.6)
+plat_mushroom_grove__gills = cyl(0.98, 0.05, segs=40) | move(0, 0, -0.44) | add([box(0.6, 0.035, 0.1) | move(0.62, 0, -0.48) | rot(0, 0, k*15) for k in range(24)]) | mat("gill", color=(0.93,0.8,0.7), roughness=0.8)
+plat_mushroom_grove__stem = revolve([(0,-0.45),(0.36,-0.45),(0.3,-0.9),(0.28,-1.2),(0.34,-1.4),(0.2,-1.52),(0,-1.55)], segs=20) | smooth(50) | mat("stem", color=(0.95,0.9,0.82), roughness=0.7)

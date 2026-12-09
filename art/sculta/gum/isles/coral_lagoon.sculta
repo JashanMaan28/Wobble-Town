@@ -1,0 +1,93 @@
+# Coral Lagoon (World 2, island 1): a sandy ring round a turquoise lagoon, palms and coral on the rim,
+# a sandstone underside with coral hanging off it. Also the scallop-shell platform and the glowing rest cloud.
+# Frame: pad point (u, v) is Sculta (u, -v); lawn top at Z = 0.
+units("m")
+P0 = [(26,0),(25.68,-4.07),(24.73,-8.03),(23.17,-11.8),(21.03,-15.28),(18.38,-18.38),(15.28,-21.03),(11.8,-23.17),(8.03,-24.73),(4.07,-25.68),(0,-26),(-4.07,-25.68),(-8.03,-24.73),(-11.8,-23.17),(-15.28,-21.03),(-18.38,-18.38),(-21.03,-15.28),(-23.17,-11.8),(-24.73,-8.03),(-25.68,-4.07),(-26,0),(-25.68,4.07),(-24.73,8.03),(-23.17,11.8),(-21.03,15.28),(-18.38,18.38),(-15.28,21.03),(-11.8,23.17),(-8.03,24.73),(-4.07,25.68),(0,26),(4.07,25.68),(8.03,24.73),(11.8,23.17),(15.28,21.03),(18.38,18.38),(21.03,15.28),(23.17,11.8),(24.73,8.03),(25.68,4.07)]
+H0 = [(10.5,0),(10.21,-2.2),(9.36,-4.25),(8.01,-6.01),(6.25,-7.36),(4.2,-8.21),(2,-8.5),(-0.2,-8.21),(-2.25,-7.36),(-4.01,-6.01),(-5.36,-4.25),(-6.21,-2.2),(-6.5,0),(-6.21,2.2),(-5.36,4.25),(-4.01,6.01),(-2.25,7.36),(-0.2,8.21),(2,8.5),(4.2,8.21),(6.25,7.36),(8.01,6.01),(9.36,4.25),(10.21,2.2)]
+P1 = [(11,0),(10.69,-2.33),(9.79,-4.5),(8.36,-6.36),(6.5,-7.79),(4.33,-8.69),(2,-9),(-0.33,-8.69),(-2.5,-7.79),(-4.36,-6.36),(-5.79,-4.5),(-6.69,-2.33),(-7,0),(-6.69,2.33),(-5.79,4.5),(-4.36,6.36),(-2.5,7.79),(-0.33,8.69),(2,9),(4.33,8.69),(6.5,7.79),(8.36,6.36),(9.79,4.5),(10.69,2.33)]
+WET = [(2+10.6*cos(-i*15*pi/180), 10.6*sin(-i*15*pi/180)) for i in range(24)]
+CL = [(0.97*26*cos(i*9*pi/180), 0.97*26*sin(i*9*pi/180)) for i in range(40)]
+def d2r(a) = a*pi/180
+
+# ---- pads: the sand ring (dry sand + wet sand round the lagoon), its cliff, the lagoon floor ----
+coral_lagoon__sand = extrude2d(P0, -0.6, 0, holes=[WET]) | vcolor(low=(0.86,0.8,0.7), high=(1,1,1), axis=z) | mat("sand", color=(1,0.89,0.7), roughness=0.95)
+coral_lagoon__wetsand = extrude2d(WET, -0.6, 0, holes=[H0]) | mat("wetsand", color=(0.9,0.75,0.55), roughness=0.8)
+coral_lagoon__cliff = extrude2d(P0, -6, -0.6, holes=[H0]) | vcolor(low=(0.78,0.7,0.62), high=(1,1,1), axis=z) | mat("cliff", color=(0.95,0.77,0.55), roughness=0.9)
+coral_lagoon__floor = extrude2d(P1, -3.6, -1.6) | mat("lagoonsand", color=(0.93,0.84,0.64), roughness=0.9)
+coral_lagoon__water = extrude2d(H0, -1.58, -0.5) | mat("water", color=(0.15,0.78,0.82,0.7), alpha=0.7, roughness=0.05)
+
+# ---- sandstone underside with coral hanging off it ----
+_u0 = cone(2.5, 23.5, 17, segs=20) | align_z0(-22.5)
+_lumps = [cone(0.8, 4+3*rand(i,1), 7+6*rand(i,2), segs=10) | align_z0(-5.5-(7+6*rand(i,2))) | move((9+8*rand(i,3))*cos(i*0.9), (9+8*rand(i,3))*sin(i*0.9), 0) for i in range(9)]
+_rocks = [box(3+2*rand(i,4), 3, 2.5) | rot(30*rand(i,5), 40*rand(i,6), 90*rand(i,7)) | move((6+12*rand(i,8))*cos(i*1.3), (6+12*rand(i,8))*sin(i*1.3), -7-6*rand(i,9)) for i in range(14)]
+_u5 = cone(0.6, 3.5, 9, segs=10) | align_z0(-29) | move(1.5, -1, 0)
+_u6 = sphere(9, segs=20, rings=12) | scale(1.6,1.5,0.5) | move(0,0,-7.5)
+_clip = extrude2d(CL, -40, -5.6)
+coral_lagoon__under = union([_u0,_u5,_u6]) | add(_lumps) | add(_rocks) | remesh(0.8) | decimate(0.16) | intersect(_clip) | flat() | vcolor(low=(0.62,0.5,0.44), high=(1,1,1), axis=z, ao=0.45) | mat("sandstone", color=(0.85,0.55,0.37), roughness=1)
+def hang(x, y, z, s) = union([tube([(x,y,z),(x+0.2*s,y,z-1.6*s),(x+0.7*s,y+0.3*s,z-2.8*s)], r=0.22*s), tube([(x,y,z-0.8*s),(x-0.8*s,y+0.2*s,z-1.8*s),(x-0.9*s,y-0.2*s,z-2.6*s)], r=0.18*s), tube([(x,y,z-1.2*s),(x+0.1*s,y-0.8*s,z-2.2*s)], r=0.16*s)])
+coral_lagoon__hangcoral = [hang(24.5*cos(d2r(20)), 24.5*sin(d2r(20)), -5.8, 1.3), hang(24.5*cos(d2r(110)), 24.5*sin(d2r(110)), -5.8, 1.1), hang(24.5*cos(d2r(200)), 24.5*sin(d2r(200)), -5.8, 1.4), hang(24.5*cos(d2r(290)), 24.5*sin(d2r(290)), -5.8, 1.2), hang(14, -3, -12, 1.5), hang(-8, 6, -14, 1.3)] | smooth(50) | mat("coralpink", color=(1,0.48,0.5), roughness=0.7)
+coral_lagoon__hangteal = [hang(24.5*cos(d2r(65)), 24.5*sin(d2r(65)), -5.8, 1.0), hang(24.5*cos(d2r(160)), 24.5*sin(d2r(160)), -5.8, 1.2), hang(24.5*cos(d2r(245)), 24.5*sin(d2r(245)), -5.8, 1.1), hang(24.5*cos(d2r(335)), 24.5*sin(d2r(335)), -5.8, 1.3), hang(-2, -12, -15, 1.4)] | smooth(50) | mat("coralteal", color=(0.05,0.62,0.66), roughness=0.6)
+
+# ---- palms on the rim (lean outward) ----
+def trunk(a, r=22.5) = tube(bezier([(r*cos(d2r(a)), r*sin(d2r(a)), -0.3), ((r+0.6)*cos(d2r(a)), (r+0.6)*sin(d2r(a)), 4), ((r+2.4)*cos(d2r(a)), (r+2.4)*sin(d2r(a)), 8.4)], segs=10), r=0.42)
+def tbase(a, r=22.5) = cone(0.85, 0.42, 1.4, segs=12) | align_z0(-0.1) | move(r*cos(d2r(a)), r*sin(d2r(a)), 0)
+def rt(k) = 0.1+k*0.14
+def rings(a, r=22.5) = union([torus(0.45, 0.08, segs=10, rings=3) | move((r+1.2*(1-rt(k))*rt(k)+2.4*rt(k)*rt(k))*cos(d2r(a)), (r+1.2*(1-rt(k))*rt(k)+2.4*rt(k)*rt(k))*sin(d2r(a)), -0.3*(1-rt(k))*(1-rt(k))+8*(1-rt(k))*rt(k)+8.4*rt(k)*rt(k)) for k in range(6)])
+def frond(a, k, r=22.5) = sphere(1, segs=10, rings=5) | scale(2.7, 0.6, 0.1) | move(2.4, 0, 0) | rot(0, 22+6*(k%2), k*51+a) | move((r+2.4)*cos(d2r(a)), (r+2.4)*sin(d2r(a)), 8.5)
+def fronds(a) = union([frond(a, k) for k in range(7)])
+def nuts(a, r=22.5) = union([sphere(0.32, segs=10, rings=6) | move((r+2.4)*cos(d2r(a))+0.45*cos(d2r(k*120)), (r+2.4)*sin(d2r(a))+0.45*sin(d2r(k*120)), 8.05) for k in range(3)])
+coral_lagoon__palmtrunk = [trunk(38), trunk(132), trunk(218), trunk(312), tbase(38), tbase(132), tbase(218), tbase(312)] | smooth(50) | mat("palmbark", color=(0.62,0.45,0.3), roughness=0.9)
+coral_lagoon__palmrings = [rings(38), rings(132), rings(218), rings(312)] | mat("palmring", color=(0.48,0.33,0.2), roughness=0.9)
+coral_lagoon__palmleaf = [fronds(38), fronds(132), fronds(218), fronds(312)] | smooth(60) | vcolor(low=(0.7,0.7,0.7), high=(1,1,1), axis=z) | mat("palmleaf", color=(0.3,0.72,0.32), roughness=0.8)
+coral_lagoon__coconut = [nuts(38), nuts(132), nuts(218), nuts(312)] | mat("coconut", color=(0.45,0.3,0.15), roughness=0.8)
+
+# ---- coral clusters on the rim ----
+def bush(x, y, s) = union([tube([(x,y,-0.2),(x,y,1.2*s),(x+0.2*s,y,2.4*s)], r=0.28*s), tube([(x,y,0.7*s),(x+0.9*s,y+0.2*s,1.5*s),(x+1.1*s,y+0.1*s,2.5*s)], r=0.22*s), tube([(x,y,0.9*s),(x-0.8*s,y+0.4*s,1.7*s),(x-1.0*s,y+0.5*s,2.3*s)], r=0.22*s), tube([(x,y,1.1*s),(x+0.1*s,y-0.9*s,1.9*s),(x+0.2*s,y-1.0*s,2.7*s)], r=0.2*s), tube([(x,y,0.5*s),(x-0.4*s,y-0.7*s,1.2*s),(x-0.6*s,y-0.9*s,1.8*s)], r=0.18*s)])
+def pol(a, r) = (r*cos(d2r(a)), r*sin(d2r(a)))
+coral_lagoon__coralpink = [bush(22.8*cos(d2r(62)), 22.8*sin(d2r(62)), 1.2), bush(22.8*cos(d2r(248)), 22.8*sin(d2r(248)), 1.1), bush(23*cos(d2r(165)), 23*sin(d2r(165)), 1.0)] | smooth(50) | mat("coralpink", color=(1,0.48,0.5), roughness=0.7)
+coral_lagoon__coralorange = [bush(22.8*cos(d2r(108)), 22.8*sin(d2r(108)), 1.15), bush(23*cos(d2r(290)), 23*sin(d2r(290)), 1.25), bush(23*cos(d2r(197)), 23*sin(d2r(197)), 0.9)] | smooth(50) | mat("coralorange", color=(1,0.62,0.28), roughness=0.7)
+_fan = sphere(1, segs=16, rings=10) | scale(1.6, 0.14, 1.35) | move(0, 0, 1.5)
+coral_lagoon__coralfan = [_fan | rot(0,0,80) | move(23.5*cos(d2r(50)), 23.5*sin(d2r(50)), 0), _fan | rot(0,0,15) | move(23.5*cos(d2r(120)), 23.5*sin(d2r(120)), 0), _fan | rot(0,0,40) | move(23.5*cos(d2r(232)), 23.5*sin(d2r(232)), 0), _fan | rot(0,0,-30) | move(23.5*cos(d2r(325)), 23.5*sin(d2r(325)), 0)] | smooth(50) | mat("coralteal", color=(0.05,0.62,0.66), roughness=0.6)
+_brain = sphere(1, segs=12, rings=7) | scale(1.1, 1.1, 0.7)
+coral_lagoon__braincoral = [_brain | move(24.2*cos(d2r(75)), 24.2*sin(d2r(75)), 0), _brain | scale(0.8,0.8,0.8) | move(21.5*cos(d2r(143)), 21.5*sin(d2r(143)), 0), _brain | move(24.2*cos(d2r(262)), 24.2*sin(d2r(262)), 0), _brain | scale(0.9,0.9,0.9) | move(21.5*cos(d2r(28)), 21.5*sin(d2r(28)), 0), _brain | scale(0.7,0.7,0.7) | move(24.5*cos(d2r(185)), 24.5*sin(d2r(185)), 0)] | smooth(50) | mat("coralpurple", color=(0.72,0.45,0.85), roughness=0.75)
+
+# ---- little things in the lagoon (under water, short) and on the sand (flat) ----
+coral_lagoon__lagooncoral = [bush(7.2, 4.2, 0.45), bush(-3.5, -5, 0.42), bush(4.5, -6.5, 0.4)] | move(0, 0, -1.4) | smooth(50) | mat("coralpink", color=(1,0.48,0.5), roughness=0.7)
+_star = [box(0.95, 0.3, 0.14) | move(0.45, 0, 0.05) | rot(0, 0, k*72) for k in range(5)] | add(cyl(0.25, 0.14, segs=10) | move(0,0,0.05))
+coral_lagoon__starfish = [_star | rot(0,0,10) | move(-6, 13, 0), _star | rot(0,0,40) | move(14, -9.5, 0), _star | rot(0,0,70) | move(-15, -11, 0), _star | scale(0.8,0.8,1) | move(9, 13, 0), _star | rot(0,0,20) | move(-20, 9, 0)] | smooth(40) | mat("starfish", color=(1,0.45,0.32), roughness=0.7)
+_shell = sphere(0.5, segs=12, rings=6) | scale(1, 0.8, 0.4) | cut(box(4, 4, 2, at=(0,0,-1)))
+coral_lagoon__shells = [_shell | move(-10, 15.5, 0), _shell | rot(0,0,60) | move(12, 11, 0), _shell | rot(0,0,-30) | move(-14, -16.5, 0), _shell | rot(0,0,100) | move(8, -14, 0), _shell | move(-19, -5.5, 0), _shell | rot(0,0,45) | move(-9, 20, 0)] | smooth(40) | mat("shell", color=(1,0.86,0.86), roughness=0.5)
+
+# ---- colliders (palm trunks, coral clusters) ----
+def colat(a, r, sx, sy, sz) = box(sx, sy, sz) | move(r*cos(d2r(a)), r*sin(d2r(a)), sz/2)
+coral_lagoon__col_1 = colat(38, 23.4, 2.4, 2.4, 8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+coral_lagoon__col_2 = colat(132, 23.4, 2.4, 2.4, 8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+coral_lagoon__col_3 = colat(218, 23.4, 2.4, 2.4, 8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+coral_lagoon__col_4 = colat(312, 23.4, 2.4, 2.4, 8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+coral_lagoon__col_5 = colat(62, 22.8, 2.4, 2.4, 3) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+coral_lagoon__col_6 = colat(248, 22.8, 2.4, 2.4, 3) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+coral_lagoon__col_7 = colat(165, 23, 2.2, 2.2, 2.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+coral_lagoon__col_8 = colat(108, 22.8, 2.4, 2.4, 3) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+coral_lagoon__col_9 = colat(290, 23, 2.6, 2.6, 3.3) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+coral_lagoon__col_10 = colat(197, 23, 2, 2, 2.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+coral_lagoon__col_11 = colat(50, 23.5, 2.6, 2.6, 2.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+coral_lagoon__col_12 = colat(120, 23.5, 2.6, 2.6, 2.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+coral_lagoon__col_13 = colat(232, 23.5, 2.6, 2.6, 2.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+coral_lagoon__col_14 = colat(325, 23.5, 2.6, 2.6, 2.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+
+# ---- platform: a big scallop shell (unit square top at Z = 0) ----
+def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]
+SQ = rsq(0.12)
+plat_coral_lagoon__top = extrude2d(SQ, -0.18, 0) | mat("shelltop", color=(1,0.9,0.84), roughness=0.45)
+_dome = sphere(0.98, segs=32, rings=14) | scale(1.0, 1.0, 1.15) | bisect(normal=(0,0,1), offset=-0.1)
+def rbx(k, t) = t*0.97*cos(d2r(140+k*32.5))
+def rby(k, t) = 0.95 + t*(0.97*sin(d2r(140+k*32.5)) - 0.95)
+def rbz(k, t) = min(-0.13, -1.13*sqrt(max(0.0, 1 - rbx(k,t)*rbx(k,t) - rby(k,t)*rby(k,t))))
+_ribs = union([tube([(rbx(k, 0.05+j*0.11), rby(k, 0.05+j*0.11), rbz(k, 0.05+j*0.11)) for j in range(9)], r=0.07) for k in range(9)])
+plat_coral_lagoon__shell = _dome | add(_ribs) | add(box(0.7, 0.3, 0.3) | move(0, 0.82, -0.22)) | smooth(40) | vcolor(low=(0.95,0.72,0.66), high=(1,0.95,0.9), axis=z) | mat("scallop", color=(1,0.8,0.74), roughness=0.4)
+plat_coral_lagoon__pearl = sphere(0.16, segs=14, rings=8) | move(0, -0.2, -1.12) | mat("pearl", color=(0.96,0.94,1), metallic=0.3, roughness=0.15)
+
+# ---- checkpoint platform: a glowing cloud ----
+plat_rest__top = extrude2d(SQ, -0.25, 0) | mat("restglow", color=(1,0.97,0.86), emissive=(1,0.9,0.6), emissive_strength=0.6, roughness=0.6)
+_p = [sphere(0.5, segs=14, rings=8) | move(0.52*cos(i*pi/3), 0.55*sin(i*pi/3), -0.42) for i in range(6)]
+plat_rest__puff = _p | add(sphere(0.75, segs=16, rings=10) | move(0, 0, -0.6)) | add([sphere(0.4, segs=12, rings=8) | move(0.72*cos(i*pi/2+pi/4), 0.72*sin(i*pi/2+pi/4), -0.35) for i in range(4)]) | remesh(0.07) | decimate(0.2) | bisect(normal=(0,0,1), offset=-0.12) | smooth(60) | vcolor(low=(0.85,0.8,0.95), high=(1,1,1), axis=z) | mat("restcloud", color=(1,0.98,0.92), emissive=(1,0.85,0.55), emissive_strength=0.5, roughness=0.7)

@@ -38,6 +38,8 @@ const REGION = 700;
 
 export class World {
     readonly solids: Solid[] = [];
+    /** solids that move (lifts, sliding platforms): kept out of the hash, and every query checks them */
+    readonly movers: Solid[] = [];
     /** meshes made by flush(), so dispose() can free them */
     readonly meshes: THREE.Mesh[] = [];
     /** the height of the ground everywhere (characters never fall below it); null = no ground (fall forever) */
@@ -84,6 +86,13 @@ export class World {
     /** a box you can walk through (trim, signs' backs, road paint) */
     deco(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, m: TiledMaterial): void {
         this.pushBox(m, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0));
+    }
+
+    /** a moving box, out of sight until its owner sets x0..z1 (each step, as it moves). Never drawn: its owner draws it. */
+    mover(opts?: SolidOpts): Solid {
+        const s: Solid = { x0: 0, y0: -1e6, z0: 0, x1: 0, y1: -1e6, z1: 0, _q: 0, ...opts };
+        this.movers.push(s);
+        return s;
     }
 
     /** remove a solid (a door opening, a map going away) */
@@ -157,6 +166,7 @@ export class World {
             if (!a) continue;
             for (const s of a) if (s._q !== st) { s._q = st; out.push(s); }
         }
+        for (const s of this.movers) if (s._q !== st && s.x1 >= x0 && s.x0 <= x1 && s.z1 >= z0 && s.z0 <= z1) { s._q = st; out.push(s); }
         return out;
     }
 
@@ -180,6 +190,7 @@ export class World {
         for (const m of this.meshes) { m.removeFromParent(); m.geometry.dispose(); }
         this.meshes.length = 0;
         this.solids.length = 0;
+        this.movers.length = 0;
         this.grid.clear();
         this.batches.clear();
     }

@@ -1,0 +1,77 @@
+# Clockwork Gardens (World 2, island 6): a gear-shaped lawn with brass teeth, a hexagonal brass hub with a clock
+# face in the middle, half-sunk brass gears standing on the rim, a clock tower, trimmed hedges and topiary. Underneath,
+# a stack of brass gears turns on a long axle with a swinging pendulum. Also the brass-cog platform.
+# Frame: pad point (u, v) is Sculta (u, -v); lawn top at Z = 0.
+units("m")
+P0 = [(23,0),(26.33,-2.97),(25.84,-5.9),(21.71,-7.6),(20.72,-9.98),(22.44,-14.1),(20.72,-16.52),(16.26,-16.26),(14.34,-17.98),(14.1,-22.44),(11.5,-23.88),(7.6,-21.71),(5.12,-22.42),(2.97,-26.33),(0,-26.5),(-2.58,-22.86),(-5.12,-22.42),(-8.75,-25.01),(-11.5,-23.88),(-12.24,-19.47),(-14.34,-17.98),(-18.74,-18.74),(-20.72,-16.52),(-19.47,-12.24),(-20.72,-9.98),(-25.01,-8.75),(-25.84,-5.9),(-22.86,-2.58),(-23,0),(-26.33,2.97),(-25.84,5.9),(-21.71,7.6),(-20.72,9.98),(-22.44,14.1),(-20.72,16.52),(-16.26,16.26),(-14.34,17.98),(-14.1,22.44),(-11.5,23.88),(-7.6,21.71),(-5.12,22.42),(-2.97,26.33),(0,26.5),(2.58,22.86),(5.12,22.42),(8.75,25.01),(11.5,23.88),(12.24,19.47),(14.34,17.98),(18.74,18.74),(20.72,16.52),(19.47,12.24),(20.72,9.98),(25.01,8.75),(25.84,5.9),(22.86,2.58)]
+P1 = [(4.5,0),(2.25,-3.9),(-2.25,-3.9),(-4.5,0),(-2.25,3.9),(2.25,3.9)]
+def d2r(a) = a*pi/180
+
+# ---- the gear lawn: grass top, brass rim with a darker band ----
+clockwork_gardens__lawn = extrude2d(P0, -0.5, 0) | mat("lawn", color=(0.48,0.77,0.5), roughness=0.9)
+clockwork_gardens__rim = [extrude2d(P0, -2.2, -0.5), extrude2d(P0, -5, -2.8)] | mat("brass", color=(0.69,0.55,0.34), metallic=0.75, roughness=0.35)
+clockwork_gardens__rimband = extrude2d(P0, -2.8, -2.2) | mat("bronze", color=(0.45,0.33,0.2), metallic=0.7, roughness=0.4)
+# the hub (pad 1, Z 0..2) with a clock face laid in its top
+clockwork_gardens__hub = extrude2d(P1, 0, 2) | bevel(top_rim, 0.12) | mat("brass", color=(0.69,0.55,0.34), metallic=0.75, roughness=0.35)
+clockwork_gardens__clockface = cyl(3.2, 0.1, segs=40) | move(0, 0, 1.97) | mat("clockface", color=(0.98,0.95,0.86), roughness=0.5)
+clockwork_gardens__clockmarks = [box(0.55, 0.14, 0.1) | move(2.75, 0, 2.02) | rot(0, 0, k*30) for k in range(12)] | add(box(2.2, 0.18, 0.08) | move(1.0, 0, 2.06) | rot(0, 0, 60)) | add(box(1.5, 0.24, 0.08) | move(0.65, 0, 2.06) | rot(0, 0, 160)) | add(cyl(0.25, 0.1, segs=12) | move(0, 0, 2.07)) | mat("clockink", color=(0.12,0.1,0.1), roughness=0.5)
+clockwork_gardens__hubbolts = [cyl(0.22, 0.12, segs=6) | move(3.7*cos(d2r(30+60*k)), 3.7*sin(d2r(30+60*k)), 1.98) for k in range(6)] | mat("steel", color=(0.62,0.64,0.68), metallic=0.85, roughness=0.3)
+# flat brass gear inlays in the lawn
+clockwork_gardens__inlays = [gear(10, module=0.5, h=0.1, bore=0.6) | move(-8, -8, 0.01), gear(14, module=0.4, h=0.1, bore=0.5) | move(9, 10, 0.01), gear(8, module=0.45, h=0.1, bore=0.4) | move(-7, 12, 0.01), gear(12, module=0.35, h=0.1, bore=0.4) | move(6, -9, 0.01), gear(9, module=0.4, h=0.1, bore=0.4) | move(-14, 7, 0.01)] | mat("brass", color=(0.69,0.55,0.34), metallic=0.75, roughness=0.35)
+
+# ---- underneath: stacked turning gears on an axle, a pendulum ----
+_g1 = gear(40, module=1.0, h=2.0, bore=0) | align_z0(-7.0)
+_g2 = gear(30, module=1.0, h=2.0, bore=0) | rot(0, 0, 6) | align_z0(-9.6)
+_g3 = gear(22, module=1.0, h=2.0, bore=0) | align_z0(-12.2)
+_g4 = gear(15, module=1.0, h=2.0, bore=0) | rot(0, 0, 12) | align_z0(-14.8)
+_g5 = gear(10, module=1.0, h=1.8, bore=0) | align_z0(-17.2)
+clockwork_gardens__spacers = [cyl(13, 0.62, segs=32) | align_z0(-7.61), cyl(9.5, 0.62, segs=28) | align_z0(-10.21), cyl(6.5, 0.62, segs=24) | align_z0(-12.81), cyl(4.2, 0.62, segs=20) | align_z0(-15.41)] | mat("darksteel", color=(0.3,0.3,0.33), metallic=0.85, roughness=0.4)
+_spoke = [cyl(2.2, 3, segs=16) | move(12.5*cos(d2r(45+90*k)), 12.5*sin(d2r(45+90*k)), -6.0) for k in range(4)]
+clockwork_gardens__gears = [_g1, _g3, _g5] | cut(_spoke) | flat() | mat("brass", color=(0.69,0.55,0.34), metallic=0.75, roughness=0.35)
+clockwork_gardens__gears2 = [_g2, _g4] | flat() | mat("bronze", color=(0.45,0.33,0.2), metallic=0.7, roughness=0.4)
+_sg = [gear(12, module=0.9, h=1.2) | align_z0(-9.4) | move(17.2*cos(d2r(20)), 17.2*sin(d2r(20)), 0), gear(9, module=0.9, h=1.2) | align_z0(-12.0) | move(12.6*cos(d2r(200)), 12.6*sin(d2r(200)), 0), gear(8, module=0.9, h=1.2) | align_z0(-9.4) | move(17.2*cos(d2r(250)), 17.2*sin(d2r(250)), 0)]
+clockwork_gardens__sidegears = _sg | flat() | mat("copper", color=(0.78,0.45,0.3), metallic=0.75, roughness=0.35)
+clockwork_gardens__axle = [cyl(1.1, 24, segs=16) | align_z0(-28), cyl(0.5, 3, segs=10) | align_z0(-10.5) | move(17.2*cos(d2r(20)), 17.2*sin(d2r(20)), 0), cyl(0.5, 3, segs=10) | align_z0(-12.6) | move(12.6*cos(d2r(200)), 12.6*sin(d2r(200)), 0), cyl(0.5, 3, segs=10) | align_z0(-10.5) | move(17.2*cos(d2r(250)), 17.2*sin(d2r(250)), 0), cyl(1.8, 0.8, segs=16) | align_z0(-28.4)] | mat("steel", color=(0.62,0.64,0.68), metallic=0.85, roughness=0.3)
+clockwork_gardens__pendulum = cyl(0.18, 9, segs=8) | align_z0(-9) | add(cyl(1.5, 0.5, segs=24, axis=y) | move(0, 0, -9.4)) | add(cyl(0.3, 0.6, segs=10, axis=y)) | rot(0, 14, 0) | move(0, 1.5, -19) | mat("brass", color=(0.69,0.55,0.34), metallic=0.75, roughness=0.35)
+clockwork_gardens__soilcore = cone(3, 18, 4, segs=24) | align_z0(-8.9) | mat("soil", color=(0.42,0.32,0.21), roughness=1)
+
+# ---- big brass gears standing half-sunk on the rim ----
+def sgear(a, r, n, m, rz) = gear(n, module=m, h=0.7, bore=1.2*m) | rot(90, 0, 0) | rot(0, 0, a+90) | move(r*cos(d2r(a)), r*sin(d2r(a)), rz)
+clockwork_gardens__standgears = [sgear(45, 21, 16, 0.55, 2.6), sgear(52, 19.4, 10, 0.5, 1.6), sgear(228, 21, 18, 0.55, 3.0), sgear(300, 21.5, 12, 0.55, 2.0)] | flat() | mat("brass", color=(0.69,0.55,0.34), metallic=0.75, roughness=0.35)
+clockwork_gardens__gearpins = [cyl(0.4, 1.4, segs=10, axis=y) | rot(0, 0, 45+90) | move(21*cos(d2r(45)), 21*sin(d2r(45)), 2.6), cyl(0.35, 1.4, segs=10, axis=y) | rot(0, 0, 52+90) | move(19.4*cos(d2r(52)), 19.4*sin(d2r(52)), 1.6), cyl(0.4, 1.4, segs=10, axis=y) | rot(0, 0, 228+90) | move(21*cos(d2r(228)), 21*sin(d2r(228)), 3.0), cyl(0.4, 1.4, segs=10, axis=y) | rot(0, 0, 300+90) | move(21.5*cos(d2r(300)), 21.5*sin(d2r(300)), 2.0)] | mat("steel", color=(0.62,0.64,0.68), metallic=0.85, roughness=0.3)
+
+# ---- clock tower ----
+TX = 19.5*cos(d2r(140))
+TY = 19.5*sin(d2r(140))
+clockwork_gardens__tower = box(3.2, 3.2, 8) | move(0, 0, 3.9) | add(box(3.8, 3.8, 0.6) | move(0, 0, 0.2)) | add(box(3.6, 3.6, 0.4) | move(0, 0, 8)) | bevel(vertical, 0.15) | rot(0, 0, 140) | move(TX, TY, 0) | mat("stone", color=(0.86,0.82,0.72), roughness=0.75)
+clockwork_gardens__towerroof = cone(2.7, 0.1, 3.4, segs=4) | rot(0, 0, 45) | align_z0(8.2) | rot(0, 0, 140) | move(TX, TY, 0) | add(sphere(0.3, segs=10, rings=6) | move(TX, TY, 11.7)) | flat() | mat("brass", color=(0.69,0.55,0.34), metallic=0.75, roughness=0.35)
+def face(k) = cyl(1.25, 0.12, segs=24, axis=x) | move(1.62, 0, 6.2) | rot(0, 0, 140+90*k) | move(TX, TY, 0)
+clockwork_gardens__towerfaces = [face(0), face(1), face(2), face(3)] | mat("clockface", color=(0.98,0.95,0.86), roughness=0.5)
+def hands(k) = box(0.06, 0.12, 1.0) | move(1.7, 0, 6.55) | add(box(0.06, 0.7, 0.12) | move(1.7, 0.3, 6.2)) | rot(0, 0, 140+90*k) | move(TX, TY, 0)
+clockwork_gardens__towerhands = [hands(0), hands(1), hands(2), hands(3)] | mat("clockink", color=(0.12,0.1,0.1), roughness=0.5)
+
+# ---- hedges and topiary ----
+def hedge(a, r, l) = box(l, 1.3, 1.4) | bevel(all, 0.3, segs=2) | move(0, 0, 0.68) | rot(0, 0, a+90) | move(r*cos(d2r(a)), r*sin(d2r(a)), 0)
+clockwork_gardens__hedges = [hedge(30, 19.8, 4.5), hedge(70, 20.2, 4.0), hedge(110, 20.2, 4.5), hedge(158, 19.8, 3.5), hedge(206, 20.2, 3.5), hedge(250, 20.5, 4.0), hedge(285, 20, 3.0), hedge(330, 19.8, 4.0)] | smooth(40) | vcolor(low=(0.7,0.7,0.7), high=(1,1,1), axis=z) | mat("hedge", color=(0.24,0.55,0.3), roughness=0.9)
+def topi(a, r, s) = sphere(1.0*s, segs=14, rings=8) | move(r*cos(d2r(a)), r*sin(d2r(a)), 2.0*s) | add(sphere(0.65*s, segs=12, rings=6) | move(r*cos(d2r(a)), r*sin(d2r(a)), 3.3*s))
+clockwork_gardens__topiary = [topi(88, 21.5, 1.0), topi(192, 22.6, 0.8), topi(268, 21.8, 0.9), topi(318, 22.5, 0.8)] | smooth(50) | vcolor(low=(0.7,0.7,0.7), high=(1,1,1), axis=z) | mat("hedge", color=(0.24,0.55,0.3), roughness=0.9)
+clockwork_gardens__pots = [cone(0.7, 0.9, 1.2, segs=10) | align_z0(-0.05) | move(21.5*cos(d2r(88)), 21.5*sin(d2r(88)), 0), cone(0.55, 0.75, 1.0, segs=10) | align_z0(-0.05) | move(22.6*cos(d2r(192)), 22.6*sin(d2r(192)), 0), cone(0.62, 0.8, 1.1, segs=10) | align_z0(-0.05) | move(21.8*cos(d2r(268)), 21.8*sin(d2r(268)), 0), cone(0.55, 0.75, 1.0, segs=10) | align_z0(-0.05) | move(22.5*cos(d2r(318)), 22.5*sin(d2r(318)), 0)] | mat("terracotta", color=(0.75,0.4,0.25), roughness=0.8)
+
+# ---- colliders ----
+def colat(a, r, sx, sy, sz) = box(sx, sy, sz) | move(r*cos(d2r(a)), r*sin(d2r(a)), sz/2)
+clockwork_gardens__col_1 = colat(45, 21, 3.6, 3.6, 7.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+clockwork_gardens__col_2 = colat(52, 19.4, 2.2, 2.2, 4.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+clockwork_gardens__col_3 = colat(228, 21, 3.8, 3.8, 8.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+clockwork_gardens__col_4 = colat(300, 21.5, 2.8, 2.8, 5.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+clockwork_gardens__col_5 = box(4.6, 4.6, 11) | move(TX, TY, 5.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+clockwork_gardens__col_6 = colat(88, 21.5, 2.0, 2.0, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+clockwork_gardens__col_7 = colat(268, 21.8, 1.8, 1.8, 3.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+clockwork_gardens__col_8 = colat(192, 22.6, 1.6, 1.6, 3.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+clockwork_gardens__col_9 = colat(318, 22.5, 1.6, 1.6, 3.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+
+# ---- platform: a brass cog (unit square top at Z = 0) ----
+def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]
+SQ = rsq(0.12)
+plat_clockwork_gardens__plate = extrude2d(SQ, -0.2, 0) | mat("brass", color=(0.69,0.55,0.34), metallic=0.75, roughness=0.35)
+plat_clockwork_gardens__cog = gear(14, module=0.13, h=0.35) | align_z0(-0.55) | add(gear(9, module=0.14, h=0.3) | rot(0, 0, 10) | align_z0(-0.9)) | cut(cyl(0.16, 2, segs=12, at=[(0.55*cos(d2r(45+90*k)), 0.55*sin(d2r(45+90*k)), -0.4) for k in range(4)])) | flat() | mat("bronze", color=(0.45,0.33,0.2), metallic=0.7, roughness=0.4)
+plat_clockwork_gardens__axle = cyl(0.14, 1.0, segs=12) | align_z0(-1.25) | add(cyl(0.22, 0.12, segs=6) | align_z0(-1.3)) | mat("steel", color=(0.62,0.64,0.68), metallic=0.85, roughness=0.3)

@@ -1,0 +1,25 @@
+# Pearl Narwhal (Seashell egg, legendary): a chubby pale narwhal with a periwinkle back, a glowing spiral pearl horn,
+# flippers, a tail with flukes and a string of pearls around its middle.
+# Z up, front faces -Y. Origin at the middle of the body, belly at Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(-x,y,z))
+def smile(y=0, z=0, w=0.08) = torus(w,0.022,segs=14,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,y,z)
+
+_bod = sphere(0.8,segs=24,rings=14) | scale(1,1.35,0.95) | move(0,0,-0.24)
+_fl = sphere(0.3,segs=12,rings=6) | scale(1.1,0.5,0.14)
+narwhal__body = _bod
+  | add(sphere(0.36,segs=16,rings=8) | scale(0.85,1.7,0.75) | rot(-18,0,0) | move(0,1.05,-0.1))
+  | add(_fl | rot(0,0,-25) | rot(0,-12,0) | move(0.3,1.55,0.08)) | add(_fl | rot(0,0,25) | rot(0,12,0) | move(-0.3,1.55,0.08))
+  | add(sphere(0.26,segs=12,rings=6) | scale(1,0.5,0.17) | rot(0,25,-20) | move(0.8,-0.25,-0.55)) | add(sphere(0.26,segs=12,rings=6) | scale(1,0.5,0.17) | rot(0,-25,20) | move(-0.8,-0.25,-0.55))
+  | decimate(0.8) | smooth(45) | vcolor(low=(0.85,0.87,0.95), high=(1,1,1), axis=z) | mat("narwhalpale", color=(0.86,0.89,1), roughness=0.4)
+narwhal__back = sphere(0.812,segs=24,rings=14) | scale(1,1.35,0.95) | move(0,0,-0.24) | intersect(box(3,3,1.2,z0=0.12))
+  | add(sphere(0.37,segs=16,rings=8) | scale(0.85,1.7,0.75) | rot(-18,0,0) | move(0,1.05,-0.09) | intersect(box(3,3,1.2,z0=0.0)))
+  | add(sphere(0.06,segs=8,rings=5) | move(0.35,-0.6,0.05)) | add(sphere(0.05,segs=8,rings=5) | move(0.5,-0.4,-0.05)) | add(sphere(0.06,segs=8,rings=5) | move(-0.42,-0.55,0.0)) | add(sphere(0.045,segs=8,rings=5) | move(-0.55,-0.3,-0.1))
+  | smooth(45) | mat("narwhalblue", color=(0.57,0.65,1), roughness=0.45)
+_hx = [((0.13*(1-0.85*i/24)+0.008)*cos(i*pi/4), (0.13*(1-0.85*i/24)+0.008)*sin(i*pi/4), 0.8*i/24) for i in range(25)]
+narwhal__glow = cone(0.13,0.0,0.85,segs=12) | align_z0(0) | add(tube(_hx, r=0.02)) | smooth(50) | rot(62,0,0) | move(0,-0.92,0.08)
+  | mat("pearlglow", color=(1,0.97,0.9), emissive=(1,0.88,0.7), roughness=0.2)
+narwhal__pearls = [sphere(0.07,segs=8,rings=5) | move(0.6*cos((200+17.5*k)*pi/180), -0.78, -0.24+0.58*sin((200+17.5*k)*pi/180)) for k in range(9)] | mat("pearl", color=(1,0.98,0.95), metallic=0.3, roughness=0.15, emissive=(0.25,0.22,0.3))
+narwhal__eyes = eyes(0.36,-0.9,-0.12,0.1) | add(smile(-1.04,-0.36,0.09)) | mat("eyeblack", color=(0.05,0.03,0.04), roughness=0.15)
+narwhal__shine = sphere(0.035,segs=8,rings=5) | move(0.39,-0.98,-0.07) | add(sphere(0.035,segs=8,rings=5) | move(-0.33,-0.98,-0.07)) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+narwhal__blush = sphere(0.08,segs=10,rings=6) | scale(1,0.4,0.6) | move(0.5,-0.85,-0.32) | add(sphere(0.08,segs=10,rings=6) | scale(1,0.4,0.6) | move(-0.5,-0.85,-0.32)) | mat("blush", color=(1,0.6,0.75), roughness=0.6)

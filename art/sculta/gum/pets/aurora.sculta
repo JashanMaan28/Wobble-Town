@@ -1,0 +1,36 @@
+# Aurora Bird (Blizzard egg, legendary): a sleek teal songbird with lavender wings, a glowing three-plume crest and a long
+# sweeping tail of glowing aurora ribbons in teal and lavender.
+# Z up, front faces -Y. Origin at the middle of the body, feet at Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=12,rings=7) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=12,rings=7) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+def smile(y=0, z=0, w=0.08) = torus(w,0.022,segs=14,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,y,z)
+def blush(x=0, y=0, z=0, r=0.08) = sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(x,y,z) | add(sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(-x,y,z))
+aurora__body = sphere(0.68,segs=24,rings=12) | scale(1,1.08,1) | move(0,0.08,-0.18)
+  | add(sphere(0.46,segs=22,rings=12) | move(0,-0.3,0.52))
+  | decimate(0.7) | smooth(45) | vcolor(low=(0.82,0.86,0.86), high=(1,1,1), axis=z) | mat("auroratteal", color=(0.39,0.9,0.75), roughness=0.45)
+aurora__belly = sphere(0.55,segs=18,rings=10) | scale(0.85,0.55,0.95) | move(0,-0.36,-0.22) | add(sphere(0.26,segs=12,rings=6) | scale(1.2,0.6,0.8) | move(0,-0.6,0.38)) | smooth(45) | mat("aurorabelly", color=(0.88,1,0.95), roughness=0.5)
+_wing = sphere(0.4,segs=14,rings=7) | scale(0.2,1.15,0.55)
+aurora__wings = _wing | rot(-22,-10,0) | move(0.66,0.25,-0.12) | add(_wing | rot(-22,10,0) | move(-0.66,0.25,-0.12))
+  | add(sphere(0.22,segs=10,rings=5) | scale(0.2,1.1,0.4) | rot(-30,-8,0) | move(0.62,0.55,0.0)) | add(sphere(0.22,segs=10,rings=5) | scale(0.2,1.1,0.4) | rot(-30,8,0) | move(-0.62,0.55,0.0))
+  | decimate(0.75) | smooth(45) | mat("auroralav", color=(0.69,0.59,0.99), roughness=0.45)
+_foot = sphere(0.06,segs=6,rings=4) | scale(1,2.2,0.6) | move(0,-0.08,0) | add(sphere(0.06,segs=6,rings=4) | scale(1,2.2,0.6) | rot(0,0,30) | move(0.05,-0.07,0)) | add(sphere(0.06,segs=6,rings=4) | scale(1,2.2,0.6) | rot(0,0,-30) | move(-0.05,-0.07,0))
+aurora__beak = cone(0.1,0.0,0.24,segs=10) | align_z0(0) | rot(95,0,0) | scale(1,1,0.75) | move(0,-0.74,0.45)
+  | add(_foot | move(0.24,-0.25,-0.97)) | add(_foot | move(-0.24,-0.25,-0.97)) | add(cyl(0.045,0.2,segs=6) | move(0.24,-0.2,-0.87)) | add(cyl(0.045,0.2,segs=6) | move(-0.24,-0.2,-0.87))
+  | smooth(40) | mat("beakgold", color=(1,0.8,0.35), metallic=0.3, roughness=0.4)
+# glowing crest plumes and tail ribbons: flattened tapering sweeps, each with a glowing bead at the tip
+_p = [(0.025*cos(i*pi/4),0.09*sin(i*pi/4)) for i in range(8)]
+_r = [(0.045*cos(i*pi/4),0.2*sin(i*pi/4)) for i in range(8)]
+aurora__glow = sweep(_p, nurbs([(0,-0.32,0.88),(0,-0.3,1.2),(0,0.0,1.38),(0,0.25,1.25)], segs=10), scale_end=0.45) | add(sphere(0.065,segs=8,rings=5) | move(0,0.25,1.25))
+  | add(sweep(_r, nurbs([(0,0.6,-0.25),(0,1.0,-0.45),(0,1.45,-0.35),(0,1.72,0.05),(0,1.62,0.4)], segs=14), scale_end=0.4))
+  | add(sweep(_r, nurbs([(0.18,0.55,-0.32),(0.45,0.85,-0.6),(0.8,1.1,-0.6),(0.98,1.2,-0.3),(0.9,1.05,-0.05)], segs=14), scale_end=0.35))
+  | add(sweep(_r, nurbs([(-0.18,0.55,-0.32),(-0.45,0.85,-0.6),(-0.8,1.1,-0.6),(-0.98,1.2,-0.3),(-0.9,1.05,-0.05)], segs=14), scale_end=0.35))
+  | smooth(50) | mat("auroraglow", color=(0.45,1,0.82), emissive=(0.25,0.95,0.7), roughness=0.3)
+aurora__glow2 = sweep(_p, nurbs([(0.1,-0.28,0.86),(0.2,-0.2,1.1),(0.34,0.05,1.18),(0.42,0.22,1.04)], segs=10), scale_end=0.45) | add(sphere(0.05,segs=8,rings=5) | move(0.42,0.22,1.04))
+  | add(sweep(_p, nurbs([(-0.1,-0.28,0.86),(-0.2,-0.2,1.1),(-0.34,0.05,1.18),(-0.42,0.22,1.04)], segs=10), scale_end=0.45)) | add(sphere(0.05,segs=8,rings=5) | move(-0.42,0.22,1.04))
+  | add(sweep(_r, nurbs([(0.1,0.6,-0.28),(0.22,1.0,-0.55),(0.45,1.4,-0.55),(0.55,1.62,-0.2),(0.45,1.5,0.1)], segs=11), scale_end=0.35))
+  | add(sweep(_r, nurbs([(-0.1,0.6,-0.28),(-0.22,1.0,-0.55),(-0.45,1.4,-0.55),(-0.55,1.62,-0.2),(-0.45,1.5,0.1)], segs=11), scale_end=0.35))
+  | decimate(0.75) | smooth(50) | mat("auroraglow2", color=(0.78,0.68,1), emissive=(0.6,0.45,1), roughness=0.3)
+aurora__eyes = eyes(0.19,-0.68,0.62,0.085) | mat("eyeblack", color=(0.05,0.03,0.04), roughness=0.15)
+aurora__shine = shines(0.19,-0.68,0.62,0.085) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+aurora__blush = blush(0.3,-0.62,0.42,0.06) | mat("blush", color=(1,0.6,0.8), roughness=0.6)
