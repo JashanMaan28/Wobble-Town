@@ -59,6 +59,15 @@ admin approves it onto the vote board (`open`). Admins act through the World's a
 balance in the `wallet` table, shown in every account view. Nothing grants them yet, and `save`
 can't change them.
 
+### Analytics
+
+The admin panel's Analytics tab gets everything in one `stats` reply. The World counts each UTC day
+in its own storage (`src/server/daily.ts`, 35 days kept) and keeps all-time totals alongside.
+Different players, visits, returning players and time played come from the `visitors` table in D1
+(`src/server/visits.ts`), one row per device key. A visit starts when someone connects who wasn't
+connected in the last 30 minutes. The Worker passes each visitor's country to the World in the
+`X-WT-Country` header.
+
 ### Admin powers
 
 Type `/admin` in chat and log in with the password; the panel opens on **Powers**. The switches an admin

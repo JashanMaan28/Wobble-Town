@@ -177,6 +177,27 @@ export interface DayStats {
     matches: Record<string, number>;
     /** the most players online in each UTC hour (24 entries) */
     hours: number[];
+    /** visits that began (a player connecting who wasn't on in the last 30 minutes), and how many of them were someone's first */
+    visits: number; newPlayers: number;
+    /** visits from phones and tablets (the rest are from computers) */
+    mobile: number;
+    /** visits by country (two-letter code; '' when unknown) */
+    countries: Record<string, number>;
+    /** seconds players spent connected, counted when they leave */
+    playSecs: number;
+    /** chat messages sent (town and party) */
+    chat: number;
+}
+
+/** what the World has counted since it started counting, past the days it keeps */
+export interface AllTimeStats {
+    /** the first day counted ('YYYY-MM-DD', UTC) */
+    since: string;
+    /** visits were counted exactly from this day on; before it, one visit per player per day (an estimate) */
+    exactFrom: string;
+    visits: number; matches: number; chat: number; playSecs: number;
+    /** the most players online at once, and when */
+    peak: number; peakAt: number;
 }
 
 export interface AdminStats {
@@ -199,6 +220,21 @@ export interface AdminStats {
         winsByGame: Record<string, number>;
         /** most hours played */
         top: { u: string; hours: number }[];
+    } | null;
+    all: AllTimeStats;
+    /** every player key ever seen (guests and accounts), from D1 */
+    visitors: {
+        /** different players, and the visits they made (counted from `since`) */
+        total: number; visits: number;
+        /** seconds connected, all together */
+        secs: number;
+        /** players seen on two or more different days */
+        returning: number;
+        active1d: number; active7d: number; active30d: number;
+        /** players first seen 1-30 days ago, and how many of them came back on another day */
+        newRecent: number; cameBack: number;
+        /** when the first one was seen (ms) */
+        since: number;
     } | null;
     turn: {
         key: boolean; counting: boolean; missing: string[]; on: boolean;

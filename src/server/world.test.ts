@@ -579,6 +579,33 @@ describe('admin analytics', () => {
         await g.none('admin', 100);
     });
 
+    it('counts visits once per device, new players, phones, countries, chat and time played', async () => {
+        const w = freshWorld(), dev = 'dev-' + Math.random().toString(36).slice(2, 10);
+        const { tok } = await account();
+        const [adm] = await Client.join(w, { tok, pid: 'dev-' + Math.random().toString(36).slice(2, 10) });
+        // a new player on a phone in Canada
+        const phone = { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148', 'X-WT-Country': 'ca' };
+        const [a] = await Client.join(w, { pid: dev }, undefined, phone);
+        a.ws.close(); await sleep(50);
+        // the same device straight back (a reload): the same visit
+        const [b] = await Client.join(w, { pid: dev }, undefined, phone);
+        // a bad country header is ignored
+        await Client.join(w, {}, undefined, { 'X-WT-Country': 'Narnia' });
+        adm.send({ t: 'alogin', pw: 'test-admin-pw' });
+        expect((await adm.next('admin')).ok).toBe(true);
+        adm.send({ t: 'chat', text: 'hello town' });
+        await b.next('chat');
+        adm.send({ t: 'a', a: 'stats' });
+        const s = (await adm.next('admin', m => !!m.stats)).stats!;
+        const today = s.days.at(-1)!.s;
+        // the admin's visit and the phone's; the third client sent no device key, so it isn't a visitor
+        expect(today).toMatchObject({ visits: 2, newPlayers: 2, mobile: 1, countries: { CA: 1, '': 1 }, chat: 1, joins: 4 });
+        expect(today.playSecs).toBeGreaterThanOrEqual(0);
+        expect(s.all).toMatchObject({ since: s.days.at(-1)!.day, exactFrom: s.days.at(-1)!.day, visits: 2, chat: 1, peak: 3 });
+        expect(s.visitors!.total).toBeGreaterThanOrEqual(2);
+        expect(s.visitors!.active1d).toBeGreaterThanOrEqual(2);
+    });
+
     it('keeps the counts when the object goes to sleep and wakes up', async () => {
         const w = freshWorld();
         const [a] = await Client.join(w, { pid: 'dev-1' });

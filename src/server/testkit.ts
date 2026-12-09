@@ -43,15 +43,15 @@ export class Client {
         ws.addEventListener('close', ev => { this.closed = { code: ev.code, reason: ev.reason }; this.wake?.(); });
     }
 
-    static async open(world: string, ip = freshIp()): Promise<Client> {
-        const res = await worldStub(world).fetch('http://world/ws', { headers: { Upgrade: 'websocket', 'CF-Connecting-IP': ip } });
+    static async open(world: string, ip = freshIp(), headers: Record<string, string> = {}): Promise<Client> {
+        const res = await worldStub(world).fetch('http://world/ws', { headers: { Upgrade: 'websocket', 'CF-Connecting-IP': ip, ...headers } });
         if (!res.webSocket) throw new Error('no websocket: ' + res.status);
         res.webSocket.accept();
         return new Client(res.webSocket);
     }
     /** open and say hello; resolves with the welcome */
-    static async join(world: string, hello: Partial<Extract<C2S, { t: 'hello' }>> = {}, ip?: string): Promise<[Client, Of<'welcome'>]> {
-        const c = await Client.open(world, ip);
+    static async join(world: string, hello: Partial<Extract<C2S, { t: 'hello' }>> = {}, ip?: string, headers?: Record<string, string>): Promise<[Client, Of<'welcome'>]> {
+        const c = await Client.open(world, ip, headers);
         c.send({ t: 'hello', v: PROTO, av: null, tier: 0, ...hello } as C2S);
         const w = await c.next('welcome');
         c.id = w.id; c.n = w.n;

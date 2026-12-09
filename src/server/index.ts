@@ -16,7 +16,11 @@ export default {
         if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
         if (url.pathname === '/ws') {
             if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket upgrade', { status: 426, headers: CORS });
-            return env.WORLD.get(env.WORLD.idFromName('world')).fetch(req);
+            // the World only sees what's forwarded: pass on the visitor's country (for the analytics), overwriting any sent
+            const h = new Headers(req.headers);
+            const cc = (req as Request & { cf?: { country?: unknown } }).cf?.country;
+            h.set('X-WT-Country', typeof cc === 'string' ? cc : '');
+            return env.WORLD.get(env.WORLD.idFromName('world')).fetch(new Request(req, { headers: h }));
         }
         if (url.pathname === '/api/status') {
             if (req.method !== 'GET') return json({ ok: false, e: 'Use GET' }, 405);
