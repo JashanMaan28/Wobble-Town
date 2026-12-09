@@ -4,7 +4,10 @@ import type { UnitDef } from '../../core/defs';
 // through its target (core/curve.ts). Every upgrade lengthens his reach and swaps in a harder function, so the
 // bolt starts as a straight line and ends as a chirp that sweeps the road. Cheap early (one target, no area),
 // strongest late, where the wiggles cross the road and clip a crowd.
-// Placeholder look: boxes + a chalk pointer. Model and animation clips come later (docs/adding-a-unit.md).
+// Looks (art/blender/units/sigma/): a big teacher with a chalk-tipped pointer and his blackboard beside him, which
+// shows each level's formula. Every upgrade grows his beard; his polo goes light blue, red, black, and at the top
+// it is his Boise State polo, with the shoes to match. His pointer gets longer with his range. Each shot is drawn as
+// chalk dust along the graph with the formula written at its end (view/chalk.ts).
 export default {
     id: 'sigma', name: 'Mr. Sigma', title: 'Function Teacher',
     rarity: 'epic', school: 'magic', element: 'none', terrain: 'ground', cap: 3,
@@ -18,5 +21,5 @@ export default {
         { cost: 950, damage: 54, range: 20, shape: { kind: 'curve', fn: 'xsine', width: 1.7, amp: 4.5 }, note: 'x sin x: a wave that grows' },
         { cost: 1300, damage: 60, range: 23, shape: { kind: 'curve', fn: 'chirp', width: 1.8, amp: 5 }, note: 'Chirp: sin x², a sweeping spiral of chalk' },
     ],
-    look: { col: '#3b5b7a', col2: '#f2efe6', hair: '#3a2a22', weapon: 'chalk', aura: '#ffffff' },
+    look: { col: '#3b5b7a', col2: '#f2efe6', hair: '#3a2a22', weapon: 'chalk', aura: '#ffffff', model: 'sigma.glb' },
 } satisfies UnitDef;

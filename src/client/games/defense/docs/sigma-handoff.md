@@ -1,29 +1,35 @@
-# Mr. Sigma: what is done, what is left (model and animation)
+# Mr. Sigma: the model and animation pass (done)
 
-**Done (placeholder look).** `content/units/sigma.ts`, the `curve` attack shape (`core/curve.ts`, hit test in
-`core/targeting.ts`, rating in `sim/power.ts`, chalk-graph drawing in `match.ts` `graphFx`), a box-built `chalk` weapon in
-`view/models.ts`, tests in `core/curve.test.ts`. He is balanced by the normal power test (Epic).
+**Rules.** `content/units/sigma.ts`, the `curve` attack shape (`core/curve.ts`, hit test in `core/targeting.ts`, rating
+in `sim/power.ts`), tests in `core/curve.test.ts`. He is balanced by the normal power test (Epic).
 
-**The unit.** Epic, magic, ground, cap 3. One level per function, each with more range:
+| Level | Function | Range | Beard | Polo | Board |
+|---|---|---|---|---|---|
+| 0 | linear `y = mx` | 10 | none | light blue | `y = mx` |
+| 1 | quadratic `y = x²` | 12 | stubble | light blue | `y = x²` |
+| 2 | cubic `y = x³ − x` | 14 | short, moustache | red | `y = x³ − x` |
+| 3 | quartic `y = x⁴ − x` (Hybrid) | 16 | short beard | red | `y = x⁴ − x` |
+| 4 | sine | 18 | beard | black | `y = sin x` |
+| 5 | `x sin x` | 20 | full, greying | black | `y = x sin x` |
+| 6 | chirp `sin x²` | 23 | big grey beard | Boise State blue and orange, matching sneakers | `y = sin x²` |
 
-| Level | Function | Range | Note |
-|---|---|---|---|
-| 0 | linear `y = mx` | 10 | straight chalk line |
-| 1 | quadratic `y = x²` | 12 | bolt curves |
-| 2 | cubic `y = x³ − x` | 14 | S-bend |
-| 3 | quartic `y = x⁴ − x` | 16 | double bend; Hybrid (hits flyers) |
-| 4 | sine | 18 | a wave across the road |
-| 5 | `x sin x` | 20 | the wave grows |
-| 6 | chirp `sin x²` | 23 | sweeping spiral |
+His pointer is longer at levels 3-4 and again at 5-6 (its chalk tip glows at the top).
 
-**Left for the model and animation pass** (see `adding-a-unit.md`, "A new modelled unit"):
+**Model.** `art/blender/units/sigma/` (`chars.py` his look and the board, `export.py` the rig and clips, `build.py`
+the preview lineup) exports `public/defense/units/sigma.glb`: the actor `sigma` with `sigma_<piece>_lv<a>to<b>`
+variants (beard, polo, shoes, pointer, chalk dust), and `sigma_board`, a still node beside him with one
+formula-and-graph child per level. He turns to aim; the board stays put.
 
-1. `art/blender/units/sigma/` with `export.py` (`OUT = 'sigma.glb'`), built on `r6.py` `body()`; then set `look.model: 'sigma.glb'`.
-2. Clips the match already plays: `idle`, `place`, `upgrade`, `attack` (every shot). Ideas: `attack` = he flicks the chalk and
-   writes the function in the air; `upgrade` = he turns to a blackboard and writes the next formula (the card shows
-   `CURVES[fn].formula` for each level, ready to use as the board text).
-3. A look that changes per level, one variant per range (`sigma_<piece>_lv<a>to<b>`): e.g. the formula on his board, a
-   longer pointer, more chalk dust, glasses to a lab coat.
-4. The graph itself is drawn by `graphFx` as thin white tracers, 16 per shot. A nicer version (chalk-dust trail, the formula
-   fading in at the end) belongs in the view, not the rules: `curveWorld()` already gives the exact points.
-5. Optional: sounds (a chalk scratch per shot) in `onEvents`, the `hit` case.
+**Clips.** `idle` (taps his pointer, looks over the class), `place` (drops in), `upgrade` (a jump, a spin and a
+touchdown with both arms up), `attack` (pointer back over his shoulder, flicked at the target with a scribble and a
+puff of chalk dust off the tip).
+
+**Shot and sound.** `view/chalk.ts` draws each shot as chalk dust running out along `curveWorld()` (the same points
+the rules hit), then writes the formula where the graph ends and fades it out. `match.ts` plays a chalk scratch (two
+high noise bursts) for curve shots in place of the usual hit beep.
+
+**Exporting without the Blender app.** The `bpy` wheel from PyPI (5.3, Python 3.13) runs `run.py` headless, but it
+ships without Blender's Draco bridge, so its GLB comes out uncompressed. Compress it afterwards with the same
+quantization `rig.py` asks for:
+`npx @gltf-transform/cli draco raw.glb public/defense/units/sigma.glb --method edgebreaker --quantize-position 13 --quantize-normal 9`.
+Node extras (`rest`, `rest_scale`) and the clips come through unchanged.

@@ -57,7 +57,7 @@ Each level lists only what changes. Everything else carries over from the level 
   graph is turned so it always passes through the target; everything within `width` studs of it is hit. Wigglier
   functions cross more of the road, which `power.ts` prices in `areaFactor`. To add a function, add it to `CurveFn` in
   `defs.ts` and to `CURVES` / `CURVE_ORDER` in `curve.ts` (the curve test checks it starts at 0 and stays bounded).
-  The view draws the same points (`graphFx` in `match.ts`), so what you see is what hits. `sigma.ts` is the example.
+  The view draws the same points (`view/chalk.ts`, from `graphFx` in `match.ts`), so what you see is what hits. `sigma.ts` is the example.
 - `hits`: hits per attack. Each one strips a shield point.
 - `hybrid: true` lets a ground unit hit flyers.
 - `applies`: set-ups (chill, stun, burn, bleed, shock, armorBreak, voidMark, knockback). `every: n` means
