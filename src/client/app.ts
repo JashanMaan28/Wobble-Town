@@ -9,6 +9,7 @@ import { GameRunner } from './games/runner';
 import { gameList } from './games/registry';
 import { isGameId } from '../shared/games';
 import { bindNetToStores, pushChat, sessionStore, setMe, systemLine } from './state/session';
+import { bindDaily } from './state/daily';
 import { openLobby } from './state/game';
 import { AVATAR_KEY, parseAvatar, profileStore, setProfileAvatar } from './state/profile';
 import { bindCredits, reloadCredits } from './state/credits';
@@ -41,6 +42,7 @@ export function createApp(canvas: HTMLCanvasElement, opts: { touchRoot?: HTMLEle
     engine.setScene(town);
     town.attachNet(net);
     bindNetToStores(net);
+    bindDaily(net);
     // Wobux live in the saved progress (the account's, or this browser's for a guest)
     // casino credits live on the server, behind the account (the token goes with every request)
     bindCredits({

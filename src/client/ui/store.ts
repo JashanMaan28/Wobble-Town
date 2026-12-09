@@ -4,7 +4,7 @@
 import { createStore } from 'zustand/vanilla';
 
 /** the full-screen menus you reach from the pause screen (or straight from a HUD button) */
-export type Tab = 'people' | 'friends' | 'games' | 'avatar' | 'settings' | 'account' | 'lb' | 'help' | 'community';
+export type Tab = 'people' | 'friends' | 'games' | 'avatar' | 'settings' | 'account' | 'lb' | 'help' | 'community' | 'daily';
 /** 'pause' is the pause screen itself: big buttons that open the others */
 export type MenuScreen = 'pause' | Tab;
 export type Chan = 'all' | 'party';

@@ -69,9 +69,11 @@ describe('accounts', () => {
         const mk = async (): Promise<{ u: string; tok: string }> => { const u = freshUser('lb'); const r = await api('signup', { u, p: P }); if (!r.ok) throw new Error(r.e); return { u, tok: r.tok }; };
         const a = await mk(), b = await mk(), c = await mk();
         const r1 = await api('stat', { tok: a.tok, add: { wins: 5, kills: 100, w_brawl: 1, bogus: 3, beds: -2 } });
-        expect(r1).toEqual({ ok: true, stats: { wins: 1, kills: 60, w_brawl: 1 } });
+        expect(r1).toMatchObject({ ok: true, stats: { wins: 1, kills: 60, w_brawl: 1 } });
+        expect(r1.ok && r1.stats).toEqual({ wins: 1, kills: 60, w_brawl: 1 });
+        expect(r1.ok && r1.daily?.list).toHaveLength(3);   // daily challenges move with every report
         const r2 = await api('stat', { tok: a.tok, add: { wins: 1, kills: 10 } });   // wins again within 20 s: not counted; kills within 3 s: not counted
-        expect(r2).toEqual({ ok: true, stats: { wins: 1, kills: 60, w_brawl: 1 } });
+        expect(r2.ok && r2.stats).toEqual({ wins: 1, kills: 60, w_brawl: 1 });
         await api('stat', { tok: b.tok, add: { kills: 30 } });
         await api('stat', { tok: c.tok, add: { kills: 60 } });
         const lb = await api('lb', { k: 'kills', tok: c.tok });

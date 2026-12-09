@@ -1,7 +1,7 @@
 // Wobux: Wobble Town's premium currency, one wallet for every game in town (separate from each game's own coins).
 // The server keeps the balance on the account (shared/api.ts AccountView.wobux); guests have none. There's no
-// way to get any yet, so this only shows the balance: the gem icon, the chip on the HUD and the main menu, and
-// the little panel the chip opens.
+// Daily challenges earn them (ui/menu/Daily.tsx). This has the gem icon, the chip on the HUD and the main menu,
+// and the little panel the chip opens.
 
 import { useId } from 'react';
 import { useStore } from 'zustand';
@@ -91,7 +91,8 @@ export function WobuxInfo() {
                 </div>
             </div>
             <p className="wbx-info__text">Wobux are Wobble Town's premium currency: one wallet that works in every game in town, apart from the coins you earn inside each game.</p>
-            <Note icon="lock" tone="grape">There's no way to get Wobux yet · keep an eye on the changelog!</Note>
+            <Note icon="target" tone="sun">Earn Wobux with Daily Challenges: three new ones every day, and more for every day in a row you play.</Note>
+            {acct && <Button tone="sun" wide icon="target" className="wbx-info__daily" onClick={() => { close(); ui.openMenu('daily'); }}>Daily challenges</Button>}
             {!acct && (
                 <p className="wbx-info__guest">
                     Wobux live on your account, so guests can't keep any. <Button size="sm" tone="sun" onClick={() => { close(); ui.openMenu('account'); }}>Make an account</Button>

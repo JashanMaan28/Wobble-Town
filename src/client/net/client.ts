@@ -97,6 +97,7 @@ export function createNet(options: NetOptions = {}): NetClientControl {
         saveDelay: options.saveDelay, statDelay: options.statDelay,
         changed: a => ev.emit('account', a),
         identity: () => { if (want) reconnectNow(); },
+        daily: (d, got) => ev.emit('daily', d, got),
     });
     const offHide = (options.onHide ?? defaultOnHide)(() => { void accounts.flush(true); });
 

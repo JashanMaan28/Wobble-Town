@@ -5,6 +5,7 @@
 // the page is hidden); stats wait a moment so several reports go out together.
 
 import type { AccountView, Api, ApiName, ApiResult } from '../../shared/api';
+import type { DailyView, Payout } from '../../shared/challenges';
 import { SAVE_KEY_RE, STAT_CAP } from '../../shared/api';
 import type { Accounts } from './types';
 import { safeGet, safeSet, type StorageLike, type Timers } from './env';
@@ -30,6 +31,8 @@ export interface AccountsOptions {
     changed: (acct: AccountView | null) => void;
     /** the login changed: the WebSocket should reconnect so the server sees who I am now */
     identity: () => void;
+    /** today's challenges moved (a stats report answered with them); `got`: what finishing some paid */
+    daily?: (d: DailyView, got: Payout | null) => void;
 }
 
 export interface AccountsControl extends Accounts {
@@ -169,7 +172,8 @@ export function createAccounts(o: AccountsOptions): AccountsControl {
                 if (tok !== t) return;
                 if (r.ok) {
                     stats.shift();
-                    if (current) setAccount({ ...current, stats: r.stats });
+                    if (current) setAccount({ ...current, stats: r.stats, ...(typeof r.wobux === 'number' ? { wobux: r.wobux } : {}) });
+                    if (r.daily) o.daily?.(r.daily, r.got ?? null);
                     continue;
                 }
                 if (off) { scheduleStats(15000); return; }

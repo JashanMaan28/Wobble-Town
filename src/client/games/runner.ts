@@ -7,6 +7,7 @@ import { fixAvatar, randomAvatar } from '../engine';
 import type { TownScene } from '../town/town';
 import type { NetClient, Off } from '../net/types';
 import { GAMES, type GameId } from '../../shared/games';
+import { PLAY_MIN_MS } from '../../shared/challenges';
 import type { Json, RoomView } from '../../shared/protocol';
 import { gameStore } from '../state/game';
 import { toast } from '../state/hud';
@@ -23,6 +24,8 @@ interface Running {
     watching: boolean;
     sim: string;
     held?: HeldMesh | null;
+    /** when I started playing it (Date.now()), for the matches-played stat the daily challenges count */
+    since: number;
 }
 
 const asRecord = (v: Json | undefined): Record<string, Json> => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -150,7 +153,7 @@ export class GameRunner {
 
     private run(def: MinigameDef, mod: MinigameModule, a: { room: RoomView | null; me: string; roster: RosterEntry[]; cfg: Record<string, Json>; seed: number; watching: boolean; held?: HeldMesh | null }): void {
         const online = !!a.room, net = this.net;
-        const running: Running = { def, match: null as unknown as Match, online, watching: a.watching, sim: a.room?.sim ?? a.me };
+        const running: Running = { def, match: null as unknown as Match, online, watching: a.watching, sim: a.room?.sim ?? a.me, since: Date.now() };
         const ctx: MatchContext = {
             engine: this.engine, town: this.town,
             net: online ? net : null, mesh: online ? a.held?.mesh ?? net.rooms.mesh : null, room: a.room,
@@ -201,6 +204,8 @@ export class GameRunner {
         this.cur = null;
         cur.held?.dispose();
         try { cur.match.dispose(); } catch (e) { console.error('ending', cur.def.info.id, e); }
+        // a match I really played (not watched, not quit straight away) counts for the daily challenges
+        if (!cur.watching && Date.now() - cur.since >= PLAY_MIN_MS && this.net.accounts.current) this.net.accounts.addStats({ ['p_' + cur.def.info.id]: 1 });
         // standing up from a casino table: my stack goes back as credits
         if (isTableGame(cur.def.info.id) && !cur.watching) void standUp();
         if (this.engine.scene !== this.town) this.engine.setScene(this.town);

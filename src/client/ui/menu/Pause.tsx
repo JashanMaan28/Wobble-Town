@@ -10,6 +10,7 @@ import { MAX_PARTY } from '../../../shared/games';
 import { useApp } from '../app';
 import { uiStore, ui, type Tab } from '../store';
 import { socialStore } from '../social/friends';
+import { dailyStore } from '../../state/daily';
 import { levelOf } from '../common/level';
 import { Bar, Button, Head, Icon, Panel, Screen, Tag } from '../kit';
 import { fmtStat } from './Account';
@@ -45,6 +46,7 @@ function Me() {
                         <div><Icon name="fist" tone="berry" /><b>{s.kills ?? 0}</b><span>KOs</span></div>
                         <div><Icon name="clock" tone="sky" /><b>{fmtStat('mins', s.mins ?? 0)}</b><span>played</span></div>
                     </div>
+                    <DailyButton />
                 </>
             ) : (
                 <>
@@ -54,6 +56,19 @@ function Me() {
             )}
             {party && party.members.length > 1 && <p className="ps-me__party"><Tag tone="grape"><Icon name="party" />Party {party.members.length}/{MAX_PARTY}</Tag></p>}
         </Panel>
+    );
+}
+
+/** today's challenges at a glance (how many are done, and the streak); opens the Challenges screen */
+function DailyButton() {
+    const d = useStore(dailyStore, (s) => s.d);
+    const done = d ? d.list.filter((x) => x.done).length : null;
+    return (
+        <Button id="btnDaily" tone="sun" wide icon="target" className="ps-daily" onClick={() => ui.openFromPause('daily')}>
+            <span>Daily challenges</span>
+            {done !== null && <Tag tone={done === d!.list.length ? 'leaf' : 'sun'}>{done}/{d!.list.length}</Tag>}
+            {d && d.streak > 0 && <Tag tone="tang"><Icon name="fire" />{d.streak}</Tag>}
+        </Button>
     );
 }
 
