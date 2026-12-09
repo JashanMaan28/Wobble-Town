@@ -228,6 +228,10 @@
 .lbrow { border-bottom: 2px solid rgba(29, 35, 80, 0.12); font: 400 18px var(--wk-font-d); }
 .lbrow b { font-weight: 400; color: var(--wk-ink-2); }
 .lbrow em { font-style: normal; }
+/* a Wobux score: the gem, then the number */
+.lbwbx { display: inline-flex; align-items: center; gap: 5px; }
+.lbwbx .wbx-ico { width: 22px; height: 22px; }
+.lbpod__v .lbwbx .wbx-ico { width: 18px; height: 18px; }
 .lbrow.me { background: var(--wk-sun-l); border-radius: 12px; }
 .lbrow--empty { grid-template-columns: 1fr; color: var(--wk-ink-2); font: 600 14px var(--wk-font); }
 .lbme { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding: 10px 20px; font: 400 18px var(--wk-font-d);

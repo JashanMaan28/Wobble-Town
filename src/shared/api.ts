@@ -13,7 +13,8 @@ export const STAT_CAP: Record<string, number> = {
     wins: 1, kills: 60, beds: 4, mins: 15,
     ...Object.fromEntries(GAME_IDS.map(g => ['w_' + g, 1])),
 };
-export const LB_KEYS = Object.keys(STAT_CAP);
+/** the leaderboards: Wobux first (read from the wallet; players never report it), then the stats */
+export const LB_KEYS = ['wobux', ...Object.keys(STAT_CAP)];
 export const LB_SIZE = 50;
 
 export interface AccountView {

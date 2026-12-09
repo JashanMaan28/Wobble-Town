@@ -32,6 +32,36 @@ describe('wobux', () => {
         const again = await api('me', { tok: s.tok });
         expect(again.ok && again.acct.wobux).toBe(25);
     });
+
+    it('has a leaderboard: richest first, a tie by name, and my rank', async () => {
+        const tag = Date.now().toString(36).slice(-6);
+        const mk = async (u: string, n: number): Promise<{ u: string; tok: string }> => {
+            const s = await api('signup', { u, p: 'secret123' });
+            if (!s.ok) throw new Error(s.e);
+            if (n) await env.DB.prepare('INSERT INTO wallet (lu, wobux) VALUES (?, ?)').bind(u.toLowerCase(), n).run();
+            return { u, tok: s.tok };
+        };
+        // far more than anyone else in the test database, so these three are the top of the board
+        const rich = await mk('wbR' + tag, 999_000_002);
+        const tieB = await mk('wbTb' + tag, 999_000_001);
+        const tieA = await mk('wbTa' + tag, 999_000_001);
+        const broke = await mk('wbZ' + tag, 0);
+        const lb = await api('lb', { k: 'wobux', tok: tieB.tok });
+        if (!lb.ok) throw new Error(lb.e);
+        expect(lb.k).toBe('wobux');
+        expect(lb.list.slice(0, 3)).toEqual([[rich.u, 999_000_002], [tieA.u, 999_000_001], [tieB.u, 999_000_001]]);
+        expect(lb.mine).toEqual({ u: tieB.u, v: 999_000_001, rank: 3 });
+        expect(lb.list.some(([u]) => u === broke.u)).toBe(false);
+        const none = await api('lb', { k: 'wobux', tok: broke.tok });
+        expect(none.ok && none.mine).toEqual({ u: broke.u, v: 0, rank: 0 });
+        // players can't report Wobux as a stat
+        await api('stat', { tok: broke.tok, add: { wobux: 50 } });
+        const me = await api('me', { tok: broke.tok });
+        expect(me.ok && me.acct.wobux).toBe(0);
+        // and the other boards don't change
+        const wins = await api('lb', { k: 'wins' });
+        expect(wins.ok && wins.k).toBe('wins');
+    });
 });
 
 describe('community center', () => {
