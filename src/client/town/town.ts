@@ -22,7 +22,7 @@ import type { Input } from '../engine/input';
 import { MaterialLib, type MatOpts } from '../engine/materials';
 import { seededRng } from '../engine/math';
 import { QUALITY, type QualitySpec, type QualityTier } from '../engine/quality';
-import { Sky } from '../engine/sky';
+import { Sky, skyEnvironment } from '../engine/sky';
 import { signTex } from '../engine/textures';
 import { World } from '../engine/world';
 import { EMOTES, isEmote, type Emote } from '../engine/avatar/animate';
@@ -286,7 +286,9 @@ export class TownScene implements Scene {
         this.world.flush(this.scene);
         // static meshes never move: skip their matrix updates
         for (const o of this.scene.children) if (o instanceof THREE.Mesh && o !== this.sky.mesh) { o.updateMatrix(); o.matrixAutoUpdate = false; }
-        this.day = new DayNight({ sky: this.sky, fog: this.fog, sun: this.sun, hemi: this.hemi, windows: this.M.window, lamps: this.M.lamp, signs: this.signMats });
+        // soft all-round light for shiny things to reflect
+        if (this.engine) this.scene.environment = this.lib.own(skyEnvironment(this.engine.renderer));
+        this.day = new DayNight({ sky: this.sky, fog: this.fog, sun: this.sun, hemi: this.hemi, windows: this.M.window, lamps: this.M.lamp, signs: this.signMats, scene: this.scene });
         const spec = QUALITY[this.engine?.quality ?? 'high'];
         this.day.fogNear = spec.fogNear; this.day.fogFar = spec.fogFar;
         // you

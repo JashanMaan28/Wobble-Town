@@ -9,14 +9,17 @@ export class Sky {
     readonly mesh: THREE.Mesh;
     readonly top: THREE.Color;
     readonly bottom: THREE.Color;
+    /** toward the sun (DayNight sets it), and the colour of the glow round it (black: none) */
+    readonly sunDir: THREE.Vector3;
+    readonly glow: THREE.Color;
     readonly stars: THREE.Points;
     readonly sun: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
     readonly moon: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
     private starMat: THREE.PointsMaterial;
 
     constructor(parent: THREE.Object3D, radius = 1500) {
-        const uniforms = { top: { value: new THREE.Color('#4a9fe6') }, bottom: { value: new THREE.Color('#cfeeff') } };
-        this.top = uniforms.top.value; this.bottom = uniforms.bottom.value;
+        const uniforms = { top: { value: new THREE.Color('#4a9fe6') }, bottom: { value: new THREE.Color('#cfeeff') }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, glow: { value: new THREE.Color('#000000') } };
+        this.top = uniforms.top.value; this.bottom = uniforms.bottom.value; this.sunDir = uniforms.sunDir.value; this.glow = uniforms.glow.value;
         this.mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms, vertexShader: SKY_VS, fragmentShader: SKY_FS }));
         this.mesh.renderOrder = -2;
         this.mesh.frustumCulled = false;
@@ -49,4 +52,24 @@ export class Sky {
         this.sun.geometry.dispose(); this.sun.material.dispose();
         this.moon.geometry.dispose(); this.moon.material.dispose();
     }
+}
+
+/**
+ * Soft light from all round for shiny things to reflect (gold trim, lamp iron, the sea): a sky gradient over a green
+ * ground, pre-filtered once. The scene's environmentIntensity sets how much of it shows (DayNight turns it down at night).
+ */
+export function skyEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+    const scene = new THREE.Scene();
+    const mat = new THREE.ShaderMaterial({
+        side: THREE.BackSide, depthWrite: false,
+        uniforms: { top: { value: new THREE.Color('#3f8fe0') }, hor: { value: new THREE.Color('#eaf5ff') }, gnd: { value: new THREE.Color('#6d8a58') } },
+        vertexShader: SKY_VS,
+        fragmentShader: 'uniform vec3 top; uniform vec3 hor; uniform vec3 gnd; varying vec3 vP; void main(){ vec3 d = normalize(vP); vec3 c = d.y > 0.0 ? mix(hor, top, pow(d.y, 0.6)) : mix(hor, gnd, pow(-d.y, 0.35)); gl_FragColor = vec4(c, 1.0); }',
+    });
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), mat);
+    scene.add(ball);
+    const pm = new THREE.PMREMGenerator(renderer);
+    const rt = pm.fromScene(scene, 0.04);
+    pm.dispose(); ball.geometry.dispose(); mat.dispose();
+    return rt.texture;
 }

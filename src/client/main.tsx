@@ -6,9 +6,13 @@
 import { createApp } from './app';
 import { loadAvatarModels } from './engine/avatar/models';
 import { GAME_DEFS } from './games/registry';
+import { loadTownModels } from './town/models';
 import './styles/global.css';
 
 const autoplay = new URLSearchParams(location.search).has('autoplay');
+
+// the town's modelled props (public/town/): the town draws with simple shapes at once and swaps these in when they land
+void loadTownModels();
 
 const canvas = document.createElement('canvas');
 canvas.className = 'wt-view';

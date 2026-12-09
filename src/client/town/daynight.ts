@@ -7,8 +7,8 @@ import type { Sky } from '../engine/sky';
 
 export const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const C = (c: string) => new THREE.Color(c);
-const SKY = { dayTop: C('#4a9fe6'), dayBot: C('#d4efff'), nightTop: C('#0a1030'), nightBot: C('#2a3566'), duskTop: C('#3b4f8f'), duskBot: C('#ff9a62') };
-const SUN = { day: C('#fff3dc'), dusk: C('#ffb27a'), moon: C('#aabbff') };
+const SKY = { dayTop: C('#3a8ce0'), dayBot: C('#cde8fb'), nightTop: C('#0a1030'), nightBot: C('#2a3566'), duskTop: C('#3b4f8f'), duskBot: C('#ff9a62') };
+const SUN = { day: C('#ffefd2'), dusk: C('#ffb27a'), moon: C('#aabbff') };
 const HEMI = { day: C('#e3f2ff'), dayGnd: C('#6b7a5a'), night: C('#9fb3f0'), nightGnd: C('#3a3f63') };
 
 /** the clock as the HUD shows it */
@@ -26,6 +26,8 @@ export interface DayLights {
     windows: THREE.MeshStandardMaterial;
     lamps: THREE.MeshStandardMaterial;
     signs: THREE.MeshStandardMaterial[];
+    /** the scene, for how much of its environment light shows */
+    scene?: THREE.Scene;
 }
 
 export class DayNight {
@@ -66,12 +68,15 @@ export class DayNight {
         L.sky.sun.position.copy(sd).multiplyScalar(1300); L.sky.sun.lookAt(0, 0, 0); L.sky.sun.material.opacity = smooth(-0.1, 0.05, el);
         L.sky.moon.position.copy(sd).multiplyScalar(-1300); L.sky.moon.lookAt(0, 0, 0); L.sky.moon.material.opacity = smooth(-0.05, -0.2, el) * 0.95;
         L.sky.starOpacity = (1 - dayK) * 0.9;
+        L.sky.sunDir.copy(sd);
+        L.sky.glow.copy(dusk > 0.3 ? SUN.dusk : SUN.day).multiplyScalar(smooth(-0.12, 0.04, el) * (1 + dusk));
+        if (L.scene) L.scene.environmentIntensity = 0.06 + 0.24 * dayK;
         const up = el > -0.05 ? 1 : -1;
         L.sun.position.set(focus.x + sd.x * 150 * up, focus.y + sd.y * 150 * up, focus.z + sd.z * 150 * up);
         L.sun.target.position.copy(focus);
-        L.sun.intensity = el > -0.05 ? 2.5 * smooth(-0.05, 0.25, el) + 0.1 : 0.15 + 0.75 * smooth(0.0, 0.3, -el);
+        L.sun.intensity = el > -0.05 ? 2.9 * smooth(-0.05, 0.25, el) + 0.1 : 0.15 + 0.75 * smooth(0.0, 0.3, -el);
         L.sun.color.copy(el > -0.05 ? (dusk > 0.3 ? SUN.dusk : SUN.day) : SUN.moon);
-        L.hemi.intensity = 0.95 - 0.05 * dayK;
+        L.hemi.intensity = 0.95 - 0.23 * dayK;
         this.exposure = 1.0 + 0.3 * (1 - dayK);
         L.hemi.color.copy(dayK > 0.5 ? HEMI.day : HEMI.night); L.hemi.groundColor.copy(dayK > 0.5 ? HEMI.dayGnd : HEMI.nightGnd);
         const night = 1 - dayK;

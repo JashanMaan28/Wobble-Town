@@ -5,6 +5,12 @@
 
 import * as THREE from 'three';
 import type { TownBuildContext } from './build';
+import { townMaterial, townMerged, townModelsLoaded, townPiece, whenTownModels, type TownFile } from './models';
+
+interface Prop { kind: 'tree' | 'pine' | 'lamp' | 'bench' | 'bush' | 'rock'; x: number; y: number; z: number; s: number; yaw: number; base: THREE.Color | null; spin: number[] }
+
+/** the simple shapes' parts the models replace */
+const SIMPLE = new Set(['trunk', 'blob', 'pine', 'lampBase', 'lampPost', 'lampHead', 'lampCap', 'benchSlat', 'benchLeg', 'rock']);
 
 interface Part { geo: THREE.BufferGeometry; mat: THREE.Material; shadow: boolean; m: THREE.Matrix4[]; col: THREE.Color[] | null }
 
@@ -56,54 +62,156 @@ export class Kit {
     }
 
     // ---------- the props ----------
+    // Trees, pines, bushes, rocks, lamps and benches are modelled (models.ts). Each call works out everything random
+    // about the prop first (so the shared seed is used the same way whether the models are here or not), keeps it,
+    // and draws it: with the models if they've loaded, or with simple shapes that upgrade() swaps out later.
     private trunkP() { return this.part('trunk', () => [new THREE.CylinderGeometry(0.45, 0.65, 1, 6), flatMat('#7a5232')]); }
     private blobP() { return this.part('blob', () => [new THREE.IcosahedronGeometry(1, 0), flatMat('#ffffff')]); }
     private coneP() { return this.part('pine', () => [new THREE.ConeGeometry(1, 1, 7), flatMat('#ffffff')]); }
 
-    /** a round tree (green, or pink for a cherry): a trunk and four chunky blobs, lighter on top */
+    /** a part made from a modelled mesh (null if it isn't there) */
+    private modelP(key: string, file: TownFile, nodes: readonly string[], shadow = true): Part | null {
+        const have = this.parts.get('m:' + key);
+        if (have) return have;
+        const geo = townMerged(file, nodes);
+        if (!geo) return null;
+        const mat = townMaterial(townPiece(file, nodes[0]!)!.mat, (x) => x, this.lamp);
+        const p: Part = { geo: this.c.lib.own(geo), mat: mat === this.lamp ? mat : this.c.lib.own(mat), shadow, m: [], col: null };
+        this.parts.set('m:' + key, p);
+        return p;
+    }
+
+    /** a round tree (green, or pink for a cherry) */
     tree(x: number, z: number, s: number, rnd: () => number, cherry = false, y = 0): void {
         const yaw = rnd() * 6.28;
-        this.put(this.trunkP(), x, y + 3.5 * s, z, yaw, s, 7 * s, s);
-        const base = new THREE.Color().setHSL(cherry ? 0.94 + rnd() * 0.02 : 0.28 + rnd() * 0.05, cherry ? 0.7 : 0.62, cherry ? 0.72 : 0.25 + rnd() * 0.06);
-        const blobs: [number, number, number, number, number][] = [[0, 8.6, 0, 4.6, 0], [1.9, 7.4, 0.9, 3.2, -0.03], [-1.7, 7.6, -1.1, 3.4, -0.02], [0.4, 11.4, 0.3, 3.1, 0.07]];
-        for (const [bx, by, bz, r, dl] of blobs) {
-            const [px, pz] = this.at(x, z, yaw, bx * s, bz * s);
-            this.put(this.blobP(), px, y + by * s, pz, yaw + rnd(), r * s, r * s * 0.9, r * s, this.tmp.copy(base).offsetHSL(0, 0, dl));
-        }
+        const base = new THREE.Color().setHSL(cherry ? 0.94 + rnd() * 0.02 : 0.22 + rnd() * 0.08, cherry ? 0.72 : 0.68, cherry ? 0.72 : 0.33 + rnd() * 0.07);
+        const spin = [rnd(), rnd(), rnd(), rnd()];
+        this.prop({ kind: 'tree', x, y, z, s, yaw, base, spin });
     }
 
-    /** a pine: a trunk and three stacked cones */
+    /** a pine */
     pine(x: number, z: number, s: number, rnd: () => number, y = 0): void {
         const yaw = rnd() * 6.28;
-        this.put(this.trunkP(), x, y + 2 * s, z, yaw, 0.8 * s, 4 * s, 0.8 * s);
-        const base = new THREE.Color().setHSL(0.36 + rnd() * 0.04, 0.55, 0.18 + rnd() * 0.05);
-        for (const [cy, r, h, dl] of [[6.2, 4.4, 6, 0], [9.6, 3.4, 5, 0.04], [12.6, 2.3, 4.2, 0.08]] as const) this.put(this.coneP(), x, y + cy * s, z, yaw + cy, r * s, h * s, r * s, this.tmp.copy(base).offsetHSL(0, 0, dl));
+        const base = new THREE.Color().setHSL(0.37 + rnd() * 0.04, 0.5, 0.24 + rnd() * 0.05);
+        this.prop({ kind: 'pine', x, y, z, s, yaw, base, spin: [] });
     }
 
-    /** a black lamp post with a glowing lantern (the lantern uses the town's lamp material, so it lights up at night) */
+    /** a lamp post with a glowing lantern (the lantern uses the town's lamp material, so it lights up at night) */
     lampPost(x: number, z: number, y = 0): void {
-        const black = () => flatMat('#26272b', { roughness: 0.5 });
-        this.put(this.part('lampBase', () => [new THREE.CylinderGeometry(0.55, 0.7, 1.2, 8), black()]), x, y + 0.6, z, 0, 1, 1, 1);
-        this.put(this.part('lampPost', () => [new THREE.CylinderGeometry(0.2, 0.28, 1, 8), black()]), x, y + 4.8, z, 0, 1, 8.4, 1);
-        this.put(this.part('lampHead', () => [new THREE.CylinderGeometry(0.75, 0.5, 1.6, 6), this.lamp, false]), x, y + 9.8, z, 0, 1, 1, 1);
-        this.put(this.part('lampCap', () => [new THREE.ConeGeometry(1.05, 0.9, 6), black()]), x, y + 11.05, z, 0, 1, 1, 1);
+        this.prop({ kind: 'lamp', x, y, z, s: 1, yaw: 0, base: null, spin: [] });
     }
 
-    /** a park bench: wooden slats on black legs; you face `yaw` when you sit on it */
+    /** a park bench: wooden slats on cast-iron legs; you face `yaw` when you sit on it */
     bench(x: number, z: number, yaw: number, y = 0): void {
-        const wood = this.part('benchSlat', () => [new THREE.BoxGeometry(6, 0.3, 0.55), flatMat('#a0683a')]);
-        for (const lz of [-0.65, 0, 0.65]) { const [px, pz] = this.at(x, z, yaw, 0, lz); this.put(wood, px, y + 1.6, pz, yaw, 1, 1, 1); }
-        for (const ly of [2.4, 3.2]) { const [px, pz] = this.at(x, z, yaw, 0, -1.05); this.put(wood, px, y + ly, pz, yaw, 1, 1, 0.7); }
-        const leg = this.part('benchLeg', () => [new THREE.BoxGeometry(0.3, 1, 2.2), flatMat('#26272b')]);
-        for (const lx of [-2.5, 2.5]) { const [px, pz] = this.at(x, z, yaw, lx, -0.1); this.put(leg, px, y + 0.75, pz, yaw, 1, 1.5, 1); }
+        this.prop({ kind: 'bench', x, y, z, s: 1, yaw, base: null, spin: [] });
     }
 
     /** a round bush with a few blossoms on it */
     bush(x: number, z: number, s: number, flower: string | null, rnd: () => number, y = 0): void {
-        this.put(this.blobP(), x, y + s * 0.8, z, rnd() * 6, s * 1.4, s, s * 1.4, new THREE.Color().setHSL(0.3, 0.6, 0.24 + rnd() * 0.05));
+        const yaw = rnd() * 6, base = new THREE.Color().setHSL(0.27, 0.6, 0.3 + rnd() * 0.06);
+        this.prop({ kind: 'bush', x, y, z, s, yaw, base, spin: [] });
         if (!flower) return;
         const p = this.part('blossom', () => [new THREE.IcosahedronGeometry(1, 0), flatMat('#ffffff'), false]);
         for (let i = 0; i < 4; i++) { const a = rnd() * 6.28, r = s * (0.4 + rnd() * 0.7); this.put(p, x + Math.cos(a) * r, y + s * (1.3 + rnd() * 0.4), z + Math.sin(a) * r, a, 0.32 * s, 0.32 * s, 0.32 * s, flower); }
+    }
+
+    /** a grey boulder */
+    rock(x: number, y: number, z: number, s: number, rnd: () => number, color = '#8e8a84'): void {
+        const yaw = rnd() * 6, sy = 0.6 + rnd() * 0.4, sz = 0.8 + rnd() * 0.4;
+        this.prop({ kind: 'rock', x, y, z, s, yaw, base: new THREE.Color(color).offsetHSL(0, 0, (rnd() - 0.5) * 0.08), spin: [sy, sz] });
+    }
+
+    private props: Prop[] = [];
+    /** the simple shapes' instanced meshes, taken out when the models arrive */
+    private simple: THREE.InstancedMesh[] = [];
+    private upgraded = false;
+
+    private prop(p: Prop): void {
+        this.props.push(p);
+        if (!this.upgraded && townModelsLoaded()) this.upgraded = true;
+        if (this.upgraded && this.drawModel(p)) return;
+        this.drawSimple(p);
+    }
+
+    private drawSimple(p: Prop): void {
+        const { x, y, z, s, yaw } = p;
+        if (p.kind === 'tree') {
+            this.put(this.trunkP(), x, y + 3.5 * s, z, yaw, s, 7 * s, s);
+            const blobs: [number, number, number, number, number][] = [[0, 8.6, 0, 4.6, 0], [1.9, 7.4, 0.9, 3.2, -0.03], [-1.7, 7.6, -1.1, 3.4, -0.02], [0.4, 11.4, 0.3, 3.1, 0.07]];
+            blobs.forEach(([bx, by, bz, r, dl], i) => {
+                const [px, pz] = this.at(x, z, yaw, bx * s, bz * s);
+                this.put(this.blobP(), px, y + by * s, pz, yaw + p.spin[i]!, r * s, r * s * 0.9, r * s, this.tmp.copy(p.base!).offsetHSL(0, 0, dl));
+            });
+        } else if (p.kind === 'pine') {
+            this.put(this.trunkP(), x, y + 2 * s, z, yaw, 0.8 * s, 4 * s, 0.8 * s);
+            for (const [cy, r, h, dl] of [[6.2, 4.4, 6, 0], [9.6, 3.4, 5, 0.04], [12.6, 2.3, 4.2, 0.08]] as const) this.put(this.coneP(), x, y + cy * s, z, yaw + cy, r * s, h * s, r * s, this.tmp.copy(p.base!).offsetHSL(0, 0, dl));
+        } else if (p.kind === 'lamp') {
+            const black = () => flatMat('#26272b', { roughness: 0.5 });
+            this.put(this.part('lampBase', () => [new THREE.CylinderGeometry(0.55, 0.7, 1.2, 8), black()]), x, y + 0.6, z, 0, 1, 1, 1);
+            this.put(this.part('lampPost', () => [new THREE.CylinderGeometry(0.2, 0.28, 1, 8), black()]), x, y + 4.8, z, 0, 1, 8.4, 1);
+            this.put(this.part('lampHead', () => [new THREE.CylinderGeometry(0.75, 0.5, 1.6, 6), this.lamp, false]), x, y + 9.8, z, 0, 1, 1, 1);
+            this.put(this.part('lampCap', () => [new THREE.ConeGeometry(1.05, 0.9, 6), black()]), x, y + 11.05, z, 0, 1, 1, 1);
+        } else if (p.kind === 'bench') {
+            const wood = this.part('benchSlat', () => [new THREE.BoxGeometry(6, 0.3, 0.55), flatMat('#a0683a')]);
+            for (const lz of [-0.65, 0, 0.65]) { const [px, pz] = this.at(x, z, yaw, 0, lz); this.put(wood, px, y + 1.6, pz, yaw, 1, 1, 1); }
+            for (const ly of [2.4, 3.2]) { const [px, pz] = this.at(x, z, yaw, 0, -1.05); this.put(wood, px, y + ly, pz, yaw, 1, 1, 0.7); }
+            const leg = this.part('benchLeg', () => [new THREE.BoxGeometry(0.3, 1, 2.2), flatMat('#26272b')]);
+            for (const lx of [-2.5, 2.5]) { const [px, pz] = this.at(x, z, yaw, lx, -0.1); this.put(leg, px, y + 0.75, pz, yaw, 1, 1.5, 1); }
+        } else if (p.kind === 'bush') {
+            this.put(this.blobP(), x, y + s * 0.8, z, yaw, s * 1.4, s, s * 1.4, p.base!);
+        } else {
+            const pr = this.part('rock', () => [new THREE.DodecahedronGeometry(1, 0), flatMat('#ffffff', { roughness: 1 })]);
+            this.put(pr, x, y, z, yaw, s, s * p.spin[0]!, s * p.spin[1]!, p.base!);
+        }
+    }
+
+    /** draw a prop with the models; false if they aren't all there */
+    private drawModel(p: Prop): boolean {
+        const { x, y, z, s, yaw } = p;
+        if (p.kind === 'tree') {
+            const trunk = this.modelP('trunk', 'nature', ['trunk', 'branches']), canopy = this.modelP('canopy', 'nature', ['canopy']);
+            if (!trunk || !canopy) return false;
+            const squash = 0.92 + p.spin[0]! * 0.16;
+            this.put(trunk, x, y, z, yaw, s, s, s, '#8a5f3d');
+            this.put(canopy, x, y, z, yaw, s, s * squash, s, p.base!);
+        } else if (p.kind === 'pine') {
+            const trunk = this.modelP('ptrunk', 'nature', ['ptrunk']), top = this.modelP('pine', 'nature', ['pine']);
+            if (!trunk || !top) return false;
+            this.put(trunk, x, y, z, yaw, s, s, s, '#7a5232');
+            this.put(top, x, y, z, yaw, s, s, s, p.base!);
+        } else if (p.kind === 'lamp') {
+            const iron = this.modelP('lampIron', 'street', ['lamp_iron', 'lamp_cap', 'lamp_frame']);
+            const glow = this.modelP('lampGlow', 'street', ['lamp_glow'], false), gold = this.modelP('lampGold', 'street', ['lamp_gold'], false);
+            if (!iron || !glow || !gold) return false;
+            for (const part of [iron, glow, gold]) this.put(part, x, y, z, 0, 1, 1, 1);
+        } else if (p.kind === 'bench') {
+            const wood = this.modelP('benchWood', 'street', ['bench_wood']), iron = this.modelP('benchIron', 'street', ['bench_iron']);
+            if (!wood || !iron) return false;
+            // (the model's back is toward its +z)
+            this.put(wood, x, y, z, yaw + Math.PI, 1, 1, 1); this.put(iron, x, y, z, yaw + Math.PI, 1, 1, 1);
+        } else if (p.kind === 'bush') {
+            const bush = this.modelP('bush', 'nature', ['bush']);
+            if (!bush) return false;
+            this.put(bush, x, y - 0.05 * s, z, yaw, s * 0.95, s * 0.85, s * 0.95, p.base!);
+        } else {
+            const rock = this.modelP('rock', 'nature', ['rock']);
+            if (!rock) return false;
+            this.put(rock, x, y, z, yaw, s * 0.85, s * 0.85 * p.spin[0]! * 1.3, s * 0.85 * p.spin[1]!, p.base!);
+        }
+        return true;
+    }
+
+    /** the models have arrived: take the simple shapes out and draw every prop with the models */
+    upgrade(): void {
+        if (this.upgraded || !townModelsLoaded()) return;
+        const probe = this.props.find((p) => p.kind === 'tree');
+        if (probe && !townPiece('nature', 'canopy')) return;
+        this.upgraded = true;
+        for (const im of this.simple) { im.removeFromParent(); im.dispose(); }
+        this.simple = [];
+        for (const k of [...this.parts.keys()]) if (SIMPLE.has(k)) this.parts.delete(k);
+        for (const p of this.props) if (!this.drawModel(p)) this.drawSimple(p);
+        this.flush();
     }
 
     /** a trimmed hedge block, centred at (x, z), length along its yaw */
@@ -125,12 +233,6 @@ export class Kit {
         this.put(this.part('flag', () => [g(), new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide, roughness: 0.7 }), false]), x + 0.12, y + h - 2, z, 0, 1, 1, 1, color);
     }
 
-    /** a grey boulder */
-    rock(x: number, y: number, z: number, s: number, rnd: () => number, color = '#8e8a84'): void {
-        const p = this.part('rock', () => [new THREE.DodecahedronGeometry(1, 0), flatMat('#ffffff', { roughness: 1 })]);
-        this.put(p, x, y, z, rnd() * 6, s, s * (0.6 + rnd() * 0.4), s * (0.8 + rnd() * 0.4), new THREE.Color(color).offsetHSL(0, 0, (rnd() - 0.5) * 0.08));
-    }
-
     /** a puffy white cloud */
     cloud(x: number, y: number, z: number, s: number, rnd: () => number): void {
         const p = this.part('cloud', () => [new THREE.IcosahedronGeometry(1, 1), flatMat('#ffffff', { roughness: 1, emissive: '#ffffff', emissiveIntensity: 0.25 }), false]);
@@ -140,7 +242,7 @@ export class Kit {
 
     /** make the instanced meshes (call once, after everything is put) */
     flush(): void {
-        for (const p of this.parts.values()) {
+        for (const [key, p] of this.parts) {
             if (!p.m.length) continue;
             const im = new THREE.InstancedMesh(p.geo, p.mat, p.m.length);
             p.m.forEach((m, i) => im.setMatrixAt(i, m));
@@ -148,7 +250,10 @@ export class Kit {
             im.castShadow = p.shadow; im.receiveShadow = true;
             im.computeBoundingSphere();
             this.c.addMesh(im);
+            if (!this.upgraded && SIMPLE.has(key)) this.simple.push(im);
             p.m = []; p.col = null;
         }
+        if (!this.upgraded && !this.waiting) { this.waiting = true; whenTownModels(() => this.upgrade()); }
     }
+    private waiting = false;
 }
