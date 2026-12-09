@@ -73,6 +73,16 @@
 .czm-cash__row span { font-size: 14px; opacity: 0.85; }
 .czm-cash__how { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .czm-cash__how b { color: var(--cz-gold, #ffd24a); }
+.czm-cash__bal { display: flex; align-items: center; justify-content: center; gap: 28px; flex-wrap: wrap; }
+.czm-cash__bal .czm__bigwallet { transform: none; margin: 0; }
+.czm-cash__wbx { display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; border-radius: 999px; background: rgba(0, 0, 0, 0.35); box-shadow: inset 0 0 0 2px #a64dff; }
+.czm-cash__wbx .wbx-ico { width: 34px; height: 34px; }
+.czm-cash__wbx b { font: 400 26px/1 var(--wk-font-d); color: #fff; }
+.czm-cash__wbx span { font-size: 13px; opacity: 0.8; }
+.czm-swap { align-items: flex-end; }
+.czm-swap__pick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.czm-swap__in { width: 120px; min-height: 36px; }
+@media (max-width: 620px) { .czm-swap { flex-direction: column; align-items: stretch; } }
 
 @media (max-height: 760px) { .czm-reel { --cell: 66px; } .czm { gap: 8px; padding: 12px 14px 14px; } }
 @media (max-width: 620px) {

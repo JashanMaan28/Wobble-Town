@@ -2,11 +2,16 @@
 // act, bots thinking, the pause between streets and between hands) and the public state everyone draws from.
 // Wraps the pure rules (rules.ts). Times are ms on the shared clock (link.now()), passed in, so it can be tested.
 // No DOM, no three.js.
+//
+// The dealer's tutorial (casinokit/tutorial.ts, the steps in lesson.ts) runs here too: a passed vote starts it between
+// hands, and while it runs no hand is dealt (the "next hand in" countdown stands still and comes back after).
 
 import type { Card } from '../casinokit/cards';
+import { copyTut, noTut, tutOn, tutTick, tutVote, isTutVote, type TutEv, type TutPub } from '../casinokit/tutorial';
 import type { Rng } from '../../engine/math';
 import { botLine, botMove } from './bots';
 import { N_SEATS, TURN_SECS } from './geo';
+import { LESSON } from './lesson';
 import {
     act, award, callOff, leave, legal, live, newTable, nextStreet, pubSeat, ready, rebuy, seatFromPub, shownOf, sitDown, startHand,
     type Act, type Ev, type Phase, type Pot, type PubSeat, type Table, type Win,
@@ -38,6 +43,8 @@ export interface Pub {
     wins: Win[];
     /** the newest things that happened, each with a number that counts up */
     ev: PubEv[];
+    /** the dealer's tutorial */
+    tut: TutPub;
 }
 export type PubEv = Ev & { i: number; say?: string };
 
@@ -51,7 +58,7 @@ export const TURN_MS = TURN_SECS * 1000;
 export const TIMES = { deal: 900, runout: 1500, fold: 900, show: 2200, next: 5000, start: 2000, botMin: 1000, botMax: 3000 } as const;
 /** a bot sits down with this many big blinds, and buys in again when it busts */
 export const BOT_BBS = 100;
-/** the buy-ins people can pick, in big blinds (0 = all their Wobux) */
+/** the buy-ins people can pick, in big blinds (0 = all their credits) */
 export const BUYS = [20, 50, 100, 0] as const;
 
 export interface SimOpts {
@@ -66,7 +73,7 @@ export interface SimOpts {
     keep?: { id: string; seat: number };
 }
 
-/** my stack when I sit down: my buy-in (in big blinds; 0 = everything), never more than my Wobux */
+/** my stack when I sit down: my buy-in (in big blinds; 0 = everything), never more than my credits */
 export const stackFor = (w: number, buyBB: number, bb: number): number => {
     const ww = Math.max(0, Math.floor(Number.isFinite(w) ? w : 0));
     return buyBB > 0 ? Math.min(buyBB * bb, ww) : ww;
@@ -89,6 +96,8 @@ export class PokerSim {
     readonly tells: Tell[] = [];
     /** something changed: publish */
     dirty = true;
+    /** the dealer's tutorial */
+    tut: TutPub = noTut();
     private keep: { id: string; seat: number } | null;
 
     constructor(private o: SimOpts) {
@@ -110,6 +119,7 @@ export class PokerSim {
         if (wasLive) T.ev.push({ e: 'off' });
         S.lastNow = now;
         S.at = now + TIMES.start;
+        S.tut = copyTut(pub.tut);
         S.drain();
         S.dirty = true;
         return S;
@@ -154,6 +164,12 @@ export class PokerSim {
     act(id: string, a: Record<string, unknown>): void {
         const s = this.seatOf(id), T = this.T;
         if (s < 0) return;
+        if (a.k === 'tut') {
+            if (T.seats[s]!.bot || !isTutVote(a.v)) return;
+            const ev = tutVote(this.tut, LESSON, id, a.v, this.humans(), this.lastNow);
+            this.afterTut(ev, this.lastNow);
+            return;
+        }
         if (a.k === 'rebuy') {
             const p = T.seats[s]!;
             const stack = p.buy > 0 ? Math.min(p.buy, Math.max(0, Math.floor(Number(a.w) || 0))) : Math.max(0, Math.floor(Number(a.w) || 0));
@@ -167,10 +183,30 @@ export class PokerSim {
         if (x && act(T, s, x)) this.drain();
     }
 
+    /** the people sitting here (bots don't vote) */
+    humans(): string[] { return this.T.seats.flatMap((p) => (p && !p.bot ? [p.id] : [])); }
+
+    /** the lesson started: the countdown to the next hand stops (kept to give back); it ended: it runs again */
+    private afterTut(ev: TutEv, now: number): void {
+        if (!ev) return;
+        this.dirty = true;
+        if (ev === 'start') {
+            this.tut.hold = this.at ? Math.max(0, this.at - now) : 0;
+            this.at = 0;
+        } else if (ev === 'end') {
+            const hold = this.tut.hold;
+            this.tut.hold = 0;
+            if (this.T.ph === 'done' || hold > 0) this.at = now + Math.max(hold, TIMES.start);
+        }
+    }
+
     /** run the clock */
     step(now: number): void {
         const T = this.T;
         this.lastNow = now;
+        // the tutorial starts only between hands, and the next hand waits for it
+        this.afterTut(tutTick(this.tut, LESSON, this.humans(), now, T.ph === 'wait' || T.ph === 'done'), now);
+        if (tutOn(this.tut)) return;
         this.timers(now);
         switch (T.ph) {
             case 'wait':
@@ -280,7 +316,7 @@ export class PokerSim {
             seats: T.seats.map((p) => (p ? pubSeat(p) : null)), board: T.board.slice(), pots: T.pots.map((p) => ({ a: p.a, e: p.e.slice() })),
             btn: T.btn, sbS: T.sbS, bbS: T.bbS, turn: T.turn, cur: T.cur, minR: T.minR,
             dl: T.ph === 'bet' ? this.dl : 0, at: T.ph === 'wait' ? this.at : T.ph === 'bet' ? 0 : this.at,
-            shown: shownOf(T), wins: T.wins.map((w) => ({ ...w })), ev: this.evs.slice(),
+            shown: shownOf(T), wins: T.wins.map((w) => ({ ...w })), ev: this.evs.slice(), tut: copyTut(this.tut),
         };
     }
 

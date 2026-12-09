@@ -3,7 +3,8 @@
 // (rounded down). The strips and the pay table are tuned so the machine pays back about 95% over time
 // (slots.test.ts works it out exactly over every stop).
 
-import type { Rng } from '../engine/math';
+/** a random number in [0, 1) */
+export type Rng = () => number;
 
 export const SYMBOLS = ['cherry', 'lemon', 'grape', 'bell', 'bar', 'diamond', 'seven', 'wobble'] as const;
 export type Sym = (typeof SYMBOLS)[number];

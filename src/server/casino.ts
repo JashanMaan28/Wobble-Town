@@ -1,0 +1,157 @@
+// The casino's money on D1: credits (in cents), swapped for Wobux at the cashier, played at the machines and tables.
+// shared/casino/bank.ts says how it works. Players reach this over HTTP (/api/cz*, from handleApi in accounts.ts).
+//
+// Everything that moves money is one guarded UPDATE (or a batch, which D1 runs as one transaction), so two requests
+// at once can't spend the same credits twice. The slots and Plinko are rolled here, with crypto randomness.
+// A table game runs in the players' browsers: sitting moves all my credits onto the table; standing up pays back the
+// stack I report, but never more than I sat down with plus what's left of the day's table cap. The newest stack I
+// reported is kept, so a closed page still pays back (the next `cz` with settle).
+
+import { CENTS_PER_WOBUX, MAX_CREDITS, MAX_EXCHANGE, PLINKO_BATCH, TABLE_DAY_CAP, casinoDay, isTableGame, tablePayback, type CasinoView, type TableGame } from '../shared/casino/bank';
+import { drop, PLINKO_MAX, RISKS, type Risk } from '../shared/casino/plinko';
+import { SLOT_MAX, spin } from '../shared/casino/slots';
+import { wobuxOf } from './community';
+
+export const CASINO_SCHEMA = [
+    // one row per account that has been to the casino. tbl: the table holding the credits (esc: what was sat down
+    // with; last: the newest stack reported; tat: when I sat, so a settle can't happen twice). day/won: table
+    // winnings paid out today (UTC), for the daily cap.
+    `CREATE TABLE IF NOT EXISTS casino (
+        lu TEXT PRIMARY KEY, credits INTEGER NOT NULL DEFAULT 0,
+        tbl TEXT, esc INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL DEFAULT 0, tat INTEGER NOT NULL DEFAULT 0,
+        day TEXT NOT NULL DEFAULT '', won INTEGER NOT NULL DEFAULT 0
+    ) WITHOUT ROWID`,
+];
+
+interface CRow { credits: number; tbl: string | null; esc: number; last: number; tat: number; day: string; won: number }
+
+/** a random number in [0, 1), from the platform's crypto */
+const cryptoRng = (): number => crypto.getRandomValues(new Uint32Array(1))[0]! / 4294967296;
+
+const wholeInt = (v: unknown, lo: number, hi: number): number | null =>
+    typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : null;
+
+async function rowOf(db: D1Database, lu: string): Promise<CRow> {
+    await db.prepare('INSERT OR IGNORE INTO casino (lu) VALUES (?)').bind(lu).run();
+    return (await db.prepare('SELECT credits, tbl, esc, last, tat, day, won FROM casino WHERE lu = ?').bind(lu).first<CRow>())!;
+}
+
+const capLeftOf = (r: CRow, now = Date.now()): number => Math.max(0, TABLE_DAY_CAP - (r.day === casinoDay(now) ? r.won : 0));
+
+export async function casinoView(db: D1Database, lu: string, r?: CRow): Promise<CasinoView> {
+    const row = r ?? await rowOf(db, lu);
+    return {
+        wobux: await wobuxOf(db, lu), credits: row.credits,
+        table: isTableGame(row.tbl) ? row.tbl : null, esc: row.tbl ? row.esc : 0, capLeft: capLeftOf(row),
+    };
+}
+
+/** pay a table back: `stack` (capped) goes to my credits, and the table lets go. Returns what came back (0 if another request got there first). */
+async function settle(db: D1Database, lu: string, r: CRow, stack: number): Promise<number> {
+    if (!r.tbl) return 0;
+    const now = Date.now(), day = casinoDay(now), left = capLeftOf(r, now);
+    const back = tablePayback(stack, r.esc, left);
+    const won = (r.day === day ? r.won : 0) + Math.max(0, back - r.esc);
+    const res = await db.prepare(`UPDATE casino SET credits = MIN(?1, credits + ?2), tbl = NULL, esc = 0, last = 0, tat = 0, day = ?3, won = ?4
+        WHERE lu = ?5 AND tbl = ?6 AND tat = ?7`).bind(MAX_CREDITS, back, day, won, lu, r.tbl, r.tat).run();
+    return res.meta.changes ? back : 0;
+}
+
+type Out<T> = { e: string } | T;
+
+/** my casino money; with `settle`, a table still holding my credits pays them back (I'm not at it: the page is new) */
+export async function casinoState(db: D1Database, lu: string, doSettle: boolean): Promise<CasinoView> {
+    let r = await rowOf(db, lu);
+    if (doSettle && r.tbl) { await settle(db, lu, r, r.last); r = await rowOf(db, lu); }
+    return casinoView(db, lu, r);
+}
+
+/** swap whole Wobux for credits ('in') or credits for whole Wobux ('out') */
+export async function exchange(db: D1Database, lu: string, dir: unknown, nIn: unknown): Promise<Out<{ v: CasinoView }>> {
+    const n = wholeInt(nIn, 1, MAX_EXCHANGE);
+    if (n === null) return { e: `Swap a whole number of Wobux, 1 to ${MAX_EXCHANGE.toLocaleString('en-US')}` };
+    if (dir !== 'in' && dir !== 'out') return { e: 'Bad request' };
+    const c = n * CENTS_PER_WOBUX;
+    await db.batch([
+        db.prepare('INSERT OR IGNORE INTO wallet (lu, wobux) VALUES (?, 0)').bind(lu),
+        db.prepare('INSERT OR IGNORE INTO casino (lu) VALUES (?)').bind(lu),
+    ]);
+    // Both updates of a swap check the same balance (the one the first update doesn't touch), in one transaction,
+    // so they succeed together or not at all.
+    const rs = dir === 'in'
+        ? await db.batch([
+            db.prepare('UPDATE casino SET credits = MIN(?3, credits + ?2) WHERE lu = ?1 AND (SELECT wobux FROM wallet WHERE lu = ?1) >= ?4').bind(lu, c, MAX_CREDITS, n),
+            db.prepare('UPDATE wallet SET wobux = wobux - ?2 WHERE lu = ?1 AND wobux >= ?2').bind(lu, n),
+        ])
+        : await db.batch([
+            db.prepare('UPDATE wallet SET wobux = MIN(1000000000, wobux + ?3) WHERE lu = ?1 AND (SELECT credits FROM casino WHERE lu = ?1) >= ?2').bind(lu, c, n),
+            db.prepare('UPDATE casino SET credits = credits - ?2 WHERE lu = ?1 AND credits >= ?2').bind(lu, c),
+        ]);
+    if (!rs[0]!.meta.changes || !rs[1]!.meta.changes) {
+        if (rs[0]!.meta.changes || rs[1]!.meta.changes) console.warn('casino exchange: half-done', lu, dir, n);
+        return { e: dir === 'in' ? 'Not enough Wobux' : 'Not enough credits' };
+    }
+    return { v: await casinoView(db, lu) };
+}
+
+/** one spin of slot machine `m` */
+export async function slotSpin(db: D1Database, lu: string, mIn: unknown, betIn: unknown): Promise<Out<{ stops: number[]; pay: number; v: CasinoView }>> {
+    const bet = wholeInt(betIn, 1, SLOT_MAX), m = wholeInt(mIn, 0, 999);
+    if (bet === null || m === null) return { e: 'Bad bet' };
+    const s = spin(bet, cryptoRng);
+    const res = await db.prepare('UPDATE casino SET credits = MIN(?4, credits - ?2 + ?3) WHERE lu = ?1 AND credits >= ?2 AND tbl IS NULL')
+        .bind(lu, bet, s.pay, MAX_CREDITS).run();
+    if (!res.meta.changes) return { e: 'Not enough credits' };
+    return { stops: s.stops, pay: s.pay, v: await casinoView(db, lu) };
+}
+
+/** drop `n` Plinko balls of `bet` each */
+export async function plinkoDrop(db: D1Database, lu: string, riskIn: unknown, betIn: unknown, nIn: unknown): Promise<Out<{ drops: { path: number[]; bin: number; pay: number }[]; v: CasinoView }>> {
+    const bet = wholeInt(betIn, 1, PLINKO_MAX), n = wholeInt(nIn, 1, PLINKO_BATCH);
+    const risk = RISKS.includes(riskIn as Risk) ? riskIn as Risk : null;
+    if (bet === null || n === null || !risk) return { e: 'Bad bet' };
+    const drops = Array.from({ length: n }, () => drop(bet, risk, cryptoRng)).map((d) => ({ path: d.path, bin: d.bin, pay: d.pay }));
+    const pay = drops.reduce((a, d) => a + d.pay, 0);
+    const res = await db.prepare('UPDATE casino SET credits = MIN(?4, credits - ?2 + ?3) WHERE lu = ?1 AND credits >= ?2 AND tbl IS NULL')
+        .bind(lu, bet * n, pay, MAX_CREDITS).run();
+    if (!res.meta.changes) return { e: 'Not enough credits' };
+    return { drops, v: await casinoView(db, lu) };
+}
+
+/** sit at table `g`: all my credits go on it (a table I left without standing up pays back first) */
+export async function tableSit(db: D1Database, lu: string, g: unknown): Promise<Out<{ v: CasinoView }>> {
+    if (!isTableGame(g)) return { e: 'Bad table' };
+    let r = await rowOf(db, lu);
+    if (r.tbl) { await settle(db, lu, r, r.last); r = await rowOf(db, lu); }
+    await db.prepare('UPDATE casino SET esc = credits, last = credits, credits = 0, tbl = ?2, tat = ?3 WHERE lu = ?1 AND tbl IS NULL')
+        .bind(lu, g, Date.now()).run();
+    return { v: await casinoView(db, lu) };
+}
+
+/** my stack at table `g` now (capped like a stand-up would be) */
+export async function tableTick(db: D1Database, lu: string, g: unknown, stack: unknown): Promise<Out<{}>> {
+    if (!isTableGame(g) || typeof stack !== 'number' || !Number.isFinite(stack)) return { e: 'Bad request' };
+    const r = await rowOf(db, lu);
+    if (r.tbl !== g) return {};
+    await db.prepare('UPDATE casino SET last = ?2 WHERE lu = ?1 AND tbl = ?3 AND tat = ?4').bind(lu, tablePayback(stack, r.esc, capLeftOf(r)), g, r.tat).run();
+    return {};
+}
+
+/** stand up from table `g`: my stack comes back as credits */
+export async function tableStand(db: D1Database, lu: string, g: unknown, stack: unknown): Promise<Out<{ back: number; v: CasinoView }>> {
+    if (!isTableGame(g) || typeof stack !== 'number' || !Number.isFinite(stack)) return { e: 'Bad request' };
+    const r = await rowOf(db, lu);
+    if (r.tbl !== (g as TableGame)) return { back: 0, v: await casinoView(db, lu, r) };
+    const back = await settle(db, lu, r, stack);
+    return { back, v: await casinoView(db, lu) };
+}
+
+// ---------- a per-account limit, so a script can't hammer the machines ----------
+const plays = new Map<string, { t: number; n: number }>();
+/** true when this account has made too many casino requests in the last 3 s (per isolate) */
+export function casinoBusy(lu: string): boolean {
+    const now = Date.now(); let r = plays.get(lu);
+    if (!r || now - r.t > 3000) { r = { t: now, n: 0 }; plays.set(lu, r); }
+    if (plays.size > 5000) for (const [k, v] of plays) if (now - v.t > 60_000) plays.delete(k);
+    return ++r.n > 40;
+}

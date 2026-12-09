@@ -8,18 +8,24 @@
 //
 // Money is whole cents. A bet comes off the seat's stack the moment it's placed (doubles and splits too); a win puts
 // the bet and the winnings back on it when the round is settled.
+//
+// The dealer's tutorial (casinokit/tutorial.ts, the steps in lesson.ts) is part of the Table too: a passed vote starts
+// it in the betting, before the cards are dealt. While it runs no bets are taken, the betting countdown stands still
+// (what was left of it comes back after) and the cards aren't dealt; bets already placed stay where they are.
 
 import type { Rng } from '../../engine/math';
 import type { PubBase } from '../casinokit/link';
 import { DECK, isCard, rankOf, shoe as freshShoe, type Card } from '../casinokit/cards';
+import { copyTut, isTutPub, noTut, RESUME_MS, tutOn, tutTick, tutVote, type TutEv, type TutPub, type TutVote } from '../casinokit/tutorial';
+import { LESSON } from './lesson';
 
 export const SEATS = 5;
 export const DECKS = 6;
 /** reshuffle once this much of the shoe has been dealt */
 export const PENETRATION = 0.75;
-/** the smallest bet: W$0.01 */
+/** the smallest bet: CR 0.01 */
 export const MIN_BET = 1;
-/** a bot's pretend chips (W$2,500), topped up when they run low */
+/** a bot's pretend chips (CR 2,500), topped up when they run low */
 export const BOT_STACK = 250_000;
 /** how long things take, in ms */
 export const TIMES = {
@@ -87,6 +93,8 @@ export interface Pub extends PubBase {
     ns: number;
     /** the round the shoe was last shuffled for */
     shuf: number;
+    /** the dealer's tutorial */
+    tut: TutPub;
 }
 
 // ---------- cards and totals ----------
@@ -232,6 +240,7 @@ export class Table {
     max: number;
     ns = 1;
     shuf = 1;
+    tut: TutPub = noTut();
     /** the cards still in the shoe (dealt from the end) */
     shoe: Card[];
     private rng: Rng;
@@ -275,7 +284,7 @@ export class Table {
     /** may seat i bet now (and how much at most) */
     betRoom(i: number): number {
         const S = this.seats[i];
-        if (this.ph !== 'bet' || !S || S.bet > 0) return 0;
+        if (this.ph !== 'bet' || !S || S.bet > 0 || tutOn(this.tut)) return 0;
         return Math.min(this.max, S.stack);
     }
 
@@ -290,7 +299,7 @@ export class Table {
 
     /** everyone seated (who has chips) has bet: deal now */
     private betsIn(now: number): void {
-        if (this.ph !== 'bet') return;
+        if (this.ph !== 'bet' || tutOn(this.tut)) return;
         const seated = this.seats.filter((s): s is Seat => !!s);
         if (!seated.some((s) => s.bet > 0)) { this.dl = 0; return; }
         if (seated.every((s) => s.bet > 0 || s.stack < MIN_BET)) this.deal(now);
@@ -407,9 +416,40 @@ export class Table {
         return true;
     }
 
+    // ---------- the dealer's tutorial ----------
+    /** the people sitting here (bots don't vote) */
+    humans(): string[] { return this.seats.flatMap((S) => (S && !S.bot ? [S.id] : [])); }
+
+    /** seat i votes on the tutorial; false if nothing changed */
+    tutVote(i: number, v: TutVote, now: number): boolean {
+        const S = this.seats[i];
+        if (!S || S.bot) return false;
+        const ev = tutVote(this.tut, LESSON, S.id, v, this.humans(), now);
+        this.afterTut(ev, now);
+        return ev !== null;
+    }
+
+    /** the lesson started: the betting countdown stops (kept to give back); it ended: the betting goes on */
+    private afterTut(ev: TutEv, now: number): void {
+        if (ev === 'start') {
+            this.tut.hold = this.dl ? Math.max(0, this.dl - now) : 0;
+            this.dl = 0;
+        } else if (ev === 'end') {
+            const hold = this.tut.hold;
+            this.tut.hold = 0;
+            if (hold > 0) this.dl = now + Math.max(hold, RESUME_MS);
+            // someone may have stood up meanwhile and left only people who'd bet: deal
+            this.betsIn(now);
+        }
+    }
+
     /** time passes: returns true if anything changed */
     tick(now: number): boolean {
-        if (!this.dl || now < this.dl) return false;
+        // the tutorial starts only in the betting, and the table waits for it
+        const ev = tutTick(this.tut, LESSON, this.humans(), now, this.ph === 'bet');
+        this.afterTut(ev, now);
+        if (tutOn(this.tut)) return ev !== null;
+        if (!this.dl || now < this.dl) return ev !== null;
         switch (this.ph) {
             case 'bet':
                 if (this.seats.some((s) => s && s.bet > 0)) this.deal(now); else this.dl = 0;
@@ -433,7 +473,7 @@ export class Table {
     // ---------- the public state ----------
     pub(): Pub {
         return {
-            v: 0, ph: this.ph, rd: this.rd, dl: this.dl, max: this.max, ns: this.ns, shuf: this.shuf,
+            v: 0, ph: this.ph, rd: this.rd, dl: this.dl, max: this.max, ns: this.ns, shuf: this.shuf, tut: copyTut(this.tut),
             t: this.turn ? [this.turn[0], this.turn[1]] : null,
             s: this.seats.map((S) => S && { ...S, hands: S.hands.map((h) => ({ ...h, c: h.c.slice() })) }),
             d: this.dealer.map((c, k) => (k === 1 && !this.shown ? null : c)),
@@ -447,7 +487,7 @@ export class Table {
      */
     static fromPub(p: Pub, rng: Rng): Table {
         const T = new Table({ max: p.max, rng });
-        T.ph = p.ph; T.rd = p.rd; T.dl = p.dl; T.ns = p.ns; T.shuf = p.shuf;
+        T.ph = p.ph; T.rd = p.rd; T.dl = p.dl; T.ns = p.ns; T.shuf = p.shuf; T.tut = copyTut(p.tut);
         T.turn = p.t ? [p.t[0], p.t[1]] : null;
         T.seats = p.s.map((S) => S && { ...S, hands: S.hands.map((h) => ({ ...h, c: h.c.slice() })) });
         // take the cards in sight out of the new shoe
@@ -487,5 +527,5 @@ export function isPub(d: unknown): d is Pub {
     if (!Array.isArray(d.s) || d.s.length !== SEATS || !d.s.every((s) => s === null || isSeat(s))) return false;
     if (!Array.isArray(d.d) || !d.d.every((c) => c === null || isCard(c))) return false;
     if (d.t !== null && !(Array.isArray(d.t) && d.t.length === 2 && isNum(d.t[0]) && isNum(d.t[1]))) return false;
-    return true;
+    return isTutPub(d.tut);
 }

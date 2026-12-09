@@ -3,7 +3,7 @@
 .poker-hud .wk-key { color: var(--wk-ink); }
 .poker-hud .wk-plate { font-size: var(--wk-fs-sm); }
 
-/* top left: your Wobux and Stand up */
+/* top left: your credits and Stand up */
 .poker-corner { position: absolute; left: max(12px, env(safe-area-inset-left)); top: calc(max(12px, env(safe-area-inset-top)) + 58px); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .poker-stand { pointer-events: auto; }
 .poker-stand .wk-ico { width: 1.1em; height: 1.1em; margin-right: 4px; }
@@ -68,6 +68,12 @@
 .poker-hint { padding: 4px 12px; border-radius: var(--wk-r-pill); font-size: var(--wk-fs-xs) !important; }
 .poker-hint .wk-key { min-width: 20px; height: 20px; font-size: 11px; padding: 0 5px; }
 
+/* the dealer's tutorial, in the dock between hands */
+.poker-tut { width: min(460px, 100%); }
+.poker-teach { max-width: 300px; }
+/* Teach me: under Stand up, or (narrower screens, where the seats run under the board) at the bottom */
+.poker-hud .poker-teach.is-dock { display: none; }
+
 .poker-rebuy { pointer-events: auto; display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 16px; font-size: var(--wk-fs) !important; }
 
 /* what happened, bottom left */
@@ -90,6 +96,8 @@
     .poker-seat__nm, .poker-seat__st { font-size: 13px; }
     .poker-corner .cz-wallet { transform: scale(0.85); transform-origin: top left; }
     .poker-corner { gap: 2px; }
+    .poker-hud .poker-teach.is-corner { display: none; }
+    .poker-hud .poker-teach.is-dock { display: inline-flex; justify-content: center; }
 }
 @media (max-width: 640px) {
     .poker-board { gap: 8px; padding: 6px 8px; flex-direction: column; align-items: flex-end; }
@@ -131,6 +139,7 @@
     .poker-hole .cz-card--lg { width: 52px; }
     .poker-hand { font-size: 14px; padding-bottom: 0; max-width: 140px; text-align: center; }
     .poker-acts { width: auto; gap: 4px; }
+    .poker-tut { width: min(420px, 60vw); }
     .poker-raise { padding: 4px 6px; gap: 4px; }
     .poker-raise .cz-bet__chips, .poker-raise .cz-bet__ops, .poker-raise .cz-bet__row .wk-label { display: none; }
     .poker-raise .cz-bet { width: 150px; }

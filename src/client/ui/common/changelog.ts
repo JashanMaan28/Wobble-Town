@@ -14,6 +14,18 @@ export interface ChangeEntry {
 
 export const CHANGELOG: readonly ChangeEntry[] = [
     {
+        date: '2026-12-09', title: 'The Wobble Casino',
+        items: [
+            'A huge gold-and-velvet casino at the east end of town, with neon, chandeliers and searchlights at night',
+            'Swap Wobux for casino credits with Penny at the cashier, and swap them back any time (1 Wobux = 1 credit)',
+            '28 slot machines and 2 Plinko machines: bet any amount from CR 0.01',
+            "Tables with lobbies: Blackjack, No-Limit Hold'em and Roulette, with bots for company",
+            'Wobble Bluff moved in from the café, which is gone',
+            'Not sure how a game works? Vote for the dealer to give the table a tutorial',
+        ],
+        games: ['blackjack', 'poker', 'roulette'],
+    },
+    {
         date: '2026-12-09', title: 'Wobble Defense: the Unit Manager',
         items: [
             'Press M (or tap UNITS) in a match to manage every unit you have placed from one list',

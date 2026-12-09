@@ -174,7 +174,7 @@ describe('the table limits', () => {
         expect(checkAdd({ n1: 9_000 }, { red: 1_000 }, 1e9, 10_000)).toBeNull();
     });
 
-    it('offers W$100 to W$100,000 table maximums', () => {
+    it('offers CR 100 to CR 100,000 table maximums', () => {
         expect(TABLE_MAXES).toEqual([10_000, 100_000, 1_000_000, 10_000_000]);
     });
 

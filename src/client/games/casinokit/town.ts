@@ -4,12 +4,15 @@
 
 import type { TownScene } from '../../town/town';
 import type { GameId } from '../../../shared/games';
+import { isTableGame } from '../../../shared/casino/bank';
+import { casinoGate } from '../../state/casino';
 import { gameStore } from '../../state/game';
 import { toast } from '../../state/hud';
 import { WANT } from './table';
 
 export function sitOrOpen(town: TownScene, g: GameId, seat: number, open: () => void): void {
     if (gameStore.getState().phase !== 'town') return;
+    if (isTableGame(g) && !casinoGate()) return;
     WANT[g] = seat;
     const net = town.remotes.attached;
     const live = net && net.status === 'on' ? net.rooms.list.find((r) => r.g === g && r.state === 'playing' && r.members.length) : null;

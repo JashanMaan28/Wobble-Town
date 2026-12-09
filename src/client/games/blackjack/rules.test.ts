@@ -4,6 +4,8 @@ import {
     basicMove, blackjackWin, botBet, canSplit, cardValue, dealerHits, dealMs, handTotal, isBlackjack, isNatural, isPub, pickSeat, settleHand,
     Table, TIMES, totalText, type Hand, type Seat,
 } from './rules';
+import { RESUME_MS, stepMs, tutOn } from '../casinokit/tutorial';
+import { LESSON } from './lesson';
 
 // cards by name: rank index + 13 * suit (rank 0 = 2 ... 8 = 10, 9 J, 10 Q, 11 K, 12 A)
 const RANKS = '23456789TJQKA';
@@ -13,7 +15,7 @@ const C = (r: string): number => RANKS.indexOf(r) + 13 * (suit++ % 4);
 const cs = (s: string): number[] => s.replace(/ /g, '').split('').map(C);
 const hand = (s: string, b = 1000, o: Partial<Hand> = {}): Hand => ({ c: cs(s), b, ...o });
 
-/** a table with these people seated (stack W$1,000 each), at time 0 */
+/** a table with these people seated (stack CR 1,000 each), at time 0 */
 function table(n = 1, max = 1_000_000): Table {
     const T = new Table({ max, rng: seededRng(5) });
     for (let i = 0; i < n; i++) T.sitDown(i, 'p' + i, 'P' + i, 100_000);
@@ -97,7 +99,7 @@ describe('the dealer', () => {
 describe('settling in cents', () => {
     it('pays blackjack 3 to 2, cut down to the cent', () => {
         expect(blackjackWin(1000)).toBe(1500);
-        expect(blackjackWin(1)).toBe(1);       // W$0.01 wins W$0.01 (1.5 cents rounds down)
+        expect(blackjackWin(1)).toBe(1);       // CR 0.01 wins CR 0.01 (1.5 cents rounds down)
         expect(blackjackWin(3)).toBe(4);
         expect(blackjackWin(333)).toBe(499);
         expect(settleHand(hand('AK', 5), cs('T9'))).toEqual({ r: 'bj', w: 12 });
@@ -499,5 +501,101 @@ describe('many rounds', () => {
             }
         }
         expect(rounds).toBe(300);
+    });
+});
+
+describe('the dealer\'s tutorial', () => {
+    /** run the lesson to its end, a step at a time on its own clock; returns the time it ended */
+    function lessonOut(T: Table, now: number): number {
+        for (let k = 0; k < 40 && tutOn(T.tut); k++) { now = Math.max(now, T.tut.dl); T.tick(now); }
+        return now;
+    }
+
+    it('alone: Teach me starts it in the betting, and the table waits until it\'s over', () => {
+        const T = table(1);
+        expect(T.tutVote(0, 'want', 0)).toBe(true);
+        expect(T.tut.due).toBe(true);
+        expect(T.tick(10)).toBe(true);
+        expect(tutOn(T.tut)).toBe(true);
+        expect(T.tut.dl).toBe(10 + stepMs(LESSON[0]!));
+        // no bets while it runs, and nothing is dealt however long it takes
+        expect(T.betRoom(0)).toBe(0);
+        expect(T.placeBet(0, 1000, 20)).toBe(false);
+        expect(T.seats[0]!.stack).toBe(100_000);
+        for (let t = 20; t < 30_000; t += 500) T.tick(t);
+        expect(T.ph).toBe('bet');
+        const end = lessonOut(T, 30_000);
+        expect(tutOn(T.tut)).toBe(false);
+        // the round goes on as before
+        expect(T.placeBet(0, 1000, end)).toBe(true);
+        expect(phase(T)).toBe('deal');
+        expect(T.seats[0]!.stack).toBe(99_000);
+    });
+
+    it('mid-round it waits for the next betting; a bot never counts as a voter', () => {
+        const T = table(1);
+        T.sitDown(1, 'bot-1', 'Bot', 100_000, true);
+        dealt(T, 'T7 98 2K');   // the dealer has no blackjack; my turn
+        expect(T.tutVote(1, 'want', 0)).toBe(false);   // a bot
+        T.tutVote(0, 'want', T.dl);
+        expect(T.tut.due).toBe(true);
+        T.tick(T.dl);
+        expect(tutOn(T.tut)).toBe(false);              // still playing
+        T.move(0, 'stand', T.dl);
+        for (let k = 0; k < 10 && phase(T) !== 'bet'; k++) T.tick(T.dl);
+        expect(phase(T)).toBe('bet');
+        T.tick(1e6);
+        expect(tutOn(T.tut)).toBe(true);               // the next betting: it starts
+    });
+
+    it('the betting countdown stands still, then comes back; bets already down stay', () => {
+        const T = table(2);
+        expect(T.placeBet(0, 500, 0)).toBe(true);
+        expect(T.dl).toBe(TIMES.bet);
+        T.tutVote(0, 'want', 1000);
+        T.tutVote(1, 'want', 1000);
+        T.tick(2000);
+        expect(tutOn(T.tut)).toBe(true);
+        expect(T.dl).toBe(0);
+        expect(T.tut.hold).toBe(TIMES.bet - 2000);
+        expect(T.seats[0]!.bet).toBe(500);
+        expect(T.placeBet(1, 500, 3000)).toBe(false);
+        // the second player stands up during it: nobody is dealt in until it ends
+        T.leave(1, 4000);
+        expect(phase(T)).toBe('bet');
+        const end = lessonOut(T, 5000);
+        // only people who'd bet are left: the cards come out right away
+        expect(phase(T)).toBe('deal');
+        expect(T.seats[0]!.stack).toBe(100_000 - 500);
+        expect(end).toBeGreaterThan(5000);
+    });
+
+    it('two players: the countdown comes back no shorter than a few seconds', () => {
+        const T = table(2);
+        T.placeBet(0, 500, 0);
+        T.tutVote(0, 'want', TIMES.bet - 100);
+        T.tutVote(1, 'want', TIMES.bet - 100);
+        T.tick(TIMES.bet - 50);
+        expect(T.tut.hold).toBe(50);
+        T.tutVote(0, 'stop', 20_000);
+        expect(tutOn(T.tut)).toBe(true);               // one of two: not a majority
+        T.tutVote(1, 'stop', 20_000);
+        expect(tutOn(T.tut)).toBe(false);
+        expect(T.dl).toBe(20_000 + RESUME_MS);
+        T.tick(20_000 + RESUME_MS);
+        expect(phase(T)).toBe('deal');                 // the other player didn't bet in time: dealt without them
+    });
+
+    it('a new sim carries on with the lesson', () => {
+        const T = table(1);
+        T.tutVote(0, 'want', 0);
+        T.tick(0);
+        T.tutVote(0, 'next', 100);
+        const p = JSON.parse(JSON.stringify(T.pub()));
+        expect(isPub(p)).toBe(true);
+        expect(isPub({ ...p, tut: null })).toBe(false);
+        const U = Table.fromPub(p, seededRng(4));
+        expect(U.tut).toEqual(T.tut);
+        expect(U.placeBet(0, 100, 200)).toBe(false);
     });
 });

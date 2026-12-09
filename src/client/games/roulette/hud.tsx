@@ -1,20 +1,22 @@
-// The Wobble Roulette HUD, built from the Wobble kit and the casino kit's pieces: your Wobux top left, the round's
+// The Wobble Roulette HUD, built from the Wobble kit and the casino kit's pieces: your credits top left, the round's
 // status with the countdown and the last numbers top centre, who's at the table top right, the big result in the
 // middle, and at the bottom the betting board (click a number, a line, a crossing or an edge; everyone's chips show on
 // it in their colours) over the chip chooser and the buttons. While the wheel spins the board slides down out of the
 // way. Reads rouletteStore; the countdown comes from rouletteLive in an animation frame.
+// Marco's tutorial takes the controls' place while it runs (no bets then); Teach me sits in the status plate.
 
 import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react';
 import { useStore } from 'zustand';
 import { Icon } from '../../icons/Icon';
 import { hudStore } from '../../state/hud';
-import { fmtW } from '../../state/wobux';
+import { fmtC } from '../../state/credits';
 import { Button } from '../../ui/kit/Button';
 import { Banner, BetBox, Money, Timer, Wallet } from '../casinokit/ui';
+import { TeachMe, TutorPanel } from '../casinokit/tutor';
 import { BOARD_H, BOARD_W, BOXES, hitTest, spotOf, spread } from './board';
 import { SEAT_COLS, SEAT_NAMES } from './geo';
 import { betDef, betName, colourOf } from './rules';
-import { rouletteActions, rouletteLive, rouletteStore, type BoardChip, type RouletteHud } from './store';
+import { rouletteActions, rouletteClock, rouletteLive, rouletteStore, type BoardChip, type RouletteHud } from './store';
 import './hud.css';
 
 const use = <T,>(f: (s: RouletteHud) => T): T => useStore(rouletteStore, f);
@@ -85,7 +87,7 @@ function Board() {
     const cover = hover ? betDef(hover)?.nums ?? [] : [];
     const hs = hover ? spotOf(hover) : null;
     return (
-        <div className="roulette-boardwrap">
+        <div className="roulette-boardwrap" data-tut="board">
             <svg ref={svg} className={'roulette-board' + (canBet ? ' is-live' : '') + (remove ? ' is-remove' : '')} viewBox={VB} aria-label="The betting layout"
                 onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)} onClick={click} onContextMenu={context}>
                 <rect className="roulette-felt" x={-M} y={-M} width={BOARD_W * U + M * 2} height={BOARD_H * U + M * 2} rx={28} />
@@ -137,22 +139,28 @@ function Countdown() {
 
 function Status() {
     const ph = use((s) => s.ph), timer = use((s) => s.timer), win = use((s) => s.win), hist = use((s) => s.hist), seat = use((s) => s.seat);
-    const full = use((s) => s.full), watching = use((s) => s.watching);
+    const full = use((s) => s.full), watching = use((s) => s.watching), tut = use((s) => s.tut);
     let line: string;
     if (ph === 'wait' || (seat < 0 && !full && !watching && ph === 'bet')) line = 'Finding you a seat…';
+    else if (tut.on) line = 'Lesson time! Bets wait';
     else if (ph === 'bet') line = timer ? 'Place your bets' : 'Place your bets · the clock starts with the first chip';
     else if (ph === 'spin') line = 'No more bets';
     else line = win !== null ? `${win} ${colourOf(win)}` : 'The ball has landed';
     return (
-        <div className="roulette-status wk-plate cz-plate">
+        <div className="roulette-status wk-plate cz-plate" data-tut="status">
             <div className="roulette-status__top">
                 <span className={'roulette-phase' + (ph === 'spin' ? ' is-spin' : '')}>{line}</span>
                 <Countdown />
             </div>
-            {hist.length > 0 && (
-                <div className="roulette-hist" aria-label="Last numbers">
-                    <span className="wk-label">Last</span>
-                    {hist.map((n, i) => <Num key={hist.length - i} n={n} big={i === 0} />)}
+            {(hist.length > 0 || (tut.seated && !tut.on)) && (
+                <div className="roulette-status__foot">
+                    {hist.length > 0 && (
+                        <div className="roulette-hist" aria-label="Last numbers">
+                            <span className="wk-label">Last</span>
+                            {hist.map((n, i) => <Num key={hist.length - i} n={n} big={i === 0} />)}
+                        </div>
+                    )}
+                    <TeachMe v={tut} onVote={(v) => rouletteActions.tut(v)} due="before the next spin" className="roulette-teach" />
                 </div>
             )}
         </div>
@@ -163,7 +171,7 @@ function Seats() {
     const seats = use((s) => s.seats), ph = use((s) => s.ph);
     if (!seats.length) return null;
     return (
-        <div className="roulette-seats">
+        <div className="roulette-seats" data-tut="seats">
             {seats.map((t) => (
                 <div key={t.s} className={'roulette-seat wk-plate wk-plate--light' + (t.me ? ' is-me' : '')} style={{ ['--seat' as string]: SEAT_COLS[t.s] }}>
                     <i className="roulette-dot" title={SEAT_NAMES[t.s]} />
@@ -213,8 +221,8 @@ function Controls() {
                 <div className="roulette-btns">
                     <Button size="sm" tone="plate" icon="back" keyHint="Z" disabled={!canUndo} onClick={() => rouletteActions.undo()}>Undo</Button>
                     <Button size="sm" tone="plate" icon="trash" keyHint="C" disabled={!canBet || mine === 0} onClick={() => rouletteActions.clear()}>Clear</Button>
-                    <Button size="sm" tone="plate" icon="repeat" keyHint="R" disabled={!canBet || !rebet} onClick={() => rouletteActions.rebet()} title={rebet ? `Last round's bets again: ${fmtW(rebet)}` : undefined}>Rebet</Button>
-                    <Button size="sm" tone="plate" keyHint="X" disabled={!canBet || !rebet} onClick={() => rouletteActions.double()} title={rebet ? `Last round's bets doubled: ${fmtW(rebet * 2)}` : undefined}>Double</Button>
+                    <Button size="sm" tone="plate" icon="repeat" keyHint="R" disabled={!canBet || !rebet} onClick={() => rouletteActions.rebet()} title={rebet ? `Last round's bets again: ${fmtC(rebet)}` : undefined}>Rebet</Button>
+                    <Button size="sm" tone="plate" keyHint="X" disabled={!canBet || !rebet} onClick={() => rouletteActions.double()} title={rebet ? `Last round's bets doubled: ${fmtC(rebet * 2)}` : undefined}>Double</Button>
                     <Button size="sm" tone={remove ? 'berry' : 'plate'} icon="minus" on={remove} disabled={!canBet} onClick={() => rouletteActions.toggleRemove()} aria-pressed={remove}>Remove</Button>
                     <Button size="sm" tone="plate" icon={hidden ? 'up' : 'down'} keyHint="B" onClick={() => rouletteActions.toggleBoard()}>Board</Button>
                 </div>
@@ -241,8 +249,11 @@ function Watching() {
 
 export function Hud() {
     const open = use((s) => s.open), seat = use((s) => s.seat), away = use((s) => s.away), hidden = use((s) => s.hidden), ph = use((s) => s.ph), touch = useTouch();
+    const tut = use((s) => s.tut), watching = use((s) => s.watching);
     if (!open) return null;
     const seated = seat >= 0;
+    // the lesson keeps the dock up even if the board was hidden (it's in the dock)
+    const off = away || (hidden && !tut.on);
     return (
         <div className={'roulette-hud wk' + (touch ? ' is-touch' : '')}>
             <div className="roulette-top">
@@ -251,14 +262,20 @@ export function Hud() {
                 <Seats />
             </div>
             <Result />
-            <div className={'roulette-dock' + (away || hidden ? ' is-away' : '') + (seated ? '' : ' is-watching')}>
+            <div className={'roulette-dock' + (off ? ' is-away' : '') + (seated ? '' : ' is-watching')}>
                 <div className="roulette-main">
                     <Note />
                     <Board />
                 </div>
-                {seated ? <Controls /> : <Watching />}
+                {tut.on
+                    ? <TutorPanel v={tut} now={rouletteClock.now} onVote={(v) => rouletteActions.tut(v)} who="Marco" className="roulette-tut">
+                        <Button size="sm" tone={seated ? 'plate' : 'berry'} icon="leave" keyHint={seated ? 'Space' : undefined} onClick={() => rouletteActions.stand()}>
+                            {seated ? 'Stand up' : watching ? 'Stop watching' : 'Leave'}
+                        </Button>
+                    </TutorPanel>
+                    : seated ? <Controls /> : <Watching />}
             </div>
-            {(away || hidden) && seated && (
+            {off && seated && (
                 <Button size="sm" tone="plate" icon="up" className="roulette-peek" onClick={() => { if (hidden) rouletteActions.toggleBoard(); }} disabled={away && !hidden}>
                     {away && !hidden ? (ph === 'spin' ? 'Spinning…' : 'Paying out…') : 'Show board'}
                 </Button>

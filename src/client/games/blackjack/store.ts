@@ -3,6 +3,7 @@
 
 import { createStore } from 'zustand/vanilla';
 import type { Card } from '../casinokit/cards';
+import { noTutView, type TutView, type TutVote } from '../casinokit/tutorial';
 import type { Move, Phase, Result } from './rules';
 
 export interface HandView {
@@ -65,6 +66,8 @@ export interface BjHud {
     standWarn: boolean;
     /** this round is from a fresh shoe */
     shuffled: boolean;
+    /** the dealer's tutorial: the vote, the step showing */
+    tut: TutView;
 }
 
 export interface BjActions {
@@ -73,6 +76,8 @@ export interface BjActions {
     move(m: Move): void;
     stand(): void;
     setAmt(c: number): void;
+    /** a vote on the dealer's tutorial */
+    tut(v: TutVote): void;
     /** the shared clock (ms) */
     now(): number;
 }
@@ -82,10 +87,11 @@ const none = (): BjHud => ({
     dealer: { cards: [], total: '', bust: false }, mine: null, others: [],
     can: { hit: false, stand: false, double: false, split: false }, myTurn: false,
     betMax: 0, tableMax: 0, last: 0, amt: 1000, dl: 0, dlTotal: 1, status: '', banner: null, standWarn: false, shuffled: false,
+    tut: noTutView(),
 });
 
 export const bjStore = createStore<BjHud>(none);
-export const bjActions: BjActions = { bet() {}, repeat() {}, move() {}, stand() {}, setAmt() {}, now: () => 0 };
+export const bjActions: BjActions = { bet() {}, repeat() {}, move() {}, stand() {}, setAmt() {}, tut() {}, now: () => 0 };
 
 export function resetBjHud(): void {
     bjStore.setState(none(), true);

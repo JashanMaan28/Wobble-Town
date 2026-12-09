@@ -1,6 +1,6 @@
 // The slot machine's symbols, drawn on canvases: the 3D machines' screens and the slot screen's reels share them.
 
-import type { Sym } from './slots';
+import type { Sym } from '../../shared/casino/slots';
 
 const FONT = '"Lilita One", "Segoe UI", Arial, sans-serif';
 

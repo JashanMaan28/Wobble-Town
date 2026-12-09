@@ -10,6 +10,7 @@ import type { Json } from '../../../shared/protocol';
 import { gameStore } from '../../state/game';
 import { CSX, CSZ, CS_TOP } from './consts';
 import type { PubPlayer, PubState } from './rules';
+import { noTut } from '../casinokit/tutorial';
 import { playCardSound } from './sound';
 import { CAFE } from './spot';
 import { TableView } from './view';
@@ -40,6 +41,7 @@ export function streetToPub(s: StreetView): PubState {
     return {
         v: 0, gid: s.g, ph: s.ph, tl: 0, rd: s.rd, rank: Math.max(0, Math.min(2, s.rk | 0)), turn: s.t, must: 0, pile: Math.max(0, Math.min(20, s.pile | 0)),
         last: s.ls >= 0 ? { s: s.ls, n: s.ln } : null, claims: [], win: s.w, lo: -1, sp: s.sp ? { s: s.sp[1], k: s.sp[2], hit: s.sp[3], slot: s.sp[4] } : null, pl, order: [],
+        tut: noTut(), ck: 0,
     };
 }
 

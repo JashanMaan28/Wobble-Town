@@ -10,6 +10,7 @@ import type { TownScene } from '../town';
 import { buildCasino, type CasinoLive } from './build';
 import { animateCasino } from './live';
 import { CASINO, ZONES } from './layout';
+import { casinoStore } from '../../state/casino';
 
 export { CASINO, ZONES } from './layout';
 
@@ -47,6 +48,9 @@ export function addCasino(town: TownScene): void {
             t += dt;
             const cam = town.camera.position;
             animateCasino(live, dt, t, cam, town.day?.dayK ?? 1);
+            // the HUD shows my credits while I'm in the building
+            const me = town.me?.body, inside = !!me && me.x > CASINO.x0 && me.x < CASINO.x1 && me.z > CASINO.z0 && me.z < CASINO.z1;
+            if (inside !== casinoStore.getState().inside) casinoStore.setState({ inside });
             if (cashier) {
                 const dx = cam.x - ZONES.cashier.x, dz = cam.z - ZONES.cashier.z, near = dx * dx + dz * dz < 120 * 120;
                 cashier.av.root.visible = near;

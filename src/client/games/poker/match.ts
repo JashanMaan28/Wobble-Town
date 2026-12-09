@@ -8,11 +8,13 @@
 //   watching    draws the public state; sends nothing.
 //   alone       the same with no network: I'm the sim and every call comes straight back.
 // The sim leaving mid-hand: the new sim calls the hand off (everyone gets back what they put in) and deals again.
-// Your chips are your Wobux: StackSync turns every change to your stack into a change to your wallet.
+// Your chips are your credits: StackSync turns every change to your stack into a change to your wallet.
+// The dealer's tutorial: seated people vote ({k:'tut', v}); the sim runs it between hands and the dealer says each step
+// as it comes up (casinokit/tutorial.ts, the steps in lesson.ts).
 
 import type { Input } from '../../engine/input';
 import { toast } from '../../state/hud';
-import { balance, fmtW } from '../../state/wobux';
+import { balance, fmtC } from '../../state/credits';
 import type { Json } from '../../../shared/protocol';
 import type { MatchContext } from '../types';
 import { cardText, isCard, type Card } from '../casinokit/cards';
@@ -20,20 +22,23 @@ import { TableLink, type Msg } from '../casinokit/link';
 import { dealerOf } from '../casinokit/people';
 import { SeatControl } from '../casinokit/seat';
 import { casinoSound, type CasinoSound } from '../casinokit/sound';
+import { isTutPub, newStep, tutEnded, tutOn, tutView, type TutVote } from '../casinokit/tutorial';
 import { StackSync } from '../casinokit/stack';
 import { seatTaken, WANT } from '../casinokit/table';
 import { handName, rate, ranksName } from './eval';
 import { BLINDS, GEO, N_SEATS, TURN_SECS } from './geo';
+import { LESSON } from './lesson';
 import { legalOf, live, type PubSeat } from './rules';
 import { BUYS, PokerSim, type Hello, type Pub, type PubEv, type SimOpts } from './sim';
-import { pokerActions, pokerLive, pokerStore, resetPokerHud, type SeatRow } from './store';
+import { pokerActions, pokerClock, pokerLive, pokerStore, resetPokerHud, type SeatRow } from './store';
 import { addTable } from './table';
 import { PokerView } from './view';
 
 const isObj = (d: unknown): d is Record<string, unknown> => !!d && typeof d === 'object' && !Array.isArray(d);
 const isPub = (d: unknown): d is Pub =>
     isObj(d) && typeof d.v === 'number' && typeof d.ph === 'string' && typeof d.hn === 'number' && Array.isArray(d.seats) && d.seats.length === N_SEATS
-    && Array.isArray(d.board) && Array.isArray(d.pots) && Array.isArray(d.ev) && Array.isArray(d.shown) && Array.isArray(d.wins) && Array.isArray(d.bl);
+    && Array.isArray(d.board) && Array.isArray(d.pots) && Array.isArray(d.ev) && Array.isArray(d.shown) && Array.isArray(d.wins) && Array.isArray(d.bl)
+    && isTutPub(d.tut);
 
 /** "a Flush", "Two Pair", "a Pair" */
 const withHand = (h: string): string => (/^(Two Pair|Three of a Kind|Four of a Kind|High Card)$/.test(h) ? h : `a ${h}`);
@@ -91,7 +96,7 @@ export class PokerMatch {
             onBecomeSim: (last) => this.becomeSim(last),
         });
         this.seat = new SeatControl(ctx, GEO, {
-            bindings: { pkFold: ['KeyF'], pkCall: ['KeyC'], pkRaise: ['KeyR'], pkAll: ['KeyA'] },
+            bindings: { pkFold: ['KeyF'], pkCall: ['KeyC'], pkRaise: ['KeyR'], pkAll: ['KeyA'], pkTeach: ['KeyT'], pkNext: ['KeyN'] },
             back: [3.2, 9], up: [7.4, 13],
             step: (dt, input) => this.step(dt, input),
         });
@@ -103,6 +108,8 @@ export class PokerMatch {
         pokerActions.setRaise = (to) => pokerStore.setState({ raiseTo: Math.round(to) });
         pokerActions.rebuy = () => this.rebuy();
         pokerActions.stand = () => this.stand();
+        pokerActions.tut = (v) => this.tutVote(v);
+        pokerClock.now = () => this.now();
     }
 
     get online(): boolean { return !!this.ctx.mesh; }
@@ -134,7 +141,7 @@ export class PokerMatch {
             this.flush();
         }
         if (!this.watching) this.link.hello({ ...this.hello, w: balance() } as unknown as Msg);
-        this.log(this.watching ? 'Watching Wobble Hold\'em' : `You sat down at Wobble Hold'em · blinds ${fmtW(Math.max(1, Math.floor(this.bb / 2)))} / ${fmtW(this.bb)}`);
+        this.log(this.watching ? 'Watching Wobble Hold\'em' : `You sat down at Wobble Hold'em · blinds ${fmtC(Math.max(1, Math.floor(this.bb / 2)))} / ${fmtC(this.bb)}`);
     }
 
     dispose(): void {
@@ -203,6 +210,10 @@ export class PokerMatch {
         if (this.disposed) return;
         const prev = this.P;
         this.P = P;
+        // the tutorial: the dealer says each step as it comes up
+        const k = newStep(prev?.tut, P.tut);
+        if (k >= 0) { const S = LESSON[k]; if (S) dealerOf('poker')?.say(S.say, Math.min(8, Math.max(4, P.tut.len / 1000))); }
+        else if (tutEnded(prev?.tut, P.tut)) this.dealer('Back to the game. Next hand coming up!');
         const i = P.seats.findIndex((q) => q?.id === this.ctx.me), me = i >= 0 ? P.seats[i]! : null;
         this.bank.see(me ? me.stack : null, me?.sit ?? 0);
         // the 3D table first: a bot leaving my new chair gets up before I sit down in it
@@ -268,17 +279,26 @@ export class PokerMatch {
         if (!sure && performance.now() - this.allAt > 2500) {
             this.allAt = performance.now();
             const q = P.seats[this.mySeat]!;
-            toast(`Press A again to go all in (${fmtW(q.stack + q.bet)})`, 2400);
+            toast(`Press A again to go all in (${fmtC(q.stack + q.bet)})`, 2400);
             return;
         }
         this.allAt = 0;
         this.send({ k: 'allin' });
     }
 
+    /** a vote on the dealer's tutorial: Teach me (T) before one, Next (N) / Back / Stop during it */
+    private tutVote(v: TutVote): void {
+        const P = this.P;
+        if (!P || this.watching || this.mySeat < 0) return;
+        if ((v === 'want') === tutOn(P.tut)) return;
+        this.ctx.engine.sound.click();
+        this.send({ k: 'tut', v });
+    }
+
     private rebuy(): void {
         const q = this.P?.seats[this.mySeat];
         if (!q || q.stack > 0) return;
-        if (balance() <= 0) { toast('No Wobux left: the cashier has a lifeline for you', 2600); return; }
+        if (balance() <= 0) { toast('No credits left: swap some Wobux for credits at the cashier', 2600); return; }
         this.send({ k: 'rebuy', w: balance() });
     }
 
@@ -287,7 +307,7 @@ export class PokerMatch {
         const P = this.P, q = P?.seats[this.mySeat];
         if (!this.watching && P && q && live(P) && q.dealt && !q.fold && q.in > 0 && performance.now() - this.standAt > 3000) {
             this.standAt = performance.now();
-            toast(`Press Space again to stand up: the ${fmtW(q.in)} you've put in stays in the pot`, 3000);
+            toast(`Press Space again to stand up: the ${fmtC(q.in)} you've put in stays in the pot`, 3000);
             return;
         }
         this.ctx.leave();
@@ -302,6 +322,8 @@ export class PokerMatch {
             if (input.pressed('pkCall')) this.checkCall();
             if (input.pressed('pkRaise')) this.raise(pokerStore.getState().raiseTo);
             if (input.pressed('pkAll')) this.allIn(false);
+            if (input.pressed('pkTeach')) this.tutVote('want');
+            if (input.pressed('pkNext')) this.tutVote('next');
         }
         if (this.sim && (this.online || input.enabled)) {
             this.sim.step(this.now());
@@ -350,12 +372,12 @@ export class PokerMatch {
         switch (e.e) {
             case 'hand':
                 this.log(`Hand #${e.n} · ${this.nm(e.btn)} ${this.isMe(e.btn) ? 'have' : 'has'} the button`);
-                if (e.n % 4 === 1) this.dealer(`Blinds ${fmtW(P.bl[0])} / ${fmtW(P.bl[1])}. Good luck!`);
+                if (e.n % 4 === 1) this.dealer(`Blinds ${fmtC(P.bl[0])} / ${fmtC(P.bl[1])}. Good luck!`);
                 break;
             case 'blind': break;
             case 'act': {
                 const me = this.isMe(e.s), word = (me ? MY_WORD : ACT_WORD)[e.a] ?? e.a;
-                const amt = e.a === 'raise' || e.a === 'bet' ? ` ${fmtW(e.to)}` : e.a === 'call' ? ` ${fmtW(e.to)}` : e.a === 'allin' ? ` (${fmtW(e.to)})` : '';
+                const amt = e.a === 'raise' || e.a === 'bet' ? ` ${fmtC(e.to)}` : e.a === 'call' ? ` ${fmtC(e.to)}` : e.a === 'allin' ? ` (${fmtC(e.to)})` : '';
                 this.log(`${this.nm(e.s)} ${word}${amt}`);
                 if (e.say) this.view?.bots.say(e.s, e.say, 2.6);
                 if (e.a === 'allin') this.sound('chips');
@@ -367,15 +389,15 @@ export class PokerMatch {
                 this.dealer(`${name}.`);
                 break;
             }
-            case 'back': if (this.isMe(e.s)) this.log(`${fmtW(e.a)} nobody called comes back to you`); break;
+            case 'back': if (this.isMe(e.s)) this.log(`${fmtC(e.a)} nobody called comes back to you`); break;
             case 'show': this.sound('flip'); break;
             case 'win':
-                this.log(`${this.nm(e.s)} ${this.isMe(e.s) ? 'win' : 'wins'} ${fmtW(e.a)}${e.h ? ` with ${withHand(e.h)}` : ''}${e.pots > 1 ? (e.pot === 0 ? ' (main pot)' : ' (side pot)') : ''}${e.split ? ', split' : ''}`);
+                this.log(`${this.nm(e.s)} ${this.isMe(e.s) ? 'win' : 'wins'} ${fmtC(e.a)}${e.h ? ` with ${withHand(e.h)}` : ''}${e.pots > 1 ? (e.pot === 0 ? ' (main pot)' : ' (side pot)') : ''}${e.split ? ', split' : ''}`);
                 break;
             case 'bust': if (this.isMe(e.s)) this.log('You\'re out of chips: rebuy to keep playing'); break;
             case 'sit': if (!this.isMe(e.s)) this.log(`${e.nm} sat down`); break;
             case 'leave': this.log(`${e.nm} left the table`); break;
-            case 'rebuy': this.log(`${this.nm(e.s)} ${this.isMe(e.s) ? 'buy' : 'buys'} in again for ${fmtW(e.a)}`); break;
+            case 'rebuy': this.log(`${this.nm(e.s)} ${this.isMe(e.s) ? 'buy' : 'buys'} in again for ${fmtC(e.a)}`); break;
             case 'off':
                 this.log('New dealer: that hand is off, everyone got their chips back');
                 this.dealer('Sorry folks, that hand is off. Chips back to everyone!');
@@ -393,11 +415,11 @@ export class PokerMatch {
         const top = [...by.entries()].sort((a, b) => b[1].a - a[1].a)[0]!;
         const [ws, w] = top;
         if (mine) {
-            this.banner('You win!', `${fmtW(mine.a)}${mine.h ? ` with ${withHand(mine.h)}` : ''}`, 'sun');
+            this.banner('You win!', `${fmtC(mine.a)}${mine.h ? ` with ${withHand(mine.h)}` : ''}`, 'sun');
             this.sound(mine.a >= P.bl[1] * 40 ? 'bigwin' : 'win');
         } else {
             const nm = P.seats[ws]?.nm ?? 'Someone';
-            this.banner(by.size > 1 ? 'Split pot' : `${nm} wins`, `${fmtW(w.a)}${w.h ? ` with ${withHand(w.h)}` : ''}`, by.size > 1 ? 'sky' : 'grape', 2.8);
+            this.banner(by.size > 1 ? 'Split pot' : `${nm} wins`, `${fmtC(w.a)}${w.h ? ` with ${withHand(w.h)}` : ''}`, by.size > 1 ? 'sky' : 'grape', 2.8);
             const q = P.seats[this.mySeat];
             if (q && q.dealt && !this.watching) this.sound('lose');
         }
@@ -408,6 +430,7 @@ export class PokerMatch {
     private status(P: Pub): string {
         const left = P.at ? Math.max(0, Math.ceil((P.at - this.now()) / 1000)) : 0;
         const q = P.seats[this.mySeat];
+        if (tutOn(P.tut)) return 'Lesson time! The next hand waits';
         if (P.ph === 'wait') {
             const n = P.seats.filter((x) => x && !x.out && x.stack > 0).length;
             return n < 2 ? 'Waiting for players…' : P.at ? `First hand in ${left}` : 'Shuffling up…';
@@ -455,6 +478,7 @@ export class PokerMatch {
         pokerStore.setState({
             seated: !!my, seats, board: P.board.slice(), pots: P.pots.map((p) => p.a), hole: hole.slice(), handName: handNm, best,
             turn, status: this.status(P), rebuy, blinds: [P.bl[0], P.bl[1]],
+            tut: tutView(P.tut, LESSON, P.seats.flatMap((q) => (q && !q.bot ? [q.id] : [])), this.ctx.me),
         });
     }
 }

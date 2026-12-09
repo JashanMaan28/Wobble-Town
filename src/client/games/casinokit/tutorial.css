@@ -1,0 +1,49 @@
+/* The dealer's tutorial: the Teach me button and the lesson's panel (casinokit/tutor.tsx). Every class starts with cz-. */
+
+/* Teach me, and how many want it */
+.cz-teach { pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cz-teach .wk-btn { margin: 0 0 4px; }
+.cz-teach__tally { padding: 3px 12px 4px; font-size: var(--wk-fs-xs) !important; color: var(--cz-gold-l); white-space: nowrap; }
+
+/* the lesson */
+.cz-tut { pointer-events: auto; position: relative; display: flex; flex-direction: column; gap: 6px; width: min(440px, 100%); padding: 9px 14px 10px; border-radius: 18px;
+    color: var(--wk-white); animation: cz-tut-in 260ms cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+@keyframes cz-tut-in { from { transform: translateY(12px) scale(0.96); opacity: 0; } to { transform: none; opacity: 1; } }
+.cz-tut__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.cz-tut__n { font: 400 var(--wk-fs-xs)/1 var(--wk-font-d); letter-spacing: 0.5px; color: var(--cz-gold-l); white-space: nowrap; }
+.cz-tut__t { margin: 0; font: 400 22px/1.05 var(--wk-font-d); letter-spacing: 0.4px; color: var(--cz-gold); -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill;
+    animation: cz-tut-in 240ms ease-out both; }
+.cz-tut__p { margin: 0; font-size: var(--wk-fs-sm); font-weight: 600; line-height: 1.35; color: var(--wk-white); }
+.cz-tut__keys { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--wk-fs-xs); color: var(--cz-gold-l); }
+.cz-tut__key { display: inline-flex; align-items: center; gap: 4px; }
+.cz-tut__key .wk-key { color: var(--wk-ink); margin: 0; }
+.cz-tut__bar .cz-timer { height: 10px; border-width: 2px; }
+.cz-tut__btns { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.cz-tut__btns .wk-btn { margin: 0 0 4px; }
+.cz-tut__watch { margin-right: auto; font-size: var(--wk-fs-xs); color: var(--cz-gold-l); }
+.cz-tut__note { font-size: 11px; color: var(--cz-gold-l); opacity: 0.85; text-align: right; }
+
+/* a control the lesson is talking about */
+.cz-tut-hi { position: relative; z-index: 1; animation: cz-tut-glow 1s ease-in-out infinite alternate; border-radius: 14px; }
+@keyframes cz-tut-glow { from { box-shadow: 0 0 0 3px var(--cz-gold), 0 0 10px 2px rgba(255, 210, 74, 0.45); } to { box-shadow: 0 0 0 5px var(--cz-gold-l), 0 0 26px 8px rgba(255, 210, 74, 0.75); } }
+
+/* phones: smaller words, the same panel */
+@media (max-width: 720px) {
+    .cz-tut { padding: 7px 10px 8px; gap: 4px; border-radius: 14px; }
+    .cz-tut__t { font-size: 18px; -webkit-text-stroke-width: 3px; }
+    .cz-tut__p { font-size: var(--wk-fs-xs); line-height: 1.3; }
+    .cz-tut__note { display: none; }
+    .cz-teach__tally { font-size: 11px !important; }
+}
+/* little height (a phone on its side): as flat as it goes */
+@media (max-height: 520px) {
+    .cz-tut { padding: 5px 10px 6px; gap: 3px; }
+    .cz-tut__t { font-size: 16px; }
+    .cz-tut__p { font-size: 12px; line-height: 1.25; }
+    .cz-tut__keys, .cz-tut__note { display: none; }
+    .cz-tut__bar .cz-timer { height: 7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .cz-tut, .cz-tut__t, .cz-tut-hi { animation: none; }
+    .cz-tut-hi { box-shadow: 0 0 0 4px var(--cz-gold); }
+}

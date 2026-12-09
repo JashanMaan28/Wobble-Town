@@ -9,10 +9,16 @@
 //
 // The sim holds the whole truth (every hand, the pile) in a Table. Everyone else sees the public state (pub()) and
 // the events since the last flush; each player is also sent their own hand.
+//
+// The host's tutorial (casinokit/tutorial.ts, the steps in lesson.ts) is part of the Table too: a passed vote starts it
+// while a round is being dealt (or before the first one), before anyone's turn; while it runs the timeline stands still.
+// Its times are on the Table's own clock (`ms`, the time it has run), sent in the public state as `ck`.
 
 import type { Rng } from '../../engine/math';
+import { copyTut, isTutVote, noTut, tutCancel, tutOn, tutTick, tutVote, type TutPub } from '../casinokit/tutorial';
 import { CS_TURN } from './consts';
 import { botMove } from './bots';
+import { LESSON } from './lesson';
 
 export const N_SEATS = 4;
 export const DECK = 20;
@@ -93,6 +99,9 @@ export interface PubState {
     pl: (PubPlayer | null)[];
     /** the order people went out in, first out first */
     order: string[];
+    /** the host's tutorial, and the table's clock (ms) when this state was made: the tutorial's times are on it */
+    tut: TutPub;
+    ck: number;
 }
 
 export interface SeatIn { s: number; id: string; nm: string; user?: string; bot: boolean }
@@ -116,6 +125,9 @@ export interface TableData {
     gid: number; v: number; rd: number; rank: number; turn: number; must: boolean;
     pile: PileEntry[]; ph: Phase; tl: number; lo: number; sp: Spin | null; winner: number; order: string[];
     pl: (Player | null)[];
+    /** the host's tutorial, and how long the table has run (ms): the tutorial's clock */
+    tut: TutPub;
+    ms: number;
 }
 
 export function newPlayer(r: SeatIn, rng: Rng): Player {
@@ -145,7 +157,10 @@ export class Table {
     constructor(roster: SeatIn[], private rng: Rng, opts: { resultsFor?: number; gid?: number } = {}) {
         const pl: (Player | null)[] = [null, null, null, null];
         for (const r of roster) if (r.s >= 0 && r.s < N_SEATS && !pl[r.s]) pl[r.s] = newPlayer(r, rng);
-        this.d = { gid: opts.gid ?? ((rng() * 1e6) | 0), v: 0, rd: 0, rank: 0, turn: 0, must: false, pile: [], ph: 'start', tl: TIMES.start, lo: -1, sp: null, winner: -1, order: [], pl };
+        this.d = {
+            gid: opts.gid ?? ((rng() * 1e6) | 0), v: 0, rd: 0, rank: 0, turn: 0, must: false, pile: [], ph: 'start', tl: TIMES.start, lo: -1, sp: null, winner: -1, order: [], pl,
+            tut: noTut(), ms: 0,
+        };
         this.resultsFor = opts.resultsFor ?? Infinity;
     }
 
@@ -286,9 +301,14 @@ export class Table {
     }
 
     /** a player (by connection id) asks to play or call; false = refused (their hand is sent again) */
-    act(from: string, a: { a?: unknown; c?: unknown }): boolean {
+    act(from: string, a: { a?: unknown; c?: unknown; v?: unknown }): boolean {
         const p = this.players.find((q) => !q.bot && q.id === from && !q.left);
         if (!p) return false;
+        if (a.a === 'tut') {
+            if (!isTutVote(a.v)) return false;
+            if (tutVote(this.d.tut, LESSON, from, a.v, this.humans(), this.d.ms)) this.dirty = true;
+            return true;
+        }
         const ok = a.a === 'play' ? this.play(p.s, a.c) : a.a === 'call' ? this.call(p.s) : false;
         if (!ok) this.handChanged(p);
         return ok;
@@ -296,9 +316,18 @@ export class Table {
 
     private handChanged(p: Player): void { if (!p.bot && !p.left) this.handDirty.add(p.s); }
 
+    /** the people at the table (bots don't vote; whoever left is gone) */
+    humans(): string[] { return this.players.filter((p) => !p.bot && !p.left).map((p) => p.id); }
+
     /** run the timeline: bots think, the clock runs out, the next part starts */
     step(dt: number): void {
         const D = this.d;
+        D.ms += dt * 1000;
+        // the tutorial starts while a round is dealt (before anyone's turn), and the timeline waits for it
+        const deal = D.ph === 'start' || D.ph === 'deal';
+        if (tutOn(D.tut) && !deal) { if (tutCancel(D.tut)) this.dirty = true; }   // the game moved on under it (an admin's power)
+        if (tutTick(D.tut, LESSON, this.humans(), D.ms, deal)) this.dirty = true;
+        if (tutOn(D.tut)) return;
         if (D.ph === 'res') {
             if (Number.isFinite(D.tl)) { D.tl -= dt; if (D.tl <= 0 && !this.finished) { this.finished = true; this.dirty = true; } }
             return;
@@ -390,7 +419,7 @@ export class Table {
             pile: D.pile.reduce((a, q) => a + q.cards.length, 0), last: this.last ? { s: this.last.s, n: this.last.cards.length } : null,
             claims: D.pile.map((q) => [q.s, q.cards.length] as [number, number]), win: D.winner, lo: D.lo, sp: D.sp ? { ...D.sp } : null,
             pl: D.pl.map((p) => p && { s: p.s, id: p.id, nm: p.nm, user: p.user, bot: p.bot ? 1 : 0, n: p.hand.length, dk: p.dk, out: p.out, left: p.left }),
-            order: D.order.slice(),
+            order: D.order.slice(), tut: copyTut(D.tut), ck: Math.round(D.ms),
         };
     }
 

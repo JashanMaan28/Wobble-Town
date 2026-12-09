@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useStore } from 'zustand';
 import { hudStore } from '../../state/hud';
 import { sessionStore } from '../../state/session';
-import { fmtW, wobuxStore } from '../../state/wobux';
+import { fmtC, creditStore } from '../../state/credits';
 import { uiStore, ui } from '../store';
 import { useApp } from '../app';
 import { Bar, Icon, Sparks, cx } from '../kit';
@@ -15,8 +15,9 @@ const isNight = (time: string): boolean => {
 };
 
 /** your Wobux under the clock, with the last change floating up from it */
-export function WobuxPill() {
-    const cents = useStore(wobuxStore, (s) => s.cents), flash = useStore(wobuxStore, (s) => s.flash);
+/** my casino credits, while I'm in the casino (under the Wobux chip), flashing each change */
+export function CreditsPill() {
+    const cents = useStore(creditStore, (s) => s.cents), flash = useStore(creditStore, (s) => s.flash);
     const [shown, setShown] = useState<{ d: number; n: number } | null>(null);
     useEffect(() => {
         if (!flash.n || !flash.d) return;
@@ -25,10 +26,10 @@ export function WobuxPill() {
         return () => clearTimeout(t);
     }, [flash]);
     return (
-        <div className="wt-wobux wt-pill" aria-label={`${fmtW(cents)} Wobux`} title="Wobux: spend them at the Wobble Casino">
+        <div className="wt-wobux wt-pill" aria-label={`${fmtC(cents)} casino credits`} title="Casino credits: swap Wobux for them at the cashier">
             <span className="wt-wobux__coin" aria-hidden="true"><Icon name="coins" /></span>
-            <b>{fmtW(cents, { short: true })}</b>
-            {shown && <span key={shown.n} className={cx('wt-wobux__d', shown.d > 0 ? 'is-pos' : 'is-neg')}>{fmtW(shown.d, { sign: true, short: true })}</span>}
+            <b>{fmtC(cents, { short: true })}</b>
+            {shown && <span key={shown.n} className={cx('wt-wobux__d', shown.d > 0 ? 'is-pos' : 'is-neg')}>{fmtC(shown.d, { sign: true, short: true })}</span>}
         </div>
     );
 }

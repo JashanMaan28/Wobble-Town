@@ -6,8 +6,10 @@
 //                        clock and the bots, and publishes the public state after each change.
 //   a player             says hello, draws the public state, sends bets and moves ({k:'bet', c} / {k:'hit'} ...).
 //   watching             draws the public state; sends nothing.
-// Stacks are Wobux: StackSync turns every change the sim makes to my stack into a change to my wallet.
+// Stacks are credits: StackSync turns every change the sim makes to my stack into a change to my wallet.
 // When the sim leaves, the new one rebuilds the Table from the last public state (a fresh shoe, a new hole card).
+// The dealer's tutorial: seated people vote ({k:'tut', v}); the Table runs it between rounds and the dealer says each
+// step as it comes up (casinokit/tutorial.ts, the steps in lesson.ts).
 
 import { seatTaken, seatLikes, WANT } from '../casinokit/table';
 import { TableLink, type Msg } from '../casinokit/link';
@@ -15,12 +17,13 @@ import { StackSync } from '../casinokit/stack';
 import { SeatControl } from '../casinokit/seat';
 import { dealerOf, TableBots } from '../casinokit/people';
 import { casinoSound, type CasinoSound } from '../casinokit/sound';
+import { isTutVote, newStep, tutEnded, tutOn, tutView, type TutVote } from '../casinokit/tutorial';
 import type { Engine } from '../../engine';
 import type { Input } from '../../engine/input';
 import type { TownScene } from '../../town/town';
 import type { Off } from '../../net/types';
 import { toast } from '../../state/hud';
-import { balance, fmtW, MAX_CENTS } from '../../state/wobux';
+import { balance, fmtC, MAX_CENTS } from '../../state/credits';
 import { BOT_NAMES } from '../botNames';
 import type { MatchContext } from '../types';
 import { GEO, N_SEATS } from './geo';
@@ -28,6 +31,7 @@ import {
     BOT_STACK, MOVES, TIMES, Table, basicMove, botBet, canDouble, canSplit, handTotal, isBlackjack, isBust, isNatural, isPub, pickSeat, totalOf, totalText,
     type Move, type Pub, type Seat,
 } from './rules';
+import { LESSON } from './lesson';
 import { bjActions, bjStore, resetBjHud, type HandView, type SeatView, type Tone } from './store';
 import { addTable } from './table';
 import { BjView } from './view';
@@ -99,7 +103,7 @@ export class BlackjackMatch {
             onBecomeSim: (last) => this.becomeSim(last),
         });
         this.seat = new SeatControl(ctx, GEO, {
-            bindings: { bjHit: ['KeyH'], bjStand: ['KeyS'], bjDouble: ['KeyD'], bjSplit: ['KeyP'], bjBet: ['Enter', 'NumpadEnter'] },
+            bindings: { bjHit: ['KeyH'], bjStand: ['KeyS'], bjDouble: ['KeyD'], bjSplit: ['KeyP'], bjBet: ['Enter', 'NumpadEnter'], bjTeach: ['KeyT'], bjNext: ['KeyN'] },
             capture: ['Enter', 'NumpadEnter'],
             back: [2.4, 8], up: [8, 13],
             step: (dt, input) => this.step(dt, input),
@@ -112,6 +116,7 @@ export class BlackjackMatch {
         bjActions.move = (m) => this.move(m);
         bjActions.stand = () => this.standUp();
         bjActions.setAmt = (c) => bjStore.setState({ amt: Math.max(0, Math.round(c)) });
+        bjActions.tut = (v) => this.tutVote(v);
         bjActions.now = () => this.clock();
     }
 
@@ -152,7 +157,7 @@ export class BlackjackMatch {
         this.seat.dispose();
         this.view.dispose();
         this.bots.dispose();
-        bjActions.bet = () => {}; bjActions.repeat = () => {}; bjActions.move = () => {}; bjActions.stand = () => {}; bjActions.setAmt = () => {}; bjActions.now = () => 0;
+        bjActions.bet = () => {}; bjActions.repeat = () => {}; bjActions.move = () => {}; bjActions.stand = () => {}; bjActions.setAmt = () => {}; bjActions.tut = () => {}; bjActions.now = () => 0;
         resetBjHud();
     }
 
@@ -177,6 +182,8 @@ export class BlackjackMatch {
             if (input.pressed('bjDouble')) this.move('double');
             if (input.pressed('bjSplit')) this.move('split');
             if (input.pressed('bjBet')) this.enter();
+            if (input.pressed('bjTeach')) this.tutVote('want');
+            if (input.pressed('bjNext')) this.tutVote('next');
         }
         if (this.link.isSim && this.T) this.simStep();
     }
@@ -229,6 +236,7 @@ export class BlackjackMatch {
         const now = this.clock();
         let ok = false;
         if (a.k === 'bet' && isNum(a.c)) ok = T.placeBet(i, Math.round(a.c), now);
+        else if (a.k === 'tut' && isTutVote(a.v)) ok = T.tutVote(i, a.v, now);
         else if (typeof a.k === 'string' && (MOVES as readonly string[]).includes(a.k)) ok = T.move(i, a.k as Move, now);
         if (ok) this.publish();
     }
@@ -298,7 +306,7 @@ export class BlackjackMatch {
         c = Math.round(c);
         if (!S || this.ctx.watching || max < 1) return;
         if (c < 1) { toast('Put some chips in the bet box first', 1600); return; }
-        if (c > max) { toast(`The most you can bet is ${fmtW(max)}`, 1800); return; }
+        if (c > max) { toast(`The most you can bet is ${fmtC(max)}`, 1800); return; }
         this.sound('chips');
         this.link.act({ k: 'bet', c });
     }
@@ -314,6 +322,15 @@ export class BlackjackMatch {
         const st = bjStore.getState();
         if (st.ph !== 'bet' || st.betMax < 1) return;
         this.bet(st.amt > 0 ? st.amt : st.last);
+    }
+
+    /** a vote on the dealer's tutorial: Teach me (T) before one, Next (N) / Back / Stop during it */
+    private tutVote(v: TutVote): void {
+        const P = this.P;
+        if (!P || !this.mine() || this.ctx.watching) return;
+        if ((v === 'want') === tutOn(P.tut)) return;
+        this.engine.sound.click();
+        this.link.act({ k: 'tut', v });
     }
 
     private move(m: Move): void {
@@ -372,6 +389,10 @@ export class BlackjackMatch {
     /** what changed: the dealer's lines, the bots' chatter, my banners and sounds */
     private events(prev: Pub | null, p: Pub): void {
         const D = dealerOf('blackjack'), rd = p.rd, me = this.mySeat;
+        // the tutorial: the dealer says each step as it comes up
+        const k = newStep(prev?.tut, p.tut);
+        if (k >= 0) { const S = LESSON[k]; if (S) D?.say(S.say, Math.min(8, Math.max(4, p.tut.len / 1000))); }
+        else if (tutEnded(prev?.tut, p.tut)) D?.say('Back to the game. Place your bets!', 3);
         if (p.ph === 'bet' && p.s.some(Boolean) && this.once(`bet${rd}`)) D?.say(p.shuf === rd && rd > 1 ? 'Fresh shoe! Place your bets.' : 'Place your bets!', 3);
         if (p.ph === 'deal' && this.once(`deal${rd}`) && this.rng() < 0.4) D?.say('Good luck, everyone.', 2.5);
         // blackjacks show once the cards are down
@@ -411,7 +432,7 @@ export class BlackjackMatch {
             else if (live) D?.say(`Dealer stands on ${dt}.`, 3);
             if (S && S.hands.length) {
                 const bet = S.hands.reduce((a, h) => a + h.b, 0), back = S.hands.reduce((a, h) => a + (h.w ?? 0), 0), net = back - bet;
-                const sub = fmtW(net, { sign: true });
+                const sub = fmtC(net, { sign: true });
                 if (S.hands.some((h) => h.r === 'bj')) { this.banner('Blackjack!', sub, 'sun'); this.sound('bigwin'); }
                 else if (net > 0) { this.banner(dt > 21 ? 'Dealer busts!' : 'You win!', sub, 'leaf'); this.sound('win'); }
                 else if (net === 0 && S.hands.every((h) => h.r === 'push')) { this.banner('Push', 'Your bet comes back', 'sky'); this.sound('push'); }
@@ -437,13 +458,15 @@ export class BlackjackMatch {
         });
         const S = me >= 0 ? p.s[me]! : null, cur = S && p.ph === 'play' && p.t && p.t[0] === me ? S.hands[p.t[1]] ?? null : null;
         const can = { hit: !!cur && !cur.done, stand: !!cur && !cur.done, double: !!cur && !!S && canDouble(S, cur), split: !!cur && !!S && canSplit(S, cur) };
-        const betMax = p.ph === 'bet' && S && S.bet === 0 ? Math.min(p.max, S.stack) : 0;
+        const lesson = tutOn(p.tut);
+        const betMax = p.ph === 'bet' && S && S.bet === 0 && !lesson ? Math.min(p.max, S.stack) : 0;
         const turnName = p.t ? p.s[p.t[0]]?.nm ?? '' : '';
         const full = !this.ctx.watching && me < 0 && p.s.every(Boolean);
         let status = '';
         if (this.ctx.watching) status = 'Watching the table';
         else if (me < 0) status = full ? 'The table is full. Watching until a chair is free.' : 'Finding you a seat…';
-        else if (p.ph === 'bet') status = S!.bet > 0 ? 'Bet placed. Waiting for the others…' : betMax >= 1 ? 'Place your bet' : 'You\'re out of Wobux. The cashier can help.';
+        else if (lesson) status = 'Lesson time! The cards wait until it\'s over.';
+        else if (p.ph === 'bet') status = S!.bet > 0 ? 'Bet placed. Waiting for the others…' : betMax >= 1 ? 'Place your bet' : 'You\'re out of credits. The cashier can help.';
         else if (!S!.hands.length) status = 'Sitting this one out. Bet in the next round.';
         else if (p.ph === 'deal') status = 'Dealing…';
         else if (p.ph === 'play') status = cur ? (S!.hands.length > 1 ? `Your turn: hand ${p.t![1] + 1} of 2` : 'Your turn') : `${turnName}'s turn`;
@@ -463,9 +486,10 @@ export class BlackjackMatch {
             dealer: { cards: dc.slice(), total: dk.length ? (dk.length < dc.length ? `${handTotal(dk).total}` : totalText(dk)) : '', bust: totalOf(dk) > 21 },
             mine: seats.find((s) => s.me) ?? null, others: seats.filter((s) => !s.me),
             can, myTurn: !!cur, betMax, tableMax: p.max, last: S?.last ?? 0, amt, status,
-            dl: p.ph === 'bet' || p.ph === 'play' || p.ph === 'settle' ? p.dl : 0,
+            dl: (p.ph === 'bet' && !lesson) || p.ph === 'play' || p.ph === 'settle' ? p.dl : 0,
             dlTotal: p.ph === 'bet' ? TIMES.bet : p.ph === 'play' ? TIMES.turn : TIMES.settle,
             shuffled: p.shuf === p.rd && p.rd > 1,
+            tut: tutView(p.tut, LESSON, p.s.flatMap((x) => (x && !x.bot ? [x.id] : [])), this.ctx.me),
         });
     }
 }

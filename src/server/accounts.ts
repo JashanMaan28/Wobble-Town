@@ -10,6 +10,7 @@
 import { nameIsBad } from '../shared/filter';
 import type { AdminStats } from '../shared/protocol';
 import { LB_KEYS, LB_SIZE, MAX_SAVE, SAVE_KEY_RE, STAT_CAP, USER_RE, type AccountView, type Api, type ApiName } from '../shared/api';
+import { CASINO_SCHEMA, casinoBusy, casinoState, exchange, plinkoDrop, slotSpin, tableSit, tableStand, tableTick } from './casino';
 import { COMMUNITY_SCHEMA, board, suggest, vote, wobuxBoard, wobuxOf } from './community';
 import { VISIT_SCHEMA } from './visits';
 import { hex, ipOf, isObj, json, randHex } from './util';
@@ -50,6 +51,8 @@ const SCHEMA = [
     `CREATE TABLE IF NOT EXISTS limits (k TEXT PRIMARY KEY, t INTEGER NOT NULL, n INTEGER NOT NULL)`,
     // the community center (suggestions, votes, ads) and Wobux: community.ts
     ...COMMUNITY_SCHEMA,
+    // the casino's credits: casino.ts
+    ...CASINO_SCHEMA,
     // every player key ever seen, for the analytics' all-time numbers: visits.ts
     ...VISIT_SCHEMA,
 ];
@@ -184,7 +187,8 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
     const ip = ipOf(req), db = env.DB;
     const err = (e: string): Response => json({ ok: false, e });
     const ok = <N extends ApiName>(_n: N, body: Api[N]['res']): Response => json({ ok: true, ...body } satisfies Res<N>);
-    if (burstHit(ip)) return err('Slow down a little');
+    // (the casino has its own limit per account: a Plinko drop or a slot spin is one request)
+    if (!name.startsWith('cz') && burstHit(ip)) return err('Slow down a little');
     let b: Body = {};
     if (req.method === 'POST') {
         const txt = await req.text();
@@ -333,6 +337,20 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
             const on = b.on !== false;
             const r = await vote(db, a.lu, b.id, on);
             return r.e ? err(r.e) : ok('vote', { id: Number(b.id), votes: r.votes, on });
+        }
+        // ---------- the casino (casino.ts) ----------
+        case 'cz': case 'czx': case 'czslot': case 'czplinko': case 'czsit': case 'cztick': case 'czstand': {
+            const a = await auth(); if (!a) return err('Make an account to play at the casino');
+            if (casinoBusy(a.lu)) return err('Slow down a little');
+            switch (name) {
+                case 'cz': return ok('cz', { v: await casinoState(db, a.lu, b.settle === true) });
+                case 'czx': { const r = await exchange(db, a.lu, b.dir, b.n); return 'e' in r ? err(r.e) : ok('czx', { v: r.v }); }
+                case 'czslot': { const r = await slotSpin(db, a.lu, b.m, b.bet); return 'e' in r ? err(r.e) : ok('czslot', { stops: r.stops, pay: r.pay, v: r.v }); }
+                case 'czplinko': { const r = await plinkoDrop(db, a.lu, b.risk, b.bet, b.n); return 'e' in r ? err(r.e) : ok('czplinko', { drops: r.drops, v: r.v }); }
+                case 'czsit': { const r = await tableSit(db, a.lu, b.g); return 'e' in r ? err(r.e) : ok('czsit', { v: r.v }); }
+                case 'cztick': { const r = await tableTick(db, a.lu, b.g, b.stack); return 'e' in r ? err(r.e) : ok('cztick', {}); }
+                default: { const r = await tableStand(db, a.lu, b.g, b.stack); return 'e' in r ? err(r.e) : ok('czstand', { back: r.back, v: r.v }); }
+            }
         }
     }
     return json({ ok: false, e: 'Unknown request' }, 404);

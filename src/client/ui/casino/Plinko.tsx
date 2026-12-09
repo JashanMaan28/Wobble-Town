@@ -1,6 +1,6 @@
-// A Plinko cabinet's screen: pick a risk (Chill, Spicy, Wild), set a bet (down to W$0.01) and drop balls, as many
+// A Plinko cabinet's screen: pick a risk (Chill, Spicy, Wild), set a bet (down to CR 0.01) and drop balls, as many
 // as you like at once. Each ball bounces down twelve rows of pegs into a bin that pays a multiple of its bet. The bet
-// comes off when the ball drops and the win goes on when it lands (or at once, if you walk away first).
+// comes off when the ball drops (the server picks its path and pays it) and the win shows when it lands.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
@@ -8,8 +8,10 @@ import { useApp } from '../app';
 import { Button } from '../kit/Button';
 import { Seg } from '../kit/Choice';
 import { closeCasino } from '../../state/casino';
-import { addWobux, fmtW, spendWobux, wobuxStore } from '../../state/wobux';
-import { BINS, PLINKO_MAX, RISKS, RISK_NAMES, ROWS, drop, type Drop, type Risk } from '../../casino/plinko';
+import { addWin, fmtC, plinkoDrop, creditStore } from '../../state/credits';
+import { toast } from '../../state/hud';
+import { PLINKO_BATCH } from '../../../shared/casino/bank';
+import { BINS, PLINKO_MAX, RISKS, RISK_NAMES, ROWS, type Drop, type Risk } from '../../../shared/casino/plinko';
 import { BetBox, Money, Wallet } from '../../games/casinokit/ui';
 import { casinoSound } from '../../games/casinokit/sound';
 
@@ -37,7 +39,7 @@ function ballAt(path: number[], t: number): [number, number] {
 export function Plinko({ i }: { i: number }) {
     void i;
     const app = useApp(), S = app.engine.sound;
-    const cents = useStore(wobuxStore, (s) => s.cents);
+    const cents = useStore(creditStore, (s) => s.cents);
     const [bet, setBet] = useState(() => Math.min(100, cents) || 1);
     const [risk, setRisk] = useState<Risk>('mid');
     const [flying, setFlying] = useState(0);
@@ -47,21 +49,34 @@ export function Plinko({ i }: { i: number }) {
     const glow = useRef<number[]>(new Array(ROWS + 1).fill(0));
     const riskRef = useRef(risk); riskRef.current = risk;
 
-    // pay every ball still falling if the screen closes (or the page does)
+    // show the wins of the balls still falling if the screen closes (the server paid them already)
     useEffect(() => {
-        const payNow = () => { for (const b of balls.current) if (!b.paid) { b.paid = true; if (b.d.pay > 0) addWobux(b.d.pay); } };
+        const payNow = () => { for (const b of balls.current) if (!b.paid) { b.paid = true; if (b.d.pay > 0) addWin(b.d.pay); } };
         window.addEventListener('pagehide', payNow);
         return () => { window.removeEventListener('pagehide', payNow); payNow(); };
     }, []);
 
-    const dropOne = useCallback(() => {
-        if (bet <= 0 || bet > PLINKO_MAX || balls.current.length >= MAX_BALLS) return false;
-        if (!spendWobux(bet)) return false;
+    // The server drops the balls. Presses while it's answering wait and go together (up to PLINKO_BATCH a request).
+    const want = useRef(0), asking = useRef(false);
+    const send = useCallback(async () => {
+        if (asking.current || want.current <= 0) return;
+        const n = Math.min(PLINKO_BATCH, want.current), b = bet, risk = riskRef.current;
+        want.current -= n; asking.current = true;
+        const r = await plinkoDrop(risk, b, n);
+        asking.current = false;
+        if (typeof r === 'string') { want.current = 0; toast(r, 2200); return; }
+        for (const d of r) balls.current.push({ d: { ...d, mult: BINS[risk][d.bin]! }, bet: b, t: -1, paid: false, hue: Math.random() * 60 + 290 });
         casinoSound(S, 'chip');
-        balls.current.push({ d: drop(bet, riskRef.current, Math.random), bet, t: -1, paid: false, hue: Math.random() * 60 + 290 });
         setFlying(balls.current.length);
-        return true;
+        void send();
     }, [bet, S]);
+    const dropOne = useCallback(() => {
+        const queued = balls.current.length + want.current;
+        if (bet <= 0 || bet > PLINKO_MAX || queued >= MAX_BALLS || bet * (want.current + 1) > creditStore.getState().cents) return false;
+        want.current++;
+        void send();
+        return true;
+    }, [bet, send]);
 
     // the board, every frame
     useEffect(() => {
@@ -101,7 +116,7 @@ export function Plinko({ i }: { i: number }) {
                 if (b.t >= ROWS + 1 && !b.paid) {
                     b.paid = true;
                     glow.current[b.d.bin] = 1;
-                    if (b.d.pay > 0) addWobux(b.d.pay);
+                    if (b.d.pay > 0) addWin(b.d.pay);
                     casinoSound(S, b.d.mult >= 10 ? 'bigwin' : b.d.mult >= 1 ? 'coin' : 'click');
                     setLast((l) => ({ pay: b.d.pay, mult: b.d.mult, bet: b.bet, n: (l?.n ?? 0) + 1 }));
                 }
@@ -152,7 +167,7 @@ export function Plinko({ i }: { i: number }) {
                         {flying > 0 && <span className="czm__hint">Risk changes once the balls land</span>}
                     </div>
                     <BetBox value={bet} onChange={setBet} max={max} chips={[1, 10, 100, 500, 2500, 10000]} compact />
-                    <Button tone="berry" size="xl" wide disabled={bet <= 0 || bet > cents || flying >= MAX_BALLS} onClick={() => dropOne()} keyHint="Space">DROP {fmtW(bet)}</Button>
+                    <Button tone="berry" size="xl" wide disabled={bet <= 0 || bet > cents || flying >= MAX_BALLS} onClick={() => dropOne()} keyHint="Space">DROP {fmtC(bet)}</Button>
                 </div>
             </div>
         </div>

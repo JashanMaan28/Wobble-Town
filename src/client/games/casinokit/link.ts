@@ -83,7 +83,7 @@ export class TableLink<Pub extends PubBase> {
         this.ctx.mesh?.send({ k: 'priv', d }, { to: id });
     }
 
-    /** say hello to the sim (who I am, which seat I want, my Wobux): sent now and again until the first pub arrives */
+    /** say hello to the sim (who I am, which seat I want, my credits): sent now and again until the first pub arrives */
     hello(d: Msg = {}): void {
         this.helloD = d;
         this.helloT = 0;

@@ -1,24 +1,24 @@
-// The casino's HUD pieces, shared by every table and machine: amounts, your Wobux, the bet box (type any amount down
-// to W$0.01, or build it from chips), playing cards and chips as pictures. Built on the Wobble kit (styles/kit.css);
+// The casino's HUD pieces, shared by every table and machine: amounts, your credits, the bet box (type any amount down
+// to CR 0.01, or build it from chips), playing cards and chips as pictures. Built on the Wobble kit (styles/kit.css);
 // the casino's own touches (gold, felt) are in casino.css.
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { Button } from '../../ui/kit/Button';
 import { Icon } from '../../icons/Icon';
-import { fmtW, parseW, wobuxStore } from '../../state/wobux';
+import { fmtC, parseC, creditStore } from '../../state/credits';
 import { CHIPS, cardUrl, chipUrl } from './cardart';
 import { cardName, type Card } from './cards';
 import './casino.css';
 
-/** an amount: W$12.50 */
+/** an amount: CR 12.50 */
 export function Money({ c, sign, short, className }: { c: number; sign?: boolean; short?: boolean; className?: string }) {
-    return <span className={'cz-money' + (c < 0 ? ' is-neg' : sign && c > 0 ? ' is-pos' : '') + (className ? ' ' + className : '')}>{fmtW(c, { sign, short })}</span>;
+    return <span className={'cz-money' + (c < 0 ? ' is-neg' : sign && c > 0 ? ' is-pos' : '') + (className ? ' ' + className : '')}>{fmtC(c, { sign, short })}</span>;
 }
 
-/** your Wobux, flashing the last change */
-export function Wallet({ label = 'Wobux', className }: { label?: string; className?: string }) {
-    const cents = useStore(wobuxStore, (s) => s.cents), flash = useStore(wobuxStore, (s) => s.flash);
+/** your casino credits, flashing the last change */
+export function Wallet({ label = 'Credits', className }: { label?: string; className?: string }) {
+    const cents = useStore(creditStore, (s) => s.cents), flash = useStore(creditStore, (s) => s.flash);
     const [shown, setShown] = useState<{ d: number; n: number } | null>(null);
     useEffect(() => {
         if (!flash.n || !flash.d) return;
@@ -29,8 +29,8 @@ export function Wallet({ label = 'Wobux', className }: { label?: string; classNa
     return (
         <div className={'cz-wallet wk-plate' + (className ? ' ' + className : '')}>
             <span className="cz-coin" aria-hidden="true"><Icon name="coins" /></span>
-            <span className="cz-wallet__txt"><span className="wk-label">{label}</span><b className="cz-wallet__n">{fmtW(cents)}</b></span>
-            {shown && <span key={shown.n} className={'cz-wallet__d ' + (shown.d > 0 ? 'is-pos' : 'is-neg')}>{fmtW(shown.d, { sign: true })}</span>}
+            <span className="cz-wallet__txt"><span className="wk-label">{label}</span><b className="cz-wallet__n">{fmtC(cents)}</b></span>
+            {shown && <span key={shown.n} className={'cz-wallet__d ' + (shown.d > 0 ? 'is-pos' : 'is-neg')}>{fmtC(shown.d, { sign: true })}</span>}
         </div>
     );
 }
@@ -39,7 +39,7 @@ export function Wallet({ label = 'Wobux', className }: { label?: string; classNa
 export const QUICK = [1, 10, 100, 500, 2500, 10000, 100000] as const;
 
 /**
- * The bet box: type an amount (W$0.01 and up, two decimals at most) or press chips to add to it; ½, ×2 and Max.
+ * The bet box: type an amount (CR 0.01 and up, two decimals at most) or press chips to add to it; ½, ×2 and Max.
  * `value` and `onChange` are in cents. `max` is what you can bet (your stack, or the table's limit).
  */
 export function BetBox({ value, onChange, min = 1, max, disabled, label = 'Bet', chips = QUICK, compact }: {
@@ -48,11 +48,11 @@ export function BetBox({ value, onChange, min = 1, max, disabled, label = 'Bet',
     const [text, setText] = useState(() => (value / 100).toFixed(2));
     const [bad, setBad] = useState(false);
     // someone else (a chip, ×2) changed it: show it
-    useEffect(() => { const p = parseW(text); if (p !== value) { setText((value / 100).toFixed(2)); setBad(false); } }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { const p = parseC(text); if (p !== value) { setText((value / 100).toFixed(2)); setBad(false); } }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
     const clampC = (c: number) => Math.max(0, Math.min(max, Math.round(c)));
     const type = (t: string) => {
         setText(t);
-        const c = parseW(t);
+        const c = parseC(t);
         if (c === null) { setBad(true); return; }
         setBad(c > max || (c > 0 && c < min));
         onChange(Math.min(c, max));
@@ -63,8 +63,8 @@ export function BetBox({ value, onChange, min = 1, max, disabled, label = 'Bet',
             <label className="cz-bet__row">
                 <span className="wk-label">{label}</span>
                 <span className="cz-bet__field">
-                    <span className="cz-bet__w" aria-hidden="true">W$</span>
-                    <input className={'wk-input cz-bet__input' + (bad ? ' is-bad' : '')} inputMode="decimal" value={text} disabled={disabled} aria-label={`${label} in Wobux`}
+                    <span className="cz-bet__w" aria-hidden="true">CR</span>
+                    <input className={'wk-input cz-bet__input' + (bad ? ' is-bad' : '')} inputMode="decimal" value={text} disabled={disabled} aria-label={`${label} in credits`}
                         onChange={(e) => type(e.target.value)} onBlur={() => { if (!bad) setText((value / 100).toFixed(2)); }}
                         onKeyDown={(e) => e.stopPropagation()} />
                 </span>
@@ -73,8 +73,8 @@ export function BetBox({ value, onChange, min = 1, max, disabled, label = 'Bet',
                 {chips.map((c) => {
                     const k = CHIPS.findIndex((x) => x.c === c);
                     return (
-                        <button key={c} type="button" className="cz-chipbtn" disabled={disabled || value + c > max} onClick={() => set(value + c)} aria-label={`Add ${fmtW(c)}`} title={`+${fmtW(c)}`}>
-                            {k >= 0 ? <img src={chipUrl(k)} alt="" draggable={false} /> : <span>+{fmtW(c)}</span>}
+                        <button key={c} type="button" className="cz-chipbtn" disabled={disabled || value + c > max} onClick={() => set(value + c)} aria-label={`Add ${fmtC(c)}`} title={`+${fmtC(c)}`}>
+                            {k >= 0 ? <img src={chipUrl(k)} alt="" draggable={false} /> : <span>+{fmtC(c)}</span>}
                         </button>
                     );
                 })}

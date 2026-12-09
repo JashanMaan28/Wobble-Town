@@ -2,6 +2,7 @@
 // `pokerLive` (read in the HUD's own animation frame), so React only re-renders when something changes.
 
 import { createStore } from 'zustand/vanilla';
+import { noTutView, type TutView, type TutVote } from '../casinokit/tutorial';
 
 export interface SeatRow {
     s: number;
@@ -60,10 +61,12 @@ export interface PokerHud {
     status: string;
     banner: PokerBanner | null;
     log: { id: number; text: string }[];
-    /** I busted: Rebuy (or not enough Wobux) */
+    /** I busted: Rebuy (or not enough credits) */
     rebuy: 'can' | 'broke' | null;
     /** taking over the table after the sim left */
     wait: boolean;
+    /** the dealer's tutorial: the vote, the step showing */
+    tut: TutView;
 }
 
 export interface PokerLive {
@@ -82,18 +85,23 @@ export interface PokerActions {
     setRaise(to: number): void;
     rebuy(): void;
     stand(): void;
+    /** a vote on the dealer's tutorial */
+    tut(v: TutVote): void;
 }
 
 const none = (): PokerHud => ({
     open: false, watching: false, seated: false, blinds: [0, 0], seats: [], board: [], pots: [], hole: [], handName: '', best: [], turn: null,
-    raiseTo: 0, status: '', banner: null, log: [], rebuy: null, wait: false,
+    raiseTo: 0, status: '', banner: null, log: [], rebuy: null, wait: false, tut: noTutView(),
 });
 
 export const pokerStore = createStore<PokerHud>(none);
 export const pokerLive: PokerLive = { left: 0, total: 25, turn: -1 };
-export const pokerActions: PokerActions = { fold() {}, checkCall() {}, raise() {}, allIn() {}, setRaise() {}, rebuy() {}, stand() {} };
+export const pokerActions: PokerActions = { fold() {}, checkCall() {}, raise() {}, allIn() {}, setRaise() {}, rebuy() {}, stand() {}, tut() {} };
+/** the table's clock (ms), for the tutorial's bar */
+export const pokerClock = { now: (): number => 0 };
 
 export function resetPokerHud(): void {
     pokerStore.setState(none(), true);
     pokerLive.left = 0; pokerLive.turn = -1;
+    pokerClock.now = () => 0;
 }

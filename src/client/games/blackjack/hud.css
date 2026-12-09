@@ -2,8 +2,8 @@
 .blackjack-hud { position: fixed; inset: 0; z-index: 16; pointer-events: none; color: var(--wk-on-plate); user-select: none; -webkit-user-select: none; }
 .blackjack-hud .wk-btn, .blackjack-hud input, .blackjack-hud .cz-bet { pointer-events: auto; }
 
-/* your Wobux and the table limit, top left */
-/* the town HUD stays on screen round a casino table (menu and chat top left, clock and Wobux top centre, tiles top right): keep clear of it */
+/* your credits and the table limit, top left */
+/* the town HUD stays on screen round a casino table (menu and chat top left, clock and credits top centre, tiles top right): keep clear of it */
 .blackjack-top { position: absolute; left: max(12px, var(--wk-safe-l, 0px)); top: calc(max(12px, var(--wk-safe-t, 0px)) + 68px); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .blackjack-limit { font-size: var(--wk-fs-xs) !important; padding: 3px 12px 4px; display: inline-flex; gap: 6px; align-items: center; color: var(--cz-gold-l); }
 .blackjack-limit .cz-money { color: var(--wk-white); }
@@ -55,10 +55,13 @@
 .blackjack-acts { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .blackjack-acts .wk-btn { min-width: 112px; margin: 0 0 6px; }
 
-.blackjack-foot { display: flex; gap: 10px; align-items: center; justify-content: center; }
+.blackjack-foot { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
 .blackjack-foot .wk-btn { margin: 0 0 4px; }
 .blackjack-watch { display: inline-flex; gap: 6px; align-items: center; padding: 5px 14px 6px; font-size: var(--wk-fs-sm) !important; }
 .blackjack-watch b { font-family: var(--wk-font-d); font-weight: 400; }
+
+/* the dealer's tutorial, where the bet box would be */
+.blackjack-tut { width: min(460px, 100%); }
 
 /* medium screens: the others panel moves under the wallet */
 @media (max-width: 1100px) {

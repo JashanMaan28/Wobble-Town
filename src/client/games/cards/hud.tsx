@@ -2,15 +2,18 @@
 // hand as chunky cartoon cards, Play / BLUFF! / Stand up), badges floating over everyone else at the table, the big
 // banners in the middle, the Jelly Dial up close, the log, and the results card.
 // Reads cardsStore; the timer bar and the badge positions come from cardsLive in one animation-frame loop.
+// Coco's tutorial shows at the top centre while it runs; Teach me sits by Stand up.
 
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { Icon as Ico } from '../../icons/Icon';
 import { ICONS } from '../../icons/core';
 import { hudStore } from '../../state/hud';
+import { TeachMe, TutorPanel } from '../casinokit/tutor';
 import { iconUrls } from './art';
 import { RANKS } from './rules';
-import { cardsActions, cardsLive, cardsStore, type Badge, type CardsHud, type Seg } from './store';
+import { HOST_NAME } from './lesson';
+import { cardsActions, cardsClock, cardsLive, cardsStore, type Badge, type CardsHud, type Seg } from './store';
 import './hud.css';
 
 const use = <T,>(f: (s: CardsHud) => T): T => useStore(cardsStore, f);
@@ -47,7 +50,7 @@ function Status() {
     const t = use((s) => s.table), wait = use((s) => s.wait);
     if (!t) return wait ? <div className="cards-status wk-plate"><div className="cards-st">Taking over the table…</div></div> : null;
     return (
-        <div className={`cards-status wk-plate r${t.rank}`}>
+        <div className={`cards-status wk-plate r${t.rank}`} data-tut="rank">
             <div className="cards-trk">
                 <Icon r={t.rank} cls="cards-tri" />
                 <div><span className="wk-label">{t.rd ? <><span className="cards-trl">Table rank · </span>round {t.rd}</> : 'Table rank'}</span><b className="cards-rank wk-cap">{RANKS[t.rank]!.n.toUpperCase()}</b></div>
@@ -67,7 +70,7 @@ function Hand() {
     const [gone, setGone] = useState(0);
     useEffect(() => { if (!fly) return; const t = setTimeout(() => setGone(fly.key), 520); return () => clearTimeout(t); }, [fly]);
     return (
-        <div className={'cards-hand' + (my ? ' is-turn' : '')}>
+        <div className={'cards-hand' + (my ? ' is-turn' : '')} data-tut="hand">
             {note ? <div className="cards-note wk-plate">{note}</div> : hand.map((h) => <Card key={h.c} c={h.c} r={h.r} sel={h.sel} k={h.key} touch={touch} onTap={() => cardsActions.toggle(h.c)} />)}
             {fly && fly.key !== gone && <div key={fly.key} className="cards-fly" aria-hidden="true">{fly.cards.map((c) => <span key={c} className={`cards-card cards-ghost r${c >= 18 ? 3 : (c / 6) | 0}`}><Icon r={c >= 18 ? 3 : (c / 6) | 0} cls="cards-big" /></span>)}</div>}
         </div>
@@ -76,17 +79,19 @@ function Hand() {
 
 function Actions() {
     const canPlay = use((s) => s.canPlay), canCall = use((s) => s.canCall), n = use((s) => s.selN), rank = use((s) => s.rank), note = use((s) => s.note), touch = useTouch();
+    const tut = use((s) => s.tut);
     const R = RANKS[rank]!;
     return (
         <div className="cards-acts">
             {!note && <>
-                <button type="button" id="cardsPlay" className="wk-btn wk-btn--sun wk-btn--lg cards-play" disabled={!canPlay} onClick={() => cardsActions.play()}>
+                <button type="button" id="cardsPlay" className="wk-btn wk-btn--sun wk-btn--lg cards-play" data-tut="play" disabled={!canPlay} onClick={() => cardsActions.play()}>
                     {n ? <>Play {n} as <Icon r={rank} /> {n === 1 ? R.n : R.pl}</> : <>Pick cards to play as <Icon r={rank} /> {R.pl}</>}
                     {!touch && <kbd className="wk-key">Enter</kbd>}
                 </button>
-                <button type="button" id="cardsCall" className="wk-btn wk-btn--berry wk-btn--lg cards-call" disabled={!canCall} onClick={() => cardsActions.call()}><Ico name="megaphone" />BLUFF!{!touch && <kbd className="wk-key">B</kbd>}</button>
+                <button type="button" id="cardsCall" className="wk-btn wk-btn--berry wk-btn--lg cards-call" data-tut="call" disabled={!canCall} onClick={() => cardsActions.call()}><Ico name="megaphone" />BLUFF!{!touch && <kbd className="wk-key">B</kbd>}</button>
             </>}
-            <button type="button" id="cardsStand" className="wk-btn wk-btn--plate wk-btn--sm cards-stand" onClick={() => cardsActions.stand()}><Ico name="leave" />Stand up{!touch && <kbd className="wk-key">Space</kbd>}</button>
+            <button type="button" id="cardsStand" className="wk-btn wk-btn--plate wk-btn--sm cards-stand" data-tut="stand" onClick={() => cardsActions.stand()}><Ico name="leave" />Stand up{!touch && <kbd className="wk-key">Space</kbd>}</button>
+            <TeachMe v={tut} onVote={(v) => cardsActions.tut(v)} due="when the next round is dealt" className="cards-teach" />
         </div>
     );
 }
@@ -204,6 +209,7 @@ function useLive(root: React.RefObject<HTMLDivElement | null>): void {
 
 export function Hud() {
     const open = use((s) => s.open), watching = use((s) => s.watching), badges = use((s) => s.badges), touch = useTouch(), note = use((s) => s.note);
+    const tut = use((s) => s.tut);
     const root = useRef<HTMLDivElement>(null);
     useLive(root);
     if (!open) return null;
@@ -212,6 +218,7 @@ export function Hud() {
             <div className="cards-tags">{badges.map((b) => <Tag key={b.s} b={b} />)}</div>
             <Banner />
             <Dial />
+            <TutorPanel v={tut} now={cardsClock.now} onVote={(v) => cardsActions.tut(v)} who={HOST_NAME} className="cards-tut" />
             <div className="cards-dock">
                 <div className="cards-left"><Log /><Status /></div>
                 {!watching && <div className="cards-mine">

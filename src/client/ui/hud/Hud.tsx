@@ -13,7 +13,9 @@ import { uiStore, ui, type TourHi } from '../store';
 import { useApp } from '../app';
 import { Button, Icon, Panel, cx } from '../kit';
 import { Chat } from '../chat/Chat';
-import { Banners, Clock, Fps, NetChip, Prompt, Stamina } from './bits';
+import { Banners, Clock, CreditsPill, Fps, NetChip, Prompt, Stamina } from './bits';
+import { casinoStore } from '../../state/casino';
+import { creditStore } from '../../state/credits';
 import { PeopleBox } from './PeopleBox';
 import { VehicleHud } from './Vehicle';
 import { WobuxChip } from '../common/Wobux';
@@ -112,10 +114,12 @@ function Side() {
 /** under: a lobby screen covers it (the HUD stays in place, inert, and the chat moves into the lobby) */
 /** the casino's tables, whose HUDs need the room: while sitting at one the tiles and the people box go (nothing on them works
  * from a chair anyway) and the chat folds away (the chat button brings it back) */
-const AT_TABLE = new Set<string>(['blackjack', 'poker', 'roulette']);
+const AT_TABLE = new Set<string>(['blackjack', 'poker', 'roulette', 'cards']);
 
 export function TownHud({ under = false }: { under?: boolean }) {
     const touch = useStore(hudStore, (s) => s.touch);
+    const inside = useStore(casinoStore, (s) => s.inside), credited = useStore(creditStore, (s) => s.ready);
+    const inCasino = inside && credited;
     const atTable = useStore(gameStore, (s) => s.phase === 'playing' && !!s.g && AT_TABLE.has(s.g));
     useEffect(() => {
         if (!atTable) return;
@@ -128,6 +132,7 @@ export function TownHud({ under = false }: { under?: boolean }) {
             <TopBar />
             {/* a table keeps the top of the screen for itself (each shows your credits there): only Menu and Chat stay */}
             {!atTable && <WobuxChip id="wobuxChip" />}
+            {!atTable && inCasino && <CreditsPill />}
             {!atTable && <Clock />}
             {!under && <Chat />}
             {!atTable && <PeopleBox />}

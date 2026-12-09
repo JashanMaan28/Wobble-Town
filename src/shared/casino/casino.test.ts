@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { seededRng } from '../engine/math';
 import { BINS, binChance, drop, RISKS, ROWS, rtp as plinkoRtp } from './plinko';
 import { lineWin, payOf, PAY3, rtp as slotRtp, spin, STRIP, STRIP_LEN, symAt, SYMBOLS } from './slots';
+/** a small seeded generator (mulberry32), so the tests repeat */
+function seededRng(seed: number): () => number {
+    let a = seed >>> 0;
+    return () => {
+        a = (a + 0x6d2b79f5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
 
 describe('Wobble Slots', () => {
     it('pays back about 95% over every stop', () => {

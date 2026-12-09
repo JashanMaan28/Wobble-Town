@@ -209,6 +209,16 @@
     .cards-card { width: 58px; height: 82px; }
     .cards-banner { top: 22%; }
 }
+/* the host's tutorial: top centre, clear of the Menu and Chat buttons on small screens */
+.cards-tut { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; margin: 0 auto; width: min(440px, calc(100vw - 24px)); z-index: 2; }
+.cards-teach { margin: 0 0 6px; }
+@media (max-width: 700px), (max-height: 520px) {
+    .cards-tut { top: 72px; width: min(400px, calc(100vw - 24px)); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .cards-tut { top: 8px; width: min(360px, 46vw); }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .cards-card, .cards-bin, .cards-dial, .cards-res { transition: none; animation: none; }
     .cards-hand.is-turn .cards-card, .cards-call:not(:disabled), .cards-dres { animation: none; }

@@ -9,8 +9,8 @@ import type { TownScene } from '../town';
 import type { StdMat } from '../../engine/materials';
 import { casinoStore, openCasino } from '../../state/casino';
 import { drawSym } from '../../casino/art';
-import { SLOT_THEMES, STRIP_LEN, symAt } from '../../casino/slots';
-import { BINS, ROWS } from '../../casino/plinko';
+import { SLOT_THEMES, STRIP_LEN, symAt } from '../../../shared/casino/slots';
+import { BINS, ROWS } from '../../../shared/casino/plinko';
 import { CASINO, PLINKO_AT, SLOT_D, SLOT_ISLANDS, SLOT_STAND, SLOT_XS, SLOTS, ZONES } from './layout';
 
 export interface MachineKit {
@@ -201,7 +201,7 @@ export function buildMachines(c: TownBuildContext, _town: TownScene, k: MachineK
         k.mesh(new THREE.PlaneGeometry(6.4, 1.2), k.basic(new THREE.Color('#ffffff').multiplyScalar(1.6), { map: ntex, transparent: true, depthWrite: false }), x, y1 + 2.2, z + 0.3);
         k.bulbs([new THREE.Vector3(x - bw / 2 - 0.25, y1 + 1.5, z + 0.5), ...Array.from({ length: 12 }, (_, j) => new THREE.Vector3(x - bw / 2 + j * bw / 11, y1 + 1.55, z + 0.5))], '#ff9ce6', 0.9, 2);
         boards.push({ x, z });
-        c.addInteractable({ x, y: F, z: z + 4, r: 3.2, h: 4, text: 'Play Plinko', obj: 'Wobble Plinko · W$0.01+', act: () => openCasino({ k: 'plinko', i }) });
+        c.addInteractable({ x, y: F, z: z + 4, r: 3.2, h: 4, text: 'Play Plinko', obj: 'Wobble Plinko · CR 0.01+', act: () => openCasino({ k: 'plinko', i }) });
         // two balls per board, dropping over and over
         for (let b = 0; b < 2; b++) {
             const m = k.mesh(ballGeo, ballMat, x, y1, z + 0.35);
@@ -210,7 +210,7 @@ export function buildMachines(c: TownBuildContext, _town: TownScene, k: MachineK
     });
 
     // ---------- the cashier ----------
-    c.addInteractable({ x: ZONES.cashier.x, y: F, z: ZONES.cashier.z1 + 2.5, r: 5.5, h: 4, text: 'Cashier', obj: 'Wobble Casino · Wobux', act: () => openCasino({ k: 'cashier' }) });
+    c.addInteractable({ x: ZONES.cashier.x, y: F, z: ZONES.cashier.z1 + 2.5, r: 5.5, h: 4, text: 'Cashier', obj: 'Penny · Wobux ⇄ credits', act: () => openCasino({ k: 'cashier' }) });
 
     const plinkoPos = (bx: number, bz: number, path: number[], t: number, out: THREE.Vector3) => {
         // t in rows: row r is at y1 - 0.6 - r*dy, between pegs; x moves by half a gap per row

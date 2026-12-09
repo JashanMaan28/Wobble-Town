@@ -3,7 +3,8 @@
 // the middle pays little and is common. Three risk levels spread the same payback (about 97%, plinko.test.ts works
 // it out exactly) differently.
 
-import type { Rng } from '../engine/math';
+/** a random number in [0, 1) */
+export type Rng = () => number;
 
 export const ROWS = 12;
 export type Risk = 'low' | 'mid' | 'high';

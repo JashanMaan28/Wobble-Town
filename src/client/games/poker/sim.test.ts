@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seededRng } from '../../engine/math';
-import { BOT_BBS, PokerSim, stackFor, TIMES, TURN_MS, type Hello } from './sim';
+import { BOT_BBS, PokerSim, stackFor, TIMES, TURN_MS, type Hello, type Pub } from './sim';
+import { tutOn } from '../casinokit/tutorial';
 import { buildRoster } from './roster';
 import { preflopTier, postStrength, botMove } from './bots';
 import { RANK_CH, SUIT_CH, type Card } from '../casinokit/cards';
@@ -29,7 +30,7 @@ describe('seating', () => {
         expect(S.tells).toHaveLength(2);
     });
 
-    it('the stack is the buy-in, never more than my Wobux', () => {
+    it('the stack is the buy-in, never more than my credits', () => {
         expect(stackFor(100_000, 100, 10)).toBe(1000);
         expect(stackFor(500, 100, 10)).toBe(500);
         expect(stackFor(12345, 0, 10)).toBe(12345);
@@ -124,7 +125,7 @@ describe('a new sim takes over mid-hand', () => {
 });
 
 describe('rebuy', () => {
-    it('a busted player buys in again with a new sitting number, if they have Wobux', () => {
+    it('a busted player buys in again with a new sitting number, if they have credits', () => {
         const S = new PokerSim({ sb: 5, bb: 10, bots: [], rng: seededRng(12) });
         const s = S.hello('a', hi({ w: 0 }));
         expect(S.T.seats[s]).toMatchObject({ stack: 0, out: true });
@@ -175,5 +176,78 @@ describe('bots', () => {
             if (a.k === 'raise') { expect(L.canRaise).toBe(true); expect(a.to).toBeGreaterThanOrEqual(L.minTo); expect(a.to).toBeLessThanOrEqual(L.maxTo); }
             if (a.k === 'check') expect(L.canCheck).toBe(true);
         }
+    });
+});
+
+describe('the dealer\'s tutorial', () => {
+    /** run the lesson to its end on its own clock; returns the time it ended */
+    function lessonOut(S: PokerSim, now: number): number {
+        for (let k = 0; k < 40 && tutOn(S.tut); k++) { now = Math.max(now, S.tut.dl); S.step(now); }
+        return now;
+    }
+
+    it('alone with bots: it starts before the first hand, no hand is dealt while it runs, then play goes on', () => {
+        const S = new PokerSim({ sb: 5, bb: 10, bots: bots(2), rng: seededRng(20) });
+        S.hello('me', hi());
+        S.step(0);
+        expect(S.T.ph).toBe('wait');
+        S.act('bot1', { k: 'tut', v: 'want' });   // bots never vote
+        expect(S.tut.want).toEqual([]);
+        S.act('me', { k: 'tut', v: 'want' });
+        S.step(10);
+        expect(tutOn(S.tut)).toBe(true);
+        expect(S.pub().tut.i).toBe(0);
+        expect(S.pub().at).toBe(0);
+        const stacks = S.T.seats.map((p) => p?.stack ?? null);
+        for (let t = 20; t < 40_000; t += 250) S.step(t);
+        expect(S.T.ph).toBe('wait');
+        expect(S.T.hn).toBe(0);
+        expect(S.T.seats.map((p) => p?.stack ?? null)).toEqual(stacks);
+        const end = lessonOut(S, 40_000);
+        expect(tutOn(S.tut)).toBe(false);
+        S.step(end + TIMES.start + 1);
+        expect(S.T.ph).toBe('bet');
+        expect(S.T.hn).toBe(1);
+    });
+
+    it('a vote mid-hand waits for the hand to end; the next-hand countdown stands still and comes back', () => {
+        const S = new PokerSim({ sb: 5, bb: 10, bots: [], rng: seededRng(21) });
+        S.hello('a', hi()); S.hello('b', hi({ nm: 'Ben' }));
+        S.step(0); S.step(TIMES.start + 1);
+        expect(S.T.ph).toBe('bet');
+        S.act('a', { k: 'tut', v: 'want' });
+        S.act('b', { k: 'tut', v: 'want' });
+        expect(S.tut.due).toBe(true);
+        let now = TIMES.start + 2;
+        S.step(now);
+        expect(tutOn(S.tut)).toBe(false);          // the hand goes on
+        // whoever's turn it is folds: the hand ends, and the lesson starts between hands
+        S.act(S.T.seats[S.T.turn]!.id, { k: 'fold' });
+        for (let k = 0; k < 20 && S.T.ph !== 'done'; k++) { now += 1000; S.step(now); }
+        expect(S.T.ph).toBe('done');
+        now += 10; S.step(now);
+        expect(tutOn(S.tut)).toBe(true);
+        expect(S.tut.hold).toBeGreaterThan(0);
+        // one of two votes Stop: not enough; both: it ends
+        S.act('a', { k: 'tut', v: 'stop' });
+        expect(tutOn(S.tut)).toBe(true);
+        S.act('b', { k: 'tut', v: 'stop' });
+        expect(tutOn(S.tut)).toBe(false);
+        expect(S.pub().at).toBeGreaterThan(now);
+        S.step(S.pub().at + 1);
+        expect(S.T.hn).toBe(2);
+    });
+
+    it('a new sim carries on with the lesson', () => {
+        const S = new PokerSim({ sb: 5, bb: 10, bots: bots(1), rng: seededRng(22) });
+        S.hello('a', hi());
+        S.act('a', { k: 'tut', v: 'want' });
+        S.step(0);
+        const pub = JSON.parse(JSON.stringify(S.pub())) as Pub;
+        const N = PokerSim.fromPub(pub, { sb: 5, bb: 10, bots: bots(1), rng: seededRng(23) }, new Set(), 100);
+        expect(N.tut).toEqual(S.tut);
+        N.step(5000);
+        expect(N.T.ph).toBe('wait');
+        expect(tutOn(N.tut)).toBe(true);
     });
 });

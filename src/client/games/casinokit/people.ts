@@ -63,6 +63,31 @@ export function addDealer(town: TownScene, g: GameId, at: { x: number; y: number
 
 export const dealerOf = (g: GameId): Character | null => dealers.get(g) ?? null;
 
+/**
+ * Someone in a dealer's suit who comes to stand by a table for a while (a table with no dealer of its own: Wobble
+ * Bluff's tutorial host). Only on this screen; the match animates it (update) and sends it away (dispose).
+ */
+export class TableHost {
+    readonly ch: Character;
+    private t = 0;
+
+    constructor(town: TownScene, name: string, private at: { x: number; y: number; z: number; yaw: number }) {
+        this.ch = new Character({ parent: town.scene, world: town.world, avatar: dealerAvatar(name), name: `${name} · Host`, tagColor: '#ffd84a' });
+        this.ch.place(at.x, at.y, at.z, at.yaw);
+    }
+
+    say(text: string, secs = 5): void { this.ch.say(text, secs); }
+
+    update(dt: number): void {
+        this.t += dt;
+        const a = this.at;
+        this.ch.body.set(a.x, a.y, a.z); this.ch.body.grounded = true;   // nothing moves a host
+        this.ch.animate(dt, this.t, 1);
+    }
+
+    dispose(): void { this.ch.dispose(); }
+}
+
 /** a bot leaves: it gives its chair back only if it's still the one in it (a player may have just sat down there) */
 function gone(ch: Character): void {
     if (ch.seat && ch.seat.by !== ch) ch.seat = null;

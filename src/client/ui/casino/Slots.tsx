@@ -1,14 +1,15 @@
-// A slot machine's screen: three reels, one pay line, a bet you can type down to W$0.01 (or build from chips), Spin
-// (or Space), auto-spin, and the pay table. The bet comes off your Wobux when the reels start; the win goes on when
-// they stop (or at once, if you walk away mid-spin). The machine's screen in the town spins along with yours.
+// A slot machine's screen: three reels, one pay line, a bet you can type down to CR 0.01 (or build from chips), Spin
+// (or Space), auto-spin, and the pay table. The server rolls each spin and takes the bet (your credits); the win shows when
+// the reels stop (the server paid it already). The machine's screen in the town spins along with yours.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { useApp } from '../app';
 import { Button } from '../kit/Button';
 import { casinoStore, closeCasino } from '../../state/casino';
-import { addWobux, fmtW, spendWobux, wobuxStore } from '../../state/wobux';
-import { CHERRY1, CHERRY2, PAY3, SLOT_MAX, SLOT_THEMES, STRIP, STRIP_LEN, SYMBOLS, SYM_NAMES, WOBBLE2, spin, type Spin } from '../../casino/slots';
+import { addWin, fmtC, slotSpin, creditStore } from '../../state/credits';
+import { toast } from '../../state/hud';
+import { CHERRY1, CHERRY2, PAY3, SLOT_MAX, SLOT_THEMES, STRIP, STRIP_LEN, SYMBOLS, SYM_NAMES, WOBBLE2, lineWin, symAt, type Spin } from '../../../shared/casino/slots';
 import { symUrl } from '../../casino/art';
 import { BetBox, Money, Wallet } from '../../games/casinokit/ui';
 import { casinoSound, type CasinoSound } from '../../games/casinokit/sound';
@@ -36,7 +37,7 @@ function winText(s: Spin): string {
 export function Slots({ i }: { i: number }) {
     const app = useApp(), S = app.engine.sound;
     const th = SLOT_THEMES[i % SLOT_THEMES.length]!;
-    const cents = useStore(wobuxStore, (s) => s.cents);
+    const cents = useStore(creditStore, (s) => s.cents);
     const [bet, setBet] = useState(() => Math.min(100, cents) || 1);
     const [busy, setBusy] = useState(false);
     const [last, setLast] = useState<Spin | null>(null);
@@ -58,7 +59,8 @@ export function Slots({ i }: { i: number }) {
 
     // pay out what's still turning if the screen closes (or the page does)
     useEffect(() => {
-        const payNow = () => { const p = pending.current; pending.current = null; if (p && p.s.pay > 0) addWobux(p.s.pay); };
+        // (the server paid it when it rolled the spin: this only shows it)
+        const payNow = () => { const p = pending.current; pending.current = null; if (p && p.s.pay > 0) addWin(p.s.pay); };
         window.addEventListener('pagehide', payNow);
         return () => {
             window.removeEventListener('pagehide', payNow);
@@ -73,22 +75,28 @@ export function Slots({ i }: { i: number }) {
         const s = p.s;
         setLast(s); setBusy(false);
         if (s.pay > 0) {
-            addWobux(s.pay);
+            addWin(s.pay);
             snd(s.win.kind === 'three' && s.win.sym === 'wobble' ? 'jackpot' : s.win.mult >= 50 ? 'bigwin' : 'win');
         }
     }, [snd]);
 
-    const go = useCallback(() => {
-        if (pending.current || bet <= 0 || bet > SLOT_MAX) return false;
-        if (!spendWobux(bet)) return false;
+    // the server rolls the spin and takes the bet; the reels run to the stops it picked
+    const asking = useRef(false);
+    const go = useCallback(async (): Promise<boolean> => {
+        if (pending.current || asking.current || bet <= 0 || bet > SLOT_MAX || bet > creditStore.getState().cents) return false;
+        asking.current = true;
+        const r = await slotSpin(i, bet);
+        asking.current = false;
+        if (typeof r === 'string') { toast(r, 2200); return false; }
         snd('coin');
-        const s = spin(bet, Math.random);
+        const line = r.stops.map((st) => symAt(st, 0));
+        const s: Spin = { stops: r.stops, line, win: lineWin(line), pay: r.pay };
         pending.current = { s };
         setBusy(true); setLast(null);
         const now = performance.now();
-        reels.current = s.stops.map((stop, r) => {
-            const from = pos.current[r]!, back = ((from - stop) % STRIP_LEN + STRIP_LEN) % STRIP_LEN;
-            return { from, dist: LAPS[r]! * STRIP_LEN + back, t0: now, dur: DUR[r]! * 1000, done: false };
+        reels.current = s.stops.map((stop, k) => {
+            const from = pos.current[k]!, back = ((from - stop) % STRIP_LEN + STRIP_LEN) % STRIP_LEN;
+            return { from, dist: LAPS[k]! * STRIP_LEN + back, t0: now, dur: DUR[k]! * 1000, done: false };
         });
         const st = casinoStore.getState();
         casinoStore.setState({ stops: { ...st.stops, [i]: s.stops }, busy: { ...st.busy, [String(i)]: Date.now() + 6000 } });
@@ -118,8 +126,7 @@ export function Slots({ i }: { i: number }) {
     useEffect(() => {
         if (busy || auto <= 0) return;
         const t = setTimeout(() => {
-            if (!go()) { setAuto(0); return; }
-            setAuto((a) => a - 1);
+            void go().then((ok) => { if (ok) setAuto((a) => a - 1); else setAuto(0); });
         }, last && last.pay > 0 ? 1100 : 550);
         return () => clearTimeout(t);
     }, [busy, auto, go, last]);
@@ -129,7 +136,7 @@ export function Slots({ i }: { i: number }) {
         const key = (e: KeyboardEvent) => {
             if (e.code !== 'Space' || (e.target as HTMLElement)?.tagName === 'INPUT') return;
             e.preventDefault();
-            if (!busy) go();
+            if (!busy) void go();
         };
         window.addEventListener('keydown', key);
         return () => window.removeEventListener('keydown', key);
@@ -166,7 +173,7 @@ export function Slots({ i }: { i: number }) {
                 <div className="czm__controls">
                     <BetBox value={bet} onChange={setBet} max={max} disabled={busy || auto > 0} chips={[1, 10, 100, 500, 2500, 10000]} compact />
                     <div className="czm__go">
-                        <Button tone="berry" size="xl" wide disabled={busy || bet <= 0 || bet > cents} onClick={() => go()} keyHint="Space">SPIN {fmtW(bet)}</Button>
+                        <Button tone="berry" size="xl" wide disabled={busy || bet <= 0 || bet > cents} onClick={() => void go()} keyHint="Space">SPIN {fmtC(bet)}</Button>
                         <div className="czm__auto">
                             {auto > 0
                                 ? <Button tone="sun" size="sm" wide onClick={() => setAuto(0)}>Stop auto ({auto} left)</Button>
@@ -175,7 +182,7 @@ export function Slots({ i }: { i: number }) {
                         <Button tone="paper" size="sm" onClick={() => setTable((v) => !v)}>{table ? 'Hide pays' : 'Pay table'}</Button>
                     </div>
                 </div>
-                {broke && <p className="czm__broke">Not enough Wobux for that bet. Lower it, or visit the cashier for your daily bonus.</p>}
+                {broke && <p className="czm__broke">Not enough credits for that bet. Lower it, or swap some Wobux for credits at the cashier.</p>}
                 {table && (
                     <table className="czm-pays">
                         <tbody>

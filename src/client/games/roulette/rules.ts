@@ -1,5 +1,5 @@
 // The rules of European (single-zero) roulette, pure: the wheel, the colours, every bet on the layout and what it
-// covers, what it pays, and the table limits. Amounts are whole cents (W$0.01 = 1). No DOM, no three.js.
+// covers, what it pays, and the table limits. Amounts are whole cents (CR 0.01 = 1). No DOM, no three.js.
 //
 // A bet is named by a short key, the same on every screen and in the network messages:
 //   n17               straight up on 17 (n0 = zero)
@@ -115,9 +115,9 @@ export const totalOf = (bets: Bets): number => Object.values(bets).reduce((a, c)
 /** what all of one player's bets give back when n comes up (stakes of the winners included) */
 export const settle = (bets: Bets, n: number): number => Object.entries(bets).reduce((a, [k, c]) => a + returnOf(k, c, n), 0);
 
-/** the smallest bet anywhere (W$0.01) */
+/** the smallest bet anywhere (CR 0.01) */
 export const MIN_BET = 1;
-/** the table maximums the host can pick (cents, per player per spin): W$100, W$1,000, W$10,000, W$100,000 */
+/** the table maximums the host can pick (cents, per player per spin): CR 100, CR 1,000, CR 10,000, CR 100,000 */
 export const TABLE_MAXES = [10_000, 100_000, 1_000_000, 10_000_000] as const;
 export const DEFAULT_MAX = 1_000_000;
 export const isTableMax = (v: unknown): v is number => (TABLE_MAXES as readonly unknown[]).includes(v);

@@ -5,8 +5,14 @@
 //
 // A round: BETTING (waits for the first chip, then BET_SECS; everyone seated pressing Spin ends it at once)
 //   -> SPIN (the wheel and the ball; no more bets) -> RESULT (winners paid onto their stacks, RES_SECS) -> BETTING.
+//
+// The croupier's tutorial (casinokit/tutorial.ts, the steps in lesson.ts): a passed vote starts it in the betting.
+// While it runs no chips go down and nobody can press Spin, the betting countdown stands still (what was left of it
+// comes back after), and chips already on the layout stay there (taking your own back is still fine).
 
 import type { PubBase } from '../casinokit/link';
+import { isTutPub, noTut, RESUME_MS, tutOn, tutTick, tutVote, type TutEv, type TutPub, type TutVote } from '../casinokit/tutorial';
+import { LESSON } from './lesson';
 import { checkAdd, DEFAULT_MAX, isBetKey, isNumber, isTableMax, merged, settle, totalOf, type BetError, type Bets } from './rules';
 import { IDLE_WHEEL, makeSpin, spinSecs, wheelAt, type Spin, type WheelState } from './spin';
 
@@ -58,9 +64,11 @@ export interface RoulettePub extends PubBase {
     /** the table maximum for one player's bets per spin (cents) */
     max: number;
     sitN: number;
+    /** the croupier's tutorial */
+    tut: TutPub;
 }
 
-export type ActError = BetError | 'closed' | 'no-seat';
+export type ActError = BetError | 'closed' | 'no-seat' | 'lesson';
 
 const isObj = (d: unknown): d is Record<string, unknown> => !!d && typeof d === 'object' && !Array.isArray(d);
 const isInt = (n: unknown): n is number => Number.isSafeInteger(n);
@@ -87,7 +95,8 @@ export function isRoulettePub(d: unknown): d is RoulettePub {
         && (d.sp === null || isSpin(d.sp))
         && (d.res === null || (isObj(d.res) && isNumber(d.res.n) && Array.isArray(d.res.ret) && Array.isArray(d.res.bet)))
         && Array.isArray(d.hist) && d.hist.every(isNumber)
-        && (d.ph === 'bet' || d.sp !== null);
+        && (d.ph === 'bet' || d.sp !== null)
+        && isTutPub(d.tut);
 }
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -101,7 +110,7 @@ export class RouletteTable {
     constructor(max: number = DEFAULT_MAX, private rnd: () => number = Math.random) {
         this.s = {
             v: 0, ph: 'bet', rd: 1, seats: Array.from({ length: N_SEATS }, () => null), bets: Array.from({ length: N_SEATS }, () => ({})),
-            dl: 0, wh: { ...IDLE_WHEEL }, sp: null, res: null, hist: [], max: isTableMax(max) ? max : DEFAULT_MAX, sitN: 0,
+            dl: 0, wh: { ...IDLE_WHEEL }, sp: null, res: null, hist: [], max: isTableMax(max) ? max : DEFAULT_MAX, sitN: 0, tut: noTut(),
         };
     }
 
@@ -153,6 +162,7 @@ export class RouletteTable {
         const i = this.seatOf(id), S = this.s.seats[i];
         if (!S) return 'no-seat';
         if (this.s.ph !== 'bet') return 'closed';
+        if (tutOn(this.s.tut)) return 'lesson';
         const err = checkAdd(this.s.bets[i]!, add, S.stack, this.s.max);
         if (err) return err;
         this.s.bets[i] = merged(this.s.bets[i]!, add);
@@ -194,6 +204,7 @@ export class RouletteTable {
         const i = this.seatOf(id), S = this.s.seats[i];
         if (!S) return 'no-seat';
         if (this.s.ph !== 'bet') return 'closed';
+        if (tutOn(this.s.tut)) return 'lesson';
         if (!S.go) { S.go = true; this.dirty = true; }
         this.tick(now);
         return null;
@@ -208,9 +219,38 @@ export class RouletteTable {
         if (this.onTable() === 0) { this.s.dl = 0; for (const S of this.s.seats) if (S) S.go = false; }
     }
 
+    // ---------- the croupier's tutorial ----------
+    /** the people sitting here */
+    humans(): string[] { return this.s.seats.flatMap((x) => (x ? [x.id] : [])); }
+
+    /** someone seated votes on the tutorial */
+    tutVote(id: string, v: TutVote, now: number): ActError | null {
+        if (this.seatOf(id) < 0) return 'no-seat';
+        this.afterTut(tutVote(this.s.tut, LESSON, id, v, this.humans(), now), now);
+        return null;
+    }
+
+    /** the lesson started: the betting countdown stops (kept to give back); it ended: it runs again */
+    private afterTut(ev: TutEv, now: number): void {
+        if (!ev) return;
+        const s = this.s;
+        this.dirty = true;
+        if (ev === 'start') {
+            s.tut.hold = s.dl ? Math.max(0, s.dl - now) : 0;
+            s.dl = 0;
+        } else if (ev === 'end') {
+            const hold = s.tut.hold;
+            s.tut.hold = 0;
+            if (hold > 0) s.dl = now + Math.max(hold, RESUME_MS);
+        }
+    }
+
     /** the clock moved on: start the countdown, spin, call the number, open the next round. true = there's news to publish */
     tick(now: number): boolean {
         const s = this.s;
+        // the tutorial starts only in the betting, and the table waits for it
+        this.afterTut(tutTick(s.tut, LESSON, this.humans(), now, s.ph === 'bet'), now);
+        if (tutOn(s.tut)) return this.dirty;
         if (s.ph === 'bet') {
             const chips = this.onTable();
             if (chips > 0 && s.dl === 0) { s.dl = now + BET_SECS * 1000; this.dirty = true; }

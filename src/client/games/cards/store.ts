@@ -2,6 +2,7 @@
 // seat badges float are in `cardsLive`, read in the HUD's own animation frame, so React only re-renders on changes.
 
 import { createStore } from 'zustand/vanilla';
+import { noTutView, type TutView, type TutVote } from '../casinokit/tutorial';
 
 /** a piece of a line: plain text, a coloured word, or a rank icon */
 /** `i` is a HUD icon from the shared set (src/client/icons/core.ts) shown before the text */
@@ -63,6 +64,8 @@ export interface CardsHud {
     flying: { cards: number[]; key: number } | null;
     /** taking over the table after the sim left */
     wait: boolean;
+    /** the host's tutorial: the vote, the step showing */
+    tut: TutView;
 }
 
 export interface TagPos { x: number; y: number; show: boolean }
@@ -75,19 +78,24 @@ export interface CardsActions {
     stand(): void;
     main(): void;
     alt(): void;
+    /** a vote on the host's tutorial */
+    tut(v: TutVote): void;
 }
 
 const none = (): CardsHud => ({
     open: false, watching: false, seated: false, table: null, badges: [], hand: [], rank: 0, myTurn: false, canPlay: false, canCall: false, selN: 0,
-    note: '', banner: null, dial: null, log: [], results: null, played: 0, flying: null, wait: false,
+    note: '', banner: null, dial: null, log: [], results: null, played: 0, flying: null, wait: false, tut: noTutView(),
 });
 
 export const cardsStore = createStore<CardsHud>(none);
 export const cardsLive: CardsLive = { timer: 0, low: false, tags: [0, 1, 2, 3].map(() => ({ x: 0, y: 0, show: false })) };
-export const cardsActions: CardsActions = { toggle() {}, play() {}, call() {}, stand() {}, main() {}, alt() {} };
+export const cardsActions: CardsActions = { toggle() {}, play() {}, call() {}, stand() {}, main() {}, alt() {}, tut() {} };
+/** the table's clock (ms) as this screen guesses it, for the tutorial's bar */
+export const cardsClock = { now: (): number => 0 };
 
 export function resetCardsHud(): void {
     cardsStore.setState(none(), true);
     for (const t of cardsLive.tags) t.show = false;
     cardsLive.timer = 0;
+    cardsClock.now = () => 0;
 }

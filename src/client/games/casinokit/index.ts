@@ -5,7 +5,8 @@ export { seatRound, seatLikes, seatTaken, standSpot, WANT, type SeatGeo, type Ta
 export { TableLink, type LinkHooks, type Msg, type PubBase } from './link';
 export { StackSync } from './stack';
 export { SeatControl, type SeatOptions } from './seat';
-export { addDealer, dealerOf, dealerAvatar, botAvatar, TableBots } from './people';
+export { addDealer, dealerOf, dealerAvatar, botAvatar, TableBots, TableHost } from './people';
+export * from './tutorial';
 export { Cards3D, Chips3D, type Pose } from './felt3d';
 export { casinoSound, type CasinoSound } from './sound';
 export * from './cards';

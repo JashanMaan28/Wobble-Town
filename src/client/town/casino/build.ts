@@ -305,9 +305,9 @@ export function buildCasino(c: TownBuildContext, town: TownScene): CasinoLive {
     hang("HOLD'EM", '#4fc3ff', ZONES.poker.x, 17, ZONES.poker.z0 - 0.5, 12, 'NO LIMIT');
     hang('ROULETTE', '#ff4f8b', ZONES.roulette.x, 16, ZONES.roulette.z0 - 1, 15);
     hang('WOBBLE BLUFF', '#c08cff', ZONES.bluff.x, 20, ZONES.bluff.z0 + 0.4, 15, 'DON\'T GET JELLIED');
-    hang('SLOTS', '#ffd24a', ZONES.slots.x, 15, -35, 12, 'BET FROM W$0.01');
+    hang('SLOTS', '#ffd24a', ZONES.slots.x, 15, -35, 12, 'BET FROM CR 0.01');
     // over the cashier's cage, on the back wall
-    neon('CASHIER', '#ffd24a', ZONES.cashier.x, 13.4, iz0 + 0.12, 12, 0, 'DAILY BONUS · LIFELINE');
+    neon('CASHIER', '#ffd24a', ZONES.cashier.x, 13.4, iz0 + 0.12, 12, 0, 'WOBUX ⇄ CREDITS');
     neon('WOBBLE TV', '#4fc3ff', ZONES.tv.x, 17, iz0 + 0.12, 10);
 
     // a long bar of light over the doors inside, and the casino's name on the wall above them

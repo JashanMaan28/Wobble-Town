@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { seededRng } from '../../engine/math';
 import { BET_SECS, HIST_N, isRoulettePub, RES_SECS, RouletteTable } from './sim';
 import { spinSecs } from './spin';
+import { tutOn } from '../casinokit/tutorial';
 
 const T0 = 1e12;
 
@@ -234,5 +235,91 @@ describe('a new sim', () => {
         expect(isRoulettePub({ ...pub, ph: 'spin' })).toBe(false);   // a spin with no spin
         expect(isRoulettePub({ ...pub, ph: 'nap' })).toBe(false);
         expect(isRoulettePub(null)).toBe(false);
+    });
+});
+
+describe('the croupier\'s tutorial', () => {
+    /** run the lesson to its end on its own clock; returns the time it ended */
+    function lessonOut(t: RouletteTable, now: number): number {
+        for (let k = 0; k < 40 && tutOn(t.s.tut); k++) { now = Math.max(now, t.s.tut.dl); t.tick(now); }
+        return now;
+    }
+
+    it('alone: it starts at once in the betting; no chips go down and the wheel waits', () => {
+        const t = table();
+        t.seat('a', 'Ann', 5000, 0);
+        expect(t.tutVote('a', 'want', T0)).toBeNull();
+        t.tick(T0);
+        expect(tutOn(t.s.tut)).toBe(true);
+        expect(t.place('a', { red: 100 })).toBe('lesson');
+        expect(t.go('a', T0)).toBe('lesson');
+        expect(t.s.seats[0]!.stack).toBe(5000);
+        for (let now = T0; now < T0 + 30_000; now += 250) t.tick(now);
+        expect(t.s.ph).toBe('bet');
+        const end = lessonOut(t, T0 + 30_000);
+        expect(tutOn(t.s.tut)).toBe(false);
+        expect(t.place('a', { red: 100 })).toBeNull();
+        expect(t.go('a', end)).toBeNull();
+        expect(t.s.ph).toBe('spin');
+    });
+
+    it('chips already down stay; the countdown stands still and comes back', () => {
+        const t = table();
+        t.seat('a', 'Ann', 5000, 0); t.seat('b', 'Bo', 5000, 1);
+        t.place('a', { n17: 500 });
+        t.tick(T0);
+        expect(t.s.dl).toBe(T0 + BET_SECS * 1000);
+        t.tutVote('a', 'want', T0 + 1000);
+        t.tutVote('b', 'want', T0 + 1000);
+        t.tick(T0 + 5000);
+        expect(tutOn(t.s.tut)).toBe(true);
+        expect(t.s.dl).toBe(0);
+        expect(t.s.tut.hold).toBe(BET_SECS * 1000 - 5000);
+        expect(t.s.bets[0]).toEqual({ n17: 500 });
+        // way past the old deadline: still betting
+        t.tick(T0 + BET_SECS * 1000 + 60_000);
+        expect(t.s.ph).toBe('bet');
+        // nobody puts chips down, but taking your own back is still fine
+        expect(t.place('b', { red: 100 })).toBe('lesson');
+        expect(t.take('a', 'n17', 100)).toBeNull();
+        expect(t.s.seats[0]!.stack).toBe(4600);
+        const end = lessonOut(t, T0 + 100_000);
+        expect(t.s.dl).toBe(end + BET_SECS * 1000 - 5000);
+        expect(t.s.bets[0]).toEqual({ n17: 400 });
+        const now = runTo(t, end, 'spin');
+        expect(now).toBeGreaterThanOrEqual(t.s.dl - (spinSecs(t.s.sp!) + 0.6) * 1000 - 20);
+    });
+
+    it('a vote while the wheel spins waits for the next betting', () => {
+        const t = table();
+        t.seat('a', 'Ann', 5000, 0);
+        t.place('a', { red: 100 });
+        t.go('a', T0);
+        expect(t.s.ph).toBe('spin');
+        t.tutVote('a', 'want', T0 + 10);
+        expect(t.s.tut.due).toBe(true);
+        let now = runTo(t, T0, 'res');
+        expect(tutOn(t.s.tut)).toBe(false);
+        now = runTo(t, now, 'bet');
+        t.tick(now + 16);
+        expect(tutOn(t.s.tut)).toBe(true);
+    });
+
+    it('standing up takes the vote back; the next sim carries the lesson on', () => {
+        const t = table();
+        t.seat('a', 'Ann', 5000, 0); t.seat('b', 'Bo', 5000, 1); t.seat('c', 'Cy', 5000, 2);
+        t.tutVote('a', 'want', T0);
+        t.leave('a');
+        t.tick(T0);
+        expect(t.s.tut.want).toEqual([]);
+        t.tutVote('b', 'want', T0); t.tutVote('c', 'want', T0);
+        t.tick(T0 + 1);
+        expect(tutOn(t.s.tut)).toBe(true);
+        const p = JSON.parse(JSON.stringify(t.pub()));
+        expect(isRoulettePub(p)).toBe(true);
+        expect(isRoulettePub({ ...p, tut: undefined })).toBe(false);
+        const u = RouletteTable.from(p);
+        expect(u.s.tut).toEqual(t.s.tut);
+        expect(u.place('b', { red: 1 })).toBe('lesson');
     });
 });

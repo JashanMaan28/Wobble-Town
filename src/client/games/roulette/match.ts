@@ -5,28 +5,32 @@
 // Who does what (the casino kit's TableLink):
 //   the sim     holds the table (sim.ts): seats whoever says hello, takes and checks every bet, runs the clock, spins,
 //               pays. Publishes the public state; everything about roulette is public.
-//   a player    says hello with their Wobux, sends bets (put / take / clear / go) and draws the public state. Their
-//               stack in it is their Wobux (StackSync).
+//   a player    says hello with their credits, sends bets (put / take / clear / go) and draws the public state. Their
+//               stack in it is their credits (StackSync).
 //   watching    draws the public state, sends nothing.
 //   alone       the same with no network: the link hands everything straight back.
 // A new sim carries on from the last public state (a spin under way ends on the same number).
+// The croupier's tutorial: seated people vote ({a:'tut', v}); the sim runs it in the betting and Marco says each step
+// as it comes up (casinokit/tutorial.ts, the steps in lesson.ts).
 
 import * as THREE from 'three';
 import type { Input } from '../../engine/input';
 import type { Off } from '../../net/types';
 import { toast } from '../../state/hud';
-import { balance, fmtW } from '../../state/wobux';
+import { balance, fmtC } from '../../state/credits';
 import { casinoSound, type CasinoSound } from '../casinokit/sound';
 import { dealerOf } from '../casinokit/people';
 import { SeatControl } from '../casinokit/seat';
 import { StackSync } from '../casinokit/stack';
 import { seatTaken, WANT } from '../casinokit/table';
 import { TableLink, type Msg } from '../casinokit/link';
+import { isTutVote, newStep, tutEnded, tutOn, tutView, type TutVote } from '../casinokit/tutorial';
 import type { MatchContext } from '../types';
 import { GEO } from './geo';
+import { LESSON } from './lesson';
 import { callOf, DEFAULT_MAX, isBetKey, isTableMax, scaled, totalOf, type Bets } from './rules';
 import { BET_SECS, isRoulettePub, RouletteTable, type ActError, type RoulettePub } from './sim';
-import { resetRouletteHud, rouletteActions, rouletteLive, rouletteStore, type BoardChip, type SeatTag } from './store';
+import { resetRouletteHud, rouletteActions, rouletteClock, rouletteLive, rouletteStore, type BoardChip, type SeatTag } from './store';
 import { RouletteView } from './view';
 
 const isObj = (d: unknown): d is Record<string, unknown> => !!d && typeof d === 'object' && !Array.isArray(d);
@@ -34,12 +38,13 @@ const isObj = (d: unknown): d is Record<string, unknown> => !!d && typeof d === 
 /** what to tell a player whose bet was refused */
 const WHY: Record<ActError, string> = {
     'bad-bet': 'That isn\'t a bet on this layout',
-    'bad-amount': 'Bets are whole cents, W$0.01 and up',
-    'too-small': 'The smallest bet is W$0.01',
-    'no-money': 'Not enough Wobux for that',
+    'bad-amount': 'Bets are whole cents, CR 0.01 and up',
+    'too-small': 'The smallest bet is CR 0.01',
+    'no-money': 'Not enough credits for that',
     'over-max': 'That would go over the table maximum',
     'closed': 'No more bets: wait for the next round',
     'no-seat': 'Sit down first',
+    'lesson': 'Lesson time! Bets open again when it\'s over',
 };
 
 /** how long after a press of Space a second one stands you up (losing your chips) */
@@ -88,7 +93,10 @@ export class RouletteMatch {
             isPub: isRoulettePub,
         });
         this.seat = new SeatControl(ctx, GEO, {
-            bindings: { rUndo: ['KeyZ', 'Backspace'], rClear: ['KeyC'], rRebet: ['KeyR'], rDouble: ['KeyX'], rSpin: ['Enter', 'NumpadEnter'], rBoard: ['KeyB'] },
+            bindings: {
+                rUndo: ['KeyZ', 'Backspace'], rClear: ['KeyC'], rRebet: ['KeyR'], rDouble: ['KeyX'], rSpin: ['Enter', 'NumpadEnter'], rBoard: ['KeyB'],
+                rTeach: ['KeyT'], rNext: ['KeyN'],
+            },
             capture: ['Enter', 'NumpadEnter'],
             back: [3, 9], up: [6.5, 13],
             step: (dt, input) => this.step(dt, input),
@@ -109,6 +117,8 @@ export class RouletteMatch {
         rouletteActions.setChip = (c) => rouletteStore.setState({ chip: Math.max(0, Math.round(c)) });
         rouletteActions.toggleRemove = () => rouletteStore.setState((s) => ({ remove: !s.remove }));
         rouletteActions.toggleBoard = () => rouletteStore.setState((s) => ({ hidden: !s.hidden }));
+        rouletteActions.tut = (v) => this.tutVote(v);
+        rouletteClock.now = () => this.link.now();
     }
 
     get watching(): boolean { return this.ctx.watching; }
@@ -181,6 +191,7 @@ export class RouletteMatch {
         } else if (a.a === 'take' && typeof a.k === 'string') err = T.take(from, a.k, typeof a.c === 'number' ? a.c : undefined);
         else if (a.a === 'clear') err = T.clear(from);
         else if (a.a === 'go') err = T.go(from, this.link.now());
+        else if (a.a === 'tut' && isTutVote(a.v)) err = T.tutVote(from, a.v, this.link.now());
         T.tick(this.link.now());
         this.publish();
         if (err) this.link.tell(from, { err });
@@ -213,6 +224,15 @@ export class RouletteMatch {
         this.link.act(a);
     }
 
+    /** a vote on the croupier's tutorial: Teach me (T) before one, Next (N) / Back / Stop during it */
+    private tutVote(v: TutVote): void {
+        const P = this.P;
+        if (!P || this.watching || this.mySeat < 0) return;
+        if ((v === 'want') === tutOn(P.tut)) return;
+        this.sound('click');
+        this.act({ a: 'tut', v });
+    }
+
     private onPrivate(d: Msg): void {
         const e = d.err;
         if (typeof e === 'string' && e in WHY) this.note(WHY[e as ActError]);
@@ -232,9 +252,10 @@ export class RouletteMatch {
         const P = this.P;
         if (!P || this.mySeat < 0 || this.watching) return;
         if (P.ph !== 'bet') { this.note(WHY.closed); return; }
+        if (tutOn(P.tut)) { this.note(WHY.lesson); return; }
         const sum = totalOf(add);
-        if (sum > this.myStack()) { this.note(`${WHY['no-money']} (you have ${fmtW(this.myStack())})`); return; }
-        if (totalOf(this.mine()) + sum > P.max) { this.note(`${WHY['over-max']} (${fmtW(P.max)} a spin)`); return; }
+        if (sum > this.myStack()) { this.note(`${WHY['no-money']} (you have ${fmtC(this.myStack())})`); return; }
+        if (totalOf(this.mine()) + sum > P.max) { this.note(`${WHY['over-max']} (${fmtC(P.max)} a spin)`); return; }
         for (const k of Object.keys(add)) if (!isBetKey(k)) return;
         if (undoable) for (const [key, c] of Object.entries(add)) this.placed.push({ key, c });
         this.act({ a: 'put', b: add });
@@ -267,7 +288,7 @@ export class RouletteMatch {
         const at = P && this.mySeat >= 0 && P.ph !== 'res' ? totalOf(this.mine()) : 0;
         if (at > 0 && now - this.standAt > STAND_AGAIN) {
             this.standAt = now;
-            toast(`Your ${fmtW(at)} on the layout will be lost. Press again to stand up.`, STAND_AGAIN);
+            toast(`Your ${fmtC(at)} on the layout will be lost. Press again to stand up.`, STAND_AGAIN);
             return;
         }
         this.ctx.leave();
@@ -302,6 +323,10 @@ export class RouletteMatch {
         this.view.sync(p, now);
         // what happens as the phase changes: the croupier speaks, the camera turns to the wheel and back
         const dealer = dealerOf('roulette');
+        // the tutorial: the croupier says each step as it comes up
+        const k = newStep(prev?.tut, p.tut);
+        if (k >= 0) { const S = LESSON[k]; if (S) dealer?.say(S.say, Math.min(8, Math.max(4, p.tut.len / 1000))); }
+        else if (tutEnded(prev?.tut, p.tut)) dealer?.say('Back to the game. Place your bets!', 3);
         if (prev && prev.ph !== p.ph) {
             if (p.ph === 'spin') {
                 dealer?.say('No more bets!', 3);
@@ -337,16 +362,18 @@ export class RouletteMatch {
         const keepRes = res && st.result && st.result.n === res.n && st.result.key === this.resKey;
         if (res && !keepRes) this.resKey++;
         const full = !this.watching && s < 0 && p.seats.every((x) => !!x);
+        const lesson = tutOn(p.tut);
         rouletteStore.setState({
             seat: s, full, ph: p.ph, timer: p.ph === 'bet' && p.dl > 0, chips, seats, mine, stack, max: p.max,
             table: p.bets.reduce((a, b) => a + totalOf(b), 0),
-            canBet: s >= 0 && p.ph === 'bet', canUndo: s >= 0 && p.ph === 'bet' && this.placed.some((x) => !!p.bets[s]![x.key]),
+            canBet: s >= 0 && p.ph === 'bet' && !lesson, canUndo: s >= 0 && p.ph === 'bet' && this.placed.some((x) => !!p.bets[s]![x.key]),
             rebet: s >= 0 ? totalOf(this.last) : 0,
             went: s >= 0 && !!p.seats[s]!.go, ready: seats.filter((x) => x.go).length, seated: seats.length,
             hist: p.hist,
             result: res ? { n: res.n, ret: s >= 0 ? res.ret[s]! : 0, bet: s >= 0 ? res.bet[s]! : 0, key: this.resKey } : null,
             win: res ? res.n : null,
             away: p.ph !== 'bet',
+            tut: tutView(p.tut, LESSON, p.seats.flatMap((x) => (x ? [x.id] : [])), this.ctx.me),
         });
     }
 
@@ -360,6 +387,8 @@ export class RouletteMatch {
         if (input.pressed('rDouble')) this.repeat(2);
         if (input.pressed('rSpin')) rouletteActions.spin();
         if (input.pressed('rBoard')) rouletteActions.toggleBoard();
+        if (input.pressed('rTeach')) this.tutVote('want');
+        if (input.pressed('rNext')) this.tutVote('next');
     }
 
     private frame(dt: number): void {

@@ -4,7 +4,7 @@ import { useStore } from 'zustand';
 import { casinoStore } from '../../state/casino';
 import { Slots } from './Slots';
 import { Plinko } from './Plinko';
-import { Cashier } from './Cashier';
+import { Cashier, SignupNeeded } from './Cashier';
 import './casino-ui.css';
 
 export default function CasinoLayer() {
@@ -12,5 +12,6 @@ export default function CasinoLayer() {
     if (!p) return null;
     if (p.k === 'slots') return <Slots key={p.i} i={p.i} />;
     if (p.k === 'plinko') return <Plinko key={p.i} i={p.i} />;
+    if (p.k === 'signup') return <SignupNeeded />;
     return <Cashier />;
 }

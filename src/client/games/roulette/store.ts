@@ -2,6 +2,7 @@
 // `rouletteLive`, read in the HUD's own animation frame, so React only re-renders when something really changes.
 
 import { createStore } from 'zustand/vanilla';
+import { noTutView, type TutView, type TutVote } from '../casinokit/tutorial';
 import type { Phase } from './sim';
 
 /** one player's chips on one spot of the layout */
@@ -51,6 +52,8 @@ export interface RouletteHud {
     hidden: boolean;
     /** a short line for a moment (a bet refused, the table max) */
     note: { text: string; key: number } | null;
+    /** the croupier's tutorial: the vote, the step showing */
+    tut: TutView;
 }
 
 export interface RouletteLive { left: number; total: number }
@@ -67,21 +70,26 @@ export interface RouletteActions {
     setChip(c: number): void;
     toggleRemove(): void;
     toggleBoard(): void;
+    /** a vote on the croupier's tutorial */
+    tut(v: TutVote): void;
 }
 
 const none = (): RouletteHud => ({
     open: false, watching: false, seat: -1, full: false, ph: 'wait', timer: false, chips: [], seats: [], mine: 0, table: 0, max: 0, stack: 0,
     chip: 100, remove: false, canBet: false, canUndo: false, rebet: 0, went: false, ready: 0, seated: 0, hist: [], result: null, win: null,
-    away: false, hidden: false, note: null,
+    away: false, hidden: false, note: null, tut: noTutView(),
 });
 
 export const rouletteStore = createStore<RouletteHud>(none);
 export const rouletteLive: RouletteLive = { left: 0, total: 20 };
 export const rouletteActions: RouletteActions = {
-    place() {}, take() {}, undo() {}, clear() {}, rebet() {}, double() {}, spin() {}, stand() {}, setChip() {}, toggleRemove() {}, toggleBoard() {},
+    place() {}, take() {}, undo() {}, clear() {}, rebet() {}, double() {}, spin() {}, stand() {}, setChip() {}, toggleRemove() {}, toggleBoard() {}, tut() {},
 };
+/** the table's clock (ms), for the tutorial's bar */
+export const rouletteClock = { now: (): number => 0 };
 
 export function resetRouletteHud(): void {
     rouletteStore.setState(none(), true);
     rouletteLive.left = 0;
+    rouletteClock.now = () => 0;
 }
