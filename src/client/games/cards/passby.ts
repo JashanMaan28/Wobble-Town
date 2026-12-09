@@ -1,4 +1,4 @@
-// People walking past the Bluff Café who aren't in the game still see it, as in the old game: the bots in their
+// People walking past the Bluff table who aren't in the game still see it, as in the old game: the bots in their
 // chairs, every hand face down, the pile, the rank plate, the cards flipped by a call, the Jelly Dials spinning and
 // the jelly dropping. The sim sends a small public summary to the whole town now and then (net.townEvent, at most
 // about twice a second and only when something changed; no cards except the ones a call turned face up), and this

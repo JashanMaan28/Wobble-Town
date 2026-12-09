@@ -10,6 +10,7 @@ import { GAMES, type GameId } from '../../shared/games';
 import type { Json, RoomView } from '../../shared/protocol';
 import { gameStore } from '../state/game';
 import { toast } from '../state/hud';
+import { addWobux, fmtW, WIN_CENTS } from '../state/wobux';
 import { defaults, gameDef } from './registry';
 import { holdMesh, type HeldMesh } from './heldMesh';
 import type { LobbyPlayer, Match, MatchContext, MinigameDef, MinigameModule, RosterEntry } from './types';
@@ -140,7 +141,11 @@ export class GameRunner {
             avatarOf: (id) => this.avatarOf(id, a.roster),
             end: (res) => { if (this.cur !== running) return; if (online) net.rooms.end(res); else this.stop(); },
             leave: () => { if (this.cur === running) this.leave(); },
-            stats: (add) => { if (net.accounts.current) net.accounts.addStats(add); },
+            stats: (add) => {
+                if (net.accounts.current) net.accounts.addStats(add);
+                // winning any minigame pays Wobux (guests too)
+                if (add.wins && add.wins > 0 && !a.watching) { addWobux(WIN_CENTS); toast(`You won ${fmtW(WIN_CENTS)} for the win!`, 2600); }
+            },
             save: (key, value) => net.accounts.saveKey(`wobbleTown.${def.info.id}.${key}`, value),
             load: (key) => net.accounts.load(`wobbleTown.${def.info.id}.${key}`),
         };

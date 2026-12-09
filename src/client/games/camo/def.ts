@@ -43,9 +43,9 @@ export const def: MinigameDef = {
         { key: 'body', label: 'Body type', type: 'select', default: 'small', hint: 'You can change it while hiding too (B)', choices: BODIES.map(([value, label]) => ({ value, label })) },
     ],
     addToTown(town, open) {
-        // a little paint pavilion at the east end of the shop promenade
+        // a little paint pavilion at the east end of the shop promenade, beside the Wobble Casino
         town.addBuilder((c) => {
-            const x0 = 202, x1 = 228, z0 = -56, z1 = -30, cx = 215, W = c.world, m = (col: string) => c.cmat(col);
+            const x0 = 236, x1 = 262, z0 = -50, z1 = -24, cx = 249, W = c.world, m = (col: string) => c.cmat(col);
             W.solid(x0, 0, z0, x1, 0.5, z1, m('#f7f3ea'));
             let a = 77; const R = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };   // caRng(77)
             const splats: number[][] = [];
@@ -64,21 +64,21 @@ export const def: MinigameDef = {
             c.addSign(cx, 17.5, z1 + 0.45, 20.5, 3.84, c.signTex('PAINT & SEEK', 'paint yourself to match · then don\'t move', '#9b5de5'), 0);
             // a giant paint can with a drip, and a brush
             const cyl = c.lib.own(new THREE.CylinderGeometry(1, 1, 1, 28));
-            const can = (r: number, h: number, y: number, col: string) => { const k = new THREE.Mesh(cyl, m(col)); k.scale.set(r, h, r); k.position.set(207, y, -41); k.castShadow = k.receiveShadow = true; c.addMesh(k); };
+            const can = (r: number, h: number, y: number, col: string) => { const k = new THREE.Mesh(cyl, m(col)); k.scale.set(r, h, r); k.position.set(241, y, -35); k.castShadow = k.receiveShadow = true; c.addMesh(k); };
             can(2.6, 5.2, 0.5 + 2.6, '#ff4b4b'); can(2.66, 1.6, 3.1, '#f5f5f5'); can(2.45, 0.35, 5.85, '#c9ccd1');
-            W.solid(204.6, 0.5, -43.4, 209.4, 6, -38.6, null);
-            W.deco(209.4, 0.5, -42, 211.5, 0.56, -39.6, m('#ff4b4b'));
-            const brush = new THREE.Group(); brush.position.set(207.5, 6.0, -41); brush.rotation.z = -0.5;
+            W.solid(238.6, 0.5, -37.4, 243.4, 6, -32.6, null);
+            W.deco(243.4, 0.5, -36, 245.5, 0.56, -33.6, m('#ff4b4b'));
+            const brush = new THREE.Group(); brush.position.set(241.5, 6.0, -35); brush.rotation.z = -0.5;
             for (const [w, h, d, y, col] of [[0.5, 4, 0.5, 2.5, '#8b5a2b'], [1.4, 0.6, 0.7, 0.4, '#c9ccd1'], [1.5, 1.2, 0.8, -0.4, '#ff4b4b']] as const) { const k = new THREE.Mesh(c.lib.own(new THREE.BoxGeometry(w, h, d)), m(col)); k.position.y = y; k.castShadow = true; brush.add(k); }
             c.addMesh(brush);
             // two statues: a fresh white hider, and one painted to vanish into the stripes behind it (the paint comes from ./entrance)
-            for (const [x, painted] of [[220.5, true], [212.5, false]] as const) {
+            for (const [x, painted] of [[254.5, true], [246.5, false]] as const) {
                 const av = buildAvatar(fixAvatar({ name: 'Statue', hair: painted ? 'buzz' : 'kpop', hat: 'none', back: 'none' }));
                 av.root.position.set(x, 0.5, z0 + 1.62); c.addMesh(av.root);
                 if (painted) { av.armL.rotation.z = 0.03; av.armR.rotation.z = -0.03; } else { av.armL.rotation.z = 1.57; av.armR.rotation.z = -1.57; }
                 void import('./entrance').then((e) => e.paintStatue(av, painted, x0)).catch(() => { /* the statue just stays as it is */ });
             }
-            c.addInteractable({ x: cx, y: 0.5, z: -37, r: 10, h: 7, text: 'Play', obj: 'Paint & Seek', act: open });
+            c.addInteractable({ x: cx, y: 0.5, z: -31, r: 10, h: 7, text: 'Play', obj: 'Paint & Seek', act: open });
         });
     },
     load: () => import('./index'),

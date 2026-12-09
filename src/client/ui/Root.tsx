@@ -1,6 +1,7 @@
 // Every layer of the UI, in the order they stack: the town HUD (or the match's HUD), notices, the lobby, the
 // in-match pause, the main menu, the full-screen menus, inspect, admin, the tour, toasts on top.
 
+import { lazy, Suspense } from 'react';
 import { useStore } from 'zustand';
 import { gameStore } from '../state/game';
 import { gameDef } from '../games/registry';
@@ -16,6 +17,9 @@ import { AdminLogin, AdminPanel } from './admin/AdminPanel';
 import { Tour } from './tour/Tour';
 import { Button, Dialog } from './kit';
 import { Inspect } from './social/Inspect';
+import { casinoStore } from '../state/casino';
+
+const CasinoLayer = lazy(() => import('./casino/Casino'));
 
 /** kicked or banned */
 function Boot() {
@@ -40,6 +44,7 @@ export function Root() {
     const phase = useStore(gameStore, (s) => s.phase);
     const g = useStore(gameStore, (s) => s.g);
     const lobby = useStore(gameStore, (s) => s.lobby);
+    const casino = useStore(casinoStore, (s) => !!s.panel);
     const playing = phase === 'playing';
     // a game played inside the town keeps the town HUD; any other match draws only its own. Full-screen menus hide it.
     // Under a lobby it stays (inert, covered by the lobby screen, its chat docked in the lobby instead).
@@ -52,6 +57,7 @@ export function Root() {
             <MatchError />
             {phase === 'loading' && <Loading />}
             {lobby && !playing && <Lobby />}
+            {casino && !title && !menu && <Suspense fallback={null}><CasinoLayer /></Suspense>}
             {pause && playing && <Pause />}
             {title && !menu && <MainMenu />}
             {menu && <Menu />}

@@ -426,7 +426,8 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     // ---------- the pink promenade in front of the shops (it was Main Street) ----------
     const pink = cmat('#f6c9d2', { map: c.tex.tile, tile: 8 });
     solid(-128, 0, -20, 236, 0.5, 14, pink);
-    solid(196, 0, -30, 236, 0.5, -20, pink);
+    solid(230, 0, -30, 236, 0.5, -20, pink);
+    solid(236, 0, -24, 262, 0.5, -20, pink);   // on past the casino's corner to the paint pavilion
     deco(-127.9, 0, 13.6, 235.9, 0.62, 14.2, M.curb);
     const bench = (x: number, z: number, yaw: number, y = 0) => {
         // yaw = which way you face when sitting (0 = +z)
@@ -761,7 +762,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
 
     // ---------- trees: round ones inland, more pines toward the coast ----------
     const keep: readonly (readonly [number, number, number, number])[] = [
-        [-135, -64, 242, 22],                                   // the shops, the promenade, the café and the pavilion
+        [-135, -92, 266, 22],                                   // the shops, the promenade, the casino and the paint pavilion
         [-210, 80, -100, 252], [-212, 30, -140, 90],            // the obby, the pond
         [-228, -82, -126, 2], [-162, -14, -74, 46],             // the dome, the Beds islet and their paths
         [-232, 238, -36, 386],                                  // the race track

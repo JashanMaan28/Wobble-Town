@@ -11,6 +11,8 @@ import { isGameId } from '../shared/games';
 import { bindNetToStores, pushChat, sessionStore, setMe, systemLine } from './state/session';
 import { openLobby } from './state/game';
 import { AVATAR_KEY, parseAvatar, profileStore, setProfileAvatar } from './state/profile';
+import { bindWobux, reloadWobux } from './state/wobux';
+import { addCasino } from './town/casino';
 
 export interface App {
     engine: Engine;
@@ -27,12 +29,15 @@ export function createApp(canvas: HTMLCanvasElement, opts: { touchRoot?: HTMLEle
     const avatar = () => profileStore.getState().avatar;
 
     const town = new TownScene({ avatar: avatar(), onGameSpot: (id) => { if (isGameId(id)) openLobby(id); } });
+    addCasino(town);
     const games = new GameRunner(engine, town, net, avatar);
     // each game adds its own spot to the town (a cabinet, a court, a table) before the town is built
     for (const def of gameList()) def.addToTown?.(town, () => openLobby(def.info.id));
     engine.setScene(town);
     town.attachNet(net);
     bindNetToStores(net);
+    // Wobux live in the saved progress (the account's, or this browser's for a guest)
+    bindWobux({ load: (k) => net.accounts.load(k), save: (k, v) => net.accounts.saveKey(k, v) });
 
     // every change to my look or name goes through here, so my name in sessionStore.me is never a step behind
     const wear = (cfg: AvatarConfig, keep: boolean) => { setProfileAvatar(cfg, keep); town.setAvatar(cfg); setMe(cfg.name, cfg.user); };
@@ -61,6 +66,7 @@ export function createApp(canvas: HTMLCanvasElement, opts: { touchRoot?: HTMLEle
     net.on('teleport', (x, y, z) => town.teleport(x, y, z));
     // logging in brings the look you saved on your account
     net.on('account', (acct) => {
+        reloadWobux();
         const saved = acct ? parseAvatar(acct.save[AVATAR_KEY] ?? null) : null;
         if (saved) wear(saved, true);
     });

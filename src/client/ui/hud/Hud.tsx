@@ -13,7 +13,7 @@ import { uiStore, ui, type TourHi } from '../store';
 import { useApp } from '../app';
 import { Button, Icon, Panel, cx } from '../kit';
 import { Chat } from '../chat/Chat';
-import { Banners, Clock, Fps, NetChip, Prompt, Stamina } from './bits';
+import { Banners, Clock, Fps, NetChip, Prompt, Stamina, WobuxPill } from './bits';
 import { PeopleBox } from './PeopleBox';
 import { VehicleHud } from './Vehicle';
 
@@ -109,15 +109,28 @@ function Side() {
 }
 
 /** under: a lobby screen covers it (the HUD stays in place, inert, and the chat moves into the lobby) */
+/** the casino's tables, whose HUDs need the room: while sitting at one the tiles and the people box go (nothing on them works
+ * from a chair anyway) and the chat folds away (the chat button brings it back) */
+const AT_TABLE = new Set<string>(['blackjack', 'poker', 'roulette']);
+
 export function TownHud({ under = false }: { under?: boolean }) {
     const touch = useStore(hudStore, (s) => s.touch);
+    const atTable = useStore(gameStore, (s) => s.phase === 'playing' && !!s.g && AT_TABLE.has(s.g));
+    useEffect(() => {
+        if (!atTable) return;
+        const was = uiStore.getState().chatShown;
+        if (was) uiStore.setState({ chatShown: false });
+        return () => { if (was && !uiStore.getState().chatShown) uiStore.setState({ chatShown: true }); };
+    }, [atTable]);
     return (
-        <div id="hud" className={cx('wk', touch && 'touch', under && 'under')} inert={under}>
+        <div id="hud" className={cx('wk', touch && 'touch', under && 'under', atTable && 'at-table')} inert={under}>
             <TopBar />
-            <Clock />
+            {/* a table keeps the top of the screen for itself (each shows your Wobux there): only Menu and Chat stay */}
+            {!atTable && <Clock />}
+            {!atTable && <WobuxPill />}
             {!under && <Chat />}
-            <PeopleBox />
-            <Side />
+            {!atTable && <PeopleBox />}
+            {!atTable && <Side />}
             <Prompt />
             <Stamina />
             <VehicleHud />

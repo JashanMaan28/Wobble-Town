@@ -1,9 +1,10 @@
-// The town HUD's small pieces: the clock, the use prompt, toasts, stamina, FPS, the online pill, banners.
+// The town HUD's small pieces: the clock, your Wobux, the use prompt, toasts, stamina, FPS, the online pill, banners.
 
 import { useEffect, useState } from 'react';
 import { useStore } from 'zustand';
 import { hudStore } from '../../state/hud';
 import { sessionStore } from '../../state/session';
+import { fmtW, wobuxStore } from '../../state/wobux';
 import { uiStore, ui } from '../store';
 import { useApp } from '../app';
 import { Bar, Icon, Sparks, cx } from '../kit';
@@ -12,6 +13,25 @@ const isNight = (time: string): boolean => {
     const h = Number(time.slice(0, 2)) % 12;
     return /PM/.test(time) ? h >= 7 : h < 6;
 };
+
+/** your Wobux under the clock, with the last change floating up from it */
+export function WobuxPill() {
+    const cents = useStore(wobuxStore, (s) => s.cents), flash = useStore(wobuxStore, (s) => s.flash);
+    const [shown, setShown] = useState<{ d: number; n: number } | null>(null);
+    useEffect(() => {
+        if (!flash.n || !flash.d) return;
+        setShown(flash);
+        const t = setTimeout(() => setShown(null), 1800);
+        return () => clearTimeout(t);
+    }, [flash]);
+    return (
+        <div className="wt-wobux wt-pill" aria-label={`${fmtW(cents)} Wobux`} title="Wobux: spend them at the Wobble Casino">
+            <span className="wt-wobux__coin" aria-hidden="true"><Icon name="coins" /></span>
+            <b>{fmtW(cents, { short: true })}</b>
+            {shown && <span key={shown.n} className={cx('wt-wobux__d', shown.d > 0 ? 'is-pos' : 'is-neg')}>{fmtW(shown.d, { sign: true, short: true })}</span>}
+        </div>
+    );
+}
 
 export function Clock() {
     const clock = useStore(hudStore, (s) => s.clock);

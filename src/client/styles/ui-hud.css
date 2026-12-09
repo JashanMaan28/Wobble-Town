@@ -23,6 +23,16 @@
 .wt-clock__icon.wk-ico { width: 38px; height: 38px; }
 .wt-clock__spark { font-size: 34px; }
 .wt-clock.night .wt-clock__spark { color: var(--wk-sky-l); }
+.wt-wobux { position: fixed; top: calc(var(--wk-safe-t) + 64px); left: 50%; translate: -50% 0; z-index: var(--wk-z-hud); pointer-events: none; white-space: nowrap;
+    min-height: 36px; gap: 8px; padding: 3px 14px 4px 5px; }
+.wt-wobux b { font: 400 20px/1 var(--wk-font-d); letter-spacing: 0.5px; font-variant-numeric: tabular-nums; }
+.wt-wobux__coin { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--wk-ink); color: var(--wk-ink);
+    background: radial-gradient(circle at 35% 30%, #fff1b0, #ffd24a 55%, #b8860b); }
+.wt-wobux__coin .wk-ico { width: 17px; height: 17px; }
+.wt-wobux__d { position: absolute; right: -6px; top: -14px; font: 400 18px/1 var(--wk-font-d); -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill;
+    animation: wt-wobux-up 1.8s ease-out both; }
+.wt-wobux__d.is-pos { color: var(--wk-leaf); } .wt-wobux__d.is-neg { color: var(--wk-berry); }
+@keyframes wt-wobux-up { from { transform: translateY(8px); opacity: 0; } 15% { transform: none; opacity: 1; } 75% { opacity: 1; } to { transform: translateY(-14px); opacity: 0; } }
 
 /* ---------- chat: cream speech bubbles in a cream box, bottom left ---------- */
 #chat { position: fixed; left: var(--wk-safe-l); bottom: var(--wk-safe-b); z-index: var(--wk-z-hud); width: 380px; max-width: calc(100vw - 20px); display: flex; flex-direction: column; gap: 8px;
@@ -188,12 +198,14 @@
     #hud.touch .pop { top: calc(var(--wk-safe-t) + 84px); right: calc(var(--wk-safe-r) + 120px); transform-origin: right top; }
     #hud.touch .wt-clock__pill { min-height: 46px; } #hud.touch .wt-clock__pill b { font-size: 24px; } #hud.touch .wt-clock__icon.wk-ico { width: 30px; height: 30px; }
     #hud.touch .wt-clock__day, #hud.touch .wt-clock__spark { display: none; }
+    #hud.touch .wt-wobux { top: calc(var(--wk-safe-t) + 52px); }
 }
 /* held upright: a column down the right side, under the zoom buttons; the clock top right */
 @media (orientation: portrait) {
     #hud.touch #side { top: calc(var(--wk-safe-t) + 132px); gap: 10px; }
     #hud.touch .pop { top: calc(var(--wk-safe-t) + 132px); right: calc(var(--wk-safe-r) + 80px); transform-origin: right top; }
     #hud.touch .wt-clock { left: auto; right: var(--wk-safe-r); translate: none; }
+    #hud.touch .wt-wobux { top: var(--wk-safe-t); }
     #hud.touch .wt-clock__pill { min-height: 46px; padding: 4px 14px 6px 8px; } #hud.touch .wt-clock__pill b { font-size: 20px; } #hud.touch .wt-clock__icon.wk-ico { width: 26px; height: 26px; }
     #hud.touch .wt-clock__day, #hud.touch .wt-clock__spark { display: none; }
 }
@@ -228,3 +240,6 @@
 
 /* under a lobby screen the town HUD stays mounted but out of sight */
 #hud.under { visibility: hidden; }
+
+/* at a casino table the table's own HUD has the screen: only Menu and Chat stay up */
+#hud.at-table #netChip { display: none; }

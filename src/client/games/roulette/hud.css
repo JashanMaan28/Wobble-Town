@@ -1,0 +1,137 @@
+/* Wobble Roulette HUD: the Wobble kit (kit.css) with the casino's gold and felt (casino.css). Every class starts with roulette-. */
+.roulette-hud { position: fixed; inset: 0; z-index: 16; pointer-events: none; color: var(--wk-on-plate); user-select: none; -webkit-user-select: none; }
+.roulette-hud .wk-key { color: var(--wk-ink); }
+
+/* along the top: your Wobux, the round, who's at the table */
+/* (the town HUD keeps its menu, clock and Wobux along the top round a casino table: keep below them) */
+.roulette-top { position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 58px); left: 12px; right: 12px; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.roulette-wallet { flex: none; }
+.roulette-status { display: flex; flex-direction: column; gap: 6px; padding: 8px 14px 9px; border-radius: 18px; min-width: 280px; max-width: 560px; }
+.roulette-status__top { display: flex; align-items: center; gap: 12px; }
+.roulette-phase { flex: 1; font: 400 22px/1.05 var(--wk-font-d); letter-spacing: 0.5px; text-transform: uppercase; color: var(--wk-white); -webkit-text-stroke: 5px var(--wk-ink); paint-order: stroke fill; }
+.roulette-phase.is-spin { color: var(--cz-gold); }
+.roulette-count { display: flex; align-items: center; gap: 8px; width: 150px; flex: none; }
+.roulette-secs { font: 400 26px/1 var(--wk-font-d); color: var(--wk-white); -webkit-text-stroke: 5px var(--wk-ink); paint-order: stroke fill; min-width: 30px; text-align: right; }
+.roulette-count.is-low .roulette-secs { color: var(--wk-berry); animation: roulette-throb 1s ease-in-out infinite; }
+@keyframes roulette-throb { 50% { transform: scale(1.18); } }
+.roulette-hist { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.roulette-hist .wk-label { margin-right: 4px; }
+.roulette-num { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--wk-ink); font: 400 13px/1 var(--wk-font-d); color: var(--wk-white); }
+.roulette-num.is-red { background: #b5122f; } .roulette-num.is-black { background: #17151a; } .roulette-num.is-green { background: #0e8a4e; }
+.roulette-num.is-big { width: 34px; height: 34px; font-size: 17px; border: 3px solid var(--cz-gold); box-shadow: 0 0 0 2px var(--wk-ink); animation: roulette-in 380ms var(--wk-pop) both; }
+@keyframes roulette-in { from { transform: scale(0.2); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.roulette-seats { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.roulette-seat { display: flex; align-items: center; gap: 7px; padding: 4px 10px 5px 8px; border-left: 6px solid var(--seat); font-size: var(--wk-fs-sm); border-radius: 12px; }
+.roulette-seat.is-me { box-shadow: inset 0 0 0 2px var(--cz-gold-d), 0 4px 0 var(--wk-ink); }
+.roulette-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--seat); border: 2px solid var(--wk-ink); flex: none; }
+.roulette-seat__nm { font-weight: 700; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roulette-seat__st { color: var(--cz-gold-l); }
+.roulette-seat__on { color: var(--wk-on-plate-2); }
+.roulette-seat__go { width: 18px; height: 18px; }
+
+/* the result in the middle */
+.roulette-result { position: absolute; inset: 0; pointer-events: none; }
+.roulette-result .cz-banner { top: 26%; }
+
+/* the dock at the bottom: the board and the controls; it slides down out of the way while the wheel spins */
+.roulette-dock { position: absolute; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); width: min(1180px, calc(100vw - 20px)); display: flex; align-items: flex-end; gap: 10px;
+    transform: translateX(-50%); transition: transform 480ms cubic-bezier(0.3, 0.9, 0.3, 1), opacity 480ms ease; }
+.roulette-dock.is-away { transform: translate(-50%, calc(100% + 30px)) scale(0.8); opacity: 0; }
+.roulette-dock.is-away * { pointer-events: none !important; }
+.roulette-dock.is-watching { flex-direction: column; align-items: center; width: min(820px, calc(100vw - 20px)); }
+.roulette-main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.roulette-peek { position: absolute !important; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); pointer-events: auto; }
+.roulette-peek:hover { transform: translateX(-50%) translateY(-2px); }
+
+/* the board */
+.roulette-boardwrap { pointer-events: auto; overflow-x: auto; overflow-y: hidden; border-radius: 22px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.roulette-board { display: block; width: 100%; height: auto; filter: drop-shadow(0 5px 0 var(--wk-ink)); touch-action: pan-x; -webkit-tap-highlight-color: transparent; }
+.roulette-board.is-live { cursor: pointer; }
+.roulette-board.is-remove { cursor: not-allowed; }
+.roulette-felt { fill: #0f6b47; stroke: var(--wk-ink); stroke-width: 7; }
+.roulette-box > rect, .roulette-box > path:first-child { fill: rgba(255, 255, 255, 0.03); stroke: #e9c463; stroke-width: 3.5; transition: fill 90ms, stroke 90ms; }
+.roulette-box.is-red > rect { fill: #b5122f; } .roulette-box.is-black > rect { fill: #17151a; } .roulette-box.is-green > path:first-child { fill: #0e8a4e; }
+.roulette-box.is-lit > rect, .roulette-box.is-lit > path:first-child { stroke: #ffffff; stroke-width: 6; filter: brightness(1.5); }
+.roulette-box:not(.is-red):not(.is-black):not(.is-green).is-lit > rect { fill: rgba(255, 240, 180, 0.22); }
+.roulette-box.is-win > rect, .roulette-box.is-win > path:first-child { stroke: var(--cz-gold); stroke-width: 8; animation: roulette-win 0.8s ease-in-out infinite alternate; }
+@keyframes roulette-win { to { filter: brightness(1.8); stroke: #ffffff; } }
+.roulette-n, .roulette-t { text-anchor: middle; dominant-baseline: middle; pointer-events: none; font-family: var(--wk-font-d); }
+.roulette-n { font-size: 44px; fill: #fffaf0; }
+.roulette-t { font-size: 30px; fill: #e9c463; letter-spacing: 1px; }
+.roulette-dia { stroke: #e9c463; stroke-width: 3; }
+.roulette-dia.is-red { fill: #b5122f; } .roulette-dia.is-black { fill: #17151a; }
+.roulette-chip { pointer-events: none; }
+.roulette-chip > circle:first-child { stroke: var(--wk-ink); stroke-width: 4; }
+.roulette-chip.is-me > circle:first-child { stroke: #ffffff; stroke-width: 5; }
+.roulette-chip__ring { fill: none; stroke: rgba(255, 255, 255, 0.85); stroke-width: 3; stroke-dasharray: 6 5; }
+.roulette-chip text { text-anchor: middle; dominant-baseline: middle; font: 400 19px/1 var(--wk-font-d); fill: #ffffff; stroke: var(--wk-ink); stroke-width: 4.5px; paint-order: stroke fill; }
+.roulette-chip > * { animation: roulette-drop 220ms var(--wk-pop) both; transform-box: fill-box; transform-origin: center; }
+@keyframes roulette-drop { from { transform: scale(1.8); opacity: 0; } to { transform: none; opacity: 1; } }
+.roulette-ghost { fill: rgba(255, 255, 255, 0.35); stroke: #ffffff; stroke-width: 3; stroke-dasharray: 7 5; pointer-events: none; }
+.roulette-ghost.is-remove { fill: rgba(255, 70, 100, 0.4); }
+.roulette-hoverline { min-height: 1.3em; text-align: center; font: 400 var(--wk-fs-sm)/1.3 var(--wk-font-d); letter-spacing: 0.4px; color: var(--cz-gold-l); -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; }
+
+/* the controls: the chip chooser, the totals, the buttons */
+.roulette-controls { flex: none; width: 340px; display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
+.roulette-chipbox { padding: 8px 10px 4px; border-radius: 18px; }
+.roulette-side { display: flex; flex-direction: column; gap: 6px; }
+.roulette-totals { display: flex; justify-content: space-between; gap: 10px; padding: 6px 12px 7px; border-radius: 14px; }
+.roulette-totals > span { display: flex; flex-direction: column; gap: 2px; line-height: 1.1; }
+.roulette-totals .cz-money { font-size: 17px; color: var(--wk-white); }
+.roulette-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.roulette-btns .wk-btn { min-width: 0; margin-bottom: 4px; }
+.roulette-go { display: flex; gap: 8px; align-items: center; }
+.roulette-spin { flex: 1; }
+
+/* a short line for a moment */
+.roulette-note { position: absolute; left: 50%; top: -6px; transform: translate(-50%, -100%); white-space: nowrap; font-size: var(--wk-fs-sm); z-index: 2;
+    animation: roulette-note 2.6s ease forwards; }
+@keyframes roulette-note { 0% { opacity: 0; transform: translate(-50%, -80%); } 10%, 80% { opacity: 1; transform: translate(-50%, -100%); } 100% { opacity: 0; transform: translate(-50%, -100%); } }
+
+.roulette-watch { display: flex; align-items: center; gap: 12px; pointer-events: auto; }
+.roulette-watch > span { display: flex; align-items: center; gap: 6px; }
+.roulette-watch .wk-btn { margin-bottom: 0; }
+
+/* not so wide: the controls go under the board, in a row */
+@media (max-width: 1000px) {
+    .roulette-dock { flex-direction: column; align-items: stretch; gap: 6px; }
+    .roulette-dock.is-watching { align-items: center; }
+    .roulette-controls { width: auto; flex-direction: row; align-items: stretch; }
+    .roulette-chipbox { flex: 0 0 300px; }
+    .roulette-side { flex: 1; min-width: 0; }
+    .roulette-status { min-width: 0; }
+}
+
+/* phones */
+@media (max-width: 700px), (max-height: 520px) {
+    .roulette-top { left: 8px; right: 8px; gap: 6px; flex-wrap: wrap; }
+    .roulette-wallet { transform: scale(0.85); transform-origin: top left; }
+    .roulette-status { order: 3; flex-basis: 100%; max-width: none; padding: 5px 10px 6px; }
+    .roulette-phase { font-size: 16px; -webkit-text-stroke-width: 4px; }
+    .roulette-count { width: 110px; }
+    .roulette-num { width: 20px; height: 20px; font-size: 11px; } .roulette-num.is-big { width: 26px; height: 26px; font-size: 13px; }
+    .roulette-seat { padding: 2px 8px 3px 6px; font-size: var(--wk-fs-xs); }
+    .roulette-seat__on { display: none; }
+    .roulette-dock { width: calc(100vw - 12px); bottom: max(6px, env(safe-area-inset-bottom)); }
+    .roulette-board { min-width: 620px; }
+    .roulette-controls { flex-direction: column; gap: 5px; }
+    .roulette-chipbox { flex: none; padding: 5px 8px 2px; }
+    .roulette-chipbox .cz-bet__ops { display: none; }
+    .roulette-btns { grid-template-columns: repeat(6, 1fr); }
+    .roulette-btns .wk-btn { padding-left: 4px; padding-right: 4px; font-size: 12px; }
+    .roulette-totals .cz-money { font-size: 14px; }
+    .roulette-result .cz-banner { top: 32%; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .roulette-dock { flex-direction: row; align-items: flex-end; }
+    .roulette-main { flex: 1; }
+    .roulette-controls { width: 260px; }
+    .roulette-btns { grid-template-columns: repeat(3, 1fr); }
+    .roulette-chipbox .cz-bet__chips .cz-chipbtn { width: 30px; height: 30px; }
+    .roulette-status { order: 0; flex-basis: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .roulette-dock { transition: none; }
+    .roulette-chip > *, .roulette-num.is-big, .roulette-count.is-low .roulette-secs, .roulette-box.is-win > rect { animation: none; }
+}

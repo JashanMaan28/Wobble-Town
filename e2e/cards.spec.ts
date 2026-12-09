@@ -1,4 +1,4 @@
-// Wobble Bluff end to end: the café chairs open the game and seat you; a solo game against bots (turns played
+// Wobble Bluff end to end: the Bluff chairs open the game and seat you; a solo game against bots (turns played
 // with real keys and clicks, a bluff called, a round ending, the game finishing and you standing up back in town);
 // two browsers online (each only ever gets their own hand, plays and calls agree on both screens, the game ends for
 // both); the sim leaving mid-game while the game goes on; a third browser watching (the table, never a hand); someone
@@ -51,7 +51,7 @@ async function solo(p: Page, cfg: Record<string, unknown> = { bots: 3 }): Promis
 
 test.describe.configure({ mode: 'serial' });
 
-test('town: the café chairs open Wobble Bluff and seat you in the chair you picked', async ({ browser }) => {
+test('town: the Bluff chairs open Wobble Bluff and seat you in the chair you picked', async ({ browser }) => {
     test.setTimeout(90_000);
     const a = await open(browser);
     // walk up to the teal chair (east side)
@@ -73,8 +73,8 @@ test('town: the café chairs open Wobble Bluff and seat you in the chair you pic
     await a.evaluate(() => (window as any).__wt.games.leave());
     await expect.poll(() => phase(a)).toBe('town');
     expect(await a.evaluate(() => !(window as any).__wt.town.me.seat)).toBe(true);
-    // the café from the street
-    await a.evaluate(() => { const w = (window as any).__wt; w.town.teleport(156, 0.5, -4, Math.PI); w.town.rig.yaw = 0; w.town.rig.pitch = 0.32; w.town.rig.distT = 26; w.town.rig.snap?.(); });
+    // the Bluff table from the casino floor
+    await a.evaluate(() => { const w = (window as any).__wt; w.town.teleport(212, 0.5, -36, Math.PI); w.town.rig.yaw = 0; w.town.rig.pitch = 0.32; w.town.rig.distT = 26; w.town.rig.snap?.(); });
     await a.waitForTimeout(900);
     await shot(a, 'cafe-street');
     expect(errorsOf(a)).toEqual([]);
@@ -151,7 +151,7 @@ test('solo: turns with keys and clicks, a bluff called, a round ends, the game f
     await expect.poll(() => phase(a)).toBe('town');
     const after = await a.evaluate(() => { const w = (window as any).__wt; return { seat: !!w.town.me.seat, x: w.town.me.x, z: w.town.me.z }; });
     expect(after.seat).toBe(false);
-    expect(Math.hypot(after.x - 156, after.z + 37)).toBeGreaterThan(5);
+    expect(Math.hypot(after.x - 212, after.z + 63)).toBeGreaterThan(5);
     await expect(a.locator('.cards-hud')).toHaveCount(0);
     expect(errorsOf(a)).toEqual([]);
 });
@@ -294,7 +294,7 @@ test('online: a watcher sees the table but no hands; the sim leaves mid-game and
     await shot(c, 'watch');
     // someone walking past (not in the room) sees the game too: the bots in their chairs, the cards on the table
     const d = await open(browser);
-    await d.evaluate(() => { const w = (window as any).__wt; w.town.teleport(156, 0.5, -16, Math.PI); w.town.rig.yaw = 0; w.town.rig.pitch = 0.45; w.town.rig.distT = 14; });
+    await d.evaluate(() => { const w = (window as any).__wt; w.town.teleport(212, 0.5, -45, Math.PI); w.town.rig.yaw = 0; w.town.rig.pitch = 0.45; w.town.rig.distT = 14; });
     const busy = () => d.evaluate(async () => (await import('/src/client/games/cards/spot.ts' as string)).CAFE.busy.filter(Boolean).length as number);
     await expect.poll(busy, { timeout: 20_000 }).toBe(4);
     expect(await d.evaluate(async () => (await import('/src/client/games/cards/spot.ts' as string)).CAFE.seats.filter((x: any) => x.by).length)).toBeGreaterThanOrEqual(2);

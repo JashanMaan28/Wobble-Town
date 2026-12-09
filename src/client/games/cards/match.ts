@@ -1,4 +1,4 @@
-// A game of Wobble Bluff at the Bluff Café, played inside the town (town.takeOver): you sit in your chair, the
+// A game of Wobble Bluff at its table in the Wobble Casino, played inside the town (town.takeOver): you sit in your chair, the
 // camera looks over your shoulder at the table, and people walking by see everyone sitting there.
 //
 // Who does what:
@@ -183,7 +183,7 @@ export class CardsMatch {
         this.camLook.copy(cam.position).add(new THREE.Vector3(0, 0, -10).applyQuaternion(cam.quaternion));
         this.offs.push(this.engine.onFrame((dt) => this.frame(dt)));
         cardsStore.setState({ open: true, watching: this.watching, seated: !this.watching });
-        this.logLine([{ t: this.watching ? 'Watching the ' : 'You sat down at the ' }, { t: 'Bluff Café', c: 'b' }, { t: ' table' }]);
+        this.logLine([{ t: this.watching ? 'Watching the ' : 'You sat down at the ' }, { t: 'Wobble Bluff', c: 'b' }, { t: ' table' }]);
         if (this.T) this.flushSim();
         this.refresh();
     }
@@ -293,7 +293,7 @@ export class CardsMatch {
         this.street();
     }
 
-    /** sim, online: a short public summary for people walking past the café (sent from frame(), at most every 400 ms) */
+    /** sim, online: a short public summary for people walking past the table (sent from frame(), at most every 400 ms) */
     private street(): void {
         const P = this.P;
         if (!this.T || !this.online || !P || this.ended) return;
@@ -663,7 +663,7 @@ export class CardsMatch {
         });
         const iWon = !!w && w.s === this.mySeat && !this.watching;
         const title = w ? (iWon ? 'YOU WIN!' : `${w.nm} wins!`) : 'Game over';
-        const sub = w ? 'Last one standing at the Bluff Café' : 'Nobody kept their head dry';
+        const sub = w ? 'Last one standing at the Bluff table' : 'Nobody kept their head dry';
         const online = this.online, sim = this.isSim;
         cardsStore.setState({
             results: {

@@ -1,8 +1,8 @@
-// Where the Bluff Café table is and the old game's hand-tuned numbers. No three.js here: def.ts (in the main
+// Where the Bluff table is (in the Wobble Casino) and the old game's hand-tuned numbers. No three.js here: def.ts (in the main
 // bundle) uses it for the chairs' prompts.
 
-/** the table's centre, the café deck's height, the table top, the seat height, how far the seats are from the centre */
-export const CSX = 156, CSZ = -37, CSY = 0.5, CS_TOP = 3.2, CS_SEATY = 2.2, CS_R = 4.6;
+/** the table's centre, the casino floor's height, the table top, the seat height, how far the seats are from the centre */
+export const CSX = 212, CSZ = -63, CSY = 0.5, CS_TOP = 3.2, CS_SEATY = 2.2, CS_R = 4.6;
 /** seconds you get for your turn */
 export const CS_TURN = 25;
 /** the chairs' colours (pink, teal, yellow, purple) */
