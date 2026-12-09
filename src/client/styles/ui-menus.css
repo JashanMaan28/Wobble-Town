@@ -329,6 +329,7 @@
 .admload { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 40px; color: var(--wk-ink-2); }
 .admtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .admtiles--sm { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.admtiles--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .admtile { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; min-width: 0; }
 .admtile span { font-size: 13px; color: var(--wk-ink-2); }
 .admtile b { font: 400 32px/1.1 var(--wk-font-d); color: var(--wk-ink); }
