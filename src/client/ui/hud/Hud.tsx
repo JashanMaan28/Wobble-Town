@@ -1,4 +1,4 @@
-// The town HUD: the round menu and chat buttons with the online pill (top left), the clock (top centre), the people
+// The town HUD: the round menu and chat buttons with the online pill (top left) and your Wobux under them, the clock (top centre), the people
 // box and the column of big tile buttons (top right: Games, Locker, Vehicles, Emotes), the chat (bottom left), the use
 // prompt, stamina, the vehicle HUD and the notices. Hidden while a match draws its own.
 
@@ -13,9 +13,10 @@ import { uiStore, ui, type TourHi } from '../store';
 import { useApp } from '../app';
 import { Button, Icon, Panel, cx } from '../kit';
 import { Chat } from '../chat/Chat';
-import { Banners, Clock, Fps, NetChip, Prompt, Stamina, WobuxPill } from './bits';
+import { Banners, Clock, Fps, NetChip, Prompt, Stamina } from './bits';
 import { PeopleBox } from './PeopleBox';
 import { VehicleHud } from './Vehicle';
+import { WobuxChip } from '../common/Wobux';
 
 const EMOTE_ICON: Record<string, IconName> = { wave: 'wave', dance: 'music', cheer: 'cheer', point: 'point', laugh: 'wink' };
 
@@ -125,9 +126,9 @@ export function TownHud({ under = false }: { under?: boolean }) {
     return (
         <div id="hud" className={cx('wk', touch && 'touch', under && 'under', atTable && 'at-table')} inert={under}>
             <TopBar />
-            {/* a table keeps the top of the screen for itself (each shows your Wobux there): only Menu and Chat stay */}
+            {/* a table keeps the top of the screen for itself (each shows your credits there): only Menu and Chat stay */}
+            {!atTable && <WobuxChip id="wobuxChip" />}
             {!atTable && <Clock />}
-            {!atTable && <WobuxPill />}
             {!under && <Chat />}
             {!atTable && <PeopleBox />}
             {!atTable && <Side />}

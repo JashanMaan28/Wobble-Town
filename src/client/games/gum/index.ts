@@ -14,6 +14,7 @@ const mod: MinigameModule = {
             scene: m,
             start: () => m.start(),
             onPeerLeft: (id) => m.onPeerLeft(id),
+            cheats: () => m.cheats(),
             dispose: () => {
                 m.dispose();
                 if (import.meta.env.DEV) { const w = window as unknown as { __gum: GumMatch | null }; if (w.__gum === m) w.__gum = null; }

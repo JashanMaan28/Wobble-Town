@@ -18,13 +18,19 @@ import { cleanName, cleanText, nameIsBad } from '../shared/filter';
 import { decodeMoveUp, encodeMoveDown } from '../shared/frames';
 import { GAMES, GAME_IDS, MAX_AVATAR_JSON, MAX_CHAT, MAX_MSG_BYTES, MAX_NAME, MAX_PARTY, MAX_PLAYERS, MAX_RATE, MAX_ROOMS_PER_GAME, MAX_ROOM_PEERS, TOWN_FLUSH_MS, isGameId, type GameId } from '../shared/games';
 import { PROTO, type AdminState, type AdminStats, type Avatar, type DeviceTier, type Json, type PartyView, type PlayerId, type PublicPlayer, type RoomSummary, type RoomView, type S2C, type Zone } from '../shared/protocol';
-import { acctFromToken, adminAccount, adminAccountStats, adminResetPassword } from './accounts';
+import { acctFromToken, adminAccount, adminAccountStats, adminResetPassword, ensureSchema } from './accounts';
+import { adminBoard, approve, giveWobux, postAd, removeAd, removeSuggestion } from './community';
 import { Daily } from './daily';
+import { MAX_SESSION_SECS, visitEnd, visitStart, visitorStats } from './visits';
 import { iceServers, turnReport, turnUsage } from './turn';
 import { CORS, ipOf, isObj, jsonLen, randHex, str } from './util';
 
 const ADMIN_TRIES = 5, ADMIN_LOCK = 10 * 60 * 1000;   // wrong admin passwords per address before a 10 minute lock
 const CHAT_GAP = 400;
+/** a phone or tablet, from its User-Agent */
+const MOBILE_RE = /Mobi|Android|iPhone|iPad|iPod/i;
+/** the visitor's country, which the Worker passes on from Cloudflare (two letters, or '') */
+const countryOf = (req: Request): string => { const c = (req.headers.get('X-WT-Country') ?? '').toUpperCase(); return /^[A-Z0-9]{2}$/.test(c) && c !== 'XX' ? c : ''; };
 const MAX_PICK = 1000, MAX_CFG = 2000, MAX_ROSTER = 4000, MAX_RES = 4000, MAX_DM = 1000, MAX_TEV = 2000;
 /** while moving, the newest position is also saved to the attachment at most this often (so a wake doesn't lose it) */
 const MOVE_SAVE_MS = 5000;
@@ -34,6 +40,12 @@ interface Att {
     id: PlayerId; n: number; ip: string; hello: boolean; gone?: boolean;
     name: string; user: string; av: Avatar | null; zone: Zone; afk: boolean; guest: boolean; tier: DeviceTier;
     pid: string | null; acct: string; admin: boolean; forcedName: string;
+    /** admin powers: vanished from town, showing the admin badge, frozen in place by an admin */
+    hid: boolean; badge: boolean; frozen: boolean;
+    /** for the analytics: when they got in (ms), their device key, on a phone or tablet, their country ('' unknown) */
+    at: number; vk: string; mob: boolean; cc: string;
+    /** for the analytics: where their time is going now (see DayStats.where), and since when (ms) */
+    wk: string; wt: number;
     /** the newest town movement payload */
     mv: Uint8Array | null;
 }
@@ -55,9 +67,9 @@ interface Party { id: string; leader: PlayerId; members: PlayerId[]; invited: Pl
 interface Ban { k: string; pid: string | null; ip: string | null; name: string; reason: string; at: number; until: number; kick: boolean }
 
 type Msg = Record<string, unknown>;
-type StoreKey = 'rooms' | 'parties' | 'bans' | 'mutes' | 'motd' | 'afails' | 'daily';
+type StoreKey = 'rooms' | 'parties' | 'bans' | 'mutes' | 'motd' | 'afails' | 'daily' | 'world';
 
-const ATT_KEYS = ['id', 'n', 'ip', 'hello', 'gone', 'name', 'user', 'av', 'zone', 'afk', 'guest', 'tier', 'pid', 'acct', 'admin', 'forcedName', 'mv'] as const;
+const ATT_KEYS = ['id', 'n', 'ip', 'hello', 'gone', 'name', 'user', 'av', 'zone', 'afk', 'guest', 'tier', 'pid', 'acct', 'admin', 'forcedName', 'mv', 'hid', 'badge', 'frozen', 'at', 'vk', 'mob', 'cc', 'wk', 'wt'] as const;
 const isTier = (v: unknown): v is DeviceTier => v === 0 || v === 1 || v === 2;
 const rk = (g: GameId, id: string): string => g + ':' + id;
 const without = <T>(a: T[], x: T): T[] => a.filter(v => v !== x);
@@ -82,6 +94,9 @@ export class World extends DurableObject<Env> {
     private mutes: Record<string, number> = {};
     private motd = '';
     private afails: Record<string, { n: number; t: number }> = {};
+    /** what admins set for everyone: a world event (gravity, speed, jump) and the town clock */
+    private worldEv = { grav: 1, speed: 1, jump: 1 };
+    private clock: { min: number; at: number; stop: boolean } | null = null;
     /** players whose movement changed since the last flush */
     private pending = new Set<PlayerId>();
     private flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -97,7 +112,7 @@ export class World extends DurableObject<Env> {
         // "ping" -> "pong" without waking the object (keeps connections alive, lets clients measure latency)
         ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
         void ctx.blockConcurrencyWhile(async () => {
-            const s = await ctx.storage.get<unknown>(['rooms', 'parties', 'bans', 'mutes', 'motd', 'afails', 'daily']);
+            const s = await ctx.storage.get<unknown>(['rooms', 'parties', 'bans', 'mutes', 'motd', 'afails', 'daily', 'world']);
             this.daily = new Daily(s.get('daily'));
             // the old game (same Worker, same storage) kept rooms as { game: { id: room } }: those are left behind
             const saved = s.get('rooms');
@@ -107,6 +122,9 @@ export class World extends DurableObject<Env> {
             this.mutes = (s.get('mutes') as Record<string, number> | undefined) ?? {};
             this.motd = (s.get('motd') as string | undefined) ?? '';
             this.afails = (s.get('afails') as Record<string, { n: number; t: number }> | undefined) ?? {};
+            const wd = s.get('world') as { ev?: World['worldEv']; clock?: World['clock'] } | undefined;
+            if (wd?.ev) this.worldEv = wd.ev;
+            this.clock = wd?.clock ?? null;
             // the players: from the sockets that are still open (this runs again after every wake)
             for (const ws of ctx.getWebSockets()) this.adopt(ws);
             this.pruneAfterWake();
@@ -125,7 +143,8 @@ export class World extends DurableObject<Env> {
         while (this.players.has(id)) id = randHex(4);
         const p: Player = {
             ws: server, id, n: this.freeN(), ip: ipOf(req), hello: false,
-            name: '', user: '', av: null, zone: 'town', afk: false, guest: true, tier: 0, pid: null, acct: '', admin: false, forcedName: '', mv: null,
+            name: '', user: '', av: null, zone: 'town', afk: false, guest: true, tier: 0, pid: null, acct: '', admin: false, forcedName: '', mv: null, hid: false, badge: false, frozen: false,
+            at: 0, vk: '', mob: MOBILE_RE.test(req.headers.get('User-Agent') ?? ''), cc: countryOf(req), wk: '', wt: 0,
             helloing: false, chatT: 0, muteNote: 0, aloginT: 0, rateT: 0, rateN: 0, mvSavedT: 0,
         };
         this.players.set(id, p); this.bySock.set(server, p);
@@ -175,7 +194,9 @@ export class World extends DurableObject<Env> {
         for (const p of this.players.values()) if (p.hello && p !== except) this.send(p, s);
     }
     private sendMany(ids: Iterable<PlayerId>, msg: S2C): void { const s = JSON.stringify(msg); for (const id of ids) this.sendTo(id, s); }
-    private pub(p: Player): PublicPlayer { return { id: p.id, n: p.n, name: p.name, user: p.user, av: p.av, zone: p.zone, afk: p.afk, guest: p.guest, tier: p.tier }; }
+    private pub(p: Player): PublicPlayer {
+        return { id: p.id, n: p.n, name: p.name, user: p.user, av: p.av, zone: p.zone, afk: p.afk, guest: p.guest, tier: p.tier, ...(p.hid ? { hid: true } : {}), ...(p.admin && p.badge ? { adm: true } : {}) };
+    }
 
     // ---------- storage: written once per changed key, after the current message ----------
     private mark(k: StoreKey): void {
@@ -185,7 +206,7 @@ export class World extends DurableObject<Env> {
     private writeDirty(): void {
         const keys = [...this.dirty]; this.dirty.clear();
         const out: Record<string, unknown> = {};
-        for (const k of keys) out[k] = k === 'rooms' ? [...this.rooms.values()] : k === 'parties' ? this.parties : k === 'bans' ? this.bans : k === 'mutes' ? this.mutes : k === 'motd' ? this.motd : k === 'daily' ? this.daily.save() : this.afails;
+        for (const k of keys) out[k] = k === 'rooms' ? [...this.rooms.values()] : k === 'parties' ? this.parties : k === 'bans' ? this.bans : k === 'mutes' ? this.mutes : k === 'motd' ? this.motd : k === 'daily' ? this.daily.save() : k === 'world' ? { ev: this.worldEv, clock: this.clock } : this.afails;
         void this.ctx.storage.put(out);
     }
     /** save the daily counts: right away, or at most once a minute */
@@ -249,6 +270,12 @@ export class World extends DurableObject<Env> {
         this.players.delete(p.id); this.bySock.delete(p.ws); this.pending.delete(p.id);
         if (was) {
             this.onlineN = this.helloed().length;
+            this.settle(p, Date.now());
+            if (p.at) {
+                const now = Date.now(), secs = Math.min(MAX_SESSION_SECS, Math.max(0, now - p.at) / 1000);
+                this.daily.leave(now, secs); this.touchDaily(now);
+                if (p.vk) void visitEnd(this.env.DB, p.vk, now, secs).catch((e: unknown) => console.warn('visit end failed', e));
+            }
             this.leaveRoom(p.id);
             this.leaveParty(p.id);
             for (const P of Object.values(this.parties)) if (P.invited.includes(p.id)) {
@@ -270,9 +297,12 @@ export class World extends DurableObject<Env> {
             return;
         }
         // logged in: the account decides your username and player key · otherwise you're a guest
-        const [acct, ice] = await Promise.all([
+        // the visit is counted per device key (see visits.ts), alongside the other lookups so joining doesn't wait longer
+        const vk = str(m.pid, 40), t0 = Date.now();
+        const [acct, ice, vis] = await Promise.all([
             m.tok ? acctFromToken(this.env.DB, m.tok).catch(() => null) : Promise.resolve(null),
             iceServers(this.env),
+            vk ? ensureSchema(this.env.DB).then(() => visitStart(this.env.DB, vk, t0)).catch((e: unknown) => { console.warn('visit start failed', e); return null; }) : Promise.resolve(null),
         ]);
         if (p.gone) return;
         p.guest = !acct; p.acct = acct ? acct.u : '';
@@ -295,9 +325,12 @@ export class World extends DurableObject<Env> {
         p.av = isObj(m.av) && jsonLen(m.av) <= MAX_AVATAR_JSON ? { ...(m.av as Avatar), name: p.name, user: p.user } : null;
         p.tier = isTier(m.tier) ? m.tier : 0;
         p.zone = 'town'; p.hello = true; p.helloing = false;
+        p.at = Date.now(); p.vk = vk; p.wk = 'town'; p.wt = p.at;
         this.saveAtt(p);
         this.onlineN = this.helloed().length;
-        this.daily.join(Date.now(), p.pid, p.acct, this.onlineN); this.touchDaily(Date.now(), true);
+        this.daily.join(p.at, p.pid, p.acct, this.onlineN);
+        if (vis?.visit) this.daily.visit(p.at, vis.fresh, p.mob, p.cc);
+        this.touchDaily(p.at, true);
         const others = this.helloed().filter(o => o !== p);
         this.send(p, {
             t: 'welcome', v: PROTO, id: p.id, n: p.n,
@@ -309,6 +342,11 @@ export class World extends DurableObject<Env> {
         try { p.ws.send(encodeMoveDown(others.filter(o => o.zone === 'town' && o.mv).map(o => ({ n: o.n, payload: o.mv! })))); } catch { /* closing */ }
         if (renamed) this.send(p, { t: 'rename', name: p.name, user: p.user, filter: true });
         this.broadcast({ t: 'join', p: this.pub(p) }, p);
+        // what admins set for everyone
+        const ev = this.worldEv;
+        if (ev.grav !== 1 || ev.speed !== 1 || ev.jump !== 1) this.send(p, { t: 'afx', k: 'world', ...ev });
+        if (this.clock) this.send(p, { t: 'afx', k: 'time', min: this.clockNow(Date.now()), stop: this.clock.stop });
+        if (p.frozen) this.send(p, { t: 'afx', k: 'freeze', on: true });
     }
 
     private handle(p: Player, m: Msg, now: number): void {
@@ -319,6 +357,7 @@ export class World extends DurableObject<Env> {
                 if (now - p.chatT < CHAT_GAP) return;
                 if (this.muteCheck(p, now)) return;
                 p.chatT = now;
+                this.daily.chat(now);
                 if (m.t === 'chat') { this.broadcast({ t: 'chat', id: p.id, text }, p); return; }
                 const P = this.partyOf(p.id);
                 if (!P) { this.send(p, { t: 'perr', e: 'You\'re not in a party' }); return; }
@@ -342,6 +381,7 @@ export class World extends DurableObject<Env> {
                 if (z === p.zone) return;
                 p.zone = z;
                 if (z !== 'town') { p.mv = null; this.pending.delete(p.id); }
+                this.track(p, now);
                 this.saveAtt(p);
                 this.broadcast({ t: 'pzone', id: p.id, z }, p);
                 return;
@@ -460,7 +500,7 @@ export class World extends DurableObject<Env> {
     private flush(): void {
         this.flushTimer = null;
         const moved: Player[] = [];
-        for (const id of this.pending) { const q = this.players.get(id); if (q?.hello && q.zone === 'town' && q.mv) moved.push(q); }
+        for (const id of this.pending) { const q = this.players.get(id); if (q?.hello && q.zone === 'town' && q.mv && !q.hid) moved.push(q); }
         this.pending.clear();
         if (!moved.length) return;
         const all = encodeMoveDown(moved.map(q => ({ n: q.n, payload: q.mv! })));
@@ -557,7 +597,36 @@ export class World extends DurableObject<Env> {
     private summary(R: Room): RoomSummary { return { id: R.id, g: R.g, state: R.state, host: R.host, members: R.members, waiting: R.waiting, watchers: R.watchers.length, cfg: R.cfg, at: R.at }; }
     private allRooms(): RoomSummary[] { return [...this.rooms.values()].map(R => this.summary(R)); }
     private peers(R: Room): PlayerId[] { return [...R.members, ...R.waiting, ...R.watchers]; }
-    private reindex(): void { this.roomIdx.clear(); for (const R of this.rooms.values()) for (const id of this.peers(R)) this.roomIdx.set(id, R); }
+    private reindex(): void {
+        this.roomIdx.clear();
+        for (const R of this.rooms.values()) for (const id of this.peers(R)) this.roomIdx.set(id, R);
+        // rooms changed: whoever moved between town, a lobby, a match and watching starts counting the new place
+        const now = Date.now();
+        for (const p of this.helloed()) this.track(p, now);
+    }
+
+    // ---------- where time goes (the analytics' DayStats.where) ----------
+    /** the place a player's time is going now */
+    private whereOf(p: Player): string {
+        const R = this.roomIdx.get(p.id);
+        if (R) return R.watchers.includes(p.id) ? `watch:${R.g}` : R.state === 'playing' && R.members.includes(p.id) ? `play:${R.g}` : `lobby:${R.g}`;
+        return p.zone === 'town' ? 'town' : `play:${p.zone}`;   // a game played alone, without a room
+    }
+    /** count the time since `wt` toward where they were */
+    private settle(p: Player, now: number): void {
+        if (!p.wk || !p.wt) return;
+        this.daily.where(now, p.wk, Math.min(MAX_SESSION_SECS, Math.max(0, now - p.wt) / 1000));
+        p.wt = now;
+    }
+    /** if they've moved to another place: count the time where they were, and start counting the new place */
+    private track(p: Player, now: number): void {
+        if (!p.at) return;
+        const k = this.whereOf(p);
+        if (k === p.wk) return;
+        this.settle(p, now);
+        p.wk = k; p.wt = now;
+        this.saveAtt(p);
+    }
     private sendRoom(R: Room): void { this.sendMany(this.peers(R), { t: 'room', r: this.view(R) }); }
     /** something about rooms changed: the room's people get it, everyone gets the list, and it's saved */
     private roomChanged(R: Room | null): void {
@@ -668,6 +737,11 @@ export class World extends DurableObject<Env> {
         this.roomChanged(alive ? R : null);
     }
 
+    /** an admin vanished, came back, or showed the badge: everyone else hears */
+    private flagsChanged(p: Player): void {
+        this.broadcast({ t: 'pflag', id: p.id, hid: !!p.hid, adm: !!(p.admin && p.badge) }, p);
+    }
+
     // ---------- moderation ----------
     private banFor(p: Player): Ban | null {
         const now = Date.now(), n = this.bans.length;
@@ -686,24 +760,36 @@ export class World extends DurableObject<Env> {
         if (now - p.muteNote > 3000) { p.muteNote = now; this.send(p, { t: 'sys', text: `You're muted for ${Math.ceil((u - now) / 60000)} more minute${u - now > 60000 ? 's' : ''}` }); }
         return true;
     }
-    private adminState(): AdminState {
+    /** the clock an admin set, moved on to now (2 game minutes a real second, like the town's own clock) */
+    private clockNow(now: number): number {
+        const c = this.clock; if (!c) return 0;
+        return Math.floor((c.min + (c.stop ? 0 : (now - c.at) / 1000 * 2)) % 1440);
+    }
+    private adminState(me?: Player): AdminState {
         const now = Date.now();
         this.bans = this.bans.filter(b => !b.until || b.until > now);
         return {
             motd: this.motd, online: this.helloed().length,
             bans: this.bans.map(b => ({ k: b.k, name: b.name, until: b.until, reason: b.reason, at: b.at, net: !!b.ip, kick: b.kick })),
-            players: this.helloed().map(p => ({ id: p.id, name: p.name, user: p.user, zone: p.zone, muted: this.mutedFor(p), admin: p.admin, acct: p.acct })),
+            players: this.helloed().map(p => ({ id: p.id, name: p.name, user: p.user, zone: p.zone, muted: this.mutedFor(p), admin: p.admin, acct: p.acct, frozen: !!p.frozen })),
+            you: { hid: !!me?.hid, badge: !!me?.badge },
+            world: { ...this.worldEv },
+            clock: this.clock ? { min: this.clockNow(now), stop: this.clock.stop } : null,
         };
     }
     /** the analytics tab: what the World counted, the accounts in D1, and TURN */
     private async adminStats(now: number): Promise<AdminStats> {
         const zones: Record<string, number> = {};
         for (const p of this.helloed()) zones[p.zone] = (zones[p.zone] ?? 0) + 1;
-        const [accounts, turn] = await Promise.all([
+        // count everyone's time so far, so the numbers are up to date
+        for (const p of this.helloed()) if (p.wk && p.wt) { this.settle(p, now); this.saveAtt(p); }
+        this.touchDaily(now);
+        const [accounts, visitors, turn] = await Promise.all([
             adminAccountStats(this.env.DB, now).catch((e: unknown) => { console.warn('admin stats: accounts failed', e); return null; }),
+            ensureSchema(this.env.DB).then(() => visitorStats(this.env.DB, now)).catch((e: unknown) => { console.warn('admin stats: visitors failed', e); return null; }),
             turnReport(this.env, now),
         ]);
-        return { now, online: this.onlineN, zones, days: this.daily.last(30, now), accounts, turn };
+        return { now, online: this.onlineN, zones, days: this.daily.last(30, now), all: this.daily.allTime(), accounts, visitors, turn };
     }
     private async checkPassword(pw: unknown): Promise<boolean> {
         const want = this.env.ADMIN_PASSWORD; if (!want || typeof pw !== 'string' || !pw) return false;
@@ -720,7 +806,7 @@ export class World extends DurableObject<Env> {
         if (await this.checkPassword(pw)) {
             if (this.afails[key]) { delete this.afails[key]; this.mark('afails'); }
             p.admin = true; this.saveAtt(p);
-            this.send(p, { t: 'admin', ok: true, state: this.adminState() });
+            this.send(p, { t: 'admin', ok: true, state: this.adminState(p) });
             return;
         }
         f = this.afails[key] = { n: (f?.n ?? 0) + 1, t: now }; this.mark('afails');
@@ -731,7 +817,7 @@ export class World extends DurableObject<Env> {
     private async adminAct(me: Player, m: Msg): Promise<void> {
         const now = Date.now();
         const tp = typeof m.id === 'string' ? this.players.get(m.id) : undefined;
-        const reply = (note: string): void => this.send(me, { t: 'admin', ok: true, note, state: this.adminState() });
+        const reply = (note: string): void => this.send(me, { t: 'admin', ok: true, note, state: this.adminState(me) });
         switch (m.a) {
             case 'state': reply(''); return;
             case 'stats': this.send(me, { t: 'admin', ok: true, stats: await this.adminStats(now) }); return;
@@ -788,7 +874,119 @@ export class World extends DurableObject<Env> {
                 reply(a ? `@${a.u} · Gmail: ${a.em || 'none'}${a.em ? (a.emv ? ' (verified)' : ' (not verified)') : ''} · joined ${day(a.created)} · last seen ${day(a.last || a.created)}${a.locked ? ' · locked' : ''}` : 'No account called that');
                 return;
             }
-            case 'logout': me.admin = false; this.saveAtt(me); this.send(me, { t: 'admin', ok: false, out: true }); return;
+            // the community center (the Community tab): each answer carries the boards as they are now
+            case 'board': case 'sok': case 'sno': case 'adpost': case 'addel': {
+                const db = this.env.DB;
+                let note = '';
+                try {
+                    await ensureSchema(db);
+                    if (m.a === 'sok') note = await approve(db, m.id) || 'Approved · it\'s on the voting board';
+                    else if (m.a === 'sno') note = await removeSuggestion(db, m.id) || 'Suggestion removed';
+                    else if (m.a === 'adpost') note = await postAd(db, m.title, m.text, m.tone) || 'Ad pinned to the board';
+                    else if (m.a === 'addel') note = await removeAd(db, m.id) || 'Ad taken down';
+                    this.send(me, { t: 'admin', ok: true, board: await adminBoard(db), ...(note ? { note } : {}) });
+                } catch (e) {
+                    console.warn('admin community', e);
+                    this.send(me, { t: 'admin', ok: true, note: 'The community boards didn\'t load · try again' });
+                }
+                return;
+            }
+            // ---------- powers ----------
+            case 'wobux': {   // give (or take) Wobux: to an online player's account (id), or to a username (u)
+                const u = tp ? tp.acct : str(m.u, 16);
+                const delta = Math.trunc(Number(m.n) || 0);
+                if (!u) { reply(tp ? `${tp.name} is a guest · guests can't hold Wobux` : 'Type a username'); return; }
+                if (!delta) { reply('Type how many'); return; }
+                const r = await giveWobux(this.env.DB, u, delta).catch((e: unknown) => { console.warn('admin wobux', e); return undefined; });
+                if (r === undefined) { reply('That didn\'t work · try again'); return; }
+                if (!r) { reply('No account called that'); return; }
+                for (const q of this.helloed()) if (q.acct && q.acct.toLowerCase() === r.u.toLowerCase()) this.send(q, { t: 'afx', k: 'wobux', n: r.n, delta });
+                reply(`${delta > 0 ? 'Gave' : 'Took'} ${Math.abs(delta).toLocaleString('en-US')} Wobux ${delta > 0 ? 'to' : 'from'} @${r.u} · they have ${r.n.toLocaleString('en-US')} now`);
+                return;
+            }
+            case 'freeze': {   // id = one player, or '*' = everyone but admins
+                const on = !!m.on;
+                const who = m.id === '*' ? this.helloed().filter(q => !q.admin) : tp?.hello ? [tp] : [];
+                if (!who.length) { reply(m.id === '*' ? 'Nobody to freeze' : ''); return; }
+                for (const q of who) { q.frozen = on; this.saveAtt(q); this.send(q, { t: 'afx', k: 'freeze', on }); }
+                reply(`${on ? 'Froze' : 'Unfroze'} ${m.id === '*' ? 'everyone' : who[0]!.name}`);
+                return;
+            }
+            case 'launch': case 'slay': {   // throw into the air / make fall apart: one player, or '*' = everyone but me
+                const who = m.id === '*' ? this.helloed().filter(q => q !== me && q.zone === 'town') : tp?.hello ? [tp] : [];
+                const power = Math.max(0.3, Math.min(4, Number(m.power) || 1));
+                for (const q of who) this.send(q, m.a === 'launch' ? { t: 'afx', k: 'launch', power } : { t: 'afx', k: 'slay' });
+                reply(who.length ? `${m.a === 'launch' ? 'Launched' : 'Respawned'} ${m.id === '*' ? `${who.length} player${who.length === 1 ? '' : 's'}` : who[0]!.name}` : 'Nobody in town to do that to');
+                return;
+            }
+            case 'bringall': {   // everyone in town to where the admin stands, in a ring around them
+                const x = Number(m.x), y = Number(m.y), z = Number(m.z);
+                if (![x, y, z].every(Number.isFinite)) return;
+                const who = this.helloed().filter(q => q !== me && q.zone === 'town');
+                who.forEach((q, i) => { const a = i / Math.max(1, who.length) * Math.PI * 2, r = 5 + Math.floor(i / 12) * 3; this.send(q, { t: 'tp', x: x + Math.sin(a) * r, y, z: z + Math.cos(a) * r, by: me.name }); });
+                reply(`Brought ${who.length} player${who.length === 1 ? '' : 's'} to you`);
+                return;
+            }
+            case 'whisper': {   // a private note from the admin, shown big on their screen
+                const text = str(m.text, 200);
+                if (!tp?.hello || !text) return;
+                this.send(tp, { t: 'afx', k: 'note', text, by: me.name });
+                reply(`Sent to ${tp.name}`);
+                return;
+            }
+            case 'time': {   // set the town clock for everyone (and keep it for people who join later)
+                const min = Math.floor(Number(m.min));
+                if (m.clear) { this.clock = null; this.mark('world'); reply('Everyone\'s clock runs on its own again'); return; }
+                if (!Number.isFinite(min)) return;
+                this.clock = { min: ((min % 1440) + 1440) % 1440, at: now, stop: !!m.stop };
+                this.mark('world');
+                this.broadcast({ t: 'afx', k: 'time', min: this.clock.min, stop: this.clock.stop });
+                reply(`Set everyone's clock${this.clock.stop ? ' and stopped it' : ''}`);
+                return;
+            }
+            case 'world': {   // a world event: gravity, speed and jump for everyone
+                const k = (v: unknown, lo: number, hi: number): number => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n * 100) / 100)) : 1; };
+                this.worldEv = { grav: k(m.grav, 0.1, 3), speed: k(m.speed, 0.25, 5), jump: k(m.jump, 0.25, 5) };
+                this.mark('world');
+                this.broadcast({ t: 'afx', k: 'world', ...this.worldEv });
+                const ev = this.worldEv;
+                reply(ev.grav === 1 && ev.speed === 1 && ev.jump === 1 ? 'World back to normal' : 'World event on for everyone');
+                return;
+            }
+            case 'boom': {   // fireworks everyone sees
+                const x = Number(m.x), y = Number(m.y), z = Number(m.z);
+                if (![x, y, z].every(Number.isFinite)) return;
+                this.broadcast({ t: 'afx', k: 'boom', x, y, z });
+                reply('');
+                return;
+            }
+            case 'vanish': case 'badge': {
+                if (m.a === 'vanish') me.hid = !!m.on; else me.badge = !!m.on;
+                this.saveAtt(me);
+                this.flagsChanged(me);
+                // coming back: everyone gets where I am right away
+                if (m.a === 'vanish' && !me.hid && me.mv && me.zone === 'town') { this.pending.add(me.id); this.flushTimer ??= setTimeout(() => this.flush(), TOWN_FLUSH_MS); }
+                reply(m.a === 'vanish' ? (me.hid ? 'You\'re invisible in town' : 'You\'re visible again') : (me.badge ? 'Admin badge on' : 'Admin badge off'));
+                return;
+            }
+            case 'endroom': case 'closeroom': {   // end any match (back to its lobby), or close the room and send everyone in it back to town
+                const g = m.g;
+                const R = isGameId(g) ? this.rooms.get(rk(g, str(m.room, 12))) : undefined;
+                if (!R) { reply('That room is gone'); return; }
+                if (m.a === 'endroom') {
+                    if (R.state !== 'playing') { reply('That room isn\'t playing'); return; }
+                    this.endMatch(R, null); this.roomChanged(R);
+                    reply(`Ended the ${GAMES[R.g].name} match`); return;
+                }
+                for (const id of this.peers(R)) { this.sendTo(id, { t: 'sys', text: 'An admin closed this room' }); this.leaveRoom(id); }
+                reply(`Closed the ${GAMES[R.g].name} room`); return;
+            }
+            case 'logout': {
+                const showed = me.hid || me.badge;
+                me.admin = false; me.hid = false; me.badge = false; this.saveAtt(me);
+                if (showed) this.flagsChanged(me);
+                this.send(me, { t: 'admin', ok: false, out: true }); return;
+            }
         }
     }
 }

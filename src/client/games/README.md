@@ -69,6 +69,13 @@ server in between, so send as often as the game needs.
 - **Clocks:** `ctx.room.at` is when the match started on the server clock and `ctx.net.serverNow()`
   is that clock now. Use them to line up countdowns for late joiners and watchers.
 
+## Admin cheats
+
+Give the match a `cheats()` method returning `Cheat[]` (`types.ts`): toggles (with `on()`) and one-off
+buttons. The admin panel's Powers tab lists them while you play. They must work alone and as the sim;
+leave out (or say so in `hint`) the ones that need the sim when `!ctx.isSim()`, and return `[]` when
+watching. Most games keep them in a `cheats.ts` next to the match.
+
 ## Engine notes that weren't obvious
 
 - **Scene brightness:** give your scene `exposure(): number` and the engine applies it every frame.

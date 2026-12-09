@@ -21,11 +21,13 @@ the reference for behaviour and content. Comments here that mention `build/...` 
     net/         WebSocket connection, rooms, parties, accounts, the WebRTC mesh. No React, no three.js.
     engine/      renderer, loop, scenes, input (keyboard, mouse, touch), sound, quality, avatars, characters.
     town/        the town scene: world, seats, day and night, remote players,
-                 vehicles/ (cars, passengers, the plane) and tv/ (Wobble TV at the Jelly Bar).
+                 vehicles/ (cars, passengers, the plane), tv/ (Wobble TV at the Jelly Bar) and
+                 community.ts (the Community Center, in the middle of the shop row; the UI passes in what its boards open).
     games/       the minigame framework and one folder per minigame (each is its own lazy chunk).
     state/       zustand vanilla stores: the only thing the engine/net and the UI share.
     styles/      kit.css: the one look (tokens and .wk-* classes) every screen and HUD is built from.
-    ui/          React: main menu, pause screen, chat, lobbies, HUD, settings, the locker.
+    ui/          React: main menu (with What's New), pause screen, chat, lobbies, HUD, settings, the locker,
+                 the Community Center screen, Wobux.
   e2e/           Playwright smoke tests.
 ```
 
@@ -47,6 +49,38 @@ One Worker (`src/server/index.ts`):
 
 `World` uses the WebSocket Hibernation API and holds presence, chat, parties, rooms and admin. It
 never sees match gameplay.
+
+### The Community Center and Wobux
+
+Both live in D1 (`src/server/community.ts`). Players read the boards and vote over HTTP
+(`/api/board`, `/api/suggest`, `/api/vote`). An idea waits in the suggestion box (`pending`) until an
+admin approves it onto the vote board (`open`). Admins act through the World's admin connection
+(`board`, `sok`, `sno`, `adpost`, `addel`), so the password check stays in one place. Wobux are a
+balance in the `wallet` table, shown in every account view. Nothing grants them yet, and `save`
+can't change them.
+
+### Analytics
+
+The admin panel's Analytics tab gets everything in one `stats` reply. The World counts each UTC day
+in its own storage (`src/server/daily.ts`, 35 days kept) and keeps all-time totals alongside.
+Different players, visits, returning players and time played come from the `visitors` table in D1
+(`src/server/visits.ts`), one row per device key. A visit starts when someone connects who wasn't
+connected in the last 30 minutes. The Worker passes each visitor's country to the World in the
+`X-WT-Country` header.
+Time is also split by place (`DayStats.where`): town, a game's lobby, a match, or watching one. The
+World banks a player's time whenever rooms change (`reindex`), their zone changes, or they leave.
+
+### Admin powers
+
+Type `/admin` in chat and log in with the password; the panel opens on **Powers**. The switches an admin
+flips for themselves (fly, noclip, god mode, speed, jump, gravity, size, game speed, the free camera, hide
+the HUD, collision boxes) live in `client/state/powers.ts`; the town reads them every step, the engine has
+`timeScale` and `freecam`, and `ui/admin/powers.ts` holds the glue and the admin keys (` panel, F fly,
+N noclip, T teleport to the mouse, F2 free camera, F4 HUD). Powers over other players go through the World
+(`wobux`, `freeze`, `launch`, `slay`, `bringall`, `whisper`, `time`, `world`, `boom`, `vanish`,
+`badge`, `endroom`, `closeroom`), which sends the player an `afx` message (or everyone a `pflag`).
+The clock and the world event are kept in storage so people who join later get them. A minigame offers its
+own cheats with `Match.cheats()` (see `games/README.md`).
 
 ### Why it's shaped this way (free-plan budget)
 

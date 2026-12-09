@@ -19,7 +19,7 @@ import { STAGE_INFO } from './info';
 import type { Fighter, Inp, Seg, V3 } from './model';
 import { decodeState, encodeState } from './netcode';
 import { buildRoster, champOf, modeOf, normCfg, RESULTS_AT, RESULTS_FOR, shuffle, type BrawlCfg } from './rules';
-import { Brawl } from './sim';
+import { Brawl, noCheats } from './sim';
 import { brawlSound } from './sound';
 import { buildStage, LIGHTS, makeEnv, sunDir, type StageMeshes } from './stages';
 import { stageData } from './stagedata';
@@ -49,6 +49,8 @@ export class BrawlMatch implements Scene {
     readonly scene = new THREE.Scene();
     readonly camera = new THREE.PerspectiveCamera(70, 1, 0.1, 2000);
     sim!: Brawl;
+    /** the admin powers switched on; every new sim (a rematch) gets the same ones */
+    readonly cheat = noCheats();
     private engine: Engine | null = null;
     private cfg: BrawlCfg;
     private fx: BrawlFx | null = null;
@@ -132,6 +134,7 @@ export class BrawlMatch implements Scene {
             now: () => performance.now(),
             used: () => { this.buf = null; },
         });
+        this.sim.cheat = this.cheat;
         this.sim.playerInput = (f) => this.playerInput(f);
     }
 
@@ -696,6 +699,7 @@ export class BrawlMatch implements Scene {
         this.scene.environment = null; this.env?.dispose(); this.env = null;
         this.sun.shadow.map?.dispose();
         resetBrawlHud();
+        Object.assign(this.cheat, noCheats());
         brawlActions.lockMouse = brawlActions.main = brawlActions.alt = brawlActions.leave = brawlActions.watchCam = () => {};
         brawlActions.watchNext = () => {};
     }

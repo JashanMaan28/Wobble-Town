@@ -1,0 +1,67 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Wobble Defense · Unit Lab</title>
+<style>
+:root{--ink:#e9f1ff;--dim:#9fb0cc;--panel:#101a2ecc;--edge:#ffffff1f;--hi:#ffd43b;--ok:#69db7c;--bad:#ff6b6b}
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;font:13px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:#0b1220;user-select:none}
+canvas{display:block}
+.panel{position:fixed;background:var(--panel);backdrop-filter:blur(8px);border:1px solid var(--edge);border-radius:12px;padding:10px;box-shadow:0 8px 30px #0006}
+h2{margin:2px 0 8px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);display:flex;justify-content:space-between;align-items:center}
+h2 b{color:var(--hi);letter-spacing:0;text-transform:none;font-size:13px}
+#top{top:10px;left:50%;transform:translateX(-50%);display:flex;gap:10px;align-items:center;padding:7px 10px;white-space:nowrap}
+#top .title{font-weight:800;font-size:15px;letter-spacing:.02em;margin-right:4px}
+#top .title span{color:var(--hi)}
+#left{top:10px;left:10px;width:268px;bottom:10px;display:flex;flex-direction:column;gap:10px;overflow:auto}
+#right{top:10px;right:10px;width:300px;bottom:10px;display:flex;flex-direction:column;gap:10px;overflow:auto}
+.sec{border-top:1px solid var(--edge);padding-top:8px}
+.sec:first-child{border-top:0;padding-top:0}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.chip{border:1px solid var(--edge);border-radius:8px;padding:5px 4px 4px;background:#ffffff0d;cursor:pointer;text-align:center;font-size:11px;line-height:1.15;position:relative;min-height:46px}
+.chip:hover{background:#ffffff1f}
+.chip.on{outline:2px solid var(--hi);background:#ffd43b22}
+.chip .sw{width:18px;height:18px;border-radius:5px;margin:0 auto 3px;border:2px solid #0004}
+.chip .tag{position:absolute;top:2px;right:4px;font-size:9px;opacity:.75}
+.chip small{display:block;color:var(--dim);font-size:9px}
+button{font:inherit;color:#13203a;padding:5px 9px;border:0;border-radius:7px;background:#e9f1ff;cursor:pointer;font-weight:600}
+button:hover{background:var(--hi)}
+button.ghost{background:#ffffff14;color:var(--ink);border:1px solid var(--edge)}
+button.ghost:hover{background:#ffffff2a}
+button.on{background:var(--hi);color:#13203a}
+button.warn{background:#ff8787}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:5px 0}
+.row label{display:flex;gap:5px;align-items:center;cursor:pointer}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:12px}
+.kv span:nth-child(odd){color:var(--dim)}
+input[type=range]{width:110px;accent-color:var(--hi)}
+select{font:inherit;background:#0e1830;color:var(--ink);border:1px solid var(--edge);border-radius:6px;padding:3px 5px}
+.val{min-width:34px;display:inline-block;color:var(--hi);font-variant-numeric:tabular-nums}
+#meter .bar{position:relative;height:20px;margin:3px 0;border-radius:6px;background:#ffffff10;overflow:hidden;cursor:pointer}
+#meter .bar i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#4dabf7,#b06cff)}
+#meter .bar span{position:relative;padding:0 7px;line-height:20px;display:flex;justify-content:space-between;font-size:12px;text-shadow:0 1px 2px #000a}
+#card .name{font-size:16px;font-weight:800}
+#card .sub{color:var(--dim);font-size:11px;margin-bottom:6px}
+#card .lv{display:flex;gap:4px;margin:6px 0}
+#card .lv b{flex:1;height:8px;border-radius:3px;background:#ffffff22}
+#card .lv b.on{background:var(--hi)}
+#hint{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);padding:6px 12px;font-size:12px;color:var(--dim);white-space:nowrap}
+#hint kbd{background:#ffffff1c;border-radius:4px;padding:0 5px;color:var(--ink);font:inherit}
+#toast{position:fixed;top:62px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:9px;background:#13203aee;border:1px solid var(--edge);opacity:0;transition:opacity .2s;pointer-events:none;font-weight:600}
+#toast.show{opacity:1}
+#nums{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#nums div{position:absolute;font-weight:900;font-size:15px;color:#fff;text-shadow:0 0 3px #000,0 2px 0 #000;transform:translate(-50%,-50%);white-space:nowrap}
+#nums div.big{color:var(--hi);font-size:19px}
+#nums div.kill{color:var(--bad);font-size:13px}
+.stat{display:flex;gap:14px;font-variant-numeric:tabular-nums}
+.stat div{display:flex;flex-direction:column;align-items:center;font-size:16px;font-weight:800}
+.stat small{font-size:9px;font-weight:600;letter-spacing:.1em;color:var(--dim);text-transform:uppercase}
+.muted{color:var(--dim);font-size:11px}
+</style></head>
+<body>
+<div id="nums"></div>
+<div id="top" class="panel"></div>
+<div id="left" class="panel"></div>
+<div id="right" class="panel"></div>
+<div id="hint" class="panel"></div>
+<div id="toast"></div>
+<script type="module" src="./unit-lab.ts"></script>
+</body></html>

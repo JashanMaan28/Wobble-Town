@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { Bloom } from './bloom';
 import { MAX_STEPS, STEP_DT } from './constants';
+import { FreeCam } from './freecam';
 import { Input, type Off } from './input';
 import { FixedStep } from './loop';
 import { PerfGovernor, QUALITY, guessDevice, isTouchDevice, pixelRatioFor, readDeviceInfo, type DeviceGuess, type QualitySpec, type QualityTier } from './quality';
@@ -75,6 +76,10 @@ export interface Engine {
     stop(): void;
     /** frames drawn so far */
     readonly frames: number;
+    /** how fast the game runs (admin slow motion / fast forward): 1 = normal, kept between 0.05 and 4 */
+    timeScale: number;
+    /** the admin free camera: while it's active, every frame is drawn from it */
+    readonly freecam: FreeCam;
     dispose(): void;
 }
 
@@ -106,6 +111,8 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
     const loop = new FixedStep(STEP_DT, MAX_STEPS);
     const governor = new PerfGovernor(settings().autoRes ? settings().perfPR : 99);
     const frameFns = new Set<(dt: number) => void>();
+    const freecam = new FreeCam(canvas);
+    let timeScale = 1;
     let active: Scene | null = null;
     let raf = 0, running = false, last = 0, simTime = 0, frames = 0, fpsN = 0, fpsT = 0, w = 1, h = 1;
     let quality: QualityTier = settings().quality;
@@ -142,15 +149,17 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
         if (!running) return;
         raf = requestAnimationFrame(frame);
         const raw = now - last;
-        const dt = Math.min(0.1, Math.max(0, raw / 1000));
+        const realDt = Math.min(0.1, Math.max(0, raw / 1000));
+        const dt = realDt * timeScale;
         last = now;
-        input.beginFrame(dt);
+        input.beginFrame(realDt);
         const n = loop.advance(dt);
         const sc = active;
         if (sc) {
             for (let i = 0; i < n; i++) { sc.fixedUpdate(STEP_DT); simTime += STEP_DT; input.endStep(); }
             sc.update(dt, loop.alpha);
         }
+        freecam.update(realDt);
         for (const fn of frameFns) fn(dt);
         // performance: the far plane stops at the fog's end, and the resolution or quality steps down on slow frames
         const s = settings();
@@ -168,10 +177,13 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
                 if (Math.abs(sc.camera.far - f) > 0.5) { sc.camera.far = f; sc.camera.updateProjectionMatrix(); }
             }
             if (sc.exposure) renderer.toneMappingExposure = sc.exposure();
+            const fly = freecam.active;
+            if (fly) freecam.apply(sc.camera, w / h);
             const bp = !sc.render && QUALITY[quality].bloom && bloom.supported && sc.bloom ? sc.bloom() : null;
             if (sc.render) sc.render(renderer, w, h);
             else if (bp) bloom.render(sc.scene, sc.camera, bp[0], bp[1]);
             else { renderer.setRenderTarget(null); renderer.clear(); renderer.render(sc.scene, sc.camera); }
+            if (fly) freecam.restore(sc.camera);
         } else { renderer.setRenderTarget(null); renderer.clear(); }
         input.endFrame();
         frames++; fpsN++; fpsT += dt;
@@ -228,6 +240,9 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
         get width() { return w; },
         get height() { return h; },
         get frames() { return frames; },
+        get timeScale() { return timeScale; },
+        set timeScale(v: number) { timeScale = Number.isFinite(v) ? Math.max(0.05, Math.min(4, v)) : 1; },
+        freecam,
         setScene(s) {
             if (s === active) return;
             active?.exit();
@@ -254,7 +269,7 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
             window.removeEventListener('keydown', unlock, true);
             window.removeEventListener('resize', resize);
             document.removeEventListener('pointerlockchange', onLock);
-            input.dispose(); sound.dispose(); thumbnails.dispose(); bloom.dispose();
+            freecam.dispose(); input.dispose(); sound.dispose(); thumbnails.dispose(); bloom.dispose();
             renderer.dispose();
         },
     };

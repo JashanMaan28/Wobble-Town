@@ -446,6 +446,81 @@ describe('admin', () => {
         adm.send({ t: 'a', a: 'logout' });
         expect(await adm.next('admin', m => !!m.out)).toMatchObject({ ok: false, out: true });
     });
+
+    it('admin powers: Wobux, freeze, launch, bring everyone, the clock, world events, vanish and the badge, rooms', async () => {
+        const w = freshWorld();
+        const A = await account(), T = await account();
+        const [adm, wadm] = await Client.join(w, { tok: A.tok });
+        const [t, wt] = await Client.join(w, { tok: T.tok });
+        const [g] = await Client.join(w, {});
+        adm.send({ t: 'alogin', pw: 'test-admin-pw' });
+        const ok = await adm.next('admin');
+        expect(ok.state!.you).toEqual({ hid: false, badge: false });
+        expect(ok.state!.world).toEqual({ grav: 1, speed: 1, jump: 1 });
+        expect(ok.state!.clock).toBeNull();
+
+        // Wobux: to an online player (they hear), by username, and never below 0
+        adm.send({ t: 'a', a: 'wobux', id: wt.id, n: 250 });
+        expect(await t.next('afx')).toEqual({ t: 'afx', k: 'wobux', n: 250, delta: 250 });
+        expect((await adm.next('admin', m => !!m.note?.startsWith('Gave'))).note).toBe(`Gave 250 Wobux to @${T.u} · they have 250 now`);
+        adm.send({ t: 'a', a: 'wobux', u: T.u.toUpperCase(), n: -1000 });
+        expect(await t.next('afx')).toEqual({ t: 'afx', k: 'wobux', n: 0, delta: -1000 });
+        adm.send({ t: 'a', a: 'wobux', u: 'nobody_here_x', n: 5 });
+        expect((await adm.next('admin', m => m.note === 'No account called that')).ok).toBe(true);
+
+        // freeze one, then everyone (admins never), and it shows in the player list
+        adm.send({ t: 'a', a: 'freeze', id: wt.id, on: true });
+        expect(await t.next('afx')).toEqual({ t: 'afx', k: 'freeze', on: true });
+        expect((await adm.next('admin', m => !!m.note?.startsWith('Froze'))).state!.players.find(p => p.id === wt.id)!.frozen).toBe(true);
+        adm.send({ t: 'a', a: 'freeze', id: '*', on: false });
+        expect(await t.next('afx')).toEqual({ t: 'afx', k: 'freeze', on: false });
+        expect((await g.next('afx')).k).toBe('freeze');
+        await adm.none('afx', 100);
+
+        adm.send({ t: 'a', a: 'launch', id: wt.id, power: 9 });
+        expect(await t.next('afx')).toEqual({ t: 'afx', k: 'launch', power: 4 });
+        adm.send({ t: 'a', a: 'slay', id: '*' });
+        expect(await t.next('afx')).toEqual({ t: 'afx', k: 'slay' });
+        adm.send({ t: 'a', a: 'whisper', id: wt.id, text: 'hi there' });
+        expect(await t.next('afx')).toEqual({ t: 'afx', k: 'note', text: 'hi there', by: wadm.you.name });
+        adm.send({ t: 'a', a: 'bringall', x: 10, y: 1, z: 20 });
+        const tp = await t.next('tp');
+        expect(Math.hypot(tp.x - 10, tp.z - 20)).toBeCloseTo(5);
+        await adm.none('tp', 100);
+
+        // the clock and a world event reach everyone, and newcomers get them too
+        adm.send({ t: 'a', a: 'time', min: 1500, stop: true });
+        expect(await t.next('afx')).toEqual({ t: 'afx', k: 'time', min: 60, stop: true });
+        adm.send({ t: 'a', a: 'world', grav: 0.25, speed: 99, jump: 2 });
+        expect(await t.next('afx')).toEqual({ t: 'afx', k: 'world', grav: 0.25, speed: 5, jump: 2 });
+        const [late] = await Client.join(w, {});
+        expect(await late.next('afx')).toEqual({ t: 'afx', k: 'world', grav: 0.25, speed: 5, jump: 2 });
+        expect(await late.next('afx')).toEqual({ t: 'afx', k: 'time', min: 60, stop: true });
+
+        // vanish: others hear, my movement stops reaching them, newcomers see the flag; the badge too
+        adm.send({ t: 'a', a: 'vanish', on: true });
+        expect(await t.next('pflag')).toEqual({ t: 'pflag', id: wadm.id, hid: true, adm: false });
+        adm.send({ t: 'a', a: 'badge', on: true });
+        expect(await t.next('pflag')).toEqual({ t: 'pflag', id: wadm.id, hid: true, adm: true });
+        const [, wl2] = await Client.join(w, {});
+        expect(wl2.players.find(p => p.id === wadm.id)).toMatchObject({ hid: true, adm: true });
+        expect((await adm.next('admin', m => m.note === 'Admin badge on')).state!.you).toEqual({ hid: true, badge: true });
+
+        // rooms: end a match, close a room
+        t.send({ t: 'rjoin', g: 'kart' });
+        const r = (await t.next('room')).r!;
+        t.send({ t: 'rstart', roster: [] });
+        await t.next('rstart');
+        adm.send({ t: 'a', a: 'endroom', g: 'kart', room: r.id });
+        expect(await t.next('rend')).toEqual({ t: 'rend', res: null });
+        adm.send({ t: 'a', a: 'closeroom', g: 'kart', room: r.id });
+        expect(await t.next('room', m => m.r === null)).toEqual({ t: 'room', r: null });
+        expect((await adm.next('admin', m => !!m.note?.startsWith('Closed'))).ok).toBe(true);
+
+        // logging out drops the vanish and the badge
+        adm.send({ t: 'a', a: 'logout' });
+        expect(await t.next('pflag')).toEqual({ t: 'pflag', id: wadm.id, hid: false, adm: false });
+    });
 });
 
 describe('taking over the old game\'s storage', () => {
@@ -502,6 +577,66 @@ describe('admin analytics', () => {
         const [g] = await Client.join(w, {});
         g.send({ t: 'a', a: 'stats' });
         await g.none('admin', 100);
+    });
+
+    it('counts visits once per device, new players, phones, countries, chat and time played', async () => {
+        const w = freshWorld(), dev = 'dev-' + Math.random().toString(36).slice(2, 10);
+        const { tok } = await account();
+        const [adm] = await Client.join(w, { tok, pid: 'dev-' + Math.random().toString(36).slice(2, 10) });
+        // a new player on a phone in Canada
+        const phone = { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148', 'X-WT-Country': 'ca' };
+        const [a] = await Client.join(w, { pid: dev }, undefined, phone);
+        a.ws.close(); await sleep(50);
+        // the same device straight back (a reload): the same visit
+        const [b] = await Client.join(w, { pid: dev }, undefined, phone);
+        // a bad country header is ignored
+        await Client.join(w, {}, undefined, { 'X-WT-Country': 'Narnia' });
+        adm.send({ t: 'alogin', pw: 'test-admin-pw' });
+        expect((await adm.next('admin')).ok).toBe(true);
+        adm.send({ t: 'chat', text: 'hello town' });
+        await b.next('chat');
+        adm.send({ t: 'a', a: 'stats' });
+        const s = (await adm.next('admin', m => !!m.stats)).stats!;
+        const today = s.days.at(-1)!.s;
+        // the admin's visit and the phone's; the third client sent no device key, so it isn't a visitor
+        expect(today).toMatchObject({ visits: 2, newPlayers: 2, mobile: 1, countries: { CA: 1, '': 1 }, chat: 1, joins: 4 });
+        expect(today.playSecs).toBeGreaterThanOrEqual(0);
+        expect(s.all).toMatchObject({ since: s.days.at(-1)!.day, exactFrom: s.days.at(-1)!.day, visits: 2, chat: 1, peak: 3 });
+        expect(s.visitors!.total).toBeGreaterThanOrEqual(2);
+        expect(s.visitors!.active1d).toBeGreaterThanOrEqual(2);
+    });
+
+    it('splits time between town, game lobbies, matches and watching', async () => {
+        const w = freshWorld();
+        const { tok } = await account();
+        const [adm] = await Client.join(w, { tok });
+        const [a] = await Client.join(w, {});
+        const [b] = await Client.join(w, {});
+        await sleep(700);                                  // everyone in town
+        a.send({ t: 'rjoin', g: 'brawl', room: 'new' });
+        const r = (await a.next('room')).r!;
+        await sleep(700);                                  // a waits in the brawl lobby
+        a.send({ t: 'rstart', roster: [{ id: a.id }, { bot: 1 }] });
+        await a.next('rstart');
+        b.send({ t: 'rwatch', g: 'brawl', room: r.id });
+        await b.next('room');
+        await sleep(700);                                  // a plays, b watches
+        adm.send({ t: 'alogin', pw: 'test-admin-pw' });
+        await adm.next('admin');
+        adm.send({ t: 'a', a: 'stats' });
+        const s = (await adm.next('admin', m => !!m.stats)).stats!;
+        const where = s.days.at(-1)!.s.where;
+        expect(Object.keys(where).sort()).toEqual(['lobby:brawl', 'play:brawl', 'town', 'watch:brawl']);
+        expect(where['town']).toBeGreaterThanOrEqual(3);   // three players for at least 0.7 s, plus b until watching
+        expect(where['lobby:brawl']).toBeGreaterThanOrEqual(1);
+        expect(where['play:brawl']).toBeGreaterThanOrEqual(1);
+        expect(where['watch:brawl']).toBeGreaterThanOrEqual(1);
+        expect(s.all.where).toEqual(where);
+        // leaving counts the rest
+        a.ws.close(); await sleep(600);
+        adm.send({ t: 'a', a: 'stats' });
+        const after = (await adm.next('admin', m => !!m.stats)).stats!.days.at(-1)!.s.where;
+        expect(after['play:brawl']).toBeGreaterThanOrEqual(where['play:brawl']!);
     });
 
     it('keeps the counts when the object goes to sleep and wakes up', async () => {

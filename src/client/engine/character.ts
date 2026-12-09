@@ -75,6 +75,10 @@ export class Character {
     hidden = false;
     /** seconds of spawn protection left (minigames) */
     ff = 0;
+    /** admin god mode: kill bricks don't hurt, and falling out of the world puts it back at its spawn */
+    god = false;
+    /** admin fly: off the ground it strikes the flying pose instead of jumping or falling */
+    flying = false;
     /** anything the owner wants to keep with it */
     data: Record<string, unknown> = {};
 
@@ -154,13 +158,16 @@ export class Character {
     beginStep(): void { this.prevX = this.body.x; this.prevY = this.body.y; this.prevZ = this.body.z; this.prevYaw = this.yaw; }
 
     /** walk toward (wishX, wishZ) (length 0..1, world space) at `spd`; false when it can't (dead or seated) */
-    walk(dt: number, wishX: number, wishZ: number, jump: boolean, spd = WALK): boolean {
+    walk(dt: number, wishX: number, wishZ: number, jump: boolean, spd = WALK, up = 0): boolean {
         if (this.dead || this.seat) return false;
-        const ev = this.body.step(dt, wishX, wishZ, jump, spd);
+        const ev = this.body.step(dt, wishX, wishZ, jump, spd, up);
         if (ev.jumped) this.hooks.jump?.(this);
         if (ev.landed > 40) this.hooks.land?.(this, ev.landed);
         if (ev.touched) this.hooks.touch?.(this, ev.touched);
-        if (ev.killed) this.die();
+        if (ev.killed) {
+            if (!this.god) this.die();
+            else if (this.body.y < this.body.killY) this.respawn();
+        }
         return true;
     }
 
@@ -245,7 +252,7 @@ export class Character {
         else {
             hs = this.speed;
             if (this.seat) st = 'sit';
-            else if (!this.body.grounded) st = this.body.vy > 0 ? 'jump' : 'fall';
+            else if (!this.body.grounded) st = this.flying ? 'fly' : this.body.vy > 0 ? 'jump' : 'fall';
             else if (hs > 0.8) st = 'walk';
             else if (this.emote) st = this.emote;
             else st = 'idle';

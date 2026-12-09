@@ -6,7 +6,7 @@ import { dotDamage, hitDamage, hurt } from './damage';
 import { applySupports, give, payKill, payWave, waveCash, SKIP_BONUS } from './economy';
 import { applyEffect, held, newStatus, speedShare, tickStatus } from './effects';
 import { Path } from './path';
-import { Rng } from './rng';
+import { Rng, hashSeed } from './rng';
 import { BASE_HP, BREATHER, PER_PLAYER_HP, PREP_TIME, WAVE_TIMEOUT, type Enemy, type MatchOpts, type Placed, type State } from './state';
 import { candidates, nearest, reached } from './targeting';
 import { actWave, bossHp, infiniteHp, infiniteWave, toSpawns, waveHp } from './waves';
@@ -49,7 +49,8 @@ function startWave(s: State, w: number): void {
     s.events.push({ k: 'wave', wave: w, boss: hasBoss, intro: o.act && w === 1 ? o.act.intro ?? null : null });
 }
 
-function spawnEnemy(s: State, def: EnemyDef, path: number, dist: number, scale: number, wave: number): Enemy {
+/** put an enemy on a path, `dist` along it (the sim's spawns, and tools like the unit lab) */
+export function spawnEnemy(s: State, def: EnemyDef, path: number, dist: number, scale: number, wave: number): Enemy {
     const boss = def.traits.includes('boss');
     const n = s.players.length;
     const max = def.hp * scale * s.rules.enemyHp * (boss ? s.rules.bossHp : 1) * (1 + PER_PLAYER_HP * (n - 1));
@@ -105,7 +106,16 @@ function attack(s: State, u: Placed, cands: Enemy[]): void {
         s.events.push({ k: 'hit', uid: u.uid, eid: t.id, x: u.x, z: u.z, tx: t.x, tz: t.z, shape: st.shape.kind });
     }
     u.cd = st.cooldown;
+    const z = st.sleep;
+    if (z && z.chance > 0 && sleepRoll(s, u) < z.chance) {
+        u.sleep = z.dur;
+        s.events.push({ k: 'sleep', uid: u.uid, owner: u.owner });
+    }
 }
+
+/** a dozer's roll after an attack, in [0, 1): from the match seed, the unit and its attack count, so it is the same
+ *  on every client and doesn't move the match's own Rng (waves stay the same whoever is on the team) */
+export const sleepRoll = (s: State, u: Placed): number => hashSeed(s.o.seed, 'zz', u.uid, u.attacks) / 4294967296;
 
 /** burn amplifiers (Akari) in play: where they stand and how far they reach */
 function burnAmps(s: State): { x: number; z: number; r2: number; a: number }[] {
@@ -177,7 +187,17 @@ function stepEnemies(s: State, dt: number): void {
 
 function stepUnits(s: State, dt: number): void {
     for (const u of s.units) {
+        if (u.stats.ability) {
+            u.abil = Math.max(0, u.abil - dt);
+            u.active = Math.max(0, u.active - dt);
+            if (u.active <= 0) continue;
+        }
         if (u.stats.damage <= 0) continue;
+        if (u.sleep > 0) {
+            u.sleep = Math.max(0, u.sleep - dt);
+            if (u.sleep > 0) continue;
+            s.events.push({ k: 'wake', uid: u.uid, owner: u.owner });
+        }
         u.cd -= dt * (1 + Math.min(0.6, u.buff.speed));
         if (u.cd > 0) continue;
         const c = candidates(s, u);

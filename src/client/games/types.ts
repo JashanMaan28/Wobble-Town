@@ -148,4 +148,25 @@ export interface Match {
     onWatcher?(id: string): void;
     /** free everything. The runner switches back to the town afterwards. */
     dispose(): void;
+    /**
+     * Admin powers for this match: the admin panel's Powers tab lists them while you play (only admins see it).
+     * Read again every time the panel draws, so a list can change with the match (a new round, another phase).
+     * They act on your own game: alone everything works; online, things the sim owns (bots, score, rounds)
+     * only change when you're the sim, so leave those out (or say so in `hint`) when `!ctx.isSim()`.
+     */
+    cheats?(): Cheat[];
+}
+
+/** one admin power in a match (see Match.cheats) */
+export interface Cheat {
+    /** stable and unique within the game, like 'god' or 'ammo' */
+    id: string;
+    /** a few words on the button, like 'God mode' */
+    label: string;
+    /** one line on what it does */
+    hint?: string;
+    /** a toggle: whether it's on now. Leave it out for a one-off button. */
+    on?: () => boolean;
+    /** toggles flip; buttons just act */
+    act(): void;
 }

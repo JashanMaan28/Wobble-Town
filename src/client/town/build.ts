@@ -3,7 +3,8 @@
 // and the spawn pad inside a ring road with a parking bay at each corner; the obby over its lava pit, the pond and
 // waterfall and the Brawl Dome (west); the race track (south-west); the sports park with the Soccer Arcade (south);
 // the airfield (east). Lamps, gardens, trees, rocks in the water and far islands round it off. The shop row was
-// ported box for box from the old game; keep its numbers.
+// ported box for box from the old game; keep its numbers. Its middle two slots hold the Community Center (built in
+// community.ts), with three shops either side.
 
 import * as THREE from 'three';
 import { mat, type MaterialLib, type MatOpts, type StdMat } from '../engine/materials';
@@ -137,16 +138,17 @@ export function turned(c: TownBuildContext, px: number, pz: number, turns: numbe
     };
 }
 
+/** the shop row: eight slots of 30 from x = -120; slots 3 and 4 (x -30..30) are the Community Center */
 const STORES = [
-    { name: 'SCOOPS', sub: 'ICE CREAM', wall: '#f8c8dc', accent: '#ff5fa2', floor: 'checker', kind: 'icecream' },
-    { name: 'SNIP & STYLE', sub: 'HAIR SALON', wall: '#e6defa', accent: '#8e44ad', floor: 'tile', kind: 'salon' },
-    { name: 'BEAN THERE', sub: 'CAFÉ', wall: '#e3cfb6', accent: '#6f4e37', floor: 'wood', kind: 'cafe' },
-    { name: 'CORNER MARKET', sub: 'GROCERIES', wall: '#d6f5f0', accent: '#16a085', floor: 'tile', kind: 'market' },
-    { name: 'PIXEL ARCADE', sub: 'GAMES', wall: '#35305c', accent: '#7b2ff7', floor: 'carpet', kind: 'arcade' },
-    { name: 'SLICE', sub: 'PIZZA', wall: '#fbe3c4', accent: '#e74c3c', floor: 'checker', kind: 'pizza' },
-    { name: 'BOOK NOOK', sub: 'BOOKS', wall: '#efe4d2', accent: '#2e7d32', floor: 'wood', kind: 'books' },
-    { name: 'TOWN BANK', sub: 'SAVINGS & LOANS', wall: '#dfe4e8', accent: '#34495e', floor: 'tile', kind: 'bank' },
+    { slot: 0, name: 'SCOOPS', sub: 'ICE CREAM', wall: '#f8c8dc', accent: '#ff5fa2', floor: 'checker', kind: 'icecream' },
+    { slot: 1, name: 'SNIP & STYLE', sub: 'HAIR SALON', wall: '#e6defa', accent: '#8e44ad', floor: 'tile', kind: 'salon' },
+    { slot: 2, name: 'BEAN THERE', sub: 'CAFÉ', wall: '#e3cfb6', accent: '#6f4e37', floor: 'wood', kind: 'cafe' },
+    { slot: 5, name: 'PIXEL ARCADE', sub: 'GAMES', wall: '#35305c', accent: '#7b2ff7', floor: 'carpet', kind: 'arcade' },
+    { slot: 6, name: 'SLICE', sub: 'PIZZA', wall: '#fbe3c4', accent: '#e74c3c', floor: 'checker', kind: 'pizza' },
+    { slot: 7, name: 'BOOK NOOK', sub: 'BOOKS', wall: '#efe4d2', accent: '#2e7d32', floor: 'wood', kind: 'books' },
 ] as const;
+/** the shop row's slots the Community Center stands in */
+const HALL_SLOTS: readonly number[] = [3, 4];
 
 export const SPAWN = new THREE.Vector3(SPAWN_AT.x, SPAWN_AT.y, SPAWN_AT.z);
 
@@ -298,9 +300,6 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
             mesh(new THREE.CylinderGeometry(2.7, 2.7, 0.2, 16), '#6f4e37', xc, y + 4.85, z);
             mesh(new THREE.TorusGeometry(1.3, 0.4, 8, 16), '#ffffff', xc + 3.1, y + 2.8, z);
             mesh(new THREE.CylinderGeometry(4, 4, 0.4, 16), '#f3e3d0', xc, y + 0.4, z);
-        } else if (kind === 'market') {
-            mesh(new THREE.CylinderGeometry(3.6, 2.8, 3, 10, 1, true), '#c58a4a', xc, y + 1.6, z).material = lib.own(new THREE.MeshStandardMaterial({ color: '#c58a4a', roughness: 0.9, side: THREE.DoubleSide }));
-            for (const [dx, dy, dz, col] of [[-1.2, 3.4, 0, '#e53935'], [1.3, 3.5, 0.4, '#ffd23f'], [0, 3.8, -1.1, '#43a047'], [0.2, 4.4, 1, '#ff8a3d']] as const) mesh(new THREE.SphereGeometry(1.3, 10, 8), col, xc + dx, y + dy, z + dz);
         } else if (kind === 'pizza') {
             const s = new THREE.Shape(); s.moveTo(-4, 0); s.lineTo(4, 0); s.lineTo(0, 7); s.closePath();
             mesh(new THREE.ExtrudeGeometry(s, { depth: 0.8, bevelEnabled: false }), '#f7c548', xc, y + 1, z);
@@ -309,13 +308,10 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         } else if (kind === 'books') {
             for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(4, 0.6, s < 0 ? 5.5 : 5.62), s < 0 ? '#2e7d32' : '#1e88e5', xc + s * 1.9, y + 2.4, z, 0, 0, s * -0.35);
             for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(3.6, 0.3, 5.1), '#fffbe8', xc + s * 1.8, y + 2.85, z, 0, 0, s * -0.35);
-        } else if (kind === 'bank') {
-            for (let i = 0; i < 4; i++) mesh(new THREE.CylinderGeometry(2.6, 2.6, 0.9, 20), '#ffcc33', xc + (i === 3 ? 1.2 : 0), y + 0.5 + i * 0.95, z);
-            mesh(new THREE.CylinderGeometry(2.6, 2.6, 0.5, 20), '#ffd95e', xc + 3, y + 4.6, z + 1, Math.PI / 2);
         }
     };
-    STORES.forEach((st, k) => {
-        const xs = X0 + k * UW, xc = xs + UW / 2;
+    STORES.forEach((st) => {
+        const k = st.slot, xs = X0 + k * UW, xc = xs + UW / 2;
         const wallM = cmat(st.wall, { map: c.tex.plaster, tile: 8 }), acc = cmat(st.accent);
         const F0 = ZF - 1;
         const floorM = st.floor === 'checker' ? M.checker : st.floor === 'wood' ? M.wood : st.floor === 'carpet' ? M.carpet : M.tile;
@@ -324,9 +320,10 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         solid(xs, 0, ZB, xs + UW, 29, ZB + 1, wallM);                                   // back
         // the side walls: a shared one stays inside (behind the front, in front of the back wall, under the roof) so
         // none of its faces lies in the plane of a neighbour's; the two end walls stand a little proud of everything
+        // (the Community Center's own walls stand next to it)
         if (k === 0) solid(xs - 0.6, 0, ZB - 0.1, xs + 0.5, 30.6, ZF + 0.1, wallM);
-        else solid(xs - 0.5, 0.5, ZB + 1, xs + 0.5, 28, F0, wallM);
-        if (k === STORES.length - 1) solid(xs + UW - 0.5, 0, ZB - 0.1, xs + UW + 0.6, 30.6, ZF + 0.1, wallM);
+        else if (!HALL_SLOTS.includes(k - 1)) solid(xs - 0.5, 0.5, ZB + 1, xs + 0.5, 28, F0, wallM);
+        if (k === 7) solid(xs + UW - 0.5, 0, ZB - 0.1, xs + UW + 0.6, 30.6, ZF + 0.1, wallM);
         // storefront: piers, sills, glass, door
         solid(xs, 0.5, F0, xs + 3, 14, ZF, wallM); solid(xs + UW - 3, 0.5, F0, xs + UW, 14, ZF, wallM);
         for (const [a, b] of [[xs + 3, xc - 5], [xc + 5, xs + UW - 3]] as const) {
@@ -364,12 +361,6 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
             solid(xs + 3, 0.5, IZ + 3, xs + 27, 4, IZ + 6, M.woodDark);
             deco(xs + 6, 4, IZ + 4, xs + 9, 6.5, IZ + 5.5, M.metal); deco(xs + 20, 4, IZ + 4, xs + 22, 5, IZ + 5, cmat('#ffffff'));
             tableAndChairs(xs + 8, -29, '#8d6e63'); tableAndChairs(xs + 22, -29, '#8d6e63'); tableAndChairs(xs + 15, -40, '#8d6e63');
-        } else if (st.kind === 'market') {
-            for (const sx of [xs + 6, xs + 15, xs + 24]) {
-                solid(sx - 1.2, 0.5, -50, sx + 1.2, 7, -32, M.metal);
-                for (let lv = 0; lv < 3; lv++) for (let i = 0; i < 8; i++) for (const side of [-1, 1]) deco(sx + side * 1.2 - (side > 0 ? 0 : 0.7), 1.2 + lv * 2.1, -49.5 + i * 2.2, sx + side * 1.2 + (side > 0 ? 0.7 : 0), 2.4 + lv * 2.1, -48 + i * 2.2, cmat(pick(['#e74c3c', '#f1c40f', '#2ecc71', '#3498db', '#e67e22', '#ffffff', '#9b59b6'], rnd), { noShadow: true }));
-            }
-            solid(xs + 20, 0.5, -26, xs + 27, 3.6, -23.5, acc);
         } else if (st.kind === 'arcade') {
             // (Wobbly Soccer moved to its own arcade in the sports park; this is just another cabinet now)
             for (let i = 0; i < 4; i++) for (const side of [0, 1]) {
@@ -404,11 +395,6 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
                 for (let lv = 0; lv < 4; lv++) for (let i = 0; i < 12; i++) deco(a < xc ? b : a - 0.05, 1 + lv * 2.3, -51.5 + i * 2.3, a < xc ? b + 0.05 : a, 2.6 + lv * 2.3, -50 + i * 2.3, cmat(pick(['#c0392b', '#2980b9', '#27ae60', '#f39c12', '#8e44ad', '#ecf0f1'], rnd), { noShadow: true }));
             }
             tableAndChairs(xc, -36, '#2e7d32');
-        } else if (st.kind === 'bank') {
-            solid(xs + 3, 0.5, -38, xs + 27, 4.5, -35, M.woodDark);
-            deco(xs + 3, 4.5, -36.6, xs + 27, 10, -36.4, M.glass);
-            const vault = c.addMesh(new THREE.Mesh(c.lib.own(new THREE.CylinderGeometry(4, 4, 0.8, 24)), M.metal));
-            vault.rotation.x = Math.PI / 2; vault.position.set(xc, 6, ZB + 1.4); vault.castShadow = true;
         }
     });
     // fire-escape stairs up to the roof at the east end of the row
@@ -420,8 +406,8 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     deco(SX1, 0, -55, SX1 + 0.3, 33, -21, M.metal);
     solid(SX1, 1, -56, SX1 + 0.4, 31, -21, null);
     // rooftop bits
-    for (const [x, z] of [[-90, -40], [-30, -45], [40, -38], [95, -44]] as const) solid(x, 29, z, x + 6, 32.5, z + 5, M.metal);
-    solid(0, 29, -50, 8, 30.5, -46, M.woodDark); c.addSeat(4, 30.5, -48, 0, 'Bench');
+    for (const [x, z] of [[-90, -40], [-52, -45], [40, -38], [95, -44]] as const) solid(x, 29, z, x + 6, 32.5, z + 5, M.metal);
+    solid(64, 29, -50, 72, 30.5, -46, M.woodDark); c.addSeat(68, 30.5, -48, 0, 'Bench');
 
     // ---------- the pink promenade in front of the shops (it was Main Street) ----------
     const pink = cmat('#f6c9d2', { map: c.tex.tile, tile: 8 });
@@ -445,8 +431,9 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     const flowers = ['#ff6fa5', '#ffd84a', '#ffffff', '#b06cff', '#ff8a3d'];
     for (let k = 0; k <= 8; k++) {
         const x = X0 + k * UW;
-        lamp(x, 10, 0.5);
-        if (k < 8) {
+        // (the Community Center lays out its own forecourt)
+        if (!(HALL_SLOTS.includes(k) && HALL_SLOTS.includes(k - 1))) lamp(x, 10, 0.5);
+        if (k < 8 && !HALL_SLOTS.includes(k)) {
             const pxc = x + 15;
             solid(pxc + 7, 0.5, 8, pxc + 12, 2, 12, M.wood);
             for (let f = 0; f < 3; f++) kit.bush(pxc + 8 + f * 1.6, 10 + (f % 2) * 0.6, 0.9, flowers[(k + f) % 5]!, rnd, 2);
@@ -455,7 +442,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     }
     lamp(190, 10, 0.5); lamp(232, 10, 0.5);
     // café tables out front of the ice cream shop, the café and the pizza place
-    for (const [xc, col] of [[-105, '#ff5fa2'], [-45, '#e53935'], [45, '#e53935']] as const) for (const dx of [-8, 8]) umbrella(xc + dx, -8, 0.5, col);
+    for (const [xc, col] of [[-105, '#ff5fa2'], [-45, '#e53935'], [75, '#e53935']] as const) for (const dx of [-8, 8]) umbrella(xc + dx, -8, 0.5, col);
 
     // ---------- the plaza and the ring road ----------
     flat(new THREE.CircleGeometry(RING.inner, 72), texMat(c.tex.sidewalk, '#f3ddc9', 18), 0.05, true, CX, CZ);

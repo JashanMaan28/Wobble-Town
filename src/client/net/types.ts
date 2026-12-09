@@ -4,7 +4,7 @@
 // Nothing here knows about React or three.js.
 
 import type { GameId } from '../../shared/games';
-import type { AdminState, AdminStats, Avatar, DeviceTier, IceServer, Json, PartyView, PlayerId, PublicPlayer, RoomSummary, RoomView, YouInfo, Zone } from '../../shared/protocol';
+import type { AdminBoard, AdminFx, AdminState, AdminStats, Avatar, DeviceTier, IceServer, Json, PartyView, PlayerId, PublicPlayer, RoomSummary, RoomView, YouInfo, Zone } from '../../shared/protocol';
 import type { AccountView, Api, ApiName, ApiResult } from '../../shared/api';
 
 export type NetStatus = 'off' | 'connecting' | 'on' | 'retry';
@@ -49,7 +49,9 @@ export interface NetEvents {
     kicked: (banned: boolean, reason: string, until: number) => void;
     renamed: (name: string, user: string, byFilter: boolean) => void;
     teleport: (x: number, y: number, z: number, by: string) => void;
-    admin: (m: { ok: boolean; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats }) => void;
+    /** an admin power acting on me (frozen, launched, the clock, a world event, fireworks...) */
+    adminFx: (fx: AdminFx) => void;
+    admin: (m: { ok: boolean; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard }) => void;
     account: (acct: AccountView | null) => void;
 }
 

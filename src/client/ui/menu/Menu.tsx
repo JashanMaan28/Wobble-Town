@@ -13,9 +13,10 @@ import { SettingsScreen } from './Settings';
 import { AccountScreen } from './Account';
 import { Leaderboards } from './Leaderboards';
 import { Help } from './Help';
+import { Community } from '../community/Community';
 
 const BODY: Record<Tab, () => ReactNode> = {
-    people: People, friends: Friends, games: GamesScreen, avatar: AvatarEditor, settings: SettingsScreen, account: AccountScreen, lb: Leaderboards, help: Help,
+    people: People, friends: Friends, games: GamesScreen, avatar: AvatarEditor, settings: SettingsScreen, account: AccountScreen, lb: Leaderboards, help: Help, community: Community,
 };
 
 export function Menu() {

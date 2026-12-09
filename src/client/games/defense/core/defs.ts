@@ -17,16 +17,22 @@ export const TARGET_MODES: readonly TargetMode[] = ['first', 'last', 'strongest'
  * single: the target. circle: everything within `radius` of the target. cone: everything in range within
  * `angle` degrees of the line to the target. line: everything in range within `width` of that line.
  * full: everything in range (or `targets` separate targets, if set).
+ * curve: a bolt that follows the graph of a function (see curve.ts), turned to pass through the target;
+ * everything within `width` of the graph and within range is hit. `amp` is how far sideways it swings, in studs.
  */
 export type Shape =
     | { kind: 'single' }
     | { kind: 'circle'; radius: number }
     | { kind: 'cone'; angle: number }
     | { kind: 'line'; width: number }
-    | { kind: 'full' };
+    | { kind: 'full' }
+    | { kind: 'curve'; fn: CurveFn; width: number; amp: number };
+
+/** the functions a curve attack can follow, from a straight line up (see curve.ts) */
+export type CurveFn = 'linear' | 'quadratic' | 'cubic' | 'quartic' | 'sine' | 'xsine' | 'chirp';
 
 // ---------- status effects (set-ups) ----------
-/** `every`: applied on every Nth attack (1 or missing = every attack). Deterministic on purpose: no dice. */
+/** `every`: applied on every Nth attack (1 or missing = every attack). Deterministic on purpose: no dice (a dozer's `sleep` is the one seeded roll). */
 export type EffectSpec =
     | { kind: 'chill'; slow: number; dur: number; freezeAt: number; freezeDur: number; every?: number }
     | { kind: 'stun'; dur: number; every?: number }
@@ -82,6 +88,18 @@ export interface UnitLevel {
     income?: number;
     /** base HP restored at the end of every wave */
     heal?: number;
+    /**
+     * stash units: `income` goes into a stash on the unit instead of the wallet (the owner harvests it),
+     * which holds `waves` waves of income; every hit gets `scale` × the stash added to its damage
+     */
+    stash?: { waves: number; scale: number };
+    /** a summoned fighter: out for `duration` seconds, then `cooldown` seconds from the cast until the next cast */
+    ability?: { cooldown: number; duration: number };
+    /**
+     * dozers: after each attack, a `chance` (0..1) of falling asleep for `dur` seconds, doing nothing meanwhile.
+     * The one roll in a unit: seeded by the match, the unit and its attack count, so every client agrees.
+     */
+    sleep?: { chance: number; dur: number };
     /** what this level adds, in a few words, for the upgrade card */
     note?: string;
 }
@@ -92,9 +110,11 @@ export interface UnitLook {
     col: string;
     col2: string;
     hair: string;
-    weapon: 'katana' | 'bow' | 'abacus' | 'staff' | 'fists' | 'kunai' | 'orb' | 'gauntlets' | 'fan' | 'cannon' | 'lance' | 'parasol' | 'hammer' | 'halo' | 'scythe';
+    weapon: 'katana' | 'bow' | 'sapling' | 'abacus' | 'staff' | 'fists' | 'kunai' | 'orb' | 'gauntlets' | 'fan' | 'cannon' | 'lance' | 'parasol' | 'hammer' | 'halo' | 'scythe' | 'chalk';
     /** a glow round the unit, for the rarer ones */
     aura?: string;
+    /** a modelled unit: its file in public/defense/units/ (see docs/adding-a-unit.md), drawn instead of boxes */
+    model?: string;
 }
 
 export interface UnitDef {
@@ -119,8 +139,10 @@ export interface UnitDef {
         mat: string;
     };
     look: UnitLook;
-    /** 'farm' and 'support' units are balanced by their own rules, not by damage */
-    kind?: 'damage' | 'farm' | 'support';
+    /** 'farm', 'stash' and 'support' units are balanced by their own rules, not by damage */
+    kind?: 'damage' | 'farm' | 'support' | 'stash';
+    /** the fruit the tree grows at each level (cosmetic; stash units) */
+    fruit?: readonly string[];
 }
 
 // ---------- enemies ----------

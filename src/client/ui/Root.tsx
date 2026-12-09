@@ -1,5 +1,5 @@
 // Every layer of the UI, in the order they stack: the town HUD (or the match's HUD), notices, the lobby, the
-// in-match pause, the main menu, the full-screen menus, inspect, admin, the tour, toasts on top.
+// in-match pause, the main menu, the full-screen menus, inspect, the Wobux panel, admin, the tour, toasts on top.
 
 import { lazy, Suspense } from 'react';
 import { useStore } from 'zustand';
@@ -14,12 +14,15 @@ import { Menu } from './menu/Menu';
 import { Lobby } from './games/Lobby';
 import { GameHud, Loading, MatchError, Pause } from './games/Match';
 import { AdminLogin, AdminPanel } from './admin/AdminPanel';
+import { PowersHud } from './admin/PowersHud';
+import { powersStore } from '../state/powers';
 import { Tour } from './tour/Tour';
 import { Button, Dialog } from './kit';
 import { Inspect } from './social/Inspect';
 import { casinoStore } from '../state/casino';
 
 const CasinoLayer = lazy(() => import('./casino/Casino'));
+import { WobuxInfo } from './common/Wobux';
 
 /** kicked or banned */
 function Boot() {
@@ -41,19 +44,23 @@ export function Root() {
     const tour = useStore(uiStore, (s) => s.tour);
     const boot = useStore(uiStore, (s) => s.boot);
     const inspect = useStore(uiStore, (s) => s.inspect);
+    const wobux = useStore(uiStore, (s) => s.wobux);
     const phase = useStore(gameStore, (s) => s.phase);
     const g = useStore(gameStore, (s) => s.g);
     const lobby = useStore(gameStore, (s) => s.lobby);
     const casino = useStore(casinoStore, (s) => !!s.panel);
+    // an admin hid the HUD (screenshots): only menus and dialogs still show
+    const bare = useStore(powersStore, (s) => s.on && s.hideHud);
     const playing = phase === 'playing';
     // a game played inside the town keeps the town HUD; any other match draws only its own. Full-screen menus hide it.
     // Under a lobby it stays (inert, covered by the lobby screen, its chat docked in the lobby instead).
-    const townHud = !title && tour === null && !menu && (!playing || !!(g && gameDef(g)?.inTown));
+    const townHud = !bare && !title && tour === null && !menu && (!playing || !!(g && gameDef(g)?.inTown));
     return (
         <>
             {townHud && <TownHud under={!!lobby && !playing} />}
-            {playing && <GameHud />}
-            {!title && <Notes />}
+            {playing && !bare && <GameHud />}
+            {!title && !bare && <Notes />}
+            {!title && !bare && !menu && <PowersHud />}
             <MatchError />
             {phase === 'loading' && <Loading />}
             {lobby && !playing && <Lobby />}
@@ -62,6 +69,7 @@ export function Root() {
             {title && !menu && <MainMenu />}
             {menu && <Menu />}
             {inspect && !title && <Inspect />}
+            {wobux && !(title && !menu) && <WobuxInfo />}
             {admin === 'login' && <AdminLogin />}
             {admin === 'panel' && <AdminPanel />}
             {tour !== null && !title && <Tour />}

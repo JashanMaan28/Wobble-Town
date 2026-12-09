@@ -1,5 +1,7 @@
-// The admin login and panel. Two tabs: Analytics (AdminAnalytics.tsx) and Manage: announce, message of the day, players (go to, bring, mute, rename, kick, ban),
-// bans, clearing chat, account info and password resets.
+// The admin login and panel. Four tabs: Powers (AdminPowers.tsx: fly, noclip, teleports, the free camera, world events,
+// Wobux, rooms and the match's cheats), Analytics (AdminAnalytics.tsx), Community (AdminCommunity.tsx: the suggestion
+// box, the vote board and the Community Center's ads) and Manage: announce, message of the day, players (go to, bring,
+// freeze, launch, respawn, Wobux, a private message, mute, rename, kick, ban), bans, clearing chat, account info and password resets.
 
 import { useState, type FormEvent } from 'react';
 import { useStore } from 'zustand';
@@ -10,8 +12,14 @@ import { useApp } from '../app';
 import { Button, Dialog, Head, Icon, Panel, Screen, Seg, Tag } from '../kit';
 import { hopTo } from '../flow';
 import { playerPos } from '../social/actions';
-import { adminAct, adminLogin, adminStore, closeAdmin, loadStats } from './admin';
+import { adminAct, adminLogin, adminStore, closeAdmin, loadBoard, loadStats } from './admin';
 import { AdminAnalytics } from './AdminAnalytics';
+import { AdminCommunity } from './AdminCommunity';
+import { AdminPowers } from './AdminPowers';
+
+type AdminTab = 'powers' | 'manage' | 'stats' | 'community';
+/** the tab you were on last time (the panel opens there again) */
+let lastTab: AdminTab = 'powers';
 
 const ago = (t: number) => { const mn = Math.round(Math.max(0, Date.now() - t) / 60000); return mn < 1 ? 'just now' : mn < 60 ? `${mn} min ago` : mn < 1440 ? `${Math.round(mn / 60)} h ago` : `${Math.round(mn / 1440)} d ago`; };
 const left = (t: number) => { if (!t) return 'for good'; const mn = Math.max(1, Math.round((t - Date.now()) / 60000)); return mn < 60 ? `${mn} min left` : mn < 1440 ? `${Math.round(mn / 60)} h left` : `${Math.round(mn / 1440)} d left`; };
@@ -42,6 +50,7 @@ function PlayerRow({ p, opts }: { p: P; opts: { reason: string; muteMins: number
     const app = useApp();
     const [sure, setSure] = useState<'kick' | 'ban' | null>(null);
     const [renaming, setRenaming] = useState(false);
+    const [asking, setAsking] = useState<'wobux' | 'whisper' | null>(null);
     const mine = p.id === app.net.id, muted = p.muted > Date.now();
     const goTo = () => {
         const at = p.zone === 'town' ? playerPos(app, p.id) : null;
@@ -57,9 +66,20 @@ function PlayerRow({ p, opts }: { p: P; opts: { reason: string; muteMins: number
             <Head av={app.net.avatarOf(p.id)} size={64} />
             <div className="admn">
                 <b>{p.name}{mine ? ' (you)' : ''}{p.admin && <Icon name="shield" tone="grape" />}</b>
-                <span>@{p.user}{p.acct ? '' : ' · guest'} · {zone(p.zone)} {muted && <Tag tone="tang"><Icon name="mute" />muted · {left(p.muted)}</Tag>}</span>
+                <span>@{p.user}{p.acct ? '' : ' · guest'} · {zone(p.zone)} {muted && <Tag tone="tang"><Icon name="mute" />muted · {left(p.muted)}</Tag>} {p.frozen && <Tag tone="sky"><Icon name="snow" />frozen</Tag>}</span>
             </div>
-            {!mine && (renaming ? (
+            {!mine && (asking ? (
+                <form className="admb" onSubmit={(e) => {
+                    e.preventDefault();
+                    const v = String(new FormData(e.currentTarget).get('v') ?? '').trim();
+                    if (asking === 'wobux') { const n = Math.trunc(Number(v)); if (n) adminAct('wobux', { id: p.id, n }); else { toast('Type how many (a minus takes them away)'); return; } }
+                    else if (v) adminAct('whisper', { id: p.id, text: v.slice(0, 200) });
+                    setAsking(null);
+                }}>
+                    <input name="v" className="wk-input" maxLength={asking === 'wobux' ? 10 : 200} placeholder={asking === 'wobux' ? 'Wobux (like 500 or -100)' : 'A message only they see'} autoFocus aria-label={asking === 'wobux' ? `Wobux for ${p.name}` : `Message to ${p.name}`} />
+                    <Button type="submit" size="sm" tone="leaf">{asking === 'wobux' ? 'Give' : 'Send'}</Button><Button size="sm" tone="paper" onClick={() => setAsking(null)}>Cancel</Button>
+                </form>
+            ) : renaming ? (
                 <form className="admb" onSubmit={(e) => { e.preventDefault(); const n = String(new FormData(e.currentTarget).get('n') ?? '').trim(); if (n) adminAct('rename', { id: p.id, name: n.slice(0, 20) }); setRenaming(false); }}>
                     <input name="n" className="wk-input" maxLength={20} placeholder="New name" autoFocus aria-label={`New name for ${p.name}`} />
                     <Button type="submit" size="sm" tone="leaf">Save</Button><Button size="sm" tone="paper" onClick={() => setRenaming(false)}>Cancel</Button>
@@ -75,6 +95,11 @@ function PlayerRow({ p, opts }: { p: P; opts: { reason: string; muteMins: number
                     <Button size="sm" tone="sky" onClick={goTo} title="Hop over to them">Go to</Button>
                     <Button size="sm" onClick={bring} title="Bring them to you (town only)">Bring</Button>
                     {muted ? <Button size="sm" tone="leaf" onClick={() => adminAct('unmute', { id: p.id })}>Unmute</Button> : <Button size="sm" tone="tang" onClick={() => adminAct('mute', { id: p.id, mins: opts.muteMins })} title="Mute for the time picked above">Mute</Button>}
+                    {p.frozen ? <Button size="sm" tone="leaf" icon="fire" onClick={() => adminAct('freeze', { id: p.id, on: false })}>Unfreeze</Button> : <Button size="sm" tone="sky" icon="snow" onClick={() => adminAct('freeze', { id: p.id, on: true })} title="They can't move until you unfreeze them">Freeze</Button>}
+                    <Button size="sm" icon="rocket" onClick={() => adminAct('launch', { id: p.id })} title="Throw them into the air (town only)">Launch</Button>
+                    <Button size="sm" icon="reset" onClick={() => adminAct('slay', { id: p.id })} title="Make them fall apart and respawn (town only)">Respawn</Button>
+                    {p.acct && <Button size="sm" tone="leaf" icon="coins" onClick={() => setAsking('wobux')}>Wobux</Button>}
+                    <Button size="sm" icon="envelope" onClick={() => setAsking('whisper')} title="A message that pops up only on their screen">Message</Button>
                     <Button size="sm" onClick={() => setRenaming(true)}>Rename</Button>
                     <Button size="sm" tone="berry" onClick={() => setSure('kick')}>Kick</Button>
                     <Button size="sm" tone="berry" onClick={() => setSure('ban')}>Ban</Button>
@@ -97,7 +122,8 @@ export function AdminPanel() {
     const [acU, setAcU] = useState('');
     const [acP, setAcP] = useState('');
     const [clearSure, setClearSure] = useState(false);
-    const [tab, setTab] = useState<'manage' | 'stats'>('manage');
+    const [tab, setTabNow] = useState<AdminTab>(lastTab);
+    const setTab = (t: AdminTab) => { lastTab = t; setTabNow(t); };
     const motdText = motd ?? S?.motd ?? '';
     const opts = { reason: reason.trim().slice(0, 120), muteMins, banMins, net: banNet };
     const foot = (
@@ -106,16 +132,17 @@ export function AdminPanel() {
                 <Button tone="berry" onClick={() => { adminAct('clear'); setClearSure(false); }}>Yes, clear everyone's chat</Button>
                 <Button tone="paper" onClick={() => setClearSure(false)}>No</Button>
             </> : <Button tone="paper" icon="broom" onClick={() => setClearSure(true)}>Clear everyone's chat</Button>}
-            <Button tone="sky" icon="refresh" onClick={() => (tab === 'stats' ? loadStats() : adminAct('state'))}>Refresh</Button>
+            <Button tone="sky" icon="refresh" onClick={() => (tab === 'stats' ? loadStats() : tab === 'community' ? loadBoard() : adminAct('state'))}>Refresh</Button>
             <Button id="admOut" tone="berry" icon="logout" onClick={() => adminAct('logout')}>Log out</Button>
         </>
     );
     return (
         <Screen className="admpanel" label="Admin panel" title="Admin" icon="shield" onBack={closeAdmin} backLabel="Close" foot={foot}>
             <div className="admtabs">
-                <Seg label="Admin section" value={tab} onChange={setTab} options={[{ value: 'manage', label: <><Icon name="shield" /> Manage</> }, { value: 'stats', label: <><Icon name="ranking" /> Analytics</> }]} />
+                <Seg label="Admin section" value={tab} onChange={setTab} options={[{ value: 'powers', label: <><Icon name="bolt" /> Powers</> }, { value: 'manage', label: <><Icon name="shield" /> Manage</> }, { value: 'community', label: <><Icon name="house" /> Community</> }, { value: 'stats', label: <><Icon name="ranking" /> Analytics</> }]} />
             </div>
-            {tab === 'stats' ? <AdminAnalytics /> : <>
+            {note && tab === 'powers' && <p className="admnote wk-note wk-note--grape" role="status"><Icon name="shield" tone="grape" />{note}</p>}
+            {tab === 'powers' ? <AdminPowers /> : tab === 'stats' ? <AdminAnalytics /> : tab === 'community' ? <AdminCommunity /> : <>
             {note && <p className="admnote wk-note wk-note--grape" role="status"><Icon name="shield" tone="grape" />{note}</p>}
             <div className="admgrid">
                 <Panel ribbon="Announcement" icon="megaphone" tone="grape" className="admsec">

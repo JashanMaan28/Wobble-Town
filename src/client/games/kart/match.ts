@@ -8,14 +8,15 @@ import { Sky, fixAvatar, nameTag, disposeSprite, type AvatarConfig, type Engine,
 import { angLerp, clamp, lerp, pick } from '../../engine/math';
 import { MaterialLib } from '../../engine/materials';
 import type { Json } from '../../../shared/protocol';
-import type { MatchContext } from '../types';
+import type { Cheat, MatchContext } from '../types';
 import { botInput } from './bots';
 import { KartAudio } from './audio';
 import {
-    COUNTDOWN, CURB, ITEMS, KTHEME, KX, KZ, LAST_CALL, LOAD_GRACE, RESULTS_DELAY, RESULTS_HOLD, ROAD, SPEED_NAME, TIER_COL, TRACK_LIGHT,
+    COUNTDOWN, CURB, ITEMS, KN, KTHEME, KX, KZ, LAST_CALL, LOAD_GRACE, RESULTS_DELAY, RESULTS_HOLD, ROAD, SPEED_NAME, TIER_COL, TRACK_LIGHT,
     isTrack, kTime, ordinal, type DiffId, type SpeedId, type TrackId,
 } from './constants';
 import { KartFx } from './fx';
+import { pickItem } from './items';
 import { buildKartModel, disposeKartModel, type KartModel } from './models';
 import { decodeStates, encodeStates, parseMsg, r2, v3, type KartMsg } from './net';
 import { NO_INPUT, Race, type KartInput, type Racer, type RaceHooks, type RaceSound } from './race';
@@ -107,6 +108,8 @@ export class KartMatch implements Scene {
     private lightsHideT = 0;
     private lightsN = 0;
     private lastScreech = 0;
+    // admin powers that stay on (see cheats())
+    private cheat = { boost: false, items: false, armor: false, ghost: false, freeze: false };
 
     constructor(readonly ctx: MatchContext) {
         this.cfg = readCfg(ctx.cfg);
@@ -331,7 +334,8 @@ export class KartMatch implements Scene {
             const sim = ctx.net?.rooms.current?.sim ?? ctx.room?.sim ?? '';
             for (const k of race.racers) if (k.remote) k.remote.lead = Math.min(0.15, ctx.mesh.ping(k.human ? k.id : sim) / 2000);
         }
-        race.step(dt, my, now, (k, d) => botInput(race, k, d));
+        if (!ctx.watching) this.applyCheats(dt);
+        race.step(dt, my, now, (k, d) => (this.cheat.freeze && !k.human ? NO_INPUT : botInput(race, k, d)));
         if (race.phase !== 'countdown' && !ctx.watching) this.playSecs += dt;
         this.audioStep(dt, my);
         if (this.online && !ctx.watching) this.netTick(dt);
@@ -814,7 +818,67 @@ export class KartMatch implements Scene {
         kartHud.setState(patch);
     }
 
+    // ---------- admin powers ----------
+    /** the admin panel's list (read again every time it draws). Bots and closing the race belong to the sim. */
+    cheats(): Cheat[] {
+        const ctx = this.ctx, race = this.race, me = race.me, C = this.cheat;
+        if (ctx.watching || !me) return [];
+        const sim = ctx.isSim();
+        const flag = (id: keyof typeof C, label: string, hint: string): Cheat => ({ id, label, hint, on: () => C[id], act: () => { C[id] = !C[id]; } });
+        const out: Cheat[] = [
+            flag('boost', 'Endless boost', 'Your kart stays boosting at top speed'),
+            flag('items', 'Endless items', 'A new item the moment you use one'),
+            flag('armor', 'No spin-outs', 'Orbs, oil and hard rams never spin you out'),
+            flag('ghost', 'Ghost kart', 'Drive straight through the other karts'),
+        ];
+        if (sim) out.push(flag('freeze', 'Freeze bots', 'The bots brake to a stop and stay put'));
+        if (race.phase === 'countdown' && !this.online && this.started) {
+            out.push({ id: 'go', label: 'Skip countdown', hint: 'Lights go green now', act: () => { if (this.race.phase === 'countdown') this.race.go(); } });
+        }
+        if (race.phase === 'race' && !me.finished) {
+            out.push(
+                { id: 'ahead', label: 'Jump ahead', hint: 'Warp a tenth of a lap down the track', act: () => this.warp(1) },
+                { id: 'lap', label: 'Skip a lap', hint: 'Warp a whole lap on; the lap counts', act: () => this.warp(10) },
+                { id: 'finish', label: 'Finish the race', hint: 'Warp on and cross the line for the last time', act: () => this.warp((this.race.laps + 2) * 10) },
+            );
+        }
+        if (this.online && sim && !this.over && race.phase !== 'countdown') {
+            out.push({ id: 'end', label: 'End the race', hint: 'Close the race for everyone now; the rest get estimated times', act: () => {
+                if (this.over || !this.ctx.isSim()) return;
+                this.send({ k: 'over' });
+                this.raceOver();
+            } });
+        }
+        return out;
+    }
+
+    /** the toggles, once a step before the race moves */
+    private applyCheats(dt: number): void {
+        const race = this.race, me = race.me, C = this.cheat;
+        race.ghost = C.ghost;
+        if (me && !me.finished && race.phase === 'race') {
+            if (C.boost) me.boostT = Math.max(me.boostT, 0.3);
+            if (C.armor) { me.inv = Math.max(me.inv, 0.2); me.spin = 0; }
+            if (C.items && !me.item && me.rollT <= 0) { me.item = pickItem(me.place, race.racers.length); me.itemHeld = 0; }
+        }
+        if (C.freeze) for (const k of race.racers) if (k.local && !k.human) { k.speed *= Math.max(0, 1 - 6 * dt); k.boostT = 0; k.drifting = false; }
+    }
+
+    /** move my kart on `n` tenths of a lap, crossing the line on the way, so laps and the finish count as normal */
+    private warp(n: number): void {
+        const race = this.race, k = race.me, T = this.track;
+        if (!k || k.finished || race.phase !== 'race') return;
+        // a tenth of a lap at a time always lands once inside the halfway window, which a lap needs
+        const step = Math.round(KN / 10);
+        for (let s = 0; s < n && !k.finished; s++) { k.prevIdx = k.idx; k.idx = wrap(k.idx + step); race.countLaps(k); }
+        const p = T.p[k.idx];
+        k.pos.set(p.x, p.y + 0.5, p.z); k.h = T.heading(k.idx); k.lat = 0; k.lane = k.laneTarget = 0;
+        k.vel.set(Math.sin(k.h), 0, Math.cos(k.h)).multiplyScalar(Math.max(0, k.speed));
+        k.air = false; k.vy = 0; k.gvy = 0; k.drifting = false; k.charge = 0; k.tier = 0; k.wrongT = 0;
+    }
+
     dispose(): void {
+        this.cheat = { boost: false, items: false, armor: false, ghost: false, freeze: false };
         if (!this.ctx.watching && this.playSecs >= 30) this.ctx.stats({ mins: Math.max(1, Math.round(this.playSecs / 60)) });
         for (const off of this.offs) off();
         this.offs = [];

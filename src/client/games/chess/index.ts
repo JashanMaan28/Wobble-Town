@@ -19,6 +19,7 @@ const mod: MinigameModule = {
             onPeerLeft: (id) => g.onPeerLeft(id),
             onSimChange: () => g.onSimChange(),
             onWatcher: (id) => g.onWatcher(id),
+            cheats: () => g.cheats(),
             dispose: () => {
                 g.dispose();
                 resetChessHud();

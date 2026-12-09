@@ -14,7 +14,7 @@ import type { Json } from '../../../shared/protocol';
 import type { LobbyPlayer, MatchContext, RosterEntry } from '../types';
 import { BLOCKS, BS, EYE, HP, INTRO, N, TEAMS, TIER_COL, TOOL_COL, AXE_COL, WALK, Y0, type Res } from './constants';
 import { BedsFx } from './fx';
-import { BedsGame, noInput, type Ent, type Hooks, type MyInput, type Proj, type Row, type Seg, type Tnt } from './game';
+import { BedsGame, noCheats, noInput, type CheatFlags, type Ent, type Hooks, type MyInput, type Proj, type Row, type Seg, type Tnt } from './game';
 import { applyWorld, isWorldSnap } from './grid';
 import { animGen, avatarFor, bedMesh, disposeGen, disposeGroup, genLook, projMesh, shopkeeper, tntMesh, type GenLook } from './looks';
 import { MID, THEMES } from './map';
@@ -110,6 +110,8 @@ export class BedsMatch implements Scene {
     private centerT = 0; private centerKey = 0; private toastT = 0;
     private resultsShown = false; private resultsLeft = 0; private overT = 0; private ended = false;
     private endInfo: { w: number; rows: Row[] } | null = null;
+    /** admin cheats (cheats.ts); kept here so a rematch keeps them */
+    readonly cheat: CheatFlags = noCheats();
 
     constructor(readonly ctx: MatchContext) {
         this.cfg = normCfg(ctx.cfg);
@@ -164,6 +166,7 @@ export class BedsMatch implements Scene {
         const theme = themeOf(this.cfg, ctx.seed);
         this.game = new BedsGame({ theme, nTeams: this.cfg.teams, diff: this.cfg.diff, roster: this.roster.map((r) => ({ id: r.id, name: r.name, bot: r.bot, team: Number(r.team ?? 0) })), me: ctx.me, watching: ctx.watching }, hooks);
         if (this.online) { this.game.selfClock = false; this.syncClock(); }
+        this.game.cheat = this.cheat;
         const me = this.game.me;
         if (me) { this.yaw = me.yaw; this.pitch = 0; }
         else { this.yaw = 0; this.pitch = -0.45; const h = this.game.ents.findIndex((x) => x.human); this.follow = h >= 0 ? h : 0; }
@@ -776,5 +779,6 @@ export class BedsMatch implements Scene {
         this.scene.onAfterRender = () => {};
         resetBedsHud();
         clearActions();
+        Object.assign(this.cheat, noCheats());
     }
 }

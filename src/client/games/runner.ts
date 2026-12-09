@@ -13,7 +13,7 @@ import { toast } from '../state/hud';
 import { addWobux, fmtW, WIN_CENTS } from '../state/wobux';
 import { defaults, gameDef } from './registry';
 import { holdMesh, type HeldMesh } from './heldMesh';
-import type { LobbyPlayer, Match, MatchContext, MinigameDef, MinigameModule, RosterEntry } from './types';
+import type { Cheat, LobbyPlayer, Match, MatchContext, MinigameDef, MinigameModule, RosterEntry } from './types';
 
 interface Running {
     def: MinigameDef;
@@ -43,6 +43,23 @@ export class GameRunner {
     }
 
     get playing(): boolean { return !!this.cur; }
+
+    /** the running match's admin powers (Match.cheats), or none */
+    cheats(): Cheat[] {
+        const m = this.cur?.match;
+        if (!m?.cheats) return [];
+        try { return m.cheats(); } catch (e) { console.error('cheats', this.cur?.def.info.id, e); return []; }
+    }
+
+    /** admin: end the match I'm in for everyone. Alone it just stops; online the sim (or the host) ends it, anyone else asks the server. */
+    adminEnd(): void {
+        const cur = this.cur;
+        if (!cur) return;
+        if (!cur.online) { this.stop(); return; }
+        const r = this.net.rooms.current;
+        if (r && (this.net.rooms.isSim || this.net.rooms.isHost)) this.net.rooms.end(null);
+        else if (r) this.net.adminAct('endroom', { g: r.g, room: r.id });
+    }
 
     /** the lobby players of a room, for buildRoster */
     lobbyPlayers(r: RoomView): LobbyPlayer[] {

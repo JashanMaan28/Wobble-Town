@@ -183,7 +183,7 @@
 #hud.touch .wt-roundbtn .wk-ico { width: 28px; height: 28px; }
 #hud.touch #netChip { min-height: 46px; font-size: 17px; padding: 4px 14px 6px 10px; }
 #hud.touch .wt-ping { display: none; }
-#hud.touch #chat { top: calc(var(--wk-safe-t) + 66px); bottom: auto; width: 340px; max-width: calc(100vw - 100px); padding: 8px; }
+#hud.touch #chat { top: calc(var(--wk-safe-t) + 116px); bottom: auto; width: 340px; max-width: calc(100vw - 100px); padding: 8px; }
 #hud.touch #chatLog { max-height: 120px; }
 #hud.touch #side .wk-btn--tile { width: 66px; min-width: 66px; min-height: 66px; padding: 4px 2px 7px; border-radius: 18px; font-size: 11px; gap: 1px; }
 #hud.touch #side .wk-btn--tile .wk-ico { width: 32px; height: 32px; }

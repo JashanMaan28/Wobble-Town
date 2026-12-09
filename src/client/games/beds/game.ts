@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import type { Json } from '../../../shared/protocol';
 import {
-    B, BLOCKS, DIFF, EYE, FIREBALL_BREAKS, HIT_REACH, HP, HURT_T, INTRO, MAXB, MINB, PH, PLACE_CD, PW, REACH, RES, RES_KEYS, RESPAWN, SNEAK_DY,
+    B, BLOCKS, DIFF, EYE, FIREBALL_BREAKS, GRAV, HIT_REACH, HP, HURT_T, INTRO, MAXB, MINB, PH, PLACE_CD, PW, REACH, RES, RES_KEYS, RESPAWN, SNEAK_DY,
     SWING_CD, TEAMS, TNT_BREAKS, VOID_Y, WALK, Y0, blockFor, isBlockItem, itemOf, type Diff, type Res,
 } from './constants';
 import { CELLS, cellOf, encodeWorld, Grid, idx, inside } from './grid';
@@ -111,6 +111,19 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 const num = (v: Json | undefined, d = 0): number => typeof v === 'number' && isFinite(v) ? v : d;
 const arr = (v: Json | undefined): Json[] => Array.isArray(v) ? v : [];
 
+/** admin cheats for my own player (cheats.ts flips them; the match keeps them, so they last through a rematch) */
+export interface CheatFlags {
+    /** no damage, and the void puts you back on your island */
+    god: boolean;
+    /** Space goes up, Shift goes down, no gravity and no fall damage */
+    fly: boolean;
+    /** twice as fast */
+    fast: boolean;
+    /** anything you can break breaks at once */
+    quick: boolean;
+}
+export const noCheats = (): CheatFlags => ({ god: false, fly: false, fast: false, quick: false });
+
 export interface GameOpts {
     theme: ThemeId; nTeams: number; diff: Diff;
     roster: { id: string; name: string; bot: boolean; team: number }[];
@@ -141,6 +154,8 @@ export class BedsGame {
     sprinting = false;
     /** where sounds are heard from (the camera) */
     listener: Vec = { x: 64, y: 40, z: 64 };
+    /** admin cheats for my own player */
+    cheat: CheatFlags = noCheats();
     private pid = 0;
     // the block stream
     private outOps: [number, number, number][] = [];
@@ -301,8 +316,9 @@ export class BedsGame {
     /** mining step: keep hitting the same block until it gives */
     mineStep(e: Ent, dt: number, r: { i: number; j: number; k: number; c: number; id: number } | null): void {
         if (!r) { e.mineC = -1; e.mineT = 0; return; }
-        const tm = this.breakTimeOf(e, r.id);
+        let tm = this.breakTimeOf(e, r.id);
         if (!isFinite(tm)) { e.mineC = -1; e.mineT = 0; return; }
+        if (e.mine && this.cheat.quick) tm = 0.05;
         if (e.mineC !== r.c) { e.mineC = r.c; e.mineT = 0; }
         e.mineT += dt; e.mineNeed = tm;
         if (e.swingT <= 0) { e.swingT = 0.25; e.swingN++; if (e.mine || this.near(r.i, r.j, r.k)) this.h.noise(0.04, 0.03, 500 + Math.random() * 300, 2); }
@@ -332,6 +348,7 @@ export class BedsGame {
     hurt(t: Ent, dmg: number, by: number, kind: string, kx: number, ky: number, kz: number): void {
         if (!t.alive || !t.local) return;
         if (t.spawnT > 0 && kind !== 'void') return;
+        if (t.mine && this.cheat.god) return;
         if (kind === 'melee' && t.hurtT > 0) return;
         takeDamage(t, dmg, kind, this.ups(t));
         t.hurtT = HURT_T; t.regenT = 0; t.flashT = 0.25;
@@ -717,10 +734,18 @@ export class BedsGame {
         e.swingCD -= dt; e.swingT -= dt; e.hurtT -= dt; e.spawnT -= dt; e.placeCD -= dt; e.useCD -= dt; e.flashT -= dt;
         if (e.eatT > 0) { e.eatT -= dt; if (e.eatT <= 0) this.eatDone(e); }
         e.sneak = !!ctl.sneak; e.sprint = !!ctl.sprint && !ctl.sneak;
-        const fell = phys(this.grid, e, dt, ctl.wx, ctl.wz, !!ctl.jump, e.sneak, e.sprint);
-        if (fell > 0 && e.alive) this.hurt(e, Math.floor(fell - 3), -1, 'fall', 0, 0, 0);
+        // cheats: faster, and flying (Space up, Shift down; counted as on the ground, so it steers well and never falls)
+        const C = e.mine && e.alive ? this.cheat : null;
+        if (C?.fast) { ctl.wx *= 2; ctl.wz *= 2; }
+        if (C?.fly) { e.vel.y = ((ctl.jump ? 1 : 0) - (ctl.sneak ? 1 : 0)) * 9 + GRAV * dt; e.sneak = false; e.grounded = true; e.kbT = 0; e.fallTop = e.pos.y; }
+        const fell = phys(this.grid, e, dt, ctl.wx, ctl.wz, !!ctl.jump && !C?.fly, e.sneak, e.sprint);
+        if (C?.fly) e.fallTop = e.pos.y;
+        else if (fell > 0 && e.alive) this.hurt(e, Math.floor(fell - 3), -1, 'fall', 0, 0, 0);
         if (!e.alive) return;
-        if (e.pos.y < VOID_Y) { this.kill(e, 'void'); return; }
+        if (e.pos.y < VOID_Y) {
+            if (C?.god) { const s = this.teams[e.team]!.spawn; e.pos.set(s.x, s.y, s.z); e.vel.set(0, 0, 0); e.fallTop = s.y; return; }
+            this.kill(e, 'void'); return;
+        }
         const T = this.teams[e.team]!;
         e.regenT += dt;
         const rate = regenRate(e.regenT, !!T.up.heal && Math.hypot(e.pos.x - T.center.x, e.pos.z - T.center.z) < 11);

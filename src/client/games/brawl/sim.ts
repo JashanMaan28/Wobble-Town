@@ -63,6 +63,13 @@ export interface SimSetup {
 
 interface Timer { f: Fighter | null; t: number; fn: () => void; keep: boolean }
 
+/**
+ * Admin powers (the admin panel's Powers tab; the list is in cheats.ts). They change only my own fighter, except
+ * `freeze`, which holds the bots this game runs (so only the sim's game can use it).
+ */
+export interface BrawlCheats { god: boolean; mega: boolean; energy: boolean; noCd: boolean; fast: boolean; freeze: boolean }
+export const noCheats = (): BrawlCheats => ({ god: false, mega: false, energy: false, noCd: false, fast: false, freeze: false });
+
 const SPEC_KEYS = ['dmg', 'kb', 'g', 'ang', 'stun', 'freeze', 'slow', 'unblock', 'pull'] as const;
 
 export class Brawl implements BrawlApi {
@@ -87,6 +94,8 @@ export class Brawl implements BrawlApi {
     auto = false;
     /** my fighter's input this tick (the scene reads the keys, the mouse and the camera) */
     playerInput: ((f: Fighter) => Inp) | null = null;
+    /** admin powers that are switched on (the scene hands in its own, so they last through a rematch) */
+    cheat: BrawlCheats = noCheats();
     private tmp: NetState = emptyState();
 
     constructor(setup: SimSetup, readonly hooks: SimHooks) {
@@ -172,6 +181,7 @@ export class Brawl implements BrawlApi {
 
     pushLocal(t: Fighter, v: V3, stun: number, add: boolean): void {
         if (t.dead || t.inv > 0 || t.fadeT > 0) return;
+        if (t.me && this.cheat.god) return;
         if (add) t.vel.add(v); else { t.vel.copy(v); t.ground = false; }
         if (stun) t.stun = Math.max(t.stun, stun);
     }
@@ -183,6 +193,7 @@ export class Brawl implements BrawlApi {
     }
 
     applyHit(a: Fighter, t: Fighter, s: HitSpec, from: V3): boolean {
+        if (a.me && this.cheat.mega) s = { ...s, dmg: s.dmg * 3, kb: (s.kb || 0) + 120, unblock: true };   // sent on as it is to a fighter run elsewhere
         if (this.net) {
             if (!a.local) return false;                          // someone else's attack: their game decides what it hits
             if (!t.local) return this.sendHit(a, t, s, from);    // we hit a fighter that runs on another computer
@@ -197,6 +208,7 @@ export class Brawl implements BrawlApi {
     /** a hit lands on a fighter this game runs */
     hit(a: Fighter, t: Fighter, s: HitSpec, from: V3): boolean {
         if (t.dead || t.inv > 0 || t.fadeT > 0 || this.phase !== 'fight') return false;
+        if (t.me && this.cheat.god) return false;
         const dir = this.hitDir(a, t, s, from), hp = chest(t, 3);
         // blocking (facing the hit) soaks most of it, but every blocked hit costs energy
         if (t.block && !s.unblock && fwdOf(t.yaw).dot(dir) < -0.1) {
@@ -400,6 +412,8 @@ export class Brawl implements BrawlApi {
 
     private stepFighter(f: Fighter, I: Inp, dt: number): void {
         if (f.dead) { if (!f.out) { f.respawnT -= dt; if (f.respawnT <= 0) this.respawn(f); } return; }
+        if (f.me && this.cheat.energy) { f.en = 100; f.gbreak = 0; }
+        if (f.me && this.cheat.noCd) { f.cds.fill(0); f.dashCD = 0; f.m1CD = 0; }
         for (let i = 0; i < 4; i++) f.cds[i] = Math.max(0, f.cds[i] - dt);
         f.stun = Math.max(0, f.stun - dt); f.inv = Math.max(0, f.inv - dt); f.dashCD = Math.max(0, f.dashCD - dt); f.m1CD = Math.max(0, f.m1CD - dt);
         f.slowT = Math.max(0, f.slowT - dt); f.freezeT = Math.max(0, f.freezeT - dt); f.armorT = Math.max(0, f.armorT - dt); f.fadeT = Math.max(0, f.fadeT - dt);
@@ -418,7 +432,7 @@ export class Brawl implements BrawlApi {
             else if (I.ab >= 0 && f.cds[I.ab] <= 0 && !f.act) this.use(f, I.ab, I.aim());
             else if (I.m1) this.m1(f, I.aim());
         }
-        const spd = f.C.speed * (f.slowT > 0 ? 0.55 : 1) * (f.fadeT > 0 ? 1.35 : 1) * (f.block ? 0.25 : 1) * (f.act ? f.act.mv : 1) * (f.sprinting ? 1.45 : 1);
+        const spd = f.C.speed * (f.slowT > 0 ? 0.55 : 1) * (f.fadeT > 0 ? 1.35 : 1) * (f.block ? 0.25 : 1) * (f.act ? f.act.mv : 1) * (f.sprinting ? 1.45 : 1) * (f.me && this.cheat.fast ? 1.6 : 1);
         if (f.dashT > 0) {
             f.dashT -= dt; f.vel.x = f.dashDir.x * 80; f.vel.z = f.dashDir.z * 80; f.vel.y = Math.max(f.vel.y, f.ground ? 0 : -2);
             if (Math.random() < 0.8) this.fx.particle(chest(f, 2.6), new V(0, 0, 0), 0.25, 0.8, f.el, 1.4, 0, 0);
@@ -455,6 +469,7 @@ export class Brawl implements BrawlApi {
     /** knocked out: lose a life. `net` = the fighter's own game told us (with who did it and the lives left) */
     ko(f: Fighter, net?: { by: number; st: number }): void {
         if (f.dead && !net) return;
+        if (f.me && !net && this.cheat.god) { this.respawn(f); return; }   // god mode: back on the stage, no life lost
         const p = f.pos.clone(), c = new V(0, 0, 0);
         p.y = Math.max(p.y, -40);
         this.fx.blast(p, f.el, 16, 0.7, 2); this.fx.blast(p, '#ffffff', 8, 0.35, 2.5); this.fx.burst(p, f.el, 60, 55, 1.2, 0.9); this.fx.burst(p, '#ffffff', 30, 40, 0.8, 0.6);
@@ -482,6 +497,13 @@ export class Brawl implements BrawlApi {
         if (!r) return;
         this.over(r.winner, r.team);
         this.send({ k: 'end', w: r.winner, wt: r.team });
+    }
+
+    /** the sim ends the match now with `f` (and their team) winning: an admin power */
+    win(f: Fighter): void {
+        if (this.phase === 'over') return;
+        this.over(f.idx, f.team);
+        this.send({ k: 'end', w: f.idx, wt: f.team });
     }
 
     over(winner: number, team: number): void {
@@ -524,6 +546,7 @@ export class Brawl implements BrawlApi {
             if (n !== prev && n > 0 && n <= 3) { this.hooks.msg(String(n), [], 0.9); this.snd('beep'); }
             if (this.cd <= 0) { this.phase = 'fight'; this.hooks.msg('FIGHT!', [{ t: 'Knock them off the stage' }], 1.2); this.snd('go'); }
         }
+        if (this.cheat.freeze && this.phase === 'fight') for (const f of this.fighters) if (f.local && !f.human && !f.me && !f.dead) f.freezeT = Math.max(f.freezeT, 0.1);
         const inputs = this.fighters.map((f) => !f.local ? null : f.me && !this.auto && this.playerInput ? this.playerInput(f) : botInput(this, f, sdt));
         this.fighters.forEach((f, i) => { const I = inputs[i]; if (I) this.stepFighter(f, I, sdt); else this.remoteStep(f, sdt); });
         // timers

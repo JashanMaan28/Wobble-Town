@@ -12,7 +12,7 @@ import { settingsStore } from '../../state/settings';
 import type { LobbyPlayer, MatchContext, RosterEntry } from '../types';
 import { Arena, LIGHT } from './arena';
 import { CourtFx } from './fx';
-import { iWon, SmashGame, type Ent, type MyInput, type PointMsg, type Res } from './game';
+import { iWon, noCheats, SmashGame, type Ent, type MyInput, type PointMsg, type Res } from './game';
 import { POWERS, ULTS } from './info';
 import { ICONS, svgIcon } from '../../icons';
 import i_swing from '@phosphor-icons/core/fill/racquet-fill.svg?raw';
@@ -40,6 +40,8 @@ export class SmashMatch implements Scene {
     readonly scene = new THREE.Scene();
     readonly camera = new THREE.PerspectiveCamera(66, 1, 0.1, 2000);
     game!: SmashGame;
+    /** the admin powers switched on; every new game (a rematch) gets the same ones */
+    readonly cheat = noCheats();
     private engine: Engine | null = null;
     private cfg: SmashCfg;
     private roster: RosterEntry[];
@@ -109,6 +111,7 @@ export class SmashMatch implements Scene {
             clock: ctx.net && ctx.mesh ? () => ctx.net!.serverNow() : undefined,
             results: (res) => this.showResults(res),
         });
+        this.game.cheat = this.cheat;
     }
 
     // ---------- the Scene ----------
@@ -562,6 +565,7 @@ export class SmashMatch implements Scene {
         this.sky?.dispose(); this.sky = null;
         this.sun.shadow.map?.dispose();
         resetSmashHud();
+        Object.assign(this.cheat, noCheats());
         smashActions.lockMouse = smashActions.main = smashActions.alt = smashActions.leave = () => {};
         smashActions.watchNext = () => {}; smashActions.press = () => {};
     }

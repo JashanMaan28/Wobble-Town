@@ -125,6 +125,11 @@ export class PropMatch implements Scene, BotHost {
     private statted = false;
     private playSecs = 0;
     private shutterOpen = false;
+    /**
+     * admin cheats (cheats.ts flips them): names over every hider, twice the speed, no taunt or prop-change
+     * waits, shots can't hurt me (sim), bots stand still (sim)
+     */
+    readonly cheat = { xray: false, fast: false, nocd: false, god: false, freeze: false };
 
     constructor(readonly ctx: MatchContext) {
         this.cfg = readCfg(ctx.cfg);
@@ -229,6 +234,19 @@ export class PropMatch implements Scene, BotHost {
         return true;
     }
 
+    /** cheat, sim only (the next sync tells everyone): swap between hider and seeker in the middle of a round */
+    switchRole(): void {
+        const e = this.me, R = this.rules; if (!e || e.gone || !this.isSim() || R.phase === 'over') return;
+        this.peek = false; this.lock = null;
+        if (e.role === 'hider') { this.setProp(e, -1); e.locked = false; e.role = 'seeker'; e.caught = false; }
+        else { e.role = 'hider'; e.caught = false; e.ch.hidden = false; }
+        e.hp = 100; e.stunT = 0; e.fireCd = 0; e.tauntCd = 0; e.changeCd = 0;
+        R.hTotal = Math.max(R.hTotal, R.hiding()); R.dirty = true; R.syncT = 0;
+        this.place(e);
+        this.banner('', e.role === 'seeker' ? "You're a seeker now" : "You're a hider now · aim at a prop to become it", 1.8);
+        R.check();
+    }
+
     private setGun(e: Ent, on: boolean): void {
         if (on && !e.gun) { e.gun = gunMesh(); e.ch.av.armR.add(e.gun); }
         else if (!on && e.gun) { disposeGroup(e.gun); e.gun = null; e.aim = 0; }
@@ -270,8 +288,15 @@ export class PropMatch implements Scene, BotHost {
         const r2 = (v: number) => Math.round(v * 100) / 100;
         this.send({ k: 'sh', i: e.i, f: [r2(from.x), r2(from.y), r2(from.z)], e: [r2(res.p.x), r2(res.p.y), r2(res.p.z)], r: res.kind, x: res.idx });
         if (e.mine && res.kind === 2 && this.cfg.lock) this.lockOn(res.idx);
-        if (this.isSim()) this.rules.shot(e, res.kind, res.idx);
+        if (this.isSim()) this.shotRules(e, res.kind, res.idx);
         else if (e.mine && res.kind === 1) e.hp = Math.max(0, e.hp - MISS);   // shown right away; the sim has the final say
+    }
+
+    /** the sim scores a shot, unless the god cheat keeps it off me (a hit on me, or my own miss on a real prop) */
+    private shotRules(sh: Ent, kind: number, idx: number): void {
+        const me = this.me;
+        if (this.cheat.god && me && ((kind === 2 && idx === me.i) || (kind === 1 && sh === me))) return;
+        this.rules.shot(sh, kind, idx);
     }
 
     private shotFx(e: Ent, from: THREE.Vector3, to: THREE.Vector3, kind: number, idx: number): void {
@@ -362,7 +387,7 @@ export class PropMatch implements Scene, BotHost {
         if (e.human ? e.id !== from : from !== sim) return;
         if (m.k === 'sh') {
             this.shotFx(e, new V(...m.f), new V(...m.e), m.r, m.x);
-            if (this.isSim()) this.rules.shot(e, m.r, m.x);
+            if (this.isSim()) this.shotRules(e, m.r, m.x);
         } else if (m.k === 'ta') {
             this.tauntFx(e, m.s, !!m.a);
             if (this.isSim()) this.rules.taunted(e, !!m.a);
@@ -657,13 +682,14 @@ export class PropMatch implements Scene, BotHost {
         }
         if (!this.watching && R.phase !== 'idle') this.playSecs += dt;
         R.tick(dt);
+        if (this.cheat.nocd && this.me) { this.me.tauntCd = 0; this.me.changeCd = 0; }
         for (const e of this.ents) {
             if (this.cfg.auto && R.phase === 'hunt' && e.local && !e.gone && e.role === 'hider' && e.prop >= 0) { e.autoT -= dt; if (e.autoT <= 0) this.taunt(e, undefined, true); }
         }
         this.keys();
         this.stepMe(dt);
         for (const e of this.ents) {
-            if (!e.local || e.mine || e.gone || !e.brain || e.role === 'spec') continue;
+            if (!e.local || e.mine || e.gone || !e.brain || e.role === 'spec' || this.cheat.freeze) continue;
             const m = e.role === 'seeker' ? seekerThink(this, e, dt) : hiderThink(this, e, dt);
             botMove(this, e, dt, m);
         }
@@ -738,7 +764,7 @@ export class PropMatch implements Scene, BotHost {
         const frozen = R.phase === 'over' || (e.role === 'seeker' && R.phase === 'hide') || e.stunT > 0;
         const mv = frozen ? { x: 0, y: 0 } : inp.readMove(), jump = !frozen && (inp.held('jump') || inp.pressed('jump'));
         const yaw = this.cam.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-        const wx = fx * mv.y + rx * mv.x, wz = fz * mv.y + rz * mv.x;
+        const k = this.cheat.fast ? 2 : 1, wx = (fx * mv.y + rx * mv.x) * k, wz = (fz * mv.y + rz * mv.x) * k;
         if (e.role === 'seeker' || e.prop < 0) {
             e.ch.walk(dt, wx, wz, jump, this.sprintSpeed(dt, wx, wz));
             if (e.role === 'seeker') e.ch.yaw = Math.atan2(fx, fz);
@@ -1000,7 +1026,7 @@ export class PropMatch implements Scene, BotHost {
         // names over your fellow hiders (and everyone, spectating); taunt markers for seekers; the locked-on hider
         const W = this.engine!.width, Hh = this.engine!.height, cam = this.camera, p = new V();
         const tags: typeof propLive.tags = [];
-        if ((e?.role === 'hider' || spec) && !over) for (const o of this.ents) {
+        if ((e?.role === 'hider' || spec || this.cheat.xray) && !over) for (const o of this.ents) {
             if (o === e || o.gone || !(o.role === 'hider' || (spec && o.role === 'seeker'))) continue;
             if (!o.ch.hidden) continue;   // walking about as themselves: their own name tag shows already
             const hh = o.prop >= 0 ? this.types[o.prop]!.h : HGT;
@@ -1164,6 +1190,7 @@ export class PropMatch implements Scene, BotHost {
         this.sun.shadow.map?.dispose();
         this.env?.dispose(); this.scene.environment = null;
         resetPropHud();
+        Object.assign(this.cheat, { xray: false, fast: false, nocd: false, god: false, freeze: false });
     }
 }
 

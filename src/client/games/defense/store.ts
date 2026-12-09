@@ -6,6 +6,7 @@ import type { Selection } from './net/protocol';
 import type { Rewards } from './meta/rewards';
 import type { Pull } from './meta/summon';
 import { newSave, type Save } from './meta/save';
+import { autoOff, type AutoSettings, type ManagerRow } from './manager';
 
 export type Panel = 'play' | 'summon' | 'units' | 'quests' | null;
 
@@ -25,6 +26,9 @@ export interface CardView {
     lines: string[];
     kills: number;
     dealt: number;
+    /** stash units: cash in the tree and what it holds at most, the fruit it is growing, and AJ's state */
+    tree: { have: number; cap: number; fruit: string } | null;
+    aj: { name: string; ready: boolean; wait: number; out: number } | null;
 }
 
 export interface MatchView {
@@ -64,6 +68,11 @@ export interface DefenseHud {
     touch: boolean;
     /** the unit whose page is open in the Units panel */
     unitPage: string | null;
+    /** the unit manager: open or not, its lines (filled only while open), my totals, and the autopilot */
+    mgr: boolean;
+    rows: ManagerRow[];
+    army: { placed: number; maxPlaced: number; dps: number; income: number; worth: number; ready: number; full: number; upgrades: number };
+    auto: AutoSettings;
 }
 
 export const defaultSel = (): Selection => ({ mode: 'story', world: 'blossom', act: 'blossom-1', hard: false, curses: [], challenge: null, mod: null });
@@ -71,6 +80,7 @@ export const defaultSel = (): Selection => ({ mode: 'story', world: 'blossom', a
 export const initialHud = (): DefenseHud => ({
     on: false, screen: 'hub', panel: 'play', save: newSave(), host: true, sel: defaultSel(), others: [], now: Date.now(),
     match: null, slots: [], picked: -1, card: null, msg: null, banner: null, results: null, reveal: null, touch: false, unitPage: null,
+    mgr: false, rows: [], army: { placed: 0, maxPlaced: 0, dps: 0, income: 0, worth: 0, ready: 0, full: 0, upgrades: 0 }, auto: autoOff(),
 });
 
 export const defenseHud = createStore<DefenseHud>(initialHud);
@@ -93,8 +103,31 @@ export const defenseActions = {
     place: (): void => {},
     upgrade: (): void => {},
     sell: (): void => {},
+    harvest: (): void => {},
+    callAj: (): void => {},
     target: (_mode: TargetMode): void => {},
     closeCard: (): void => {},
     skip: (): void => {},
+    /** the unit manager: open or close it, and everything the card does, by uid */
+    manager: (_open?: boolean): void => {},
+    mUpgrade: (_uid: number, _max?: boolean): void => {},
+    mSell: (_uid: number): void => {},
+    mTarget: (_uid: number, _mode: TargetMode): void => {},
+    mHarvest: (_uid: number): void => {},
+    mAbility: (_uid: number): void => {},
+    /** open the unit's card and swing the camera to it */
+    mLocate: (_uid: number): void => {},
+    /** put a unit in auto-upgrade (units start held) or take it out */
+    mAuto: (_uid: number): void => {},
+    /** upgrade this unit before anything else */
+    mFocus: (_uid: number): void => {},
+    /** the same, for a list of units (the ones the manager shows) */
+    allUpgrade: (_uids: number[]): void => {},
+    allHarvest: (_uids: number[]): void => {},
+    allAbility: (_uids: number[]): void => {},
+    allTarget: (_uids: number[], _mode: TargetMode): void => {},
+    allSell: (_uids: number[]): void => {},
+    allAuto: (_uids: number[], _on: boolean): void => {},
+    setAuto: (_patch: Partial<AutoSettings>): void => {},
     closeResults: (): void => {},
 };

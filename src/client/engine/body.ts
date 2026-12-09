@@ -23,6 +23,11 @@ export class Body {
     jumped = false;
     /** below this height you die and respawn */
     killY = -60;
+    /** admin powers (see state/powers.ts): fly (no gravity; `up` in step() climbs), go through walls, gravity and jump scales */
+    fly = false;
+    noclip = false;
+    gravMul = 1;
+    jumpMul = 1;
     readonly ev: StepEvents = { jumped: false, landed: 0, touched: null, killed: false };
     private ql: Solid[] = [];
 
@@ -30,15 +35,21 @@ export class Body {
 
     set(x: number, y: number, z: number): void { this.x = x; this.y = y; this.z = z; this.vx = this.vy = this.vz = 0; }
 
-    /** one fixed step. (wishX, wishZ) is the wanted direction, length 0..1; spd the top speed. */
-    step(dt: number, wishX: number, wishZ: number, jump: boolean, spd = WALK): StepEvents {
+    /** one fixed step. (wishX, wishZ) is the wanted direction, length 0..1; spd the top speed. `up` (-1..1) climbs or sinks while flying. */
+    step(dt: number, wishX: number, wishZ: number, jump: boolean, spd = WALK, up = 0): StepEvents {
         const ev = this.ev;
         ev.jumped = false; ev.landed = 0; ev.touched = null; ev.killed = false;
         const wantX = wishX * spd, wantZ = wishZ * spd, acc = 160 * dt;
         const dvx = wantX - this.vx, dvz = wantZ - this.vz, dl = Math.hypot(dvx, dvz);
         if (dl > acc) { this.vx += dvx / dl * acc; this.vz += dvz / dl * acc; } else { this.vx = wantX; this.vz = wantZ; }
-        if (jump && this.grounded) { this.vy = JUMP; this.grounded = false; this.jumped = true; ev.jumped = true; }
-        this.vy = Math.max(-220, this.vy - GRAV * dt);
+        if (this.fly) {   // no gravity: ease toward the climb speed
+            const want = up * spd, dv = want - this.vy;
+            this.vy = Math.abs(dv) > acc ? this.vy + Math.sign(dv) * acc : want;
+            if (up > 0) this.grounded = false;
+        } else {
+            if (jump && this.grounded) { this.vy = JUMP * this.jumpMul; this.grounded = false; this.jumped = true; ev.jumped = true; }
+            this.vy = Math.max(-220, this.vy - GRAV * this.gravMul * dt);
+        }
         const wasG = this.grounded, fallSpeed = this.vy;
         this.moveX(this.vx * dt);
         this.moveZ(this.vz * dt);
@@ -49,7 +60,7 @@ export class Body {
         const QL = this.world.query(this.x - RAD, this.z - RAD, this.x + RAD, this.z + RAD, this.ql);
         let land: Solid | null = null;
         const r9 = RAD * 0.9;
-        for (const s of QL) {
+        if (!this.noclip) for (const s of QL) {
             if (this.x + r9 <= s.x0 || this.x - r9 >= s.x1 || this.z + r9 <= s.z0 || this.z - r9 >= s.z1) continue;
             if (this.vy <= 0 && prevY >= s.y1 - 0.05 && this.y <= s.y1) { if (!land || s.y1 > land.y1) land = s; }
             else if (this.vy > 0 && prevY + HGT <= s.y0 + 0.05 && this.y + HGT > s.y0) { this.y = s.y0 - HGT; this.vy = 0; }
@@ -58,7 +69,7 @@ export class Body {
         if (land) { this.y = land.y1; this.grounded = true; ev.touched = land; }
         else if (gy !== null && this.y <= gy) { this.y = gy; this.grounded = true; }
         // stick to the ground going down steps and curbs
-        if (!this.grounded && wasG && this.vy <= 0 && !this.jumped) {
+        if (!this.grounded && wasG && this.vy <= 0 && !this.jumped && !this.fly && !this.noclip) {
             let best = gy ?? -Infinity;
             for (const s of QL) {
                 if (this.x + r9 <= s.x0 || this.x - r9 >= s.x1 || this.z + r9 <= s.z0 || this.z - r9 >= s.z1) continue;
@@ -72,7 +83,7 @@ export class Body {
         }
         if (this.y < this.killY) ev.killed = true;
         // inside a kill brick?
-        for (const s of QL) {
+        if (!this.noclip) for (const s of QL) {
             if (s.kill && this.x > s.x0 - 0.6 && this.x < s.x1 + 0.6 && this.z > s.z0 - 0.6 && this.z < s.z1 + 0.6 && this.y <= s.y1 + 0.15 && this.y + HGT > s.y0) { ev.killed = true; break; }
         }
         return ev;
@@ -81,6 +92,7 @@ export class Body {
     private moveX(d: number): void {
         if (!d) return;
         this.x += d;
+        if (this.noclip) return;
         const QL = this.world.query(this.x - RAD, this.z - RAD, this.x + RAD, this.z + RAD, this.ql);
         for (const s of QL) {
             if (!this.overlaps(s)) continue;
@@ -96,6 +108,7 @@ export class Body {
     private moveZ(d: number): void {
         if (!d) return;
         this.z += d;
+        if (this.noclip) return;
         const QL = this.world.query(this.x - RAD, this.z - RAD, this.x + RAD, this.z + RAD, this.ql);
         for (const s of QL) {
             if (!this.overlaps(s)) continue;
