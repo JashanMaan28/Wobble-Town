@@ -29,7 +29,34 @@ export function makeTownTextures(rng: Rng) {
     return {
         asphalt: canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#4a4c52'; g.fillRect(0, 0, w, h); speckle(g, w, h, 2600, ['#55575d', '#404248', '#5d5f66', '#3b3d42'], 2, rng); }),
         sidewalk: canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#cfd2d6'; g.fillRect(0, 0, w, h); speckle(g, w, h, 500, ['#c4c7cb', '#d8dbdf'], 2, rng); g.strokeStyle = '#a9adb2'; g.lineWidth = 3; g.strokeRect(0, 0, w, h); }),
-        grass: canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#5ea64a'; g.fillRect(0, 0, w, h); speckle(g, w, h, 3500, ['#67b153', '#549a42', '#6cbb58', '#4f9440'], 3, rng); }),
+        // grass: soft patches of lighter and darker green under fine speckle, so a big lawn doesn't read as one flat colour
+        grass: canvasTex(512, 512, (g, w, h) => {
+            g.fillStyle = '#5c9e44'; g.fillRect(0, 0, w, h);
+            for (let i = 0; i < 70; i++) {
+                const x = rng() * w, y = rng() * h, r = 30 + rng() * 90, col = pick(['rgba(122,186,82,', 'rgba(74,138,56,', 'rgba(140,190,90,', 'rgba(88,150,60,'], rng);
+                for (const [dx, dy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]] as const) {
+                    const grd = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+                    grd.addColorStop(0, col + '0.45)'); grd.addColorStop(1, col + '0)');
+                    g.fillStyle = grd; g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+                }
+            }
+            speckle(g, w, h, 9000, ['#6cb553', '#4f9440', '#7cc25e', '#568f3f', '#88c867'], 2, rng);
+        }),
+        // plaza paving: running-bond stone setts in warm creams, each a slightly different shade
+        paving: canvasTex(256, 256, (g, w, h) => {
+            g.fillStyle = '#b9a996'; g.fillRect(0, 0, w, h);
+            const bw = 32, bh = 16;
+            for (let y = 0; y < h / bh; y++) for (let x = -1; x < w / bw; x++) {
+                g.fillStyle = pick(['#efe2d1', '#e8d9c5', '#f3e8da', '#e2d2bd', '#eadcca'], rng);
+                g.fillRect(x * bw + (y % 2) * bw / 2 + 1, y * bh + 1, bw - 2, bh - 2);
+            }
+            speckle(g, w, h, 1400, ['rgba(120,100,80,0.18)', 'rgba(255,255,255,0.25)'], 2, rng);
+        }),
+        // a mown lawn: broad stripes of two greens
+        lawn: canvasTex(256, 256, (g, w, h) => {
+            for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#5fa847' : '#6cb752'; g.fillRect(0, i * h / 8, w, h / 8); }
+            speckle(g, w, h, 4000, ['#64ad4b', '#57a043', '#73bd58', '#5aa346'], 2, rng);
+        }),
         brick: canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#c9c4bd'; g.fillRect(0, 0, w, h); for (let y = 0; y < 8; y++) for (let x = -1; x < 4; x++) { g.fillStyle = ['#b5523b', '#a84a35', '#bd5a42'][(x + y * 3 + 9) % 3]!; g.fillRect(x * 32 + (y % 2) * 16 + 2, y * 16 + 2, 28, 12); } }),
         plaster: canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); speckle(g, w, h, 600, ['#f0f0f0', '#f7f7f7', '#e9e9e9'], 2, rng); }),
         wood: canvasTex(128, 128, (g, w) => { for (let i = 0; i < 8; i++) { g.fillStyle = ['#b07a4a', '#a56f41', '#ba8655'][i % 3]!; g.fillRect(0, i * 16, w, 15); } g.fillStyle = 'rgba(0,0,0,0.25)'; for (let i = 0; i < 8; i++) g.fillRect(((i * 53) % 128), i * 16, 2, 15); }),

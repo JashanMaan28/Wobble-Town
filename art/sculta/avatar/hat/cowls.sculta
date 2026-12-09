@@ -1,0 +1,46 @@
+# The cowls: pointed hoods over a black void with glowing eyes (Dread, Frost, Ember, Void and Gilded).
+# Head space (Z up, the face looks down -Y): the head is a 1.3 rounded cube centred at (0, 0, 0.68).
+units("m")
+ref = box(1.3,1.3,1.3) | bevel(all, 0.3) | move(0,0,0.68) | mat("ref", color=(0.96,0.8,0.62))
+def ell(rx=1, ry=1, oy=0) = [(rx*cos(i*pi/14), oy + ry*sin(i*pi/14)) for i in range(28)]
+_prof = [(0.12*cos(i*pi/6), 0.12*sin(i*pi/6)) for i in range(12)]
+_arch = [(-0.42,0.08),(0.42,0.08),(0.44,0.75),(0.36,1.02),(0.2,1.2),(0,1.3),(-0.2,1.2),(-0.36,1.02),(-0.44,0.75)]
+_trim = [(-0.42,-0.81,0.06),(-0.44,-0.825,0.75),(-0.36,-0.85,1.02),(-0.2,-0.85,1.2),(0,-0.83,1.3),(0.2,-0.85,1.2),(0.36,-0.85,1.02),(0.44,-0.825,0.75),(0.42,-0.81,0.06)]
+_hood = loft([(-0.16, ell(0.94,0.9,0.02)), (0.1, ell(0.92,0.92,0.0)), (0.5, ell(0.9,0.95,-0.02)), (1.1, ell(0.86,0.94,0.0)), (1.5, ell(0.7,0.8,0.08)), (1.8, ell(0.42,0.5,0.22)), (2.02, ell(0.07,0.08,0.4))])
+_base = _hood | cut(extrude2d(_arch, 0.74, 2) | rot(90,0,0)) | smooth(45)
+_eyes = box(0.2,0.04,0.07) | rot(0,-14,0) | move(0.17,-0.77,0.8) | add(box(0.2,0.04,0.07) | rot(0,14,0) | move(-0.17,-0.77,0.8))
+_gem = sphere(0.09, segs=4, rings=3) | scale(1,0.7,1.4) | move(0,-0.82,1.46)
+_rim = tube(_trim, r=0.04) | add(sphere(0.12, segs=12, rings=8) | scale(1,0.6,1) | move(0,-0.76,1.46))
+_hornL = sweep(_prof, bezier([(0.6,0.1,1.2),(1.05,0.1,1.3),(1.2,0.2,1.8),(0.95,0.35,2.2)]), scale_end=0.08)
+
+dreadcowl__fixed = _base | vcolor(low=(0.3,0.3,0.36), high=(1,1,1), ao=0.4) | mat("cowl", color=(0.07,0.07,0.09), roughness=0.5)
+dreadcowl__fixed2 = extrude2d(_arch, 0.72, 0.76) | rot(90,0,0) | mat("void", color=(0.005,0.005,0.01), roughness=0.15)
+dreadcowl__glow = _eyes | add(_gem) | mat("eyes", color=(1,0.15,0.1), emissive=(1,0.1,0.05))
+dreadcowl__metal = _hornL | add(_hornL | mirror(x)) | add(_rim) | smooth(40) | mat("gold", color=(1,0.76,0.3), metallic=1, roughness=0.28)
+
+# Frost Cowl: pale ice-blue, silver trim, a crown of glowing ice spikes.
+frostcowl__fixed = _base | vcolor(low=(0.55,0.62,0.75), high=(1,1,1), ao=0.4) | mat("frost", color=(0.78,0.88,0.98), roughness=0.35)
+frostcowl__fixed2 = extrude2d(_arch, 0.72, 0.76) | rot(90,0,0) | mat("void2", color=(0.02,0.04,0.08), roughness=0.1)
+frostcowl__glow = _eyes | add(_gem) | add([cone(0.13-0.03*(k%2),0.0,0.8-0.25*(k%2), segs=6) | rot(0,38,0) | move(0.55,0,1.4) | rot(0,0,-8+36*k) for k in range(6)]) | add(cone(0.16,0,0.95,segs=6) | move(0,0.32,1.85)) | flat() | mat("ice", color=(0.55,0.9,1), emissive=(0.25,0.7,1))
+frostcowl__metal = _rim | smooth(40) | mat("silver", color=(0.9,0.93,0.97), metallic=1, roughness=0.2)
+
+# Ember Cowl: charred cloth, bronze trim, molten horns and flames licking up the back.
+_flame = cone(0.2,0.0,0.85, segs=10) | smooth(40)
+embercowl__fixed = _base | vcolor(low=(0.5,0.3,0.25), high=(1,1,1), ao=0.4) | mat("char", color=(0.16,0.1,0.09), roughness=0.7)
+embercowl__fixed2 = extrude2d(_arch, 0.72, 0.76) | rot(90,0,0) | mat("void3", color=(0.03,0.005,0.0), roughness=0.15)
+embercowl__glow = _eyes | add(_gem) | add(_hornL) | add(_hornL | mirror(x)) | add(_flame | rot(-25,0,0) | move(0,0.3,1.8)) | add(_flame | scale(0.8,0.8,0.8) | rot(-60,0,0) | move(0,0.62,1.45)) | add(_flame | scale(0.6,0.6,0.6) | rot(-80,0,0) | move(0,0.82,1.05)) | mat("lava", color=(1,0.45,0.08), emissive=(1,0.35,0.02))
+embercowl__metal = _rim | smooth(40) | mat("bronze", color=(0.55,0.32,0.2), metallic=1, roughness=0.35)
+
+# Void Cowl: deep violet, curled silver horns, a glowing ring with three orbs behind the head.
+_curl = sweep(_prof, bezier([(0.62,0.05,1.3),(1.15,-0.1,1.2),(1.25,0.3,1.6),(0.95,0.25,1.75),(1.0,0.0,1.95)]), scale_end=0.15)
+voidcowl__fixed = _base | vcolor(low=(0.35,0.25,0.5), high=(1,1,1), ao=0.4) | mat("violet", color=(0.16,0.06,0.28), roughness=0.45)
+voidcowl__fixed2 = extrude2d(_arch, 0.72, 0.76) | rot(90,0,0) | mat("void4", color=(0.01,0.0,0.02), roughness=0.1)
+voidcowl__glow = _eyes | add(_gem) | add(arc_tube(center=(0,0.62,1.15), rx=1.05, rz=1.05, start=-200, end=20, r=0.045)) | add([sphere(0.11, segs=10, rings=7) | move(1.05*cos((40+50*k)*pi/180), 0.62, 1.15+1.05*sin((40+50*k)*pi/180)) for k in range(3)]) | mat("star", color=(0.85,0.5,1), emissive=(0.7,0.3,1))
+voidcowl__metal = _curl | add(_curl | mirror(x)) | add(_rim) | smooth(40) | mat("silver2", color=(0.85,0.85,0.95), metallic=1, roughness=0.22)
+
+# Gilded Cowl: ivory cloth, blue eyes, fans of gold feathers and a gold spire.
+_wing = [box(0.11,0.045,0.62-0.07*k) | bevel(all,0.02) | move(0,0,0.3-0.035*k) | rot(0,18+16*k,0) | move(0.72,0.18+0.05*k,1.15) for k in range(5)]
+goldcowl__fixed = _base | vcolor(low=(0.7,0.68,0.65), high=(1,1,1), ao=0.4) | mat("ivory", color=(0.96,0.94,0.9), roughness=0.4)
+goldcowl__fixed2 = extrude2d(_arch, 0.72, 0.76) | rot(90,0,0) | mat("void5", color=(0.02,0.03,0.06), roughness=0.1)
+goldcowl__glow = _eyes | add(_gem) | mat("blue", color=(0.4,0.8,1), emissive=(0.3,0.75,1))
+goldcowl__metal = _wing | add(_wing | mirror(x)) | add(_rim) | add(cone(0.1,0.0,0.5,segs=8) | move(0,0.25,1.85)) | smooth(40) | mat("gold2", color=(1,0.78,0.32), metallic=1, roughness=0.22)

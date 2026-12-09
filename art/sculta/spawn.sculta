@@ -1,0 +1,7 @@
+# The spawn pad: a white stone disc inlaid with gold and a glowing ring, eight pylons topped with crystals.
+units("m")
+pad_stone = revolve([(0,0),(7.0,0),(7.0,0.15),(6.7,0.3),(6.4,0.42),(5.2,0.42),(5.2,0.36),(0,0.36)], segs=64) | smooth(35) | mat("padstone", color=(0.93,0.92,0.9), roughness=0.45)
+pad_gold = union([torus(6.55, 0.08, segs=64, rings=6) | move(0,0,0.42), torus(3.0, 0.06, segs=48, rings=6) | move(0,0,0.38)]) | smooth(40) | mat("gold", color=(0.95,0.75,0.32), metallic=0.9, roughness=0.28)
+pad_glow = union([pipe(5.1, 4.2, 0.08) | move(0,0,0.4), cyl(1.2, 0.06, segs=32) | move(0,0,0.39)]) | flat() | mat("padglow", color=(0.3,0.8,1.0), emissive=(0.25,0.8,1.0))
+pad_pylon = [revolve([(0,0),(0.45,0),(0.45,0.3),(0.3,0.45),(0.3,1.1),(0.42,1.3),(0,1.9)], segs=6) | move(6.0,0,0.3) | rot(0,0,a*45+22.5) for a in range(8)] | flat() | mat("padstone")
+pad_crystal = [sphere(0.28, segs=6, rings=4) | scale(1,1,1.6) | move(6.0,0,2.55) | rot(0,0,a*45+22.5) for a in range(8)] | flat() | mat("padglow")

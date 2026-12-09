@@ -57,7 +57,7 @@ export class Thumbnails {
         if (category === 'shirt') c.shirt.style = id as AvatarConfig['shirt']['style'];
         else if (category === 'pants') c.pants.style = id as AvatarConfig['pants']['style'];
         else r[category] = id;
-        const mode: ThumbMode = category === 'back' ? 'back' : category === 'shirt' || category === 'pants' ? 'body' : category === 'neck' || category === 'shoulder' ? 'bust' : 'head';
+        const mode: ThumbMode = category === 'back' ? 'back' : category === 'shirt' || category === 'pants' || category === 'pkg' ? 'body' : category === 'neck' || category === 'shoulder' ? 'bust' : 'head';
         return this.avatar(c, mode, size);
     }
 

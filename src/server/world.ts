@@ -22,6 +22,8 @@ import { acctFromToken, adminAccount, adminAccountStats, adminResetPassword, ens
 import { adminBoard, approve, giveWobux, postAd, removeAd, removeSuggestion } from './community';
 import { Daily } from './daily';
 import { MAX_SESSION_SECS, visitEnd, visitStart, visitorStats } from './visits';
+import { ownedOf } from './shop';
+import { premiumIn, stripUnowned } from '../shared/shop';
 import { iceServers, turnReport, turnUsage } from './turn';
 import { CORS, ipOf, isObj, jsonLen, randHex, str } from './util';
 
@@ -56,6 +58,8 @@ interface Player extends Att {
     chatT: number; muteNote: number; aloginT: number;
     rateT: number; rateN: number;
     mvSavedT: number;
+    /** counts avatar changes, so a slow shop lookup can't overwrite a newer look */
+    avSeq: number;
 }
 interface Room {
     id: string; g: GameId; state: 'lobby' | 'playing';
@@ -145,7 +149,7 @@ export class World extends DurableObject<Env> {
             ws: server, id, n: this.freeN(), ip: ipOf(req), hello: false,
             name: '', user: '', av: null, zone: 'town', afk: false, guest: true, tier: 0, pid: null, acct: '', admin: false, forcedName: '', mv: null, hid: false, badge: false, frozen: false,
             at: 0, vk: '', mob: MOBILE_RE.test(req.headers.get('User-Agent') ?? ''), cc: countryOf(req), wk: '', wt: 0,
-            helloing: false, chatT: 0, muteNote: 0, aloginT: 0, rateT: 0, rateN: 0, mvSavedT: 0,
+            helloing: false, chatT: 0, muteNote: 0, aloginT: 0, rateT: 0, rateN: 0, mvSavedT: 0, avSeq: 0,
         };
         this.players.set(id, p); this.bySock.set(server, p);
         this.saveAtt(p);
@@ -167,7 +171,7 @@ export class World extends DurableObject<Env> {
         if (!a || !a.id || a.gone) return null;
         const old = this.players.get(a.id);
         if (old) { old.ws = ws; this.bySock.set(ws, old); return old; }
-        const p: Player = { ...a, mv: a.mv ? new Uint8Array(a.mv) : null, ws, helloing: false, chatT: 0, muteNote: 0, aloginT: 0, rateT: 0, rateN: 0, mvSavedT: 0 };
+        const p: Player = { ...a, mv: a.mv ? new Uint8Array(a.mv) : null, ws, helloing: false, chatT: 0, muteNote: 0, aloginT: 0, rateT: 0, rateN: 0, mvSavedT: 0, avSeq: 0 };
         this.players.set(p.id, p); this.bySock.set(ws, p);
         return p;
     }
@@ -323,6 +327,11 @@ export class World extends DurableObject<Env> {
             if (nameIsBad(p.name)) { p.name = cleanName(p.name, acct!.u); renamed = true; }   // a bad name is swapped and the player is told
         }
         p.av = isObj(m.av) && jsonLen(m.av) <= MAX_AVATAR_JSON ? { ...(m.av as Avatar), name: p.name, user: p.user } : null;
+        if (p.av) {   // shop items only for those who bought them (guests own none)
+            const owned = acct && premiumIn(p.av).length ? await ownedOf(this.env.DB, acct.lu).catch(() => []) : [];
+            if (p.gone) return;
+            p.av = stripUnowned(p.av, owned);
+        }
         p.tier = isTier(m.tier) ? m.tier : 0;
         p.zone = 'town'; p.hello = true; p.helloing = false;
         p.at = Date.now(); p.vk = vk; p.wk = 'town'; p.wt = p.at;
@@ -374,7 +383,7 @@ export class World extends DurableObject<Env> {
                 this.send(to, { t: 'dm', f: p.id, d: m.d });
                 return;
             }
-            case 'av': return this.setAvatar(p, m.av);
+            case 'av': void this.setAvatar(p, m.av); return;
             case 'zone': {
                 const z = m.z;
                 if (z !== 'town' && !isGameId(z)) return;
@@ -517,8 +526,16 @@ export class World extends DurableObject<Env> {
     }
 
     // ---------- presence ----------
-    private setAvatar(p: Player, av: unknown): void {
-        if (!isObj(av) || jsonLen(av) > MAX_AVATAR_JSON) return;
+    private async setAvatar(p: Player, avIn: unknown): Promise<void> {
+        if (!isObj(avIn) || jsonLen(avIn) > MAX_AVATAR_JSON) return;
+        let av = avIn;
+        // shop items only for those who bought them (guests own none). Only a look wearing one waits for the lookup.
+        const seq = ++p.avSeq;
+        if (premiumIn(av).length) {
+            const owned = p.guest || !p.acct ? [] : await ownedOf(this.env.DB, p.acct.toLowerCase()).catch(() => []);
+            if (seq !== p.avSeq || p.gone || !p.hello) return;
+            av = stripUnowned(av, owned);
+        }
         const nn = str(av.name, MAX_NAME);
         if (p.guest) p.name = p.forcedName || p.name;   // guests keep their number
         else {

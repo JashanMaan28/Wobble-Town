@@ -23,8 +23,14 @@ describe('fixAvatar', () => {
         expect(a.back).toBe('none');
     });
 
+    it('keeps shop items and packages it knows', () => {
+        const a = fixAvatar({ hat: 'dreadcowl', back: 'phoenixwings', pkg: 'mecha' });
+        expect([a.hat, a.back, a.pkg]).toEqual(['dreadcowl', 'phoenixwings', 'mecha']);
+        expect(fixAvatar({ pkg: 'nope' }).pkg).toBe('none');
+    });
+
     it('drops items that no longer exist and keeps older saves without the extras', () => {
-        const a = fixAvatar({ hair: 'mohawk', hat: 'wizard', back: 'wings', faceAcc: 'monocle', neck: 42 });
+        const a = fixAvatar({ hair: 'mohawk', hat: 'sombrero9', back: 'wings', faceAcc: 'eyepatch9', neck: 42 });
         expect(a.hair).toBe(DEFAULT_AVATAR.hair);
         expect(a.hat).toBe('none');
         expect(a.back).toBe('none');

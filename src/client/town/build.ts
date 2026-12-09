@@ -9,12 +9,13 @@
 import * as THREE from 'three';
 import { mat, type MaterialLib, type MatOpts, type StdMat } from '../engine/materials';
 import { pick, type Rng } from '../engine/math';
-import { makeTownTextures, signTex, type TownTextures } from '../engine/textures';
+import { canvasTex, makeTownTextures, signTex, type TownTextures } from '../engine/textures';
 import type { SeatLike } from '../engine/character';
 import type { World } from '../engine/world';
 import { COAST, ISLAND_BOX, PLAZA, RING, SPAWN_AT, SPOTS } from './layout';
 import { Kit } from './kit';
 import { VehicleParts } from './vehicles/models';
+import { townMaterial, townPiece, townSet, whenTownModels, type TownFile } from './models';
 
 export type Seat = SeatLike;
 
@@ -193,6 +194,46 @@ function band(pts: readonly (readonly [number, number])[], n: number, o0: number
     return g;
 }
 
+/** water falling over a lip: bright streaks that run down while the mesh is on screen */
+function fallingWater(lib: MaterialLib): THREE.MeshStandardMaterial {
+    const t = lib.own(canvasTex(64, 256, (g, w, h) => {
+        g.clearRect(0, 0, w, h);
+        for (let i = 0; i < 46; i++) {
+            const x = (i * 37) % w, y = (i * 91) % h, len = 40 + (i * 53) % 120, a = 0.25 + ((i * 29) % 10) / 16;
+            const grd = g.createLinearGradient(0, y, 0, y + len);
+            grd.addColorStop(0, 'rgba(255,255,255,0)'); grd.addColorStop(0.5, `rgba(255,255,255,${a})`); grd.addColorStop(1, 'rgba(255,255,255,0)');
+            g.fillStyle = grd;
+            for (const dy of [0, -h]) g.fillRect(x, y + dy, 2 + (i % 3), len);
+        }
+    }));
+    t.repeat.set(7, 1);
+    const m = lib.own(new THREE.MeshStandardMaterial({ color: '#bfeeff', map: t, transparent: true, opacity: 0.9, roughness: 0.05, emissive: '#53c6ff', emissiveIntensity: 0.3, side: THREE.DoubleSide, depthWrite: false }));
+    m.userData.tick = () => { t.offset.y = (performance.now() / 1000 * 0.8) % 1; };
+    return m;
+}
+
+/** the sea's ripples: a tiling normal map made from a few sine waves */
+function seaNormals(lib: MaterialLib): THREE.CanvasTexture {
+    const N = 256, hgt = new Float32Array(N * N), TAU = Math.PI * 2;
+    const waves = [[1, 2, 0.9, 0.3], [3, 1, 0.55, 1.7], [-2, 5, 0.35, 2.4], [6, -3, 0.25, 0.9], [-7, -6, 0.16, 4.1], [11, 4, 0.1, 5.3]] as const;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        let v = 0;
+        for (const [fx, fy, a, ph] of waves) v += a * Math.sin(TAU * (fx * x + fy * y) / N + ph);
+        hgt[y * N + x] = v;
+    }
+    const t = canvasTex(N, N, (g) => {
+        const img = g.createImageData(N, N);
+        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+            const dx = hgt[y * N + (x + 1) % N]! - hgt[y * N + (x + N - 1) % N]!, dy = hgt[((y + 1) % N) * N + x]! - hgt[((y + N - 1) % N) * N + x]!;
+            const nx = -dx * 3, ny = -dy * 3, l = Math.hypot(nx, ny, 1), i = (y * N + x) * 4;
+            img.data[i] = (nx / l * 0.5 + 0.5) * 255; img.data[i + 1] = (ny / l * 0.5 + 0.5) * 255; img.data[i + 2] = (1 / l * 0.5 + 0.5) * 255; img.data[i + 3] = 255;
+        }
+        g.putImageData(img, 0, 0);
+    });
+    t.colorSpace = THREE.NoColorSpace;
+    return lib.own(t);
+}
+
 export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     const { world: W, M, rng, cmat, root } = c;
     const solid = W.solid.bind(W), deco = W.deco.bind(W);
@@ -214,6 +255,22 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     };
     const plainMat = (color: string, o: THREE.MeshStandardMaterialParameters = {}) => lib.own(new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...o }));
     const CX = PLAZA.x, CZ = PLAZA.z;
+    /** a whole modelled piece (models.ts) at (x, y, z) turned yaw, in place of the simple shapes standing in for it */
+    const hero = (file: TownFile, x: number, y: number, z: number, yaw: number, simple: readonly THREE.Object3D[]) => whenTownModels(() => {
+        const set = townSet(file);
+        if (!set.length) return;
+        const g = new THREE.Group();
+        g.position.set(x, y, z); g.rotation.y = yaw;
+        const own = <T extends { dispose(): void }>(t: T) => lib.own(t);
+        for (const { mat, geo } of set) {
+            const m = new THREE.Mesh(lib.own(geo), townMaterial(mat, own, M.lamp));
+            m.castShadow = mat !== 'water' && mat !== 'padglow'; m.receiveShadow = true;
+            if (mat === 'water') m.renderOrder = 1;
+            g.add(m);
+        }
+        c.addMesh(g);
+        for (const o of simple) o.removeFromParent();
+    });
 
     // ---------- the island, its cliffs and the sea ----------
     // The grass sits a little below y = 0 (where you walk) and everything flat on it is layered well clear of the
@@ -223,12 +280,12 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     const kit = new Kit(c, M.lamp);
     {
         const shape = new THREE.Shape(coast.map((p) => new THREE.Vector2(p.x, -p.z)));
-        const gTex = lib.own(c.tex.grass.clone()); gTex.needsUpdate = true; gTex.wrapS = gTex.wrapT = THREE.RepeatWrapping; gTex.repeat.set(1 / 17, 1 / 17);
-        flat(new THREE.ShapeGeometry(shape, 1), lib.own(new THREE.MeshStandardMaterial({ map: gTex, color: '#b8e08a', roughness: 0.95 })), GRASS_Y);
+        const gTex = lib.own(c.tex.grass.clone()); gTex.needsUpdate = true; gTex.wrapS = gTex.wrapT = THREE.RepeatWrapping; gTex.repeat.set(1 / 80, 1 / 80);
+        flat(new THREE.ShapeGeometry(shape, 1), lib.own(new THREE.MeshStandardMaterial({ map: gTex, color: '#c0d99c', roughness: 0.95 })), GRASS_Y);
         // the cliffs: rows of jagged rock bands going down to the sea, in layers of brown
         const n = coast.length, rows = [[0, 0.3], [-2.6, 1.0], [-5.4, 1.8], [SEA_Y - 3 - GRASS_Y, 2.6]] as const;
         const jag = coast.map(() => rows.map(() => (rnd() - 0.5) * 1.6));
-        const bands = ['#6f9a3c', '#a8774b', '#8c5f3c', '#7a5236'].map((h) => new THREE.Color(h));
+        const bands = ['#6a9b3f', '#c69d6e', '#a97f58', '#8a6447'].map((h) => new THREE.Color(h));
         const pos: number[] = [], col: number[] = [];
         for (let i = 0; i < n; i++) {
             const j = (i + 1) % n, a = coast[i]!, b = coast[j]!;
@@ -247,20 +304,26 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         const cliff = c.addMesh(new THREE.Mesh(lib.own(cg), lib.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: THREE.DoubleSide }))));
         cliff.receiveShadow = true; cliff.matrixAutoUpdate = false; cliff.updateMatrix();
         // the sea, a lighter band of shallows and a ring of foam round the island
-        flat(new THREE.PlaneGeometry(6000, 6000), plainMat('#1f9ee6', { roughness: 0.3, metalness: 0.05 }), SEA_Y, false);
-        const ring = (o0: number, o1: number) => {
-            const p2: number[] = [];
+        // the sea: deep blue with rippling normals that drift, so the sky and the sun glint off it
+        const ripples = seaNormals(lib);
+        ripples.repeat.set(90, 90); ripples.anisotropy = 8;
+        const sea = flat(new THREE.PlaneGeometry(6000, 6000), plainMat('#1385c9', { roughness: 0.16, metalness: 0, normalMap: ripples, normalScale: new THREE.Vector2(0.22, 0.22) }), SEA_Y, false);
+        sea.onBeforeRender = () => { const k = performance.now() / 1000; ripples.offset.set(k * 0.011 % 1, k * 0.007 % 1); };
+        // a band round the coast from o0 to o1 out, fading from alpha a0 at its inner edge to a1 at its outer one
+        const ring = (o0: number, o1: number, a0 = 1, a1 = 1) => {
+            const p2: number[] = [], col: number[] = [];
             for (let i = 0; i < n; i++) {
                 const a = coast[i]!, b = coast[(i + 1) % n]!;
                 const A = [a.x + a.nx * o0, 0, a.z + a.nz * o0], B = [b.x + b.nx * o0, 0, b.z + b.nz * o0], C = [a.x + a.nx * o1, 0, a.z + a.nz * o1], D = [b.x + b.nx * o1, 0, b.z + b.nz * o1];
                 p2.push(...A, ...B, ...C, ...C, ...B, ...D);
+                for (const k of [a0, a0, a1, a1, a0, a1]) col.push(1, 1, 1, k);
             }
-            const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p2, 3)); g.computeVertexNormals();
+            const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p2, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.computeVertexNormals();
             return lib.own(g);
         };
-        const shallow = c.addMesh(new THREE.Mesh(ring(3, 30), plainMat('#5fd0f2', { transparent: true, opacity: 0.55, roughness: 0.3, side: THREE.DoubleSide, depthWrite: false })));
+        const shallow = c.addMesh(new THREE.Mesh(ring(2, 42, 0.85, 0), plainMat('#58d6e8', { transparent: true, vertexColors: true, roughness: 0.2, side: THREE.DoubleSide, depthWrite: false })));
         shallow.position.y = SEA_Y + 0.05;
-        const foam = c.addMesh(new THREE.Mesh(ring(2, 6.5), plainMat('#ffffff', { transparent: true, opacity: 0.75, roughness: 0.6, side: THREE.DoubleSide, depthWrite: false })));
+        const foam = c.addMesh(new THREE.Mesh(ring(1.5, 7, 0.9, 0), plainMat('#ffffff', { transparent: true, vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, depthWrite: false })));
         foam.position.y = SEA_Y + 0.1;
         for (let i = 0; i < 90; i++) {
             const p = coast[(i * 53 + ((rnd() * 7) | 0)) % n]!, out = 4 + rnd() * 18, s = 2 + rnd() * 5;
@@ -445,7 +508,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     for (const [xc, col] of [[-105, '#ff5fa2'], [-45, '#e53935'], [75, '#e53935']] as const) for (const dx of [-8, 8]) umbrella(xc + dx, -8, 0.5, col);
 
     // ---------- the plaza and the ring road ----------
-    flat(new THREE.CircleGeometry(RING.inner, 72), texMat(c.tex.sidewalk, '#f3ddc9', 18), 0.05, true, CX, CZ);
+    flat(new THREE.CircleGeometry(RING.inner, 72), texMat(c.tex.paving, '#ffffff', 22), 0.05, true, CX, CZ);
     for (const [r0, r1] of [[13, 14.6], [33, 34.6], [RING.plaza - 1.6, RING.plaza]] as const) flat(new THREE.RingGeometry(r0, r1, 72, 1), plainMat('#d8b39d'), 0.09, true, CX, CZ);
     flat(new THREE.RingGeometry(RING.inner, RING.outer, 96, 1), texMat(c.tex.asphalt, '#ffffff', 14), 0.04, true, CX, CZ);
     flat(new THREE.RingGeometry(RING.outer, RING.walk, 96, 1), texMat(c.tex.sidewalk, '#d9d5cf', 16), 0.1, true, CX, CZ);
@@ -475,7 +538,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         }
     }
     // the gardens: four quarters between the paths, edged with hedges, full of flowering bushes and trees
-    const gardenM = plainMat('#62b043');
+    const gardenM = texMat(c.tex.lawn, '#ffffff', 10);
     const chess = SPOTS.chess, gate = SPOTS.defense;
     for (let q = 0; q < 4; q++) {
         const t0 = q * Math.PI / 2 + 0.2, tl = Math.PI / 2 - 0.4;
@@ -508,31 +571,45 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         lamp(CX + Math.cos(a) * (RING.plaza + 1), CZ + Math.sin(a) * (RING.plaza + 1));
         lamp(CX + Math.cos(a) * (RING.walk - 3), CZ + Math.sin(a) * (RING.walk - 3));
     }
-    // the fountain: a round basin, two bowls and a jet, the water glowing a little
+    // the fountain: a carved basin, two scalloped bowls with gold trim and water falling from each (fountain.glb);
+    // simple cylinders stand in until the model has loaded
     {
         const stone = cmat('#e3ddd5'), water = cmat('#5cc8ff', { opacity: 0.85, rough: 0.05, emissive: '#2aa8ff', ei: 0.35, noShadow: true });
+        const simple: THREE.Object3D[] = [];
         const cyl = (r0: number, r1: number, h: number, m: THREE.Material, y: number, seg = 24) => {
-            const mesh = c.addMesh(new THREE.Mesh(lib.own(new THREE.CylinderGeometry(r0, r1, h, seg)), m)); mesh.position.set(CX, y, CZ); mesh.castShadow = true; mesh.receiveShadow = true; return mesh;
+            const mesh = c.addMesh(new THREE.Mesh(lib.own(new THREE.CylinderGeometry(r0, r1, h, seg)), m)); mesh.position.set(CX, y, CZ); mesh.castShadow = true; mesh.receiveShadow = true; simple.push(mesh); return mesh;
         };
         cyl(10.2, 10.8, 1.8, stone, 0.9); cyl(9.4, 9.4, 1.3, water, 1.0, 32); cyl(11.4, 11.4, 0.3, cmat('#c9b6a6'), 0.15, 32);
-        solid(CX - 9, 0, CZ - 9, CX + 9, 1.8, CZ + 9, null);
         cyl(1.2, 1.6, 6, stone, 3.8); cyl(4.4, 1.6, 1.2, stone, 6.6); cyl(3.8, 3.8, 0.5, water, 7.0);
         cyl(0.7, 0.9, 3, stone, 8.6); cyl(2.4, 0.9, 0.8, stone, 10.2); cyl(1.9, 1.9, 0.3, water, 10.6);
-        const jet = cyl(0.3, 0.9, 4, water, 12.4); jet.castShadow = false;
-        const spray = c.addMesh(new THREE.Mesh(lib.own(new THREE.ConeGeometry(4.2, 5, 16, 1, true)), lib.own(new THREE.MeshStandardMaterial({ color: '#5cc8ff', transparent: true, opacity: 0.85, roughness: 0.05, emissive: '#2aa8ff', emissiveIntensity: 0.35, side: THREE.DoubleSide })))); spray.position.set(CX, 9.6, CZ); spray.rotation.x = Math.PI;
+        solid(CX - 9, 0, CZ - 9, CX + 9, 2.1, CZ + 9, null);
         solid(CX - 1.6, 0, CZ - 1.6, CX + 1.6, 12, CZ + 1.6, null);
+        hero('fountain', CX, 0, CZ, 0, simple);
+        // falling water: open curtains from each bowl's lip and a jet from the crown, the streaks running down
+        const fall = fallingWater(lib);
+        const curtain = (r0: number, r1: number, y0: number, y1: number, seg: number) => {
+            const m = c.addMesh(new THREE.Mesh(lib.own(new THREE.CylinderGeometry(r0, r1, y1 - y0, seg, 1, true)), fall));
+            m.position.set(CX, (y0 + y1) / 2, CZ); m.renderOrder = 2; m.onBeforeRender = fall.userData.tick as () => void;
+            return m;
+        };
+        curtain(2.98, 4.7, 7.15, 10.85, 48); curtain(5.52, 7.4, 1.5, 7.25, 64);
+        const jet = curtain(0.08, 0.32, 12.3, 15.2, 12); jet.rotation.x = Math.PI;
         // a little water channel out to the spawn pad
-        deco(CX + 11.4, 0, CZ - 1.6, SPAWN_AT.x - 6.5, 0.4, CZ + 1.6, stone);
-        deco(CX + 11.4, 0.4, CZ - 1, SPAWN_AT.x - 6.5, 0.45, CZ + 1, water);
+        deco(CX + 11.4, 0, CZ - 1.6, SPAWN_AT.x - 7, 0.4, CZ + 1.6, stone);
+        deco(CX + 11.4, 0.4, CZ - 1, SPAWN_AT.x - 7, 0.45, CZ + 1, water);
     }
-    // the spawn pad: a white disc, a glowing ring and glowing studs round it
+    // the spawn pad: a white stone disc inlaid with gold and a glowing ring, eight little pylons topped with crystals
+    // (spawn.glb); a plain disc and ring until the model has loaded
     const sp = layout.spawn;
-    const padM = c.addMesh(new THREE.Mesh(c.lib.own(new THREE.CylinderGeometry(6, 6.6, 0.4, 32)), cmat('#eef1f4')));
-    padM.position.set(sp.x, 0.2, sp.z); padM.receiveShadow = true;
-    const glow = cmat('#3bc4ff', { emissive: '#3bc4ff', ei: 0.8 });
-    const ring = c.addMesh(new THREE.Mesh(c.lib.own(new THREE.TorusGeometry(4.6, 0.3, 8, 40)), glow));
-    ring.rotation.x = Math.PI / 2; ring.position.set(sp.x, 0.42, sp.z);
-    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; deco(sp.x + Math.cos(a) * 5.9 - 0.4, 0.3, sp.z + Math.sin(a) * 5.9 - 0.4, sp.x + Math.cos(a) * 5.9 + 0.4, 0.5, sp.z + Math.sin(a) * 5.9 + 0.4, glow); }
+    {
+        const simple: THREE.Object3D[] = [];
+        const padM = c.addMesh(new THREE.Mesh(c.lib.own(new THREE.CylinderGeometry(6, 6.6, 0.4, 32)), cmat('#eef1f4')));
+        padM.position.set(sp.x, 0.2, sp.z); padM.receiveShadow = true; simple.push(padM);
+        const glow = cmat('#3bc4ff', { emissive: '#3bc4ff', ei: 0.8 });
+        const ring = c.addMesh(new THREE.Mesh(c.lib.own(new THREE.TorusGeometry(4.6, 0.3, 8, 40)), glow));
+        ring.rotation.x = Math.PI / 2; ring.position.set(sp.x, 0.42, sp.z); simple.push(ring);
+        hero('spawn', sp.x, 0, sp.z, Math.PI / 8, simple);
+    }
     solid(sp.x - 4.5, 0, sp.z - 4.5, sp.x + 4.5, 0.4, sp.z + 4.5, null, { checkpoint: 'spawn' });
 
     // ---------- a parking bay at each corner of the ring, with parked cars ----------
@@ -795,13 +872,30 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         deco(fx - 3, fy + 1.5, fz - 6, fx + 3, fy + 2.4, fz + 6, cmat('#8a5a2b')); deco(fx - 2.8, fy + 2.4, fz - 5.8, fx + 2.8, fy + 3.4, fz + 5.8, cmat('#ff4d4d')); deco(fx - 2.4, fy + 3.4, fz + 2.4, fx + 2.4, fy + 4, fz + 5.4, M.white);
         kit.tree(fx + 9, fz - 6, 0.7, rnd, true, fy + 1.5); kit.tree(fx - 9, fz + 5, 0.6, rnd, false, fy + 1.5);
     }
+    // far islands: green peaks on the horizon (the mountain in nature.glb; cones until it loads)
+    const far: { m: THREE.Mesh; x: number; z: number; w: number; h: number; yaw: number; tint: THREE.Color }[] = [];
     for (let i = 0; i < 10; i++) {
         const a = i / 10 * Math.PI * 2 + rnd() * 0.3, r = 520 + rnd() * 120, h = 25 + rnd() * 35, w = 40 + rnd() * 40;
-        const m = c.addMesh(new THREE.Mesh(c.lib.own(new THREE.ConeGeometry(w, h, 7)), lib.own(new THREE.MeshStandardMaterial({ color: pick(['#6a9a5b', '#7aa86a', '#5f8f52'], rnd), roughness: 1, flatShading: true }))));
-        m.position.set(ISLAND_BOX.cx + Math.cos(a) * r, SEA_Y + h / 2 - 2, ISLAND_BOX.cz + Math.sin(a) * r); m.scale.z = 0.7;
+        const col = pick(['#6a9a5b', '#7aa86a', '#5f8f52'], rnd);
+        const m = c.addMesh(new THREE.Mesh(c.lib.own(new THREE.ConeGeometry(w, h, 7)), lib.own(new THREE.MeshStandardMaterial({ color: col, roughness: 1, flatShading: true }))));
+        const x = ISLAND_BOX.cx + Math.cos(a) * r, z = ISLAND_BOX.cz + Math.sin(a) * r;
+        m.position.set(x, SEA_Y + h / 2 - 2, z); m.scale.z = 0.7;
         m.matrixAutoUpdate = false; m.updateMatrix();
         layout.hills.push(m);
+        far.push({ m, x, z, w, h, yaw: a + Math.PI / 2 + (i % 3 - 1) * 0.5, tint: new THREE.Color(col).lerp(new THREE.Color('#ffffff'), 0.55) });
     }
+    whenTownModels(() => {
+        const mt = townPiece('nature', 'mountain');
+        if (!mt) return;
+        const mm = lib.own(new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 1, flatShading: true }));
+        for (const f of far) {
+            const sx = f.w / 40, sy = f.h / 38;
+            f.m.geometry = mt.geo;
+            f.m.material = mm.clone(); (f.m.material as THREE.MeshStandardMaterial).color.copy(f.tint); lib.own(f.m.material as THREE.Material);
+            f.m.position.set(f.x, SEA_Y - 0.5, f.z); f.m.rotation.set(0, f.yaw, 0); f.m.scale.set(sx, sy, sx * 0.85);
+            f.m.updateMatrix();
+        }
+    });
     kit.flush();
     void root;
     return layout;

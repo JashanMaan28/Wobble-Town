@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import { canvasTex } from '../textures';
 import { clamp } from '../math';
-import { HAIR_LIFT, HAT_LIFT, type AvatarConfig, type Face } from './items';
-import { GROUP_LOOK, modelParts, modelsLoaded, tinted, whenModelsLoaded, type ModelCat } from './models';
+import { HAIR_LIFT, HAT_LIFT, HOOD_HATS, type AvatarConfig, type Face } from './items';
+import { GROUP_LOOK, PKG_PARTS, modelParts, modelsLoaded, packageParts, tinted, whenModelsLoaded, type ModelCat, type ModelPart } from './models';
 
 // ---------- shared geometry ----------
 /** a box with rounded edges: the shape everything in Wobble Town is made of */
@@ -181,21 +181,33 @@ export function buildAvatar(cfg: AvatarConfig, opts: BuildAvatarOptions = {}): A
     const parts: THREE.Mesh[] = [];
     const add = <M extends THREE.Mesh>(parent: THREE.Object3D, mesh: M): M => { mesh.castShadow = true; parent.add(mesh); parts.push(mesh); return mesh; };
     const state = { disposed: false as boolean | undefined };
-    /** an item modelled in Blender (models.ts): its meshes are in the parent's space already; tint parts take `color` */
+    /** the material for one part of a modelled item (Blender's are textured; Sculta's bring their own material) */
+    const partMat = (cat: string, id: string, i: number, p: ModelPart, color: string): THREE.MeshStandardMaterial => {
+        const look = GROUP_LOOK[p.group], tint = tinted(p.group), glow = p.group === 'glow';
+        if (p.src) {
+            const src = p.src;
+            const k = `${own}sc|${cat}|${id}|${i}|${tint ? color : ''}`;
+            keys.push(k);
+            return use(k, () => {
+                const m = src.clone();
+                if (tint) m.color.set(color);
+                if (glow) m.emissiveIntensity = Math.max(m.emissiveIntensity, 1.4);
+                return m;
+            });
+        }
+        const k = `${own}glb|${cat}|${id}|${p.group}|${tint ? color : ''}`;
+        keys.push(k);
+        return use(k, () => new THREE.MeshStandardMaterial({
+            map: p.map, color: tint ? color : '#ffffff', roughness: look.roughness, metalness: look.metalness,
+            emissive: glow ? '#ffffff' : '#000000', emissiveMap: glow ? p.map : null, emissiveIntensity: glow ? 0.7 : 1,
+        }));
+    };
+    /** an item modelled in Blender or Sculta (models.ts): its meshes are in the parent's space already; tint parts take `color` */
     const model = (cat: ModelCat, id: string, parent: THREE.Object3D, color: string, lift = 0) => {
         const attach = () => {
             const list = modelParts(cat, id);
             if (!list || state.disposed) return;
-            for (const p of list) {
-                const look = GROUP_LOOK[p.group], tint = tinted(p.group), glow = p.group === 'glow';
-                const k = `${own}glb|${cat}|${id}|${p.group}|${tint ? color : ''}`;
-                keys.push(k);
-                const m = use(k, () => new THREE.MeshStandardMaterial({
-                    map: p.map, color: tint ? color : '#ffffff', roughness: look.roughness, metalness: look.metalness,
-                    emissive: glow ? '#ffffff' : '#000000', emissiveMap: glow ? p.map : null, emissiveIntensity: glow ? 0.7 : 1,
-                }));
-                add(parent, new THREE.Mesh(p.geo, m)).position.y = lift;
-            }
+            list.forEach((p, i) => { add(parent, new THREE.Mesh(p.geo, partMat(cat, id, i, p, color))).position.y = lift; });
         };
         if (modelsLoaded()) attach(); else whenModelsLoaded(attach);
     };
@@ -215,11 +227,31 @@ export function buildAvatar(cfg: AvatarConfig, opts: BuildAvatarOptions = {}): A
     const legMats = [legSide, legSide, legTop, legBottom, legSide, legSide];
     const legL = limb(0.5, 2, legMats), legR = limb(-0.5, 2, legMats);
 
-    // ---- accessories (Blender models) ----
-    if (cfg.hair !== 'none') model('hair', cfg.hair, headPivot, cfg.hairColor);
-    if (cfg.hat !== 'none') model('hat', cfg.hat, headPivot, cfg.hatColor, (HAIR_LIFT[cfg.hair] ?? 0) * (HAT_LIFT[cfg.hat] ?? 1));
-    if (cfg.faceAcc !== 'none') model('face', cfg.faceAcc, headPivot, cfg.accColor);
-    if (cfg.neck !== 'none') model('neck', cfg.neck, body, cfg.accColor);
+    // ---- a package: a whole character worn over the body (Sculta models). Until it loads the blocky body shows. ----
+    const pkg = cfg.pkg && cfg.pkg !== 'none' ? cfg.pkg : '';
+    if (pkg) {
+        const joints = { head: headPivot, torso: body, arml: armL, armr: armR, legl: legL, legr: legR, hat: headPivot };
+        const limbMesh = (j: THREE.Group) => j.children[0] as THREE.Mesh;
+        const plainOf = { head: [head, face], torso: [torso], arml: [limbMesh(armL)], armr: [limbMesh(armR)], legl: [limbMesh(legL)], legr: [limbMesh(legR)], hat: [] as THREE.Mesh[] };
+        const swap = () => {
+            if (state.disposed || !PKG_PARTS.some((pt) => packageParts(pkg, pt))) return;
+            // each part the package has hides that piece of the blocky body
+            for (const pt of PKG_PARTS) {
+                if (!packageParts(pkg, pt)) continue;
+                for (const m of plainOf[pt]) { m.visible = false; const i = parts.indexOf(m); if (i >= 0) parts.splice(i, 1); }
+            }
+            for (const pt of PKG_PARTS) (packageParts(pkg, pt) ?? []).forEach((p, i) => add(joints[pt], new THREE.Mesh(p.geo, partMat('pkg', `${pkg}/${pt}`, i, p, sh.color))));
+        };
+        if (modelsLoaded()) swap(); else whenModelsLoaded(swap);
+    }
+
+    // ---- accessories (Blender and Sculta models); a package has its own head, so it takes no hair, hat, face or neck item ----
+    // a hood or full helmet hides the hair instead of sitting on top of it
+    const hood = HOOD_HATS.has(cfg.hat);
+    if (cfg.hair !== 'none' && !pkg && !hood) model('hair', cfg.hair, headPivot, cfg.hairColor);
+    if (cfg.hat !== 'none' && !pkg) model('hat', cfg.hat, headPivot, cfg.hatColor, hood ? 0 : (HAIR_LIFT[cfg.hair] ?? 0) * (HAT_LIFT[cfg.hat] ?? 1));
+    if (cfg.faceAcc !== 'none' && !pkg) model('face', cfg.faceAcc, headPivot, cfg.accColor);
+    if (cfg.neck !== 'none' && !pkg) model('neck', cfg.neck, body, cfg.accColor);
     if (cfg.shoulder !== 'none') model('shoulder', cfg.shoulder, body, cfg.accColor);
     if (cfg.back !== 'none') model('back', cfg.back, body, cfg.backColor);
     const av: AvatarMesh = { root, body, torso, headPivot, armL, armR, legL, legR, parts, cfg, keys };

@@ -34,6 +34,8 @@ export interface AccountView {
     /** Wobux: the town-wide premium currency, kept by the server (never in `save`, which players can write).
      *  A view saved by an older version has none: read it as `acct.wobux ?? 0`. */
     wobux: number;
+    /** the avatar shop items this account bought (src/shared/shop.ts). Older saved views have none: `acct.owned ?? []`. */
+    owned: string[];
 }
 
 // ---------- the community center: the suggestion box, the voting board and the ads board ----------
@@ -88,6 +90,8 @@ export interface Api {
     /** my Wobux and credits. `settle`: a table still holding my credits (the page was closed mid-game) pays them back */
     cz: { req: { tok: string; settle?: boolean }; res: { v: CasinoView } };
     /** swap whole Wobux for credits ('in') or credits for whole Wobux ('out') */
+    /** buy an avatar shop item with Wobux: the account afterwards (fewer Wobux, the item owned) */
+    buy: { req: { tok: string; item: string }; res: { acct: AccountView } };
     czx: { req: { tok: string; dir: 'in' | 'out'; n: number }; res: { v: CasinoView } };
     /** one spin of slot machine `m`: the server picks the stops */
     czslot: { req: { tok: string; m: number; bet: number }; res: { stops: number[]; pay: number; v: CasinoView } };

@@ -49,7 +49,7 @@ function welcome(extra: Partial<Extract<S2C, { t: 'welcome' }>> = {}): S2C {
     };
 }
 
-const acct = (extra: Partial<AccountView> = {}): AccountView => ({ u: 'Bob', pid: 'p1', em: '', emv: false, rev: 1, save: {}, stats: {}, created: 1, wobux: 0, ...extra });
+const acct = (extra: Partial<AccountView> = {}): AccountView => ({ u: 'Bob', pid: 'p1', em: '', emv: false, rev: 1, save: {}, stats: {}, created: 1, wobux: 0, owned: [], ...extra });
 
 type FetchCall = { name: string; body: Record<string, unknown>; keepalive?: boolean };
 
