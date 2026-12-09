@@ -8,7 +8,7 @@
 // The tables are made with the rest of the schema (accounts.ts), before the first query.
 
 import { textIsBad } from '../shared/filter';
-import { AD_TONES, MAX_ADS, MAX_AD_TEXT, MAX_AD_TITLE, MAX_PENDING_PER_ACCOUNT, MAX_SUGGESTION, MIN_SUGGESTION, type AdTone, type AdView, type BoardView, type SuggestionView } from '../shared/api';
+import { AD_TONES, LB_SIZE, MAX_ADS, MAX_AD_TEXT, MAX_AD_TITLE, MAX_PENDING_PER_ACCOUNT, MAX_SUGGESTION, MIN_SUGGESTION, type AdTone, type AdView, type BoardView, type SuggestionView } from '../shared/api';
 import type { AdminBoard } from '../shared/protocol';
 import { str } from './util';
 
@@ -46,6 +46,24 @@ const aView = (r: ARow): AdView => ({ id: r.id, title: r.title, text: r.text, to
 export async function wobuxOf(db: D1Database, lu: string): Promise<number> {
     const r = await db.prepare('SELECT wobux FROM wallet WHERE lu = ?').bind(lu).first<{ wobux: number }>();
     return Math.max(0, r?.wobux ?? 0);
+}
+
+/** the Wobux leaderboard: the richest LB_SIZE accounts (a tie goes to the name that sorts first), and where I stand */
+export async function wobuxBoard(db: D1Database, me: { u: string; lu: string } | null): Promise<{ list: [string, number][]; mine: { u: string; v: number; rank: number } | null }> {
+    const { results } = await db.prepare('SELECT a.u AS u, w.wobux AS v FROM wallet w JOIN accounts a ON a.lu = w.lu WHERE w.wobux > 0 ORDER BY w.wobux DESC, w.lu ASC LIMIT ?')
+        .bind(LB_SIZE).all<{ u: string; v: number }>();
+    let mine: { u: string; v: number; rank: number } | null = null;
+    if (me) {
+        const v = await wobuxOf(db, me.lu);
+        let rank = 0;
+        if (v > 0) {
+            const r = await db.prepare('SELECT COUNT(*) AS n FROM wallet w JOIN accounts a ON a.lu = w.lu WHERE w.wobux > ?1 OR (w.wobux = ?1 AND w.lu < ?2)')
+                .bind(v, me.lu).first<{ n: number }>();
+            rank = (r?.n ?? 0) + 1;
+        }
+        mine = { u: me.u, v, rank };
+    }
+    return { list: results.map(r => [r.u, r.v] as [string, number]), mine };
 }
 
 /**

@@ -16,10 +16,10 @@ import { Bar, Button, Field, Icon, Panel, Tag } from '../kit';
 import { SubScreen } from './SubScreen';
 
 export const STAT_NAMES: Record<string, string> = {
-    wins: 'Wins', kills: 'Kills', beds: 'Beds broken', mins: 'Time played',
+    wobux: 'Wobux', wins: 'Wins', kills: 'Kills', beds: 'Beds broken', mins: 'Time played',
     ...Object.fromEntries(GAME_IDS.map((g) => ['w_' + g, GAMES[g].name])),
 };
-export const fmtStat = (k: string, v: number): string => (k === 'mins' ? (v >= 60 ? `${Math.floor(v / 60)}h ${v % 60}m` : `${v}m`) : String(v));
+export const fmtStat = (k: string, v: number): string => (k === 'mins' ? (v >= 60 ? `${Math.floor(v / 60)}h ${v % 60}m` : `${v}m`) : v.toLocaleString('en-US'));
 
 const STAT_ICON: Record<string, [IconName, 'sun' | 'berry' | 'tang' | 'sky']> = { wins: ['trophy', 'sun'], kills: ['fist', 'berry'], beds: ['bed', 'tang'], mins: ['clock', 'sky'] };
 

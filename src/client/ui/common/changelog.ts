@@ -14,6 +14,10 @@ export interface ChangeEntry {
 
 export const CHANGELOG: readonly ChangeEntry[] = [
     {
+        date: '2026-12-08', title: 'Wobux leaderboard',
+        items: ['A Wobux board in Leaderboards: see who holds the most Wobux in town, and where you stand'],
+    },
+    {
         date: '2026-12-08', title: 'The Community Center',
         items: [
             'A grand, domed Community Center in the middle of the shop row (the Corner Market and the Town Bank made way for it)',
