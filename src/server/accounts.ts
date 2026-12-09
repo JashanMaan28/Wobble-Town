@@ -12,6 +12,7 @@ import type { AdminStats } from '../shared/protocol';
 import { LB_KEYS, LB_SIZE, MAX_SAVE, SAVE_KEY_RE, STAT_CAP, USER_RE, type AccountView, type Api, type ApiName } from '../shared/api';
 import { CASINO_SCHEMA, casinoBusy, casinoState, exchange, plinkoDrop, slotSpin, tableSit, tableStand, tableTick } from './casino';
 import { COMMUNITY_SCHEMA, board, suggest, vote, wobuxBoard, wobuxOf } from './community';
+import { SHOP_SCHEMA, buy, ownedOf } from './shop';
 import { VISIT_SCHEMA } from './visits';
 import { hex, ipOf, isObj, json, randHex } from './util';
 
@@ -53,6 +54,8 @@ const SCHEMA = [
     ...COMMUNITY_SCHEMA,
     // the casino's credits: casino.ts
     ...CASINO_SCHEMA,
+    // the avatar shop: who owns which item, shop.ts
+    ...SHOP_SCHEMA,
     // every player key ever seen, for the analytics' all-time numbers: visits.ts
     ...VISIT_SCHEMA,
 ];
@@ -140,8 +143,8 @@ async function statsOf(db: D1Database, lu: string): Promise<Record<string, numbe
 }
 function parseSave(s: string): Record<string, string> { try { const v: unknown = JSON.parse(s); return isObj(v) ? v as Record<string, string> : {}; } catch { return {}; } }
 async function view(db: D1Database, a: Row): Promise<AccountView> {
-    const [stats, wobux] = await Promise.all([statsOf(db, a.lu), wobuxOf(db, a.lu)]);
-    return { u: a.u, pid: a.pid, em: a.em || '', emv: !!a.emv, rev: a.rev || 0, save: parseSave(a.save), stats, created: a.created, wobux };
+    const [stats, wobux, owned] = await Promise.all([statsOf(db, a.lu), wobuxOf(db, a.lu), ownedOf(db, a.lu)]);
+    return { u: a.u, pid: a.pid, em: a.em || '', emv: !!a.emv, rev: a.rev || 0, save: parseSave(a.save), stats, created: a.created, wobux, owned };
 }
 
 /** saved progress: only allowed keys with text values. null when it's too big. */
@@ -337,6 +340,12 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
             const on = b.on !== false;
             const r = await vote(db, a.lu, b.id, on);
             return r.e ? err(r.e) : ok('vote', { id: Number(b.id), votes: r.votes, on });
+        }
+        // the avatar shop (shop.ts)
+        case 'buy': {
+            const a = await auth(); if (!a) return err('Make an account to buy items');
+            const r = await buy(db, a.lu, b.item);
+            return 'e' in r ? err(r.e) : ok('buy', { acct: await view(db, a) });
         }
         // ---------- the casino (casino.ts) ----------
         case 'cz': case 'czx': case 'czslot': case 'czplinko': case 'czsit': case 'cztick': case 'czstand': {

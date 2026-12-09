@@ -1,6 +1,8 @@
 // The Locker: you, big and turning, on the left; categories with icons and a grid of item cards with pictures on the
 // right; colours as round swatches; your name. Changes show at once; Done (or leaving) wears them and saves them.
 // "Extras" holds the face items (glasses, masks), neck items and shoulder pets, which share one colour.
+// Shop items (src/shared/shop.ts) show their price in Wobux and a lock until bought. Picking one tries it on; the bar
+// under you buys it. Anything not bought comes off when you leave (the server strips it from what others see too).
 
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
@@ -8,10 +10,12 @@ import { profileStore } from '../../state/profile';
 import { accountStore } from '../../state/account';
 import { ui } from '../store';
 import {
-    AVATAR_ITEMS, BACKS, COLORS, FACEACCS, FACES, HAIRS, HAIR_COLORS, HATS, NECKS, NICE, PANTS, PANTS_COLORS, SHIRTS, SHOE_COLORS, SHOULDERS, SKINS,
+    AVATAR_ITEMS, BACKS, COLORS, FACEACCS, FACES, HAIRS, HAIR_COLORS, HATS, NECKS, NICE, PANTS, PANTS_COLORS, PKGS, SHIRTS, SHOE_COLORS, SHOULDERS, SKINS,
     avatarKey, randomAvatar, type AvatarConfig,
 } from '../../engine';
 import { nameIsBad } from '../../../shared/filter';
+import { SHOP, premiumIn, type ShopItem } from '../../../shared/shop';
+import { WobuxIcon, fmtWobux, useWobux } from '../common/Wobux';
 import { useApp } from '../app';
 import { useThumb } from '../common/thumbs';
 import { Preview } from '../common/Preview';
@@ -19,23 +23,70 @@ import type { IconName } from '../../icons/core';
 import { Button, Icon, Note, Seg, Swatches, Tag, cx } from '../kit';
 import { SubScreen } from './SubScreen';
 
-type Cat = 'face' | 'hair' | 'hat' | 'extras' | 'shirt' | 'pants' | 'back' | 'name';
+type Cat = 'face' | 'hair' | 'hat' | 'extras' | 'shirt' | 'pants' | 'back' | 'pkg' | 'name';
 type ItemCat = keyof typeof AVATAR_ITEMS;
 const CATS: [Cat, string, IconName][] = [
     ['face', 'Face', 'emote'], ['hair', 'Hair', 'scissors'], ['hat', 'Hats', 'cap'], ['extras', 'Extras', 'sparkle'],
-    ['shirt', 'Shirts', 'shirt'], ['pants', 'Pants', 'pants'], ['back', 'Back', 'backpack'], ['name', 'Name', 'tag'],
+    ['shirt', 'Shirts', 'shirt'], ['pants', 'Pants', 'pants'], ['back', 'Back', 'backpack'], ['pkg', 'Packages', 'body'], ['name', 'Name', 'tag'],
 ];
 const copy = (a: AvatarConfig): AvatarConfig => JSON.parse(JSON.stringify(a)) as AvatarConfig;
+const TIER: Record<ShopItem['tier'], string> = { common: 'Shop', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
 
-function Item({ cat, id, base, on, onPick }: { cat: ItemCat; id: string; base: AvatarConfig; on: boolean; onPick: () => void }) {
+/** the shop items I own (none for guests) */
+function useOwned(): readonly string[] {
+    return useStore(accountStore, (s) => s.acct?.owned) ?? [];
+}
+
+function Item({ cat, id, base, on, owned, onPick }: { cat: ItemCat; id: string; base: AvatarConfig; on: boolean; owned: readonly string[]; onPick: () => void }) {
     const { engine } = useApp();
     const url = useThumb(`i${cat}:${id}:${avatarKey(base)}`, () => engine.thumbnails.item(cat, id, base, 96));
+    const shop = SHOP.get(id), locked = !!shop && !owned.includes(id);
     return (
-        <button type="button" className={cx('wk-card item', on && 'is-on')} onClick={onPick} aria-pressed={on} data-item={id}>
+        <button type="button" className={cx('wk-card item', on && 'is-on', shop && `item--${shop.tier}`)} onClick={onPick} aria-pressed={on} data-item={id}
+            title={locked ? `${shop.name}: ${fmtWobux(shop.price)} Wobux · pick it to try it on` : undefined}>
             {url ? <img src={url} alt="" draggable={false} /> : <span className="item__ph" />}
             <span className="item__name">{NICE[id] ?? id}</span>
+            {shop && (locked
+                ? <span className="item__price"><WobuxIcon sparkle={false} />{fmtWobux(shop.price)}</span>
+                : <span className="item__owned">Owned</span>)}
+            {shop && shop.tier !== 'common' && <span className="item__tier">{TIER[shop.tier]}</span>}
+            {locked && !on && <span className="item__lock" aria-hidden="true"><Icon name="lock" /></span>}
             {on && <span className="item__tick" aria-hidden="true"><Icon name="check" /></span>}
         </button>
+    );
+}
+
+/** under you while you try on shop items you don't own: buy each one, or see what you're short */
+function BuyBar({ A }: { A: AvatarConfig }) {
+    const app = useApp();
+    const owned = useOwned(), wobux = useWobux();
+    const acct = useStore(accountStore, (s) => s.acct);
+    const [busy, setBusy] = useState('');
+    const [msg, setMsg] = useState('');
+    const trying = premiumIn(A).filter((id) => !owned.includes(id)).map((id) => SHOP.get(id)!);
+    if (!trying.length) return msg ? <div className="edbuy"><p className="edbuy__ok">{msg}</p></div> : null;
+    const buy = async (it: ShopItem) => {
+        setBusy(it.id); setMsg('');
+        const e = await app.buy(it.id);
+        setBusy('');
+        if (e) setMsg(e);
+        else { setMsg(`${it.name} is yours!`); app.engine.sound.pop(); }
+    };
+    return (
+        <div className="edbuy" aria-live="polite">
+            {trying.map((it) => (
+                <div key={it.id} className="edbuy__row">
+                    <span className="edbuy__name">Trying on <b>{it.name}</b></span>
+                    {!acct
+                        ? <Button size="sm" tone="sun" icon="account" onClick={() => ui.go('account')}>Make an account to buy</Button>
+                        : <Button size="sm" tone={wobux >= it.price ? 'leaf' : 'berry'} disabled={!!busy || wobux < it.price} onClick={() => void buy(it)}>
+                            {busy === it.id ? 'Buying…' : <><WobuxIcon sparkle={false} className="edbuy__gem" />{wobux >= it.price ? `Buy · ${fmtWobux(it.price)}` : `Need ${fmtWobux(it.price - wobux)} more`}</>}
+                        </Button>}
+                </div>
+            ))}
+            {msg && <p className="edbuy__err">{msg}</p>}
+            <p className="edbuy__hint">Items you don't buy come off when you leave the Locker.</p>
+        </div>
     );
 }
 
@@ -93,9 +144,11 @@ export function AvatarEditor() {
         ui.closeMenu();
     };
     const random = () => { const r = randomAvatar(A.name); r.name = A.name; r.user = A.user; setA(r); app.engine.sound.pop(); };
-    const noHat = { ...A, hat: 'none' } as AvatarConfig;
+    const owned = useOwned();
+    const noHat = { ...A, hat: 'none', pkg: 'none' } as AvatarConfig;
+    const base = { ...A, pkg: 'none' } as AvatarConfig;
     const grid = (c: ItemCat, list: readonly string[], cur: string, base: AvatarConfig, pick: (a: AvatarConfig, id: string) => void) => (
-        <div className="items">{list.map((id) => <Item key={id} cat={c} id={id} base={base} on={id === cur} onPick={() => set((a) => pick(a, id))} />)}</div>
+        <div className="items">{list.map((id) => <Item key={id} cat={c} id={id} base={base} on={id === cur} owned={owned} onPick={() => set((a) => pick(a, id))} />)}</div>
     );
     const foot = (
         <>
@@ -109,6 +162,7 @@ export function AvatarEditor() {
                 <div className="edstage">
                     <Preview cfg={A} />
                     <div className="edplate wt-pill"><b>{A.name}</b></div>
+                    <BuyBar A={A} />
                 </div>
                 <div className="edside">
                     <div className="cats" role="tablist" aria-label="Avatar parts">
@@ -133,9 +187,9 @@ export function AvatarEditor() {
                             <Colors label="Colour (goggles, scarf, phones, collar)" list={COLORS} value={A.accColor} onPick={(c) => set((a) => { a.accColor = c; })} />
                         </>}
                         {cat === 'hair' && <>{grid('hair', HAIRS, A.hair, noHat, (a, id) => { a.hair = id as AvatarConfig['hair']; })}<Colors label="Hair colour" list={HAIR_COLORS} value={A.hairColor} onPick={(c) => set((a) => { a.hairColor = c; })} /></>}
-                        {cat === 'hat' && <>{grid('hat', HATS, A.hat, A, (a, id) => { a.hat = id as AvatarConfig['hat']; })}<Colors label="Hat colour" list={COLORS} value={A.hatColor} onPick={(c) => set((a) => { a.hatColor = c; })} /></>}
+                        {cat === 'hat' && <>{grid('hat', HATS, A.hat, base, (a, id) => { a.hat = id as AvatarConfig['hat']; })}<Colors label="Hat colour" list={COLORS} value={A.hatColor} onPick={(c) => set((a) => { a.hatColor = c; })} /></>}
                         {cat === 'shirt' && <>
-                            {grid('shirt', SHIRTS, A.shirt.style, A, (a, id) => { a.shirt.style = id as AvatarConfig['shirt']['style']; })}
+                            {grid('shirt', SHIRTS, A.shirt.style, base, (a, id) => { a.shirt.style = id as AvatarConfig['shirt']['style']; })}
                             <Colors label="Main colour" list={COLORS} value={A.shirt.color} onPick={(c) => set((a) => { a.shirt.color = c; })} />
                             <Colors label="Detail colour" list={COLORS} value={A.shirt.color2} onPick={(c) => set((a) => { a.shirt.color2 = c; })} />
                             <div className="edcolors">
@@ -144,11 +198,15 @@ export function AvatarEditor() {
                             </div>
                         </>}
                         {cat === 'pants' && <>
-                            {grid('pants', PANTS, A.pants.style, A, (a, id) => { a.pants.style = id as AvatarConfig['pants']['style']; })}
+                            {grid('pants', PANTS, A.pants.style, base, (a, id) => { a.pants.style = id as AvatarConfig['pants']['style']; })}
                             <Colors label="Pants colour" list={PANTS_COLORS} value={A.pants.color} onPick={(c) => set((a) => { a.pants.color = c; })} />
                             <Colors label="Shoes" list={SHOE_COLORS} value={A.shoes} onPick={(c) => set((a) => { a.shoes = c; })} />
                         </>}
-                        {cat === 'back' && <>{grid('back', BACKS, A.back, A, (a, id) => { a.back = id as AvatarConfig['back']; })}<Colors label="Colour" list={COLORS} value={A.backColor} onPick={(c) => set((a) => { a.backColor = c; })} /></>}
+                        {cat === 'back' && <>{grid('back', BACKS, A.back, base, (a, id) => { a.back = id as AvatarConfig['back']; })}<Colors label="Colour" list={COLORS} value={A.backColor} onPick={(c) => set((a) => { a.backColor = c; })} /></>}
+                        {cat === 'pkg' && <>
+                            <p className="wk-muted edhead">A package is a whole new body. Your back item and shoulder pet still show; hats, hair and face items wait underneath until you take it off.</p>
+                            {grid('pkg', PKGS, A.pkg, base, (a, id) => { a.pkg = id; })}
+                        </>}
                         {cat === 'name' && <NameTab A={A} setA={setA} />}
                     </div>
                 </div>

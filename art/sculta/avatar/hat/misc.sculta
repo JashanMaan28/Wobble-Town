@@ -1,0 +1,73 @@
+# The everyday shop hats: Traffic Cone, Pirate Hat, Viking Helm, Samurai Helm, Space Helmet, Chef Hat, Party Hat,
+# Star Wizard Hat, Propeller Cap, Knight Helm, Antlers and Shark Hat.
+# Head space (Z up, the face looks down -Y): the head is a 1.3 rounded cube centred at (0, 0, 0.68).
+units("m")
+ref = box(1.3,1.3,1.3) | bevel(all, 0.3) | move(0,0,0.68) | mat("ref", color=(0.96,0.8,0.62))
+def ell(rx=1, ry=1, oy=0) = [(rx*cos(i*pi/16), oy + ry*sin(i*pi/16)) for i in range(32)]
+def star(r=0.2) = [((r - 0.55*r*(i%2))*cos(pi/2 + i*pi/5), (r - 0.55*r*(i%2))*sin(pi/2 + i*pi/5)) for i in range(10)]
+_cap = loft([(1.0, ell(0.76,0.76,0)), (1.3, ell(0.76,0.76,0)), (1.5, ell(0.66,0.66,0)), (1.64, ell(0.42,0.42,0)), (1.69, ell(0.1,0.1,0))]) | smooth(45)
+
+# ---- Traffic Cone ----
+cone__fixed = cone(0.62,0.1,1.6,segs=32) | align_z0(1.45) | add(box(1.45,1.45,0.12) | bevel(vertical,0.18) | move(0,0,1.39)) | smooth(40) | vcolor(low=(0.7,0.5,0.4), high=(1,1,1), ao=0.3) | mat("orange", color=(1,0.42,0.06), roughness=0.45)
+cone__fixed2 = cone(0.442,0.381,0.18,segs=32) | align_z0(2.0) | add(cone(0.301,0.254,0.16,segs=32) | align_z0(2.45)) | smooth(40) | mat("reflect", color=(0.97,0.97,0.97), roughness=0.3)
+
+# ---- Pirate Hat: a felt crown, three turned-up flaps, gold edging and a skull badge ----
+_flap = box(1.25,0.07,0.5) | bevel(all,0.03) | rot(-18,0,0) | move(0,0.58,1.42)
+tricorn__fixed = sphere(0.72,segs=28,rings=14) | scale(1,1,0.6) | move(0,0,1.35) | add([_flap | rot(0,0,180+120*k) for k in range(3)]) | smooth(30) | vcolor(low=(0.4,0.4,0.42), high=(1,1,1), ao=0.3) | mat("felt", color=(0.1,0.09,0.1), roughness=0.85)
+tricorn__metal = [box(1.28,0.08,0.05) | rot(-18,0,0) | move(0,0.66,1.66) | rot(0,0,180+120*k) for k in range(3)] | mat("gold", color=(1,0.78,0.3), metallic=1, roughness=0.3)
+tricorn__fixed2 = sphere(0.13,segs=12,rings=8) | scale(1,0.5,1.1) | move(0,-0.72,1.5) | add(box(0.36,0.04,0.06) | rot(0,35,0) | move(0,-0.72,1.36)) | add(box(0.36,0.04,0.06) | rot(0,-35,0) | move(0,-0.72,1.36)) | mat("bone", color=(0.95,0.93,0.86), roughness=0.5)
+
+# ---- Viking Helm: an iron cap with a riveted band, a nose guard and two big curled horns ----
+_horn = sweep([(0.16*cos(i*pi/7), 0.16*sin(i*pi/7)) for i in range(14)], bezier([(0.68,0,1.2),(1.05,0,1.25),(1.25,-0.15,1.6),(1.15,-0.35,2.0)]), scale_end=0.1)
+viking__metal = _cap | add(pipe(0.8,0.72,0.16,segs=40) | move(0,0,1.1)) | add(box(0.14,0.06,0.5) | bevel(all,0.02) | move(0,-0.8,0.98)) | add(box(0.08,0.9,0.06) | rot(90,0,0) | move(0,0,1.6)) | smooth(40) | vcolor(low=(0.55,0.55,0.6), high=(1,1,1), ao=0.3) | mat("iron", color=(0.55,0.57,0.62), metallic=0.9, roughness=0.35)
+viking__metal2 = [sphere(0.035,segs=8,rings=5) | move(0.8*cos(k*pi/8), 0.8*sin(k*pi/8), 1.18) for k in range(16)] | mat("brass", color=(0.85,0.65,0.3), metallic=1, roughness=0.3)
+viking__fixed = _horn | add(_horn | mirror(x)) | smooth(40) | vcolor(low=(0.55,0.45,0.35), high=(1,1,1), axis=x) | mat("horn", color=(0.95,0.9,0.78), roughness=0.45)
+
+# ---- Samurai Helm: black lacquer bowl, a flared, layered neck guard, a gold V crest and a red cord ----
+kabuto__fixed = _cap | add(revolve([(0.78,1.05),(0.98,0.7),(1.0,0.66),(0.8,1.0)], segs=36) | cut(box(1.0,1.0,1.0) | move(0,-0.85,0.8))) | add(revolve([(0.8,0.9),(1.08,0.5),(1.1,0.46),(0.82,0.86)], segs=36) | cut(box(1.2,1.0,1.0) | move(0,-0.85,0.6))) | smooth(30) | vcolor(low=(0.35,0.3,0.35), high=(1,1,1), ao=0.4) | mat("lacquer", color=(0.08,0.07,0.08), roughness=0.25)
+kabuto__metal = extrude2d([(-0.1,0),(0.1,0),(0.55,0.9),(0.62,1.15),(0.45,0.95),(0,0.25),(-0.45,0.95),(-0.62,1.15),(-0.55,0.9)], -0.03, 0.03) | rot(90,0,0) | move(0,-0.8,1.2) | add(cyl(0.12,0.05,segs=20,axis=y) | move(0,-0.8,1.22)) | add(pipe(0.79,0.75,0.08,segs=40) | move(0,0,1.02)) | bevel(sharp,0.01) | mat("gold", color=(1,0.8,0.35), metallic=1, roughness=0.25)
+kabuto__fixed2 = torus(0.8,0.04,segs=40,rings=6) | move(0,0,0.98) | mat("cord", color=(0.75,0.08,0.08), roughness=0.6)
+
+# ---- Space Helmet: a glass bubble, a white collar ring with lights, an antenna ----
+spacehelm__fixed = torus(0.86,0.14,segs=40,rings=10) | scale(1,1,0.8) | move(0,0,0.0) | add(cyl(0.04,0.5,segs=8) | align_z0(1.45) | move(0.62,0.35,0)) | smooth(40) | vcolor(low=(0.6,0.62,0.68), high=(1,1,1), ao=0.3) | mat("white", color=(0.95,0.96,0.98), roughness=0.35)
+spacehelm__fixed2 = sphere(1.0,segs=40,rings=24) | move(0,0,0.7) | bisect(normal=(0,0,-1), offset=-0.05) | smooth(60) | mat("glass", color=(0.75,0.9,1,0.22), roughness=0.05, metallic=0.2)
+spacehelm__glow = sphere(0.07,segs=10,rings=6) | move(0.62,0.35,1.97) | add([sphere(0.04,segs=6,rings=4) | move(0.95*cos(-0.7+0.35*k), 0.95*sin(-0.7+0.35*k)-0.0, 0.02) | rot(0,0,-90) for k in range(5)]) | mat("led", color=(1,0.3,0.25), emissive=(1,0.2,0.1))
+
+# ---- Chef Hat: a pleated band and a big puffy top ----
+chef__fixed = cyl(0.74,0.5,segs=36) | align_z0(1.1) | add([sphere(0.42,segs=20,rings=12) | move(0.42*cos(k*pi/3), 0.42*sin(k*pi/3), 1.78) for k in range(6)]) | add(sphere(0.55,segs=24,rings=14) | move(0,0,1.95)) | remesh(0.05) | decimate(0.3) | smooth(60) | vcolor(low=(0.72,0.74,0.78), high=(1,1,1), ao=0.5) | mat("cotton", color=(0.98,0.98,0.98), roughness=0.8)
+
+# ---- Party Hat: a cone in the hat colour, white dots, a pompom ----
+party__tint = cone(0.5,0.03,1.25,segs=32) | align_z0(0) | rot(-10,0,0) | move(0.1,0.05,1.28) | smooth(40) | vcolor(low=(0.65,0.65,0.65), high=(1,1,1), ao=0.3) | mat("paper", color=(1,1,1), roughness=0.5)
+party__fixed = sphere(0.15,segs=14,rings=10) | move(0.1,0.27,2.47) | add([sphere(0.06,segs=8,rings=5) | move((0.42-0.1*(k%4))*cos(k*1.7), (0.42-0.1*(k%4))*sin(k*1.7), 0) | move(0.1,0.05+0.12*(k%4)*0.4,1.4+0.25*(k%4)) for k in range(10)]) | mat("dots", color=(1,1,1), roughness=0.6)
+
+# ---- Star Wizard Hat: a tall bent cone and wide brim in the hat colour, a glowing star and moon ----
+wizard__tint = cone(0.66,0.02,1.9,segs=32) | align_z0(1.15) | deform("bend", axis=z, angle=40) | decimate(0.12) | add(revolve([(0.6,1.12),(1.3,1.1),(1.36,1.14),(0.6,1.2)], segs=40)) | smooth(40) | vcolor(low=(0.55,0.55,0.6), high=(1,1,1), ao=0.3) | mat("cloth", color=(1,1,1), roughness=0.8)
+wizard__fixed = pipe(0.67,0.6,0.16,segs=40) | move(0,0,1.18) | mat("band", color=(0.95,0.8,0.35), roughness=0.4, metallic=0.6)
+wizard__glow = extrude2d(star(0.2), -0.02, 0.02) | rot(90,0,0) | rot(0,0,-8) | move(0.12,-0.6,1.62) | add(extrude2d([(0,0.22),(0.12,0.12),(0.14,0),(0.12,-0.12),(0,-0.22),(0.07,-0.1),(0.08,0),(0.07,0.1)], -0.02, 0.02) | rot(90,0,0) | move(-0.3,-0.48,1.95)) | mat("magic", color=(1,0.95,0.5), emissive=(1,0.85,0.3))
+
+# ---- Propeller Cap: a panelled cap in the hat colour, a visor, and a three-blade propeller on top ----
+propeller__tint = _cap | add(sphere(0.7,segs=20,rings=10) | scale(1,0.9,0.12) | move(0,-0.68,1.12) | bisect(normal=(0,-1,0), offset=0.45)) | vcolor(low=(0.6,0.6,0.6), high=(1,1,1), ao=0.3) | mat("cotton", color=(1,1,1), roughness=0.7)
+propeller__fixed = [box(0.04,0.78,0.04) | move(0,-0.39,0) | rot(-20,0,0) | move(0,0,1.62) | rot(0,0,k*60) for k in range(6)] | add(cyl(0.035,0.4,segs=8) | align_z0(1.6)) | mat("seam", color=(0.95,0.85,0.2), roughness=0.5)
+propeller__fixed2 = [box(0.6,0.16,0.025) | bevel(vertical,0.07) | rot(14,0,0) | move(0.36,0,2.0) | rot(0,0,k*120) for k in range(3)] | mat("blades", color=(0.2,0.5,1), roughness=0.4)
+propeller__metal = sphere(0.09,segs=12,rings=8) | move(0,0,2.0) | mat("hub", color=(0.95,0.2,0.2), metallic=0.4, roughness=0.3)
+
+# ---- Knight Helm: a flat-topped great helm, an eye slit, breathing holes, a gold cross and a red plume ----
+_gh = cyl(0.84,1.6,segs=40) | scale(1,0.95,1) | align_z0(-0.05) | add(sphere(0.84,segs=40,rings=12) | scale(1,0.95,0.25) | move(0,0,1.55)) | cut(box(1.2,0.6,0.1) | move(0,-0.8,0.78)) | cut([cyl(0.03,0.6,segs=8,axis=y) | move(0.15*(k%3)+0.25, -0.8, 0.35+0.12*floor(k/3)) for k in range(6)]) | cut([cyl(0.03,0.6,segs=8,axis=y) | move(-0.15*(k%3)-0.25, -0.8, 0.35+0.12*floor(k/3)) for k in range(6)])
+greathelm__metal = _gh | smooth(30) | vcolor(low=(0.5,0.5,0.55), high=(1,1,1), ao=0.4) | mat("steel", color=(0.72,0.74,0.78), metallic=1, roughness=0.3)
+greathelm__fixed = cyl(0.76,1.55,segs=32) | scale(1,0.92,1) | align_z0(-0.02) | mat("dark", color=(0.02,0.02,0.02), roughness=0.9)
+greathelm__metal2 = box(0.14,0.06,1.25) | bevel(all,0.02) | move(0,-0.82,0.42) | add(box(0.95,0.06,0.12) | bevel(all,0.02) | move(0,-0.82,0.98)) | mat("gold", color=(1,0.78,0.3), metallic=1, roughness=0.25)
+greathelm__fixed2 = [sphere(0.22,segs=14,rings=8) | scale(0.7,1.3,1) | move(0,0.1+0.18*k,1.95-0.06*k*k) for k in range(5)] | remesh(0.04) | smooth(60) | vcolor(low=(0.6,0.2,0.2), high=(1,1,1), axis=z) | mat("plume", color=(0.85,0.1,0.12), roughness=0.7)
+
+# ---- Antlers: a band and two branched antlers ----
+_tine = sweep([(0.07*cos(i*pi/5), 0.07*sin(i*pi/5)) for i in range(10)], bezier([(0,0,0),(0,0,0.25),(0.05,0.05,0.45)]), scale_end=0.3)
+_beam = sweep([(0.09*cos(i*pi/5), 0.09*sin(i*pi/5)) for i in range(10)], bezier([(0.5,0,1.25),(0.75,0.1,1.6),(0.95,0.25,2.05),(0.85,0.35,2.45)]), scale_end=0.35)
+_ant = _beam | add(_tine | rot(0,40,0) | move(0.75,0.12,1.65)) | add(_tine | scale(1.2,1.2,1.2) | rot(-30,60,0) | move(0.9,0.22,1.95)) | add(_tine | rot(20,-10,0) | move(0.92,0.25,2.08)) | add(_tine | scale(0.8,0.8,0.8) | rot(0,-35,0) | move(0.72,0.12,1.72))
+antlers__fixed = _ant | add(_ant | mirror(x)) | decimate(0.12) | smooth(40) | vcolor(low=(0.45,0.32,0.22), high=(0.95,0.85,0.7), axis=z) | mat("antler", color=(0.72,0.56,0.4), roughness=0.6)
+antlers__tint = arc_tube(center=(0,0.05,0.72), rx=0.74, rz=0.68, start=0, end=180, r=0.055) | mat("band", color=(1,1,1), roughness=0.6)
+
+# ---- Shark Hat: a shark's head worn as a hood, mouth open around the face, teeth, eyes and a fin ----
+_sh = loft([(-0.05, ell(0.86,0.9,0.05)), (0.6, ell(0.92,1.0,-0.02)), (1.2, ell(0.86,0.95,0.05)), (1.6, ell(0.62,0.75,0.18)), (1.82, ell(0.2,0.3,0.4))]) | cut(sphere(0.78,segs=28,rings=16) | scale(0.85,1,1.0) | move(0,-0.95,0.62))
+sharkhat__fixed = _sh | smooth(45) | vcolor(low=(0.5,0.55,0.6), high=(1,1,1), ao=0.3) | mat("sharkskin", color=(0.5,0.6,0.7), roughness=0.5)
+sharkhat__fixed2 = extrude2d([(0,0),(0.55,0),(0.1,0.65),(-0.05,0.6)], -0.04, 0.04) | rot(90,0,0) | rot(0,0,90) | move(0,0.25,1.7) | bevel(sharp,0.02) | add(sphere(0.6,segs=20,rings=12) | scale(0.85,0.5,0.6) | move(0,-0.52,-0.0)) | smooth(40) | mat("sharkfin", color=(0.42,0.5,0.6), roughness=0.5)
+sharkhat__fixed3 = [cone(0.06,0,0.16,segs=5) | rot(180,0,0) | move(0.66*cos(pi*(0.15+0.07*k)), -0.75, 0.62+0.6*sin(pi*(0.15+0.07*k))) | rot(0,0,0) for k in range(11)] | mat("teeth", color=(1,1,1), roughness=0.3)
+sharkhat__glow = sphere(0.09,segs=12,rings=8) | move(0.66,-0.5,1.28) | add(sphere(0.09,segs=12,rings=8) | move(-0.66,-0.5,1.28)) | mat("sharkeye", color=(0.05,0.05,0.06), emissive=(0,0,0), roughness=0.1)

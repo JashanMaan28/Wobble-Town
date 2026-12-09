@@ -13,6 +13,7 @@ import { openLobby } from './state/game';
 import { AVATAR_KEY, parseAvatar, profileStore, setProfileAvatar } from './state/profile';
 import { bindCredits, reloadCredits } from './state/credits';
 import { addCasino } from './town/casino';
+import { stripUnowned } from '../shared/shop';
 
 export interface App {
     engine: Engine;
@@ -21,6 +22,10 @@ export interface App {
     games: GameRunner;
     /** wear a new look: shows on you, is saved, and is sent to everyone */
     setAvatar(cfg: AvatarConfig): void;
+    /** the avatar shop items I own (none for guests) */
+    owned(): readonly string[];
+    /** buy a shop item with Wobux: null when it worked, else what went wrong */
+    buy(item: string): Promise<string | null>;
 }
 
 export function createApp(canvas: HTMLCanvasElement, opts: { touchRoot?: HTMLElement } = {}): App {
@@ -44,8 +49,15 @@ export function createApp(canvas: HTMLCanvasElement, opts: { touchRoot?: HTMLEle
         wobuxChanged: () => { const a = net.accounts as { refresh?: () => Promise<void> }; void a.refresh?.(); },
     });
 
+    // shop items I own: the account's list (guests own none). The server strips the rest from what others see too.
+    const owned = (): readonly string[] => (net.accounts.token ? net.accounts.current?.owned ?? [] : []);
     // every change to my look or name goes through here, so my name in sessionStore.me is never a step behind
-    const wear = (cfg: AvatarConfig, keep: boolean) => { setProfileAvatar(cfg, keep); town.setAvatar(cfg); setMe(cfg.name, cfg.user); };
+    const wear = (cfg0: AvatarConfig, keep: boolean) => {
+        const cfg = stripUnowned(cfg0, owned());
+        setProfileAvatar(cfg, keep); town.setAvatar(cfg); setMe(cfg.name, cfg.user);
+    };
+    // a look saved in this browser may wear items this account (or a guest) doesn't own
+    { const av = avatar(), ok = stripUnowned(av, owned()); if (ok !== av) { setProfileAvatar(ok, true); town.setAvatar(ok); } }
 
     // what I say goes in the chat log (other players' lines come from the server)
     town.events.on('chat', (m) => pushChat({ from: m.me ? net.id : null, name: m.me ? sessionStore.getState().me.name : m.name, text: m.text, kind: 'chat' }));
@@ -74,16 +86,30 @@ export function createApp(canvas: HTMLCanvasElement, opts: { touchRoot?: HTMLEle
         void reloadCredits();
         const saved = acct ? parseAvatar(acct.save[AVATAR_KEY] ?? null) : null;
         if (saved) wear(saved, true);
+        else { const av = avatar(); if (stripUnowned(av, owned()) !== av) wear(av, true); }   // logged out: shop items come off
     });
 
     net.connect(() => ({ name: avatar().name, av: avatar(), tier: engine.device.tier }));
 
     return {
         engine, town, net, games,
-        setAvatar(cfg) {
+        setAvatar(cfg0) {
+            const cfg = stripUnowned(cfg0, owned());
             wear(cfg, true);
             net.accounts.saveKey(AVATAR_KEY, JSON.stringify(cfg));
             if (net.status === 'on') net.setAvatar(cfg);
+        },
+        owned,
+        async buy(item) {
+            const tok = net.accounts.token;
+            if (!tok || !net.accounts.current) return 'Make a free account to buy items';
+            try {
+                const r = await net.accounts.call('buy', { tok, item });
+                if (!r.ok) return r.e;
+                const a = net.accounts as { refresh?: () => Promise<void> };
+                await a.refresh?.();
+                return null;
+            } catch { return 'Couldn\'t reach the server · try again'; }
         },
     };
 }

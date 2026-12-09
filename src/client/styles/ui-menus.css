@@ -282,6 +282,28 @@
 .item__tick { position: absolute; top: -10px; right: -10px; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;
     background: linear-gradient(180deg, var(--wk-leaf-l), var(--wk-leaf) 55%, var(--wk-leaf-d)); border: 3px solid var(--wk-ink); border-radius: 50%; animation: wk-pop-in var(--wk-smooth) var(--wk-pop); }
 .item__tick .wk-ico { width: 18px; height: 18px; filter: none; }
+/* shop items: the price, a lock until bought, and a ribbon for the rarer ones */
+.item { position: relative; }
+.item__price { display: inline-flex; align-items: center; gap: 3px; font: 700 12px/1 var(--wk-font-d); color: var(--wk-ink); }
+.item__price .wbx-ico { width: 15px; height: 15px; }
+.item__owned { font: 700 11px/1 var(--wk-font-d); color: var(--wk-leaf-d); text-transform: uppercase; letter-spacing: 0.04em; }
+.item__lock { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center;
+    background: rgba(29, 35, 80, 0.78); border-radius: 50%; }
+.item__lock .wk-ico { width: 14px; height: 14px; filter: none; color: #fff; }
+.item__tier { position: absolute; top: 8px; left: 8px; padding: 2px 6px; border-radius: 8px; border: 2px solid var(--wk-ink);
+    font: 700 10px/1.1 var(--wk-font-d); text-transform: uppercase; letter-spacing: 0.04em; color: var(--wk-ink); background: var(--wk-sky-l, #bfe4ff); }
+.item--epic .item__tier { background: linear-gradient(180deg, #e3c2ff, #b77cff); }
+.item--legendary .item__tier { background: linear-gradient(180deg, #fff2a8, #ffc23a); }
+.item--legendary img { background: linear-gradient(180deg, #fff6d0, #ffe08a); }
+.item--epic img { background: linear-gradient(180deg, #f3e6ff, #dcc0ff); }
+.edbuy { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px;
+    background: rgba(255, 255, 255, 0.94); border: 3px solid var(--wk-ink); border-radius: 16px; }
+.edbuy__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; }
+.edbuy__name { flex: 1 1 auto; min-width: 8em; font: 400 14px/1.2 var(--wk-font-d); }
+.edbuy__gem { width: 16px; height: 16px; margin-right: 4px; vertical-align: -3px; }
+.edbuy__err { margin: 0; font-size: 13px; color: var(--wk-berry-d, #b3123c); }
+.edbuy__ok { margin: 0; font: 700 14px/1.2 var(--wk-font-d); color: var(--wk-leaf-d); }
+.edbuy__hint { margin: 0; font-size: 12px; opacity: 0.7; }
 .edcolors { margin: 10px 0 4px; }
 .edcolors .wk-label { margin-bottom: 6px; }
 .edhead { margin: 12px 0 6px; }

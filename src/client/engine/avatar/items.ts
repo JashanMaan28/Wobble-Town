@@ -2,6 +2,7 @@
 // Pure data and functions (no three.js), shared by the editor UI, the network layer and the mesh builder.
 
 import { pick, type Rng } from '../math';
+import { SHOP_ITEMS, shopIds } from '../../../shared/shop';
 
 export const SKINS = ['#ffe0bd', '#f5cd9f', '#eac086', '#d29b6c', '#b97a4f', '#8d5524', '#6b3e26', '#4a2a1a', '#f3f3f3', '#ffd166', '#a3d9ff', '#b8e994'] as const;
 export const COLORS = ['#1d1d1f', '#ffffff', '#e74c3c', '#e67e22', '#f1c40f', '#2ecc71', '#1abc9c', '#3498db', '#2e86de', '#9b59b6', '#ff6fae', '#95a5a6', '#34495e', '#8b5a2b', '#c0392b', '#7f8c8d', '#ffd9e8', '#0b3d91'] as const;
@@ -18,26 +19,39 @@ export const MODEL_FACEACC = ['shades', 'round', 'heart', 'stars', 'visor', 'gog
 export const MODEL_NECKS = ['scarf', 'chain', 'bowtie', 'pearls', 'bandana', 'phones', 'bell'] as const;
 export const MODEL_SHOULDERS = ['kitty', 'duck', 'parrot', 'froggy', 'slime', 'dragon'] as const;
 export const MODEL_BACKS = ['angel', 'bat', 'fairy', 'backpack', 'cape', 'katana', 'guitar', 'jetpack', 'teddy', 'skateboard'] as const;
+/**
+ * The shop's items (shared/shop.ts), modelled in Sculta (art/sculta/avatar, loaded by models.ts from
+ * public/avatar/plus/*.glb). They cost Wobux; the free lists above are what guests and bots wear.
+ */
+export const PLUS_HATS = shopIds('hat');
+export const PLUS_FACEACC = shopIds('faceAcc');
+export const PLUS_NECKS = shopIds('neck');
+export const PLUS_SHOULDERS = shopIds('shoulder');
+export const PLUS_BACKS = shopIds('back');
+/** packages: whole characters (a head, body, arms and legs of their own) worn over the blocky body */
+export const PLUS_PKGS = shopIds('pkg');
 export const HAIRS = ['none', ...MODEL_HAIRS] as const;
-export const HATS = ['none', ...MODEL_HATS] as const;
-export const FACEACCS = ['none', ...MODEL_FACEACC] as const;
-export const NECKS = ['none', ...MODEL_NECKS] as const;
-export const SHOULDERS = ['none', ...MODEL_SHOULDERS] as const;
+export const HATS: readonly string[] = ['none', ...MODEL_HATS, ...PLUS_HATS];
+export const FACEACCS: readonly string[] = ['none', ...MODEL_FACEACC, ...PLUS_FACEACC];
+export const NECKS: readonly string[] = ['none', ...MODEL_NECKS, ...PLUS_NECKS];
+export const SHOULDERS: readonly string[] = ['none', ...MODEL_SHOULDERS, ...PLUS_SHOULDERS];
+export const PKGS: readonly string[] = ['none', ...PLUS_PKGS];
 export const FACES = ['smile', 'grin', 'happy', 'cool', 'wink', 'shock', 'angry', 'sleepy', 'tongue', 'blush'] as const;
 export const SHIRTS = ['tee', 'stripes', 'hoodie', 'jacket', 'star', 'suit', 'sport', 'tank'] as const;
 export const PANTS = ['jeans', 'plain', 'shorts', 'cargo', 'track'] as const;
-export const BACKS = ['none', ...MODEL_BACKS] as const;
+export const BACKS: readonly string[] = ['none', ...MODEL_BACKS, ...PLUS_BACKS];
 export const SLEEVES = ['short', 'long'] as const;
 
 export type Hair = (typeof HAIRS)[number];
-export type Hat = (typeof HATS)[number];
+export type Hat = string;
 export type Face = (typeof FACES)[number];
 export type ShirtStyle = (typeof SHIRTS)[number];
 export type PantsStyle = (typeof PANTS)[number];
-export type Back = (typeof BACKS)[number];
-export type FaceAcc = (typeof FACEACCS)[number];
-export type Neck = (typeof NECKS)[number];
-export type Shoulder = (typeof SHOULDERS)[number];
+export type Back = string;
+export type FaceAcc = string;
+export type Neck = string;
+export type Shoulder = string;
+export type Pkg = string;
 export type Sleeves = (typeof SLEEVES)[number];
 
 /** display names for every item */
@@ -54,6 +68,7 @@ export const NICE: Record<string, string> = {
     scarf: 'Scarf', chain: 'Gold Chain', bowtie: 'Bow Tie', pearls: 'Pearls', bandana: 'Bandana', phones: 'Neck Phones', bell: 'Bell Collar',
     kitty: 'Kitty', duck: 'Duckling', parrot: 'Parrot', froggy: 'Froggy', slime: 'Slime', dragon: 'Baby Dragon',
     angel: 'Angel Wings', bat: 'Bat Wings', fairy: 'Fairy Wings', backpack: 'Backpack', cape: 'Cape', katana: 'Katana', guitar: 'Guitar', jetpack: 'Jetpack', teddy: 'Teddy Pack', skateboard: 'Skateboard',
+    ...Object.fromEntries(SHOP_ITEMS.map((i) => [i.id, i.name])),
 };
 
 /**
@@ -79,16 +94,23 @@ export type AvatarConfig = {
     neck: Neck;
     shoulder: Shoulder;
     accColor: string;
+    /** a package (a whole character) worn over the body, or 'none' */
+    pkg: Pkg;
 };
 
 export const DEFAULT_AVATAR: AvatarConfig = {
     name: 'Wobbler', user: '', skin: '#f5cd9f', face: 'smile', hair: 'kpop', hairColor: '#6b3f1f', hat: 'none', hatColor: '#e74c3c',
     shirt: { style: 'jacket', color: '#1d1d1f', color2: '#3498db', sleeves: 'short' }, pants: { style: 'jeans', color: '#2d3436' }, shoes: '#ffffff', back: 'none', backColor: '#e74c3c',
-    faceAcc: 'none', neck: 'none', shoulder: 'none', accColor: '#e74c3c',
+    faceAcc: 'none', neck: 'none', shoulder: 'none', accColor: '#e74c3c', pkg: 'none',
 };
 
 /** hats that stick up high (the name tag goes a little higher) */
-export const TALL_HATS: readonly Hat[] = ['tophat', 'witch', 'halo', 'bunny', 'horns', 'sprout', 'crown'];
+/** hats that cover the whole head (hoods, full helmets): the hair is hidden under them instead of lifting them */
+export const HOOD_HATS: ReadonlySet<string> = new Set(['dreadcowl', 'frostcowl', 'embercowl', 'voidcowl', 'goldcowl',
+    'valorhelm', 'stormhelm', 'sunhelm', 'nighthelm', 'greathelm', 'kabuto', 'spacehelm', 'sharkhat']);
+export const TALL_HATS: readonly Hat[] = ['tophat', 'witch', 'halo', 'bunny', 'horns', 'sprout', 'crown',
+    'dreadcowl', 'frostcowl', 'embercowl', 'voidcowl', 'goldcowl', 'valorhelm', 'stormhelm', 'sunhelm', 'nighthelm', 'emperor', 'starcrown', 'icecrown', 'flamecrown',
+    'cone', 'chef', 'party', 'wizard', 'antlers', 'sharkhat', 'viking', 'kabuto', 'propeller'];
 
 /** how far a hat is lifted to sit on top of a big hairdo (measured from the models: how far each sticks up past the usual) */
 export const HAIR_LIFT: Partial<Record<Hair, number>> = { afro: 0.5, spiky: 0.3, buns: 0.22, messybun: 0.22, fluffy: 0.2, curly: 0.1, sidepart: 0.05, swoop: 0.05 };
@@ -101,12 +123,12 @@ const randomUser = (rng: Rng) => 'Wobbler' + Math.floor(1000 + rng() * 9000);
 export function randomAvatar(name?: string, rng: Rng = Math.random): AvatarConfig {
     return {
         name: (name || 'Guest').slice(0, 20), user: randomUser(rng), skin: pick(SKINS, rng), face: pick(FACES, rng), hair: pick(HAIRS.slice(1), rng), hairColor: pick(HAIR_COLORS, rng),
-        hat: rng() < 0.45 ? pick(HATS.slice(1), rng) : 'none', hatColor: pick(COLORS, rng),
+        hat: rng() < 0.45 ? pick(MODEL_HATS, rng) : 'none', hatColor: pick(COLORS, rng),
         shirt: { style: pick(SHIRTS, rng), color: pick(COLORS, rng), color2: pick(COLORS, rng), sleeves: rng() < 0.5 ? 'short' : 'long' },
         pants: { style: pick(PANTS, rng), color: pick(PANTS_COLORS, rng) },
-        shoes: pick(SHOE_COLORS, rng), back: rng() < 0.25 ? pick(BACKS.slice(1), rng) : 'none', backColor: pick(COLORS, rng),
-        faceAcc: rng() < 0.2 ? pick(FACEACCS.slice(1), rng) : 'none', neck: rng() < 0.2 ? pick(NECKS.slice(1), rng) : 'none',
-        shoulder: rng() < 0.12 ? pick(SHOULDERS.slice(1), rng) : 'none', accColor: pick(COLORS, rng),
+        shoes: pick(SHOE_COLORS, rng), back: rng() < 0.25 ? pick(MODEL_BACKS, rng) : 'none', backColor: pick(COLORS, rng),
+        faceAcc: rng() < 0.2 ? pick(MODEL_FACEACC, rng) : 'none', neck: rng() < 0.2 ? pick(MODEL_NECKS, rng) : 'none',
+        shoulder: rng() < 0.12 ? pick(MODEL_SHOULDERS, rng) : 'none', accColor: pick(COLORS, rng), pkg: 'none',
     };
 }
 
@@ -138,11 +160,12 @@ export function fixAvatar(a: unknown, rng: Rng = Math.random): AvatarConfig {
         neck: oneOf(NECKS, r.neck, d.neck, 'none'),
         shoulder: oneOf(SHOULDERS, r.shoulder, d.shoulder, 'none'),
         accColor: colour(r.accColor, d.accColor),
+        pkg: oneOf(PKGS, r.pkg, d.pkg, 'none'),
     };
 }
 
 /** a stable text key for an avatar's look (caches, "did it change") */
-export const avatarKey = (a: AvatarConfig): string => JSON.stringify([a.skin, a.face, a.hair, a.hairColor, a.hat, a.hatColor, a.shirt, a.pants, a.shoes, a.back, a.backColor, a.faceAcc, a.neck, a.shoulder, a.accColor]);
+export const avatarKey = (a: AvatarConfig): string => JSON.stringify([a.skin, a.face, a.hair, a.hairColor, a.hat, a.hatColor, a.shirt, a.pants, a.shoes, a.back, a.backColor, a.faceAcc, a.neck, a.shoulder, a.accColor, a.pkg]);
 
 /** every item an editor can show, by category */
-export const AVATAR_ITEMS = { hair: HAIRS, hat: HATS, face: FACES, shirt: SHIRTS, pants: PANTS, back: BACKS, faceAcc: FACEACCS, neck: NECKS, shoulder: SHOULDERS } as const;
+export const AVATAR_ITEMS = { hair: HAIRS, hat: HATS, face: FACES, shirt: SHIRTS, pants: PANTS, back: BACKS, faceAcc: FACEACCS, neck: NECKS, shoulder: SHOULDERS, pkg: PKGS } as const;
