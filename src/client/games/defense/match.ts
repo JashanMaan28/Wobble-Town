@@ -30,7 +30,7 @@ import { addPlayer, applySnapshot, snapshot, takeOver } from './net/mirror';
 import { cleanTeam, isMsg, type Msg, type PlayerInfo, type Selection, type Snapshot } from './net/protocol';
 import { SIM_DT } from './sim/autoplayer';
 import { defaultSel, defenseActions, defenseHud, initialHud, type CardView, type SlotView } from './store';
-import { AUTO_KEY, abilityDue, dpsOf, newFlags, pickUpgrade, readAuto, rowOf, treeFull, upgradesWithin, type AutoSettings } from './manager';
+import { AUTO_KEY, abilityDue, dpsOf, newFlags, pickUpgrade, readAuto, rowOf, skipDue, treeFull, upgradesWithin, type AutoSettings } from './manager';
 import { HILL_H, buildMap, type MapView } from './view/mapView';
 import { setTree, setTreeLevel, setLevelParts, setZzz, enemyModel, setPips, unitModel, loadAllUnitArt, unitArtLoaded, playClip, setUnitState, type EnemyModel, type UnitModel } from './view/models';
 import type { UnitClip } from './view/anim';
@@ -103,7 +103,8 @@ export class DefenseMatch implements Scene {
     private auto: AutoSettings;
     private flags = newFlags();
     private autoT = 0;
-    private skipT = 0;
+    /** the wave auto-skip last voted in (it votes once a wave: see skipDue) */
+    private skipWave = -1;
     /** the manager's "show me": the camera looks at this unit for a moment */
     private peek: { uid: number; t: number } | null = null;
 
@@ -381,7 +382,7 @@ export class DefenseMatch implements Scene {
         this.ended = false; this.acc = 0; this.snapT = 0; this.unitsChanged = true; this.evBuf = []; this.cheated = false;
         this.matchStart = performance.now();
         this.picked = -1; this.cardUid = -1;
-        this.flags = newFlags(); this.autoT = 0; this.skipT = 0; this.peek = null;
+        this.flags = newFlags(); this.autoT = 0; this.skipWave = -1; this.peek = null;
         const title = act ? `${w.name} · ${act.name}${sel.hard ? ' · Hard' : ''}` : `${w.name} · Infinite`;
         defenseHud.setState({ screen: 'match', panel: null, results: null, card: null, picked: -1, sel, banner: { id: ++this.msgId, title, sub: 'Place units with 1-6 · the first wave comes in 20 s' } });
         this.engine?.sound.spawn();
@@ -541,7 +542,7 @@ export class DefenseMatch implements Scene {
         if (!s || this.ended || this.ctx.watching || !(a.upgrade || a.harvest || a.ability || a.skip)) return;
         // alone, the pause menu pauses the match: the autopilot waits too
         if (!this.ctx.mesh && this.engine && !this.engine.input.enabled) return;
-        this.autoT -= dt; this.skipT -= dt;
+        this.autoT -= dt;
         if (this.autoT > 0) return;
         const me = s.players.find((p) => p.id === this.ctx.me);
         if (!me) return;
@@ -552,7 +553,7 @@ export class DefenseMatch implements Scene {
             if (a.ability && abilityDue(s, u)) { this.issue({ c: 'summon', p: me.id, uid: u.uid }); this.autoT = gap; return; }
             if (a.harvest && treeFull(u)) { this.issue({ c: 'collect', p: me.id, uid: u.uid }); this.autoT = gap; return; }
         }
-        if (a.skip && !me.skip && this.skipT <= 0 && (s.phase === 'prep' || s.phase === 'run')) { this.issue({ c: 'skip', p: me.id }); this.skipT = 2; }
+        if (a.skip && skipDue(s, me.skip, this.skipWave)) { this.issue({ c: 'skip', p: me.id }); this.skipWave = s.wave; }
         if (a.upgrade) {
             const u = pickUpgrade(s, me.id, me.cash, a, this.flags, (x, level) => statsFor(s, { def: x.def, level, load: x.load }));
             if (u) {

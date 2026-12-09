@@ -108,6 +108,15 @@ export function abilityDue(s: State, u: Placed): boolean {
     return !!u.stats.ability && s.phase === 'run' && u.abil <= 0 && u.active <= 0 && s.enemies.some((e) => !e.dead);
 }
 
+/**
+ * should auto-skip vote now? A skip vote is a toggle and a mirror sees it counted only after a snapshot, so
+ * it votes once per wave (votes reset when a wave starts) and never again: voting twice would take it back.
+ * Unvoting by hand also sticks until the next wave.
+ */
+export function skipDue(s: State, voted: boolean, votedWave: number): boolean {
+    return !voted && votedWave !== s.wave && (s.phase === 'prep' || s.phase === 'run');
+}
+
 export const treeCap = (u: Placed): number => (u.stats.stash ? Math.round(u.stats.income) * u.stats.stash.waves : 0);
 /** a stash tree that grows no more until it is harvested */
 export const treeFull = (u: Placed): boolean => !!u.stats.stash && u.stash > 0 && Math.floor(u.stash) >= treeCap(u);

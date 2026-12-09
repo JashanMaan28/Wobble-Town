@@ -7,7 +7,7 @@ import { canPlace, upgradeCost } from './core/placement';
 import { resolveRules } from './core/rules';
 import { createState } from './core/sim';
 import type { Enemy, Placed, State } from './core/state';
-import { abilityDue, autoOff, newFlags, pickUpgrade, readAuto, rowOf, treeFull, upgradesWithin, type AutoSettings } from './manager';
+import { abilityDue, autoOff, skipDue, newFlags, pickUpgrade, readAuto, rowOf, treeFull, upgradesWithin, type AutoSettings } from './manager';
 
 const world = worldOf('blossom')!;
 function match(team: string[]): State {
@@ -105,6 +105,19 @@ describe('the unit manager', () => {
         expect(abilityDue(s, u)).toBe(true);
         applyCommand(s, { c: 'summon', p: 'a', uid: u.uid });
         expect(abilityDue(s, u)).toBe(false);
+    });
+
+    it('auto-skip votes once a wave, even while the vote has not shown up yet', () => {
+        const s = match(['kenji']);
+        expect(s.phase).toBe('prep');
+        expect(skipDue(s, false, -1)).toBe(true);      // the countdown before wave 1
+        expect(skipDue(s, false, s.wave)).toBe(false); // voted; the mirror hasn't seen it: don't take it back
+        expect(skipDue(s, true, -1)).toBe(false);      // already counted
+        const voted = s.wave;
+        s.phase = 'run'; s.wave = 1;                   // a new wave: votes were reset
+        expect(skipDue(s, false, voted)).toBe(true);
+        s.phase = 'won';
+        expect(skipDue(s, false, voted)).toBe(false);
     });
 
     it('a row shows what the card shows, and only my rows can be upgraded', () => {
