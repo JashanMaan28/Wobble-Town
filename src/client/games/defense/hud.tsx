@@ -19,6 +19,7 @@ import { PITY_LEGENDARY, PITY_MYTHIC, RATES, SUMMON_COST, TEN_COST } from './met
 import { AWAKEN_GOLD, AWAKEN_LEVEL, AWAKEN_MATS, ECHO_PRICE, awakenNeeds, goldToNext, masteryTier, xpToNext } from './meta/units';
 import { defenseActions as A, defenseHud, type DefenseHud, type Panel } from './store';
 import { RARITY_COL } from './view/models';
+import { AUTO_PLANS, RESERVES, type AutoPlan, type ManagerRow } from './manager';
 import type { Selection } from './net/protocol';
 import './hud.css';
 
@@ -495,6 +496,194 @@ function Card() {
     </div>;
 }
 
+// ---------------- the unit manager ----------------
+
+type Sort = 'placed' | 'level' | 'dps' | 'cost' | 'kills';
+const SORT_NAME: Record<Sort, string> = { placed: 'Placed', level: 'Level', dps: 'Damage', cost: 'Upgrade cost', kills: 'Takedowns' };
+const PLAN_NAME: Record<AutoPlan, string> = { cheap: 'Cheapest', even: 'Even out', power: 'Most power' };
+const PLAN_NOTE: Record<AutoPlan, string> = {
+    cheap: 'Buys the cheapest upgrade it can.',
+    even: 'Keeps every unit at about the same level.',
+    power: 'Buys the most damage per cash; farms last.',
+};
+const SORTS: Record<Sort, (a: ManagerRow, b: ManagerRow) => number> = {
+    placed: (a, b) => a.uid - b.uid,
+    level: (a, b) => b.level - a.level || a.uid - b.uid,
+    dps: (a, b) => b.dps - a.dps || a.uid - b.uid,
+    cost: (a, b) => (a.next ?? 1e12) - (b.next ?? 1e12) || a.uid - b.uid,
+    kills: (a, b) => b.kills - a.kills || a.uid - b.uid,
+};
+
+/** the button that opens the manager, with what needs me: abilities ready, full trees, upgrades I can buy */
+function MgrButton() {
+    const m = use((s) => s.match), army = use((s) => s.army), open = use((s) => s.mgr), touch = use((s) => s.touch), over = use((s) => !!s.results);
+    const auto = use((s) => s.auto);
+    if (!m || over) return null;
+    const pilot = auto.upgrade || auto.harvest || auto.ability || auto.skip;
+    return <button type="button" className={'defense-mgrbtn wk-btn wk-btn--sm ' + (open ? 'wk-btn--sky' : 'wk-btn--paper')} onClick={() => A.manager()} aria-pressed={open}>
+        <Icon name="menu" />Units <span className="defense-mgrbtn__n">{army.placed}</span>
+        {pilot && <span className="defense-mgrbtn__dot is-auto" title="Autopilot on"><Icon name="robot" /></span>}
+        {army.ready > 0 && <span className="defense-mgrbtn__dot is-ready" title="Abilities ready">{army.ready}</span>}
+        {army.full > 0 && <span className="defense-mgrbtn__dot is-full" title="Trees full">{army.full}</span>}
+        {!touch && <kbd className="wk-key wk-key--sm">M</kbd>}
+    </button>;
+}
+
+function Bar({ v, fill, dark, label }: { v: number; fill: string; dark: string; label: string }) {
+    return <div className="defense-mbar" title={label}>
+        <div className="defense-mbar__fill" style={{ width: `${Math.max(0, Math.min(1, v)) * 100}%`, background: `linear-gradient(90deg, ${dark}, ${fill})` }} />
+        <span>{label}</span>
+    </div>;
+}
+
+function Row({ r, cash, confirm, onSell }: { r: ManagerRow; cash: number; confirm: boolean; onSell: () => void }) {
+    const d = UNITS.get(r.unit)!;
+    const ab = r.ability;
+    return <li className={'defense-mrow' + (r.mine ? '' : ' is-theirs') + (r.focus ? ' is-focus' : '')}>
+        <div className="defense-mrow__head">
+            <button type="button" className="defense-mrow__face" onClick={() => A.mLocate(r.uid)} title="Show me"><Face def={d} size="sm" /></button>
+            <div className="defense-mrow__name">
+                <b>{d.name}</b>
+                <span>
+                    <span className="defense-pips" aria-label={`Level ${r.level + 1} of ${r.top + 1}`}>{Array.from({ length: r.top + 1 }, (_, i) => <i key={i} className={i <= r.level ? 'is-on' : ''} />)}</span>
+                    {r.mine ? '' : ` ${r.owner}'s`}
+                </span>
+            </div>
+            <div className="defense-mrow__tags">
+                {r.sleep > 0 && <span className="wk-tag wk-tag--grape"><Icon name="zzz" />{r.sleep}s</span>}
+                {r.focus && <span className="wk-tag wk-tag--sun"><Icon name="star" />Focus</span>}
+                {r.mine && r.auto && !r.focus && <span className="wk-tag wk-tag--sky"><Icon name="robot" />Auto</span>}
+            </div>
+            <button type="button" className="defense-ibtn is-on" onClick={() => A.mLocate(r.uid)} title="Show me" aria-label="Show me"><Icon name="crosshair" /></button>
+            {r.mine && <button type="button" className={'wk-btn wk-btn--sm defense-mrow__sell ' + (confirm ? 'wk-btn--berry' : 'wk-btn--paper')} onClick={onSell} title={`Sell for ${r.sell}`} aria-label={`Sell for ${r.sell}`}><Icon name="trash" />{confirm ? 'Sure?' : short(r.sell)}</button>}
+        </div>
+        <div className="defense-mrow__stats">
+            {r.dps > 0 && <span><Icon name="sword" />{short(r.dps)}/s</span>}
+            {r.every > 0 && <span><Icon name="timer" />{r.every.toFixed(2)}s</span>}
+            {r.income > 0 && <span><Icon name="coins" />+{short(r.income)}/wave</span>}
+            <span><Icon name="skull" />{r.kills}</span>
+            <span><Icon name="fire" />{short(r.dealt)}</span>
+        </div>
+        {(ab || r.tree) && <div className="defense-mrow__bars">
+            {ab && <Bar v={ab.out > 0 ? 1 : 1 - ab.wait / Math.max(1, ab.cooldown)} fill={ab.out > 0 ? '#ffd43b' : ab.ready ? '#69db7c' : '#74c0fc'} dark={ab.out > 0 ? '#f08c00' : ab.ready ? '#2b8a3e' : '#1971c2'}
+                label={ab.out > 0 ? `${ab.name} out · ${ab.out}s` : ab.ready ? `${ab.name} ready` : `${ab.name} in ${ab.wait}s`} />}
+            {r.tree && <Bar v={r.tree.have / Math.max(1, r.tree.cap)} fill="#ffd43b" dark="#ff8a5c" label={`Tree ${r.tree.have} / ${r.tree.cap}${r.tree.have >= r.tree.cap && r.tree.have > 0 ? ' · full' : ''}`} />}
+        </div>}
+        {r.mine && <div className="defense-mrow__btns">
+            {r.next !== null
+                ? <button type="button" className={'wk-btn wk-btn--sm ' + (cash >= r.next ? 'wk-btn--sun' : 'wk-btn--paper')} onClick={() => A.mUpgrade(r.uid)} title="Upgrade one level"><Icon name="up" />{short(r.next)}</button>
+                : <span className="wk-tag wk-tag--sun">Max</span>}
+            {r.next !== null && r.max.n > 1 && <button type="button" className="wk-btn wk-btn--sm wk-btn--leaf" onClick={() => A.mUpgrade(r.uid, true)} title={`Upgrade ${r.max.n} levels for ${r.max.cost}`}><Icon name="fast" />+{r.max.n}</button>}
+            {r.targets && <button type="button" className="defense-mode is-on" onClick={() => A.mTarget(r.uid, TARGET_MODES[(TARGET_MODES.indexOf(r.mode) + 1) % TARGET_MODES.length]!)} title="Change target">
+                <Icon name="target" />{MODE_NAME[r.mode]}</button>}
+            {ab && <button type="button" className={'wk-btn wk-btn--sm ' + (ab.ready && ab.out <= 0 ? 'wk-btn--leaf' : 'wk-btn--paper')} onClick={() => A.mAbility(r.uid)} title={`Call ${ab.name}`}><Icon name="bolt" /></button>}
+            {r.tree && <button type="button" className={'wk-btn wk-btn--sm ' + (r.tree.have > 0 ? 'wk-btn--sun' : 'wk-btn--paper')} onClick={() => A.mHarvest(r.uid)} title="Harvest the tree"><Icon name="tree" />{r.tree.have}</button>}
+            <span className="defense-mrow__sp" />
+            <button type="button" className={'defense-ibtn' + (r.focus ? ' is-on' : '')} onClick={() => A.mFocus(r.uid)} title="Focus: auto-upgrade this one first (puts it in auto-upgrade)" aria-label="Focus" aria-pressed={r.focus}><Icon name="star" /></button>
+            <button type="button" className={'defense-ibtn' + (r.auto ? ' is-on' : '')} onClick={() => A.mAuto(r.uid)} title={r.auto ? 'In auto-upgrade (click to take it out)' : 'Held: click to let the autopilot upgrade it'} aria-label="Auto-upgrade" aria-pressed={r.auto}><Icon name="robot" /></button>
+        </div>}
+    </li>;
+}
+
+function Autopilot() {
+    const a = use((s) => s.auto), rows = use((s) => s.rows);
+    const [more, setMore] = useState(false);
+    const inAuto = rows.filter((r) => r.mine && r.auto).length;
+    const sw = (k: 'upgrade' | 'harvest' | 'ability' | 'skip', icon: Parameters<typeof Icon>[0]['name'], label: string, title: string) =>
+        <button type="button" className={'defense-auto' + (a[k] ? ' is-on' : '')} aria-pressed={a[k]} onClick={() => A.setAuto({ [k]: !a[k] })} title={title}><Icon name={icon} />{label}</button>;
+    const ri = RESERVES.indexOf(a.reserve);
+    return <div className="defense-mbox">
+        <div className="defense-mbox__row">
+            <b><Icon name="robot" tone="sky" />Autopilot</b>
+            <button type="button" className="defense-ibtn" onClick={() => setMore(!more)} aria-expanded={more} aria-label="Autopilot settings" title="Autopilot settings"><Icon name="settings" /></button>
+        </div>
+        <div className="defense-autos">
+            {sw('upgrade', 'up', 'Upgrade', 'Spend cash on upgrades by the plan below')}
+            {sw('ability', 'bolt', 'Abilities', 'Call abilities as soon as they are ready during a wave')}
+            {sw('harvest', 'tree', 'Harvest', 'Harvest trees when they are full')}
+            {sw('skip', 'fast', 'Skip', 'Vote to skip to the next wave every time')}
+        </div>
+        {a.upgrade && <span className="defense-mnote">{inAuto
+            ? `Upgrading ${inAuto} unit${inAuto > 1 ? 's' : ''}.`
+            : <>No units added yet: tap <Icon name="robot" /> on a unit to let the autopilot upgrade it.</>}</span>}
+        {more && <div className="defense-mbox__more">
+            <span className="defense-mlabel">Upgrade plan</span>
+            <div className="defense-modes">{AUTO_PLANS.map((p) => <button key={p} type="button" className={'defense-mode' + (a.plan === p ? ' is-on' : '')} onClick={() => A.setAuto({ plan: p })}>{PLAN_NAME[p]}</button>)}</div>
+            <span className="defense-mnote">{PLAN_NOTE[a.plan]} Only units you add with <Icon name="robot" /> are upgraded; focused ones <Icon name="star" /> come first and are saved up for.</span>
+            <span className="defense-mlabel">Keep in reserve</span>
+            <div className="defense-step">
+                <button type="button" className="defense-ibtn" disabled={ri <= 0} onClick={() => A.setAuto({ reserve: RESERVES[ri - 1]! })} aria-label="Less"><Icon name="minus" /></button>
+                <b><Icon name="coins" tone="sun" />{a.reserve}</b>
+                <button type="button" className="defense-ibtn" disabled={ri >= RESERVES.length - 1} onClick={() => A.setAuto({ reserve: RESERVES[ri + 1]! })} aria-label="More"><Icon name="plus" /></button>
+            </div>
+        </div>}
+    </div>;
+}
+
+function Manager() {
+    const open = use((s) => s.mgr), rows = use((s) => s.rows), army = use((s) => s.army), cash = use((s) => s.match?.cash ?? 0), over = use((s) => !!s.results);
+    const touch = use((s) => s.touch);
+    const [sort, setSort] = useState<Sort>('placed');
+    const [kind, setKind] = useState<string | null>(null);
+    const [everyone, setEveryone] = useState(false);
+    const [confirm, setConfirm] = useState<number | 'all' | null>(null);
+    useEffect(() => { if (confirm === null) return; const t = setTimeout(() => setConfirm(null), 2500); return () => clearTimeout(t); }, [confirm]);
+    if (!open || over) return null;
+
+    const mine = rows.filter((r) => r.mine);
+    const theirs = rows.length - mine.length;
+    const kinds = [...new Set(mine.map((r) => r.unit))];
+    const pool = everyone ? rows : mine;
+    const shown = pool.filter((r) => !kind || r.unit === kind).sort(SORTS[sort]);
+    const ids = shown.filter((r) => r.mine).map((r) => r.uid);
+    const canUp = shown.filter((r) => r.mine && r.next !== null && r.next <= cash).length;
+    const readyN = shown.filter((r) => r.mine && r.ability?.ready && r.ability.out <= 0).length;
+    const treeN = shown.filter((r) => r.mine && r.tree && r.tree.have > 0).length;
+    const autoAll = ids.length > 0 && shown.every((r) => !r.mine || r.auto);
+    const sell = (uid: number | 'all'): void => {
+        if (confirm !== uid) { setConfirm(uid); return; }
+        setConfirm(null);
+        if (uid === 'all') A.allSell(ids); else A.mSell(uid);
+    };
+    const pick = (e: React.ChangeEvent<HTMLSelectElement>, f: (v: string) => void): void => { f(e.currentTarget.value); e.currentTarget.blur(); };
+
+    return <div className="defense-mgr wk-panel wk-scroll" role="dialog" aria-label="Unit manager">
+        <div className="defense-mgr__head">
+            <b>Unit Manager</b>
+            <span className="defense-mgr__count">{army.placed}{army.maxPlaced < 99 ? ` / ${army.maxPlaced}` : ''} placed</span>
+            <button type="button" className="wk-btn wk-btn--paper wk-btn--icon wk-btn--sm" aria-label="Close" onClick={() => A.manager(false)}>{touch ? <Icon name="close" /> : <kbd className="wk-key wk-key--sm">M</kbd>}</button>
+        </div>
+        <div className="defense-mgr__sum">
+            <span title="Damage a second, all my units"><Icon name="sword" tone="berry" /><b>{short(army.dps)}</b>/s</span>
+            <span title="Cash a wave from farms"><Icon name="coins" tone="sun" /><b>+{short(army.income)}</b>/wave</span>
+            <span title="What selling everything would pay"><Icon name="tag" tone="leaf" /><b>{short(army.worth)}</b> worth</span>
+        </div>
+        <Autopilot />
+        <div className="defense-mgr__filters">
+            <button type="button" className={'defense-mode' + (kind === null ? ' is-on' : '')} onClick={() => setKind(null)}>All {mine.length}</button>
+            {kinds.map((k) => { const d = UNITS.get(k)!; return <button key={k} type="button" className={'defense-mode' + (kind === k ? ' is-on' : '')} onClick={() => setKind(kind === k ? null : k)}>{d.name.split(' ')[0]} {mine.filter((r) => r.unit === k).length}</button>; })}
+            {theirs > 0 && <button type="button" className={'defense-mode' + (everyone ? ' is-on' : '')} onClick={() => setEveryone(!everyone)} title="Show my teammates' units too"><Icon name="people" />Team {theirs}</button>}
+            <label className="defense-msel"><Icon name="ranking" /><select value={sort} onChange={(e) => pick(e, (v) => setSort(v as Sort))} aria-label="Sort by">
+                {(Object.keys(SORT_NAME) as Sort[]).map((k) => <option key={k} value={k}>{SORT_NAME[k]}</option>)}</select></label>
+        </div>
+        {ids.length > 0 && <div className="defense-mgr__bulk">
+            <button type="button" className={'wk-btn wk-btn--sm ' + (canUp ? 'wk-btn--sun' : 'wk-btn--paper')} onClick={() => A.allUpgrade(ids)} title="One level for each, cheapest first, while cash lasts"><Icon name="up" />All{canUp ? ` ${canUp}` : ''}</button>
+            {readyN > 0 && <button type="button" className="wk-btn wk-btn--sm wk-btn--leaf" onClick={() => A.allAbility(ids)} title="Call every ready ability"><Icon name="bolt" />{readyN}</button>}
+            {treeN > 0 && <button type="button" className="wk-btn wk-btn--sm wk-btn--sun" onClick={() => A.allHarvest(ids)} title="Harvest every tree"><Icon name="tree" />{treeN}</button>}
+            <label className="defense-msel" title="Set the target of every unit shown"><Icon name="target" /><select value="" onChange={(e) => pick(e, (v) => A.allTarget(ids, v as typeof TARGET_MODES[number]))} aria-label="Target for all">
+                <option value="" disabled>Target all</option>
+                {TARGET_MODES.map((m) => <option key={m} value={m}>{MODE_NAME[m]}</option>)}</select></label>
+            <button type="button" className={'defense-ibtn' + (autoAll ? ' is-on' : '')} onClick={() => A.allAuto(ids, !autoAll)} title={autoAll ? 'Take all shown out of auto-upgrade' : 'Put all shown in auto-upgrade'} aria-label="Auto-upgrade all shown" aria-pressed={autoAll}><Icon name="robot" /></button>
+            <span className="defense-mrow__sp" />
+            <button type="button" className={'wk-btn wk-btn--sm ' + (confirm === 'all' ? 'wk-btn--berry' : 'wk-btn--paper')} onClick={() => sell('all')} title="Sell every unit shown"><Icon name="trash" />{confirm === 'all' ? `Sell ${ids.length}?` : 'Sell all'}</button>
+        </div>}
+        <ul className="defense-mgr__list">
+            {shown.map((r) => <Row key={r.uid} r={r} cash={cash} confirm={confirm === r.uid} onSell={() => sell(r.uid)} />)}
+            {!shown.length && <li className="defense-mgr__empty"><Icon name="info" />{rows.length ? 'Nothing matches.' : `No units yet. Pick one with ${touch ? 'the bar below' : '1-6'} and place it by the road.`}</li>}
+        </ul>
+    </div>;
+}
+
 function Results() {
     const r = use((s) => s.results);
     if (!r) return null;
@@ -532,6 +721,8 @@ export function Hud() {
             <Cash />
             <MatchTop />
             <Hotbar />
+            <MgrButton />
+            <Manager />
             <Card />
             <Results />
         </>}

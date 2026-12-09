@@ -14,6 +14,16 @@ export interface ChangeEntry {
 
 export const CHANGELOG: readonly ChangeEntry[] = [
     {
+        date: '2026-12-09', title: 'Wobble Defense: the Unit Manager',
+        items: [
+            'Press M (or tap UNITS) in a match to manage every unit you have placed from one list',
+            'See ability cooldowns, trees filling up, naps, damage and takedowns at a glance',
+            'Upgrade, max out, sell, change targets, call abilities and harvest for one unit or all of them',
+            'An autopilot that upgrades by your plan, calls abilities, harvests full trees and votes to skip',
+            'Auto-upgrade only touches the units you add to it, and a starred unit is upgraded first',
+        ],
+    },
+    {
         date: '2026-12-08', title: 'Wobux leaderboard',
         items: ['A Wobux board in Leaderboards: see who holds the most Wobux in town, and where you stand'],
     },

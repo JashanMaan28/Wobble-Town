@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { CameraRig, Character, Effects, MaterialLib, Sky, WALK, World, type Engine, type QualitySpec, type QualityTier, type Scene, type TouchButton } from '../../engine';
 import type { Cheat, MatchContext } from '../types';
 import type { Json } from '../../../shared/protocol';
-import { applyCommand, isCommand, type Command } from './core/commands';
+import { applyCommand, isCommand, statsFor, type Command } from './core/commands';
 import { TARGET_MODES, type ModifierDef, type TargetMode } from './core/defs';
 import { canPlace, capOf, hillAt, placeCost, upgradeCost } from './core/placement';
 import { refund } from './core/economy';
@@ -31,6 +31,7 @@ import { addPlayer, applySnapshot, snapshot, takeOver } from './net/mirror';
 import { cleanTeam, isMsg, type Msg, type PlayerInfo, type Selection, type Snapshot } from './net/protocol';
 import { SIM_DT } from './sim/autoplayer';
 import { defaultSel, defenseActions, defenseHud, initialHud, type CardView, type SlotView } from './store';
+import { AUTO_KEY, abilityDue, dpsOf, newFlags, pickUpgrade, readAuto, rowOf, skipDue, treeFull, upgradesWithin, type AutoSettings } from './manager';
 import { HILL_H, buildMap, type MapView } from './view/mapView';
 import { ChalkFx } from './view/chalk';
 import { setTree, setTreeLevel, setLevelParts, setZzz, enemyModel, setPips, unitModel, loadAllUnitArt, unitArtLoaded, playClip, setUnitState, type EnemyModel, type UnitModel } from './view/models';
@@ -101,6 +102,14 @@ export class DefenseMatch implements Scene {
     private ray = new THREE.Raycaster();
     private picked = -1;
     private cardUid = -1;
+    /** the unit manager's autopilot, its per-unit switches for this match, and its pacing */
+    private auto: AutoSettings;
+    private flags = newFlags();
+    private autoT = 0;
+    /** the wave auto-skip last voted in (it votes once a wave: see skipDue) */
+    private skipWave = -1;
+    /** the manager's "show me": the camera looks at this unit for a moment */
+    private peek: { uid: number; t: number } | null = null;
 
     private avT = 0;
     private hudT = 0;
@@ -121,6 +130,7 @@ export class DefenseMatch implements Scene {
 
     constructor(private ctx: MatchContext) {
         this.save = readSave(ctx.load(SAVE_KEY));
+        this.auto = readAuto(ctx.load(AUTO_KEY));
         this.scene.add(this.hemi);
         this.sun.castShadow = true;
         Object.assign(this.sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 1, far: 400 });
@@ -147,7 +157,7 @@ export class DefenseMatch implements Scene {
         const inp = engine.input;
         this.offs.push(inp.pushBindings({
             dSlot1: ['Digit1'], dSlot2: ['Digit2'], dSlot3: ['Digit3'], dSlot4: ['Digit4'], dSlot5: ['Digit5'], dSlot6: ['Digit6'],
-            dCancel: ['KeyQ'], dUpgrade: ['KeyF'], dSell: ['KeyX'], dTarget: ['KeyR'], dSkip: ['KeyG'], dHarvest: ['KeyC'], dSummon: ['KeyV'],
+            dCancel: ['KeyQ'], dUpgrade: ['KeyF'], dSell: ['KeyX'], dTarget: ['KeyR'], dSkip: ['KeyG'], dHarvest: ['KeyC'], dSummon: ['KeyV'], dManage: ['KeyM'],
         }));
         inp.wantLock = false;
         inp.touch.showBuiltIn('use', false);
@@ -159,7 +169,7 @@ export class DefenseMatch implements Scene {
         cv.addEventListener('pointermove', move); cv.addEventListener('pointerleave', leave);
         this.offs.push(() => { cv.removeEventListener('pointermove', move); cv.removeEventListener('pointerleave', leave); });
         this.rig.dist = this.rig.distT = 34; this.rig.pitch = 0.72; this.rig.snap();
-        defenseHud.setState({ ...initialHud(), on: true, save: this.save, sel: this.sel, host: this.isSim, touch: !!engine.input.touch.stick && 'ontouchstart' in window });
+        defenseHud.setState({ ...initialHud(), on: true, auto: this.auto, save: this.save, sel: this.sel, host: this.isSim, touch: !!engine.input.touch.stick && 'ontouchstart' in window });
         this.say(this.save.played ? 'Pick an act in Play, or walk the map' : 'Welcome to Wobble Defense! Pick Petal Road in Play to begin');
     }
 
@@ -277,6 +287,42 @@ export class DefenseMatch implements Scene {
         A.target = (mode) => this.cardCmd('target', mode);
         A.closeCard = () => { this.cardUid = -1; defenseHud.setState({ card: null }); };
         A.skip = () => this.skip();
+        A.manager = (open) => {
+            const on = open ?? !defenseHud.getState().mgr;
+            defenseHud.setState({ mgr: on });
+            this.engine?.sound.click();
+            this.syncMatch();
+        };
+        A.mUpgrade = (uid, max) => this.unitCmd(uid, max ? 'max' : 'upgrade');
+        A.mSell = (uid) => this.unitCmd(uid, 'sell');
+        A.mTarget = (uid, mode) => this.unitCmd(uid, 'target', mode);
+        A.mHarvest = (uid) => this.unitCmd(uid, 'collect');
+        A.mAbility = (uid) => this.unitCmd(uid, 'summon');
+        A.mLocate = (uid) => { this.openCard(uid); this.peek = { uid, t: 2.5 }; };
+        A.mAuto = (uid) => this.setFlag(uid, 'auto', !this.flags.auto.has(uid));
+        A.mFocus = (uid) => this.setFlag(uid, 'focus', !this.flags.focus.has(uid));
+        A.allAuto = (uids, on) => { for (const uid of uids) this.setFlag(uid, 'auto', on, true); this.engine?.sound.click(); this.syncMatch(); };
+        A.allUpgrade = (uids) => this.upgradeAll(uids);
+        A.allHarvest = (uids) => this.forMine(uids, (u) => u.stash >= 1, 'collect', 'No trees to harvest', (n) => `Harvested ${n} tree${n > 1 ? 's' : ''}`);
+        A.allAbility = (uids) => {
+            const s = this.state;
+            if (s && s.phase !== 'run') { this.say('Wait for a wave'); return; }
+            this.forMine(uids, (u) => !!u.stats.ability && u.abil <= 0 && u.active <= 0, 'summon', 'No abilities ready', (n) => `${n} abilit${n > 1 ? 'ies' : 'y'} called`);
+        };
+        A.allTarget = (uids, mode) => {
+            this.forMine(uids, (u) => u.def.kind !== 'farm' && u.def.kind !== 'stash' && u.mode !== mode, 'target', 'They all target that already', null, mode);
+        };
+        A.allSell = (uids) => {
+            if (uids.includes(this.cardUid)) { this.cardUid = -1; defenseHud.setState({ card: null }); }
+            this.forMine(uids, () => true, 'sell', 'Nothing to sell', (n) => `Sold ${n} unit${n > 1 ? 's' : ''}`);
+        };
+        A.setAuto = (patch) => {
+            this.auto = { ...this.auto, ...patch };
+            this.ctx.save(AUTO_KEY, JSON.stringify(this.auto));
+            defenseHud.setState({ auto: this.auto });
+            this.autoT = 0;
+            this.engine?.sound.click();
+        };
         A.closeResults = () => this.backToHub();
     }
 
@@ -340,6 +386,7 @@ export class DefenseMatch implements Scene {
         this.ended = false; this.acc = 0; this.snapT = 0; this.unitsChanged = true; this.evBuf = []; this.cheated = false;
         this.matchStart = performance.now();
         this.picked = -1; this.cardUid = -1;
+        this.flags = newFlags(); this.autoT = 0; this.skipWave = -1; this.peek = null;
         const title = act ? `${w.name} · ${act.name}${sel.hard ? ' · Hard' : ''}` : `${w.name} · Infinite`;
         defenseHud.setState({ screen: 'match', panel: null, results: null, card: null, picked: -1, sel, banner: { id: ++this.msgId, title, sub: 'Place units with 1-6 · the first wave comes in 20 s' } });
         this.engine?.sound.spawn();
@@ -359,7 +406,7 @@ export class DefenseMatch implements Scene {
         this.clearViews();
         this.picked = -1; this.cardUid = -1;
         this.ghost.visible = false;
-        defenseHud.setState({ screen: 'hub', panel: 'play', results: null, match: null, card: null, slots: [], picked: -1 });
+        defenseHud.setState({ screen: 'hub', panel: 'play', results: null, match: null, card: null, slots: [], picked: -1, mgr: false, rows: [] });
         this.syncHub();
     }
 
@@ -415,16 +462,110 @@ export class DefenseMatch implements Scene {
     }
 
     private cardCmd(c: 'upgrade' | 'sell' | 'target' | 'collect' | 'summon', mode?: TargetMode): void {
-        const s = this.state, u = s?.byUid.get(this.cardUid);
+        this.unitCmd(this.cardUid, c, mode);
+    }
+
+    /** what the card's buttons (and the manager's) do to one unit; 'max' upgrades as far as my cash goes */
+    private unitCmd(uid: number, c: 'upgrade' | 'max' | 'sell' | 'target' | 'collect' | 'summon', mode?: TargetMode): void {
+        const s = this.state, u = s?.byUid.get(uid);
         if (!s || !u) return;
         if (u.owner !== this.ctx.me) { this.say('That one belongs to someone else'); return; }
         if (c === 'upgrade') { this.issue({ c: 'upgrade', p: this.ctx.me, uid: u.uid }); this.engine?.sound.tone(660, 0.1, 'triangle', 0.06, 990); }
+        else if (c === 'max') {
+            const cash = s.players.find((p) => p.id === this.ctx.me)?.cash ?? 0, n = upgradesWithin(s, u, cash).n;
+            if (!n) { this.issue({ c: 'upgrade', p: this.ctx.me, uid: u.uid }); return; }   // says why
+            for (let i = 0; i < n; i++) this.issue({ c: 'upgrade', p: this.ctx.me, uid: u.uid });
+            this.engine?.sound.tone(660, 0.16, 'triangle', 0.07, 1320);
+        }
         else if (c === 'collect' || c === 'summon') this.issue({ c, p: this.ctx.me, uid: u.uid });
-        else if (c === 'sell') { this.issue({ c: 'sell', p: this.ctx.me, uid: u.uid }); this.cardUid = -1; defenseHud.setState({ card: null }); this.engine?.sound.pop(); }
+        else if (c === 'sell') {
+            this.issue({ c: 'sell', p: this.ctx.me, uid: u.uid });
+            if (this.cardUid === u.uid) { this.cardUid = -1; defenseHud.setState({ card: null }); }
+            this.engine?.sound.pop();
+        }
         else {
             const next = mode ?? TARGET_MODES[(TARGET_MODES.indexOf(u.mode) + 1) % TARGET_MODES.length]!;
             this.issue({ c: 'target', p: this.ctx.me, uid: u.uid, mode: next });
             this.engine?.sound.click();
+        }
+        this.syncMatch();
+    }
+
+    /** one command for each of my units in `uids` that passes `ok`, then one sound and one line */
+    private forMine(uids: number[], ok: (u: Placed) => boolean, c: 'collect' | 'summon' | 'target' | 'sell', none: string,
+        done: ((n: number) => string) | null, mode?: TargetMode): void {
+        const s = this.state;
+        if (!s || this.ended) return;
+        let n = 0;
+        for (const uid of uids) {
+            const u = s.byUid.get(uid);
+            if (!u || u.owner !== this.ctx.me || !ok(u)) continue;
+            this.issue(c === 'target' ? { c, p: this.ctx.me, uid, mode: mode ?? 'first' } : { c, p: this.ctx.me, uid });
+            n++;
+        }
+        if (!n) { this.say(none); this.engine?.sound.tone(180, 0.12, 'square', 0.04); return; }
+        if (c === 'sell') this.engine?.sound.pop(); else this.engine?.sound.click();
+        if (done) this.say(done(n));
+        this.syncMatch();
+    }
+
+    /** one level for every unit in `uids` I can pay for, cheapest first */
+    private upgradeAll(uids: number[]): void {
+        const s = this.state;
+        if (!s || this.ended) return;
+        let cash = s.players.find((p) => p.id === this.ctx.me)?.cash ?? 0, n = 0;
+        const list = uids.map((uid) => s.byUid.get(uid)).filter((u): u is Placed => !!u && u.owner === this.ctx.me)
+            .map((u) => ({ u, cost: upgradeCost(s, u) })).filter((x): x is { u: Placed; cost: number } => x.cost !== null)
+            .sort((a, b) => a.cost - b.cost);
+        if (!list.length) { this.say('All fully upgraded'); return; }
+        for (const { u, cost } of list) {
+            if (cost > cash) break;
+            cash -= cost; n++;
+            this.issue({ c: 'upgrade', p: this.ctx.me, uid: u.uid });
+        }
+        if (!n) { this.say(`Needs ${list[0]!.cost} cash`); this.engine?.sound.tone(180, 0.12, 'square', 0.04); return; }
+        this.engine?.sound.tone(660, 0.16, 'triangle', 0.07, 1320);
+        this.say(`Upgraded ${n} unit${n > 1 ? 's' : ''}`);
+        this.syncMatch();
+    }
+
+    /** a focused unit is always in auto-upgrade: focusing adds it, taking it out of auto-upgrade unfocuses it */
+    private setFlag(uid: number, k: 'auto' | 'focus', on: boolean, quiet = false): void {
+        const u = this.state?.byUid.get(uid);
+        if (!u || u.owner !== this.ctx.me) return;
+        const f = this.flags;
+        if (on) { f[k].add(uid); if (k === 'focus') f.auto.add(uid); }
+        else { f[k].delete(uid); if (k === 'auto') f.focus.delete(uid); }
+        if (quiet) return;
+        this.engine?.sound.click();
+        this.syncMatch();
+    }
+
+    /** the autopilot: one thing at a time, spaced out so a mirror sees each result before the next */
+    private autoTick(dt: number): void {
+        const s = this.state, a = this.auto;
+        if (!s || this.ended || this.ctx.watching || !(a.upgrade || a.harvest || a.ability || a.skip)) return;
+        // alone, the pause menu pauses the match: the autopilot waits too
+        if (!this.ctx.mesh && this.engine && !this.engine.input.enabled) return;
+        this.autoT -= dt;
+        if (this.autoT > 0) return;
+        const me = s.players.find((p) => p.id === this.ctx.me);
+        if (!me) return;
+        const gap = this.isSim ? 0.15 : 0.45;
+        this.autoT = 0.1;
+        for (const u of s.units) {
+            if (u.owner !== me.id) continue;
+            if (a.ability && abilityDue(s, u)) { this.issue({ c: 'summon', p: me.id, uid: u.uid }); this.autoT = gap; return; }
+            if (a.harvest && treeFull(u)) { this.issue({ c: 'collect', p: me.id, uid: u.uid }); this.autoT = gap; return; }
+        }
+        if (a.skip && skipDue(s, me.skip, this.skipWave)) { this.issue({ c: 'skip', p: me.id }); this.skipWave = s.wave; }
+        if (a.upgrade) {
+            const u = pickUpgrade(s, me.id, me.cash, a, this.flags, (x, level) => statsFor(s, { def: x.def, level, load: x.load }));
+            if (u) {
+                this.issue({ c: 'upgrade', p: me.id, uid: u.uid });
+                this.engine?.sound.tone(720, 0.07, 'triangle', 0.03, 960);
+                this.autoT = gap;
+            }
         }
     }
 
@@ -565,7 +706,6 @@ export class DefenseMatch implements Scene {
         if (q) q.push(clip); else this.clipQueue.set(uid, [clip]);
     }
 
-    /** a graph attack: the function's curve drawn in chalk, one short tracer per piece, fading together */
     /** a curve shot: chalk dust along its graph, then its formula (view/chalk.ts) */
     private graphFx(u: Placed, x0: number, z0: number, tx: number, tz: number): void {
         const shape = u.stats.shape;
@@ -604,6 +744,8 @@ export class DefenseMatch implements Scene {
             for (let i = 0; i < 6; i++) if (inp.pressed(`dSlot${i + 1}`)) this.pickSlot(i);
             if (inp.pressed('dCancel')) { if (this.picked >= 0) this.pickSlot(this.picked); else defenseActions.closeCard(); }
             if (inp.pressed('dSkip')) this.skip();
+            if (inp.pressed('dManage')) defenseActions.manager();
+            this.autoTick(dt);
             if (this.cardUid >= 0) {
                 if (inp.pressed('dUpgrade')) this.cardCmd('upgrade');
                 if (inp.pressed('dSell')) this.cardCmd('sell');
@@ -704,7 +846,14 @@ export class DefenseMatch implements Scene {
         this.chalk?.update(dt);
         const feet = me.av.root.position;
         this.rig.applyInput(eng.input);
-        this.rig.update(dt, this.camera, feet, me.focus(this.v3), this.world);
+        let focus = me.focus(this.v3);
+        if (this.peek) {
+            const u = this.state?.byUid.get(this.peek.uid);
+            this.peek.t -= dt;
+            if (!u || this.peek.t <= 0) this.peek = null;
+            else focus = this.v3.set(u.x, (u.stats.hill ? HILL_H : 0) + 2, u.z);
+        }
+        this.rig.update(dt, this.camera, feet, focus, this.world);
         this.sun.position.set(feet.x + 60, feet.y + 140, feet.z + 40);
         this.sun.target.position.copy(feet);
         this.sky?.follow(this.camera);
@@ -964,7 +1113,18 @@ export class DefenseMatch implements Scene {
                 aj: st.ability ? { name: u.def.name.split(' & ')[0]!, ready: u.abil <= 0, wait: Math.ceil(u.abil), out: Math.ceil(u.active) } : null,
             };
         } else if (this.cardUid >= 0) this.cardUid = -1;
-        defenseHud.setState({
+        const cash = me?.cash ?? 0, mine = s.units.filter((x) => x.owner === this.ctx.me);
+        const army = {
+            placed: mine.length, maxPlaced: s.rules.maxPlaced,
+            dps: Math.round(mine.reduce((t, x) => t + dpsOf(x), 0)),
+            income: Math.round(mine.reduce((t, x) => t + x.stats.income, 0)),
+            worth: mine.reduce((t, x) => t + refund(x), 0),
+            ready: mine.filter((x) => x.stats.ability && x.abil <= 0 && x.active <= 0).length,
+            full: mine.filter(treeFull).length,
+            upgrades: mine.filter((x) => { const c = upgradeCost(s, x); return c !== null && c <= cash; }).length,
+        };
+        const rows = defenseHud.getState().mgr ? s.units.map((x) => rowOf(s, x, this.ctx.me, cash, this.flags, refund(x))) : [];
+        defenseHud.setState({ army, rows,
             match: {
                 phase: s.phase, wave: s.wave, waves: s.waves, next: isFinite(s.nextAt) ? Math.max(0, Math.ceil(s.nextAt - s.t)) : -1,
                 base: Math.max(0, Math.ceil(s.base)), baseMax: s.baseMax, cash: Math.floor(me?.cash ?? 0),

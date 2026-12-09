@@ -20,6 +20,7 @@ export const def: MinigameDef = {
         ['Open a placed unit', 'Click it · E', 'walk up and tap PLACE'],
         ['Upgrade · sell · target mode', 'F · X · R', 'the unit card'],
         ['Skip the wait (votes in co-op)', 'G', 'SKIP'],
+        ['Unit Manager: every unit at once, cooldowns, bulk actions and the autopilot', 'M', 'UNITS'],
     ],
     settings: [],
     picks: [],

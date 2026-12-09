@@ -17,6 +17,7 @@ defense/
   match.ts              the scene: hub and match, placing units, effects, network
   hud.tsx, hud.css      every screen: hub panels, match bar, hotbar, unit card, results, summon reveal
   store.ts              what the HUD shows and the buttons it calls (match.ts fills them in)
+  manager.ts            the Unit Manager's rows and its autopilot (pure: reads a State, match.ts issues the commands)
   core/                 the rules. Pure and deterministic: no three.js, no DOM, no clock, no Math.random
     defs.ts             the shapes of all content (units, enemies, worlds, modifiers)
     sim.ts              createState / step: one tick of the match
@@ -75,6 +76,16 @@ npx vitest run -c vitest.unit.config.ts src/client/games/defense
 - `meta/meta.test.ts` covers summons, pity, progression and rewards.
 - `net/net.test.ts` covers the co-op mirror.
 - `sim/balance.test.ts` plays real matches with the balance bot. It is the one to watch after a content change.
+
+## The Unit Manager
+
+`M` (or UNITS on touch) opens a list of every unit I have placed. Each row does what the unit card does
+(upgrade, upgrade as far as my cash goes, sell, target, ability, harvest, show me) and shows the cooldowns;
+bulk buttons do the same for every row shown. The autopilot (upgrade, abilities, harvest, skip) runs on my
+own machine and sends the very same commands the buttons send, one at a time and spaced out, so the sim checks
+them like any other and it works the same alone, as the sim and as a mirror. Its settings are kept on the account
+(`wobbleTown.defense.auto`); placed units start held, so auto-upgrade only touches the ones
+put in it (the robot switch, or Focus, which also puts a unit in). Those per-unit switches last one match. `manager.test.ts` covers it.
 
 ## The numbers players see
 
