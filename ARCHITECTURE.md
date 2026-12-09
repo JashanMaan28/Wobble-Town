@@ -67,6 +67,8 @@ Different players, visits, returning players and time played come from the `visi
 (`src/server/visits.ts`), one row per device key. A visit starts when someone connects who wasn't
 connected in the last 30 minutes. The Worker passes each visitor's country to the World in the
 `X-WT-Country` header.
+Time is also split by place (`DayStats.where`): town, a game's lobby, a match, or watching one. The
+World banks a player's time whenever rooms change (`reindex`), their zone changes, or they leave.
 
 ### Admin powers
 

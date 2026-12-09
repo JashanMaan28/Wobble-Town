@@ -1,7 +1,7 @@
 // What the server counts each UTC day, for the admin panel's analytics: the most players online
 // (per day and per hour), different players and accounts, connections, messages (Cloudflare bills
 // 20 of them as one request), relayed match messages, matches started per game, visits (with new
-// players, phones and countries), time played and chat. It also keeps all-time totals, which outlive
+// players, phones and countries), time played (and where: town, game lobbies, matches) and chat. It also keeps all-time totals, which outlive
 // the days it keeps: they started from the days it already had (see AllTimeStats.exactFrom).
 //
 // It lives in the World's storage under 'daily'. The World saves it at most once a minute while
@@ -20,7 +20,7 @@ const MAX_COUNTRIES = 80;
 export const dayOf = (t: number): string => new Date(t).toISOString().slice(0, 10);
 const emptyDay = (): DayStats => ({
     peak: 0, players: 0, accounts: 0, joins: 0, msgs: 0, relay: 0, matches: {}, hours: Array.from({ length: 24 }, () => 0),
-    visits: 0, newPlayers: 0, mobile: 0, countries: {}, playSecs: 0, chat: 0,
+    visits: 0, newPlayers: 0, mobile: 0, countries: {}, playSecs: 0, chat: 0, where: {},
 });
 const sumOf = (o: Record<string, number>): number => Object.values(o).reduce((a, b) => a + b, 0);
 
@@ -41,7 +41,7 @@ export class Daily {
             this.seenP = new Set(Array.isArray(s.seen.p) ? s.seen.p : []);
             this.seenA = new Set(Array.isArray(s.seen.a) ? s.seen.a : []);
         }
-        this.all = s.all && typeof s.all === 'object' && typeof s.all.since === 'string' ? { ...s.all } : this.startTotals(now);
+        this.all = s.all && typeof s.all === 'object' && typeof s.all.since === 'string' ? { ...s.all, where: s.all.where ?? {} } : this.startTotals(now);
     }
 
     /**
@@ -50,7 +50,7 @@ export class Daily {
      */
     private startTotals(now: number): AllTimeStats {
         const today = dayOf(now), keys = Object.keys(this.days).filter(k => this.days[k]!.joins > 0).sort();
-        const all: AllTimeStats = { since: keys[0] ?? today, exactFrom: today, visits: 0, matches: 0, chat: 0, playSecs: 0, peak: 0, peakAt: 0 };
+        const all: AllTimeStats = { since: keys[0] ?? today, exactFrom: today, visits: 0, matches: 0, chat: 0, playSecs: 0, where: {}, peak: 0, peakAt: 0 };
         for (const k of keys) {
             const d = this.days[k]!;
             all.visits += d.players; all.matches += sumOf(d.matches);
@@ -103,8 +103,15 @@ export class Daily {
     /** someone left after `secs` connected */
     leave(now: number, secs: number): void { const s = Math.max(0, Math.round(secs)); this.today(now).playSecs += s; this.all.playSecs += s; }
     chat(now: number): void { this.today(now).chat++; this.all.chat++; }
+    /** `secs` spent in a place (see DayStats.where) */
+    where(now: number, place: string, secs: number): void {
+        const s = Math.max(0, Math.round(secs)); if (!s) return;
+        const d = this.today(now);
+        d.where[place] = (d.where[place] ?? 0) + s;
+        this.all.where[place] = (this.all.where[place] ?? 0) + s;
+    }
     /** the all-time totals (a copy) */
-    allTime(): AllTimeStats { return { ...this.all }; }
+    allTime(): AllTimeStats { return { ...this.all, where: { ...this.all.where } }; }
 
     /** the last n days, oldest first, with empty days filled in */
     last(n: number, now: number): { day: string; s: DayStats }[] {

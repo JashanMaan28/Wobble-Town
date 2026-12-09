@@ -74,7 +74,7 @@ function Columns({ points, name }: { points: Point[]; name: string }) {
 }
 
 /** horizontal bars with the name and value written out */
-function Rows({ rows, empty }: { rows: { name: string; v: number; note?: string }[]; empty: string }) {
+function Rows({ rows, empty }: { rows: { name: string; v: number; text?: string; note?: string }[]; empty: string }) {
     const max = Math.max(1, ...rows.map((r) => r.v));
     if (!rows.some((r) => r.v > 0)) return <div className="admnone">{empty}</div>;
     return (
@@ -83,7 +83,7 @@ function Rows({ rows, empty }: { rows: { name: string; v: number; note?: string 
                 <div key={r.name} className="admrows__row">
                     <span className="admrows__name">{r.name}</span>
                     <span className="admrows__track" aria-hidden="true"><i style={{ width: `${(r.v / max) * 100}%` }} /></span>
-                    <span className="admrows__v">{fmt(r.v)}{r.note && <small> · {r.note}</small>}</span>
+                    <span className="admrows__v">{r.text ?? fmt(r.v)}{r.note && <small> · {r.note}</small>}</span>
                 </div>
             ))}
         </div>
@@ -216,6 +216,46 @@ function Players({ S }: { S: AdminStats }) {
     );
 }
 
+type Span = 1 | 7 | 30 | 'all';
+
+/** where players' time goes: walking around town, waiting in game lobbies, playing matches, watching them */
+function Time({ S }: { S: AdminStats }) {
+    const [span, setSpan] = useState<Span>(7);
+    const where = useMemo(() => {
+        if (span === 'all') return S.all.where;
+        const out: Record<string, number> = {};
+        for (const d of S.days.slice(-span)) for (const [k, v] of Object.entries(d.s.where)) out[k] = (out[k] ?? 0) + v;
+        return out;
+    }, [S, span]);
+    const kinds = { town: 0, lobby: 0, play: 0, watch: 0 }, games: Record<string, { lobby: number; play: number; watch: number }> = {};
+    for (const [k, v] of Object.entries(where)) {
+        if (k === 'town') { kinds.town += v; continue; }
+        const [kind, g] = k.split(':') as ['lobby' | 'play' | 'watch', string];
+        if (!(kind in kinds) || !g) continue;
+        kinds[kind] += v;
+        const t = (games[g] ??= { lobby: 0, play: 0, watch: 0 }); t[kind] += v;
+    }
+    const total = kinds.town + kinds.lobby + kinds.play + kinds.watch;
+    const row = (name: string, v: number) => ({ name, v, text: dur(v), note: pct(v, total) });
+    const byGame = Object.entries(games).map(([g, t]) => {
+        const all = t.lobby + t.play + t.watch;
+        const parts = [`${dur(t.play)} playing`, `${dur(t.lobby)} in the lobby`, ...(t.watch ? [`${dur(t.watch)} watching`] : [])];
+        return { name: gameName(g), v: all, text: dur(all), note: parts.join(' · ') };
+    }).sort((a, b) => b.v - a.v);
+    return (
+        <Panel ribbon="Where time goes" icon="clock" tone="sky" className="admsec">
+            <div className="admline">
+                <Seg label="When" value={span} onChange={setSpan} options={[{ value: 1, label: 'Today' }, { value: 7, label: '7 d' }, { value: 30, label: '30 d' }, { value: 'all', label: 'All time' }]} />
+            </div>
+            <h4 className="admh">{total ? `${dur(total)} in all` : 'Time spent'}</h4>
+            <Rows rows={[row('In town', kinds.town), row('In game lobbies', kinds.lobby), row('In matches', kinds.play), row('Watching', kinds.watch)]} empty="Nothing counted yet" />
+            <h4 className="admh">By game (lobby, matches and watching)</h4>
+            <Rows rows={byGame} empty="Nobody has played a game yet" />
+            <p className="wk-muted admsmall">Time is counted when someone moves on or leaves, and for everyone online when this tab refreshes. Counting started on {dayLabel(S.all.exactFrom)}.</p>
+        </Panel>
+    );
+}
+
 function Games({ S, range }: { S: AdminStats; range: number }) {
     const days = S.days.slice(-range), ids = Object.keys(GAMES);
     const rows = ids.map((g) => ({ name: gameName(g), v: days.reduce((n, d) => n + (d.s.matches[g] ?? 0), 0), note: S.zones[g] ? `${S.zones[g]} playing now` : undefined }))
@@ -316,15 +356,18 @@ export function AdminAnalytics() {
             <AllTime S={S} />
             <Days S={S} />
             <div className="admgrid">
-                <Players S={S} />
+                <Time S={S} />
                 <Games S={S} range={30} />
             </div>
             <div className="admgrid">
+                <Players S={S} />
                 <Hours S={S} />
+            </div>
+            <div className="admgrid">
                 <Budget S={S} />
+                <Turn S={S} />
             </div>
             <Accounts S={S} />
-            <Turn S={S} />
             <p className="wk-muted admsmall">Updated {ago(S.now, Date.now())} · refreshes every 30 seconds while this tab is open.</p>
         </div>
     );

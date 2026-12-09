@@ -44,6 +44,8 @@ interface Att {
     hid: boolean; badge: boolean; frozen: boolean;
     /** for the analytics: when they got in (ms), their device key, on a phone or tablet, their country ('' unknown) */
     at: number; vk: string; mob: boolean; cc: string;
+    /** for the analytics: where their time is going now (see DayStats.where), and since when (ms) */
+    wk: string; wt: number;
     /** the newest town movement payload */
     mv: Uint8Array | null;
 }
@@ -67,7 +69,7 @@ interface Ban { k: string; pid: string | null; ip: string | null; name: string; 
 type Msg = Record<string, unknown>;
 type StoreKey = 'rooms' | 'parties' | 'bans' | 'mutes' | 'motd' | 'afails' | 'daily' | 'world';
 
-const ATT_KEYS = ['id', 'n', 'ip', 'hello', 'gone', 'name', 'user', 'av', 'zone', 'afk', 'guest', 'tier', 'pid', 'acct', 'admin', 'forcedName', 'mv', 'hid', 'badge', 'frozen', 'at', 'vk', 'mob', 'cc'] as const;
+const ATT_KEYS = ['id', 'n', 'ip', 'hello', 'gone', 'name', 'user', 'av', 'zone', 'afk', 'guest', 'tier', 'pid', 'acct', 'admin', 'forcedName', 'mv', 'hid', 'badge', 'frozen', 'at', 'vk', 'mob', 'cc', 'wk', 'wt'] as const;
 const isTier = (v: unknown): v is DeviceTier => v === 0 || v === 1 || v === 2;
 const rk = (g: GameId, id: string): string => g + ':' + id;
 const without = <T>(a: T[], x: T): T[] => a.filter(v => v !== x);
@@ -142,7 +144,7 @@ export class World extends DurableObject<Env> {
         const p: Player = {
             ws: server, id, n: this.freeN(), ip: ipOf(req), hello: false,
             name: '', user: '', av: null, zone: 'town', afk: false, guest: true, tier: 0, pid: null, acct: '', admin: false, forcedName: '', mv: null, hid: false, badge: false, frozen: false,
-            at: 0, vk: '', mob: MOBILE_RE.test(req.headers.get('User-Agent') ?? ''), cc: countryOf(req),
+            at: 0, vk: '', mob: MOBILE_RE.test(req.headers.get('User-Agent') ?? ''), cc: countryOf(req), wk: '', wt: 0,
             helloing: false, chatT: 0, muteNote: 0, aloginT: 0, rateT: 0, rateN: 0, mvSavedT: 0,
         };
         this.players.set(id, p); this.bySock.set(server, p);
@@ -268,6 +270,7 @@ export class World extends DurableObject<Env> {
         this.players.delete(p.id); this.bySock.delete(p.ws); this.pending.delete(p.id);
         if (was) {
             this.onlineN = this.helloed().length;
+            this.settle(p, Date.now());
             if (p.at) {
                 const now = Date.now(), secs = Math.min(MAX_SESSION_SECS, Math.max(0, now - p.at) / 1000);
                 this.daily.leave(now, secs); this.touchDaily(now);
@@ -322,7 +325,7 @@ export class World extends DurableObject<Env> {
         p.av = isObj(m.av) && jsonLen(m.av) <= MAX_AVATAR_JSON ? { ...(m.av as Avatar), name: p.name, user: p.user } : null;
         p.tier = isTier(m.tier) ? m.tier : 0;
         p.zone = 'town'; p.hello = true; p.helloing = false;
-        p.at = Date.now(); p.vk = vk;
+        p.at = Date.now(); p.vk = vk; p.wk = 'town'; p.wt = p.at;
         this.saveAtt(p);
         this.onlineN = this.helloed().length;
         this.daily.join(p.at, p.pid, p.acct, this.onlineN);
@@ -378,6 +381,7 @@ export class World extends DurableObject<Env> {
                 if (z === p.zone) return;
                 p.zone = z;
                 if (z !== 'town') { p.mv = null; this.pending.delete(p.id); }
+                this.track(p, now);
                 this.saveAtt(p);
                 this.broadcast({ t: 'pzone', id: p.id, z }, p);
                 return;
@@ -593,7 +597,36 @@ export class World extends DurableObject<Env> {
     private summary(R: Room): RoomSummary { return { id: R.id, g: R.g, state: R.state, host: R.host, members: R.members, waiting: R.waiting, watchers: R.watchers.length, cfg: R.cfg, at: R.at }; }
     private allRooms(): RoomSummary[] { return [...this.rooms.values()].map(R => this.summary(R)); }
     private peers(R: Room): PlayerId[] { return [...R.members, ...R.waiting, ...R.watchers]; }
-    private reindex(): void { this.roomIdx.clear(); for (const R of this.rooms.values()) for (const id of this.peers(R)) this.roomIdx.set(id, R); }
+    private reindex(): void {
+        this.roomIdx.clear();
+        for (const R of this.rooms.values()) for (const id of this.peers(R)) this.roomIdx.set(id, R);
+        // rooms changed: whoever moved between town, a lobby, a match and watching starts counting the new place
+        const now = Date.now();
+        for (const p of this.helloed()) this.track(p, now);
+    }
+
+    // ---------- where time goes (the analytics' DayStats.where) ----------
+    /** the place a player's time is going now */
+    private whereOf(p: Player): string {
+        const R = this.roomIdx.get(p.id);
+        if (R) return R.watchers.includes(p.id) ? `watch:${R.g}` : R.state === 'playing' && R.members.includes(p.id) ? `play:${R.g}` : `lobby:${R.g}`;
+        return p.zone === 'town' ? 'town' : `play:${p.zone}`;   // a game played alone, without a room
+    }
+    /** count the time since `wt` toward where they were */
+    private settle(p: Player, now: number): void {
+        if (!p.wk || !p.wt) return;
+        this.daily.where(now, p.wk, Math.min(MAX_SESSION_SECS, Math.max(0, now - p.wt) / 1000));
+        p.wt = now;
+    }
+    /** if they've moved to another place: count the time where they were, and start counting the new place */
+    private track(p: Player, now: number): void {
+        if (!p.at) return;
+        const k = this.whereOf(p);
+        if (k === p.wk) return;
+        this.settle(p, now);
+        p.wk = k; p.wt = now;
+        this.saveAtt(p);
+    }
     private sendRoom(R: Room): void { this.sendMany(this.peers(R), { t: 'room', r: this.view(R) }); }
     /** something about rooms changed: the room's people get it, everyone gets the list, and it's saved */
     private roomChanged(R: Room | null): void {
@@ -748,6 +781,9 @@ export class World extends DurableObject<Env> {
     private async adminStats(now: number): Promise<AdminStats> {
         const zones: Record<string, number> = {};
         for (const p of this.helloed()) zones[p.zone] = (zones[p.zone] ?? 0) + 1;
+        // count everyone's time so far, so the numbers are up to date
+        for (const p of this.helloed()) if (p.wk && p.wt) { this.settle(p, now); this.saveAtt(p); }
+        this.touchDaily(now);
         const [accounts, visitors, turn] = await Promise.all([
             adminAccountStats(this.env.DB, now).catch((e: unknown) => { console.warn('admin stats: accounts failed', e); return null; }),
             ensureSchema(this.env.DB).then(() => visitorStats(this.env.DB, now)).catch((e: unknown) => { console.warn('admin stats: visitors failed', e); return null; }),

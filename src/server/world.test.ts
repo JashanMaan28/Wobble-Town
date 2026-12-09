@@ -606,6 +606,39 @@ describe('admin analytics', () => {
         expect(s.visitors!.active1d).toBeGreaterThanOrEqual(2);
     });
 
+    it('splits time between town, game lobbies, matches and watching', async () => {
+        const w = freshWorld();
+        const { tok } = await account();
+        const [adm] = await Client.join(w, { tok });
+        const [a] = await Client.join(w, {});
+        const [b] = await Client.join(w, {});
+        await sleep(700);                                  // everyone in town
+        a.send({ t: 'rjoin', g: 'brawl', room: 'new' });
+        const r = (await a.next('room')).r!;
+        await sleep(700);                                  // a waits in the brawl lobby
+        a.send({ t: 'rstart', roster: [{ id: a.id }, { bot: 1 }] });
+        await a.next('rstart');
+        b.send({ t: 'rwatch', g: 'brawl', room: r.id });
+        await b.next('room');
+        await sleep(700);                                  // a plays, b watches
+        adm.send({ t: 'alogin', pw: 'test-admin-pw' });
+        await adm.next('admin');
+        adm.send({ t: 'a', a: 'stats' });
+        const s = (await adm.next('admin', m => !!m.stats)).stats!;
+        const where = s.days.at(-1)!.s.where;
+        expect(Object.keys(where).sort()).toEqual(['lobby:brawl', 'play:brawl', 'town', 'watch:brawl']);
+        expect(where['town']).toBeGreaterThanOrEqual(3);   // three players for at least 0.7 s, plus b until watching
+        expect(where['lobby:brawl']).toBeGreaterThanOrEqual(1);
+        expect(where['play:brawl']).toBeGreaterThanOrEqual(1);
+        expect(where['watch:brawl']).toBeGreaterThanOrEqual(1);
+        expect(s.all.where).toEqual(where);
+        // leaving counts the rest
+        a.ws.close(); await sleep(600);
+        adm.send({ t: 'a', a: 'stats' });
+        const after = (await adm.next('admin', m => !!m.stats)).stats!.days.at(-1)!.s.where;
+        expect(after['play:brawl']).toBeGreaterThanOrEqual(where['play:brawl']!);
+    });
+
     it('keeps the counts when the object goes to sleep and wakes up', async () => {
         const w = freshWorld();
         const [a] = await Client.join(w, { pid: 'dev-1' });

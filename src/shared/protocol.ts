@@ -187,6 +187,11 @@ export interface DayStats {
     playSecs: number;
     /** chat messages sent (town and party) */
     chat: number;
+    /**
+     * seconds spent in each place: 'town' (walking around town), 'lobby:<game>' (in a game's lobby, waiting for a
+     * match), 'play:<game>' (in a match) and 'watch:<game>' (watching one). Counted when someone moves on or leaves.
+     */
+    where: Record<string, number>;
 }
 
 /** what the World has counted since it started counting, past the days it keeps */
@@ -196,6 +201,8 @@ export interface AllTimeStats {
     /** visits were counted exactly from this day on; before it, one visit per player per day (an estimate) */
     exactFrom: string;
     visits: number; matches: number; chat: number; playSecs: number;
+    /** seconds in each place, as DayStats.where */
+    where: Record<string, number>;
     /** the most players online at once, and when */
     peak: number; peakAt: number;
 }
