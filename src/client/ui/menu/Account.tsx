@@ -4,6 +4,8 @@
 import { useState, type FormEvent } from 'react';
 import { useStore } from 'zustand';
 import { accountStore } from '../../state/account';
+import { sessionStore } from '../../state/session';
+import { NAME_MSG } from '../../../shared/rules';
 import { GAME_IDS, GAMES } from '../../../shared/games';
 import { gumCoinsOfScore } from '../../../shared/api';
 import { gameDef } from '../../games/registry';
@@ -107,6 +109,8 @@ export function AccountScreen() {
     const { net } = useApp();
     const acct = useStore(accountStore, (s) => s.acct);
     const google = useGoogleId();
+    // still waiting for an admin: the server shows me as a Wobbler until my username is approved (then it renames me)
+    const meUser = useStore(sessionStore, (s) => s.me.user);
     if (!acct) return <SubScreen tab="account"><Guest /></SubScreen>;
     const s = acct.stats ?? {};
     const lv = levelOf(s);
@@ -117,6 +121,7 @@ export function AccountScreen() {
                 <Panel className="accard" ribbon={<h3>@{acct.u}</h3>} icon="account" tone="sky"
                     right={<Button id="acOut" size="sm" tone="berry" icon="logout" onClick={() => void net.accounts.logout()}>Log out</Button>}>
                     <p className="wk-muted">Since {acct.created ? new Date(acct.created).toLocaleDateString() : '-'} · your progress saves by itself</p>
+                    {acct.review && meUser !== acct.u && <p className="wk-note wk-note--sun" role="status"><Icon name="hourglass" tone="tang" className="wk-note__icon" />{NAME_MSG.waiting}</p>}
                     <div className="aclv"><span className="wk-num wk-num--sun">LV {lv.level}</span><Bar value={lv.frac} label={`Level ${lv.level}`} /><small>{lv.xp} xp</small></div>
                     <div className="acstats">{['wins', 'kills', 'beds', 'mins'].map((k) => (
                         <div key={k}><Icon name={STAT_ICON[k]![0]} tone={STAT_ICON[k]![1]} className="acstats__i" /><b>{fmtStat(k, s[k] ?? 0)}</b><span>{STAT_NAMES[k]}</span></div>

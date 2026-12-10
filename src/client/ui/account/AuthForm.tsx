@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { useApp } from '../app';
 import { USER_RE } from '../../../shared/api';
 import { nameIsBad } from '../../../shared/filter';
+import { NAME_MSG, RULES, RULES_AGREE, RULES_INTRO, RULES_WARNING } from '../../../shared/rules';
 import { GoogleButton, useGoogleId } from './google';
 import { Button, Field, Icon, cx } from '../kit';
 
@@ -14,6 +15,19 @@ const GMAIL = /^[a-z0-9][a-z0-9.+_-]{0,63}@(gmail|googlemail)\.com$/;
 export const GUEST_RULES = 'Guests are Wobbler and a number, can\'t chat or add friends, and don\'t save';
 
 export interface Msg { t: string; ok?: boolean }
+
+/** the community rules, the warning about bans, and the box to tick: shown before making an account */
+function Rules() {
+    return (
+        <div className="authrules" role="group" aria-labelledby="authRulesHead">
+            <b id="authRulesHead" className="authrules__head"><Icon name="shield" tone="sky" />Community rules</b>
+            <p>{RULES_INTRO}</p>
+            <ul>{RULES.map((r) => <li key={r}>{r}</li>)}</ul>
+            <p className="authrules__warn"><Icon name="warning" tone="tang" />{RULES_WARNING}</p>
+            <label className="authrules__agree"><input type="checkbox" name="agree" value="1" required />{RULES_AGREE}</label>
+        </div>
+    );
+}
 
 /** a line that says how it went: green for good news, red for a problem */
 export function MsgLine({ m }: { m: Msg }) {
@@ -42,11 +56,12 @@ export function AuthForm({ start = 'login', onDone }: { start?: AuthMode; onDone
             if (p !== String(f.get('p2') ?? '')) { setMsg({ t: 'The two passwords don\'t match' }); return; }
             const em = String(f.get('em') ?? '').trim().toLowerCase();
             if (em && !GMAIL.test(em)) { setMsg({ t: 'Only Gmail addresses (@gmail.com) work' }); return; }
+            if (!f.get('agree')) { setMsg({ t: NAME_MSG.mustAgree }); return; }
             setBusy(true); setMsg({ t: 'Creating your account…', ok: true });
-            const err = await net.accounts.signup(u, p, em || undefined);
+            const err = await net.accounts.signup(u, p, em || undefined, true);
             setBusy(false);
             if (err) { setMsg({ t: err }); return; }
-            setMsg({ t: `Welcome, ${u}! Your progress saves from now on`, ok: true });
+            setMsg({ t: net.accounts.current?.review ? `Welcome, ${u}! Your progress saves from now on. ${NAME_MSG.waiting}` : `Welcome, ${u}! Your progress saves from now on`, ok: true });
             onDone?.();
             return;
         }
@@ -107,12 +122,13 @@ export function AuthForm({ start = 'login', onDone }: { start?: AuthMode; onDone
                 </>
             ) : (
                 <>
-                    <Field label="Username" hint="· it's your name in town, for good" name="u" maxLength={16} autoComplete="username" placeholder="3-16 letters, numbers or _" autoCapitalize="off" spellCheck={false} />
+                    <Field label="Username" hint="· it's your name in town, for good, and an admin checks it first" name="u" maxLength={16} autoComplete="username" placeholder="3-16 letters, numbers or _" autoCapitalize="off" spellCheck={false} />
                     <div className="authform__two">
                         <Field label="Password" name="p" type="password" maxLength={72} autoComplete="new-password" placeholder="6+ characters" />
                         <Field label="Again" name="p2" type="password" maxLength={72} autoComplete="new-password" placeholder="same again" />
                     </div>
                     {google && <Field label="Gmail" hint="· optional, to get back in if you forget" name="em" type="email" maxLength={80} placeholder="you@gmail.com" />}
+                    <Rules />
                     <Button type="submit" tone="sun" size="lg" wide disabled={busy}>Create account</Button>
                 </>
             )}

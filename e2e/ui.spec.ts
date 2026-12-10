@@ -54,6 +54,7 @@ async function signup(page: Page, u: string): Promise<void> {
     await f.locator('input[name=u]').fill(u);
     await f.locator('input[name=p]').fill('secret-pw-1');
     await f.locator('input[name=p2]').fill('secret-pw-1');
+    await f.locator('input[name=agree]').check();
     await f.getByRole('button', { name: 'Create account' }).click();
     await page.waitForFunction((u) => { const w = (window as any).__wt; return w.net.status === 'on' && w.net.you?.acct === u && w.me.cfg.name === u; }, u, { timeout: 20_000 });
     await expect(page.locator('#menu .accard h3').first()).toHaveText('@' + u);

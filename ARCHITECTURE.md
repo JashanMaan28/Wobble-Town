@@ -58,6 +58,16 @@ admin approves it onto the vote board (`open`). Admins act through the World's a
 (`board`, `sok`, `sno`, `adpost`, `addel`), so the password check stays in one place. Wobux are a
 balance in the `wallet` table, shown in every account view; `save` can't change them.
 
+### Username review (a stopgap)
+
+New usernames wait for an admin (`src/server/names.ts`, table `name_review`). Signing up needs the community
+rules ticked (`src/shared/rules.ts` has their wording, shared by the form and the server). Until approved, the
+World shows the player as a Wobbler and a number, and the account stays off the leaderboards, the suggestion box
+and friend requests. Admins approve or reject in the panel's Names tab (`names`, `nok`, `nno`); a rejected
+account is logged out for good and can't log in, and "reject and ban" also bans the device it played on (`Ban.vk`).
+Accounts from before review started count as approved. Set the `NAME_REVIEW` variable to `off` to approve new
+usernames at once again.
+
 ### Daily challenges
 
 Players earn Wobux from three challenges a day (`src/shared/challenges.ts` has the rules, the same set for

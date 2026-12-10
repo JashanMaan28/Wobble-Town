@@ -45,6 +45,8 @@ export interface AccountView {
     wobux: number;
     /** the avatar shop items this account bought (src/shared/shop.ts). Older saved views have none: `acct.owned ?? []`. */
     owned: string[];
+    /** true while an admin hasn't checked the username yet (others see a Wobbler name until then) */
+    review?: boolean;
 }
 
 // ---------- the community center: the suggestion box, the voting board and the ads board ----------
@@ -77,7 +79,7 @@ export type ApiResult<T> = ({ ok: true } & T) | ApiFail;
 
 export interface Api {
     config: { req: {}; res: { google: string } };
-    signup: { req: { u: string; p: string; em?: string; save?: Record<string, string> }; res: { tok: string; acct: AccountView } };
+    signup: { req: { u: string; p: string; em?: string; save?: Record<string, string>; /** agreed to the community rules (shared/rules.ts): the server refuses a sign-up without it */ agree?: boolean }; res: { tok: string; acct: AccountView } };
     login: { req: { u: string; p: string }; res: { tok: string; acct: AccountView } };
     me: { req: { tok: string }; res: { acct: AccountView } };
     logout: { req: { tok: string }; res: {} };

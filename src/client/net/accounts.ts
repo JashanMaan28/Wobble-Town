@@ -188,8 +188,8 @@ export function createAccounts(o: AccountsOptions): AccountsControl {
         get current() { return current; },
         get token() { return tok; },
         async call(name, body) { return (await raw(name, body)).r; },
-        async signup(u, p, em) {
-            const { r } = await raw('signup', { u, p, em, save: { ...guestSave } });
+        async signup(u, p, em, agree = false) {
+            const { r } = await raw('signup', { u, p, em, agree, save: { ...guestSave } });
             if (!r.ok) return r.e;
             loggedIn(r.tok, r.acct);
             return '';

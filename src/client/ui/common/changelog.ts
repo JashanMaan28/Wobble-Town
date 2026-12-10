@@ -14,6 +14,15 @@ export interface ChangeEntry {
 
 export const CHANGELOG: readonly ChangeEntry[] = [
     {
+        date: '2026-12-10', title: 'A quick check on new usernames',
+        items: [
+            "We're sorry for the extra step: some people have been picking hurtful or inappropriate usernames, so for now a real person checks every new one",
+            'You can play straight away. Until your username is approved you show up as a Wobbler, and you\'re off the leaderboards for a little while',
+            'Making an account now asks you to read and agree to the community rules',
+            'Usernames that break the rules are removed, and the player may be banned from playing online',
+        ],
+    },
+    {
         date: '2026-12-10', title: 'Wobble Defense: every unit and enemy, remodelled',
         items: [
             '15 more units have real 3D models: Kenji, Aya, Mina, Taro, Bo, Gorou, Hana, Rei, Sora, Yuki, Daichi, Kaede, Ryuu, Akari and Zero. Every launch unit has one now',
