@@ -166,6 +166,8 @@ export interface EnemyLook {
     col2: string;
     /** drawn bigger or smaller than its kind */
     scale?: number;
+    /** a modelled enemy: its file in public/defense/enemies/ (see docs/adding-an-enemy.md), drawn instead of boxes */
+    model?: string;
 }
 
 export interface EnemyDef {

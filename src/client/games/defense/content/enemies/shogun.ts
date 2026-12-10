@@ -8,5 +8,5 @@ export default {
         { at: 0.66, say: 'Shields up.', shield: 15 },
         { at: 0.33, say: 'You will not pass my steel!', shield: 20, speed: 1.25, summon: { enemy: 'guard', count: 1, every: 5 } },
     ],
-    look: { body: 'shogun', col: '#c8ccd8', col2: '#ff2a6a', scale: 1.8 },
+    look: { body: 'shogun', col: '#c8ccd8', col2: '#ff2a6a', scale: 1.8, model: 'shogun.glb' },
 } satisfies EnemyDef;

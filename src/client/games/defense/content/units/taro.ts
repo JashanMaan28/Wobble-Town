@@ -1,6 +1,9 @@
 import type { UnitDef } from '../../core/defs';
 
 // The cheapest Stun. A melee circle that also breaks up groups of splitters.
+// Looks (art/blender/units/taro/): a broad fighting monk with a shaven head, an orange robe over one shoulder and
+// wrapped fists. The wraps turn to iron bracers at 3 and gold at 6; prayer beads from 2; a stone mantle and gold circlet
+// when awakened. Each punch bursts in front of him.
 export default {
     id: 'taro', name: 'Taro', title: 'Iron Monk',
     rarity: 'rare', school: 'phys', element: 'none', terrain: 'ground', cap: 4,
@@ -19,5 +22,5 @@ export default {
         applies: [{ kind: 'stun', dur: 1.6, every: 2 }, { kind: 'knockback', dist: 5, every: 2 }],
         note: 'Longer stun, bigger circle',
     },
-    look: { col: '#c46b2a', col2: '#f0c878', hair: '#2b2b2b', weapon: 'fists' },
+    look: { col: '#c46b2a', col2: '#f0c878', hair: '#2b2b2b', weapon: 'fists', model: 'taro.glb' },
 } satisfies UnitDef;

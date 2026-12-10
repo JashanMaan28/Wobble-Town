@@ -1,6 +1,9 @@
 import type { UnitDef } from '../../core/defs';
 
 // The only Rare that hits flyers: long range from the hills, and it pierces and volleys later.
+// Looks (art/blender/units/aya/): a shrine maiden in white and red with long dark hair and a quiver, her bow held up
+// before her. The bow grows from plain wood to lacquered red, a great bow with a glowing string at 6 and the white and gold
+// Sacred Volley bow when awakened; a red ribbon from 2, gold hairpins from 4, a feathered capelet when awakened.
 export default {
     id: 'aya', name: 'Aya', title: 'Shrine Archer',
     rarity: 'rare', school: 'phys', element: 'none', terrain: 'hill', cap: 4,
@@ -19,5 +22,5 @@ export default {
         payoffs: [{ kind: 'vsTrait', trait: 'flying', bonus: 0.5 }],
         note: '4 arrows, +50% against flyers',
     },
-    look: { col: '#f2f0ea', col2: '#c8323c', hair: '#2a1a14', weapon: 'bow' },
+    look: { col: '#f2f0ea', col2: '#c8323c', hair: '#2a1a14', weapon: 'bow', model: 'aya.glb' },
 } satisfies UnitDef;

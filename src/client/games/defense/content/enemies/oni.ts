@@ -7,5 +7,5 @@ export default {
     phases: [
         { at: 0.5, say: 'You only made me angry!', regen: 0.008, speed: 1.3, summon: { enemy: 'grunt', count: 2, every: 6 } },
     ],
-    look: { body: 'oni', col: '#c0302a', col2: '#2a1a1a', scale: 1.9 },
+    look: { body: 'oni', col: '#c0302a', col2: '#2a1a1a', scale: 1.9, model: 'oni.glb' },
 } satisfies EnemyDef;

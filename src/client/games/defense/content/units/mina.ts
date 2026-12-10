@@ -1,6 +1,9 @@
 import type { UnitDef } from '../../core/defs';
 
 // The cheapest Freeze in the game. Low damage; her job is to stop things for the pay-off units.
+// Looks (art/blender/units/mina/): a young ice mage in a pale blue robe and fur capelet with an upright staff. The staff
+// goes from wood with an ice shard to silver, crystal with a ring of snowflakes at 6, and an ice flower when awakened; a
+// blue scarf from 2, a white beret from 4, an ice tiara when awakened. Each cast bursts frost off the staff's head.
 export default {
     id: 'mina', name: 'Mina', title: 'Frost Apprentice',
     rarity: 'rare', school: 'magic', element: 'frost', terrain: 'ground', cap: 4,
@@ -19,5 +22,5 @@ export default {
         applies: [{ kind: 'chill', slow: 0.35, dur: 3, freezeAt: 2, freezeDur: 2.5 }],
         note: 'Freezes on the 2nd Chill',
     },
-    look: { col: '#a9d8f0', col2: '#f4fbff', hair: '#e8f4ff', weapon: 'staff' },
+    look: { col: '#a9d8f0', col2: '#f4fbff', hair: '#e8f4ff', weapon: 'staff', model: 'mina.glb' },
 } satisfies UnitDef;
