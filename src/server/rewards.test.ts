@@ -47,6 +47,13 @@ describe('daily rewards', () => {
         expect((await claimReward(env.DB, p.lu, t0 + 11 * DAY_MS)).v.day).toBe(1);
     });
 
+    it('two claims in the same millisecond pay once', async () => {
+        const p = await player(), t = Date.now();
+        const got = await Promise.all([claimReward(env.DB, p.lu, t), claimReward(env.DB, p.lu, t)]);
+        expect(got[0]!.got + got[1]!.got).toBe(10);
+        expect(await wobux(p.lu)).toBe(10);
+    });
+
     it('two claims at once pay once', async () => {
         const p = await player();
         const [a, b] = await Promise.all([api('reward', { tok: p.tok, claim: true }), api('reward', { tok: p.tok, claim: true })]);
