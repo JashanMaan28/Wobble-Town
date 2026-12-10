@@ -20,6 +20,8 @@ export const CHANGELOG: readonly ChangeEntry[] = [
             'You can play straight away. Until your username is approved you show up as a Wobbler, and you\'re off the leaderboards for a little while',
             'Making an account now asks you to read and agree to the community rules',
             'Usernames that break the rules are removed, and the player may be banned from playing online',
+            'The name filter is much stricter: it sees through missing letters, swapped letters, sound-alikes and words run together',
+            'If an admin changes your name, it stays changed. We\'re sorry if that\'s you: please pick a kind name next time',
         ],
     },
     {

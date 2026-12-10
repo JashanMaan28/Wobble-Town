@@ -65,8 +65,12 @@ rules ticked (`src/shared/rules.ts` has their wording, shared by the form and th
 World shows the player as a Wobbler and a number, and the account stays off the leaderboards, the suggestion box
 and friend requests. Admins approve or reject in the panel's Names tab (`names`, `nok`, `nno`); a rejected
 account is logged out for good and can't log in, and "reject and ban" also bans the device it played on (`Ban.vk`).
-Accounts from before review started count as approved. Set the `NAME_REVIEW` variable to `off` to approve new
-usernames at once again.
+Accounts from before review started count as approved, unless the name filter catches their username: then they're
+queued when they join (or by the tab's "Scan all usernames"). An admin can also change any username (`urename`: every
+table keyed by `lu` moves, the old name stays taken) or rename a player from Manage; both lock the display name
+(`name_lock`), so the player can't change it back until an admin unlocks it (`unlock`). The name filter
+(`src/shared/filter.ts`, `nameIsBad`) checks names for roots in several spellings to see through dodges. Set the
+`NAME_REVIEW` variable to `off` to approve new usernames at once again.
 
 ### Daily challenges
 

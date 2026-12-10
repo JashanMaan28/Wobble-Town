@@ -55,3 +55,73 @@ export async function nameDecide(db: D1Database, u: string, ok: boolean): Promis
     ]);
     return { u: a.u, vk: a.vk ?? '' };
 }
+
+// ---------- locked names and username changes ----------
+// When an admin changes someone's username or display name, it's locked: the game shows that name and ignores
+// the name the player's own device asks for, so they can't change it back (until an admin unlocks it).
+
+export const LOCK_SCHEMA = [
+    `CREATE TABLE IF NOT EXISTS name_lock (lu TEXT PRIMARY KEY, name TEXT NOT NULL, t INTEGER NOT NULL) WITHOUT ROWID`,
+];
+
+/** the display name an admin locked this account to, or '' */
+export async function lockedName(db: D1Database, lu: string): Promise<string> {
+    return (await db.prepare('SELECT name FROM name_lock WHERE lu = ?').bind(lu).first<{ name: string }>())?.name ?? '';
+}
+/** lock (name) or unlock ('') an account's display name */
+export async function setLock(db: D1Database, lu: string, name: string): Promise<void> {
+    if (name) await db.prepare('INSERT OR REPLACE INTO name_lock (lu, name, t) VALUES (?, ?, ?)').bind(lu, name, Date.now()).run();
+    else await db.prepare('DELETE FROM name_lock WHERE lu = ?').bind(lu).run();
+}
+
+/** a username that was rejected or changed away from stays taken, even with no account behind it */
+export async function nameReserved(db: D1Database, lu: string): Promise<boolean> {
+    return !!(await db.prepare('SELECT 1 FROM name_review WHERE lu = ? AND st = \'no\'').bind(lu).first());
+}
+
+/** every table keyed by the lowercased username (accounts itself and name_review are done separately) */
+const LU_TABLES = ['sessions', 'stats', 'casino', 'challenge_days', 'streaks', 'votes', 'wallet', 'daily', 'owned', 'name_lock'];
+
+/**
+ * An admin changes a username. Everything the account owns moves to the new name, the new name counts as
+ * approved and is locked as the display name, and the old name stays taken so nobody picks it up again.
+ * `bad(u)` says why a new username isn't allowed ('' when it is).
+ */
+export async function renameAccount(db: D1Database, oldU: string, newU: string, bad: (u: string) => string): Promise<{ e: string } | { from: string; to: string }> {
+    const olu = oldU.trim().toLowerCase(), to = newU.trim(), nlu = to.toLowerCase();
+    const a = await db.prepare('SELECT u FROM accounts WHERE lu = ?').bind(olu).first<{ u: string }>();
+    if (!a) return { e: 'No account called ' + oldU.trim() };
+    const why = bad(to); if (why) return { e: why };
+    if (nlu !== olu && (await db.prepare('SELECT 1 FROM accounts WHERE lu = ?').bind(nlu).first() || await nameReserved(db, nlu))) return { e: 'That username is taken' };
+    const now = Date.now();
+    const q: D1PreparedStatement[] = [];
+    if (nlu !== olu) {
+        q.push(db.prepare('UPDATE accounts SET lu = ?, u = ? WHERE lu = ?').bind(nlu, to, olu));
+        for (const t of LU_TABLES) q.push(db.prepare(`UPDATE ${t} SET lu = ? WHERE lu = ?`).bind(nlu, olu));
+        q.push(db.prepare('UPDATE suggestions SET lu = ?, u = ? WHERE lu = ?').bind(nlu, to, olu));
+        q.push(db.prepare('DELETE FROM name_review WHERE lu = ?').bind(olu));
+        q.push(db.prepare('INSERT INTO name_review (lu, u, st, t, done_t) VALUES (?, ?, \'no\', ?, ?)').bind(olu, a.u, now, now));   // the old name stays taken
+    } else {
+        q.push(db.prepare('UPDATE accounts SET u = ? WHERE lu = ?').bind(to, olu));
+        q.push(db.prepare('UPDATE suggestions SET u = ? WHERE lu = ?').bind(to, olu));
+    }
+    q.push(db.prepare(`INSERT INTO name_review (lu, u, st, t, done_t) VALUES (?1, ?2, 'ok', ?3, ?3) ON CONFLICT (lu) DO UPDATE SET u = ?2, st = 'ok', done_t = ?3`).bind(nlu, to, now));
+    q.push(db.prepare('INSERT OR REPLACE INTO name_lock (lu, name, t) VALUES (?, ?, ?)').bind(nlu, to, now));
+    await db.batch(q);
+    return { from: a.u, to };
+}
+
+/** put an older account whose username the filter now catches back in the queue (it shows as a Wobbler until an admin decides) */
+export async function nameRequeue(db: D1Database, lu: string, u: string): Promise<void> {
+    await db.prepare('INSERT OR IGNORE INTO name_review (lu, u, st, t) VALUES (?, ?, \'wait\', ?)').bind(lu, u, Date.now()).run();
+}
+
+/** check every username no admin has decided on yet against the filter, and queue the ones it catches. Returns how many. */
+export async function nameScan(db: D1Database, bad: (u: string) => boolean): Promise<number> {
+    const { results } = await db.prepare('SELECT a.lu AS lu, a.u AS u FROM accounts a LEFT JOIN name_review n ON n.lu = a.lu WHERE n.lu IS NULL').all<{ lu: string; u: string }>();
+    const hits = results.filter(r => bad(r.u)), now = Date.now();
+    for (let i = 0; i < hits.length; i += 50) {
+        await db.batch(hits.slice(i, i + 50).map(r => db.prepare('INSERT OR IGNORE INTO name_review (lu, u, st, t) VALUES (?, ?, \'wait\', ?)').bind(r.lu, r.u, now)));
+    }
+    return hits.length;
+}

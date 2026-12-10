@@ -18,8 +18,8 @@ import { cleanName, cleanText, nameIsBad } from '../shared/filter';
 import { decodeMoveUp, encodeMoveDown } from '../shared/frames';
 import { GAMES, GAME_IDS, MAX_AVATAR_JSON, MAX_CHAT, MAX_MSG_BYTES, MAX_NAME, MAX_PARTY, MAX_PLAYERS, MAX_RATE, MAX_ROOMS_PER_GAME, MAX_ROOM_PEERS, TOWN_FLUSH_MS, isGameId, type GameId } from '../shared/games';
 import { PROTO, type AdminState, type AdminStats, type Avatar, type DeviceTier, type Json, type PartyView, type PlayerId, type PublicPlayer, type RoomSummary, type RoomView, type S2C, type Zone } from '../shared/protocol';
-import { acctFromToken, adminAccount, adminAccountStats, adminResetPassword, ensureSchema } from './accounts';
-import { nameDecide, nameDevice, namesWaiting } from './names';
+import { acctFromToken, adminAccount, adminAccountStats, adminResetPassword, ensureSchema, userBad } from './accounts';
+import { nameDecide, nameDevice, nameRequeue, nameScan, namesWaiting, renameAccount, setLock } from './names';
 import { NAME_MSG } from '../shared/rules';
 import { adminBoard, approve, giveWobux, postAd, removeAd, removeSuggestion } from './community';
 import { Daily } from './daily';
@@ -46,6 +46,8 @@ interface Att {
     pid: string | null; acct: string; admin: boolean; forcedName: string;
     /** an account whose username an admin hasn't approved yet (names.ts): others see a Wobbler name */
     pend: boolean;
+    /** the display name an admin locked this account to ('' = none): the name it asks for is ignored */
+    lockn: string;
     /** admin powers: vanished from town, showing the admin badge, frozen in place by an admin */
     hid: boolean; badge: boolean; frozen: boolean;
     /** for the analytics: when they got in (ms), their device key, on a phone or tablet, their country ('' unknown) */
@@ -77,7 +79,7 @@ interface Ban { k: string; pid: string | null; ip: string | null; name: string; 
 type Msg = Record<string, unknown>;
 type StoreKey = 'rooms' | 'parties' | 'bans' | 'mutes' | 'motd' | 'afails' | 'daily' | 'world';
 
-const ATT_KEYS = ['id', 'n', 'ip', 'hello', 'gone', 'name', 'user', 'av', 'zone', 'afk', 'guest', 'tier', 'pid', 'acct', 'admin', 'forcedName', 'pend', 'mv', 'hid', 'badge', 'frozen', 'at', 'vk', 'mob', 'cc', 'wk', 'wt'] as const;
+const ATT_KEYS = ['id', 'n', 'ip', 'hello', 'gone', 'name', 'user', 'av', 'zone', 'afk', 'guest', 'tier', 'pid', 'acct', 'admin', 'forcedName', 'pend', 'lockn', 'mv', 'hid', 'badge', 'frozen', 'at', 'vk', 'mob', 'cc', 'wk', 'wt'] as const;
 const isTier = (v: unknown): v is DeviceTier => v === 0 || v === 1 || v === 2;
 const rk = (g: GameId, id: string): string => g + ':' + id;
 const without = <T>(a: T[], x: T): T[] => a.filter(v => v !== x);
@@ -151,7 +153,7 @@ export class World extends DurableObject<Env> {
         while (this.players.has(id)) id = randHex(4);
         const p: Player = {
             ws: server, id, n: this.freeN(), ip: ipOf(req), hello: false,
-            name: '', user: '', av: null, zone: 'town', afk: false, guest: true, tier: 0, pid: null, acct: '', admin: false, forcedName: '', pend: false, mv: null, hid: false, badge: false, frozen: false,
+            name: '', user: '', av: null, zone: 'town', afk: false, guest: true, tier: 0, pid: null, acct: '', admin: false, forcedName: '', pend: false, lockn: '', mv: null, hid: false, badge: false, frozen: false,
             at: 0, vk: '', mob: MOBILE_RE.test(req.headers.get('User-Agent') ?? ''), cc: countryOf(req), wk: '', wt: 0,
             helloing: false, chatT: 0, muteNote: 0, aloginT: 0, rateT: 0, rateN: 0, mvSavedT: 0, avSeq: 0,
         };
@@ -315,6 +317,11 @@ export class World extends DurableObject<Env> {
         if (p.gone) return;
         p.guest = !acct; p.acct = acct ? acct.u : '';
         p.pend = acct?.nst === 'wait';
+        // an older username that the filter now catches: back in the queue, shown as a Wobbler until an admin decides
+        if (acct && !acct.nst && !acct.lockn && nameIsBad(acct.u)) {
+            p.pend = true;
+            void nameRequeue(this.env.DB, acct.lu, acct.u).catch((e: unknown) => console.warn('requeue failed', e));
+        }
         p.pid = acct ? acct.pid : (str(m.pid, 40) || null);
         p.vk = vk;
         const ban = this.banFor(p);
@@ -330,7 +337,8 @@ export class World extends DurableObject<Env> {
             if (p.pend) void nameDevice(this.env.DB, acct!.lu, vk).catch(() => undefined);
         } else {
             p.user = acct!.u;
-            p.name = asked || acct!.u;
+            p.lockn = acct!.lockn ?? '';
+            p.name = p.lockn || asked || acct!.u;   // a name an admin locked wins
             if (nameIsBad(p.name)) { p.name = cleanName(p.name, acct!.u); renamed = true; }   // a bad name is swapped and the player is told
         }
         p.av = isObj(m.av) && jsonLen(m.av) <= MAX_AVATAR_JSON ? { ...(m.av as Avatar), name: p.name, user: p.user } : null;
@@ -357,6 +365,7 @@ export class World extends DurableObject<Env> {
         // where everyone in town is standing right now
         try { p.ws.send(encodeMoveDown(others.filter(o => o.zone === 'town' && o.mv).map(o => ({ n: o.n, payload: o.mv! })))); } catch { /* closing */ }
         if (renamed) this.send(p, { t: 'rename', name: p.name, user: p.user, filter: true });
+        if (!p.guest && !p.pend && nameIsBad(p.user)) { p.user = p.name = p.lockn || guestName(); this.saveAtt(p); }   // never show a bad username
         if (p.pend) this.send(p, { t: 'sys', text: NAME_MSG.waiting });
         this.broadcast({ t: 'join', p: this.pub(p) }, p);
         // what admins set for everyone
@@ -552,7 +561,7 @@ export class World extends DurableObject<Env> {
         const nn = str(av.name, MAX_NAME);
         if (p.guest || p.pend) p.name = p.forcedName || p.name;   // guests keep their number, and so does a username waiting for an admin
         else {
-            p.name = p.forcedName || (nn && !nameIsBad(nn) ? nn : p.name);   // a bad new name keeps the old one
+            p.name = p.forcedName || p.lockn || (nn && !nameIsBad(nn) ? nn : p.name);   // a bad new name keeps the old one, and a locked name stays
             p.user = p.acct;
         }
         if (p.guest || p.pend) p.user = p.name;
@@ -876,6 +885,28 @@ export class World extends DurableObject<Env> {
         }
         return `Rejected @${r.u}${ban ? (until ? ` and banned their device for ${Math.round((until - now) / 60000)} minutes` : ' and banned their device for good') : ''}`;
     }
+    /** an admin changes a username: the account moves to the new name, which is approved and locked */
+    private async renameUser(u: string, nu: string): Promise<string> {
+        if (!u || !nu) return 'Type the username and the new one';
+        const r = await renameAccount(this.env.DB, u, nu, userBad);
+        if ('e' in r) return r.e;
+        for (const q of this.helloed().filter(x => x.acct.toLowerCase() === r.from.toLowerCase())) {
+            q.acct = r.to; q.user = r.to; q.name = r.to; q.lockn = r.to; q.pend = false; q.forcedName = '';
+            if (q.av) q.av = { ...q.av, name: q.name, user: q.user };
+            this.saveAtt(q);
+            this.send(q, { t: 'rename', name: q.name, user: q.user, acct: r.to });
+            this.send(q, { t: 'sys', text: NAME_MSG.changed(r.to) });
+            this.broadcast({ t: 'pav', id: q.id, av: q.av, name: q.name, user: q.user }, q);
+        }
+        return `@${r.from} is now @${r.to} · their name is locked`;
+    }
+    /** let an account pick its own display name again */
+    private async unlockName(u: string): Promise<string> {
+        const a = await adminAccount(this.env.DB, u); if (!a) return 'No account called that';
+        await setLock(this.env.DB, a.u.toLowerCase(), '');
+        for (const q of this.helloed().filter(x => x.acct.toLowerCase() === a.u.toLowerCase())) { q.lockn = ''; q.forcedName = ''; this.saveAtt(q); }
+        return `@${a.u} can pick their own display name again`;
+    }
     /** an admin action: only for a connection that logged in with the password */
     private async adminAct(me: Player, m: Msg): Promise<void> {
         const now = Date.now();
@@ -913,11 +944,13 @@ export class World extends DurableObject<Env> {
                 if (!tp?.hello) return;
                 const name = cleanName(str(m.name, MAX_NAME)); if (!name) return;
                 tp.name = name; tp.forcedName = name; if (tp.guest) tp.user = name;
+                // an account keeps the name: it's locked, so logging in again or the Locker can't change it back
+                if (tp.acct && !tp.pend) { tp.lockn = name; await setLock(this.env.DB, tp.acct.toLowerCase(), name).catch((e: unknown) => console.warn('lock failed', e)); }
                 if (tp.av) tp.av = { ...tp.av, name, user: tp.user };
                 this.saveAtt(tp);
                 this.send(tp, { t: 'rename', name, user: tp.user });
                 this.broadcast({ t: 'pav', id: tp.id, av: tp.av, name: tp.name, user: tp.user }, tp);
-                reply(`Renamed to ${name}`); return;
+                reply(tp.lockn ? `Renamed to ${name} · locked, so they can't change it back` : `Renamed to ${name}`); return;
             }
             case 'bring': {   // pull a player to where the admin is standing (the admin's client sends its position)
                 if (!tp?.hello) return;
@@ -955,12 +988,15 @@ export class World extends DurableObject<Env> {
                 return;
             }
             // username review (names.ts): the list, approve (u), reject (u, and ban that device for `mins`, 0 = for good, when `ban`)
-            case 'names': case 'nok': case 'nno': {
+            case 'names': case 'nok': case 'nno': case 'urename': case 'unlock': case 'nscan': {
                 const db = this.env.DB;
                 let note = '';
                 try {
                     await ensureSchema(db);
-                    if (m.a !== 'names') note = await this.decideName(str(m.u, 16), m.a === 'nok', m.ban === true, Number(m.mins) || 0, str(m.reason, 120), now);
+                    if (m.a === 'nscan') { const n = await nameScan(db, nameIsBad); note = n ? `Found ${n} username${n === 1 ? '' : 's'} that break the rules · they're in the list now` : 'No other usernames break the rules'; }
+                    else if (m.a === 'urename') note = await this.renameUser(str(m.u, 16), str(m.nu, 16));
+                    else if (m.a === 'unlock') note = await this.unlockName(str(m.u, 16));
+                    else if (m.a !== 'names') note = await this.decideName(str(m.u, 16), m.a === 'nok', m.ban === true, Number(m.mins) || 0, str(m.reason, 120), now);
                     this.send(me, { t: 'admin', ok: true, names: await namesWaiting(db), state: this.adminState(me), ...(note ? { note } : {}) });
                 } catch (e) {
                     console.warn('admin names', e);

@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
 import { TABLE_DAY_CAP } from '../shared/casino/bank';
-import { api } from './testkit';
+import { api, freshUser } from './testkit';
 
-let n = 0;
 /** a new account holding `wobux` Wobux */
 async function player(wobux: number): Promise<{ tok: string; lu: string }> {
-    const u = 'cz' + Date.now().toString(36).slice(-6) + (n++);
+    const u = freshUser('cz');
     const s = await api('signup', { u, p: 'secret123' });
     if (!s.ok) throw new Error(s.e);
     const lu = u.toLowerCase();

@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
-import { api } from './testkit';
+import { api, freshUser } from './testkit';
 
-let n = 0;
 /** a new account holding `wobux` Wobux */
 async function player(wobux: number): Promise<{ tok: string; lu: string }> {
-    const u = 'sh' + Date.now().toString(36).slice(-6) + (n++);
+    const u = freshUser('sh');
     const s = await api('signup', { u, p: 'secret123' });
     if (!s.ok) throw new Error(s.e);
     const lu = u.toLowerCase();

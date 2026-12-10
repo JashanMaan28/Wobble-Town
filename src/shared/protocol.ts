@@ -155,7 +155,7 @@ export type S2C =
     // moderation
     | { t: 'kicked'; reason: string; until: number }
     | { t: 'banned'; reason: string; until: number }
-    | { t: 'rename'; name: string; user: string; filter?: boolean }
+    | { t: 'rename'; name: string; user: string; filter?: boolean; /** an admin changed my username: log in with this one now */ acct?: string }
     | { t: 'tp'; x: number; y: number; z: number; by: string }
     | ({ t: 'afx' } & AdminFx)                               // an admin power acting on you (see AdminFx)
     | { t: 'pflag'; id: PlayerId; hid: boolean; adm: boolean } // an admin vanished, came back, or showed the badge

@@ -6,6 +6,7 @@ import { PROTO, type C2S, type DeviceTier, type S2C } from '../shared/protocol';
 import { encodeMoveUp } from '../shared/frames';
 import type { Api, ApiName, ApiResult } from '../shared/api';
 import { nameDecide } from './names';
+import { nameIsBad } from '../shared/filter';
 
 type Of<T extends S2C['t']> = Extract<S2C, { t: T }>;
 
@@ -102,7 +103,10 @@ export async function api<N extends ApiName>(name: N, body: Api[N]['req'], ip = 
 }
 
 let userN = 0;
-export const freshUser = (base = 'u'): string => `${base}${Date.now().toString(36).slice(-5)}${++userN}`.slice(0, 16);
+/** a username no test has used (random letters can spell something the name filter blocks: those are skipped) */
+export function freshUser(base = 'u'): string {
+    for (;;) { const u = `${base}${Date.now().toString(36).slice(-5)}${++userN}`.slice(0, 16); if (!nameIsBad(u)) return u; }
+}
 
 /** a new account whose username an admin already approved (pass review = true to leave it waiting); returns its token */
 export async function account(u = freshUser(), review = false): Promise<{ u: string; tok: string }> {

@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
-import { api } from './testkit';
+import { api, freshUser } from './testkit';
 import { claimReward, rewardState } from './rewards';
 import { DAY_MS, nextStreak } from '../shared/reward';
 
-let n = 0;
 async function player(): Promise<{ tok: string; lu: string }> {
-    const u = 'dr' + Date.now().toString(36).slice(-6) + (n++);
+    const u = freshUser('dr');
     const s = await api('signup', { u, p: 'secret123' });
     if (!s.ok) throw new Error(s.e);
     return { tok: s.tok, lu: u.toLowerCase() };

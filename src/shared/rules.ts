@@ -29,6 +29,8 @@ export const NAME_MSG = {
     rejectedLogin: 'We\'re sorry, but this username wasn\'t approved because it didn\'t follow our community rules. Please make a new account with a different username.',
     approved: (u: string): string => `Thanks so much for waiting! Your username was approved, so everyone now sees you as ${u}`,
     noSuggest: 'Your username is still waiting for a quick check · you can send ideas as soon as it\'s approved',
+    changed: (u: string): string => `An admin changed your username to ${u}, because the old one didn't follow our community rules. Please log in as ${u} from now on. Your progress, Wobux and items came with you`,
+    locked: 'An admin set your name, so it can\'t be changed here. Sorry about that',
     noFriends: 'Friend requests open up once your username is approved · sorry for the wait',
     mustAgree: 'Please read the community rules and tick the box to agree before making an account',
 };
