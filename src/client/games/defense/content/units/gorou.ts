@@ -1,6 +1,9 @@
 import type { UnitDef } from '../../core/defs';
 
 // Many hits in a line: strips shields, shocks, and sets off shocks that others left.
+// Looks (art/blender/units/gorou/): a storm brawler with white static-spiked hair, a sleeveless blue gi and big
+// gauntlets with yellow bolts; they grow copper coils at 3 and crackle with light at 6. A bolt headband from 2, storm-cloud
+// shoulder pads from 4. Each punch bursts into yellow sparks.
 export default {
     id: 'gorou', name: 'Gorou', title: 'Thunder Fist',
     rarity: 'epic', school: 'magic', element: 'storm', terrain: 'ground', cap: 3,
@@ -14,5 +17,5 @@ export default {
         { cost: 1250, damage: 28 },
         { cost: 1750, damage: 35, payoffs: [{ kind: 'detonate', bonus: 0.8, arcs: 2 }], note: 'Detonations arc to 2' },
     ],
-    look: { col: '#3a4fb0', col2: '#ffe24a', hair: '#f6f6f6', weapon: 'gauntlets' },
+    look: { col: '#3a4fb0', col2: '#ffe24a', hair: '#f6f6f6', weapon: 'gauntlets', model: 'gorou.glb' },
 } satisfies UnitDef;

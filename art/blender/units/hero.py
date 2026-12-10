@@ -239,6 +239,7 @@ def export_hero(path, A, build, attack, budget=9000, **clip_kw):
         own = {o for v in variants for o in v[4]} | {o for f in fx for o in descendants(f[4])}
         parts = [(p, par, piv, [o for o in objs if o not in own]) for p, par, piv, objs in body_parts(A, b)]
         pivot = {p: piv for p, _, piv, _ in parts}
+        pivot[None] = Vector((0, 0, 0))   # 'root': the character's own node, at the origin
         groups = {}
         for piece, key, a, z, objs in variants:
             groups.setdefault((piece, key, a, z), []).extend(objs)
