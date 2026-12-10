@@ -3,7 +3,8 @@
 //   pets.glb   one model per World 2 pet and egg, nodes "<id>__<part>" (egg_<id> for the eggs)
 //   isles.glb  one model per World 2 island ("<island>__<part>"), its platform ("plat_<island>__<part>"), the
 //              checkpoint platform (plat_rest) and the portal to World 2 (portal); nodes named "...__col_<n>" are
-//              colliders: their boxes become walls and are never drawn
+//              colliders: their boxes become walls and are never drawn (art/sculta/gum/check_cols.mjs checks
+//              every island's are where its solid-looking parts are)
 // Each model is in its own frame (three.js: y up; an island's +x is the way to the next one, +z across it).
 //
 // The files load once, when Wobble Gum starts. Until they arrive (or if they fail) the game draws simple shapes, and
@@ -11,6 +12,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { isCollider } from './isles';
 
 export interface GumModel {
     /** the model's meshes, to clone (geometry and materials are shared: never dispose them) */
@@ -49,7 +51,7 @@ export function loadGumModels(base = import.meta.env.BASE_URL + 'gum/'): Promise
             if (!md) models.set(id, md = { root: new THREE.Group(), cols: [] });
             const geo = m.geometry.clone();
             geo.applyMatrix4(m.matrixWorld);
-            if (part.startsWith('col')) { geo.computeBoundingBox(); md.cols.push(geo.boundingBox!.clone()); geo.dispose(); continue; }
+            if (isCollider(part)) { geo.computeBoundingBox(); md.cols.push(geo.boundingBox!.clone()); geo.dispose(); continue; }
             // each part turns about its own middle (the portal's swirl spins in place), so centre it there
             geo.computeBoundingBox();
             const mid = geo.boundingBox!.getCenter(new THREE.Vector3());

@@ -1,7 +1,9 @@
 // The kart HUD over the race, in the Wobble kit's glossy toy look (art/refs/ui-hud.png): the item box (top left),
 // place, lap and times (top right), the minimap (bottom left), speed and drift charge (bottom right, or bottom centre
 // on touch), the countdown lights, huge outlined banners with spark marks, wrong way, speed lines, and the
-// end-of-race card (a cream panel with a sash and a podium). Watching: who you follow and how to switch.
+// end-of-race card (a cream panel with a sash, a podium and what the race paid). Watching: who you follow and how to
+// switch. The garage (buy cars with kart coins, pick what you drive) opens from a button on the grid when racing
+// alone, and from the results card.
 // Reads only the kart store. Icons come from the icon set, never emoji.
 
 import { useEffect, useRef } from 'react';
@@ -14,8 +16,13 @@ import i_drift from '@phosphor-icons/core/fill/fire-fill.svg?raw';
 import i_flag from '@phosphor-icons/core/fill/flag-checkered-fill.svg?raw';
 import i_cam from '@phosphor-icons/core/fill/video-camera-fill.svg?raw';
 import i_box from '@phosphor-icons/core/fill/question-fill.svg?raw';
+import i_garage from '@phosphor-icons/core/fill/garage-fill.svg?raw';
+import i_coins from '@phosphor-icons/core/fill/coins-fill.svg?raw';
+import i_car from '@phosphor-icons/core/fill/car-profile-fill.svg?raw';
+import i_lock from '@phosphor-icons/core/fill/lock-fill.svg?raw';
+import i_wheel from '@phosphor-icons/core/fill/steering-wheel-fill.svg?raw';
 import { ITEM_ICON, ITEM_TONE, type ItemId } from './constants';
-import { kartHud, type KartHud, type ResultRow } from './store';
+import { kartHud, type GarageCar, type KartHud, type ResultRow } from './store';
 import './hud.css';
 
 const use = <T,>(f: (s: KartHud) => T): T => useStore(kartHud, f);
@@ -170,8 +177,54 @@ function Podium({ rows, watch }: { rows: ResultRow[]; watch: boolean }) {
     </div>;
 }
 
+/** the Garage button on the grid (racing alone): the lights wait while it's open */
+function GarageButton() {
+    const can = use((s) => s.canGarage), open = use((s) => !!s.garage), results = use((s) => !!s.results), on = use((s) => s.onGarage), touch = use((s) => s.touch);
+    if (!can || open || results || !on) return null;
+    return <button className="kart-garbtn wk-btn wk-btn--sky" onClick={() => on(true)}><Icon raw={i_garage} />Garage{!touch && <span className="wk-btn__key">G</span>}</button>;
+}
+
+const BARS: [keyof GarageCar['bars'], string][] = [['speed', 'Speed'], ['accel', 'Accel'], ['handling', 'Handling'], ['offroad', 'Off-road'], ['weight', 'Weight']];
+
+function CarCard({ c, coins }: { c: GarageCar; coins: number }) {
+    const buy = use((s) => s.onBuy), drive = use((s) => s.onDrive);
+    return <div className={'kart-car wk-panel--inset' + (c.driving ? ' is-on' : '')}>
+        <div className="kart-car-top">
+            <i className="kart-car-pic" style={{ ['--car' as string]: c.color }}><Icon raw={i_car} /></i>
+            <div className="kart-car-nm"><b>{c.name}</b><small>{c.kind}</small></div>
+        </div>
+        <p className="kart-car-blurb">{c.blurb}</p>
+        <div className="kart-car-bars">{BARS.map(([k, label]) => <div key={k} className="kart-car-bar"><span>{label}</span><div className="wk-bar wk-bar--sm" style={{ ['--v' as string]: c.bars[k] / 10, ['--fill' as string]: c.color }} /></div>)}</div>
+        <div className="kart-car-act">
+            {c.driving ? <span className="wk-tag wk-tag--leaf"><Icon raw={i_wheel} />Driving</span>
+                : c.owned ? <button className="kart-btn wk-btn wk-btn--sm wk-btn--sky" onClick={() => drive?.(c.id)}><Icon raw={i_wheel} />Drive</button>
+                : <button className={'kart-btn wk-btn wk-btn--sm ' + (coins >= c.price ? 'wk-btn--sun' : 'wk-btn--paper')} disabled={coins < c.price} onClick={() => buy?.(c.id)}>
+                    <Icon raw={coins >= c.price ? i_coins : i_lock} />{c.price} coins
+                </button>}
+        </div>
+    </div>;
+}
+
+/** the garage: your coins, every car with its stats, buy or drive */
+function GarageScreen() {
+    const g = use((s) => s.garage), on = use((s) => s.onGarage), touch = use((s) => s.touch);
+    if (!g) return null;
+    return <div className="kart-overlay kart-garage-wrap wk-scrim">
+        <div className="kart-garage wk-panel wk-drop-in">
+            <h2 className="kart-sash wk-sash wk-sash--sky"><Icon raw={i_garage} />GARAGE</h2>
+            <div className="kart-coins"><Icon raw={i_coins} tone="sun" /><b className="wk-num wk-num--sun">{g.coins}</b><span>kart coins</span><small>won so far: {g.earned}</small></div>
+            <p className={'kart-gnote' + (g.note ? ' is-hi' : '')}>{g.note || (g.holding ? 'The lights wait while you shop. Win coins in races: more for a better place and longer tracks.' : 'Win coins in races: more for a better place and longer tracks. A new car is ready for your next race.')}</p>
+            <div className="kart-cars wk-scroll">{g.cars.map((c) => <CarCard key={c.id} c={c} coins={g.coins} />)}</div>
+            <div className="kart-foot">
+                <button className="kart-btn wk-btn wk-btn--lg wk-btn--sun" onClick={() => on?.(false)}><Icon raw={g.holding ? i_flag : i_wheel} />{g.holding ? 'Race!' : 'Done'}{!touch && <span className="wk-btn__key">G</span>}</button>
+            </div>
+        </div>
+    </div>;
+}
+
 function Results() {
     const r = use((s) => s.results), again = use((s) => s.onAgain), town = use((s) => s.onTown), touch = use((s) => s.touch);
+    const garage = use((s) => s.onGarage), canGarage = use((s) => s.canGarage);
     if (!r) return null;
     const first = r.rows.find((x) => x.me)?.n === 1 || r.watch;
     return <div className="kart-overlay wk-scrim">
@@ -190,9 +243,11 @@ function Results() {
                     </div>
                 ))}
             </div>
+            {r.earn && <div className="kart-earn"><Icon raw={i_coins} tone="sun" /><b>+{r.earn.coins}</b><span>kart coins · {r.earn.total} in your garage</span>{r.earn.note && <small>{r.earn.note}</small>}</div>}
             {!r.again && !r.watch && <p className="kart-back">{r.back !== null ? `Back to the lobby in ${r.back}` : 'Waiting for the others to finish…'}</p>}
             <div className="kart-foot">
                 {town && <button className={'kart-btn wk-btn wk-btn--lg ' + (r.again && again ? 'wk-btn--paper' : 'wk-btn--sun')} onClick={town}><Icon name="home" tone={r.again && again ? 'sky' : undefined} />Back to Town{r.watch && r.back !== null ? ` (${r.back})` : ''}{!touch && <span className="wk-btn__key">Esc</span>}</button>}
+                {canGarage && garage && <button className="kart-btn wk-btn wk-btn--lg wk-btn--sky" onClick={() => garage(true)}><Icon raw={i_garage} />Garage{!touch && <span className="wk-btn__key">G</span>}</button>}
                 {r.again && again && <button className="kart-btn kart-solid wk-btn wk-btn--lg wk-btn--sun" onClick={again}><Icon name="repeat" />Race Again{!touch && <span className="wk-btn__key">Enter</span>}</button>}
             </div>
         </div>
@@ -214,6 +269,8 @@ export function Hud() {
         {!watching && <Wrong />}
         <Hint />
         <Watch />
+        {!watching && <GarageButton />}
         <Results />
+        <GarageScreen />
     </div>;
 }

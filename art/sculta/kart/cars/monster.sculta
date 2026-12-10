@@ -1,0 +1,69 @@
+# Big Stomp: a monster truck. A little pickup with a glass-windowed cab and an open bed, lifted high on a ladder frame,
+# yellow shocks and fat axles over four huge treaded tyres, black arch flares, a roof light bar, a chrome grille and
+# twin chrome stacks behind the cab bending back over the bed.
+# Z up, nose toward -Y, wheels standing on z = 0, middle of the wheelbase at y = 0. Seat point S = (0, 0.2, 3.35).
+units("m")
+Sy = 0.2
+Sz = 3.35
+_driver = [box(1.24,0.62,1.24) | move(0,Sy,Sz+1.86), box(0.8,0.8,0.8) | move(0,Sy,Sz+2.9), box(1.0,1.3,0.5) | move(0,Sy-0.8,Sz+1.1)]
+WX = 2.45
+WY = 2.9
+WR = 1.8
+
+# body: the pickup's lower half (hood, doors, bed sides) from a side profile, with the bed and cab floor scooped out
+_arch = cyl(2.05,1.6,segs=20,axis=x)
+_low = extrude2d([(-4.25,2.75),(4.25,2.75),(4.32,4.55),(1.6,4.6),(1.5,4.85),(-1.25,4.85),(-1.6,4.55),(-4.1,4.35),(-4.35,3.8)], -2.05, 2.05) | rot(90,0,0) | rot(0,0,90) | bevel(sharp,0.25)
+  | cut(box(3.5,2.35,2.0) | move(0,2.95,4.45)) | cut(box(3.2,2.7,2.0) | bevel(vertical,0.4) | move(0,0.05,4.85))
+  | cut(_arch | move(WX,-WY,WR)) | cut(_arch | move(-WX,-WY,WR)) | cut(_arch | move(WX,WY,WR)) | cut(_arch | move(-WX,WY,WR))
+# the cab: four pillars and a roof over glass
+_pil = [box(0.3,0.3,2.25) | rot(-19,0,0) | move((1-2*i)*1.8,-0.95,5.85) for i in range(2)]
+_pilb = [box(0.3,0.35,2.2) | move((1-2*i)*1.8,1.5,5.85) for i in range(2)]
+_roof = box(3.9,2.6,0.32) | bevel(sharp,0.12) | move(0,0.45,7.0)
+monster__paint = union([_low,_roof]) | add(_pil) | add(_pilb) | flat() | mat("paint", color=(0.26,0.63,0.28), roughness=0.35, metallic=0.2)
+
+_side = extrude2d([(-1.3,4.8),(1.52,4.8),(1.52,6.86),(-0.6,6.86)], -0.04, 0.04) | rot(90,0,0) | rot(0,0,90)
+monster__glass = [box(3.4,0.08,2.15) | rot(-19,0,0) | move(0,-0.97,5.85), _side | move(1.85,0,0), _side | move(-1.85,0,0), box(3.4,0.08,2.1) | move(0,1.52,5.85)]
+  | flat() | mat("glass", color=(0.6,0.85,1,0.45), alpha=0.45, roughness=0.1)
+
+# trim: ladder frame, axles, bumpers, arch flares, light bar, dashboard, steering wheel, bed floor
+_rails = [box(0.35,8.0,0.5) | move((1-2*i)*1.05,0,2.45) for i in range(2)]
+_axles = [cyl(0.28,4.2,segs=8,axis=x) | move(0,(1-2*i)*WY,WR) | add(box(1.2,0.9,0.9) | bevel(sharp,0.2) | move(0,(1-2*i)*WY,WR)) for i in range(2)]
+_bumf = box(4.2,0.55,0.6) | bevel(sharp,0.2) | move(0,-4.3,2.9)
+_bumb = box(4.2,0.55,0.6) | bevel(sharp,0.2) | move(0,4.3,2.9)
+_flare = extrude2d([((2.3-0.32*(k-k%9)/9)*cos((40+(k%9)*12.5+(k-k%9)/9*(100-25*(k%9)))*pi/180), (2.3-0.32*(k-k%9)/9)*sin((40+(k%9)*12.5+(k-k%9)/9*(100-25*(k%9)))*pi/180)) for k in range(18)], -0.72, 0.72) | rot(90,0,0) | rot(0,0,90)
+_flares = [_flare | move((1-2*(k%2))*WX,(1-(k-k%2))*WY,WR) for k in range(4)]
+_lbar = box(2.8,0.4,0.35) | bevel(sharp,0.1) | move(0,-0.45,7.33)
+_dash = box(3.2,0.6,0.5) | bevel(sharp,0.15) | move(0,-1.05,4.65)
+_sw = torus(0.45,0.08,segs=14,rings=4) | rot(-60,0,0) | move(0,-0.55,5.0)
+_col = tube([(0,-1.0,4.8),(0,-0.58,4.98)], r=0.07, segs=6)
+_bed = box(3.5,2.35,0.15) | move(0,2.95,3.45)
+monster__trim = union([_bumf,_bumb,_lbar,_dash,_sw,_col,_bed]) | add(_rails) | add(_axles) | add(_flares) | flat() | mat("trim", color=(0.14,0.15,0.17), roughness=0.55, metallic=0.3)
+
+# yellow shocks (detail), black seat (detail2)
+_shk = [tube([((1-2*(k%2))*1.15,(1-(k-k%2))*(WY-0.55),2.1),((1-2*(k%2))*1.25,(1-(k-k%2))*(WY-0.95),3.2)], r=0.2, segs=6) for k in range(4)]
+_shk2 = [tube([((1-2*(k%2))*1.15,(1-(k-k%2))*(WY+0.55),2.1),((1-2*(k%2))*1.25,(1-(k-k%2))*(WY+0.95),3.2)], r=0.2, segs=6) for k in range(4)]
+monster__detail = union(_shk) | add(_shk2) | flat() | mat("yellow", color=(1,0.8,0.1), roughness=0.4)
+monster__detail2 = box(1.5,1.3,0.5) | bevel(sharp,0.15) | move(0,0.35,4.05) | add(box(1.6,0.4,1.8) | bevel(sharp,0.15) | rot(-8,0,0) | move(0,0.95,4.95)) | flat() | mat("seat", color=(0.12,0.12,0.13), roughness=0.7)
+
+# chrome: grille and twin stacks behind the cab bending back over the bed (outlets at y = 2.85, z = 6.1)
+_grille = box(2.0,0.14,0.75) | bevel(sharp,0.08) | move(0,-4.32,3.45)
+_stacks = [tube([((1-2*i)*1.0,2.05,3.5),((1-2*i)*1.0,2.05,5.6),((1-2*i)*1.0,2.3,6.0),((1-2*i)*1.0,2.85,6.1)], r=0.2, segs=10) for i in range(2)]
+monster__chrome = _grille | add(_stacks) | flat() | mat("chrome", color=(0.88,0.9,0.93), metallic=0.9, roughness=0.25)
+
+monster__light = [cyl(0.36,0.14,segs=14,axis=y) | move((1-2*i)*1.4,-4.33,3.45) for i in range(2)]
+  | add([cyl(0.17,0.12,segs=8,axis=y) | move(-1.05+0.7*i,-0.68,7.33) for i in range(4)])
+  | flat() | mat("light", color=(1,0.97,0.85), emissive=(1,0.95,0.8))
+monster__tail = [box(0.6,0.12,0.4) | bevel(sharp,0.04) | move((1-2*i)*1.45,4.32,3.85) for i in range(2)] | flat() | mat("tail", color=(1,0.2,0.2), emissive=(1,0.1,0.1))
+
+# huge treaded tyres; l = +X, r = -X; f at -Y
+def tread(R=1, w=1, n=12, d=0.15) = extrude2d([((R - d*((i%4)-(i%2))/2)*cos((i*90/n - 45/n)*pi/180), (R - d*((i%4)-(i%2))/2)*sin((i*90/n - 45/n)*pi/180)) for i in range(4*n)], -w/2, w/2) | rot(0,90,0)
+_t = tread(WR,1.45,16,0.3)
+_h = cyl(0.95,1.52,segs=10,axis=x)
+monster__wheel_fl = _t | move(WX,-WY,WR) | flat() | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+monster__wheel_fr = _t | move(-WX,-WY,WR) | flat() | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+monster__wheel_rl = _t | move(WX,WY,WR) | flat() | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+monster__wheel_rr = _t | move(-WX,WY,WR) | flat() | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+monster__wheel_fl_hub = _h | move(WX,-WY,WR) | flat() | mat("chrome", color=(0.88,0.9,0.93), metallic=0.9, roughness=0.25)
+monster__wheel_fr_hub = _h | move(-WX,-WY,WR) | flat() | mat("chrome", color=(0.88,0.9,0.93), metallic=0.9, roughness=0.25)
+monster__wheel_rl_hub = _h | move(WX,WY,WR) | flat() | mat("chrome", color=(0.88,0.9,0.93), metallic=0.9, roughness=0.25)
+monster__wheel_rr_hub = _h | move(-WX,WY,WR) | flat() | mat("chrome", color=(0.88,0.9,0.93), metallic=0.9, roughness=0.25)

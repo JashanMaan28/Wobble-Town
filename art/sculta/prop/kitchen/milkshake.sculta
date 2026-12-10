@@ -1,0 +1,13 @@
+# milkshake: a pink milkshake with cream, a cherry and a straw. Prop Hunt, kitchen; 0.8 wide, 2 tall, 0.8 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+milkshake__glass = cyl(0.25,0.1,segs=10) | align_z0(0) | move(0,0,0)
+  | add(cyl(0.06,0.25,segs=6) | align_z0(0.1) | move(0,0,0))
+  | add(cone(0.22,0.38,1,segs=12) | align_z0(0.35) | move(0,0,0))
+  | smooth(40) | mat("pink", color=(1,0.55,0.7), roughness=0.5)
+milkshake__cream = sphere(0.37,segs=12,rings=5) | scale(1,1,0.55) | move(0,0,1.42)
+  | add(sphere(0.22,segs=10,rings=4) | scale(1,1,0.6) | move(0,0,1.62))
+  | smooth(40) | mat("white", color=(0.95,0.95,0.93), roughness=0.5)
+milkshake__cherry = sphere(0.1,segs=8,rings=4) | move(0.05,0,1.82)
+  | add(tube([(0.18,0.05,1.2),(0.3,0.05,1.95)], r=0.04, segs=6))
+  | smooth(40) | mat("red", color=(0.9,0.22,0.22), roughness=0.45)

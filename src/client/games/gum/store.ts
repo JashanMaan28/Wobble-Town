@@ -1,7 +1,7 @@
 // What the Wobble Gum HUD draws. The match writes it; hud.tsx reads it. No React here.
 
 import { createStore } from 'zustand/vanilla';
-import type { PetInst } from './pets';
+import type { PetInst, Variant } from './pets';
 
 export type ShopTab = 'flavors' | 'gum' | 'zones' | 'rebirth' | 'passes';
 export type PetsTab = 'pets' | 'trade';
@@ -110,7 +110,8 @@ export const gumActions = {
     equip: none as (id: number) => void,
     equipBest: none as () => void,
     release: none as (id: number) => void,
-    fuse: none as (kind: string) => void,
+    /** five of a kind in one variant become one of the next */
+    fuse: none as (kind: string, from: Variant) => void,
     buySlots: none as () => void,
     tradeAsk: none as (peer: string) => void,
     tradeAnswer: none as (yes: boolean) => void,

@@ -9,6 +9,7 @@
 import type { Json } from '../../../shared/protocol';
 import { clamp, seededRng, type Rng } from '../../engine/math';
 import type { LobbyPlayer, RosterEntry } from '../types';
+import { MAP_CHOICES } from './mapinfo';
 
 // ---------- the numbers (tuned by hand in the old game) ----------
 /** a hit on a hider; a hit on a real prop costs the seeker; a hit on a hider heals the seeker */
@@ -54,6 +55,8 @@ export interface PropCfg {
     lock: boolean;
     /** a found hider joins the seekers, or spectates */
     found: 'seek' | 'spec';
+    /** the map's id, or 'random' (picked from the match's seed, see mapinfo.ts) */
+    map: string;
 }
 
 const oneOf = <T extends string | number>(v: unknown, list: readonly T[], d: T): T => (list as readonly unknown[]).includes(v) ? v as T : d;
@@ -69,6 +72,7 @@ export function readCfg(c: Record<string, Json>): PropCfg {
         auto: oneOf(Number(c.auto), [0, 20, 30, 45] as const, 30),
         lock: c.lock === undefined ? true : c.lock === true || c.lock === 1 || c.lock === 'on',
         found: c.found === 'spec' ? 'spec' : 'seek',
+        map: oneOf(c.map as string, MAP_CHOICES, 'depot'),
     };
 }
 

@@ -14,6 +14,10 @@ const SIMPLE = new Set(['trunk', 'blob', 'pine', 'lampBase', 'lampPost', 'lampHe
 
 interface Part { geo: THREE.BufferGeometry; mat: THREE.Material; shadow: boolean; m: THREE.Matrix4[]; col: THREE.Color[] | null }
 
+/** how far from the camera each part is still drawn (trees and clouds: as far as you can see) */
+const FAR: Record<string, number> = { 'm:bush': 260, 'm:rock': 260, rock: 260, 'm:lampIron': 260, 'm:lampGlow': 260, 'm:lampGold': 260, lampBase: 260, lampPost: 260, lampHead: 260, lampCap: 260, 'm:benchWood': 220, 'm:benchIron': 220, benchSlat: 220, benchLeg: 220, hedge: 260, umbPole: 220, umbTable: 220, blossom: 160, flagPole: 300, flag: 300 };
+const farFor = (key: string) => FAR[key] ?? (key.startsWith('umb') ? 220 : Infinity);
+
 const flatMat = (color: string, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true, ...o });
 
 /** a cone canopy in alternating stripes (vertex colours), apex up */
@@ -207,7 +211,7 @@ export class Kit {
         const probe = this.props.find((p) => p.kind === 'tree');
         if (probe && !townPiece('nature', 'canopy')) return;
         this.upgraded = true;
-        for (const im of this.simple) { im.removeFromParent(); im.dispose(); }
+        for (const im of this.simple) { this.c.uncull?.(im); im.removeFromParent(); im.dispose(); }
         this.simple = [];
         for (const k of [...this.parts.keys()]) if (SIMPLE.has(k)) this.parts.delete(k);
         for (const p of this.props) if (!this.drawModel(p)) this.drawSimple(p);
@@ -250,6 +254,7 @@ export class Kit {
             im.castShadow = p.shadow; im.receiveShadow = true;
             im.computeBoundingSphere();
             this.c.addMesh(im);
+            this.c.cull?.(im, farFor(key));
             if (!this.upgraded && SIMPLE.has(key)) this.simple.push(im);
             p.m = []; p.col = null;
         }

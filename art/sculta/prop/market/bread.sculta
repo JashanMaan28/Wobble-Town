@@ -1,0 +1,10 @@
+# bread: a golden loaf of bread with slashes. Prop Hunt, market; 1.4 wide, 0.7 tall, 0.8 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+bread__loaf = box(1.4,0.8,0.4) | bevel(all,0.15,segs=1) | align_z0(0) | move(0,0,0)
+  | add(cyl(0.4,1.36,segs=12) | rot(0,90,0) | move(0,0,0.42) | scale(1,1,0.62) | move(0,0,0.16))
+  | smooth(40) | mat("bread", color=(0.85,0.55,0.25), roughness=0.7)
+bread__slashes = box(0.08,0.55,0.05) | rot(0,0,25) | align_z0(0) | move(-0.4,0,0.64)
+  | add(box(0.08,0.55,0.05) | rot(0,0,25) | align_z0(0) | move(0,0,0.64))
+  | add(box(0.08,0.55,0.05) | rot(0,0,25) | align_z0(0) | move(0.4,0,0.64))
+  | smooth(40) | mat("cream", color=(1,0.95,0.75), roughness=0.6)

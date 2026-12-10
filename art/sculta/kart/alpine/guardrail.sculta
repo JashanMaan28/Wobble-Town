@@ -1,0 +1,8 @@
+# Wobble Kart prop (Summit): a metal crash barrier 6 long along X: two posts (3 apart, so tiles stay evenly spaced)
+# and a W-beam rail at z 0.6-1.0 on their -Y side, with a red reflector on one post and a white one on the other.
+units("m")
+_W = [(-0.13,0.6),(-0.27,0.7),(-0.17,0.8),(-0.27,0.9),(-0.13,1.0),(-0.08,1.0),(-0.21,0.9),(-0.11,0.8),(-0.21,0.7),(-0.08,0.6)]
+guardrail__beam = extrude2d(_W, -3, 3) | rot(90,0,90) | flat() | mat("guardrail_steel", color=(0.74,0.77,0.8), metallic=0.7, roughness=0.35)
+guardrail__post = [box(0.18,0.18,1.05) | align_z0(0) | move(-1.5,0.02,0), box(0.18,0.18,1.05) | align_z0(0) | move(1.5,0.02,0)] | flat() | mat("guardrail_post", color=(0.5,0.53,0.58), metallic=0.6, roughness=0.4)
+guardrail__red = box(0.22,0.06,0.14) | move(-1.5,-0.21,0.8) | flat() | mat("guardrail_redlight", color=(1,0.15,0.1), emissive=(0.9,0.08,0.05))
+guardrail__white = box(0.22,0.06,0.14) | move(1.5,-0.21,0.8) | flat() | mat("guardrail_whitelight", color=(1,1,0.95), emissive=(0.85,0.85,0.8))

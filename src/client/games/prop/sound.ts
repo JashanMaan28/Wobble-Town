@@ -56,7 +56,7 @@ export class PropSound {
     /** a hider was found */
     found(pos: THREE.Vector3 | null): void { const [v, o] = this.at(pos); [660, 880, 1320].forEach((f, k) => this.tone(f, 0.16, 'triangle', 0.06 * v, null, k * 0.07, o)); }
 
-    /** the staff room's shutter rolls */
+    /** the seekers' shutter rolls */
     shutter(pos: THREE.Vector3): void { const [v, o] = this.at(pos); this.noise(0.9, 0.08 * v, 300, 0.7, 0, o); }
 
     /** finding one (to the seeker) */

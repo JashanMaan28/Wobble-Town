@@ -1,0 +1,18 @@
+# cauldron: a witch's black cauldron bubbling with green goo. Prop Hunt, spooky; 2.6 wide, 2.2 tall, 2.6 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+cauldron__iron = sphere(1.2,segs=12,rings=6) | scale(1,1,0.85) | move(0,0,1.1) | bisect(normal=(0,0,1), offset=1.75)
+  | smooth(40) | mat("iron", color=(0.22,0.23,0.26), roughness=0.5, metallic=0.4)
+cauldron__rim = torus(1,0.15,segs=12,rings=4) | move(0,0,1.78)
+  | smooth(40) | mat("iron", color=(0.22,0.23,0.26), roughness=0.5, metallic=0.4)
+cauldron__feet = cyl(0.15,0.35,segs=5) | align_z0(0) | move(0.658,0.36,0)
+  | add(cyl(0.15,0.35,segs=5) | align_z0(0) | move(-0.643,0.387,0))
+  | add(cyl(0.15,0.35,segs=5) | align_z0(0) | move(-0.009,-0.75,0))
+  | add(torus(0.2,0.05,segs=6,rings=3) | rot(90,0,0) | move(-1.22,0,1.55) | rot(0,0,0))
+  | add(torus(0.2,0.05,segs=6,rings=3) | rot(90,0,0) | move(1.22,0,1.55) | rot(0,0,0))
+  | smooth(40) | mat("iron", color=(0.22,0.23,0.26), roughness=0.5, metallic=0.4)
+cauldron__goo = cyl(0.95,0.06,segs=12) | align_z0(1.72) | move(0,0,0)
+  | add(sphere(0.2,segs=6,rings=4) | move(0.3,-0.2,1.85))
+  | add(sphere(0.14,segs=6,rings=3) | move(-0.35,0.25,1.95))
+  | add(sphere(0.1,segs=6,rings=3) | move(0.05,0.35,2.12))
+  | smooth(40) | mat("slime", color=(0.4,1,0.35), emissive=(0.2,0.7,0.1))

@@ -1,0 +1,16 @@
+# Wobble Kart prop (Hayfield): a farm windpump. A tapering steel lattice tower 13 tall (3.6 wide at the foot) with
+# braced rings, a platform, and on top a red-bladed wheel (facing -Y, hub at z 14, 5.6 across) and a tail vane
+# reaching back toward +Y.
+units("m")
+A = 5.27
+def leg(sx, sy) = box(0.34,0.34,13.2) | rot(sy*A, -sx*A, 0) | move(sx*1.2, sy*1.2, 6.5)
+def hw(z) = 1.8 - 1.2*z/13
+def sq(h) = [(-h,-h),(h,-h),(h,h),(-h,h)]
+def ring(z) = extrude2d(sq(hw(z)+0.05), z-0.09, z+0.09, holes=[sq(hw(z)-0.12)])
+windmill__tower = union([leg(1,1), leg(-1,1)]) | add(union([leg(1,-1), leg(-1,-1)])) | flat() | mat("windmill_steel", color=(0.72,0.75,0.8), metallic=0.5, roughness=0.45)
+windmill__frame = [ring(3.5), ring(7.5), ring(11), box(2.2,2.2,0.2) | move(0,0,13.12)] | flat() | mat("windmill_steel", color=(0.72,0.75,0.8), metallic=0.5, roughness=0.45)
+windmill__head = [cyl(0.32,0.7,segs=6,axis=y) | move(0,-0.85,14), box(0.8,1.1,0.8) | move(0,0.1,13.8), box(0.18,3.0,0.18) | move(0,2.2,14)] | flat() | mat("windmill_dark", color=(0.25,0.26,0.3), metallic=0.4, roughness=0.5)
+_blade = box(1.9,0.06,0.6) | rot(25,0,0) | move(1.75,0,0)
+windmill__blades = [_blade | rot(0, 30*i, 0) for i in range(12)] | move(0,-1.1,14) | flat() | mat("windmill_red", color=(0.9,0.2,0.16), roughness=0.5)
+windmill__rim = torus(2.75,0.08,segs=12,rings=3) | rot(90,0,0) | move(0,-1.1,14) | flat() | mat("windmill_white", color=(0.97,0.97,0.95), roughness=0.5)
+windmill__vane = extrude2d([(3.0,-0.6),(5.2,-1.1),(5.2,1.2),(3.0,0.6)], -0.04, 0.04) | rot(90,0,0) | rot(0,0,90) | move(0,0,14) | flat() | mat("windmill_white", color=(0.97,0.97,0.95), roughness=0.5)

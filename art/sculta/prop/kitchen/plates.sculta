@@ -1,0 +1,15 @@
+# plates: a stack of dinner plates with blue rims. Prop Hunt, kitchen; 1.4 wide, 0.9 tall, 1.4 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+plates__white = cyl(0.66,0.13,segs=12) | align_z0(0.02) | move(0,0,0)
+  | add(cyl(0.66,0.13,segs=12) | align_z0(0.17) | move(0,0,0))
+  | add(cyl(0.66,0.13,segs=12) | align_z0(0.32) | move(0,0,0))
+  | add(cyl(0.66,0.13,segs=12) | align_z0(0.47) | move(0,0,0))
+  | add(cyl(0.66,0.13,segs=12) | align_z0(0.62) | move(0,0,0))
+  | add(cyl(0.66,0.13,segs=12) | align_z0(0.77) | move(0,0,0))
+  | smooth(40) | mat("white", color=(0.95,0.95,0.93), roughness=0.5)
+plates__rims = torus(0.66,0.04,segs=12,rings=3) | move(0,0,0.15)
+  | add(torus(0.66,0.04,segs=12,rings=3) | move(0,0,0.45))
+  | add(torus(0.66,0.04,segs=12,rings=3) | move(0,0,0.75))
+  | add(cyl(0.4,0.02,segs=10) | align_z0(0.9) | move(0,0,0))
+  | smooth(40) | mat("blue", color=(0.25,0.5,0.95), roughness=0.45)

@@ -1,0 +1,9 @@
+# Wobble Kart prop (Summit): a ski-lift pylon 12 tall: a tapered steel column on a concrete footing, a crossbar
+# (6 wide, along X) with cable wheels at each end, and a red gondola cabin hanging from the -X end on the -Y side.
+units("m")
+cabinlift__base = box(2.0,2.0,0.6) | align_z0(0) | flat() | mat("lift_concrete", color=(0.72,0.72,0.74), roughness=0.9)
+cabinlift__steel = cone(0.75,0.4,11.0,segs=4) | rot(0,0,45) | align_z0(0.6) | add(box(6.2,0.5,0.5) | move(0,0,11.85)) | flat() | mat("lift_steel", color=(0.95,0.75,0.15), metallic=0.4, roughness=0.45)
+cabinlift__wheel = [cyl(0.45,0.2,segs=8,axis=y) | move(-2.8,-0.4,11.45), cyl(0.45,0.2,segs=8,axis=y) | move(2.8,-0.4,11.45)] | add([cyl(0.45,0.2,segs=8,axis=y) | move(-2.8,0.4,11.45), cyl(0.45,0.2,segs=8,axis=y) | move(2.8,0.4,11.45)]) | flat() | mat("lift_wheel", color=(0.2,0.21,0.24), metallic=0.5, roughness=0.4)
+cabinlift__cable = [box(0.06,7.0,0.06) | move(-2.8,0,11.0), box(0.06,7.0,0.06) | move(2.8,0,11.0)] | add(box(0.08,0.08,2.6) | move(-2.8,-2.6,9.75)) | flat() | mat("lift_cable", color=(0.15,0.15,0.17), metallic=0.6, roughness=0.4)
+cabinlift__cabin = box(1.8,1.6,1.9) | bevel(sharp,0.2) | move(-2.8,-2.6,7.4) | flat() | mat("lift_cabin", color=(0.9,0.2,0.18), roughness=0.45)
+cabinlift__glass = box(1.86,1.66,0.7) | move(-2.8,-2.6,7.75) | flat() | mat("lift_glass", color=(0.6,0.85,1.0), metallic=0.5, roughness=0.15, emissive=(0.15,0.25,0.35))

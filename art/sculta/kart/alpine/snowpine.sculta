@@ -1,0 +1,5 @@
+# Wobble Kart prop (Summit): a snowy pine 14 tall: four tiers of dark needles, each with snow on its upper slope.
+units("m")
+snowpine__trunk = cone(0.5,0.32,3.2,segs=6) | align_z0(0) | flat() | mat("snowpine_bark", color=(0.42,0.28,0.18), roughness=0.95)
+snowpine__needles = revolve([(0,2.4),(3.8,2.4),(3.4,2.8),(2.1,5.4),(3.2,5.6),(2.8,6.0),(1.6,8.4),(2.5,8.6),(2.1,9.0),(1.0,11.2),(1.7,11.4),(1.3,11.8),(0,14)], segs=8) | flat() | vcolor(low=(0.55,0.6,0.58), high=(1,1,1), axis=z, ao=0.5) | mat("snowpine_needle", color=(0.14,0.42,0.3), roughness=0.9)
+snowpine__snow = [cone(2.74,2.18,1.04,segs=8) | align_z0(4.36), cone(2.2,1.68,0.96,segs=8) | align_z0(7.44), cone(1.56,1.08,0.88,segs=8) | align_z0(10.32), cone(0.62,0.02,0.95,segs=8) | align_z0(13.12)] | flat() | vcolor(low=(0.82,0.88,0.97), high=(1,1,1), axis=z) | mat("snow", color=(0.97,0.98,1.0), roughness=0.7)

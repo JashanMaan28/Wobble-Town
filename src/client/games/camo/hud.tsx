@@ -1,14 +1,14 @@
 // The Paint & Seek HUD in the Wobble kit's chunky cartoon look: the round clock at the top centre with your role
 // under it, the player list top right, the find feed top left, the big banners, the crosshair with the colour
 // under it, a seeker's miss wait, the eyes-shut screen, the painting palette (a hue / shade picker, paint pots,
-// recent colours, brush, body and pose), the hints, the tip next to the mouse in mirror mode, and the results.
+// recent colours, copy-what's-next-to-me, one-click buttons for each body part, undo, the tools, body and pose), the hints, the tip next to the mouse in mirror mode, and the results.
 // Reads camoHud; the tip's position comes from camoLive in an animation frame.
 
 import { useEffect, useRef, type PointerEvent as RPE, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { hudStore } from '../../state/hud';
 import { hexHsv, hsvHex } from './colors';
-import { BODIES, BODY, BSIZE, POSES, PRESET } from './constants';
+import { BODIES, BODY, GROUPS, POSES, PRESET, TOOLS, TOOL_SIDE } from './constants';
 import { camoActions, camoHud, camoLive, type CamoHud, type PaintPanel } from './store';
 import { Icon } from '../../icons/Icon';
 import { CI } from './icons';
@@ -139,18 +139,26 @@ function Picker({ col }: { col: string }) {
 
 function Paint({ p }: { p: PaintPanel }) {
     const touch = useTouch();
+    const how = p.mode ? 'click yourself to paint · click a wall to copy its colour'
+        : touch ? <><Icon raw={CI.pick} tone="ink" size="sm" /> copies the colour at the crosshair · <Icon raw={CI.bucket} tone="ink" size="sm" /> paints all of you</>
+        : <><kbd>Click</kbd> copies the colour at the crosshair · <kbd>E</kbd> the wall next to you · <kbd>Q</kbd> mirror</>;
     return <div className={'camo-paint wk-panel' + (p.mode ? ' on' : '') + (touch ? ' touch' : '')} onPointerDown={(e) => e.stopPropagation()}>
         <div className="carow">
             <Picker col={p.col} />
             <div className="cacol">
-                <div className="camo-cur"><div className="cacur" style={{ background: p.col }} /><div><b>{p.mode ? <><Icon raw={CI.paint} tone="ink" size="sm" /> Mirror mode</> : 'Your colour'}</b><small>{p.mode ? 'drag on yourself to paint · click a wall to copy its colour' : touch ? <><Icon raw={CI.paint} tone="ink" size="sm" /> mirror to paint · <Icon raw={CI.pick} tone="ink" size="sm" /> copies the colour at the crosshair</> : <><kbd>Q</kbd> mirror to paint · <kbd>Click</kbd> copies the colour at the crosshair</>}</small></div></div>
+                <div className="camo-cur"><div className="cacur" style={{ background: p.col }} /><div><b>{p.mode ? <><Icon raw={CI.paint} tone="ink" size="sm" /> Mirror mode</> : 'Your colour'}</b><small>{how}</small></div>
+                    <button className="camo-near wk-chip" title="Copy the colour of the wall next to you" onClick={() => camoActions.near()}><Icon raw={CI.pick} tone="ink" size="sm" />Next to me{!touch && <kbd>E</kbd>}</button></div>
                 <div className="camo-pre">{PRESET.map((c) => <button key={c} className={c === p.col ? 'on' : ''} style={{ background: c }} title={c} onClick={() => camoActions.color(c, true)} />)}</div>
                 <div className="camo-sw">{p.sw.length ? p.sw.map((c) => <button key={c} className={c === p.col ? 'on' : ''} style={{ background: c }} title={c} onClick={() => camoActions.color(c)} />) : <span className="caem">Colours you pick show up here</span>}</div>
             </div>
         </div>
-        <div className="cachips"><span>Brush</span>{BSIZE.map(([n], i) => <button key={n} className={'wk-chip' + (p.bsize === i ? ' on is-on' : '')} onClick={() => camoActions.brush(i)}>{!touch && <kbd>{i + 1}</kbd>}<i className={'cabr b' + i} />{n}</button>)}</div>
-        <div className="cachips"><span>Body {!touch && <kbd>B</kbd>}</span>{BODIES.map((k) => <button key={k} className={'wk-chip' + (p.body === k ? ' on is-on' : '') + (p.canBody ? '' : ' off is-off')} onClick={() => camoActions.body(k)}>{BODY[k].n}</button>)}</div>
-        <div className="cachips"><span>Pose {!touch && <><kbd>R</kbd><kbd>F</kbd></>}</span>{POSES.map(([k, n]) => <button key={k} className={'wk-chip' + (p.pose === k ? ' on is-on' : '')} onClick={() => camoActions.pose(k)}>{n}</button>)}</div>
+        <div className="camo-parts"><span>Paint</span>
+            {GROUPS.map(([n], g) => <button key={n} className="wk-chip" title={`Paint ${n === 'All' ? 'all of you' : 'your ' + n.toLowerCase()} this colour`} onClick={() => camoActions.group(g)}>{!touch && <kbd>{g + 1}</kbd>}<i className="capot" style={{ background: p.col }} />{n === 'All' ? 'All of me' : n}</button>)}
+            <button className={'wk-chip caundo' + (p.canUndo ? '' : ' off is-off')} title="Undo the last stroke or fill" onClick={() => camoActions.undo()}><Icon raw={CI.undo} tone="ink" size="sm" />Undo{!touch && <kbd>U</kbd>}</button>
+        </div>
+        <div className="cachips camo-tools"><span>Tool {!touch && <kbd>G</kbd>}</span>{TOOLS.map(([n], i) => <button key={n} className={'wk-chip' + (p.bsize === i ? ' on is-on' : '')} onClick={() => camoActions.brush(i)}>{i < TOOL_SIDE ? <i className={'cabr b' + i} /> : <Icon raw={CI.bucket} tone="ink" size="sm" />}{n}</button>)}</div>
+        <div className="cachips camo-bodyrow"><span>Body {!touch && <kbd>B</kbd>}</span>{BODIES.map((k) => <button key={k} className={'wk-chip' + (p.body === k ? ' on is-on' : '') + (p.canBody ? '' : ' off is-off')} onClick={() => camoActions.body(k)}>{BODY[k].n}</button>)}</div>
+        <div className="cachips camo-poserow"><span>Pose {!touch && <><kbd>R</kbd><kbd>F</kbd></>}</span>{POSES.map(([k, n]) => <button key={k} className={'wk-chip' + (p.pose === k ? ' on is-on' : '')} onClick={() => camoActions.pose(k)}>{n}</button>)}</div>
     </div>;
 }
 

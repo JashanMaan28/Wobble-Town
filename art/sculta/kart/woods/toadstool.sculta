@@ -1,0 +1,8 @@
+# Wobble Kart prop (Pinewood): a giant red toadstool 3.5 tall: a cream stem with a skirt, a domed red cap with
+# white spots and pale gills underneath.
+units("m")
+toadstool__stem = revolve([(0,0),(0.72,0),(0.48,0.4),(0.45,2.2),(0,2.2)], segs=8) | flat() | mat("toad_stem", color=(0.97,0.93,0.84), roughness=0.7)
+toadstool__gills = cyl(1.72,0.1,segs=10) | move(0,0,2.06) | flat() | mat("toad_gill", color=(0.93,0.82,0.7), roughness=0.8)
+toadstool__cap = revolve([(0,2.1),(1.9,2.1),(1.85,2.5),(1.5,3.05),(0.85,3.4),(0,3.5)], segs=10) | flat() | vcolor(low=(0.8,0.8,0.8), high=(1,1,1), axis=z, ao=0.3) | mat("toad_red", color=(0.92,0.18,0.15), roughness=0.5)
+def spot(a, t, rr, d, s) = cyl(s,0.1,segs=6) | rot(0,t,0) | move(rr,0,d) | rot(0,0,a)
+toadstool__spots = [spot(194,52,1.6,2.92,0.3), spot(140,30,1.2,3.21,0.32), spot(233,8,0.5,3.45,0.3), spot(77,42,1.45,3.08,0.3), spot(315,33,1.35,3.13,0.3), spot(13,54,1.62,2.88,0.28)] | flat() | mat("toad_spot", color=(1,0.98,0.94), roughness=0.6)

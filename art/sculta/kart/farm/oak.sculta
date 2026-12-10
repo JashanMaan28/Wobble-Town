@@ -1,0 +1,10 @@
+# Wobble Kart prop (Hayfield): a round leafy oak, 10 tall: a tapered trunk and a lumpy faceted canopy, light on top.
+units("m")
+oak__trunk = cone(0.75,0.38,6,segs=7) | align_z0(0) | flat() | mat("oak_bark", color=(0.5,0.33,0.2), roughness=0.95)
+_a = sphere(3.0,segs=14,rings=10) | scale(1,1,0.85) | move(0,0,6.6)
+_b = sphere(2.2,segs=12,rings=8) | move(1.9,0.6,5.9)
+_c = sphere(2.3,segs=12,rings=8) | move(-1.8,-0.8,6.1)
+_d = sphere(2.0,segs=12,rings=8) | move(0.3,0.2,8.0)
+_e = sphere(1.9,segs=12,rings=8) | move(-0.6,1.8,6.9)
+_f = sphere(1.8,segs=12,rings=8) | move(0.9,-1.9,7.1)
+oak__leaves = union([_a,_b,_c,_d,_e,_f]) | remesh(0.45) | decimate(faces=250) | flat() | vcolor(low=(0.55,0.62,0.5), high=(1,1,1), axis=z, ao=0.6) | mat("oak_leaf", color=(0.42,0.78,0.25), roughness=0.85)

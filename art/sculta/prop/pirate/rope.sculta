@@ -1,0 +1,9 @@
+# rope: a coil of thick rope. Prop Hunt, pirate; 2 wide, 0.8 tall, 2 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+rope__rope = torus(0.78,0.15,segs=12,rings=4) | move(0,0,0.15)
+  | add(torus(0.78,0.15,segs=12,rings=4) | move(0,0,0.4))
+  | add(torus(0.78,0.15,segs=12,rings=4) | move(0,0,0.65))
+  | add(torus(0.45,0.13,segs=10,rings=4) | move(0,0,0.62))
+  | add(tube([(0.78,0,0.15),(1,-0.4,0.12),(0.7,-0.85,0.12)], r=0.13, segs=6))
+  | smooth(40) | mat("burlap", color=(0.8,0.66,0.45), roughness=0.9)

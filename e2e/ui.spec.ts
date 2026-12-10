@@ -18,6 +18,8 @@ async function open(browser: Browser, url = '/?autoplay', ctx: BrowserContextOpt
     // each browser looks like its own computer to the server (its limits on new accounts are per address)
     const ip = `10.${(Math.random() * 250) | 0}.${(Math.random() * 250) | 0}.${1 + ((Math.random() * 250) | 0)}`;
     const page = await (await browser.newContext({ ...ctx, extraHTTPHeaders: { 'CF-Connecting-IP': ip } })).newPage();
+    // today's daily-reward card has been seen (it would catch the Esc these tests press after logging in)
+    await page.addInitScript(() => { try { localStorage.setItem('wobbleTown.dailySeen.v1', String(Math.floor(Date.now() / 86_400_000))); } catch { /* no storage */ } });
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     if (process.env.UI_LOG) page.on('console', (m) => console.log('[page]', m.type(), m.text()));
@@ -61,10 +63,21 @@ async function signup(page: Page, u: string): Promise<void> {
 async function registerTestGame(page: Page): Promise<void> {
     await page.evaluate(async () => {
         const { def } = await import('/e2e/harness/games/walkabout.ts' as string);
-        (window as any).__wt.gameDefs.wings = def;
+        (window as any).__wt.gameDefs.smash = def;
     });
 }
 const phase = (p: Page) => p.evaluate(() => (window as any).__wt.games.playing ? 'playing' : 'town');
+
+/** Game Select: show a game in the side panel (its card; picking the shown one again would open its lobby) */
+async function pickGame(page: Page, g: string): Promise<void> {
+    if (!(await page.locator(`#gmSide[data-game="${g}"]`).count())) await page.locator(`.gmcard[data-game="${g}"] button`).first().click();
+    await expect(page.locator(`#gmSide[data-game="${g}"]`)).toBeVisible();
+}
+/** Game Select: a game's lobby (its PLAY button) */
+async function playFromGames(page: Page, g: string): Promise<void> {
+    await pickGame(page, g);
+    await page.locator(`#gmSide[data-game="${g}"] .gs-play`).click();
+}
 
 test('main menu, playing as a guest, the tour, guest chat, the pause screen and its screens, settings', async ({ browser }) => {
     const page = await open(browser, '/');
@@ -86,7 +99,7 @@ test('main menu, playing as a guest, the tour, guest chat, the pause screen and 
     await expect(page.locator('#tAuth')).toBeVisible();
     await page.locator('#tAuth .wt-close').click();
     await expect(page.locator('#tAuth')).toHaveCount(0);
-    await page.locator('#tPlay').click();
+    await page.locator('#tPlay').click({ force: true });   // (it gently breathes forever, so it is never 'stable')
     await expect(page.locator('#title')).toHaveCount(0);
     // the tour for a first-time player; Esc skips it and it's remembered
     await expect(page.locator('#tourBox')).toBeVisible();
@@ -195,7 +208,7 @@ test('accounts: chat between two browsers, the avatar editor, friends and partie
     await rowB.getByRole('button', { name: 'Add Friend' }).click();
     await expect(b.locator('.socnote', { hasText: 'wants to be friends' })).toBeVisible();
     await b.locator('.socnote').getByRole('button', { name: 'Accept' }).click();
-    await expect(rowB.locator('.fbtn.done')).toHaveText('Friends ✓');
+    await expect(rowB.locator('.fbtn.done')).toHaveText('Friends');   // (with a check icon)
     // party: A invites, B joins
     await rowB.getByRole('button', { name: 'Invite to Party' }).click();
     await expect(b.locator('.socnote', { hasText: 'invited you to their party' })).toBeVisible();
@@ -208,7 +221,7 @@ test('accounts: chat between two browsers, the avatar editor, friends and partie
     await closeMenu(a);
     await a.keyboard.press('Enter');
     await a.keyboard.press('Tab');
-    await expect(a.locator('#chatChan')).toHaveText('🎉 Party');
+    await expect(a.locator('#chatChan')).toHaveText('Party');
     await a.keyboard.type('party only');
     await a.keyboard.press('Enter');
     await expect(b.locator('#chatLog .pchat')).toContainText('party only');
@@ -253,14 +266,15 @@ test('games: the Games menu, an online lobby with the test game, ready up, pause
     // A: G → the test game → open an online lobby
     await a.keyboard.press('KeyG');
     await expect(a.locator('#menu .pane-games')).toBeVisible();
-    await a.locator('.gmcard[data-game="wings"]').getByRole('button', { name: 'Play' }).click();
+    await playFromGames(a, 'smash');
     await expect(a.locator('.panel.lobby')).toBeVisible();
     await a.locator('#lbOnline').click();
     await expect(a.locator('#lbStart')).toBeVisible();
     // B finds A's room in the Games menu and joins it
     await b.keyboard.press('KeyG');
     const nameA = await a.evaluate(() => (window as any).__wt.me.cfg.name as string);
-    const room = b.locator('.gmcard[data-game="wings"] .xrrow', { hasText: nameA });
+    await pickGame(b, 'smash');
+    const room = b.locator('#gmSide[data-game="smash"] .xrrow', { hasText: nameA });
     await expect(room).toContainText('Lobby');
     await room.getByRole('button', { name: 'Join' }).click();
     await expect(b.locator('.panel.lobby .mpchip')).toHaveCount(2);
@@ -299,7 +313,7 @@ test('games: the Games menu, an online lobby with the test game, ready up, pause
 
     // solo from the lobby
     await a.keyboard.press('KeyG');
-    await a.locator('.gmcard[data-game="wings"]').getByRole('button', { name: 'Play' }).click();
+    await playFromGames(a, 'smash');
     await a.locator('#lbSolo').click();
     await expect.poll(() => phase(a)).toBe('playing');
     expect(await a.evaluate(() => (window as any).__match.chars.size)).toBe(2);
@@ -326,7 +340,8 @@ test('a phone: touch buttons open the pause screen, a screen from it, and the ch
     await expect(page.locator('#chatIn')).toBeVisible();
     await expect(page.locator('#chatIn')).toBeFocused();
     await shot(page, 'phone-chat');
-    await page.locator('#sbGames').tap();
+    await page.locator('#phoneSlot').tap();
+    await page.locator('#app-games').tap();
     await expect(page.locator('#menu .pane-games')).toBeVisible();
     expect((page as any).errors).toEqual([]);
 });

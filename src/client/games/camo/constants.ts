@@ -27,8 +27,13 @@ export const PT: Record<PoseId, PoseT> = {
 export const poseIndex = (p: PoseId): number => POSES.findIndex((x) => x[0] === p);
 export const poseAt = (i: number): PoseId | null => POSES[i]?.[0] ?? null;
 
-/** brush radius (studs) */
-export const BSIZE: readonly (readonly [string, number])[] = [['Small', 0.45], ['Medium', 0.75], ['Big', 1.1]];
+/** what one click in the mirror paints: a round brush (radius in studs), one side of the part you click, or that whole part */
+export const TOOLS: readonly (readonly [string, number])[] = [['Small', 0.45], ['Medium', 0.75], ['Big', 1.1], ['Side', 0], ['Part', 0]];
+export const TOOL_SIDE = 3, TOOL_PART = 4;
+/** the tool a hider starts each round with: the whole part, so one click does a lot */
+export const TOOL_START = TOOL_PART;
+/** body parts the quick buttons (and keys 1 to 5) paint in one go: name, parts, and whether hair, hats and back things come too */
+export const GROUPS: readonly (readonly [string, readonly number[], boolean])[] = [['Head', [0], true], ['Torso', [1], false], ['Arms', [2, 3], false], ['Legs', [4, 5], false], ['All', [0, 1, 2, 3, 4, 5], true]];
 export const PRESET = ['#ffffff', '#c9ccd1', '#6c757d', '#1b1b1b', '#ff4b4b', '#d62828', '#ff9f1c', '#ffd60a', '#5bd75b', '#2d6a4f', '#2ec4f1', '#3a6bff', '#1b263b', '#9b5de5', '#ff5fb4', '#bc6c25'] as const;
 
 // hider body types: s = overall size, t / a / l = torso / arm / leg scale (x, y, z), h = head scale
@@ -63,6 +68,8 @@ export const DIM: readonly (readonly [number, number, number])[] = [[1.3, 1.3, 1
 /** each side's normal (the order of a box's faces: +x, -x, +y, -y, +z, -z) */
 export const FN: readonly (readonly [number, number, number])[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 export const PARTN = ['Head', 'Torso', 'Left arm', 'Right arm', 'Left leg', 'Right leg'] as const;
+/** each side's name, in FN's order */
+export const SIDEN = ['left side', 'right side', 'top', 'bottom', 'front', 'back'] as const;
 
 /** how close a seeker has to be (eye to the spot clicked) */
 export const TAGR = 12;

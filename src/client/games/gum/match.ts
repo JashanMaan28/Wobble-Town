@@ -1,10 +1,11 @@
 // Wobble Gum: blow a bubble, sell it for coins, buy bigger flavours, and hop up to the next floating island. Eggs
-// stand on some islands and hatch pets that multiply your coins and your bubble; pets can be fused into shinies and
-// traded; a rebirth starts the climb again with a lasting boost. At the top of World 1, with enough rebirths, a
-// portal opens to World 2: shaped islands, each with its own way up (bobbing shells, blinking storm clouds, bounce
-// pads, sliding ice, wind, cogs, crumbling moon rocks...), new pets and eggs. There is no winner and no end: it's a
-// place you drop into, alone or with whoever else is there. Everyone simulates only themselves and tells the others
-// where they are, how big their bubble is and which pets follow them.
+// stand on some islands and hatch pets that multiply your coins and your bubble; five of a kind fuse up a step (plain
+// to shiny, shiny to rainbow, rainbow to cosmic), and pets can be traded; a rebirth starts the climb again with a
+// lasting boost. At the top of World 1, with enough rebirths, a portal opens to World 2: shaped islands, each with its
+// own way up (bobbing shells, blinking storm clouds, bounce pads, sliding ice, wind, cogs, crumbling moon rocks...),
+// new pets and eggs. There is no winner and no end: it's a place you drop into, alone or with whoever else is there.
+// Everyone simulates only themselves and tells the others where they are, how big their bubble is and which pets
+// follow them.
 
 import * as THREE from 'three';
 import { CameraRig, Character, Effects, GRAV, MaterialLib, Sky, WALK, World, signTex, type Engine, type QualitySpec, type QualityTier, type Scene, type Solid, type TouchButton } from '../../engine';
@@ -17,13 +18,14 @@ import {
     cloudsOf, eggPrice, firstOf, firstVisit, frameOf, gustAt, isleAt, jumpArc, jumpHeight, lastOf, pickupValue, readSave, rebirthCoins, rebirthCost, rebirthPuff, rebirthZone,
     sellValue, short, worldOf, zonePos, type Cloud, type CloudPose, type Save,
 } from './data';
-import { isleId, isleYaw, onPad, padStrips, stripBox } from './isles';
+import { colBox, isleId, isleYaw, onPad, padStrips, stripBox } from './isles';
+import { passable, pushOut, sweep, type Query } from './collide';
 import { gumModel, loadGumModels, placeModel, whenGumModels } from './models';
 import {
-    EGGS, FUSE, MAX_EQUIPPED, PETS, RARITY, SHINY_CHANCE, SLOT_PRICES, bestPets, hatchTimes, maxPets, petById, petCode, petMult, petPuff, rank, readCode, rollPet,
-    type GumPass, type Pet, type PetInst,
+    EGGS, FUSE, MAX_EQUIPPED, PETS, RARITY, SLOT_PRICES, TOP_VARIANT, VARIANTS, bestPets, hatchTimes, maxPets, petById, petCode, petMult, petPuff, rank, readCode, rollPet,
+    rollVariant, variantName, type GumPass, type Pet, type PetInst, type Variant,
 } from './pets';
-import { PetTrail, freePet, makePet } from './petMesh';
+import { PetTrail, animatePet, freePet, makePet } from './petMesh';
 import { eggAnchor, gumActions, gumHud, initialHud, resetActions, type ElevMark, type PetsTab, type ShopTab } from './store';
 import { Trader, readTradeMsg } from './trade';
 
@@ -129,6 +131,8 @@ export class GumMatch implements Scene {
     private cheatPasses = false;
     private elevOn = true;
     private readonly tmp = { x: 0, z: 0 };
+    /** the world's solids round a rectangle, for collide.ts */
+    private readonly query: Query = (x0, z0, x1, z1, out) => this.world.query(x0, z0, x1, z1, out);
     private readonly v3 = new THREE.Vector3();
     private readonly pose: CloudPose = { dx: 0, dy: 0, dz: 0, half: 0, on: true, warn: false };
     private readonly cTop = new THREE.Color();
@@ -170,7 +174,7 @@ export class GumMatch implements Scene {
         A.equip = (id) => this.equip(id);
         A.equipBest = () => { this.save.eq = bestPets(this.save.inv); this.petsChanged(); };
         A.release = (id) => this.release(id);
-        A.fuse = (k) => this.fuse(k);
+        A.fuse = (k, from) => this.fuse(k, from);
         A.buySlots = () => this.buySlots();
         A.tradeAsk = (peer) => { if (this.remotes.has(peer) && this.trader.ask(peer, this.t)) { this.engine?.sound.click(); this.sync(); } };
         A.tradeAnswer = (yes) => { this.trader.answer(yes, this.t); if (yes && this.trader.state) gumHud.setState({ petsOpen: 'trade', shop: null }); this.sync(); };
@@ -507,14 +511,11 @@ export class GumMatch implements Scene {
     private useModels(): void {
         for (const [i, art] of this.isleArt) {
             const md = gumModel(isleId(i)); if (!md) continue;
-            const y = ZONES[i]!.y, m = placeModel(isleId(i))!;
+            const m = placeModel(isleId(i))!;
             m.position.copy(art.position); m.rotation.copy(art.rotation);
             art.removeFromParent(); this.scene.add(m); this.isleArt.set(i, m);
             // its colliders: boxes in the island's frame (it only turns by quarter turns, so they stay boxes)
-            for (const b of md.cols) {
-                const a = isleAt(i, b.min.x, b.min.z), q = isleAt(i, b.max.x, b.max.z);
-                this.world.solid(Math.min(a.x, q.x), y + b.min.y, Math.min(a.z, q.z), Math.max(a.x, q.x), y + b.max.y, Math.max(a.z, q.z), null);
-            }
+            for (const b of md.cols) { const [x0, y0, z0, x1, y1, z1] = colBox(i, b); this.world.solid(x0, y0, z0, x1, y1, z1, null); }
         }
         for (const co of this.courses) if (co.mesh.userData.standIn) {
             const m = this.platMesh(co.zone, co.c.rest); if (m.userData.standIn) continue;
@@ -769,8 +770,8 @@ export class GumMatch implements Scene {
         this.setArc(); this.sync(); this.writeSave(false);
     }
 
-    private addPet(k: string, shiny: 0 | 1): PetInst {
-        const s = this.save, inst: PetInst = { id: s.next++, k, s: shiny };
+    private addPet(k: string, v: Variant): PetInst {
+        const s = this.save, inst: PetInst = { id: s.next++, k, s: v };
         s.inv.push(inst);
         if (!s.seen.includes(k)) s.seen.push(k);
         return inst;
@@ -797,22 +798,24 @@ export class GumMatch implements Scene {
         this.petsChanged();
     }
 
-    /** five plain pets of one kind become one shiny */
-    private fuse(k: string): void {
+    /** five pets of one kind in one variant become one of the next: plain to shiny, shiny to rainbow, rainbow to cosmic */
+    private fuse(k: string, from: Variant): void {
         const s = this.save, busy = this.busy();
-        const plain = s.inv.filter((p) => p.k === k && !p.s && !busy.includes(p.id));
-        const pet = petById(k);
-        if (!pet || plain.length < FUSE) return;
+        if (from >= TOP_VARIANT) return;
+        const same = s.inv.filter((p) => p.k === k && p.s === from && !busy.includes(p.id));
+        const pet = petById(k), to = (from + 1) as Variant;
+        if (!pet || same.length < FUSE) return;
         // the ones left at home go first
-        plain.sort((a, b) => (s.eq.includes(a.id) ? 1 : 0) - (s.eq.includes(b.id) ? 1 : 0));
-        const used = new Set(plain.slice(0, FUSE).map((p) => p.id));
+        same.sort((a, b) => (s.eq.includes(a.id) ? 1 : 0) - (s.eq.includes(b.id) ? 1 : 0));
+        const used = new Set(same.slice(0, FUSE).map((p) => p.id));
         s.inv = s.inv.filter((p) => !used.has(p.id));
-        this.addPet(k, 1);
+        this.addPet(k, to);
         s.eq = bestPets(s.inv);
-        this.say(`Shiny ${pet.name}! Worth three times as much`);
+        this.say(`${variantName(to, pet.name)}! Worth ${VARIANTS[to]!.bonus} times a plain one`);
         const snd = this.engine?.sound;
-        if (snd) [784, 988, 1318, 1568, 2093].forEach((f, i) => snd.tone(f, 0.2, 'triangle', 0.07, null, i * 0.08));
-        this.fx?.confetti(this.me.x, this.me.y, this.me.z, 70);
+        if (snd) [784, 988, 1318, 1568, 2093, 2637, 3136].slice(0, 4 + to).forEach((f, i) => snd.tone(f, 0.2, 'triangle', 0.07, null, i * 0.08));
+        this.fx?.confetti(this.me.x, this.me.y, this.me.z, 50 + 40 * to);
+        if (to >= 2) { this.rig.shake = Math.max(this.rig.shake, 0.4 * to); this.ctx.mesh?.send({ w: petCode({ k, s: to }) }, { reliable: true }); }
         this.petsChanged(); this.writeSave(true);
     }
 
@@ -858,10 +861,10 @@ export class GumMatch implements Scene {
         const items: Hatching['items'] = [], luck = this.has('gum_luck'), bin = this.has('gum_trash') ? s.trash : [];
         let best = 0, binned = 0;
         for (let i = 0; i < n; i++) {
-            const pet = rollPet(egg.tier, Math.random(), luck), shiny: 0 | 1 = Math.random() < SHINY_CHANCE ? 1 : 0, isNew = !s.seen.includes(pet.id);
-            // shinies and secrets are never thrown away
-            const gone = !shiny && pet.rarity !== 'secret' && bin.includes(pet.id);
-            const inst = gone ? { id: 0, k: pet.id, s: shiny } : this.addPet(pet.id, shiny);
+            const pet = rollPet(egg.tier, Math.random(), luck), v = rollVariant(Math.random()), isNew = !s.seen.includes(pet.id);
+            // shinies (and better) and secrets are never thrown away
+            const gone = !v && pet.rarity !== 'secret' && bin.includes(pet.id);
+            const inst: PetInst = gone ? { id: 0, k: pet.id, s: v } : this.addPet(pet.id, v);
             if (gone) { binned++; if (!s.seen.includes(pet.id)) s.seen.push(pet.id); }
             items.push({ inst, pet, isNew, gone });
             const b = items[best]!;
@@ -881,7 +884,8 @@ export class GumMatch implements Scene {
         const H = this.hatching, eng = this.engine;
         if (!H || !eng) return;
         H.t += dt;
-        const egg = H.egg, top = H.items[H.best]!, r = top.gone ? 0 : rank(top.pet.rarity) + (top.inst.s ? 1 : 0);
+        // how big a show: the rarity, and more for each step of variant
+        const egg = H.egg, top = H.items[H.best]!, r = top.gone ? 0 : rank(top.pet.rarity) + top.inst.s;
         if (!H.burst) {
             const k = Math.min(1, H.t / H.burstAt);
             egg.mesh.rotation.z = Math.sin(H.t * 42) * 0.32 * k;
@@ -893,14 +897,14 @@ export class GumMatch implements Scene {
             const dx = this.me.x - egg.x, dz = this.me.z - egg.z, d = Math.hypot(dx, dz) || 1, px = -dz / d, pz = dx / d, n = H.items.length;
             const cols = Math.min(5, n), gap = n > 3 ? 3.2 : 5.2, sc = n > 3 ? 0.55 : 1;
             H.items.forEach((it, i) => {
-                const g = makePet(it.pet, !!it.inst.s), col = i % cols, row = Math.floor(i / cols), o = (col - (Math.min(cols, n - row * cols) - 1) / 2) * gap;
+                const g = makePet(it.pet, it.inst.s), col = i % cols, row = Math.floor(i / cols), o = (col - (Math.min(cols, n - row * cols) - 1) / 2) * gap;
                 g.position.set(egg.x + px * o, egg.y + row * 3, egg.z + pz * o);
                 g.rotation.y = Math.atan2(dx, dz);
                 g.scale.setScalar(0.1);
                 g.userData.row = row; g.userData.sc = sc * (it.gone ? 0.6 : 1);
                 this.scene.add(g); H.shown.push(g);
             });
-            const col = top.inst.s ? '#fff7c2' : RARITY[top.pet.rarity].col === '#1d2350' ? '#ffd43b' : RARITY[top.pet.rarity].col;
+            const col = top.inst.s === 1 ? '#fff7c2' : top.inst.s ? VARIANTS[top.inst.s]!.col : RARITY[top.pet.rarity].col === '#1d2350' ? '#ffd43b' : RARITY[top.pet.rarity].col;
             const beam = new THREE.Mesh(this.beamGeo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16 + r * 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
             beam.position.set(egg.x, egg.y + 10, egg.z);
             this.scene.add(beam); H.beam = beam;
@@ -909,7 +913,7 @@ export class GumMatch implements Scene {
             const snd = eng.sound, notes = [523, 659, 784, 1046, 1318, 1568, 2093, 2637].slice(0, Math.min(8, 2 + r));
             notes.forEach((f, i) => snd.tone(f, 0.22, 'triangle', 0.07, null, i * 0.09));
             if (r >= 4) notes.forEach((f, i) => snd.tone(f * 1.5, 0.3, 'sine', 0.05, null, 0.1 + notes.length * 0.09 + i * 0.07));
-            if (r >= 5) { snd.win(); this.ctx.mesh?.send({ w: petCode(top.inst) }, { reliable: true }); }
+            if (r >= 5 || top.inst.s >= 2) { snd.win(); this.ctx.mesh?.send({ w: petCode(top.inst) }, { reliable: true }); }
             gumHud.setState({ hatch: { id: ++this.msgId, items: H.items.map((it) => ({ code: petCode(it.inst), isNew: it.isNew, gone: it.gone })), best: H.best } });
             this.trail.set(this.eqCodes());
             return;
@@ -919,6 +923,7 @@ export class GumMatch implements Scene {
             g.scale.setScalar(size * (g.userData.sc as number) * (i === H.best ? 1.15 : 0.9));
             g.position.y = egg.y + (g.userData.row as number) * 3 + Math.min(1, u / 0.4) * 3.2 + Math.sin(this.t * 3 + i) * 0.3;
             g.rotation.y += dt * (i === H.best ? 1.6 : 0.8);
+            animatePet(g, this.t + i * 0.7);
         });
         if (H.beam) { H.beam.rotation.y += dt * 0.8; H.beam.scale.x = H.beam.scale.z = 1 + Math.sin(this.t * 5) * 0.08; }
         // a look at it, then on to the next (sooner if you press E again; rare ones stay a little longer)
@@ -999,6 +1004,17 @@ export class GumMatch implements Scene {
                     done(n ? `${n} shiny pets added` : 'No room for more pets');
                 },
             },
+            {
+                id: 'tiers', label: 'Rainbow and cosmic pets', hint: 'A rainbow and a cosmic of the best kind of pet you have (or a Gum Pup)',
+                act: () => {
+                    const k = [...s.inv].sort((a, b) => (petById(b.k)?.coins ?? 0) - (petById(a.k)?.coins ?? 0))[0]?.k ?? 'pup';
+                    if (s.inv.length + 2 > maxPets(s.slots)) { done('No room for more pets'); return; }
+                    this.addPet(k, 2); this.addPet(k, 3);
+                    s.eq = bestPets(s.inv);
+                    this.petsChanged();
+                    done(`${variantName(2, petById(k)!.name)} and ${variantName(3, petById(k)!.name)}`);
+                },
+            },
             { id: 'rebirth', label: 'Add a rebirth', hint: 'One more rebirth boost, keeping everything else', act: () => { s.rebirths++; this.setArc(); done(`Rebirth ${s.rebirths}: coins ×${rebirthCoins(s.rebirths)}, puffs ×${rebirthPuff(s.rebirths)}`); } },
         ];
     }
@@ -1027,8 +1043,8 @@ export class GumMatch implements Scene {
             else if (co.stood > CRUMBLE_AFTER) { co.down = CRUMBLE_BACK; on = false; this.engine?.sound.noise(0.25, 0.06, 300, 2); }
         }
         const x = co.c.x + p.dx, y = co.c.y + p.dy, z = co.c.z + p.dz, half = p.half;
-        // ride along: whoever stood on it last step moves with it
-        if (b && this.ride === co && b.grounded) { b.x += x - co.x; b.y += y - co.y; b.z += z - co.z; }
+        // ride along: whoever stood on it last step moves with it (and stops at anything in the way)
+        if (b && this.ride === co && b.grounded) { b.y += y - co.y; sweep(b, this.query, x - co.x, z - co.z, co.s); }
         co.x = x; co.y = y; co.z = z; co.half = half; co.on = on;
         const s = co.s, under = !on || (b ? b.y < y - 0.05 : false);
         s.x0 = x - half; s.x1 = x + half; s.z0 = z - half; s.z1 = z + half;
@@ -1048,8 +1064,9 @@ export class GumMatch implements Scene {
 
         // World 2's moving platforms first (they carry whoever rides them), then the still ones
         for (const co of this.courses) if (co.moves) this.placeCourse(co, dt);
-        // islands and clouds are solid only from above: a bubble carries you up through the one you're aiming for
-        for (const pl of this.plats) { const under = b.y < pl.y - 0.05, th = pl.s.y1 - pl.s.y0; pl.s.y1 = under ? -1e6 : pl.y; pl.s.y0 = pl.s.y1 - th; }
+        // islands and clouds let you through only on the way up from below (a bubble carries you up through the one you're
+        // aiming for); walking, standing or falling, their sides are solid
+        for (const pl of this.plats) { const th = pl.s.y1 - pl.s.y0; pl.s.y1 = passable(b.y, b.vy, pl.y) ? -1e6 : pl.y; pl.s.y0 = pl.s.y1 - th; }
         b.grip = this.ground && this.ice.has(this.ground) ? 0.07 : 1;
         me.beginStep();
         const mv = inp.readMove(), w = this.rig.wish(mv.x, mv.y, this.tmp);
@@ -1060,6 +1077,8 @@ export class GumMatch implements Scene {
         if (b.grounded) this.air = this.arc;
         me.walk(dt, w.x, w.z, jump, b.grounded ? (inp.held('sprint') ? WALK * 1.4 : WALK) : this.air.g < GRAV ? AIR_SPEED : WALK);
         me.faceMove(dt, w.x, w.z);
+        // never left inside anything (a platform that moved into me, a model's colliders that came in under me)
+        if (!b.noclip && !b.fly) { const lift = pushOut(b, this.query); if (lift) this.touched(lift); }
         if (!b.grounded) { this.ground = null; this.ride = null; }
         // stepped off it onto something else without leaving the ground
         else if (this.ride) { const r = this.ride; if (Math.abs(b.y - r.y) > 0.1 || Math.abs(b.x - r.x) > r.half + 1 || Math.abs(b.z - r.z) > r.half + 1) { this.ride = null; this.ground = null; } }
@@ -1068,7 +1087,7 @@ export class GumMatch implements Scene {
         if (this.ride?.c.kind === 'crumble') this.ride.stood += dt;
         // a gusty course blows me across the way while I'm in the air
         const here = ZONES[s.at]!, gust = here.path === 'wind' && !b.grounded && me.y > here.y + 1 && me.y < here.y + (here.clouds + 1) * here.rise + 4 ? gustAt(this.t) : 0;
-        if (gust) { const f = frameOf(s.at); b.x += f.vx * gust * GUST * dt; b.z += f.vz * gust * GUST * dt; }
+        if (gust) { const f = frameOf(s.at); sweep(b, this.query, f.vx * gust * GUST * dt, f.vz * gust * GUST * dt); }
         this.windGust = gust;
         // missed: back to the island, or the checkpoint
         if (b.y < Math.min(this.floorY, this.cp.y) - 70 || (b.y < this.floorY - 70 && b.vy < 0)) {
@@ -1244,7 +1263,7 @@ export class GumMatch implements Scene {
         }
         if (typeof m.w === 'string') {
             const c = readCode(m.w), pet = c && petById(c.k);
-            if (pet && rank(pet.rarity) >= 5) { this.say(`${this.ctx.nameOf(from)} hatched a ${RARITY[pet.rarity].name.toUpperCase()} pet: ${c.s ? 'Shiny ' : ''}${pet.name}!`); this.engine.sound.win(); }
+            if (pet && (rank(pet.rarity) >= 5 || c.s >= 2)) { this.say(`${this.ctx.nameOf(from)} got a ${(VARIANTS[c.s]!.name ? VARIANTS[c.s]!.name + ' ' : '') + RARITY[pet.rarity].name.toUpperCase()} pet: ${variantName(c.s, pet.name)}!`); this.engine.sound.win(); }
             return;
         }
         const p = m.p;

@@ -1,0 +1,17 @@
+# firewood: a neat pile of six logs. Prop Hunt, camp; 2.6 wide, 1.4 tall, 1.6 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+firewood__logs = cyl(0.27,2.5,segs=8) | rot(0,90,0) | move(0,-0.54,0.27)
+  | add(cyl(0.27,2.5,segs=8) | rot(0,90,0) | move(0,0,0.27))
+  | add(cyl(0.27,2.5,segs=8) | rot(0,90,0) | move(0,0.54,0.27))
+  | add(cyl(0.27,2.4,segs=8) | rot(0,90,0) | move(0,-0.27,0.74))
+  | add(cyl(0.27,2.4,segs=8) | rot(0,90,0) | move(0,0.27,0.74))
+  | add(cyl(0.27,2.3,segs=8) | rot(0,90,0) | move(0,0,1.2))
+  | smooth(40) | mat("bark", color=(0.45,0.3,0.18), roughness=0.9)
+firewood__ends = cyl(0.22,2.56,segs=8) | rot(0,90,0) | move(0,-0.54,0.27)
+  | add(cyl(0.22,2.56,segs=8) | rot(0,90,0) | move(0,0,0.27))
+  | add(cyl(0.22,2.56,segs=8) | rot(0,90,0) | move(0,0.54,0.27))
+  | add(cyl(0.22,2.46,segs=8) | rot(0,90,0) | move(0,-0.27,0.74))
+  | add(cyl(0.22,2.46,segs=8) | rot(0,90,0) | move(0,0.27,0.74))
+  | add(cyl(0.22,2.36,segs=8) | rot(0,90,0) | move(0,0,1.2))
+  | smooth(40) | mat("lightwood", color=(0.88,0.7,0.48), roughness=0.7)

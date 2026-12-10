@@ -173,6 +173,9 @@ describe('wobble gum numbers', () => {
         expect(now.eq).toEqual([5]);
         expect(now.next).toBeGreaterThan(Math.max(...now.inv.map((p) => p.id)));
         expect(now.rebirths).toBe(2);
+        // variants: a shiny from before the rainbows is still a shiny; rainbows and cosmics keep; anything odd is plain
+        const v = readSave(JSON.stringify({ inv: [{ id: 1, k: 'fox', s: 1 }, { id: 2, k: 'fox', s: 2 }, { id: 3, k: 'fox', s: 3 }, { id: 4, k: 'fox', s: 9 }, { id: 5, k: 'fox', s: '2' }, { id: 6, k: 'fox' }] }));
+        expect(v.inv.map((p) => p.s)).toEqual([1, 2, 3, 0, 0, 0]);
     });
 
     it('keeps what the leaderboards were told, and never more than there is', () => {

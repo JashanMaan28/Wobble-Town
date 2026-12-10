@@ -11,7 +11,10 @@ import { FLAVORS, GUMS, PATH_HINT, W2, W2_REBIRTHS, ZONES, eggPrice, firstOf, la
 import i_egg from '@phosphor-icons/core/fill/egg-fill.svg?raw';
 import i_paw from '@phosphor-icons/core/fill/paw-print-fill.svg?raw';
 import i_star from '@phosphor-icons/core/fill/star-four-fill.svg?raw';
-import { EGGS, FUSE, GUM_PASSES, MAX_EQUIPPED, PETS, RARITY, RARITY_ORDER, SHINY_BONUS, SLOT_PRICES, chances, eggPets, fusable, instBubble, instCoins, multText, oneIn, pct, petById, rank, readCode, secretOf, type Pet } from './pets';
+import {
+    EGGS, FUSE, GUM_PASSES, MAX_EQUIPPED, PETS, RARITY, RARITY_ORDER, SLOT_PRICES, TOP_VARIANT, VARIANTS, chances, eggPets, fusable, instBubble, instCoins, multText, oneIn, pct, petById, rank,
+    readCode, secretOf, variantName, variantOdds, type Pet, type Variant,
+} from './pets';
 import { eggAnchor, gumActions, gumHud, type GumHud, type PetsTab, type ShopTab } from './store';
 import { accountStore } from '../../state/account';
 import { theApp } from '../../ui/app';
@@ -187,11 +190,24 @@ function Shop() {
     </div>;
 }
 
-/** a pet's face, drawn from its colours and the kind of ears it has; `hidden` = not found yet */
-function PetFace({ pet, hidden, shiny }: { pet: Pet; hidden?: boolean; shiny?: boolean }) {
-    const a = hidden ? '#1d2350' : pet.col, b = hidden ? '#1d2350' : pet.col2, ink = '#1d2350', L = pet.look;
+/** a variant's class on cards, faces and the hatch caption */
+const VCLS = ['', ' is-shiny', ' is-rainbow', ' is-cosmic'] as const;
+/** a colour taken part of the way to another (#rrggbb) */
+function mix(a: string, b: string, t: number): string {
+    const n = (h: string, i: number): number => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+    return '#' + [0, 1, 2].map((i) => Math.round(n(a, i) + (n(b, i) - n(a, i)) * t).toString(16).padStart(2, '0')).join('');
+}
+const NIGHT = '#140f3a';
+/** the sparkles on a face: gold for a shiny, every colour for a rainbow, white and violet stars for a cosmic */
+const SPARK: Record<1 | 2 | 3, [string, string]> = { 1: ['#fff7c2', '#ffffff'], 2: ['#ff5fd2', '#5c9dff'], 3: ['#ffffff', '#b197fc'] };
+
+/** a pet's face, drawn from its colours and the kind of ears it has; `hidden` = not found yet; `v` its variant */
+function PetFace({ pet, hidden, v = 0 }: { pet: Pet; hidden?: boolean; v?: Variant }) {
+    // a cosmic one has gone dark as the night sky
+    const dim = (c: string): string => (v === 3 ? mix(c, NIGHT, 0.65) : c);
+    const a = hidden ? '#1d2350' : dim(pet.col), b = hidden ? '#1d2350' : dim(pet.col2), ink = '#1d2350', L = pet.look;
     const st = { fill: b, stroke: ink, strokeWidth: 2.5, strokeLinejoin: 'round' as const };
-    return <svg className={'gum-face' + (shiny ? ' is-shiny' : '')} viewBox="0 0 48 48" aria-hidden="true">
+    return <svg className={'gum-face' + VCLS[v]} viewBox="0 0 48 48" aria-hidden="true">
         {L === 'floppy' && <><rect x="3" y="16" width="9" height="20" rx="4" {...st} /><rect x="36" y="16" width="9" height="20" rx="4" {...st} /></>}
         {L === 'pointy' && <><path d="M8 20 L12 4 L22 14 Z" {...st} /><path d="M40 20 L36 4 L26 14 Z" {...st} /></>}
         {L === 'long' && <><rect x="12" y="1" width="8" height="20" rx="4" {...st} /><rect x="28" y="1" width="8" height="20" rx="4" {...st} /></>}
@@ -214,17 +230,19 @@ function PetFace({ pet, hidden, shiny }: { pet: Pet; hidden?: boolean; shiny?: b
             <circle cx="18.6" cy="22.8" r="1.2" fill="#fff" /><circle cx="31.6" cy="22.8" r="1.2" fill="#fff" />
             <path d="M21 32 Q24 35 27 32" fill="none" stroke={ink} strokeWidth="2" strokeLinecap="round" />
         </>}
-        {shiny && <><path d="M41 2 l1.6 4.4 4.4 1.6 -4.4 1.6 -1.6 4.4 -1.6 -4.4 -4.4 -1.6 4.4 -1.6z" fill="#fff7c2" stroke={ink} strokeWidth="1.5" /><path d="M6 34 l1 2.8 2.8 1 -2.8 1 -1 2.8 -1 -2.8 -2.8 -1 2.8 -1z" fill="#fff" stroke={ink} strokeWidth="1.2" /></>}
+        {v === 3 && !hidden && <g fill="#fff">{[[13, 17, 0.9], [35, 16, 0.7], [24, 15, 0.6], [12, 37, 0.7], [37, 36, 0.9]].map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} />)}</g>}
+        {v > 0 && <><path d="M41 2 l1.6 4.4 4.4 1.6 -4.4 1.6 -1.6 4.4 -1.6 -4.4 -4.4 -1.6 4.4 -1.6z" fill={SPARK[v as 1 | 2 | 3][0]} stroke={ink} strokeWidth="1.5" /><path d="M6 34 l1 2.8 2.8 1 -2.8 1 -1 2.8 -1 -2.8 -2.8 -1 2.8 -1z" fill={SPARK[v as 1 | 2 | 3][1]} stroke={ink} strokeWidth="1.2" /></>}
+        {v >= 2 && <path d="M4 4 l0.8 2.2 2.2 0.8 -2.2 0.8 -0.8 2.2 -0.8 -2.2 -2.2 -0.8 2.2 -0.8z" fill={v === 2 ? '#8ce04a' : '#ffd43b'} stroke={ink} strokeWidth="1" />}
     </svg>;
 }
 
 /** one pet I own, as a card: `mark` is the tick or cross in its corner */
-function PetCard(p: { k: string; s: 0 | 1; on?: boolean; mark?: 'check' | 'close' | null; note?: string; act?: () => void; small?: boolean }) {
+function PetCard(p: { k: string; s: Variant; on?: boolean; mark?: 'check' | 'close' | null; note?: string; act?: () => void; small?: boolean }) {
     const pet = petById(p.k)!, R = RARITY[pet.rarity];
-    return <button type="button" disabled={!p.act} className={'gum-pet' + (p.on ? ' is-on' : '') + (p.s ? ' is-shiny' : '') + (pet.rarity === 'secret' ? ' is-secret' : '') + (p.small ? ' is-small' : '')} style={{ '--rar': R.col } as React.CSSProperties} onClick={p.act}>
-        <PetFace pet={pet} shiny={!!p.s} />
-        <b>{p.s ? 'Shiny ' : ''}{pet.name}</b>
-        {!p.small && <span className="gum-rar">{R.name}</span>}
+    return <button type="button" disabled={!p.act} className={'gum-pet' + (p.on ? ' is-on' : '') + VCLS[p.s] + (pet.rarity === 'secret' ? ' is-secret' : '') + (p.small ? ' is-small' : '')} style={{ '--rar': R.col } as React.CSSProperties} onClick={p.act}>
+        <PetFace pet={pet} v={p.s} />
+        <b>{variantName(p.s, pet.name)}</b>
+        {!p.small ? <span className={'gum-rar' + (p.s ? ' gum-rar--v' + p.s : '')}>{p.s ? VARIANTS[p.s]!.name + ' · ' : ''}{R.name}</span> : p.s > 0 && <span className={'gum-rar gum-rar--v' + p.s}>{VARIANTS[p.s]!.name}</span>}
         {p.note ? <span className="gum-pet__bonus">{p.note}</span> : <span className="gum-pet__bonus"><span><Icon name="coins" />+{short1(instCoins(p))}×</span><span><Icon raw={i_gum} />+{short1(instBubble(p))}×</span></span>}
         {p.mark && <i className={'gum-pet__on' + (p.mark === 'close' ? ' is-x' : '')}><Icon name={p.mark} /></i>}
     </button>;
@@ -232,13 +250,17 @@ function PetCard(p: { k: string; s: 0 | 1; on?: boolean; mark?: 'check' | 'close
 
 function Inventory() {
     const inv = use((s) => s.inv), eq = use((s) => s.eq), seen = use((s) => s.seen), max = use((s) => s.maxPets), slots = use((s) => s.slots), coins = use((s) => s.coins), rolls = use((s) => s.rolls), luck = use((s) => hasPass(s.passes, 'gum_luck'));
+    const busy = use((s) => s.trade?.mine);
     const [mode, setMode] = useState<'equip' | 'release'>('equip');
     const [odds, setOdds] = useState(false);
     const sorted = [...inv].sort((a, b) => (eq.includes(b.id) ? 1 : 0) - (eq.includes(a.id) ? 1 : 0) || instCoins(b) - instCoins(a));
-    const fuse = fusable(inv), price = SLOT_PRICES[slots];
+    const fuse = fusable(inv, busy ?? []), price = SLOT_PRICES[slots];
+    // how many of each variant I have
+    const tally = ([1, 2, 3] as const).map((v) => [v, inv.filter((p) => p.s === v).length] as const).filter(([, n]) => n > 0);
     return <>
         <div className="gum-pets__bar">
-            <span><b>{inv.length}</b> / {max} pets · found <b>{seen.length}</b> of {PETS.length} kinds · {short(rolls)} eggs opened</span>
+            <span><b>{inv.length}</b> / {max} pets · found <b>{seen.length}</b> of {PETS.length} kinds · {short(rolls)} eggs opened
+                {tally.map(([v, n]) => <span key={v} className={'gum-rar gum-rar--v' + v + ' gum-tally'}>{n} {VARIANTS[v]!.name}</span>)}</span>
             {price !== undefined && <button type="button" className={'wk-btn wk-btn--sm ' + (coins >= price ? 'wk-btn--sun' : 'wk-btn--paper')} onClick={() => gumActions.buySlots()}>+10 room · {short(price)}</button>}
         </div>
         <div className="gum-pets__bar">
@@ -249,10 +271,10 @@ function Inventory() {
                 <button type="button" className="wk-btn wk-btn--sm wk-btn--paper" onClick={() => setOdds(!odds)}>Chances</button>
             </span>
         </div>
-        {odds && <div className="gum-odds">{[...RARITY_ORDER].reverse().map((k) => <span key={k} className="gum-rar" style={{ '--rar': RARITY[k].col } as React.CSSProperties}>{RARITY[k].name} · {oneIn(k, luck)}</span>)}{luck && <span className="wk-tag wk-tag--grape"><Icon name="star" />Extra Luck</span>}<span className="gum-rar gum-rar--shiny">Shiny · 1 in 100</span></div>}
+        {odds && <div className="gum-odds">{[...RARITY_ORDER].reverse().map((k) => <span key={k} className="gum-rar" style={{ '--rar': RARITY[k].col } as React.CSSProperties}>{RARITY[k].name} · {oneIn(k, luck)}</span>)}{luck && <span className="wk-tag wk-tag--grape"><Icon name="star" />Extra Luck</span>}{([1, 2, 3] as const).map((v) => <span key={v} className={'gum-rar gum-rar--v' + v}>{VARIANTS[v]!.name} · {variantOdds(v)} · ×{VARIANTS[v]!.bonus}</span>)}</div>}
         {fuse.length > 0 && <div className="gum-fuse">
-            <span><Icon raw={i_star} />{FUSE} of a kind fuse into a <b>shiny</b> (×{SHINY_BONUS} as strong):</span>
-            {fuse.map((k) => <button key={k} type="button" className="wk-btn wk-btn--sm wk-btn--sun wk-pulse" onClick={() => gumActions.fuse(k)}>Shiny {petById(k)!.name}</button>)}
+            <span><Icon raw={i_star} />{FUSE} of a kind fuse up a step: <b>shiny</b> ×{VARIANTS[1]!.bonus}, <b>rainbow</b> ×{VARIANTS[2]!.bonus}, <b>cosmic</b> ×{VARIANTS[TOP_VARIANT]!.bonus}:</span>
+            {fuse.map(({ k, s: v }) => <button key={v + k} type="button" className={'wk-btn wk-btn--sm wk-pulse gum-fusebtn gum-fusebtn--v' + (v + 1) + (v ? '' : ' wk-btn--sun')} onClick={() => gumActions.fuse(k, v)}>{variantName((v + 1) as Variant, petById(k)!.name)}</button>)}
         </div>}
         {inv.length === 0 ? <p className="gum-empty">No pets yet. Eggs stand on some islands: walk up to one and press E. The first is here on Gum Meadow.</p>
             : <div className="gum-grid">{sorted.map((p) => <PetCard key={p.id} k={p.k} s={p.s} on={eq.includes(p.id)} mark={mode === 'release' ? 'close' : eq.includes(p.id) ? 'check' : null}
@@ -332,13 +354,13 @@ function TradeAsk() {
 function HatchCaption() {
     const h = use((s) => s.hatch), touch = useTouch();
     if (!h) return null;
-    const top = h.items[h.best]!, best = readCode(top.code)!, pet = petById(best.k)!, R = RARITY[pet.rarity], big = top.gone ? 0 : rank(pet.rarity) + (best.s ? 1 : 0);
-    return <div key={h.id} className={'gum-hatch is-r' + Math.min(6, big) + (best.s ? ' is-shiny' : '')} style={{ '--rar': R.col } as React.CSSProperties}>
+    const top = h.items[h.best]!, best = readCode(top.code)!, pet = petById(best.k)!, R = RARITY[pet.rarity], big = top.gone ? 0 : rank(pet.rarity) + best.s;
+    return <div key={h.id} className={'gum-hatch is-r' + Math.min(6, big) + VCLS[best.s]} style={{ '--rar': R.col } as React.CSSProperties}>
         {h.items.length > 1 && <div className="gum-hatch__row">{h.items.map((it, i) => { const c = readCode(it.code)!, p = petById(c.k)!; return <span key={i} className={'gum-mini' + (i === h.best ? ' is-best' : '') + (it.gone ? ' is-gone' : '')} style={{ '--rar': RARITY[p.rarity].col } as React.CSSProperties}>
-            <PetFace pet={p} shiny={!!c.s} />{it.gone ? <i className="gum-bin"><Icon name="trash" /></i> : it.isNew && <i className="gum-new">NEW</i>}</span>; })}</div>}
-        <span className="gum-rar gum-rar--big">{best.s ? 'Shiny ' : ''}{R.name}</span>
-        <h2 className="gum-reveal__name">{best.s ? 'Shiny ' : ''}{pet.name}{h.items[h.best]!.isNew && <i className="gum-new gum-new--in">NEW!</i>}</h2>
-        <p className="gum-reveal__sub">{top.gone ? 'Thrown away (Auto Pet Delete)' : <>{oneIn(pet.rarity)}{best.s ? ' · shiny 1 in 100' : ''} · +{short1(instCoins(best))}× coins · +{short1(instBubble(best))}× bubble</>}</p>
+            <PetFace pet={p} v={c.s} />{it.gone ? <i className="gum-bin"><Icon name="trash" /></i> : it.isNew && <i className="gum-new">NEW</i>}</span>; })}</div>}
+        <span className={'gum-rar gum-rar--big' + (best.s ? ' gum-rar--v' + best.s : '')}>{best.s ? VARIANTS[best.s]!.name + ' ' : ''}{R.name}</span>
+        <h2 className="gum-reveal__name">{variantName(best.s, pet.name)}{h.items[h.best]!.isNew && <i className="gum-new gum-new--in">NEW!</i>}</h2>
+        <p className="gum-reveal__sub">{top.gone ? 'Thrown away (Auto Pet Delete)' : <>{oneIn(pet.rarity)}{best.s ? ` · ${VARIANTS[best.s]!.name.toLowerCase()} ${variantOdds(best.s)}` : ''} · +{short1(instCoins(best))}× coins · +{short1(instBubble(best))}× bubble</>}</p>
         <p className="gum-hatch__hint">{touch ? 'Tap Hatch to open another' : <>Hold <kbd className="wk-key wk-key--sm">E</kbd> to keep hatching</>}</p>
     </div>;
 }
@@ -384,6 +406,7 @@ function EggCard() {
                     {bin && p.rarity !== 'secret' && <button type="button" className={'gum-epet__bin' + (binned ? ' is-on' : '')} aria-label={(binned ? 'Keep ' : 'Throw away ') + (known ? p.name : 'this pet')} aria-pressed={binned} onClick={() => gumActions.trash(p.id)}><Icon name="trash" /></button>}
                 </div>;
             })}</div>
+            <div className="gum-eggcard__vars">{([1, 2, 3] as const).map((v) => <span key={v} className={'gum-rar gum-rar--v' + v}>{VARIANTS[v]!.name} {variantOdds(v)}</span>)}</div>
             {!bin && trash.length === 0 && <span className="gum-eggcard__tip">Auto Pet Delete (a pass) adds a bin to each pet</span>}
         </div>
         <div className="gum-eggcard__price"><Icon name="coins" tone="sun" /><b>{short(price)}</b></div>

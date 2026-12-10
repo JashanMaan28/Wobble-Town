@@ -14,7 +14,7 @@ import { decodeMove, encodeMove, type MoveState } from '../../shared/townMove';
 import { MoveBuffer, MoveSender, type Pose } from './move';
 
 /** what I send: where I am, what I'm doing, and the vehicle tail (see shared/townMove.ts; leave it out on foot) */
-export interface LocalState { x: number; y: number; z: number; yaw: number; st: MoveState; veh?: number; seat?: number; spd?: number; pitch?: number; roll?: number }
+export interface LocalState { x: number; y: number; z: number; yaw: number; st: MoveState; held?: number; veh?: number; seat?: number; spd?: number; pitch?: number; roll?: number }
 
 /** the vehicles (vehicles/): they place other players who are driving, riding or flying */
 export interface RemoteVehicles {
@@ -151,6 +151,7 @@ export class Remotes {
             if (st === 'idle' && ch.emote) st = ch.emote;
             else if (st !== 'idle') ch.emote = isEmote(st) ? st : null;
             ch.netState = st;
+            ch.held = pose.held ?? 0;
             ch.netSpeed = pose.speed;
             this.seatFor(r, st === 'sit' && inTown);
             ch.animate(dt, t, 1);
@@ -171,7 +172,7 @@ export class Remotes {
         if (!net || net.status !== 'on') return;
         const me = this.host.local();
         if (!me) return;
-        this.sender.sample(now, me.x, me.y, me.z, me.yaw, me.st);
+        this.sender.sample(now, me.x, me.y, me.z, me.yaw, me.st, me.held ?? 0);
         const f = this.sender.tick(now, me.veh ?? -1, me.seat ?? 0, me.spd ?? 0, me.pitch ?? 0, me.roll ?? 0);
         if (f) net.sendMove(encodeMove(f.payload), f.rest);
     }

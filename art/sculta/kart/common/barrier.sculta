@@ -1,0 +1,5 @@
+# Wobble Kart prop: a concrete jersey barrier 6 long along X, 1.1 tall, 0.9 wide at the foot, red and white halves.
+units("m")
+_P = [(-0.45,0),(0.45,0),(0.45,0.1),(0.28,0.32),(0.15,1.1),(-0.15,1.1),(-0.28,0.32),(-0.45,0.1)]
+barrier__red = extrude2d(_P, -3, 0) | rot(90,0,90) | flat() | mat("barrier_red", color=(0.88,0.16,0.14), roughness=0.7)
+barrier__white = extrude2d(_P, 0, 3) | rot(90,0,90) | flat() | mat("barrier_white", color=(0.95,0.95,0.93), roughness=0.7)

@@ -1,0 +1,7 @@
+# Wobble Kart prop (Sunburn Shores): a striped beach parasol 3.5 tall (canopy 3.6 across) with a towel at its foot.
+units("m")
+umbrella__pole = [cyl(0.07,3.55,segs=6) | align_z0(-0.05), sphere(0.12,segs=6,rings=3) | move(0,0,3.66)] | flat() | mat("umbrella_pole", color=(0.97,0.97,0.95), roughness=0.5)
+umbrella__canopy = cone(1.8,0.02,0.9,segs=8) | align_z0(2.6) | flat() | mat("umbrella_white", color=(0.98,0.97,0.94), roughness=0.6)
+_tri = extrude2d([(0.08,-0.03),(1.891,-0.689),(1.891,0.689),(0.08,0.03)], 0, 0.04) | rot(0,28.4,0) | move(0,0,3.52)
+umbrella__stripes = [_tri | rot(0,0,22.5+90*k) for k in range(4)] | flat() | mat("umbrella_red", color=(0.95,0.22,0.25), roughness=0.6)
+umbrella__towel = box(1.1,2.1,0.05) | rot(0,0,18) | move(1.0,-0.5,0.025) | flat() | mat("umbrella_towel", color=(0.15,0.7,0.85), roughness=0.9)

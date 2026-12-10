@@ -1,8 +1,9 @@
-// How the bots find their way round the depot: a walkable grid (the ground floor, the stairs, the mezzanine and the
-// dock; each cell can have a few floors), A* over it, and straightening the path where a straight line is walkable.
+// How the bots find their way round a map: a walkable grid (floors, stairs, mezzanines, decks; each cell can have a
+// few floors), A* over it, and straightening the path where a straight line is walkable.
 // Built from the collision world the first time a screen runs bots (the sim, or whoever takes over). Ported from the
 // old game.
 
+import { STEP } from '../../engine/constants';
 import type { Solid, World } from '../../engine/world';
 
 export interface NavNode { x: number; y: number; z: number; n: number[] }
@@ -10,8 +11,8 @@ export interface P3 { x: number; y: number; z: number }
 
 export class Nav {
     readonly C = 1.5;
-    readonly X0 = -90;
-    readonly Z0 = -70;
+    readonly X0: number;
+    readonly Z0: number;
     readonly nodes: NavNode[] = [];
     /** grid cell -> the nodes in it (one per floor) */
     readonly col = new Map<number, number[]>();
@@ -23,19 +24,25 @@ export class Nav {
     private seen: Int32Array = new Int32Array(0);
     private closed: Int32Array = new Int32Array(0);
 
-    /** `door` is the staff room's shutter: the grid is planned with it open */
-    constructor(world: World, door: Solid) {
-        const C = this.C, NX = Math.ceil(240 / C), NZ = Math.ceil(140 / C), nodes = this.nodes, col = this.col, out: Solid[] = [];
+    /**
+     * `door` is the seekers' shutter: the grid is planned with it open. `area` is the map's edges, `top` the highest
+     * floor to look for (the depot's: its whole floor, and its mezzanine at 12)
+     */
+    constructor(world: World, door: Solid, area: { x0: number; x1: number; z0: number; z1: number } = { x0: -90, x1: 150, z0: -70, z1: 70 }, top = 13) {
+        this.X0 = Math.floor(area.x0); this.Z0 = Math.floor(area.z0);
+        const C = this.C, NX = Math.ceil((area.x1 - this.X0) / C), NZ = Math.ceil((area.z1 - this.Z0) / C), nodes = this.nodes, col = this.col, out: Solid[] = [];
         const y0 = door.y0, y1 = door.y1; door.y0 = 60; door.y1 = 61;
         for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) {
             const x = this.X0 + (i + 0.5) * C, z = this.Z0 + (j + 0.5) * C;
             world.query(x - 0.9, z - 0.9, x + 0.9, z + 0.9, out);
             const cands = [0], hs: number[] = [];
-            for (const s of out) if (s.tag !== 'prop' && s.y1 >= 0.4 && s.y1 <= 13 && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1) cands.push(s.y1);
+            for (const s of out) if (s.tag !== 'prop' && s.y1 >= 0.4 && s.y1 <= top && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1) cands.push(s.y1);
             for (const h of cands) {
                 if (hs.some((v) => Math.abs(v - h) < 0.3)) continue;
                 let ok = true;
-                for (const s of out) { if (x + 0.85 <= s.x0 || x - 0.85 >= s.x1 || z + 0.85 <= s.z0 || z - 0.85 >= s.z1) continue; if (s.y0 < h + 4.8 && s.y1 > h + 0.45) { ok = false; break; } }
+                // room to stand: nothing in the way from knee height to the head (a ledge low enough to step onto, like the
+                // next stair, doesn't count)
+                for (const s of out) { if (x + 0.85 <= s.x0 || x - 0.85 >= s.x1 || z + 0.85 <= s.z0 || z - 0.85 >= s.z1) continue; if (s.y0 < h + 4.8 && s.y1 > h + STEP + 0.05) { ok = false; break; } }
                 if (ok) hs.push(h);
             }
             if (hs.length) col.set(i * 1000 + j, hs.map((h) => { nodes.push({ x, y: h, z, n: [] }); return nodes.length - 1; }));
@@ -67,11 +74,14 @@ export class Nav {
         this.g = new Float32Array(N); this.from = new Int32Array(N); this.seen = new Int32Array(N); this.closed = new Int32Array(N);
     }
 
-    /** the node nearest p within maxR cells (only in connected part `comp` if given), or -1 */
+    /**
+     * the node nearest p within maxR cells (only in connected part `comp` if given), or -1. A node on p's own floor
+     * wins over one right above or below it (another storey).
+     */
     nodeAt(p: P3, maxR = 4, comp = -1): number {
         const i = Math.floor((p.x - this.X0) / this.C), j = Math.floor((p.z - this.Z0) / this.C);
         let best = -1, bd = 1e9;
-        for (let r = 0; r <= maxR && best < 0; r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) {
+        for (let r = 0; r <= maxR && (best < 0 || Math.abs(this.nodes[best]!.y - p.y) > 1.5); r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) {
             if (Math.max(Math.abs(di), Math.abs(dj)) !== r || i + di < 0 || j + dj < 0 || j + dj >= 1000) continue;
             const l = this.col.get((i + di) * 1000 + j + dj); if (!l) continue;
             for (const a of l) {

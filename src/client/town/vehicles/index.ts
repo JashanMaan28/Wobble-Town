@@ -29,6 +29,8 @@ import type { LocalState, Remote, Remotes, RemoteVehicles } from '../remotes';
 import { Car, type VPrompt } from './car';
 import { pushPerson, stepOutHeight } from './carPhysics';
 import { VehicleParts } from './models';
+import { isCarId } from '../../games/kart/cars';
+import { carsLoaded, loadCarModels } from '../../games/kart/carModels';
 import { svgIcon } from '../../icons/svg';
 import hornIcon from '@phosphor-icons/core/fill/megaphone-fill.svg?raw';
 import exitIcon from '@phosphor-icons/core/fill/door-open-fill.svg?raw';
@@ -110,13 +112,15 @@ export class Vehicles {
         if (this.built) return;
         this.built = true;
         TOWN_CAR_SPOTS.forEach(([col, x, z, yaw], i) => {
-            const c = this.makeCar(i, null, col, x, 0, z, yaw);
+            const c = this.makeCar(i, null, col, null, x, 0, z, yaw);
             this.townCars.push(c);
         });
     }
 
-    private makeCar(townIndex: number, owner: string | null, color: string, x: number, y: number, z: number, yaw: number): Car {
-        const c = new Car(this.parts, this.host.root, townIndex, owner, color, x, y, z, yaw, {
+    private makeCar(townIndex: number, owner: string | null, color: string, model: string | null | undefined, x: number, y: number, z: number, yaw: number): Car {
+        const kart = model && isCarId(model) ? model : null;
+        if (kart && !carsLoaded()) void loadCarModels().then(() => { for (const car of this.cars) car.refit(this.parts); });
+        const c = new Car(this.parts, this.host.root, townIndex, owner, color, kart, x, y, z, yaw, {
             drive: (car) => this.enterCar(car), ride: (car) => this.rideCar(car), out: () => this.freeMe(),
         });
         this.cars.push(c);
@@ -273,16 +277,16 @@ export class Vehicles {
     }
 
     /** spawn a car in front of me (it replaces the one I spawned before); everyone sees it */
-    spawnCar(color: string = CAR_COLORS[0]![1]): Car | null {
+    spawnCar(color: string = CAR_COLORS[0]![1], model: string | null = null): Car | null {
         const me = this.host.me();
-        if (me.dead || !/^#[0-9a-f]{6}$/i.test(color)) return null;
+        if (me.dead || !/^#[0-9a-f]{6}$/i.test(color) || (model !== null && !isCarId(model))) return null;
         this.freeMe();
         if (this.ownCar) { this.dropCar(this.ownCar); this.ownCar = null; }
         const fx = Math.sin(me.yaw), fz = Math.cos(me.yaw);
-        const c = this.ownCar = this.makeCar(-1, 'me', color, me.x + fx * 9, 0, me.z + fz * 9, me.yaw + Math.PI / 2);
+        const c = this.ownCar = this.makeCar(-1, 'me', color, model, me.x + fx * 9, 0, me.z + fz * 9, me.yaw + Math.PI / 2);
         this.host.engine()?.sound.pop();
         toast('Car spawned · walk up and press E');
-        if (this.net?.status === 'on') this.net.townEvent(spawnEvent(color, c.body.x, c.body.y, c.body.z, c.body.yaw));
+        if (this.net?.status === 'on') this.net.townEvent(spawnEvent(color, c.body.x, c.body.y, c.body.z, c.body.yaw, c.model));
         return c;
     }
 
@@ -586,7 +590,7 @@ export class Vehicles {
             // a fresh connection: drop cars whose owners aren't here, and show everyone my own car again
             for (const id of [...this.spawned.keys()]) if (!net.players.has(id)) this.ownerGone(id);
             const c = this.ownCar;
-            if (c) net.townEvent(spawnEvent(c.color, c.body.x, c.body.y, c.body.z, c.body.yaw));
+            if (c) net.townEvent(spawnEvent(c.color, c.body.x, c.body.y, c.body.z, c.body.yaw, c.model));
             this.claimKey = '';
             this.claimChanged();
         }));
@@ -611,7 +615,7 @@ export class Vehicles {
         if (e.a === 'spawn') {
             const old = this.spawned.get(from);
             if (old) this.dropCar(old);
-            this.spawned.set(from, this.makeCar(-1, from, e.color, e.x, e.y, e.z, e.yaw));
+            this.spawned.set(from, this.makeCar(-1, from, e.color, e.model, e.x, e.y, e.z, e.yaw));
         } else {
             const c = this.carFor(e.veh, from);
             if (!c) return;
@@ -627,8 +631,8 @@ export class Vehicles {
         for (const sc of s.spawned) {
             if (sc.owner === this.myId) continue;
             let c = this.spawned.get(sc.owner);
-            if (c && c.color !== sc.color) { this.dropCar(c); this.spawned.delete(sc.owner); c = undefined; }
-            if (!c) this.spawned.set(sc.owner, c = this.makeCar(-1, sc.owner, sc.color, sc.x, sc.y, sc.z, sc.yaw));
+            if (c && (c.color !== sc.color || c.model !== (sc.model && isCarId(sc.model) ? sc.model : null))) { this.dropCar(c); this.spawned.delete(sc.owner); c = undefined; }
+            if (!c) this.spawned.set(sc.owner, c = this.makeCar(-1, sc.owner, sc.color, sc.model, sc.x, sc.y, sc.z, sc.yaw));
             else if (!c.busy) c.place({ x: sc.x, y: sc.y, z: sc.z, yaw: sc.yaw, speed: 0, steer: 0 });
         }
     }
@@ -636,9 +640,9 @@ export class Vehicles {
     /** where every car is, for a newcomer */
     state(): CarsState {
         const spawned = [];
-        for (const [owner, c] of this.spawned) spawned.push({ owner, color: c.color, x: c.body.x, y: c.body.y, z: c.body.z, yaw: c.body.yaw });
+        for (const [owner, c] of this.spawned) spawned.push({ owner, color: c.color, model: c.model, x: c.body.x, y: c.body.y, z: c.body.z, yaw: c.body.yaw });
         const own = this.ownCar;
-        if (own && this.net?.id) spawned.push({ owner: this.net.id, color: own.color, x: own.body.x, y: own.body.y, z: own.body.z, yaw: own.body.yaw });
+        if (own && this.net?.id) spawned.push({ owner: this.net.id, color: own.color, model: own.model, x: own.body.x, y: own.body.y, z: own.body.z, yaw: own.body.yaw });
         return { town: this.townCars.map((c) => c.pose({ x: 0, y: 0, z: 0, yaw: 0, speed: 0, steer: 0 })), spawned };
     }
 

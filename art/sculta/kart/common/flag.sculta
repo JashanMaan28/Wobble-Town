@@ -1,0 +1,7 @@
+# Wobble Kart prop: an 8-tall flag pole with a chequered 3 x 2 flag flying toward +X (flag in the XZ plane).
+units("m")
+flag__pole = [cyl(0.1,7.8,segs=6) | align_z0(0.21), box(0.6,0.6,0.2) | align_z0(0)] | flat() | mat("flag_pole", color=(0.78,0.8,0.84), metallic=0.6, roughness=0.35)
+flag__ball = sphere(0.22,segs=6,rings=3) | move(0,0,8.15) | flat() | mat("flag_gold", color=(1,0.78,0.2), metallic=0.7, roughness=0.3)
+flag__white = box(3,0.05,2) | move(1.6,0,6.9) | flat() | mat("flag_white", color=(0.98,0.98,0.96), roughness=0.6)
+def sq(c, r) = box(0.72,0.09,0.64) | move(0.475+0.75*c,0,6.233+0.667*r)
+flag__black = [sq(0,0), sq(1,1), sq(2,0), sq(3,1)] | add([sq(0,2), sq(2,2)]) | flat() | mat("flag_black", color=(0.08,0.08,0.09), roughness=0.6)

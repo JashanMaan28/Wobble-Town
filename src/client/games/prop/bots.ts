@@ -9,7 +9,7 @@ import { WALK } from '../../engine/constants';
 import { angLerp, clamp, lerp, pick } from '../../engine/math';
 import type { World } from '../../engine/world';
 import { ext, wrapAng } from './geom';
-import { BOUNDS, inStaffRoom, type DepotMap, type MapProp } from './map';
+import type { MapProp, PropMap } from './map';
 import type { Nav, P3 } from './nav';
 import { fits, propStep } from './physics';
 import type { PropType } from './props';
@@ -45,7 +45,7 @@ export interface BotHost {
     readonly rules: PropRules;
     readonly ents: BotEnt[];
     readonly types: PropType[];
-    readonly map: DepotMap;
+    readonly map: PropMap;
     readonly world: World;
     nav(): Nav;
     /** match time, for side-stepping */
@@ -113,7 +113,7 @@ export function botMove(H: BotHost, e: BotEnt, dt: number, m: Move): void {
         ch.walk(dt, wish.x, wish.z, jump);
         if (wish.lengthSq() > 0.01 && !(e.brain && (e.brain.target || e.brain.tp))) ch.yaw = angLerp(ch.yaw, Math.atan2(wish.x, wish.z), Math.min(1, dt * 10));
     }
-    const b = ch.body; b.x = clamp(b.x, BOUNDS.x0, BOUNDS.x1); b.z = clamp(b.z, BOUNDS.z0, BOUNDS.z1);
+    const b = ch.body, B = H.map.bounds; b.x = clamp(b.x, B.x0, B.x1); b.z = clamp(b.z, B.z0, B.z1);
 }
 
 // ---------- hiders ----------
@@ -131,7 +131,7 @@ function hiderSpot(H: BotHost, e: BotEnt, avoid: THREE.Vector3 | null): Brain['s
             const [hx, hz] = ext(T, yaw, 1.02);
             if (avoid && Math.hypot(x - avoid.x, z - avoid.z) < 24) continue;
             if (taken.some((s) => Math.hypot(s.x - x, s.z - z) < 4)) continue;
-            if (inStaffRoom(x, z)) continue;
+            if (H.map.inStart(x, z)) continue;
             if (!fits(H.world, x, y, z, hx, hz, T.h)) continue;
             const n = N.nodeAt({ x, y, z }, 2); if (n < 0) continue;
             const Nd = N.nodes[n]!; if (Math.abs(Nd.y - y) > 0.6 || Math.hypot(Nd.x - x, Nd.z - z) > 2.4) continue;
@@ -150,7 +150,7 @@ export function hiderThink(H: BotHost, e: BotEnt, dt: number): Move {
         b.think = 0.8;
         b.spot = hiderSpot(H, e, b.flee);
         if (b.spot) { b.flee = null; if (e.prop !== b.spot.t) { e.changeCd = 0; H.become(e, b.spot.t, e.pyaw); } e.locked = false; b.settled = false; go(H, e, new V(b.spot.x, b.spot.y, b.spot.z)); }
-        else if (e.prop < 0) { e.changeCd = 0; H.become(e, H.types.findIndex((t) => t.id === 'box'), 0); }
+        else if (e.prop < 0) { e.changeCd = 0; H.become(e, H.map.fallback, 0); }
     }
     if (b.spot && !b.settled) {
         const body = e.ch.body, s = b.spot;
@@ -178,6 +178,13 @@ export function hiderThink(H: BotHost, e: BotEnt, dt: number): Move {
 }
 
 // ---------- seekers ----------
+/** the floor someone at height y stands on (or is just above) */
+export function floorUnder(map: PropMap, y: number): number {
+    let best = map.floors[0] ?? 0;
+    for (const f of map.floors) if (f <= y + 1 && f > best) best = f;
+    return best;
+}
+
 export function seekerThink(H: BotHost, e: BotEnt, dt: number): Move {
     const b = e.brain!, ch = e.ch, R = H.rules, D = DIFF[R.cfg.diff];
     if (R.phase !== 'hunt' || e.stunT > 0) { b.path = null; b.target = null; b.tp = null; return none(); }
@@ -238,7 +245,7 @@ export function seekerThink(H: BotHost, e: BotEnt, dt: number): Move {
     b.failT -= dt;
     if (!b.path && b.failT <= 0) {
         let dest: THREE.Vector3;
-        if (b.heard && Math.random() < 0.8) dest = b.heard.p.clone().add(new V((Math.random() - 0.5) * 10, 0, (Math.random() - 0.5) * 10)).setY(b.heard.p.y > 9 ? 12 : 0);
+        if (b.heard && Math.random() < 0.8) dest = b.heard.p.clone().add(new V((Math.random() - 0.5) * 10, 0, (Math.random() - 0.5) * 10)).setY(floorUnder(H.map, b.heard.p.y));
         else { const q = pick(H.map.poi); dest = new V(q[0] + (Math.random() - 0.5) * 8, q[2], q[1] + (Math.random() - 0.5) * 8); }
         if (!go(H, e, dest)) return none();
     }

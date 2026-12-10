@@ -68,8 +68,14 @@ lunar_crater__col_4 = colat(70, 23, 2.8, 2.6, 2.0) | mat("collider", color=(1,0.
 lunar_crater__col_5 = colat(165, 22.5, 3.0, 2.8, 2.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 lunar_crater__col_6 = colat(250, 22, 3.8, 3.4, 2.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 lunar_crater__col_7 = colat(330, 22.5, 3.4, 3.0, 2.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-lunar_crater__col_8 = box(2.6, 2.0, 1.8) | move(RX, RY, 0.9) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-lunar_crater__col_9 = box(1.0, 1.0, 2.8) | move(DX, DY, 1.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lunar_crater__col_8 = box(3.0, 2.8, 2.4) | move(RX, RY, 1.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lunar_crater__col_9 = box(3.4, 3.4, 3.9) | move(DX + 0.3*cos(d2r(200)), DY + 0.3*sin(d2r(200)), 1.95) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lunar_crater__col_10 = box(2.1, 0.4, 1.4) | move(FX + 1.05, FY, 3.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lunar_crater__col_11 = box(1.70, 1.70, 1.40) | move(6.8*cos(d2r(30)), 6.8*sin(d2r(30)), -2.30) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lunar_crater__col_12 = box(1.53, 1.53, 1.26) | move(7*cos(d2r(140)), 7*sin(d2r(140)), -2.37) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lunar_crater__col_13 = box(1.70, 1.70, 1.40) | move(6.9*cos(d2r(215)), 6.9*sin(d2r(215)), -2.30) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lunar_crater__col_14 = box(1.44, 1.44, 1.19) | move(6.7*cos(d2r(300)), 6.7*sin(d2r(300)), -2.41) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lunar_crater__col_15 = box(1.19, 1.19, 0.98) | move(1.5, -1, -2.51) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 
 # ---- platform: a moon rock (unit square top at Z = 0) ----
 def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]

@@ -40,9 +40,18 @@ let backing: Backing | null = null;
 
 export const balance = (): number => creditStore.getState().cents;
 
+/**
+ * Wins the server has already paid (a slot spin's, a Plinko ball's) that aren't on screen yet because their reels or
+ * balls are still going. Every balance the server sends already includes them, so what we show is that balance less
+ * these; each one is added when its animation lands (`addWin`). Without this, dropping more balls while earlier ones
+ * were still falling showed their wins twice (once in the new balance, once more when they landed), and the next bet
+ * snapped the balance back down.
+ */
+let unshown = 0;
+
 /** take a view from the server (flashing the change, unless asked not to) */
 function take(v: CasinoView, flash = true): void {
-    const s = creditStore.getState(), cents = v.table ? s.cents : v.credits, d = cents - s.cents;
+    const s = creditStore.getState(), cents = v.table ? s.cents : Math.max(0, v.credits - unshown), d = cents - s.cents;
     creditStore.setState({ cents, ready: true, table: v.table, capLeft: v.capLeft, flash: flash && d ? { d, n: s.flash.n + 1 } : s.flash });
 }
 
@@ -54,7 +63,7 @@ export function bindCredits(b: Backing): void {
 
 /** read my credits (a new page: a table still holding them pays back first) */
 export async function reloadCredits(): Promise<void> {
-    if (!backing?.signedIn()) { creditStore.setState({ cents: 0, ready: false, table: null, capLeft: 0 }); return; }
+    if (!backing?.signedIn()) { unshown = 0; creditStore.setState({ cents: 0, ready: false, table: null, capLeft: 0 }); return; }
     const r = await backing.call('cz', { settle: true });
     if (r.ok) take(r.v, false);
 }
@@ -77,7 +86,8 @@ export async function exchange(dir: 'in' | 'out', n: number): Promise<string> {
 export async function slotSpin(m: number, bet: number): Promise<{ stops: number[]; pay: number } | string> {
     const r = await ask('czslot', { m, bet });
     if (!r.ok) return r.e;
-    take({ ...r.v, credits: r.v.credits - r.pay });
+    if (r.pay > 0) unshown += r.pay;
+    take(r.v);
     return { stops: r.stops, pay: r.pay };
 }
 
@@ -85,14 +95,20 @@ export async function slotSpin(m: number, bet: number): Promise<{ stops: number[
 export async function plinkoDrop(risk: Risk, bet: number, n: number): Promise<{ path: number[]; bin: number; pay: number }[] | string> {
     const r = await ask('czplinko', { risk, bet, n });
     if (!r.ok) return r.e;
-    take({ ...r.v, credits: r.v.credits - r.drops.reduce((a, d) => a + d.pay, 0) });
+    for (const d of r.drops) if (d.pay > 0) unshown += d.pay;
+    take(r.v);
     return r.drops;
 }
 
 /** show a win the server already paid (a slot's or a Plinko ball's), once its animation lands */
 export function addWin(c: number): void {
-    if (c > 0) addLocal(c);
+    if (c <= 0) return;
+    unshown = Math.max(0, unshown - c);
+    addLocal(c);
 }
+
+/** tests: what's paid but not on screen yet */
+export const unshownWins = (): number => unshown;
 
 function addLocal(d: number): number {
     const s = creditStore.getState(), next = Math.max(0, Math.min(MAX_CENTS, s.cents + d)), made = next - s.cents;

@@ -1,0 +1,9 @@
+# Wobble Kart prop (Downtown): a traffic light pole 6 tall with an arm reaching 3.4 toward -Y over the road. The
+# light box hangs at the arm's tip; its red, amber and green lamps show on both ends (+X and -X), facing the traffic.
+units("m")
+signal__pole = [box(0.6,0.6,0.4) | align_z0(0), cyl(0.15,5.6,segs=6) | align_z0(0.42), box(0.16,3.3,0.16) | move(0,-1.75,5.6)] | flat() | mat("signal_pole", color=(0.3,0.32,0.36), metallic=0.5, roughness=0.4)
+signal__box = box(0.75,0.75,2.1) | align_z0(3.35) | move(0,-3.4,0) | flat() | mat("signal_housing", color=(1,0.78,0.12), roughness=0.5)
+_l = cyl(0.25,0.85,segs=8,axis=x)
+signal__red = _l | move(0,-3.4,4.95) | flat() | mat("signal_red", color=(1,0.2,0.15), emissive=(1,0.12,0.08))
+signal__amber = _l | move(0,-3.4,4.4) | flat() | mat("signal_amber", color=(1,0.7,0.1), emissive=(1,0.55,0.05))
+signal__green = _l | move(0,-3.4,3.85) | flat() | mat("signal_green", color=(0.2,1,0.35), emissive=(0.1,0.9,0.3))

@@ -3,6 +3,9 @@ import { newPage, TEN_MINUTES, type PageOpts } from './harness/clock';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+// Wobble Strike is shelved (src/shared/games.ts): it isn't in the menus, the town or the server, so its tests are off until it comes back.
+test.skip(true, 'Wobble Strike is shelved');
+
 // Wobble Strike in the browser: every map and mode alone, every agent's abilities, buying, shooting, rounds, the
 // Core, a match ending, two players online, the sim leaving, a watcher, low quality and a phone.
 // STRIKE_SHOTS=<dir> saves screenshots along the way.

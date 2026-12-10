@@ -1,0 +1,5 @@
+# Wobble Kart prop: a stack of three tyres (2.4 wide, 2 tall), the middle one painted white.
+units("m")
+_t = torus(0.86,0.34,segs=10,rings=6) | scale(1,1,1.13)
+tires__black = [_t | align_z0(0), _t | rot(0,0,18) | move(0.06,-0.05,0) | align_z0(1.333)] | flat() | mat("tire_rubber", color=(0.12,0.12,0.13), roughness=0.9)
+tires__white = _t | rot(0,0,9) | move(-0.05,0.04,0) | align_z0(0.667) | flat() | mat("tire_paint", color=(0.97,0.97,0.95), roughness=0.6)

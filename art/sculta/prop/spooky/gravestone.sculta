@@ -1,0 +1,14 @@
+# gravestone: a rounded grey gravestone with moss. Prop Hunt, spooky; 2.2 wide, 2.8 tall, 0.8 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+gravestone__stone = box(2.2,0.8,0.4) | bevel(all,0.06,segs=1) | align_z0(0) | move(0,0,0)
+  | add(box(1.8,0.5,1.5) | bevel(all,0.04,segs=1) | align_z0(0) | move(0,0,0.4))
+  | add(cyl(0.9,0.5,segs=16) | rot(90,0,0) | move(0,0,1.9) | bisect(normal=(0,0,-1), offset=1.9))
+  | smooth(40) | mat("stone", color=(0.6,0.6,0.62), roughness=0.85)
+gravestone__carving = box(0.9,0.05,0.12) | align_z0(0) | move(0,-0.26,1.7)
+  | add(box(0.12,0.05,0.7) | align_z0(0) | move(0,-0.26,1.1))
+  | add(box(0.6,0.05,0.08) | align_z0(0) | move(0,-0.26,0.75))
+  | smooth(40) | mat("dark", color=(0.25,0.25,0.28), roughness=0.6)
+gravestone__moss = sphere(0.35,segs=8,rings=4) | scale(1,0.5,0.5) | move(-0.75,-0.2,0.45)
+  | add(sphere(0.3,segs=8,rings=4) | scale(1,1,0.4) | move(0.6,0.1,2.55))
+  | smooth(40) | mat("mossy", color=(0.45,0.6,0.35), roughness=0.85)

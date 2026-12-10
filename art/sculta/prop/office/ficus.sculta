@@ -1,0 +1,15 @@
+# ficus: a potted ficus tree. Prop Hunt, office; 1.6 wide, 4.6 tall, 1.6 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+ficus__pot = cone(0.48,0.62,1,segs=10) | align_z0(0) | move(0,0,0)
+  | add(cyl(0.66,0.15,segs=10) | align_z0(0.9) | move(0,0,0))
+  | smooth(40) | mat("terracotta", color=(0.85,0.45,0.28), roughness=0.8)
+ficus__trunk = cyl(0.09,2.6,segs=6) | align_z0(1) | move(0,0,0)
+  | smooth(40) | mat("bark", color=(0.45,0.3,0.18), roughness=0.9)
+ficus__leaves = sphere(0.62,segs=8,rings=5) | move(0,0,3.9)
+  | add(sphere(0.5,segs=8,rings=5) | move(0.3,-0.2,3.2))
+  | add(sphere(0.48,segs=8,rings=5) | move(-0.32,0.2,3.35))
+  | smooth(40) | mat("leaf", color=(0.35,0.7,0.25), roughness=0.7)
+ficus__dark = sphere(0.42,segs=8,rings=4) | move(-0.25,-0.3,4.15)
+  | add(sphere(0.4,segs=8,rings=4) | move(0.35,0.3,2.8))
+  | smooth(40) | mat("darkgreen", color=(0.15,0.48,0.22), roughness=0.6)

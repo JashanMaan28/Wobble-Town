@@ -1,0 +1,85 @@
+# Wobble Tower's spot in the town: a huge, menacing obsidian tower. A twisting eight-sided shaft in seven tapering
+# tiers, each tier ringed in a neon seam (purple, red at the top) with glowing corner lines; jagged black spikes jut
+# from every tier's rim; a stair of floating platforms spirals round the outside; a crown of tall spikes, a needle
+# spire and a red beacon at the top, inside a ring of storm clouds with purple lightning; at the bottom a pointed
+# gate whose closed doors glow red and spill red light on the steps.
+# Frame: town (x, z) is Sculta (x, -z), so the door (town +z, south) faces Sculta -Y. Ground at Z = 0.
+# All emissive (no real lights). Footprint: the plinth, 30 across.
+units("m")
+
+# the shaft: tier k runs from Z0 + k*TH; its octagon has this circumradius at height z and is twisted by TW per tier
+Z0 = 1.6
+TH = 15
+NT = 7
+def trad(z) = 12.2 - 5.4*(z - Z0)/(NT*TH)
+def twk(k) = 9*(k % 2) - 4.5
+ZT = Z0 + NT*TH
+
+# ---- the plinth: two broad obsidian steps ----
+tower__plinth = [cone(15.2, 14.9, 0.8, segs=8) | rot(0, 0, 22.5) | align_z0(0), cone(13.6, 13.3, 0.8, segs=8) | rot(0, 0, 22.5) | align_z0(0.8)] | flat() | mat("obsidian", color=(0.07,0.06,0.09), metallic=0.35, roughness=0.35)
+tower__plinthglow = [cone(15.25, 15.25, 0.12, segs=8) | rot(0, 0, 22.5) | align_z0(0.62), cone(13.65, 13.65, 0.12, segs=8) | rot(0, 0, 22.5) | align_z0(1.42)] | flat() | mat("neonred", color=(1,0.16,0.3), emissive=(1,0.12,0.25))
+
+# ---- the shaft: each tier a twisted, tapering octagon (a little narrower at its top) ----
+def tier(k) = cone(trad(Z0 + k*TH), trad(Z0 + k*TH + TH - 1.2), TH - 1.2, segs=8) | rot(0, 0, 22.5 + twk(k)) | align_z0(Z0 + k*TH)
+tower__shaft = [tier(k) for k in range(NT)] | flat() | mat("charcoal", color=(0.11,0.1,0.13), metallic=0.2, roughness=0.6)
+# the dark collar between tiers (where the seams glow)
+def collar(k) = cone(trad(Z0 + k*TH + TH)*1.04, trad(Z0 + k*TH + TH)*1.2, 1.2, segs=8) | rot(0, 0, 22.5 + twk(k)) | align_z0(Z0 + k*TH + TH - 1.2)
+tower__collar = [collar(k) for k in range(NT)] | flat() | mat("obsidian", color=(0.07,0.06,0.09), metallic=0.35, roughness=0.35)
+def seam(k) = cone(trad(Z0 + k*TH + TH)*1.215, trad(Z0 + k*TH + TH)*1.215, 0.35, segs=8) | rot(0, 0, 22.5 + twk(k)) | align_z0(Z0 + k*TH + TH - 0.55)
+tower__seampurple = [seam(k) for k in range(NT - 2)] | flat() | mat("neonpurple", color=(0.62,0.3,1), emissive=(0.62,0.3,1))
+tower__seamred = [seam(k) for k in range(NT - 2, NT)] | flat() | mat("neonred", color=(1,0.16,0.3), emissive=(1,0.12,0.25))
+# a ring of jagged teeth standing up off every collar, leaning out
+def tooth(k, i) = cone(0.9, 0.05, 2.2 + 1.6*rand(i + 16*k, 7), segs=4) | align_z0(0) | rot(0, 14 + 10*rand(i + 16*k, 8), 0) | rot(0, 0, 22.5*i + 11 + twk(k)) | move(trad(Z0 + k*TH + TH)*1.12*cos((22.5*i + 11 + twk(k))*pi/180), trad(Z0 + k*TH + TH)*1.12*sin((22.5*i + 11 + twk(k))*pi/180), Z0 + k*TH + TH - 0.1)
+tower__teeth = [tooth(floor(n/16), n % 16) for n in range((NT - 1)*16)] | flat() | mat("obsidian", color=(0.07,0.06,0.09), metallic=0.35, roughness=0.35)
+# glowing lines up every other corner of each tier
+def cline(k, i) = tube([(trad(Z0+k*TH+0.4)*1.012*cos(((22.5+45*i+twk(k))*pi/180)), trad(Z0+k*TH+0.4)*1.012*sin(((22.5+45*i+twk(k))*pi/180)), Z0+k*TH+0.4), (trad(Z0+k*TH+TH-1.6)*1.012*cos(((22.5+45*i+twk(k)+6)*pi/180)), trad(Z0+k*TH+TH-1.6)*1.012*sin(((22.5+45*i+twk(k)+6)*pi/180)), Z0+k*TH+TH-1.6)], r=0.16)
+tower__lines = [cline(floor(n/4), 2*(n % 4) + (floor(n/4) % 2)) for n in range(NT*4)] | flat() | mat("neonpurple", color=(0.62,0.3,1), emissive=(0.62,0.3,1))
+
+# ---- jagged spikes off every tier's rim, pointing out and up, longer and wilder higher up ----
+def spike(a, z, len, tilt, w) = cone(w, 0.04, len, segs=5) | align_z0(0) | rot(0, tilt, 0) | rot(0, 0, a) | move((trad(z) - 0.6)*cos(((a)*pi/180)), (trad(z) - 0.6)*sin(((a)*pi/180)), z)
+def spk(k, i) = spike(22.5 + 45*i + twk(k) + 10*rand(i + 8*k, 1), Z0 + k*TH + TH - 1.4, 7 + 3*rand(i + 8*k, 2) + 0.6*k, 58 - 3*k + 12*rand(i + 8*k, 3), 1.1 + 0.3*rand(i + 8*k, 4))
+tower__spikes = [spk(1 + floor(n/4), 2*(n % 4) + ((1 + floor(n/4)) % 2)) for n in range((NT - 1)*4)] | flat() | mat("obsidian", color=(0.07,0.06,0.09), metallic=0.35, roughness=0.35)
+def tip(k, i) = cone(0.32, 0.02, 1.4, segs=5) | align_z0(0) | rot(0, 58 - 3*k, 0) | rot(0, 0, 22.5 + 45*i + twk(k)) | move((trad(Z0 + k*TH + TH - 1.4) + 3.2)*cos(((22.5 + 45*i + twk(k))*pi/180)), (trad(Z0 + k*TH + TH - 1.4) + 3.2)*sin(((22.5 + 45*i + twk(k))*pi/180)), Z0 + k*TH + TH + 0.6)
+tower__spiketips = [tip(3 + floor(n/4), 2*(n % 4) + ((4 + floor(n/4)) % 2)) for n in range((NT - 3)*4)] | flat() | mat("neonred", color=(1,0.16,0.3), emissive=(1,0.12,0.25))
+
+# ---- a stair of floating platforms spiralling up the outside, each on a spiked bracket ----
+NP = 30
+def pa(i) = 200 + i*37
+def pz(i) = 9 + i*3.3
+def plat(i) = box(4.4, 2.8, 0.5) | rot(0, 0, pa(i) + 90) | move((trad(pz(i)) + 2.1)*cos(((pa(i))*pi/180)), (trad(pz(i)) + 2.1)*sin(((pa(i))*pi/180)), pz(i))
+def bracket(i) = cone(1.1, 0.05, 2.6, segs=4) | rot(180, 0, 0) | align_z0(pz(i) - 2.85) | move((trad(pz(i)) + 1.4)*cos(((pa(i))*pi/180)), (trad(pz(i)) + 1.4)*sin(((pa(i))*pi/180)), 0)
+tower__platforms = [plat(i) for i in range(NP)] | add([bracket(i) for i in range(NP)]) | flat() | mat("charcoal", color=(0.11,0.1,0.13), metallic=0.2, roughness=0.6)
+def pedge(i) = box(4.5, 0.18, 0.14) | move(0, -1.45, 0.2) | rot(0, 0, pa(i) + 90) | move((trad(pz(i)) + 2.1)*cos(((pa(i))*pi/180)), (trad(pz(i)) + 2.1)*sin(((pa(i))*pi/180)), pz(i))
+tower__platglow = [pedge(i) for i in range(NP)] | flat() | mat("neonpurple", color=(0.62,0.3,1), emissive=(0.62,0.3,1))
+
+# ---- the top: a crown of tall spikes, a needle spire and the beacon ----
+tower__roof = cone(trad(ZT) + 0.6, trad(ZT) - 1.5, 2.2, segs=8) | rot(0, 0, 22.5 + twk(NT - 1)) | align_z0(ZT - 0.2) | flat() | mat("obsidian", color=(0.07,0.06,0.09), metallic=0.35, roughness=0.35)
+def crown(i) = cone(1.2, 0.05, 15 + 5*(i % 2), segs=5) | align_z0(0) | rot(0, 16 + 6*(i % 2), 0) | rot(0, 0, 45*i + 10) | move((trad(ZT) - 1.6)*cos(((45*i + 10)*pi/180)), (trad(ZT) - 1.6)*sin(((45*i + 10)*pi/180)), ZT + 1)
+tower__crown = [crown(i) for i in range(8)] | add(cone(2.6, 0.08, 26, segs=6) | align_z0(ZT + 1.5)) | flat() | mat("obsidian", color=(0.07,0.06,0.09), metallic=0.35, roughness=0.35)
+# the tips of the crown's spikes: at the far end of each (length 15 or 20, leaning 16 or 22 degrees out)
+def ctip(i, len, lean) = cone(0.42, 0.03, 3.2, segs=5) | align_z0(0) | rot(0, lean, 0) | rot(0, 0, 45*i + 10) | move((trad(ZT) - 1.6 + (len - 3.2)*sin(lean*pi/180))*cos((45*i + 10)*pi/180), (trad(ZT) - 1.6 + (len - 3.2)*sin(lean*pi/180))*sin((45*i + 10)*pi/180), ZT + 1 + (len - 3.2)*cos(lean*pi/180))
+tower__crowntips = [ctip(i, 15 + 5*(i % 2), 16 + 6*(i % 2)) for i in range(8)] | flat() | mat("neonred", color=(1,0.16,0.3), emissive=(1,0.12,0.25))
+# rings of red neon up the spire, and the beacon on a little cage near its top
+tower__spirerings = [torus(2.0 - 0.07*k*3, 0.16, segs=12, rings=4) | move(0, 0, ZT + 4 + 3*k) for k in range(6)] | flat() | mat("neonred", color=(1,0.16,0.3), emissive=(1,0.12,0.25))
+tower__beacon = sphere(2.1, segs=14, rings=9) | move(0, 0, ZT + 24.5) | mat("beacon", color=(1,0.1,0.15), emissive=(1,0.05,0.1))
+tower__beaconcage = [torus(2.35, 0.14, segs=14, rings=4) | rot(90, 0, 45*i) | move(0, 0, ZT + 24.5) for i in range(4)] | flat() | mat("obsidian", color=(0.07,0.06,0.09), metallic=0.35, roughness=0.35)
+
+# ---- the storm: a ring of dark clouds round the top, lit purple, with lightning bolts ----
+def cloudA(i) = sphere(2.6 + 1.2*rand(i, 1), segs=10, rings=6) | scale(1.5, 1.1, 0.55) | rot(0, 0, 40*i) | move((11.5 + 2*rand(i, 2))*cos(((30*i)*pi/180)), (11.5 + 2*rand(i, 2))*sin(((30*i)*pi/180)), ZT - 6 + 6*rand(i, 3))
+def cloudB(i) = sphere(2 + rand(i, 4), segs=10, rings=6) | scale(1.4, 1.1, 0.6) | move((10.5 + 2*rand(i, 5))*cos(((30*i + 15)*pi/180)), (10.5 + 2*rand(i, 5))*sin(((30*i + 15)*pi/180)), ZT - 2 + 5*rand(i, 6))
+tower__clouds = [cloudA(i) for i in range(12)] | add([cloudB(i) for i in range(12)]) | smooth(60) | mat("stormcloud", color=(0.16,0.12,0.22), roughness=1)
+def bolt(i, a, z, r) = tube([(r*cos(((a)*pi/180)), r*sin(((a)*pi/180)), z), ((r + 1.5)*cos(((a + 4)*pi/180)), (r + 1.5)*sin(((a + 4)*pi/180)), z - 3), ((r + 0.4)*cos(((a + 9)*pi/180)), (r + 0.4)*sin(((a + 9)*pi/180)), z - 4.5), ((r + 2.2)*cos(((a + 12)*pi/180)), (r + 2.2)*sin(((a + 12)*pi/180)), z - 8.5), ((r + 1.2)*cos(((a + 16)*pi/180)), (r + 1.2)*sin(((a + 16)*pi/180)), z - 10.5)], r=0.17)
+tower__bolts = [bolt(0, 20, ZT - 5, 14), bolt(1, 140, ZT - 4, 13.5), bolt(2, 250, ZT - 6, 14.5), bolt(3, 320, ZT - 2, 12)] | flat() | mat("bolt", color=(0.85,0.7,1), emissive=(0.8,0.6,1))
+
+# ---- the gate: a pointed arch of jagged obsidian on the south face, its doors glowing red ----
+GY = -10.9
+tower__gate = [box(2.4, 4.2, 12) | align_z0(1.6) | move(-5.2, GY - 1.6, 0), box(2.4, 4.2, 12) | align_z0(1.6) | move(5.2, GY - 1.6, 0), box(3, 4.6, 7) | rot(0, 38, 0) | move(-2.6, GY - 1.6, 15.3), box(3, 4.6, 7) | rot(0, -38, 0) | move(2.6, GY - 1.6, 15.3), cone(1.0, 0.04, 6, segs=4) | align_z0(17.5) | move(0, GY - 2, 0), cone(0.8, 0.04, 5, segs=4) | align_z0(0) | rot(0, 30, 0) | move(-6.4, GY - 2, 12.5), cone(0.8, 0.04, 5, segs=4) | align_z0(0) | rot(0, -30, 0) | move(6.4, GY - 2, 12.5)] | flat() | mat("obsidian", color=(0.07,0.06,0.09), metallic=0.35, roughness=0.35)
+tower__door = [box(8, 0.4, 10.6) | align_z0(1.6) | move(0, GY - 0.6, 0), box(5.2, 0.4, 3.2) | rot(0, 0, 0) | align_z0(12.2) | move(0, GY - 0.6, 0)] | flat() | mat("doorglow", color=(1,0.12,0.12), emissive=(1,0.1,0.08))
+tower__doorbars = [box(0.35, 0.3, 13) | align_z0(1.6) | move(-3 + 1.5*i, GY - 0.9, 0) for i in range(5)] | add(box(8, 0.3, 0.4) | move(0, GY - 0.9, 7)) | flat() | mat("charcoal", color=(0.11,0.1,0.13), metallic=0.2, roughness=0.6)
+# the red light spilling out over the steps and the ground in front
+tower__spill = [box(8, 4.6, 0.04) | align_z0(1.6) | move(0, GY - 4.2, 0), box(9.5, 1.6, 0.04) | align_z0(0.8) | move(0, -14.1, 0), box(11, 5, 0.04) | align_z0(0.02) | move(0, -17.4, 0)] | flat() | mat("redspill", color=(0.55,0.04,0.06), emissive=(0.5,0.03,0.05))
+tower__runes = [box(0.5, 0.06, 2.2) | move(-5.2 + 10.4*(n % 2), GY - 3.72, 4 + 2.8*floor(n/2)) for n in range(6)] | flat() | mat("neonred", color=(1,0.16,0.3), emissive=(1,0.12,0.25))
+
+# ---- obsidian shards breaking out of the ground round the plinth (none in front of the gate) ----
+def shard(a, r, h, lean, w) = cone(w, 0.05, h, segs=4) | align_z0(-0.4) | rot(0, lean, 0) | rot(0, 0, a) | move(r*cos(((a)*pi/180)), r*sin(((a)*pi/180)), 0)
+tower__shards = [shard(-50 + 34*i + 8*rand(i, 1), 13 + 1.5*rand(i, 2), 4 + 5*rand(i, 3), 18 + 14*rand(i, 4), 1.1 + 0.6*rand(i, 5)) for i in range(9)] | flat() | mat("obsidian", color=(0.07,0.06,0.09), metallic=0.35, roughness=0.35)

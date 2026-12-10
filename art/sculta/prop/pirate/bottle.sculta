@@ -1,0 +1,11 @@
+# bottle: a green glass bottle with a message inside, lying down. Prop Hunt, pirate; 1.4 wide, 0.5 tall, 0.5 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+bottle__glass = cyl(0.25,0.9,segs=10) | rot(0,90,0) | move(-0.2,0,0.25)
+  | add(cone(0.25,0.1,0.2,segs=10) | align_z0(0) | move(0,0,0) | rot(0,90,0) | move(0.35,0,0.25))
+  | add(cyl(0.1,0.25,segs=8) | rot(0,90,0) | move(0.55,0,0.25))
+  | smooth(40) | mat("darkgreen", color=(0.15,0.48,0.22), roughness=0.6)
+bottle__cork = cyl(0.11,0.12,segs=8) | rot(0,90,0) | move(0.72,0,0.25)
+  | smooth(40) | mat("wood", color=(0.72,0.48,0.28), roughness=0.75)
+bottle__scroll = cyl(0.1,0.6,segs=6) | rot(0,90,0) | move(-0.2,0,0.2)
+  | smooth(40) | mat("cream", color=(1,0.95,0.75), roughness=0.6)

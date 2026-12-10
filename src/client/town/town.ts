@@ -10,8 +10,10 @@
 //   town.spawnCar(color)       a car of your own in front of you; town.vehicles has the rest
 //   town.tv                    Wobble TV at the back of the Bluff Café (tv/)
 
+import { phoneStore } from '../state/phone';
 import * as THREE from 'three';
 import { CameraRig } from '../engine/camera';
+import { InstanceCuller } from '../engine/instcull';
 import { Character } from '../engine/character';
 import { JUMP, SPRINT, STAMINA_REFILL, STAMINA_RUN, STAMINA_WAIT, WALK } from '../engine/constants';
 import { activePowers, powersStore } from '../state/powers';
@@ -111,6 +113,8 @@ export class TownScene implements Scene {
     private built = false;
     private boxes: THREE.LineSegments | null = null;
     private ray = new THREE.Raycaster();
+    /** the town's big instanced props, drawn only where you can see them */
+    readonly culler = new InstanceCuller();
     private builders: ((c: TownBuildContext) => void)[] = [];
     private ctx!: TownBuildContext;
     private sky: Sky;
@@ -195,8 +199,9 @@ export class TownScene implements Scene {
         this.me.emote = null;
     }
 
-    /** spawn a car of your own in front of you (one of CAR_COLORS, or any '#rrggbb'); everyone online sees it */
-    spawnCar(color?: string): boolean { return !!(this.built && !this.takeover && this.vehicles.spawnCar(color)); }
+    /** spawn a car of your own in front of you (one of CAR_COLORS, or any '#rrggbb'; model: a Wobble Kart car's id, else
+     *  the town car); everyone online sees it */
+    spawnCar(color?: string, model: string | null = null): boolean { return !!(this.built && !this.takeover && this.vehicles.spawnCar(color, model)); }
 
     /** climb into the plane at the airfield (as if you'd pressed E by it) */
     boardPlane(): void { if (this.built && !this.takeover) this.vehicles.boardPlane(); }
@@ -278,6 +283,8 @@ export class TownScene implements Scene {
             },
             addSeat: (x, y, z, yaw, label = 'Bench') => { const s: Seat = { x, y, z, yaw, label, by: null }; this.seats.push(s); return s; },
             addInteractable: (i) => this.addInteractable(i),
+            cull: (im, far) => this.culler.add(im, far),
+            uncull: (im) => this.culler.remove(im),
             addMesh: (m) => { this.scene.add(m); if (!(m as unknown as THREE.InstancedMesh).isInstancedMesh && m.matrixAutoUpdate) { m.updateMatrix(); } return m; },
         };
         this.layout = buildTown(this.ctx, (id) => this.gameSpot(id));
@@ -395,7 +402,7 @@ export class TownScene implements Scene {
         if (!this.built) return null;
         const me = this.me, o = this.local;
         if (!me.dead && this.vehicles.localState(o)) return o;
-        o.x = me.x; o.y = me.y; o.z = me.z; o.yaw = me.yaw; o.st = me.dead ? 'dead' : me.state as MoveState;
+        o.x = me.x; o.y = me.y; o.z = me.z; o.yaw = me.yaw; o.st = me.dead ? 'dead' : me.state as MoveState; o.held = me.held;
         o.veh = -1; o.seat = 0; o.spd = 0; o.pitch = 0; o.roll = 0;
         return o;
     }
@@ -466,6 +473,8 @@ export class TownScene implements Scene {
         this.vehicles.frame(now, dt, alpha);
         this.remotes.update(now, dt, t);
         me.hidden = !this.vehicles.active && (this.rig.first || !!this.takeover?.hideMe);
+        // the phone in my hand while it's out (others see it through my movement frames)
+        me.held = phoneStore.getState().out && !this.takeover && !this.vehicles.active ? 1 : 0;
         me.animate(dt, t, alpha);
         // admin size (only drawn on this screen)
         const size = this.takeover || this.vehicles.active ? 1 : activePowers().size;
@@ -484,6 +493,7 @@ export class TownScene implements Scene {
         // sky, sun, glow
         this.day.apply(this.feet.copy(me.av.root.position));
         this.sky.follow(this.camera);
+        this.culler.update(this.camera, this.feet, dt);
         this.fx.update(dt);
         // the TV runs only while it's near and on screen
         this.tv.frame(dt);

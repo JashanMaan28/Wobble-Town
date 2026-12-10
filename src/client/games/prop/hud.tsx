@@ -124,7 +124,7 @@ function Blind() {
         <div key={n} className="prop-blind-n wk-num">{n}</div>
         <div className="prop-blind-card wk-panel">
             <div className="wk-sash wk-sash--tang"><Icon raw={PI.hide} />No peeking!</div>
-            <div className="prop-blind-s">The hiders are turning into props. The staff room opens when the timer runs out.</div>
+            <div className="prop-blind-s">The hiders are turning into props. Your door opens when the timer runs out.</div>
             <div className="prop-blind-tip"><b>Tip:</b> props that move, sit in odd places, or don't match their neighbours are suspicious. Hitting a real prop costs you health.</div>
         </div>
     </div>;

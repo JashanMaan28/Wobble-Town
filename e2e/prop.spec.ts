@@ -79,12 +79,12 @@ test.describe.configure({ mode: 'serial' });
 
 test('town: the Prop Hunt stall opens the Prop Hunt lobby', async ({ browser }) => {
     const a = await open(browser);
-    await a.evaluate(() => (window as any).__wt.town.teleport(-170, 0.5, -36, 0));
+    await a.evaluate(() => (window as any).__wt.town.teleport(-15, 0.5, 338, 0));
     await a.waitForTimeout(500);
     await expect(a.locator('.wt-prompt .obj')).toHaveText('Prop Hunt');
     await a.keyboard.press('KeyE');
     await expect.poll(() => a.evaluate(() => (window as any).__game.getState().lobby)).toBe('prop');
-    await a.evaluate(() => { const w = (window as any).__wt; w.town.teleport(-170, 0.5, -14, 0); w.town.rig.yaw = 0; w.town.rig.pitch = 0.15; w.town.rig.distT = 22; w.town.rig.snap?.(); (window as any).__game.setState({ lobby: null }); });
+    await a.evaluate(() => { const w = (window as any).__wt; w.town.teleport(-15, 0.5, 358, 0); w.town.rig.yaw = 0; w.town.rig.pitch = 0.15; w.town.rig.distT = 22; w.town.rig.snap?.(); (window as any).__game.setState({ lobby: null }); });
     await a.waitForTimeout(800);
     await shot(a, 'town-stall');
     expect(errorsOf(a)).toEqual([]);

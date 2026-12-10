@@ -1,0 +1,10 @@
+# Wobble Kart prop (Sunburn Shores): a striped beach hut 4 x 4, 5 tall to the ridge: white walls with blue
+# stripes, a yellow door on -Y and a red gable roof (ridge along Y).
+units("m")
+hut__walls = box(4,4,3.4) | align_z0(0.2) | add(extrude2d([(-2,3.6),(2,3.6),(0,4.6)], -2, 2) | rot(90,0,0) | move(0,0,0)) | flat() | mat("hut_white", color=(0.98,0.97,0.94), roughness=0.6)
+hut__base = box(4.4,4.4,0.2) | align_z0(0) | flat() | mat("hut_deck", color=(0.72,0.52,0.32), roughness=0.85)
+_sf = box(0.5,0.06,3.4) | align_z0(0.2)
+_ss = box(0.06,0.5,3.4) | align_z0(0.2)
+hut__stripes = [_sf | move(-1.65,-2.02,0), _sf | move(-0.98,-2.02,0), _sf | move(0.98,-2.02,0), _sf | move(1.65,-2.02,0)] | add([_ss | move(2.02,-1.25,0), _ss | move(2.02,-0.25,0), _ss | move(2.02,0.75,0), _ss | move(2.02,1.75,0)]) | add([_ss | move(-2.02,-1.25,0), _ss | move(-2.02,-0.25,0), _ss | move(-2.02,0.75,0), _ss | move(-2.02,1.75,0)]) | flat() | mat("hut_blue", color=(0.2,0.55,0.95), roughness=0.6)
+hut__roof = extrude2d([(-2.45,3.45),(-2.1,3.45),(0,4.6),(2.1,3.45),(2.45,3.45),(0,5.0)], -2.3, 2.3) | rot(90,0,0) | flat() | mat("hut_roof", color=(0.92,0.25,0.22), roughness=0.6)
+hut__door = box(1.4,0.1,2.4) | align_z0(0.2) | move(0,-2.03,0) | flat() | mat("hut_door", color=(1,0.8,0.15), roughness=0.5)

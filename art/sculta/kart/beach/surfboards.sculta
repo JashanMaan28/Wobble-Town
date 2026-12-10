@@ -1,0 +1,8 @@
+# Wobble Kart prop (Sunburn Shores): a wooden rack with three colourful surfboards (2.6 long) leaning back on it;
+# the rack is 3.6 wide (X), the boards face -Y.
+units("m")
+_b = extrude2d([(0,-0.18),(0.35,-0.3),(1.7,-0.31),(2.3,-0.18),(2.6,0),(2.3,0.18),(1.7,0.31),(0.35,0.3),(0,0.18)], -0.05, 0.05) | rot(0,-90,0) | rot(0,0,90) | rot(-14,0,0)
+surfboards__pink = _b | rot(0,0,-4) | move(-1.0,0,0.02) | flat() | mat("surf_pink", color=(1,0.4,0.6), roughness=0.35)
+surfboards__yellow = _b | move(0,0.05,0.02) | flat() | mat("surf_yellow", color=(1,0.85,0.2), roughness=0.35)
+surfboards__cyan = _b | rot(0,0,5) | move(1.0,0,0.02) | flat() | mat("surf_cyan", color=(0.15,0.8,0.85), roughness=0.35)
+surfboards__rack = box(3.3,0.2,0.18) | move(0,0.62,2.05) | add(box(0.18,0.18,2.2) | align_z0(0) | move(1.75,0.62,0)) | add(box(0.18,0.18,2.2) | align_z0(0) | move(-1.75,0.62,0)) | flat() | mat("surf_rack", color=(0.62,0.42,0.25), roughness=0.85)

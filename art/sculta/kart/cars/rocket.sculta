@@ -1,0 +1,55 @@
+# Star Rocket: a hover rocket kart. A sleek pointed fuselage with an open cockpit behind a curved glass windscreen,
+# a tail fin and swept winglets, twin chrome jet nozzles with glowing cores, a white star on each side and four
+# glowing hover pods under the corners instead of wheels (it floats: the pods' undersides sit at z = 0.3).
+# Z up, nose toward -Y, middle of the pods near y = 0. Seat point S = (0, 0.6, 1.6).
+units("m")
+Sy = 0.6
+Sz = 1.6
+_driver = [box(1.24,0.62,1.24) | move(0,Sy,Sz+1.86), box(0.8,0.8,0.8) | move(0,Sy,Sz+2.9), box(1.0,1.3,0.5) | move(0,Sy-0.8,Sz+1.1)]
+PX = 1.8
+FY = -2.9
+RY = 2.75
+
+# fuselage: a revolved profile laid along Y and flattened, cockpit scooped out; tail fin and winglets
+_fusraw = revolve([(0,-4.75),(0.45,-4.45),(0.9,-3.7),(1.2,-2.6),(1.35,-1.0),(1.35,2.4),(1.22,3.9),(1.05,4.15),(0,4.2)], segs=14)
+  | rot(-90,0,0) | scale(1.15,1,0.75)
+_fus = _fusraw | move(0,0,1.5) | cut(box(2.2,2.9,2.0) | bevel(vertical,0.5) | move(0,0.25,2.9))
+_fin = extrude2d([(2.1,2.0),(4.0,2.0),(4.45,3.7),(3.75,3.7)], -0.09, 0.09) | rot(90,0,0) | rot(0,0,90) | bevel(sharp,0.04)
+_wing = extrude2d([(1.2,1.6),(2.5,3.3),(2.5,4.15),(1.2,4.15)], 1.05, 1.2) | bevel(sharp,0.04)
+_pod = cyl(0.72,0.5,segs=14) | bevel(top_rim,0.15) | align_z0(0.5)
+_pods = [_pod | move((1-2*(k%2))*PX,FY+(k-k%2)/2*(RY-FY),0) for k in range(4)]
+_struts = [box(0.9,0.5,0.3) | bevel(sharp,0.1) | move((1-2*(k%2))*1.3,FY+(k-k%2)/2*(RY-FY),1.05) for k in range(4)]
+rocket__paint = union([_fus,_fin,_wing,_wing | mirror(x)]) | add(_pods) | add(_struts) | flat() | mat("paint", color=(0.93,0.25,0.48), roughness=0.3, metallic=0.3)
+
+# a curved windscreen: the front of a thin revolved bubble
+_bub = revolve([(0,0.95),(0.55,0.9),(0.8,0.72),(0.93,0.42),(0.95,0.0),(1.0,0.0),(0.98,0.44),(0.84,0.76),(0.58,0.95),(0,1.0)], segs=18)
+rocket__glass = _bub | scale(1.25,1.4,1.4) | move(0,-0.9,1.9) | intersect(box(3.0,1.6,3.0) | move(0,-1.95,3.3)) | smooth(60) | mat("glass", color=(0.6,0.85,1,0.45), alpha=0.45, roughness=0.1)
+
+# twin chrome nozzles (outlets at y = 4.85) in a nacelle
+_noz = cone(0.45,0.74,0.95,segs=16) | cut(cone(0.3,0.6,0.99,segs=16)) | rot(-90,0,0)
+rocket__chrome = _noz | move(0.9,4.4,1.45) | add(_noz | move(-0.9,4.4,1.45)) | flat() | mat("chrome", color=(0.88,0.9,0.93), metallic=0.9, roughness=0.25)
+_nac = box(3.0,1.2,1.2) | bevel(sharp,0.3) | move(0,3.75,1.45)
+
+# glow: the four pads, the nozzle cores and rings
+_pad = cyl(0.58,0.2,segs=14) | align_z0(0.3)
+rocket__glow = [_pad | move((1-2*(k%2))*PX,FY+(k-k%2)/2*(RY-FY),0) for k in range(4)]
+  | add([cyl(0.45,0.08,segs=14,axis=y) | move((1-2*k)*0.9,4.0,1.45) for k in range(2)])
+  | add([torus(0.5,0.06,segs=14,rings=4) | rot(90,0,0) | move((1-2*k)*0.9,4.6,1.45) for k in range(2)])
+  | flat() | mat("glow", color=(0.5,0.95,1), emissive=(0.3,0.9,1))
+
+# trim: nacelle, cockpit dash, steering yoke, pod skirts
+_dash = box(1.9,0.5,0.4) | bevel(sharp,0.12) | move(0,-1.15,2.35)
+_yoke = box(0.9,0.12,0.14) | add(box(0.14,0.12,0.45) | move(0.4,0,0.15)) | add(box(0.14,0.12,0.45) | move(-0.4,0,0.15)) | rot(-25,0,0) | move(0,-0.7,2.85)
+_col = tube([(0,-1.1,2.45),(0,-0.72,2.8)], r=0.07, segs=6)
+_skirt = [cyl(0.75,0.12,segs=14) | align_z0(0.45) | move((1-2*(k%2))*PX,FY+(k-k%2)/2*(RY-FY),0) for k in range(4)]
+rocket__trim = union([_nac,_dash,_yoke,_col]) | add(_skirt) | flat() | mat("trim", color=(0.14,0.15,0.17), roughness=0.55, metallic=0.3)
+
+rocket__light = [cyl(0.24,0.14,segs=12,axis=y) | rot(-10,0,0) | move((1-2*k)*0.62,-3.75,1.62) for k in range(2)] | flat() | mat("light", color=(1,0.97,0.85), emissive=(1,0.95,0.8))
+rocket__tail = [box(0.12,0.6,0.3) | move((1-2*k)*1.52,3.95,1.75) for k in range(2)] | flat() | mat("tail", color=(1,0.2,0.2), emissive=(1,0.1,0.1))
+
+# white stars on the sides and a nose band (detail), purple seat (detail2)
+_star = extrude2d([((0.55-0.33*(k%2))*cos((90+k*36)*pi/180), (0.55-0.33*(k%2))*sin((90+k*36)*pi/180)) for k in range(10)], -0.05, 0.05) | rot(0,90,0) | rot(90,0,0)
+rocket__detail = _star | move(1.55,1.2,1.45) | add(_star | move(-1.55,1.2,1.45))
+  | add(_fusraw | scale(1.03,1,1.04) | move(0,0,1.5) | intersect(box(4,0.32,4) | move(0,-3.1,1.5)))
+  | flat() | mat("white", color=(0.97,0.97,0.95), roughness=0.4)
+rocket__detail2 = box(1.4,1.2,0.42) | bevel(sharp,0.13) | move(0,0.65,2.35) | add(box(1.5,0.38,1.7) | bevel(sharp,0.15) | rot(-10,0,0) | move(0,1.15,3.2)) | flat() | mat("seat", color=(0.3,0.15,0.45), roughness=0.7)

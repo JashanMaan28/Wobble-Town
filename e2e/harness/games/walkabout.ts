@@ -81,7 +81,7 @@ const mod: MinigameModule = {
 };
 
 export const def: MinigameDef = {
-    info: GAMES.wings, icon: '🚶', blurb: 'Test game', controls: [['Walk', 'WASD', 'stick']],
+    info: GAMES.smash, icon: '🚶', blurb: 'Test game', controls: [['Walk', 'WASD', 'stick']],
     settings: [{ key: 'size', label: 'Players', type: 'range', min: 1, max: 4, default: 2 }],
     picks: [{ key: 'colour', label: 'Colour', type: 'select', choices: [{ value: 'red', label: 'Red' }, { value: 'blue', label: 'Blue' }], default: 'red' }],
     load: async () => mod,

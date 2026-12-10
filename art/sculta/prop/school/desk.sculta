@@ -1,0 +1,17 @@
+# desk: a school desk with a shelf for books. Prop Hunt, school; 2.8 wide, 2.6 tall, 2 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+desk__top = box(2.8,2,0.15) | bevel(all,0.04,segs=1) | align_z0(0) | move(0,0,2.45)
+  | smooth(40) | mat("lightwood", color=(0.88,0.7,0.48), roughness=0.7)
+desk__metal = cyl(0.07,2.45,segs=6) | align_z0(0) | move(-1.25,-0.85,0)
+  | add(cyl(0.07,2.45,segs=6) | align_z0(0) | move(-1.25,0.85,0))
+  | add(cyl(0.07,2.45,segs=6) | align_z0(0) | move(1.25,-0.85,0))
+  | add(cyl(0.07,2.45,segs=6) | align_z0(0) | move(1.25,0.85,0))
+  | add(box(2.5,1.7,0.08) | align_z0(0) | move(0,0,1.6))
+  | add(box(0.06,1.7,0.8) | align_z0(0) | move(-1.25,0,1.65))
+  | smooth(40) | mat("blue", color=(0.25,0.5,0.95), roughness=0.45)
+desk__books = box(0.5,0.7,0.22) | bevel(all,0.03,segs=1) | align_z0(0) | move(0.4,0.2,1.68)
+  | add(box(0.45,0.65,0.2) | bevel(all,0.03,segs=1) | rot(0,0,10) | align_z0(0) | move(-0.3,0.25,1.68))
+  | smooth(40) | mat("red", color=(0.9,0.22,0.22), roughness=0.45)
+desk__pencil = cyl(0.04,0.6,segs=6) | rot(0,90,0) | move(0.6,-0.6,2.64)
+  | smooth(40) | mat("yellow", color=(1,0.84,0.2), roughness=0.5)

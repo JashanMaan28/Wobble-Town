@@ -6,7 +6,7 @@ import { useStore } from 'zustand';
 import type { App } from '../../app';
 import { hudStore, toast } from '../../state/hud';
 import { accountStore } from '../../state/account';
-import { GAMES, type GameId } from '../../../shared/games';
+import { CASINO_TABLES, GAMES, type GameId } from '../../../shared/games';
 import { gameList } from '../../games/registry';
 import { useApp } from '../app';
 import { uiStore, type TourHi } from '../store';
@@ -24,7 +24,7 @@ function steps(app: App, touch: boolean, guest: boolean): Step[] {
     const me = (): V => ({ x: app.town.me.x, y: app.town.me.y, z: app.town.me.z });
     const spot = (g: GameId) => () => gameSpot(app, g);
     const cp = app.town.layout?.checkpoints.obby;
-    const shown = new Set<GameId>(['strike', 'soccer', 'kart']);
+    const shown = new Set<GameId>(['soccer', 'kart', ...CASINO_TABLES]);
     const list: Step[] = [
         { at: me, orbit: true, h: 'Welcome to Wobble Town!', p: 'This is a quick tour of the town. It takes about a minute, and you can skip it any time.' },
         {
@@ -32,8 +32,9 @@ function steps(app: App, touch: boolean, guest: boolean): Step[] {
                 ? 'Drag your left thumb to walk and the big arrow to jump. Drag anywhere else to look around. Walk up to things and tap the hand (or the prompt) to use them.'
                 : <><K k="W" /><K k="A" /><K k="S" /><K k="D" /> to walk, <K k="Space" /> to jump, hold <K k="Shift" /> to sprint. Right-drag (or the arrow keys) turns the camera, and <K k="Ctrl" /> locks it behind you. Walk up to things and press <K k="E" />.</>,
         },
-        { at: me, orbit: true, hi: 'games', h: 'Every game in one place', p: <>The <b>Games</b> button{touch ? '' : <> (or <K k="G" />)</>} lists every minigame: open a lobby, join your friends, watch a match, or play solo against bots.</> },
-        { at: () => spot('strike')() ?? spot('soccer')(), h: 'The arcades', p: <><b>Wobble Strike</b> is in the Pixel Arcade on the shopping street, and <b>Wobbly Soccer</b> has its own arcade by the sports courts.</> },
+        { at: me, orbit: true, hi: 'games', h: 'Your phone', p: <>Take out your <b>phone</b> from the slot at the bottom{touch ? '' : <> (or <K k="P" />)</>}. Its apps do everything: <b>Games</b>{touch ? '' : <> (<K k="G" />)</>} lists every minigame, and there's the <b>Map</b>{touch ? '' : <> (<K k="M" />)</>}, cars, emotes and a daily reward.</> },
+        { at: spot('soccer'), h: 'The Soccer Arcade', p: <><b>Wobbly Soccer</b> has its own arcade by the sports courts: charge your jump and head the ball in.</> },
+        { at: spot('blackjack'), h: 'The Wobble Casino', p: <>Blackjack, Hold'em, roulette, slots and Plinko under one roof. Swap Wobux for credits with the cashier (you need an account).</> },
         { at: spot('kart'), h: 'The race track', p: <>Walk through the start arch for <b>Wobble Kart</b>: drift through the corners to charge up boosts.</> },
     ];
     for (const def of gameList()) {
@@ -43,7 +44,7 @@ function steps(app: App, touch: boolean, guest: boolean): Step[] {
     }
     list.push(
         { at: () => (cp ? { x: cp.x, y: cp.y, z: cp.z } : null), h: 'The Obby', p: 'A parkour course over lava, with checkpoints along the way. How far can you get?' },
-        { at: me, orbit: true, hi: 'avatar', h: 'Make it yours', p: <>The <b>Locker</b> button changes your look: hair, hats, shirts and more.</> },
+        { at: me, orbit: true, hi: 'avatar', h: 'Make it yours', p: <>The <b>Locker</b> app on your phone changes your look: hair, hats, shirts and more.</> },
         {
             at: me, orbit: true, hi: 'menu', h: 'The pause menu',
             p: <>{touch ? 'The menu button' : <K k="Esc" />} pauses: people, friends, <b>leaderboards</b>, your account and settings.{guest && <> You're a <b>guest</b> right now: make a free account there to chat, pick a name, add friends and save your progress.</>}</>,

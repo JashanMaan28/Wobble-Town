@@ -74,6 +74,9 @@ coral_lagoon__col_11 = colat(50, 23.5, 2.6, 2.6, 2.8) | mat("collider", color=(1
 coral_lagoon__col_12 = colat(120, 23.5, 2.6, 2.6, 2.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 coral_lagoon__col_13 = colat(232, 23.5, 2.6, 2.6, 2.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 coral_lagoon__col_14 = colat(325, 23.5, 2.6, 2.6, 2.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+coral_lagoon__col_15 = box(1.48, 1.48, 1.4) | move(7.2, 4.2, -0.9) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+coral_lagoon__col_16 = box(1.41, 1.41, 1.4) | move(-3.5, -5, -0.9) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+coral_lagoon__col_17 = box(1.36, 1.36, 1.4) | move(4.5, -6.5, -0.9) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 
 # ---- platform: a big scallop shell (unit square top at Z = 0) ----
 def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]

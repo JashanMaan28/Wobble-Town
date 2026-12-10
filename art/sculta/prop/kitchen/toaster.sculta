@@ -1,0 +1,12 @@
+# toaster: a chrome toaster with two slices popping up. Prop Hunt, kitchen; 1.5 wide, 1.1 tall, 1 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+toaster__body = box(1.5,1,0.85) | bevel(all,0.2,segs=1) | align_z0(0) | move(0,0,0)
+  | smooth(40) | mat("chrome", color=(0.78,0.8,0.84), roughness=0.3, metallic=0.6)
+toaster__slots = box(1,0.14,0.04) | align_z0(0) | move(0,-0.2,0.83)
+  | add(box(1,0.14,0.04) | align_z0(0) | move(0,0.2,0.83))
+  | add(box(0.12,0.2,0.1) | align_z0(0) | move(0.78,0,0.5))
+  | smooth(40) | mat("black", color=(0.12,0.12,0.14), roughness=0.5)
+toaster__toast = box(0.8,0.1,0.35) | bevel(all,0.04,segs=1) | align_z0(0) | move(0,-0.2,0.75)
+  | add(box(0.8,0.1,0.35) | bevel(all,0.04,segs=1) | align_z0(0) | move(0,0.2,0.75))
+  | smooth(40) | mat("bread", color=(0.85,0.55,0.25), roughness=0.7)

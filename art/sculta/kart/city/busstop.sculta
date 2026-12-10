@@ -1,0 +1,8 @@
+# Wobble Kart prop (Downtown): a bus shelter 6 long (X), 2 deep, 3 tall, open toward -Y: a blue roof on four posts,
+# a glass back panel, a bench, and a round bus-stop sign on the +X end.
+units("m")
+busstop__frame = [box(0.16,0.16,2.75) | align_z0(0) | move(-2.85,-0.8,0), box(0.16,0.16,2.75) | align_z0(0) | move(-2.85,0.85,0)] | add([box(0.16,0.16,2.75) | align_z0(0) | move(2.85,-0.8,0), box(0.16,0.16,2.75) | align_z0(0) | move(2.85,0.85,0)]) | add(box(0.12,0.12,3.3) | align_z0(0) | move(3.35,-0.9,0)) | flat() | mat("bus_frame", color=(0.78,0.8,0.84), metallic=0.6, roughness=0.35)
+busstop__roof = box(6.4,2.4,0.22) | rot(-5,0,0) | move(0,0,2.86) | flat() | mat("bus_roof", color=(0.15,0.45,0.9), roughness=0.45)
+busstop__glass = box(5.5,0.06,2.0) | align_z0(0.5) | move(0,0.85,0) | flat() | mat("bus_glass", color=(0.7,0.9,1.0,0.45), alpha=0.45, metallic=0.3, roughness=0.1)
+busstop__bench = [box(4.0,0.6,0.12) | move(0,0.35,0.6), box(0.12,0.12,0.54) | align_z0(0) | move(-1.7,0.35,0), box(0.12,0.12,0.54) | align_z0(0) | move(1.7,0.35,0)] | flat() | mat("bus_bench", color=(0.95,0.55,0.15), roughness=0.6)
+busstop__sign = cyl(0.42,0.08,segs=8,axis=x) | move(3.35,-0.9,3.1) | flat() | mat("bus_sign", color=(0.15,0.45,0.9), roughness=0.4, emissive=(0.05,0.2,0.5))

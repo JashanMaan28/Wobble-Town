@@ -7,6 +7,7 @@ import { Body } from './body';
 import { HGT, WALK } from './constants';
 import { angLerp, lerp } from './math';
 import { animateAvatar, type AnimState, type Emote } from './avatar/animate';
+import { poseHeld } from './avatar/held';
 import { buildAvatar, disposeAvatar, type AvatarMesh } from './avatar/build';
 import { TALL_HATS, type AvatarConfig } from './avatar/items';
 import { bubbleSprite, disposeSprite, nameTag } from './sprites';
@@ -71,6 +72,8 @@ export class Character {
     /** another player's character: its state and speed come from their game, not from physics */
     netState: AnimState | null = null;
     netSpeed = 0;
+    /** what's in the right hand: 0 nothing, 1 the phone (avatar/held.ts) */
+    held = 0;
     /** hide it (another zone, first person, a minigame took over) */
     hidden = false;
     /** seconds of spawn protection left (minigames) */
@@ -265,6 +268,7 @@ export class Character {
             if (s !== this.lastStep) { this.lastStep = s; this.hooks.step?.(this); }
         }
         animateAvatar(this.av, st, dt, this.phase, hs, t);
+        poseHeld(this.av, this.held, st, dt);
         if (this.tag) this.tag.position.y = this.tagY + Math.min(0, this.av.body.position.y);
         this.render(alpha);
     }

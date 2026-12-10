@@ -1,4 +1,4 @@
-// One Prop Hunt match on screen: its own scene (the Knick-Knack Depot, its light and sky), the players and bots,
+// One Prop Hunt match on screen: its own scene (the map, its light and sky), the players and bots,
 // your controls and camera, the other screens over the mesh, and the HUD store. The rules are in rules.ts, the bots
 // in bots.ts, the map in map.ts; this file ties them to the engine.
 //
@@ -19,11 +19,15 @@ import type { LobbyPlayer, MatchContext } from '../types';
 import { botMove, hiderThink, newBrain, seekerThink, type BotEnt, type BotHost } from './bots';
 import { disposeGroup, gunMesh, outline, PropFx, viewModel } from './fx';
 import { ext, rayObb, wrapAng } from './geom';
-import { BOUNDS, buildDepot, hiderSpawn, seekerSpawn, setPropMatrix, type DepotMap } from './map';
+import { setPropMatrix, type PropMap } from './map';
+import { buildMap } from './maps';
+import type { MapLight } from './maps/kit';
+import { pickMap } from './mapinfo';
+import { catsOf, loadPropModels } from './models';
 import { Nav } from './nav';
 import { ANIMS, decodeStates, emptyState, encodeStates, InterpBuffer, type NetState } from './netcode';
 import { fits, propStep } from './physics';
-import { propMesh, propTypes, type PropType } from './props';
+import { propMesh, type PropType } from './props';
 import {
     buildRoster, CHANGE_CD, FIRE, fmtTime, isSimMsg, LOCK_T, makeEnt, MISS, parseMsg, PropRules, RANGE, REACH, readCfg, readEntry,
     TAUNT_CD, TAUNTS, type OverMsg, type PropCfg, type PropEntry, type PropMsg, type SimMsg,
@@ -34,8 +38,8 @@ import { PI } from './icons';
 import { md, propActions, propHud, propLive, resetPropHud, type BoardRow, type PropHud, type Seg } from './store';
 
 const V = THREE.Vector3;
-/** the depot's light (the old game's PH_LIGHT) */
-const LIGHT = { top: '#5c9fe6', bot: '#dff0ff', gnd: '#7a6a5a', fog: '#d9ebf8', near: 320, far: 1500, sun: '#fff3df', sunInt: 2.3, elev: 1.15, az: 0.7, hemiSky: '#f2f0ff', hemiGnd: '#a08e76', hemi: 1.15, env: 0.8, exposure: 1.0, bloom: [0.22, 1.0] as const };
+/** the depot's light (the old game's PH_LIGHT); other maps change some of it */
+const LIGHT: MapLight = { top: '#5c9fe6', bot: '#dff0ff', gnd: '#7a6a5a', fog: '#d9ebf8', near: 320, far: 1500, sun: '#fff3df', sunInt: 2.3, elev: 1.15, az: 0.7, hemiSky: '#f2f0ff', hemiGnd: '#a08e76', hemi: 1.15, env: 0.8, exposure: 1.0, bloom: [0.22, 1.0] as const };
 /** send states every this many steps (20 a second) */
 const SEND_EVERY = 3;
 /** online, the results stay up this long before everyone goes back */
@@ -70,7 +74,9 @@ export class PropMatch implements Scene, BotHost {
     readonly camera = new THREE.PerspectiveCamera(75, 1, 0.1, 2000);
     readonly world = new World();
     readonly types: PropType[];
-    readonly map: DepotMap;
+    readonly map: PropMap;
+    /** this map's light */
+    private L: MapLight;
     readonly cfg: PropCfg;
     rules!: PropRules;
     ents: Ent[] = [];
@@ -82,6 +88,8 @@ export class PropMatch implements Scene, BotHost {
     private sun = new THREE.DirectionalLight(LIGHT.sun, LIGHT.sunInt);
     private hemi = new THREE.HemisphereLight(LIGHT.hemiSky, LIGHT.hemiGnd, LIGHT.hemi);
     private fog = new THREE.Fog(LIGHT.fog, LIGHT.near, LIGHT.far);
+    /** the seekers' shutter: how far open it's drawn (0..1) */
+    private shutK = 0;
     private env: THREE.WebGLRenderTarget | null = null;
     private fx: PropFx;
     private snd: PropSound | null = null;
@@ -134,10 +142,16 @@ export class PropMatch implements Scene, BotHost {
     constructor(readonly ctx: MatchContext) {
         this.cfg = readCfg(ctx.cfg);
         this.rnd = seededRng((ctx.seed ^ 0x2c1b3c6d) >>> 0 || 1);
-        this.types = propTypes();
         const lite = ctx.engine.quality === 'low';
-        this.map = buildDepot(this.world, this.lib, this.types, lite);
+        const built = buildMap(pickMap(this.cfg.map, ctx.seed), this.world, this.lib, lite);
+        this.types = built.types; this.map = built.map;
+        this.L = { ...LIGHT, ...this.map.light };
+        this.sun.color.set(this.L.sun); this.sun.intensity = this.L.sunInt;
+        this.fog.near = this.L.near; this.fog.far = this.L.far;
         this.scene.add(this.map.group);
+        // the map's modelled props: stand-ins until their files arrive
+        const cats = catsOf(this.types);
+        if (cats.length) void loadPropModels(cats).then((ids) => this.modelsArrived(ids));
         this.scene.fog = this.fog;
         this.scene.add(this.hemi, this.sun, this.sun.target);
         this.sun.castShadow = true;
@@ -159,7 +173,17 @@ export class PropMatch implements Scene, BotHost {
     get online(): boolean { return !!this.ctx.mesh; }
     get watching(): boolean { return this.ctx.watching; }
     isSim(): boolean { return !this.watching && this.ctx.isSim(); }
-    nav(): Nav { return this.navGrid ??= new Nav(this.world, this.map.shutter); }
+    nav(): Nav { return this.navGrid ??= new Nav(this.world, this.map.shutter, this.map.bounds, this.map.navTop); }
+
+    /** models came in for these prop ids: draw them instead of their stand-ins */
+    private modelsArrived(ids: string[]): void {
+        if (this.disposed || !ids.length) return;
+        this.types.forEach((T, t) => {
+            if (!ids.includes(T.id)) return;
+            const im = this.map.inst[t]; if (im) im.geometry = T.g;
+            for (const e of this.ents) if (e.prop === t && e.mesh) e.mesh.geometry = T.g;
+        });
+    }
 
     // ---------- the players ----------
     private newMatch(): void {
@@ -187,16 +211,16 @@ export class PropMatch implements Scene, BotHost {
         e.ch.dispose();
     }
 
-    /** spawn spots: hiders in the front hall, seekers in the staff room */
+    /** spawn spots: hiders in one place, seekers in their waiting room */
     private spawnOf(e: Ent): [number, number, number] {
         const same = this.ents.filter((o) => !o.gone && o.role === e.role), k = Math.max(0, same.indexOf(e));
-        return e.role === 'seeker' ? seekerSpawn(k) : hiderSpawn(k);
+        return e.role === 'seeker' ? this.map.seekerSpawn(k) : this.map.hiderSpawn(k);
     }
 
     private place(e: Ent): void {
-        const [x, y, z] = this.spawnOf(e), yaw = e.role === 'seeker' ? Math.PI / 2 : Math.PI;
+        const [x, y, z] = this.spawnOf(e), yaw = e.role === 'seeker' ? this.map.seekerYaw : this.map.hiderYaw;
         e.ch.place(x, y, z, yaw); e.pyaw = yaw; e.lp.set(x, y, z);
-        if (e.mine) { this.cam.yaw = e.role === 'seeker' ? -Math.PI / 2 : 0; this.cam.pitch = e.role === 'seeker' ? 0.05 : 0.3; this.cam.target.set(x, y + EYE, z); }
+        if (e.mine) { this.cam.yaw = yaw - Math.PI; this.cam.pitch = e.role === 'seeker' ? 0.05 : 0.3; this.cam.target.set(x, y + EYE, z); }
     }
 
     private posOf(e: Ent): THREE.Vector3 { return new V(e.ch.body.x, e.ch.body.y, e.ch.body.z); }
@@ -206,7 +230,7 @@ export class PropMatch implements Scene, BotHost {
         if (e.prop === t && (t < 0 || e.mesh)) return;
         const was = e.prop; e.prop = t;
         if (e.mesh) { e.mesh.removeFromParent(); e.mesh = null; }
-        if (t >= 0) { e.mesh = propMesh(t); e.mesh.position.copy(e.ch.av.root.position); e.mesh.rotation.y = e.pyaw; this.scene.add(e.mesh); }
+        if (t >= 0) { e.mesh = propMesh(t, this.types); e.mesh.position.copy(e.ch.av.root.position); e.mesh.rotation.y = e.pyaw; this.scene.add(e.mesh); }
         if (was !== t && this.started) this.poof(e);
     }
 
@@ -412,7 +436,7 @@ export class PropMatch implements Scene, BotHost {
                 this.shutter(false);
                 const r = this.me?.role;
                 if (!this.me) this.banner(`ROUND ${m.n}`, 'The hiders are turning into props…', 2.5);
-                else if (r === 'seeker') this.banner(`ROUND ${m.n} · YOU SEEK`, 'Wait in the staff room while the hiders hide…', 3);
+                else if (r === 'seeker') this.banner(`ROUND ${m.n} · YOU SEEK`, 'Wait in the seekers\' room while the hiders hide…', 3);
                 else this.banner(`ROUND ${m.n} · YOU HIDE`, this.touch ? 'Aim at a prop and tap {become} to become it' : 'Aim at a prop and press [E] to become it', 3.5);
                 this.engine?.sound.spawn();
                 break;
@@ -474,7 +498,7 @@ export class PropMatch implements Scene, BotHost {
             this.map.props.forEach((p, i) => { const dd = (p.x - b.x) ** 2 + (p.z - b.z) ** 2 + ((p.y - b.y) * 4) ** 2; if (dd < bd && this.types[p.t]!.h < 4.5) { bd = dd; best = i; } });
             e.changeCd = 0;
             const p = this.map.props[best];
-            if (!(p && this.become(e, p.t, p.yaw))) { e.changeCd = 0; this.become(e, this.types.findIndex((t) => t.id === 'mug'), 0); }
+            if (!(p && this.become(e, p.t, p.yaw))) { e.changeCd = 0; this.become(e, this.map.fallback, 0); }
             if (e.mine) toast("Time's up: you were turned into the nearest prop!", 2600);
         }
         const r = this.me?.role;
@@ -525,9 +549,9 @@ export class PropMatch implements Scene, BotHost {
 
     private shutter(open: boolean, instant = false): void {
         this.shutterOpen = open;
-        const s = this.map.shutter;
-        if (open) { s.y0 = 60; s.y1 = 61; } else { s.y0 = 0; s.y1 = 12; }
-        if (instant) this.map.shutterMesh.position.y = open ? 17.6 : 6;
+        const s = this.map.shutter, [y0, y1] = this.map.shutterSpan;
+        if (open) { s.y0 = 60; s.y1 = 61; } else { s.y0 = y0; s.y1 = y1; }
+        if (instant) { this.shutK = open ? 1 : 0; this.map.setShutter(this.shutK); }
         else if (this.started) this.snd?.shutter(this.map.shutterMesh.position);
     }
 
@@ -578,7 +602,7 @@ export class PropMatch implements Scene, BotHost {
         propActions.leave = () => this.ctx.leave();
         propActions.watchNext = (d) => this.specNext(d);
         propHud.setState({ on: true, watching: this.watching, touch: engine.input.touch.visible });
-        if (this.watching) { this.spec.free = true; this.spec.pos.set(-30, 30, 70); this.cam.yaw = 0; this.cam.pitch = 0.45; }
+        if (this.watching) { this.spec.free = true; this.spec.pos.set(...this.map.view); this.cam.yaw = 0; this.cam.pitch = 0.45; }
     }
 
     exit(): void { this.unbind(); }
@@ -610,11 +634,11 @@ export class PropMatch implements Scene, BotHost {
         const sz = spec.shadowSize;
         if (this.sun.shadow.mapSize.x !== sz) { this.sun.shadow.mapSize.set(sz, sz); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
         const k = spec.shadows ? 1 : 0.7;   // low: a shorter draw distance
-        this.fog.near = LIGHT.near * k; this.fog.far = LIGHT.far * k;
+        this.fog.near = this.L.near * k; this.fog.far = this.L.far * k;
     }
 
-    bloom(): readonly [number, number] { return LIGHT.bloom; }
-    exposure(): number { return LIGHT.exposure; }
+    bloom(): readonly [number, number] { return this.L.bloom; }
+    exposure(): number { return this.L.exposure; }
 
     resetCharacter(): void {
         // unstick: hop to the nearest walkable spot
@@ -625,7 +649,7 @@ export class PropMatch implements Scene, BotHost {
     }
 
     private makeEnv(renderer: THREE.WebGLRenderer): void {
-        const L = LIGHT, es = new THREE.Scene();
+        const L = this.L, es = new THREE.Scene();
         const skyM = new THREE.ShaderMaterial({
             side: THREE.BackSide, depthWrite: false,
             uniforms: { top: { value: new THREE.Color(L.top).multiplyScalar(L.env) }, bot: { value: new THREE.Color(L.bot).multiplyScalar(L.env) }, gnd: { value: new THREE.Color(L.gnd).multiplyScalar(L.env) } },
@@ -640,10 +664,10 @@ export class PropMatch implements Scene, BotHost {
         for (const p of [sky, sun]) { p.geometry.dispose(); (p.material as THREE.Material).dispose(); }
     }
 
-    private sunDir(): THREE.Vector3 { const e = LIGHT.elev; return new V(Math.cos(LIGHT.az) * Math.cos(e), Math.sin(e), Math.sin(LIGHT.az) * Math.cos(e)).normalize(); }
+    private sunDir(): THREE.Vector3 { const L = this.L, e = L.elev; return new V(Math.cos(L.az) * Math.cos(e), Math.sin(e), Math.sin(L.az) * Math.cos(e)).normalize(); }
 
     private applyLight(): void {
-        const L = LIGHT, sd = this.sunDir(), focus = this.me ? this.posOf(this.me) : this.cam.target;
+        const L = this.L, sd = this.sunDir(), focus = this.me ? this.posOf(this.me) : this.cam.target;
         this.sky.top.set(L.top); this.sky.bottom.set(L.bot);
         this.fog.color.set(L.fog);
         this.sun.position.copy(focus).addScaledVector(sd, 200); this.sun.target.position.copy(focus);
@@ -758,7 +782,7 @@ export class PropMatch implements Scene, BotHost {
     private stepMe(dt: number): void {
         const e = this.me; if (!e || e.gone) return;
         const inp = this.engine!.input, R = this.rules, b = e.ch.body;
-        b.x = clamp(b.x, BOUNDS.x0, BOUNDS.x1); b.z = clamp(b.z, BOUNDS.z0, BOUNDS.z1);   // never outside the map
+        const B = this.map.bounds; b.x = clamp(b.x, B.x0, B.x1); b.z = clamp(b.z, B.z0, B.z1);   // never outside the map
         if (e.role !== 'hider') this.peek = false;
         if (e.role === 'spec' || this.peek) { b.vx = b.vz = 0; this.freeFly(dt); return; }
         const frozen = R.phase === 'over' || (e.role === 'seeker' && R.phase === 'hide') || e.stunT > 0;
@@ -860,7 +884,8 @@ export class PropMatch implements Scene, BotHost {
             this.setGun(e, e.role === 'seeker' && !e.mine);
         }
         for (const p of this.map.props) if (p.wob > 0) { p.wob = Math.max(0, p.wob - dt * 2.5); setPropMatrix(p, this.map.inst[p.t]!, this.time); }
-        const sm = this.map.shutterMesh; sm.position.y = lerp(sm.position.y, this.shutterOpen ? 17.6 : 6, Math.min(1, dt * 2.2));
+        const shut = this.shutterOpen ? 1 : 0;
+        if (this.shutK !== shut) { this.shutK = Math.abs(shut - this.shutK) < 0.002 ? shut : lerp(this.shutK, shut, Math.min(1, dt * 2.2)); this.map.setShutter(this.shutK); }
         this.fx.update(dt);
         this.updateCamera(dt);
         this.sky.follow(this.camera);

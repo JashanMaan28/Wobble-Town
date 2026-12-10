@@ -47,7 +47,7 @@ class LiveChannel implements TvChannel {
             panel(g, k, 36, y, W - 72, 52, picked ? k.leaf : k.plate, 16, 4);
             // the game's sticker in a glossy round badge
             panel(g, k, 46, y + 5, 42, 42, picked ? k.white : k.sky, 21, 3);
-            icon(g, k, LIVE_ICON[r.g], 67, y + 26, 30, picked ? k.leaf : k.white);
+            icon(g, k, LIVE_ICON[r.g]!, 67, y + 26, 30, picked ? k.leaf : k.white);
             text(g, k, GAMES[r.g].name.toUpperCase(), 102, y + 17, 21, k.white);
             let who = r.members.slice(0, 4).map((id) => net!.nameOf(id)).join(', ') + (r.members.length > 4 ? ` +${r.members.length - 4}` : '');
             if (who.length > 58) who = who.slice(0, 56) + '…';

@@ -16,9 +16,9 @@ for (const id of GAME_IDS) {
     if (def) GAME_DEFS[id] = def;
 }
 
-/** the games that exist so far, in menu order */
-export const gameList = (): MinigameDef[] => GAME_IDS.map((id) => GAME_DEFS[id]).filter((d): d is MinigameDef => !!d);
-export const gameDef = (g: GameId): MinigameDef | null => GAME_DEFS[g] ?? null;
+/** the games people can play, in menu order (shelved games keep their code but aren't listed, built in town or opened) */
+export const gameList = (): MinigameDef[] => GAME_IDS.map((id) => GAME_DEFS[id]).filter((d): d is MinigameDef => !!d && !d.info.shelved);
+export const gameDef = (g: GameId): MinigameDef | null => { const d = GAME_DEFS[g]; return d && !d.info.shelved ? d : null; };
 
 /** a setting's or pick's starting values */
 export function defaults(options: MinigameDef['settings']): Record<string, string | number | boolean> {

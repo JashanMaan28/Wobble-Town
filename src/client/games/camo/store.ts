@@ -12,7 +12,10 @@ export interface PaintPanel {
     col: string;
     /** colours picked lately */
     sw: string[];
+    /** the tool in the mirror (TOOLS in constants: three brushes, then a side, then a whole part) */
     bsize: number;
+    /** there's a stroke or a fill to undo */
+    canUndo: boolean;
     body: BodyId;
     /** body types can change (until the hunt starts) */
     canBody: boolean;
@@ -65,7 +68,14 @@ export interface CamoActions {
     color(hex: string, add?: boolean): void;
     /** the picker: hue / saturation / value; done = the finger or button came up (add it to the recent colours) */
     hsv(h: number, s: number, v: number, done: boolean): void;
+    /** pick a tool (TOOLS in constants) */
     brush(i: number): void;
+    /** paint a group of body parts (GROUPS in constants) with the brush colour */
+    group(g: number): void;
+    /** take back the last stroke or fill */
+    undo(): void;
+    /** copy the colour of what I'm standing next to (the wall at my back, else beside me, else the floor) */
+    near(): void;
     body(b: BodyId): void;
     pose(p: PoseId): void;
     toggleList(): void;
@@ -83,7 +93,7 @@ export const initialHud = (): CamoHud => ({
 export const camoHud = createStore<CamoHud>(initialHud);
 export const camoLive: CamoLive = { tipX: 0, tipY: 0 };
 const noop = () => {};
-export const camoActions: CamoActions = { color: noop, hsv: noop, brush: noop, body: noop, pose: noop, toggleList: noop, lockMouse: noop, main: noop, alt: noop, leave: noop };
+export const camoActions: CamoActions = { color: noop, hsv: noop, brush: noop, group: noop, undo: noop, near: noop, body: noop, pose: noop, toggleList: noop, lockMouse: noop, main: noop, alt: noop, leave: noop };
 export function resetCamoHud(): void {
     camoHud.setState(initialHud(), true);
     for (const k of Object.keys(camoActions) as (keyof CamoActions)[]) camoActions[k] = noop;

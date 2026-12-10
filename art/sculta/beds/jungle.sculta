@@ -1,0 +1,42 @@
+# Mushroom Jungle's backdrop: a jungle floor far below, giant blocky jungle trees and giant mushrooms rising from it all
+# round the arena (vines hanging from the canopies, glowing toadstools at their feet) and a mossy temple ruin. All in
+# blocks (1 m = 1 block), origin where people stand in the middle of the arena; nothing comes inside |x|, |y| <= 64
+# above z = -26.
+units("m")
+def cube(x, y, z, sx=1, sy=1, sz=1) = box(sx, sy, sz) | move(x + sx/2, y + sy/2, z + sz/2)
+def ang(i, n, off=0) = (i + off) * 2 * pi / n
+def mx(a, b) = (a + b + abs(a - b)) / 2
+def rx(a, r) = floor(r * cos(a) / mx(abs(cos(a)), abs(sin(a))))
+def ry(a, r) = floor(r * sin(a) / mx(abs(cos(a)), abs(sin(a))))
+F = -70
+
+# ---- the jungle floor and bushes on it ----
+jungle__floor = cube(-420, -420, F - 4, 840, 840, 4) | mat("floor", color=(0.2, 0.42, 0.16))
+jungle__bushes = [cube(floor(380 * (rand(i, 1) - 0.5) * 2), floor(380 * (rand(i, 2) - 0.5) * 2), F, 4 + floor(8 * rand(i, 3)), 4 + floor(8 * rand(i, 4)), 2 + floor(4 * rand(i, 5))) for i in range(60)] | mat("bush", color=(0.17, 0.5, 0.2))
+
+# ---- giant jungle trees: a thick trunk with buttress roots, three layers of canopy, vines ----
+def tx(i) = rx(ang(i, 10, 0.1), 94 + 70 * rand(i, 6))
+def ty(i) = ry(ang(i, 10, 0.1), 94 + 70 * rand(i, 6))
+def th(i) = 92 + floor(36 * rand(i, 7))
+def trunk(x, y, h) = union([cube(x - 4, y - 4, F, 8, 8, h), cube(x - 7, y - 2, F, 14, 4, 10), cube(x - 2, y - 7, F, 4, 14, 8), cube(x + 3, y - 1, F + h - 30, 8, 2, 2), cube(x - 9, y, F + h - 22, 6, 2, 2)])
+def crown(x, y, z) = union([cube(x - 16, y - 16, z, 32, 32, 5), cube(x - 12, y - 12, z + 5, 24, 24, 4), cube(x - 7, y - 7, z + 9, 14, 14, 4), cube(x + 2, y - 18, z - 8, 16, 14, 3), cube(x - 18, y + 4, z - 14, 14, 12, 3)])
+def vines(x, y, z, i) = union([cube(x - 12 + 4 * k, y - 13 + 6 * (k % 3), z - 6 - floor(14 * rand(i * 7 + k, 11)), 1, 1, 6 + floor(14 * rand(i * 7 + k, 11))) for k in range(7)])
+jungle__trunks = [trunk(tx(i), ty(i), th(i)) for i in range(10)] | mat("bark", color=(0.4, 0.29, 0.17))
+jungle__leaves = [crown(tx(i), ty(i), F + th(i) - 4) for i in range(10)] | mat("leaves", color=(0.22, 0.55, 0.2))
+jungle__vines = [vines(tx(i), ty(i), F + th(i) - 4, i) for i in range(10)] | mat("vine", color=(0.16, 0.42, 0.14))
+
+# ---- giant mushrooms between the trees: red domes with white spots, flat brown caps ----
+def mxp(i) = rx(ang(i, 8, 0.62), 92 + 60 * rand(i, 12))
+def myp(i) = ry(ang(i, 8, 0.62), 92 + 60 * rand(i, 12))
+def mh(i) = 70 + floor(30 * rand(i, 13))
+jungle__stems = [cube(mxp(i) - 3, myp(i) - 3, F, 6, 6, mh(i)) for i in range(8)] | mat("stem", color=(0.9, 0.86, 0.78))
+jungle__capred = [union([cube(mxp(i) - 12, myp(i) - 12, F + mh(i), 24, 24, 4), cube(mxp(i) - 9, myp(i) - 9, F + mh(i) + 4, 18, 18, 3), cube(mxp(i) - 5, myp(i) - 5, F + mh(i) + 7, 10, 10, 2), cube(mxp(i) - 13, myp(i) - 13, F + mh(i) - 3, 26, 26, 3) | cut(cube(mxp(i) - 11, myp(i) - 11, F + mh(i) - 4, 22, 22, 5))]) for i in range(0, 8, 2)] | mat("capred", color=(0.8, 0.16, 0.14))
+jungle__spots = [union([cube(mxp(i) - 6, myp(i) + 2, F + mh(i) + 7, 3, 3, 0.4), cube(mxp(i) + 3, myp(i) - 5, F + mh(i) + 7, 2, 2, 0.4), cube(mxp(i) + 6, myp(i) + 6, F + mh(i) + 4, 2, 2, 0.4), cube(mxp(i) - 8, myp(i) - 7, F + mh(i) + 4, 3, 2, 0.4)]) for i in range(0, 8, 2)] | mat("spot", color=(0.97, 0.95, 0.9))
+jungle__capbrown = [cube(mxp(i) - 15, myp(i) - 15, F + mh(i), 30, 30, 3) | add(cube(mxp(i) - 11, myp(i) - 11, F + mh(i) + 3, 22, 22, 1)) for i in range(1, 8, 2)] | mat("capbrown", color=(0.6, 0.43, 0.3))
+jungle__glow = [cube(floor(300 * (rand(i, 14) - 0.5) * 2), floor(300 * (rand(i, 15) - 0.5) * 2), F, 2, 2, 3) | add(cube(floor(300 * (rand(i, 14) - 0.5) * 2) - 1, floor(300 * (rand(i, 15) - 0.5) * 2) - 1, F + 3, 4, 4, 2)) for i in range(40)] | mat("glowcap", color=(0.4, 0.95, 0.9), emissive=(0.2, 0.8, 0.75))
+
+# ---- a mossy temple ruin on the floor, beyond the east side ----
+RX = 150
+RY = -40
+jungle__ruin = union([cube(RX - 30, RY - 30, F, 60, 60, 8), cube(RX - 24, RY - 24, F + 8, 48, 48, 8), cube(RX - 18, RY - 18, F + 16, 36, 36, 8), cube(RX - 12, RY - 12, F + 24, 24, 24, 8), cube(RX - 7, RY - 7, F + 32, 14, 14, 10), cube(RX - 33, RY - 4, F, 4, 8, 22), cube(RX - 4, RY - 33, F, 8, 4, 22)]) | cut(cube(RX - 3, RY - 8, F + 33, 6, 3, 6)) | mat("mossy", color=(0.45, 0.5, 0.4))
+jungle__moss = [cube(RX - 30 + 6 * k, RY - 30, F + 8, 6, 2 + floor(10 * rand(k, 16)), 1) for k in range(10)] | add([cube(RX - 18 + 4 * k, RY - 18, F + 24, 4, 1 + floor(6 * rand(k, 17)), 1) for k in range(9)]) | mat("moss", color=(0.26, 0.5, 0.2))

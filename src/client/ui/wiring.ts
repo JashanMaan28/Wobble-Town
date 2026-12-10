@@ -1,6 +1,8 @@
 // The UI's glue outside React: keys (Esc, /, G, Tab), turning the game's input off while a menu or text field
 // is open, and the network events that open things (party follow, kicked, a match ending, the message of the day).
 
+import { phone, phoneStore } from '../state/phone';
+import { dailyStore } from './phone/daily';
 import type { App } from '../app';
 import type { Off } from '../net/types';
 import { gameStore, openLobby } from '../state/game';
@@ -49,6 +51,9 @@ export function escape(app: App): void {
     if (u.tour !== null) { skipTour(app); return; }
     if (u.menu) { ui.back(); return; }
     if (u.title) return;
+    if (dailyStore.getState().popup) { dailyStore.setState({ popup: false }); return; }
+    const ph = phoneStore.getState();
+    if (ph.out && !g.lobby && g.phase === 'town') { if (ph.app) phone.home(); else phone.away(); return; }
     if (g.lobby) { leaveLobby(app); return; }
     if (u.pause) { uiStore.setState({ pause: false }); return; }
     if (g.phase === 'playing') { uiStore.setState({ pause: true }); return; }
@@ -102,6 +107,8 @@ export function wire(app: App, opts: { autoplay: boolean }): Off {
         if (g.phase !== 'town' || uiBlocks(u) || g.lobby) return;
         if (e.key === '/' || e.key === 'Enter') { e.preventDefault(); ui.openChat(); return; }
         if (e.code === 'KeyG') { e.preventDefault(); ui.openMenu('games'); return; }
+        if (e.code === 'KeyP') { e.preventDefault(); phone.toggle(); return; }
+        if (e.code === 'KeyM') { e.preventDefault(); const p = phoneStore.getState(); if (p.out && p.app === 'map') phone.away(); else phone.open('map'); return; }
         if (e.code === 'Tab') { e.preventDefault(); uiStore.setState({ people: !u.people }); return; }
     };
     addEventListener('keydown', key);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readCode } from './pets';
 import { ASK_WAIT, COMMIT_WAIT, Trader, readTradeMsg, type TradeMsg } from './trade';
 
 /** one player: their pets (id -> code), and a Trader wired to a mailbox */
@@ -9,13 +10,15 @@ class Side {
     out: { to: string; m: TradeMsg }[] = [];
     trades = 0;
     cap = 50;
+    /** is a code one that exists? (any word with up to three stars, unless a test wants the match's own check) */
+    check = (c: string): boolean => /^[a-z]+\*{0,3}$/.test(c);
     t: Trader;
     constructor(public id: string, codes: string[]) {
         codes.forEach((c, i) => this.pets.set(i + 1, c));
         this.t = new Trader(id, {
             send: (to, m) => { this.out.push({ to, m: JSON.parse(JSON.stringify(m)) as TradeMsg }); },
             codeOf: (q) => this.pets.get(q) ?? null,
-            valid: (c) => /^[a-z]+\*?$/.test(c),
+            valid: (c) => this.check(c),
             room: (give, get) => this.pets.size - give + get <= this.cap,
             exec: (give, get) => { for (const q of give) this.pets.delete(q); for (const c of get) this.pets.set(this.next++, c); this.trades++; },
             say: (s) => { this.said.push(s); },
@@ -144,6 +147,23 @@ describe('wobble gum trading', () => {
         b.t.setReady(true, 0);
         expect(b.t.state?.ready).toBe(false);
         expect(b.said).toContain('Not enough room in your pet storage for this trade');
+    });
+
+    it('rainbows and cosmics change hands as they are; made-up variants never arrive', () => {
+        const a = new Side('a', ['fox**', 'owl***', 'pup']), b = new Side('b', ['cat*']);
+        a.t.ask('b', 0); flush(a, b); b.t.answer(true, 0); flush(a, b);
+        a.t.toggle(1); a.t.toggle(2); b.t.toggle(1); flush(a, b);
+        expect(b.t.state?.theirs).toEqual(['fox**', 'owl***']);
+        a.t.setReady(true, 0); b.t.setReady(true, 0); flush(a, b);
+        expect(a.codes()).toEqual(['cat*', 'pup']);
+        expect(b.codes()).toEqual(['fox**', 'owl***']);
+        // an offer with a fifth star (or a kind that isn't) is dropped on arrival, so it can't be agreed to
+        const c = new Side('c', ['fox']), d = new Side('d', ['cat']);
+        // the match's own check: a real kind, plain, shiny, rainbow or cosmic
+        d.check = (code) => readCode(code) !== null;
+        c.t.ask('d', 0); flush(c, d); d.t.answer(true, 0); flush(c, d);
+        d.t.receive('c', { t: 'off', o: ['fox****', 'dragon***', 'nope*'] }, 0);
+        expect(d.t.state?.theirs).toEqual(['dragon***']);
     });
 
     it('reads only well-formed messages off the wire', () => {

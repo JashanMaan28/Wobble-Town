@@ -1,0 +1,4 @@
+# Wobble Kart prop (Pinewood): a round, bushy blue-green fir, 11 tall.
+units("m")
+fir__trunk = cyl(0.45,2.4,segs=6) | align_z0(0) | flat() | mat("fir_bark", color=(0.42,0.28,0.18), roughness=0.95)
+fir__needles = revolve([(0,1.6),(3.4,1.6),(3.9,2.4),(3.7,3.4),(2.9,4.4),(3.4,4.8),(3.1,6.0),(2.2,7.1),(2.5,7.5),(2.1,8.5),(1.2,9.8),(0,11)], segs=8) | flat() | vcolor(low=(0.5,0.55,0.55), high=(1,1,1), axis=z, ao=0.5) | mat("fir_needle", color=(0.2,0.52,0.48), roughness=0.9)

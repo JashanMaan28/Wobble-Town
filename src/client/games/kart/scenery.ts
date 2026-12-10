@@ -1,13 +1,16 @@
 // Everything you see of a track: road, kerbs, verges, walls, reflector posts, terrain, water, the start
 // gantry with its countdown lights, the grandstand and crowd, boost pads, item boxes, billboards, and each
-// theme's scenery (trees and balloons, palms and a lighthouse, cacti and mesas, a neon city). It all goes in
-// one group, freed together. `lite` (low quality) plants less and uses a coarser terrain.
+// theme's scenery (trees and balloons, palms and a lighthouse, cacti and mesas, a neon city; the newer tracks plant
+// Sculta props: farms, woods, city blocks, beaches and mountains, see props.ts and themed.ts). Roads, kerbs and walls
+// follow the track's own widths, and rough patches (mud, sand, gravel, snow) are drawn on the road. It all goes in
+// one group, freed together (except the shared props). `lite` (low quality) plants less and uses a coarser terrain.
 
 import * as THREE from 'three';
 import { clamp, pick, smooth } from '../../engine/math';
 import { canvasTex, signTex, speckle } from '../../engine/textures';
 import type { MaterialLib } from '../../engine/materials';
-import { CURB, KCP, KN, KTHEME, KX, KZ, ROAD, WALL } from './constants';
+import { KCP, KN, KTHEME, KX, KZ, SURFACE, WALL, type SurfaceId } from './constants';
+import { plantThemed, themeHeight, themeColor } from './themed';
 import { roundedBox, shade } from './models';
 import { wrap, type Track } from './track';
 
@@ -36,16 +39,20 @@ export function buildScenery(T: Track, lib: MaterialLib, lite: boolean): Scenery
     const KG = <O extends THREE.Object3D>(o: O): O => { group.add(o); return o; };
     const cmat = (c: string) => lib.get(c);
     const TH = KTHEME[T.def.theme], theme = T.def.theme;
+    let props: { dispose(): void } | null = null;
     const out: Omit<Scenery, 'map' | 'mp' | 'dispose' | 'padMat' | 'boxMat'> = { group, boxes: [], lights: [], balloons: [], neon: [] };
     const heading = (i: number) => T.heading(i);
 
-    function strip(l0: number, l1: number, y0: number, m: THREE.Material, uLen: number, opts: { from?: number; to?: number; wall?: number } = {}) {
+    /** a band along the track from l0 to l1 across (numbers, or per track point), or a wall standing at l0 */
+    type Across = number | ((i: number) => number);
+    function strip(l0: Across, l1: Across, y0: number, m: THREE.Material, uLen: number, opts: { from?: number; to?: number; wall?: number } = {}) {
         const pos: number[] = [], uv: number[] = [], idx: number[] = [];
         const from = opts.from ?? 0, to = opts.to ?? KN;
+        const A = typeof l0 === 'number' ? () => l0 : l0, B = typeof l1 === 'number' ? () => l1 : l1;
         for (let s = from; s <= to; s++) {
-            const i = wrap(s), p = T.p[i], r = T.r[i], u = (s >= KN ? T.d[i] + T.len : T.d[i]) / uLen;
-            if (opts.wall) { pos.push(p.x + r.x * l0, p.y + y0, p.z + r.z * l0, p.x + r.x * l0, p.y + y0 + opts.wall, p.z + r.z * l0); uv.push(u, 0, u, 1); }
-            else { pos.push(p.x + r.x * l0, p.y + y0, p.z + r.z * l0, p.x + r.x * l1, p.y + y0, p.z + r.z * l1); uv.push(u, 0, u, 1); }
+            const i = wrap(s), p = T.p[i], r = T.r[i], u = (s >= KN ? T.d[i] + T.len : T.d[i]) / uLen, a = A(i), b = B(i);
+            if (opts.wall) { pos.push(p.x + r.x * a, p.y + y0, p.z + r.z * a, p.x + r.x * a, p.y + y0 + opts.wall, p.z + r.z * a); uv.push(u, 0, u, 1); }
+            else { pos.push(p.x + r.x * a, p.y + y0, p.z + r.z * a, p.x + r.x * b, p.y + y0, p.z + r.z * b); uv.push(u, 0, u, 1); }
         }
         for (let k = 0; k < to - from; k++) { const a = k * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
         const g = new THREE.BufferGeometry();
@@ -57,7 +64,10 @@ export function buildScenery(T: Track, lib: MaterialLib, lite: boolean): Scenery
     }
 
     // ---- road, curbs, verges, walls ----
-    const asphalt = kTex(256, 256, (g, w, h) => {
+    const rw = (i: number) => T.rw[i], cw = (i: number) => T.cw[i], ww = (i: number) => T.ww[i];
+    const neg = (f: (i: number) => number) => (i: number) => -f(i);
+    const dirt = T.surface !== 'asphalt';
+    const asphalt = dirt ? groundTex(T.surface, true) : kTex(256, 256, (g, w, h) => {
         g.fillStyle = TH.asphalt; g.fillRect(0, 0, w, h);
         speckle(g, w, h, 4000, TH.glow ? ['#1b1c24', '#111218', '#202130'] : ['rgba(255,255,255,0.06)', 'rgba(0,0,0,0.12)', 'rgba(255,255,255,0.03)'], 2);
         g.fillStyle = 'rgba(0,0,0,0.14)'; g.fillRect(w * 0.18, 0, w * 0.07, h); g.fillRect(w * 0.75, 0, w * 0.07, h);
@@ -66,28 +76,36 @@ export function buildScenery(T: Track, lib: MaterialLib, lite: boolean): Scenery
         for (const v of [1 / 3, 2 / 3]) g.fillRect(0, h * v - 2, w * 0.45, 4);   // dashed lane lines: they rush past at speed
     });
     const curb = kTex(128, 32, (g, w, h) => { g.fillStyle = TH.curbA; g.fillRect(0, 0, w / 2, h); g.fillStyle = TH.curbB; g.fillRect(w / 2, 0, w / 2, h); g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(0, h - 4, w, 4); });
-    const verge = kTex(128, 128, (g, w, h) => { g.fillStyle = TH.verge; g.fillRect(0, 0, w, h); speckle(g, w, h, 1500, ['rgba(255,255,255,0.08)', 'rgba(0,0,0,0.1)'], 3); });
+    const verge = kTex(128, 128, (g, w, h) => { g.fillStyle = T.vergeKind === 'grass' ? TH.verge : SURFACE[T.vergeKind].color; g.fillRect(0, 0, w, h); speckle(g, w, h, 1500, ['rgba(255,255,255,0.08)', 'rgba(0,0,0,0.1)'], 3); });
     const wallT = kTex(256, 64, (g, w, h) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? TH.wallB : TH.wallA; g.fillRect(i * 32, 0, 32, h); } g.fillStyle = TH.wallTop; g.fillRect(0, 0, w, 10); if (TH.glow) { g.fillStyle = '#ff2bd6'; g.fillRect(0, h - 10, w, 6); } g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, h - 4, w, 4); });
-    strip(-ROAD, ROAD, 0, kMat({ map: asphalt, roughness: TH.glow ? 0.5 : 0.85, metalness: TH.glow ? 0.2 : 0 }), 26);
+    strip(neg(rw), rw, 0, kMat({ map: asphalt, roughness: TH.glow ? 0.5 : 0.85, metalness: TH.glow ? 0.2 : 0 }), dirt ? 18 : 26);
     const curbM = TH.glow ? kMat({ map: curb, emissive: '#ffffff', emissiveMap: curb, emissiveIntensity: 0.6, toneMapped: false }) : kMat({ map: curb, roughness: 0.7 });
-    strip(ROAD, CURB, 0.06, curbM, 8); strip(-CURB, -ROAD, 0.06, curbM, 8);
+    strip(rw, cw, 0.06, curbM, 8); strip(neg(cw), neg(rw), 0.06, curbM, 8);
     const vergeM = kMat({ map: verge, roughness: 0.95 });
-    strip(CURB, WALL, -0.05, vergeM, 14); strip(-WALL, -CURB, -0.05, vergeM, 14);
+    strip(cw, ww, -0.05, vergeM, 14); strip(neg(ww), neg(cw), -0.05, vergeM, 14);
     const wallM = TH.glow ? kMat({ map: wallT, emissive: '#ffffff', emissiveMap: wallT, emissiveIntensity: 0.9, side: THREE.DoubleSide, toneMapped: false }) : kMat({ map: wallT, roughness: 0.6, side: THREE.DoubleSide });
-    strip(WALL, WALL, -0.4, wallM, 9, { wall: 2.8 }); strip(-WALL, -WALL, -0.4, wallM, 9, { wall: 2.8 });
+    const wallH = theme === 'alpine' || theme === 'farm' || theme === 'woods' ? 1.9 : 2.8;
+    strip(ww, ww, -0.4, wallM, 9, { wall: wallH }); strip(neg(ww), neg(ww), -0.4, wallM, 9, { wall: wallH });
     const checker = kTex(128, 128, (g) => { for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = (x + y) % 2 ? '#111' : '#fafafa'; g.fillRect(x * 32, y * 32, 32, 32); } });
-    strip(-ROAD, ROAD, 0.04, kMat({ map: checker, roughness: 0.6 }), 8, { from: 0, to: 3 });
+    strip(neg(rw), rw, 0.04, kMat({ map: checker, roughness: 0.6 }), 8, { from: 0, to: 3 });
+    // rough patches on the road: mud, sand, gravel, snow
+    const patchMats = new Map<SurfaceId, THREE.Material>();
+    for (const pt of T.patches) {
+        let pm = patchMats.get(pt.kind);
+        if (!pm) { pm = kMat({ map: groundTex(pt.kind, false), roughness: pt.kind === 'mud' ? 0.35 : 0.95, transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); patchMats.set(pt.kind, pm); }
+        strip((i) => pt.l0 * T.rw[i], (i) => pt.l1 * T.rw[i], 0.05, pm, 12, { from: pt.i0, to: pt.i0 + pt.n }).castShadow = false;
+    }
     // reflector posts on top of the walls every few metres: lots of things flicking past = speed
     {
         const posts: [number, number][] = [], step = Math.max(1, Math.round(18 / T.seg));
         for (let i = 0; i < KN; i += step) for (const s of [-1, 1]) posts.push([i, s]);
         const pm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 1.6, 0.5), kMat({ color: '#ffffff', emissive: TH.glow ? '#00e5ff' : '#ffb300', emissiveIntensity: TH.glow ? 2 : 0.5, toneMapped: !TH.glow }), posts.length);
         const dm = new THREE.Object3D();
-        posts.forEach(([i, s], n) => { const p = T.p[i], r = T.r[i]; dm.position.set(p.x + r.x * s * WALL, p.y + 3.1, p.z + r.z * s * WALL); dm.rotation.y = heading(i); dm.updateMatrix(); pm.setMatrixAt(n, dm.matrix); });
+        posts.forEach(([i, s], n) => { const p = T.p[i], r = T.r[i]; dm.position.set(p.x + r.x * s * T.ww[i], p.y + wallH + 0.3, p.z + r.z * s * T.ww[i]); dm.rotation.y = heading(i); dm.updateMatrix(); pm.setMatrixAt(n, dm.matrix); });
         KG(pm);
     }
     // ---- terrain ----
-    const coarse: THREE.Vector3[] = []; for (let i = 0; i < KN; i += 6) coarse.push(T.p[i]);
+    const coarse: THREE.Vector3[] = [], coarseI: number[] = []; for (let i = 0; i < KN; i += 6) { coarse.push(T.p[i]); coarseI.push(i); }
     let ext = 0; for (const p of T.p) ext = Math.max(ext, Math.abs(p.x - KX), Math.abs(p.z - KZ));
     const GS = (ext + 380) * 2, GN = lite ? 110 : 180;
     let lake: { c: THREE.Vector3; r: number } | null = null;
@@ -97,9 +115,12 @@ export function buildScenery(T: Track, lib: MaterialLib, lite: boolean): Scenery
             if (md > 110) { lake = { c, r: Math.min(95, md - 45) }; break; }
         }
     }
-    const nearInfo = (x: number, z: number): [number, number] => { let md = 1e9, ty = 0; for (const p of coarse) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < md) { md = d; ty = p.y; } } return [Math.sqrt(md), ty]; };
+    /** the nearest track point to (x, z) (coarsely): distance, its height, its index */
+    const nearInfo = (x: number, z: number): [number, number, number] => { let md = 1e9, ty = 0, ni = 0; for (let k = 0; k < coarse.length; k++) { const p = coarse[k], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < md) { md = d; ty = p.y; ni = coarseI[k]; } } return [Math.sqrt(md), ty, ni]; };
     const heightAt = (x: number, z: number): [number, number] => {
-        const [md, ty] = nearInfo(x, z), far = Math.hypot(x - KX, z - KZ);
+        const [md, ty, ni] = nearInfo(x, z), far = Math.hypot(x - KX, z - KZ);
+        const themed = themeHeight(T, theme, x, z, md, ty, ni, ext);
+        if (themed !== null) return [themed, md];
         const roll = (Math.sin(x * 0.021) + Math.sin(z * 0.017 + 1.3) + Math.sin((x - z) * 0.011)) * 2.2;
         let y: number;
         if (theme === 'coast') y = ty * (1 - smooth(WALL + 6, 140, md)) + roll * 0.8 * smooth(40, 120, md) - 9 * smooth(70, 190, md);
@@ -117,7 +138,9 @@ export function buildScenery(T: Track, lib: MaterialLib, lite: boolean): Scenery
             const x = KX - GS / 2 + i * GS / GN, z = KZ - GS / 2 + j * GS / GN, [y] = heightAt(x, z);
             pos.push(x, y, z);
             const n = (Math.sin(x * 0.13) * Math.sin(z * 0.11) + 1) * 0.5;
-            if (theme === 'coast') { if (y < -1.2) cc.set('#e9d6a0').lerp(sand1, clamp(-y / 9, 0, 1)); else cc.setHSL(0.27 + n * 0.04, 0.5, 0.4 + n * 0.06); }
+            const tc = themeColor(theme, x, z, y, n, cc);
+            if (tc) { /* the newer themes colour their own ground */ }
+            else if (theme === 'coast') { if (y < -1.2) cc.set('#e9d6a0').lerp(sand1, clamp(-y / 9, 0, 1)); else cc.setHSL(0.27 + n * 0.04, 0.5, 0.4 + n * 0.06); }
             else if (theme === 'canyon') { const band = Math.floor((y + 50) / 6) % 3; cc.set(['#c1683c', '#d98a52', '#a9512e'][((band % 3) + 3) % 3]).lerp(canyonHi, n * 0.25); }
             else if (theme === 'neon') cc.set('#16161f').lerp(neonHi, n * 0.5);
             else if (lake && Math.hypot(x - lake.c.x, z - lake.c.z) < lake.r * 1.2) cc.set('#e8d39a');
@@ -133,11 +156,12 @@ export function buildScenery(T: Track, lib: MaterialLib, lite: boolean): Scenery
     if (lake) { const w = KG(new THREE.Mesh(new THREE.CircleGeometry(lake.r * 1.2, 48), kMat({ color: '#2f95d6', roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.85 }))); w.rotation.x = -Math.PI / 2; w.position.set(lake.c.x, -2.6, lake.c.z); }
     // ---- start gantry with countdown lights ----
     const s0 = T.p[0], r0 = T.r[0], h0 = heading(0);
-    for (const sgn of [-1, 1]) { const post = KG(new THREE.Mesh(new THREE.BoxGeometry(1.8, 17, 1.8), cmat('#2b2e35'))); post.position.set(s0.x + r0.x * sgn * (WALL + 1.5), s0.y + 8.5, s0.z + r0.z * sgn * (WALL + 1.5)); post.castShadow = true; }
+    const W0 = T.ww[0];
+    for (const sgn of [-1, 1]) { const post = KG(new THREE.Mesh(new THREE.BoxGeometry(1.8, 17, 1.8), cmat('#2b2e35'))); post.position.set(s0.x + r0.x * sgn * (W0 + 1.5), s0.y + 8.5, s0.z + r0.z * sgn * (W0 + 1.5)); post.castShadow = true; }
     const beamG = KG(new THREE.Group()); beamG.position.set(s0.x, s0.y + 16, s0.z); beamG.rotation.y = h0 + Math.PI / 2;
-    const beamM = new THREE.Mesh(new THREE.BoxGeometry((WALL + 2.5) * 2, 3.6, 1.4), cmat('#2b2e35')); beamM.castShadow = true; beamG.add(beamM);
+    const beamM = new THREE.Mesh(new THREE.BoxGeometry((W0 + 2.5) * 2, 3.6, 1.4), cmat('#2b2e35')); beamM.castShadow = true; beamG.add(beamM);
     const ban = signTex('WOBBLE KART', T.def.name.toUpperCase(), '#ff4b2b');
-    for (const sgn of [-1, 1]) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(30, 3.2), kMat({ map: ban, emissive: '#ffffff', emissiveMap: ban, emissiveIntensity: 0.3 })); pl.position.set(0, 0, sgn * 0.75); pl.rotation.y = sgn > 0 ? 0 : Math.PI; beamG.add(pl); }
+    for (const sgn of [-1, 1]) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(30, W0 * 2 - 2), 3.2), kMat({ map: ban, emissive: '#ffffff', emissiveMap: ban, emissiveIntensity: 0.3 })); pl.position.set(0, 0, sgn * 0.75); pl.rotation.y = sgn > 0 ? 0 : Math.PI; beamG.add(pl); }
     for (let i = 0; i < 3; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), kMat({ color: '#3a1010', emissive: '#ff1a1a', emissiveIntensity: 0 })); l.position.set(-7 + i * 7, -2.8, 0); beamG.add(l); out.lights.push(l); }
     // ---- grandstand + crowd along the start straight ----
     const dm = new THREE.Object3D(), c2 = new THREE.Color();
@@ -149,7 +173,7 @@ export function buildScenery(T: Track, lib: MaterialLib, lite: boolean): Scenery
         for (let s = from; s < to; s += stepI) {
             const i = wrap(s), p = T.p[i], r = T.r[i], h = heading(i);
             for (let tI = 0; tI < tiers; tI++) {
-                const l = WALL + 6 + tI * 3.2, y = p.y + 0.6 + tI * 1.8;
+                const l = T.ww[i] + 6 + tI * 3.2, y = p.y + 0.6 + tI * 1.8;
                 dm.position.set(p.x + r.x * l, (p.y + y) / 2 + 0.5, p.z + r.z * l); dm.rotation.set(0, h, 0); dm.scale.set(4.4, 1.8 + tI * 1.8, 3.2); dm.updateMatrix();
                 blocks[tI % 2 ? 2 : (Math.floor(s / stepI) & 1)].push(dm.matrix.clone());
                 for (const off of [-1, 1]) crowdPos.push({ x: p.x + r.x * l + T.t[i].x * off, y: y + 1.6, z: p.z + r.z * l + T.t[i].z * off, h });
@@ -162,7 +186,7 @@ export function buildScenery(T: Track, lib: MaterialLib, lite: boolean): Scenery
         crowdPos.forEach((c, n) => { dm.position.set(c.x, c.y, c.z); dm.rotation.set(0, c.h + Math.PI / 2, 0); dm.updateMatrix(); crowdM.setMatrixAt(n, dm.matrix); c2.set(pick(['#e74c3c', '#3498db', '#f1c40f', '#2ecc71', '#9b59b6', '#ffffff', '#e67e22', '#ff6fae'])); crowdM.setColorAt(n, c2); });
         crowdM.castShadow = true; KG(crowdM);
         const a = wrap(from), b = wrap(to), pa = T.p[a], pb = T.p[b], mid = pa.clone().lerp(pb, 0.5), len = pa.distanceTo(pb) + 6, rr = T.r[0];
-        const roof = KG(new THREE.Mesh(new THREE.BoxGeometry(len, 0.6, tiers * 3.2 + 6), cmat(theme === 'neon' ? '#22223a' : '#f1faee'))); roof.position.set(mid.x + rr.x * (WALL + 6 + tiers * 1.6), pa.y + 16, mid.z + rr.z * (WALL + 6 + tiers * 1.6)); roof.rotation.y = h0 + Math.PI / 2; roof.castShadow = true;
+        const roof = KG(new THREE.Mesh(new THREE.BoxGeometry(len, 0.6, tiers * 3.2 + 6), cmat(theme === 'neon' ? '#22223a' : '#f1faee'))); roof.position.set(mid.x + rr.x * (W0 + 6 + tiers * 1.6), pa.y + 16, mid.z + rr.z * (W0 + 6 + tiers * 1.6)); roof.rotation.y = h0 + Math.PI / 2; roof.castShadow = true;
     }
     // ---- boost pads + item boxes ----
     const chev = kTex(128, 128, (g, w, h) => { g.fillStyle = '#ff9f1c'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffe14d'; for (let k = 0; k < 2; k++) { g.beginPath(); const y = k * 64; g.moveTo(10, y + 56); g.lineTo(64, y + 10); g.lineTo(118, y + 56); g.lineTo(118, y + 34); g.lineTo(64, y - 12); g.lineTo(10, y + 34); g.closePath(); g.fill(); } });
@@ -176,7 +200,7 @@ export function buildScenery(T: Track, lib: MaterialLib, lite: boolean): Scenery
     const ads: [string, string, string][] = [['SCOOPS', 'ICE CREAM', '#ff5fa2'], ['SLICE', 'PIZZA', '#e74c3c'], ['PIXEL ARCADE', 'STRIKE · SOCCER', '#7b2ff7'], ['DRIFT!', 'HOLD SPACE', '#1e88e5'], ['BEAN THERE', 'CAFÉ', '#6f4e37'], ['WOBBLE KART', T.def.name.toUpperCase(), '#ff4b2b'], ['COMMUNITY CENTER', 'VOTE ON IDEAS', '#6a5d50'], ['BOOK NOOK', 'BOOKS', '#2e7d32'], ['GO FASTER', 'BOOST PADS AHEAD', '#ff9f1c'], ['WOBBLE TOWN', 'WELCOMES YOU', '#2e86de']];
     const postGeo = new THREE.BoxGeometry(0.6, 10, 0.6), boardGeo = new THREE.PlaneGeometry(18, 4), backGeo = new THREE.BoxGeometry(18.4, 4.4, 0.4);
     ads.forEach(([a, b, c], n) => {
-        const i = Math.round(KN * (0.06 + n * 0.093)), p = T.p[i], side = n % 2 ? 1 : -1, r = T.r[i], l = (WALL + 8) * side;
+        const i = Math.round(KN * (0.06 + n * 0.093)), p = T.p[i], side = n % 2 ? 1 : -1, r = T.r[i], l = (T.ww[i] + 8) * side;
         const g = KG(new THREE.Group()); g.position.set(p.x + r.x * l, p.y, p.z + r.z * l); g.rotation.y = heading(i) + (side > 0 ? -Math.PI / 2 : Math.PI / 2);
         for (const dx of [-7, 7]) { const post = new THREE.Mesh(postGeo, cmat('#2b2e35')); post.position.set(dx, 5, -0.3); post.castShadow = true; g.add(post); }
         const t = signTex(a, b, c); const board = new THREE.Mesh(boardGeo, kMat({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: theme === 'neon' ? 0.9 : 0.2 })); board.position.y = 9; g.add(board);
@@ -226,7 +250,10 @@ export function buildScenery(T: Track, lib: MaterialLib, lite: boolean): Scenery
             const i = T.jumpIdx; const sign = signTex('JUMP!', 'HOLD THE GAS', '#ff7a00');
             for (const s of [-1, 1]) { const g = KG(new THREE.Mesh(new THREE.PlaneGeometry(10, 2.4), kMat({ map: sign, emissive: '#ffffff', emissiveMap: sign, emissiveIntensity: 0.3, side: THREE.DoubleSide }))); const j = wrap(i - Math.round(40 / T.seg)), q = T.p[j], r = T.r[j]; g.position.set(q.x + r.x * s * (WALL + 1), q.y + 6, q.z + r.z * s * (WALL + 1)); g.rotation.y = heading(j) + Math.PI; }
         }
-    } else if (theme === 'neon') {
+    } else if (theme !== 'neon') {
+        // the newer tracks: Sculta props, planted when their files arrive (see themed.ts)
+        props = plantThemed({ T, theme, group, lite, heightAt, nearInfo, extent: GS });
+    } else {
         // city blocks with glowing windows
         const winTex = kTex(64, 128, (g, w, h) => { g.fillStyle = '#0d0d18'; g.fillRect(0, 0, w, h); for (let y = 4; y < h; y += 10) for (let x = 4; x < w; x += 10) if (Math.random() < 0.55) { g.fillStyle = pick(['#ffd56b', '#7df9ff', '#ff6bd5', '#ffffff']); g.fillRect(x, y, 5, 6); } });
         const bm = kMat({ map: winTex, emissive: '#ffffff', emissiveMap: winTex, emissiveIntensity: 0.85, roughness: 0.6 });
@@ -246,6 +273,9 @@ export function buildScenery(T: Track, lib: MaterialLib, lite: boolean): Scenery
     const mp = (p: { x: number; z: number }): [number, number] => [ox + (p.x - x0) * S, oz + (p.z - z0) * S];
     g.lineJoin = 'round'; g.lineCap = 'round';
     for (const [w, c] of [[30, 'rgba(0,0,0,0.45)'], [22, '#f2f4f5'], [14, '#5d6470']] as const) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); T.p.forEach((p, i) => { if (i % 4) return; const [x, y] = mp(p); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.closePath(); g.stroke(); }
+    // rough patches in their own colour
+    g.lineWidth = 10;
+    for (const pt of T.patches) { g.strokeStyle = SURFACE[pt.kind].color; g.beginPath(); for (let k = 0; k <= pt.n; k += 4) { const [x, y] = mp(T.p[wrap(pt.i0 + k)]); if (k) g.lineTo(x, y); else g.moveTo(x, y); } g.stroke(); }
     { const [sx, sy] = mp(T.p[0]); g.fillStyle = '#ffffff'; g.fillRect(sx - 4, sy - 12, 8, 24); }
 
     function tunnel(ti: number, back: number, fwd: number, color: string) {
@@ -338,10 +368,12 @@ export function buildScenery(T: Track, lib: MaterialLib, lite: boolean): Scenery
     }
 
     const dispose = () => {
+        props?.dispose();
         group.removeFromParent();
         const seenG = new Set<THREE.BufferGeometry>(), seenM = new Set<THREE.Material>(), seenT = new Set<THREE.Texture>();
         group.traverse((o) => {
             const m = o as THREE.Mesh;
+            if (o.userData.shared) return;   // a Sculta prop: its geometry and materials are kept for the page
             if (m.geometry) seenG.add(m.geometry);
             const ms = m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : [];
             for (const x of ms) { seenM.add(x); const sm = x as THREE.MeshStandardMaterial; if (sm.map) seenT.add(sm.map); if (sm.emissiveMap) seenT.add(sm.emissiveMap); }
@@ -351,4 +383,20 @@ export function buildScenery(T: Track, lib: MaterialLib, lite: boolean): Scenery
         for (const x of seenT) x.dispose();
     };
     return { ...out, padMat, boxMat, map: mc, mp, dispose };
+}
+
+/** a ground texture: dirt, gravel, sand, mud or snow, speckled; `ruts` adds two darker wheel tracks (a dirt road) */
+function groundTex(kind: SurfaceId, ruts: boolean): THREE.CanvasTexture {
+    const S = SURFACE[kind];
+    return canvasTex(128, 128, (g, w, h) => {
+        g.fillStyle = S.color; g.fillRect(0, 0, w, h);
+        const dark = shade(S.color, 0.78), light = shade(S.color, 1.18);
+        if (kind === 'gravel') speckle(g, w, h, 900, [dark, light, '#6d665c', '#c9c2b5'], 3);
+        else if (kind === 'mud') { speckle(g, w, h, 500, [dark, shade(S.color, 0.6), light], 4); g.fillStyle = 'rgba(255,255,255,0.12)'; for (let k = 0; k < 6; k++) { g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, 10 + Math.random() * 14, 4 + Math.random() * 5, 0, 0, 7); g.fill(); } }
+        else if (kind === 'snow') speckle(g, w, h, 500, ['#ffffff', '#dbe6f2', '#c7d6e6'], 3);
+        else speckle(g, w, h, 1200, [dark, light, shade(S.color, 0.9)], 2);
+        if (ruts) { g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(w * 0.22, 0, w * 0.1, h); g.fillRect(w * 0.68, 0, w * 0.1, h); }
+        // soft edges across the band (rough patches fade into the road)
+        if (!ruts) { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.12, 'rgba(0,0,0,0)'); gr.addColorStop(0.88, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,1)'); g.globalCompositeOperation = 'destination-out'; g.fillStyle = gr; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over'; }
+    }, true);
 }

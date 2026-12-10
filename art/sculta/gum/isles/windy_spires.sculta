@@ -55,10 +55,10 @@ windy_spires__swirls = [swirl(-14, 18, 10, 2.2, 0), swirl(16, 16, 12, 2.0, 90), 
 
 # ---- colliders: windmill towers, spires ----
 def colat(a, r, sx, sy, sz) = box(sx, sy, sz) | move(r*cos(d2r(a)), r*sin(d2r(a)), sz/2)
-windy_spires__col_1 = colat(60, 19, 3.6, 3.6, 8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-windy_spires__col_2 = colat(120, 19, 3.6, 3.6, 8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-windy_spires__col_3 = colat(240, 19, 3.6, 3.6, 8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-windy_spires__col_4 = colat(300, 19, 3.6, 3.6, 8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+windy_spires__col_1 = colat(60, 19, 4.4, 4.4, 8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+windy_spires__col_2 = colat(120, 19, 4.4, 4.4, 8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+windy_spires__col_3 = colat(240, 19, 4.4, 4.4, 8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+windy_spires__col_4 = colat(300, 19, 4.4, 4.4, 8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 windy_spires__col_5 = box(4.4, 4.2, 10) | move(-25.3, -25.3, 6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 windy_spires__col_6 = box(4.8, 4.6, 11) | move(-25.4, 25.3, 8.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 windy_spires__col_7 = box(4, 3.8, 9) | move(25.3, -25.3, 9.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)

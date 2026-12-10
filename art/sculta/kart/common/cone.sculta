@@ -1,0 +1,5 @@
+# Wobble Kart prop: an orange traffic cone, 1.4 tall, with a white reflective band and a square foot.
+units("m")
+cone__base = box(1.0,1.0,0.12) | align_z0(0) | flat() | mat("cone_foot", color=(0.95,0.38,0.08), roughness=0.6)
+cone__body = cone(0.42,0.07,1.28,segs=8) | align_z0(0.12) | flat() | mat("cone_orange", color=(1,0.45,0.1), roughness=0.5)
+cone__band = cone(0.302,0.22,0.3,segs=8) | align_z0(0.6) | flat() | mat("cone_band", color=(0.98,0.98,0.96), roughness=0.4)

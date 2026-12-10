@@ -1,0 +1,13 @@
+# canoe: a red canoe with two seats and a paddle. Prop Hunt, camp; 7 wide, 1.4 tall, 1.8 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+canoe__hull = sphere(1,segs=16,rings=6) | move(0,0,0) | scale(3.5,0.9,1.15) | bisect(normal=(0,0,1), offset=0) | move(0,0,1.15)
+  | smooth(40) | mat("red", color=(0.9,0.22,0.22), roughness=0.45)
+canoe__inside = cyl(1,0.05,segs=16) | align_z0(0) | move(0,0,0) | scale(3.3,0.82,1) | move(0,0,1.12)
+  | smooth(40) | mat("lightwood", color=(0.88,0.7,0.48), roughness=0.7)
+canoe__seats = box(0.5,1.5,0.1) | align_z0(0) | move(-1.6,0,1.1)
+  | add(box(0.5,1.5,0.1) | align_z0(0) | move(1.6,0,1.1))
+  | smooth(40) | mat("wood", color=(0.72,0.48,0.28), roughness=0.75)
+canoe__paddle = cyl(0.04,2.4,segs=5) | rot(0,90,0) | move(0,0.2,1.25) | rot(0,0,10)
+  | add(box(0.6,0.3,0.05) | align_z0(0) | move(1.4,0.45,1.22))
+  | smooth(40) | mat("darkwood", color=(0.42,0.26,0.15), roughness=0.75)

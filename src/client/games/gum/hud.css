@@ -56,12 +56,24 @@
 .gum-empty { margin: 0; padding: 18px 12px; text-align: center; color: var(--wk-ink-2); background: var(--wk-paper-2); border-radius: var(--wk-r-sm); }
 .gum-rar { display: inline-block; padding: 2px 9px 3px; border-radius: var(--wk-r-pill); font: 700 11px/1.3 var(--wk-font); letter-spacing: 0.4px; text-transform: uppercase; color: #fff; background: var(--rar); border: 2px solid var(--wk-ink); white-space: nowrap; }
 .gum-rar--shiny { background: linear-gradient(90deg, #ffd43b, #ff8fd0, #5c9dff); }
+/* variants: shiny gold, rainbow every colour (sliding), cosmic the night sky with stars */
+.gum-rar--v1 { color: var(--wk-ink); background: linear-gradient(90deg, #ffe066, #fff3bf 50%, #ffd43b); }
+.gum-rar--v2 { background: linear-gradient(90deg, #ff4d5e, #ffa23e, #ffd43b, #8ce04a, #5c9dff, #a45cff, #ff4d5e) 0 0 / 200% 100%; animation: gum-slide 3s linear infinite; }
+.gum-rar--v3 { background: radial-gradient(circle at 20% 35%, #fff 0 1px, transparent 1.5px), radial-gradient(circle at 70% 65%, #fff 0 1px, transparent 1.5px), radial-gradient(circle at 45% 20%, #d0bfff 0 1px, transparent 1.5px), linear-gradient(90deg, #140f3a, #3b1f8f 55%, #140f3a); box-shadow: 0 0 8px #8a5cff; }
+.gum-tally { margin-left: 6px; }
+.gum-eggcard__vars { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.gum-eggcard__vars .gum-rar { font-size: 9.5px; padding: 1px 6px 2px; }
+@keyframes gum-slide { to { background-position: -200% 0; } }
+@keyframes gum-hue { to { filter: hue-rotate(360deg) saturate(1.4) drop-shadow(0 0 4px #ff8fd0); } }
 .gum-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
 .gum-pet { position: relative; pointer-events: auto; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 6px 9px; font-family: var(--wk-font); color: var(--wk-ink); background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--rar) 18%, white)); border: 3px solid var(--wk-ink); border-radius: var(--wk-r-sm); box-shadow: 0 4px 0 var(--wk-ink); transition: transform var(--wk-quick); }
 .gum-pet:hover:not(:disabled) { transform: translateY(-2px); }
 .gum-pet:disabled { cursor: default; }
 .gum-pet.is-on { outline: 4px solid var(--wk-leaf); outline-offset: -1px; }
 .gum-pet.is-shiny { background: linear-gradient(135deg, #fffbe0, #ffe3f5 45%, #dff3ff); border-color: #b8860b; }
+.gum-pet.is-rainbow { background: linear-gradient(135deg, #ffe3e3, #fff3bf, #d3f9d8, #d0ebff, #e5dbff, #ffdeeb) 0 0 / 300% 300%; animation: gum-slide 6s linear infinite; border-color: #c2255c; }
+.gum-pet.is-cosmic { color: #fff; background: radial-gradient(circle at 18% 22%, #fff 0 1px, transparent 1.6px), radial-gradient(circle at 80% 30%, #d0bfff 0 1px, transparent 1.6px), radial-gradient(circle at 35% 80%, #fff 0 1px, transparent 1.6px), radial-gradient(circle at 70% 75%, #fff 0 0.8px, transparent 1.3px), linear-gradient(160deg, #241a66, #140f3a 60%, #3b1f8f); box-shadow: 0 4px 0 var(--wk-ink), 0 0 12px #8a5cff; }
+.gum-pet.is-cosmic .gum-pet__bonus { color: #d0bfff; }
 .gum-pet.is-secret { background: linear-gradient(135deg, #fff3bf, #ffd43b, #ff8fd0, #91a7ff); }
 .gum-pet.is-small { padding: 4px 4px 5px; box-shadow: 0 3px 0 var(--wk-ink); }
 .gum-pet.is-small .gum-face { width: 40px; height: 40px; }
@@ -74,6 +86,10 @@
 .gum-pet__on.is-x { background: var(--wk-berry); }
 .gum-face { width: 56px; height: 56px; flex: none; overflow: visible; }
 .gum-face.is-shiny { filter: drop-shadow(0 0 5px #ffe066) saturate(1.25); }
+.gum-face.is-rainbow { filter: saturate(1.4) drop-shadow(0 0 4px #ff8fd0); animation: gum-hue 4s linear infinite; }
+.gum-face.is-cosmic { filter: drop-shadow(0 0 6px #8a5cff) drop-shadow(0 0 2px #d0bfff); }
+.gum-fusebtn--v2 { color: #fff; background: linear-gradient(90deg, #ff4d5e, #ffa23e, #8ce04a, #5c9dff, #a45cff) 0 0 / 200% 100%; animation: gum-slide 3s linear infinite; }
+.gum-fusebtn--v3 { color: #fff; background: linear-gradient(90deg, #140f3a, #3b1f8f, #140f3a); box-shadow: 0 3px 0 var(--wk-ink), 0 0 10px #8a5cff; }
 .gum-dotnew { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--wk-berry); border: 2px solid var(--wk-ink); animation: wk-pulse 0.8s ease-in-out infinite; }
 .gum-eggbtns { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 
@@ -111,9 +127,13 @@
 .gum-reveal__name { margin: 0; font: 400 38px/1.05 var(--wk-font-d); -webkit-text-stroke: 8px var(--wk-ink); paint-order: stroke fill; }
 .gum-reveal__sub { margin: 0; font-size: var(--wk-fs-lg); font-weight: 600; color: var(--wk-sun-l); -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; }
 .gum-hatch.is-r4 .gum-reveal__name, .gum-hatch.is-r5 .gum-reveal__name, .gum-hatch.is-r6 .gum-reveal__name, .gum-hatch.is-shiny .gum-reveal__name { animation: wk-pulse 0.8s ease-in-out infinite; color: var(--wk-sun-l); }
-.gum-hatch.is-r6 .gum-rar--big, .gum-hatch.is-shiny .gum-rar--big { background: linear-gradient(90deg, #ffd43b, #ff5fd2, #5c9dff); }
+.gum-hatch.is-r6 .gum-rar--big:not(.gum-rar--v2):not(.gum-rar--v3), .gum-hatch.is-shiny .gum-rar--big { background: linear-gradient(90deg, #ffd43b, #ff5fd2, #5c9dff); }
+.gum-hatch.is-rainbow .gum-reveal__name { animation: wk-pulse 0.8s ease-in-out infinite, gum-hue 2.5s linear infinite; color: #ff8fd0; }
+.gum-hatch.is-cosmic .gum-reveal__name { animation: wk-pulse 1.1s ease-in-out infinite; color: #d0bfff; text-shadow: 0 0 18px #8a5cff; }
 .gum-hatch.is-r6::before { background: radial-gradient(circle at 50% 50%, transparent 20%, #ffd43b 70%, #ff5fd2 110%); }
-@media (prefers-reduced-motion: reduce) { .gum-hatch, .gum-new, .gum-reveal__name { animation: none !important; } .gum-hatch::before { display: none; } }
+.gum-hatch.is-cosmic::before { background: radial-gradient(circle at 50% 50%, transparent 15%, #3b1f8f 65%, #140f3a 110%); }
+.gum-hatch.is-rainbow::before { background: radial-gradient(circle at 50% 50%, transparent 20%, #ff5fd2 60%, #5c9dff 85%, #8ce04a 110%); }
+@media (prefers-reduced-motion: reduce) { .gum-hatch, .gum-new, .gum-reveal__name, .gum-rar--v2, .gum-pet.is-rainbow, .gum-face.is-rainbow, .gum-fusebtn--v2 { animation: none !important; } .gum-hatch::before { display: none; } }
 
 @media (max-width: 720px), (max-height: 480px) {
     .gum-reveal__name { font-size: 24px; -webkit-text-stroke-width: 6px; }

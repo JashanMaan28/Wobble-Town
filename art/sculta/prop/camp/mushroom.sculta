@@ -1,0 +1,14 @@
+# mushroom: a red-capped toadstool with white spots. Prop Hunt, camp; 1.4 wide, 1.6 tall, 1.4 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+mushroom__stem = cyl(0.25,1,segs=8) | align_z0(0) | move(0,0,0)
+  | add(cyl(0.32,0.15,segs=8) | align_z0(0) | move(0,0,0))
+  | smooth(40) | mat("cream", color=(1,0.95,0.75), roughness=0.6)
+mushroom__cap = sphere(0.7,segs=12,rings=6) | scale(1,1,0.6) | move(0,0,1.05) | bisect(normal=(0,0,-1), offset=0.95)
+  | smooth(40) | mat("red", color=(0.9,0.22,0.22), roughness=0.45)
+mushroom__spots = sphere(0.11,segs=6,rings=3) | scale(1,1,0.5) | move(0.45,0,1.36)
+  | add(sphere(0.11,segs=6,rings=3) | scale(1,1,0.5) | move(-0.013,0.45,1.36))
+  | add(sphere(0.11,segs=6,rings=3) | scale(1,1,0.5) | move(-0.449,-0.026,1.36))
+  | add(sphere(0.11,segs=6,rings=3) | scale(1,1,0.5) | move(-0.05,-0.447,1.36))
+  | add(sphere(0.12,segs=6,rings=3) | scale(1,1,0.5) | move(0,0,1.5))
+  | smooth(40) | mat("white", color=(0.95,0.95,0.93), roughness=0.5)

@@ -1,0 +1,9 @@
+# monitor: a computer monitor with a glowing screen. Prop Hunt, office; 1.8 wide, 1.6 tall, 0.9 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+monitor__black = box(1.8,0.15,1.1) | bevel(all,0.04,segs=1) | align_z0(0) | move(0,0.05,0.45)
+  | add(box(0.2,0.15,0.4) | align_z0(0) | move(0,0.12,0.08))
+  | add(box(0.8,0.9,0.08) | align_z0(0) | move(0,0,0))
+  | smooth(40) | mat("black", color=(0.12,0.12,0.14), roughness=0.5)
+monitor__screen = box(1.6,0.02,0.9) | align_z0(0) | move(0,-0.03,0.55)
+  | smooth(40) | mat("screen", color=(0.3,0.7,1), emissive=(0.2,0.5,0.9))

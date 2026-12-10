@@ -19,14 +19,16 @@ import { settingsStore } from '../../state/settings';
 import type { LobbyPlayer, MatchContext } from '../types';
 import { Bots, type BotAI, type BotEnt } from './bots';
 import { hexHsv, hsvHex, isHex } from './colors';
-import { ACC, BODIES, BODY, BSIZE, HSP, LIGHT, MISS_CD, POSES, RESULTS_FOR, S, SSP, TAGR, TAG_CD, FAR_CD, isBody, poseAt, poseIndex, type BodyId, type PoseId } from './constants';
+import { boomThrough, boomWant, easeBoom } from './cam';
+import { ACC, BODIES, BODY, FC, GROUPS, HSP, LIGHT, MISS_CD, PARTN, PC, POSES, RESULTS_FOR, S, SIDEN, SSP, TAGR, TAG_CD, FAR_CD, TOOLS, TOOL_PART, TOOL_SIDE, TOOL_START, isBody, poseAt, poseIndex, type BodyId, type PoseId } from './constants';
 import { CamoFx } from './fx';
 import { buildMap, type BuiltMap } from './map';
 import { buildNav, makeSpots, type Nav, type Spot } from './nav';
 import { decodeStates, emptyState, encodeStates, InterpBuffer, type NetState } from './netcode';
-import { decodePaint, diffPaint, encodePaint, newCopy, PUFF_CELL, takeChanges, takeFull, white, type PaintCopy } from './paint';
+import { decodePaint, diffPaint, encodePaint, fillCells, groupCells, newCopy, paintCells, PaintUndo, partOf, PUFF_CELL, takeChanges, takeFull, white, type PaintCopy } from './paint';
 import { Climber, stepBox } from './physics';
 import { buildRoster, fmt, newPlayer, pickedBody, readCfg, readEntry, readPhaseMsg, Rules, type CamoCfg, type CamoEntry, type Phase, type Player } from './rules';
+import { sampleAround } from './sample';
 import { applyBody, applyPose, bodyOf, needsWall, PaintSkin, wallOff } from './skin';
 import { camoActions, camoHud, camoLive, initialHud, resetCamoHud, type CamoHud, type ListRow, type PaintPanel, type Results } from './store';
 
@@ -71,7 +73,8 @@ interface Hit { body: true; idx: number; p: THREE.Vector3; n: THREE.Vector3 }
 interface PickHit { body: false; hex: string }
 
 const KEYS: Record<string, string[]> = {
-    caPaint: ['KeyQ'], caB1: ['Digit1'], caB2: ['Digit2'], caB3: ['Digit3'], caBody: ['KeyB'], caPoseN: ['KeyR'], caPoseP: ['KeyF'],
+    caPaint: ['KeyQ'], caG1: ['Digit1', 'Numpad1'], caG2: ['Digit2', 'Numpad2'], caG3: ['Digit3', 'Numpad3'], caG4: ['Digit4', 'Numpad4'], caG5: ['Digit5', 'Numpad5'],
+    caTool: ['KeyG'], caUndo: ['KeyU', 'Backspace'], caNear: ['KeyE'], caBody: ['KeyB'], caPoseN: ['KeyR'], caPoseP: ['KeyF'],
     caTurnL: ['KeyZ'], caTurnR: ['KeyX'], caPick: ['KeyC'], caPeek: ['KeyV'], caList: ['Tab'],
     // built-ins this match doesn't use (so they do nothing while it runs)
     emote1: [], emote2: [], emote3: [], emote4: [], emote5: [], players: [], use: [], sprint: [], horn: [], shiftLock: [],
@@ -112,7 +115,10 @@ export class CamoMatch implements Scene {
     paintMode = false;
     col = '#ffffff';
     sw: string[] = [];
-    bsize = 1;
+    /** the tool in the mirror (TOOLS in constants); called bsize from when there were only brushes */
+    bsize = TOOL_START;
+    /** coats to go back to (Ctrl+Z, U, the undo button) */
+    readonly undos = new PaintUndo();
     myPose: PoseId = 'stand';
     peek = false;
     spectating = false;
@@ -120,8 +126,16 @@ export class CamoMatch implements Scene {
     tagCd = 0;
     private hov: Set<number> | null = null;
     private painting = false;
+    /** this stroke already saved the coat for undo */
+    private strokeSaved = false;
     private paintSndT = 0;
     private mx = -1; private my = -1;
+    /** the newest pointer position in the mirror, handled once a frame (pointer events can come far faster than frames) */
+    private pend: { x: number; y: number } | null = null;
+    /** where the stroke last painted on screen, so fast strokes leave no gaps */
+    private lastP: { x: number; y: number } | null = null;
+    /** Ctrl (or Cmd) is down: Ctrl+Z undoes instead of turning */
+    private mod = false;
     private touchDown: { x: number; y: number; moved: number; body: boolean } | null = null;
     private showList = true;
     // camera: yaw, pitch and distance (walking), and the mirror's
@@ -129,6 +143,13 @@ export class CamoMatch implements Scene {
     private myaw = 0; private mp = 0.2; private md = 8.5;
     private camT = new V();
     private camSnap = true;
+    /** the booms' eased lengths (walking, and the mirror); see cam.ts */
+    private camD = 14; private mirD = 8.5;
+    /** cuts away the map between the camera and the wall it looks through (only the map's materials use it) */
+    private clip = new THREE.Plane(new V(0, 1, 0), 1e5);
+    private clipOn = false;
+    private clipMats: THREE.Material[] = [];
+    private clipWas = false;
     // network
     private sendT = 0;
     private lastSend = 0;
@@ -165,7 +186,10 @@ export class CamoMatch implements Scene {
         if (ctx.mesh) this.offs.push(ctx.mesh.on('message', (from, d) => this.onMessage(from, d)));
         camoActions.color = (c, add) => { if (!isHex(c)) return; if (add) { this.pickColor(c); return; } this.col = c; this.engine?.sound.click(); this.refreshHover(); };
         camoActions.hsv = (h, s, v, done) => { this.hsv = [h, s, v]; this.col = hsvHex(h, s, v); if (done) this.pickColor(this.col); this.refreshHover(); };
-        camoActions.brush = (i) => { this.bsize = clamp(i, 0, 2); this.engine?.sound.click(); this.refreshHover(); };
+        camoActions.brush = (i) => { this.bsize = clamp(i, 0, TOOLS.length - 1); this.engine?.sound.click(); this.refreshHover(); };
+        camoActions.group = (g) => this.paintGroup(g);
+        camoActions.undo = () => this.undoPaint();
+        camoActions.near = () => this.pickNear();
         camoActions.body = (b) => this.setBody(b);
         camoActions.pose = (p) => this.setPose(p);
         camoActions.toggleList = () => { this.showList = !this.showList; };
@@ -230,6 +254,7 @@ export class CamoMatch implements Scene {
         this.sky = new Sky(this.scene);
         this.map = buildMap(this.world, this.lib, this.scene, low);
         this.nav = buildNav(this.map.rooms);
+        this.clipMap(engine);
         this.makeEnts();
         this.applyLight();
         this.bindKeys(engine);
@@ -240,6 +265,21 @@ export class CamoMatch implements Scene {
     }
 
     exit(): void { this.cleanup(); }
+
+    /** let the camera look through walls: every material of the map gets the one clipping plane (off until needed) */
+    private clipMap(engine: Engine): void {
+        const mats = new Set<THREE.Material>();
+        const take = (o: THREE.Object3D) => o.traverse((c) => { const m = (c as THREE.Mesh).material; if (m) for (const x of Array.isArray(m) ? m : [m]) mats.add(x); });
+        for (const m of this.world.meshes) take(m);
+        for (const m of this.map?.meshes ?? []) take(m);
+        for (const m of mats) { m.clippingPlanes = [this.clip]; m.needsUpdate = true; }
+        this.clipMats = [...mats];
+        this.clipWas = engine.renderer.localClippingEnabled;
+        engine.renderer.localClippingEnabled = true;
+        this.clipOff();
+    }
+
+    private clipOff(): void { this.clip.normal.set(0, 1, 0); this.clip.constant = 1e5; this.clipOn = false; }
 
     onQuality(q: QualityTier, spec: QualitySpec): void {
         const sz = spec.shadowSize;
@@ -276,7 +316,8 @@ export class CamoMatch implements Scene {
         this.restoreKeys = inp.pushBindings(KEYS);
         const on = (a: string, fn: () => void) => this.offs.push(inp.onPress(a, () => { if (this.started && !this.disposed) fn(); }));
         on('caPaint', () => this.key('paint'));
-        on('caB1', () => this.key('b0')); on('caB2', () => this.key('b1')); on('caB3', () => this.key('b2'));
+        for (let g = 0; g < GROUPS.length; g++) on('caG' + (g + 1), () => this.paintGroup(g));
+        on('caTool', () => this.key('tool')); on('caUndo', () => this.undoPaint()); on('caNear', () => this.pickNear());
         on('caBody', () => this.key('body')); on('caPoseN', () => this.key('poseN')); on('caPoseP', () => this.key('poseP'));
         on('caTurnL', () => this.key('turnL')); on('caTurnR', () => this.key('turnR'));
         on('caPick', () => this.key('pick')); on('caPeek', () => this.key('peek')); on('caList', () => { this.showList = !this.showList; });
@@ -289,13 +330,18 @@ export class CamoMatch implements Scene {
         T.showBuiltIn('use', false); T.showBuiltIn('sprint', false);
         // sticker icons, never emoji or letters
         const add = (k: string, action: string, ic: string, big = false) => { this.buttons[k] = T.addButton({ action, svg: svgIcon(CI[ic]!), big, className: 'camo-tb' }); };
-        add('paint', 'caPaint', 'paint'); add('pick', 'caPick', 'pick'); add('pose', 'caPoseN', 'pose'); add('body', 'caBody', 'body'); add('peek', 'caPeek', 'watch');
+        add('paint', 'caPaint', 'paint'); add('pick', 'caPick', 'pick'); add('fill', 'caG' + GROUPS.length, 'bucket'); add('undo', 'caUndo', 'undo');
+        add('pose', 'caPoseN', 'pose'); add('body', 'caBody', 'body'); add('peek', 'caPeek', 'watch');
         add('tag', 'caTag', 'tag', true); add('next', 'caNext', 'next');
         // the mouse and fingers on the canvas: painting, picking colours, tagging
         const cv = engine.canvas;
         const pd = (e: PointerEvent) => this.pointerDown(e), pm = (e: PointerEvent) => this.pointerMove(e), pu = (e: PointerEvent) => this.pointerUp(e);
         cv.addEventListener('pointerdown', pd); window.addEventListener('pointermove', pm); window.addEventListener('pointerup', pu); window.addEventListener('pointercancel', pu);
         this.offs.push(() => { cv.removeEventListener('pointerdown', pd); window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', pu); window.removeEventListener('pointercancel', pu); });
+        // Ctrl / Cmd, watched before the engine sees the key, so Ctrl+Z undoes instead of turning
+        const mk = (e: KeyboardEvent) => { this.mod = e.ctrlKey || e.metaKey; }, mb = () => { this.mod = false; };
+        window.addEventListener('keydown', mk, true); window.addEventListener('keyup', mk, true); window.addEventListener('blur', mb);
+        this.offs.push(() => { window.removeEventListener('keydown', mk, true); window.removeEventListener('keyup', mk, true); window.removeEventListener('blur', mb); });
         inp.bind('caTag', []); inp.bind('caNext', []);
     }
 
@@ -310,6 +356,9 @@ export class CamoMatch implements Scene {
         inp.touch.showBuiltIn('use', true); inp.touch.showBuiltIn('sprint', true); inp.touch.showBuiltIn('jump', true);
         inp.wantLock = false;
         engine.canvas.style.cursor = '';
+        engine.renderer.localClippingEnabled = this.clipWas;
+        for (const m of this.clipMats) m.clippingPlanes = null;
+        this.clipMats = [];
         this.engine = null;
     }
 
@@ -370,8 +419,8 @@ export class CamoMatch implements Scene {
             e.ch.place(s[0] * S, 0, s[1] * S, yaw);
             if (e.buf) e.buf.clear();
         }
-        this.paintMode = false; this.spectating = this.watching; this.myPose = 'stand'; this.col = '#ffffff'; this.sw = []; this.bsize = 1;
-        this.hov = null; this.tagCd = 0; this.peek = false; this.painting = false;
+        this.paintMode = false; this.spectating = this.watching; this.myPose = 'stand'; this.col = '#ffffff'; this.sw = []; this.bsize = TOOL_START; this.undos.clear();
+        this.hov = null; this.pend = null; this.lastP = null; this.tagCd = 0; this.peek = false; this.painting = false;
         if (this.climber) this.climber.c = null;
         if (this.engine) this.engine.canvas.style.cursor = '';
         this.fx.clearMarks();
@@ -387,7 +436,7 @@ export class CamoMatch implements Scene {
             this.showMsg(rt, seeker ? '{{watch}} You\'re a ##SEEKER## this round · wait in the booth, eyes shut' : '{{paint}} You\'re a %%HIDER%% · paint yourself to match the room, then keep still', 3.6);
             snd?.spawn();
         } else if (ph === 'hide') {
-            if (!seeker && !this.watching) this.showMsg('PAINT & HIDE!', hudStore.getState().touch ? '{{paint}} mirror mode · tap a wall to pick its colour · drag on yourself to paint · {{pose}} pose' : '[[Q]] mirror mode · click a wall to pick its colour · click yourself to paint · [[R]] pose', 3);
+            if (!seeker && !this.watching) this.showMsg('PAINT & HIDE!', hudStore.getState().touch ? '{{pick}} copy the colour at the crosshair · {{bucket}} paint all of you with it · {{paint}} mirror for details' : '[[Click]] a wall to copy its colour · [[5]] paint all of you with it · [[1]]–[[4]] one part · [[Q]] mirror for details', 3);
             if (this.sim) for (const e of this.ents) if (e.ctl === 'bot' && e.p.role === 'hider' && !e.p.gone) this.bots.hideStart(e);
         } else if (ph === 'hunt') {
             this.showMsg(seeker ? 'GO FIND THEM!' : 'HERE THEY COME!', seeker ? (hudStore.getState().touch ? 'Put a hider in the middle and tap {{tag}}, up close · misses cost 2 s and 10 points' : 'Click a hider up close to tag them · misses cost 2 s and 10 points') : 'Keep still · moving leaves paint puffs behind you', 2.6);
@@ -515,10 +564,11 @@ export class CamoMatch implements Scene {
         if (this.peek) return;
         switch (k) {
             case 'paint': this.setPaintMode(!this.paintMode); break;
-            case 'b0': case 'b1': case 'b2': this.bsize = Number(k[1]); snd?.click(); this.refreshHover(); break;
+            case 'tool': this.bsize = (this.bsize + 1) % TOOLS.length; snd?.click(); this.refreshHover(); this.showMsg('', `{{${this.bsize < TOOL_SIDE ? 'brush' : 'bucket'}}} ${this.toolName()}`, 1); break;
             case 'body': { const i = BODIES.indexOf(this.myBody); this.setBody(BODIES[(i + 1) % BODIES.length]!); break; }
             case 'poseN': case 'poseP': { const i = poseIndex(this.myPose), n = POSES.length; this.setPose(POSES[(i + (k === 'poseN' ? 1 : n - 1)) % n]![0]); break; }
-            case 'turnL': case 'turnR': E.ch.yaw += (k === 'turnL' ? 1 : -1) * Math.PI / 8; snd?.click(); break;
+            case 'turnL': if (this.mod) { this.undoPaint(); break; } E.ch.yaw += Math.PI / 8; snd?.click(); break;
+            case 'turnR': E.ch.yaw -= Math.PI / 8; snd?.click(); break;
             case 'pick': {
                 if (this.paintMode) { const r = this.pointAt(this.mx >= 0 ? this.mx : this.engine!.width / 2, this.my >= 0 ? this.my : this.engine!.height / 2); if (r && !r.body) this.pickColor(r.hex); else if (r && r.body) this.pickColor(E.paint[r.idx]!); }
                 else this.pickColor(this.aimSample());
@@ -565,42 +615,129 @@ export class CamoMatch implements Scene {
         this.refreshHover();
     }
 
+    /** may I paint myself right now? (a hider still hidden, not watching the others, the round not over) */
+    private canPaint(): boolean {
+        const e = this.me, ph = this.phase;
+        return !!e?.skin && e.p.role === 'hider' && !e.p.found && !this.peek && !this.spectating && ph !== 'over' && ph !== 'reveal';
+    }
+
     /** the colour at the crosshair */
     aimSample(): string | null {
         const o = this.camera.position, d = this.camera.getWorldDirection(new V());
-        return this.map?.boxes.ray(o, d, 120)?.hex ?? null;
+        return this.map?.boxes.ray(o, d, 120, this.clipT(o, d))?.hex ?? null;
     }
 
-    /** what's under the mouse in mirror mode: a cell of me, or scenery */
-    pointAt(cx: number, cy: number): Hit | PickHit | null {
-        const e = this.me, engine = this.engine; if (!e?.skin || !engine) return null;
-        const rect = engine.canvas.getBoundingClientRect();
-        const ndc = new THREE.Vector2((cx - rect.left) / rect.width * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
-        this.ray.setFromCamera(ndc, this.camera); this.ray.far = 200;
+    /** E: the colour of what I'm standing next to (the wall at my back, else beside me, else the floor) */
+    pickNear(): void {
+        const e = this.me; if (!e || !this.map || !this.canPaint()) return;
+        const B = BODY[this.bodyOfEnt(e)], c = e.ch;
+        const hex = sampleAround(this.map.boxes, c.x, c.y, c.z, c.yaw, B.H, B.R);
+        if (hex) { this.pickColor(hex); this.showMsg('', '{{pick}} Copied the colour next to you', 1); }
+        else this.showMsg('', 'Nothing close enough to copy · stand right next to a wall', 1.4);
+    }
+
+    /** where a ray from o along d comes out past the wall the camera is looking through (0 = it isn't) */
+    private clipT(o: THREE.Vector3, d: THREE.Vector3): number {
+        if (!this.clipOn) return 0;
+        const dist = this.clip.distanceToPoint(o), den = this.clip.normal.dot(d);
+        return dist < 0 && den > 1e-6 ? -dist / den : 0;
+    }
+
+    /**
+     * What's under the pointer in mirror mode: a cell of me, or scenery. `loose` forgives a near miss: when the
+     * pointer is just off my outline, a few rays round it look for me too (small touchpads and fingers miss a lot).
+     */
+    pointAt(cx: number, cy: number, loose = false): Hit | PickHit | null {
+        const e = this.me, engine = this.engine; if (!e?.skin || !engine || !this.map) return null;
+        const rect = engine.canvas.getBoundingClientRect(), meshes = e.skin.meshes(), boxes = this.map.boxes;
         e.ch.av.root.updateMatrixWorld(true);
-        const hits = this.ray.intersectObjects(e.skin.meshes(), false), sc = this.map!.boxes.ray(this.ray.ray.origin, this.ray.ray.direction, 120);
-        if (hits.length && (!sc || hits[0]!.distance < sc.t)) {
-            const c = e.skin.cellOf(hits[0]!);
-            if (c) return { body: true, ...c };
+        const cast = (x: number, y: number): { body: Hit | null; sc: ReturnType<typeof boxes.ray> } => {
+            this.ray.setFromCamera(new THREE.Vector2((x - rect.left) / rect.width * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1), this.camera); this.ray.far = 200;
+            const o = this.ray.ray.origin, d = this.ray.ray.direction;
+            const hits = this.ray.intersectObjects(meshes, false), sc = boxes.ray(o, d, 120, this.clipT(o, d));
+            const c = hits.length && (!sc || hits[0]!.distance < sc.t) ? e.skin!.cellOf(hits[0]!) : null;
+            return { body: c ? { body: true, ...c } : null, sc };
+        };
+        const mid = cast(cx, cy);
+        if (mid.body) return mid.body;
+        if (loose) {
+            const R = this.touchDown ? 26 : 14;
+            for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, r = cast(cx + Math.cos(a) * R, cy + Math.sin(a) * R); if (r.body) return r.body; }
         }
-        return sc ? { body: false, hex: sc.hex } : null;
+        return mid.sc ? { body: false, hex: mid.sc.hex } : null;
+    }
+
+    /** the cells the current tool covers at a spot on me */
+    private toolCells(r: Hit): number[] {
+        const sk = this.me!.skin!;
+        if (this.bsize === TOOL_PART) return fillCells('part', r.idx);
+        if (this.bsize === TOOL_SIDE) return fillCells('side', r.idx);
+        return sk.brushCells(r, TOOLS[this.bsize]![1]);
+    }
+
+    private toolName(): string { const t = TOOLS[this.bsize]![0]; return this.bsize < TOOL_SIDE ? `${t} brush` : `Fill: ${t.toLowerCase()}`; }
+
+    /** paint cells with the brush colour (saving the coat for undo first); stroke = part of a drag, saved once */
+    private paintNow(cells: readonly number[], stroke: boolean): boolean {
+        const e = this.me; if (!e) return false;
+        if (!cells.some((i) => e.paint[i] !== this.col)) return false;
+        if (!stroke) this.undos.push(e.paint);
+        else if (!this.strokeSaved) { this.undos.push(e.paint); this.strokeSaved = true; }
+        paintCells(e.paint, cells, this.col);
+        e.pdirty = true;
+        const now = performance.now();
+        if (now - this.paintSndT > 90) { this.paintSndT = now; this.engine?.sound.noise(0.1, 0.06, 2200 + Math.random() * 600, 1.2); }
+        return true;
+    }
+
+    /** keys 1 to 5 and the quick buttons: a whole group of parts (GROUPS in constants) in the brush colour, mirror or not */
+    paintGroup(g: number): void {
+        const G_ = GROUPS[g], e = this.me; if (!G_ || !e || !this.canPaint()) return;
+        if (this.paintNow(groupCells(G_[1], G_[2]), false)) {
+            e.skin!.draw(e.paint, this.hov, this.col);
+            this.engine?.sound.pop();
+            if (!this.paintMode) this.showMsg('', `{{bucket}} ${G_[0] === 'All' ? 'Painted all of you' : 'Painted your ' + G_[0].toLowerCase()} · [[U]] undo`, 1.1);
+        } else this.engine?.sound.click();
+    }
+
+    /** take back the last stroke or fill */
+    undoPaint(): void {
+        const e = this.me; if (!e?.skin || !this.canPaint()) return;
+        if (!this.undos.undo(e.paint)) { this.engine?.sound.click(); return; }
+        e.pdirty = true;
+        e.skin.draw(e.paint, this.hov, this.col);
+        this.engine?.sound.tone(620, 0.07, 'triangle', 0.05, 420);
     }
 
     private refreshHover(): void { if (this.paintMode && this.mx >= 0) this.hover(this.mx, this.my); }
 
     private hover(cx: number, cy: number): void {
         const e = this.me; if (!e?.skin) return;
-        const r = this.pointAt(cx, cy);
+        const r = this.pointAt(cx, cy, true);
         if (r && r.body) {
-            this.hov = new Set(e.skin.brushCells(r, BSIZE[this.bsize]![1]));
-            if (this.painting) this.paintAt(r);
+            const cells = this.toolCells(r);
+            this.hov = new Set(cells);
+            if (this.painting) { this.paintNow(cells, true); this.lastP = { x: cx, y: cy }; }
             e.skin.draw(e.paint, this.hov, this.col);
-            this.setTip({ col: this.col, text: `{{brush}} ${BSIZE[this.bsize]![0]} brush`, sub: 'click & drag to paint' });
+            const what = r.idx === ACC ? 'Hair & hat' : this.bsize === TOOL_SIDE ? `${PARTN[partOf(r.idx)]}, ${SIDEN[((r.idx % PC) / FC) | 0]}` : PARTN[partOf(r.idx)]!;
+            this.setTip(this.bsize < TOOL_SIDE ? { col: this.col, text: `{{brush}} ${this.toolName()}`, sub: 'click or drag to paint' } : { col: this.col, text: `{{bucket}} ${what}`, sub: 'click to fill' });
         } else {
             if (this.hov) { this.hov = null; e.skin.draw(e.paint); }
             this.setTip(r ? { col: r.hex, text: '{{pick}}', sub: 'click to pick this colour' } : null);
         }
         camoLive.tipX = cx + 18; camoLive.tipY = cy + 14;
+    }
+
+    /** once a frame: the newest pointer position in the mirror (hover, and paint along a drag) */
+    private pointerFrame(): void {
+        const p = this.pend; this.pend = null;
+        if (!p || !this.paintMode) return;
+        const l = this.lastP;
+        if (this.painting && l && this.bsize < TOOL_SIDE) {   // fill in between, so a quick stroke leaves no gaps
+            const dx = p.x - l.x, dy = p.y - l.y, n = Math.min(6, Math.floor(Math.hypot(dx, dy) / 14));
+            for (let k = 1; k <= n; k++) { const r = this.pointAt(l.x + dx * k / (n + 1), l.y + dy * k / (n + 1), true); if (r && r.body) this.paintNow(this.toolCells(r), true); }
+        }
+        this.hover(p.x, p.y);
     }
 
     private setTip(t: CamoHud['tip']): void {
@@ -609,23 +746,18 @@ export class CamoMatch implements Scene {
         camoHud.setState({ tip: t });
     }
 
-    private paintAt(r: Hit): void {
-        const e = this.me!, cells = e.skin!.brushCells(r, BSIZE[this.bsize]![1]);
-        let ch = false;
-        for (const i of cells) if (e.paint[i] !== this.col) { e.paint[i] = this.col; ch = true; }
-        if (!ch) return;
-        e.pdirty = true;
-        const now = performance.now();
-        if (now - this.paintSndT > 90) { this.paintSndT = now; this.engine?.sound.noise(0.1, 0.06, 2200 + Math.random() * 600, 1.2); }
-    }
+    private paintAt(r: Hit): void { this.paintNow(this.toolCells(r), this.painting); }
 
     /** paint where the pointer is (tests and touch use this too) */
     paintAtScreen(cx: number, cy: number): boolean {
-        const r = this.pointAt(cx, cy);
+        const r = this.pointAt(cx, cy, true);
         if (!r || !r.body) return false;
         this.paintAt(r); this.me!.skin!.draw(this.me!.paint, this.hov, this.col);
         return true;
     }
+
+    /** a press on me starts a stroke: it paints at once, so a single click or tap is enough */
+    private startStroke(cx: number, cy: number): void { this.painting = true; this.strokeSaved = false; this.lastP = null; this.pend = null; this.hover(cx, cy); }
 
     private pointerDown(ev: PointerEvent): void {
         if (!this.started || !this.engine) return;
@@ -633,10 +765,11 @@ export class CamoMatch implements Scene {
         this.mx = ev.clientX; this.my = ev.clientY;
         if (this.paintMode) {
             if (ev.button !== 0 && !touch) return;
-            const r = this.pointAt(ev.clientX, ev.clientY);
-            if (touch) { this.touchDown = { x: ev.clientX, y: ev.clientY, moved: 0, body: !!(r && r.body) }; if (r && r.body) { this.painting = true; this.hover(ev.clientX, ev.clientY); } return; }
+            if (touch) this.touchDown = { x: ev.clientX, y: ev.clientY, moved: 0, body: false };
+            const r = this.pointAt(ev.clientX, ev.clientY, true);
+            if (touch) { this.touchDown!.body = !!(r && r.body); if (r && r.body) this.startStroke(ev.clientX, ev.clientY); return; }
             if (!r) return;
-            if (r.body) { this.painting = true; this.hover(ev.clientX, ev.clientY); }
+            if (r.body) this.startStroke(ev.clientX, ev.clientY);
             else this.pickColor(r.hex);
             return;
         }
@@ -647,16 +780,16 @@ export class CamoMatch implements Scene {
 
     private pointerMove(ev: PointerEvent): void {
         if (!this.paintMode || !this.started) return;
-        if (ev.target !== this.engine?.canvas && !this.painting) { if (camoHud.getState().tip) this.setTip(null); return; }
+        if (ev.target !== this.engine?.canvas && !this.painting) { if (camoHud.getState().tip) this.setTip(null); this.pend = null; return; }
         this.mx = ev.clientX; this.my = ev.clientY;
         if (this.touchDown) this.touchDown.moved += Math.abs(ev.movementX) + Math.abs(ev.movementY);
         if (ev.pointerType === 'touch' && !this.touchDown) return;
-        this.hover(ev.clientX, ev.clientY);
+        this.pend = { x: ev.clientX, y: ev.clientY };
     }
 
     private pointerUp(ev: PointerEvent): void {
         const td = this.touchDown; this.touchDown = null;
-        if (this.painting) { this.painting = false; return; }
+        if (this.painting) { if (this.pend) this.pointerFrame(); this.painting = false; this.lastP = null; return; }
         if (td && this.paintMode && !td.body && td.moved < 10) {   // a tap on the scenery picks its colour
             const r = this.pointAt(ev.clientX, ev.clientY);
             if (r && !r.body) this.pickColor(r.hex);
@@ -888,7 +1021,9 @@ export class CamoMatch implements Scene {
         }
         this.xrayStep();
         this.fx.update(dt, this.gt, (i) => this.ents[i]?.ch.av.root.position ?? null);
+        this.pointerFrame();
         this.cameraUpdate(dt);
+        this.hideBehindClip();
         this.applyLight();
         this.sky?.follow(this.camera);
         const touch = hudStore.getState().touch;
@@ -923,8 +1058,9 @@ export class CamoMatch implements Scene {
     firstPerson(): boolean { const e = this.me; return !!e && e.p.role === 'seeker' && !this.spectating && this.phase !== 'reveal' && !this.paintMode; }
 
     private cameraUpdate(dt: number): void {
-        const inp = this.engine!.input, cam = this.camera, k = this.camSnap ? 1 : 1 - Math.pow(0.000001, dt);
+        const inp = this.engine!.input, cam = this.camera, snap = this.camSnap, k = snap ? 1 : 1 - Math.pow(0.000001, dt);
         this.camSnap = false;
+        this.clipOff();
         const first = this.firstPerson();
         // looking about
         if (this.paintMode) {
@@ -935,23 +1071,26 @@ export class CamoMatch implements Scene {
             this.cp = clamp(this.cp + inp.look.y, first ? -1.45 : -1.2, first ? 1.45 : 1.35);
             if (inp.zoom) this.cd = clamp(this.cd * Math.pow(1.12, inp.zoom), 5, 30);
         }
-        const e = this.me, world = this.world;
+        const e = this.me;
         const fov = cam.aspect < 1 ? 70 + (1 - cam.aspect) * 40 : 70;
         if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
         if (this.paintMode && e) {
             const t = new V(); e.ch.av.torso.getWorldPosition(t);
             this.camT.lerp(t, k);
             const off = new V(Math.sin(this.myaw) * Math.cos(this.mp), Math.sin(this.mp), Math.cos(this.myaw) * Math.cos(this.mp));
-            let d = this.md; const hit = world.rayCast(this.camT.x, this.camT.y, this.camT.z, off.x, off.y, off.z, d + 0.4); if (hit < d + 0.4) d = Math.max(1.5, hit - 0.4);
-            cam.position.copy(this.camT).addScaledVector(off, d); cam.lookAt(this.camT);
+            this.mirD = this.boom(off, this.md, Math.min(this.md, 4), this.mirD, dt, snap || this.mirD <= 0);
+            cam.position.copy(this.camT).addScaledVector(off, this.mirD); cam.lookAt(this.camT);
+            this.camD = -1;   // the walking camera starts from scratch when the mirror closes
             return;
         }
+        this.mirD = -1;
         if (first && e) {
             const r = e.ch.av.root.position;
             cam.position.set(r.x, r.y + 4.7, r.z);
             const dir = new V(-Math.sin(this.cy) * Math.cos(this.cp), -Math.sin(this.cp), -Math.cos(this.cy) * Math.cos(this.cp));
             cam.lookAt(cam.position.clone().add(dir));
             this.camT.set(r.x, r.y + 4.6, r.z);
+            this.camD = -1;
             return;
         }
         let tgt: THREE.Vector3 = e ? e.ch.av.root.position : new V(0, 0, 18 * S);
@@ -963,11 +1102,43 @@ export class CamoMatch implements Scene {
             const s = this.ents[this.spec];
             if (s) { tgt = s.ch.av.root.position; th = BODY[this.bodyOfEnt(s)].H; }
         }
-        const sh = spec ? 0 : 2.2;
-        this.camT.lerp(new V(tgt.x + Math.cos(this.cy) * sh, tgt.y + th * 0.87, tgt.z - Math.sin(this.cy) * sh), k);
+        // over the shoulder, but never into the wall beside you
+        const hy = tgt.y + th * 0.87, sx = Math.cos(this.cy), sz = -Math.sin(this.cy);
+        let sh = spec ? 0 : 2.2;
+        if (sh > 0 && this.map) { const h = this.map.boxes.ray({ x: tgt.x, y: hy, z: tgt.z }, { x: sx, y: 0, z: sz }, sh + 0.6); if (h) sh = Math.max(0, h.t - 0.6); }
+        this.camT.lerp(new V(tgt.x + sx * sh, hy, tgt.z + sz * sh), k);
         const off = new V(Math.sin(this.cy) * Math.cos(this.cp), Math.sin(this.cp), Math.cos(this.cy) * Math.cos(this.cp));
-        let d = this.cd; const hit = world.rayCast(this.camT.x, this.camT.y, this.camT.z, off.x, off.y, off.z, d + 0.6); if (hit < d + 0.6) d = Math.max(0.8, hit - 0.6);
-        cam.position.copy(this.camT).addScaledVector(off, d); cam.lookAt(this.camT);
+        this.camD = this.boom(off, this.cd, Math.min(this.cd, 6), this.camD, dt, snap || this.camD <= 0);
+        cam.position.copy(this.camT).addScaledVector(off, this.camD); cam.lookAt(this.camT);
+    }
+
+    /**
+     * How far back along `off` the camera goes from camT this frame (cam.ts): a wall pulls it in only down to minD;
+     * closer than that it stays on the far side and the map between it and the wall's face is cut away.
+     */
+    private boom(off: THREE.Vector3, want: number, minD: number, cur: number, dt: number, snap: boolean): number {
+        const hit = this.map ? this.map.boxes.ray(this.camT, off, want + 1) : null;
+        const w = boomWant(want, minD, hit, off.y < 0);
+        const d = snap ? Math.min(w.want, w.hard) : easeBoom(cur, w, dt);
+        if (hit && boomThrough(d, w, hit)) {
+            const ax = hit.ax, s = -Math.sign(off.getComponent(ax)) || 1;   // the plane faces back towards the target
+            const n = new V(); n.setComponent(ax, s);
+            const p = this.camT.clone().addScaledVector(off, hit.t);
+            p.setComponent(ax, p.getComponent(ax) - s * 0.02);   // a hair towards the camera, so the face you see stays
+            this.clip.setFromNormalAndCoplanarPoint(n, p);
+            this.clipOn = true;
+        }
+        return d;
+    }
+
+    /** other people on the cut-away side of a wall aren't drawn (no peeking into the next room) */
+    private hideBehindClip(): void {
+        if (!this.clipOn) return;
+        for (const o of this.ents) {
+            if (o === this.me || !o.ch.av.root.visible) continue;
+            const p = o.ch.av.root.position;
+            if (this.clip.normal.x * p.x + this.clip.normal.y * (p.y + 1) + this.clip.normal.z * p.z + this.clip.constant < 0) o.ch.av.root.visible = false;
+        }
     }
 
     private touchButtons(touch: boolean): void {
@@ -976,6 +1147,8 @@ export class CamoMatch implements Scene {
         const show = (k: string, on: boolean) => { const b = B[k]; if (b && b.el.classList.contains('hide') === on) b.show(on); };
         show('paint', touch && hiding && !this.peek);
         show('pick', touch && hiding && !this.peek);
+        show('fill', touch && hiding && !this.peek);
+        show('undo', touch && hiding && !this.peek && this.undos.size > 0);
         show('pose', touch && hiding && !this.peek && !this.paintMode);
         show('body', touch && hiding && !this.peek && this.canReshape() && !this.paintMode);
         show('peek', touch && hiding && !this.paintMode);
@@ -1032,17 +1205,17 @@ export class CamoMatch implements Scene {
         if (cd !== st.cd) patch.cd = cd;
         // the painting panel
         let paint: PaintPanel | null = null;
-        if (hider && ph !== 'intro' && ph !== 'pre' && ph !== 'over') paint = { col: this.col, sw: this.sw, bsize: this.bsize, body: this.myBody, canBody: this.canReshape(), pose: this.myPose, mode: this.paintMode };
+        if (hider && ph !== 'intro' && ph !== 'pre' && ph !== 'over') paint = { col: this.col, sw: this.sw, bsize: this.bsize, canUndo: this.undos.size > 0, body: this.myBody, canBody: this.canReshape(), pose: this.myPose, mode: this.paintMode };
         if (JSON.stringify(paint) !== JSON.stringify(st.paint)) patch.paint = paint;
         if (!this.paintMode && st.tip) patch.tip = null;
         // the hints
         const C = this.climber?.c;
         const climb = C ? (C.m === 'ceil' ? '{{ceil}} On the ceiling · [[WASD]] move · [[Space]] drop' : '{{climb}} On the wall · [[W]]/[[S]] up and down · [[A]]/[[D]] along · climb to the top to get on the ceiling · [[Space]] let go') : '';
         const hint = ph === 'over' ? '' : this.peek ? '[[Click]] watch the next player · [[V]] back to hiding' : climb ? climb + (seeker ? '' : ' · [[R]]/[[F]] pose')
-            : this.paintMode ? '[[Click]] & drag on yourself to paint · [[1]]–[[3]] brush size · pick a colour on the left, or [[Click]] a wall to copy it · drag [[Right]] or [[A]]/[[D]] turn the mirror · [[Wheel]] zoom · [[Q]] back to walking'
+            : this.paintMode ? '[[Click]] yourself to paint (no need to drag) · [[G]] tool: brush, side or whole part · [[1]]–[[5]] paint head, torso, arms, legs, all · [[Click]] a wall or [[E]] the wall next to you to copy its colour · [[U]] undo · drag [[Right]] or [[A]]/[[D]] turn the mirror · [[Wheel]] zoom · [[Q]] back to walking'
             : !e || e.p.spect ? '[[Click]] watch the next player · [[Esc]] menu'
             : seeker ? (ph === 'hunt' ? '[[WASD]] move · jump into a wall to climb · [[Mouse]] look · [[Click]] tag a hider (up close) · misses cost 2 s and 10 points · [[Tab]] players' : 'Eyes shut! The hiders are painting themselves…')
-            : '[[WASD]] move · jump into a wall to climb it · [[Q]] mirror: paint yourself · [[Click]] copy the colour at the crosshair · [[B]] body type · [[R]]/[[F]] pose · [[Z]]/[[X]] turn · [[V]] watch the others';
+            : '[[WASD]] move · jump into a wall to climb it · [[Click]] copy the colour at the crosshair · [[E]] copy the wall next to you · [[1]]–[[5]] paint head, torso, arms, legs, all · [[U]] undo · [[Q]] mirror for details · [[B]] body type · [[R]]/[[F]] pose · [[Z]]/[[X]] turn · [[V]] watch the others';
         if (hint !== st.hint) patch.hint = hint;
         const click = !hudStore.getState().touch && !!this.engine?.input.wantLock && !this.engine.input.locked && !this.paintMode && blind === null;
         if (click !== st.click) patch.click = click;

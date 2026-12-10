@@ -1,0 +1,11 @@
+# sack: a tied burlap sack. Prop Hunt, pirate; 1.6 wide, 2 tall, 1.2 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+sack__sack = sphere(0.78,segs=12,rings=7) | scale(1,0.75,1.05) | move(0,0,0.82) | align_z0(0)
+  | add(cone(0.38,0.18,0.45,segs=10) | align_z0(1.45) | move(0,0,0))
+  | add(cone(0.18,0.32,0.18,segs=10) | align_z0(1.82) | move(0,0,0))
+  | smooth(40) | mat("burlap", color=(0.8,0.66,0.45), roughness=0.9)
+sack__tie = torus(0.2,0.06,segs=10,rings=3) | move(0,0,1.82)
+  | smooth(40) | mat("darkwood", color=(0.42,0.26,0.15), roughness=0.75)
+sack__patch = box(0.4,0.06,0.35) | align_z0(0) | move(0.25,-0.57,0.6)
+  | smooth(40) | mat("wood", color=(0.72,0.48,0.28), roughness=0.75)

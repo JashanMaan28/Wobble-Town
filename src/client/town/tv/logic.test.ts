@@ -21,17 +21,17 @@ describe('channels', () => {
     it('remembers the last channel, and ignores junk', () => {
         const s = memStore();
         expect(loadChannel(s)).toBe(0);
-        saveChannel(s, 3);
-        expect(s.m.get(TV_KEY)).toBe('3');
-        expect(loadChannel(s)).toBe(3);
-        for (const bad of ['9', '-1', '1.5', 'x', '']) expect(loadChannel(memStore({ [TV_KEY]: bad }))).toBe(0);
+        saveChannel(s, 2);
+        expect(s.m.get(TV_KEY)).toBe('2');
+        expect(loadChannel(s)).toBe(2);
+        for (const bad of ['3', '9', '-1', '1.5', 'x', '']) expect(loadChannel(memStore({ [TV_KEY]: bad }))).toBe(0);
         expect(loadChannel(null)).toBe(0);
         const throws = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('full'); } };
         expect(loadChannel(throws)).toBe(0);
         expect(() => saveChannel(throws, 1)).not.toThrow();
     });
     it('channel 4 is the live board', () => {
-        expect(CHANNELS.map((c) => c.id)).toEqual(['soccer', 'brawl', 'kart', 'live']);
+        expect(CHANNELS.map((c) => c.id)).toEqual(['soccer', 'kart', 'live']);
     });
 });
 
@@ -107,7 +107,7 @@ describe('the live board', () => {
         const L = liveMatches([
             room('1', { members: ['a'], at: 500 }),
             room('2', { state: 'lobby', members: ['b', 'c', 'd'] }),
-            room('3', { g: 'brawl', members: ['b', 'c'], at: 900, watchers: 2 }),
+            room('3', { g: 'soccer', members: ['b', 'c'], at: 900, watchers: 2 }),
             room('4', { members: ['me'], at: 100 }),
             room('5', { members: [] }),
         ], 'me');

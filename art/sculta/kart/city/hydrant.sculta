@@ -1,0 +1,5 @@
+# Wobble Kart prop (Downtown): a red fire hydrant, 1.1 tall, with side nozzles and a pale cap.
+units("m")
+hydrant__body = revolve([(0,0),(0.36,0),(0.36,0.14),(0.24,0.22),(0.26,0.86),(0,0.86)], segs=6) | flat() | mat("hydrant_red", color=(0.92,0.15,0.12), roughness=0.45)
+hydrant__nozzle = cyl(0.11,0.82,segs=6,axis=x) | move(0,0,0.6) | add(cyl(0.13,0.2,segs=6,axis=y) | move(0,-0.3,0.55)) | flat() | mat("hydrant_brass", color=(0.95,0.78,0.3), metallic=0.6, roughness=0.35)
+hydrant__cap = cone(0.3,0.06,0.26,segs=6) | align_z0(0.87) | flat() | mat("hydrant_cap", color=(0.98,0.96,0.9), roughness=0.5)

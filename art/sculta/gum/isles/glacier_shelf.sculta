@@ -51,17 +51,18 @@ glacier_shelf__snowmanscarf = torus(0.78, 0.18, segs=16, rings=6) | move(SX, SY,
 
 # ---- colliders ----
 def colat(a, r, sx, sy, sz) = box(sx, sy, sz) | move(r*cos(d2r(a)), r*sin(d2r(a)), sz/2)
-glacier_shelf__col_1 = colat(72, 23, 3.2, 3.2, 5.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-glacier_shelf__col_2 = colat(288, 22.5, 3, 3, 5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-glacier_shelf__col_3 = colat(36, 20.5, 2.8, 2.8, 4.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-glacier_shelf__col_4 = colat(160, 20.5, 2.6, 2.6, 4.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-glacier_shelf__col_5 = colat(250, 22.5, 2.6, 2.6, 4.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-glacier_shelf__col_6 = colat(112, 20, 2.0, 2.0, 7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-glacier_shelf__col_7 = colat(228, 21.5, 2.2, 2.2, 7.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-glacier_shelf__col_8 = colat(330, 19.5, 1.8, 1.8, 6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-glacier_shelf__col_9 = colat(120, 23, 1.6, 1.6, 4.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+glacier_shelf__col_1 = colat(72, 23, 3.9, 3.9, 5.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+glacier_shelf__col_2 = colat(288, 22.5, 3.7, 3.7, 5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+glacier_shelf__col_3 = colat(36, 20.5, 3.4, 3.4, 4.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+glacier_shelf__col_4 = colat(160, 20.5, 3.2, 3.2, 4.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+glacier_shelf__col_5 = colat(250, 22.5, 3.2, 3.2, 4.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+glacier_shelf__col_6 = colat(112, 20, 3.4, 3.4, 7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+glacier_shelf__col_7 = colat(228, 21.5, 3.6, 3.6, 7.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+glacier_shelf__col_8 = colat(330, 19.5, 2.9, 2.9, 6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+glacier_shelf__col_9 = colat(120, 23, 2.4, 2.4, 4.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 glacier_shelf__col_10 = box(5.6, 5.6, 3.1) | move(IX, IY, 1.55) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 glacier_shelf__col_11 = box(2.4, 2.4, 5.2) | move(SX, SY, 2.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+glacier_shelf__col_12 = box(2.8, 2.8, 2.3) | move(IX + 3.3*cos(d2r(-38)), IY + 3.3*sin(d2r(-38)), 1.15) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 
 # ---- platform: an ice floe (unit square top at Z = 0) ----
 def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]

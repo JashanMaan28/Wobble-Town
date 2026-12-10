@@ -1,0 +1,69 @@
+# Viper GT: a low, wide supercar roadster. A wedge nose with a splitter and bonnet vents, a raked glass windscreen only,
+# side intakes ahead of the rear arches, a speedster hump behind the seat, a ducktail and a big finned diffuser with
+# twin pipes. Red side stripes.
+# Z up, nose toward -Y, wheels standing on z = 0, middle of the wheelbase near y = 0. Seat point S = (0, 0.6, 1.05).
+units("m")
+Sy = 0.6
+Sz = 1.05
+_driver = [box(1.24,0.62,1.24) | move(0,Sy,Sz+1.86), box(0.8,0.8,0.8) | move(0,Sy,Sz+2.9), box(1.0,1.3,0.5) | move(0,Sy-0.8,Sz+1.1)]
+FX = 2.1
+FY = -3.1
+FR = 0.9
+RX = 2.05
+RY = 2.9
+RR = 0.95
+
+# body: a wedge side profile, the nose tapered in plan, cockpit, arches and side intakes cut away
+_prof = [(-4.6,0.42),(4.75,0.42),(5.0,0.95),(5.02,1.6),(4.95,2.3),(4.6,2.12),(1.6,1.98),(-1.5,1.78),(-4.72,1.02),(-4.92,0.68)]
+_archf = cyl(1.0,1.6,segs=20,axis=x)
+_archr = cyl(1.07,1.6,segs=20,axis=x)
+_body = extrude2d(_prof, -2.3, 2.3) | rot(90,0,0) | rot(0,0,90) | bevel(sharp,0.25)
+  | cut(box(2.0,4.0,3.0) | rot(0,0,22) | move(2.75,-5.1,1.0)) | cut(box(2.0,4.0,3.0) | rot(0,0,-22) | move(-2.75,-5.1,1.0))
+  | cut(box(3.1,3.0,2.0) | bevel(vertical,0.5) | move(0,0.25,2.45))
+  | cut(_archf | move(FX+0.15,FY,FR)) | cut(_archf | move(-FX-0.15,FY,FR)) | cut(_archr | move(RX+0.2,RY,RR)) | cut(_archr | move(-RX-0.2,RY,RR))
+  | cut(box(0.6,1.3,0.55) | move(2.3,1.0,1.25)) | cut(box(0.6,1.3,0.55) | move(-2.3,1.0,1.25))
+_hump = sphere(1,segs=12,rings=6) | scale(0.75,1.7,0.55) | move(0,2.35,1.95)
+# fender humps: a sine bump in side view, extruded across the outer part of the body
+def hump(c=0, base=1, h=0.4, x0=1.4) = extrude2d([(c-1.7+k*0.425, base+h*sin(pi*k/8)) for k in range(9)], x0, 2.3) | rot(90,0,0) | rot(0,0,90) | bevel(sharp,0.12)
+_humps = [hump(FY,1.1,1.0,1.5), hump(FY,1.1,1.0,1.5) | mirror(x), hump(RY,1.7,0.6,1.4), hump(RY,1.7,0.6,1.4) | mirror(x)]
+_mirl = box(0.4,0.22,0.28) | bevel(sharp,0.08) | move(1.95,-1.05,2.05)
+_mirr = box(0.4,0.22,0.28) | bevel(sharp,0.08) | move(-1.95,-1.05,2.05)
+sports__paint = union([_body,_hump,_mirl,_mirr]) | add(_humps)
+  | cut(_archf | move(FX+0.15,FY,FR)) | cut(_archf | move(-FX-0.15,FY,FR)) | cut(_archr | move(RX+0.2,RY,RR)) | cut(_archr | move(-RX-0.2,RY,RR)) | flat() | mat("paint", color=(0.99,0.85,0.21), roughness=0.25, metallic=0.35)
+
+sports__glass = box(3.3,0.08,1.0) | rot(-42,0,0) | move(0,-1.25,2.12) | mat("glass", color=(0.6,0.85,1,0.45), alpha=0.45, roughness=0.1)
+
+# trim: splitter, front intake, bonnet vents, side-intake backs, diffuser with fins, windscreen frame, dash, wheel
+_split = box(4.0,0.8,0.12) | move(0,-4.55,0.36)
+_intake = box(2.2,0.12,0.32) | move(0,-4.88,0.72)
+_vents = [box(0.5,0.9,0.06) | rot(13,0,0) | move((1-2*k)*0.65,-3.4,1.45) for k in range(2)]
+_sint = [box(0.1,1.2,0.45) | move((1-2*k)*2.02,1.0,1.25) for k in range(2)]
+_diff = box(3.4,0.7,0.36) | move(0,4.72,0.5)
+_fins = [box(0.08,0.8,0.42) | move(-1.2+0.6*k,4.72,0.5) for k in range(5)]
+_wsf = box(3.4,0.12,0.12) | rot(-42,0,0) | move(0,-0.88,2.47)
+_dash = box(2.8,0.55,0.4) | bevel(sharp,0.12) | move(0,-1.05,1.85)
+_sw = torus(0.38,0.08,segs=14,rings=4) | rot(-65,0,0) | move(0,-0.55,2.45)
+_col = tube([(0,-1.0,1.95),(0,-0.58,2.42)], r=0.07, segs=6)
+sports__trim = union([_split,_intake,_diff,_wsf,_dash,_sw,_col]) | add(_vents) | add(_sint) | add(_fins) | flat() | mat("trim", color=(0.14,0.15,0.17), roughness=0.55, metallic=0.3)
+
+# red side stripes (detail), black seat (detail2)
+sports__detail = [box(0.06,7.2,0.18) | move((1-2*k)*2.31,-0.45,1.62) for k in range(2)] | flat() | mat("red", color=(0.85,0.1,0.1), roughness=0.4)
+sports__detail2 = box(1.45,1.25,0.4) | bevel(sharp,0.13) | move(0,0.5,1.78) | add(box(1.55,0.38,1.6) | bevel(sharp,0.15) | rot(-14,0,0) | move(0,1.15,2.55)) | flat() | mat("seat", color=(0.12,0.12,0.13), roughness=0.7)
+
+# twin pipes in the diffuser (outlets at y = 5.15), slim wedge headlights, a full-width tail bar
+_pipe = pipe(0.17,0.1,0.7,segs=10) | rot(90,0,0)
+sports__chrome = _pipe | move(0.7,4.68,0.7) | add(_pipe | move(-0.7,4.68,0.7)) | flat() | mat("chrome", color=(0.88,0.9,0.93), metallic=0.9, roughness=0.25)
+sports__light = [box(0.8,0.42,0.1) | rot(13,0,(1-2*k)*-10) | move((1-2*k)*1.05,-4.25,1.18) for k in range(2)] | flat() | mat("light", color=(1,0.97,0.85), emissive=(1,0.95,0.8))
+sports__tail = [box(1.3,0.12,0.22) | move((1-2*k)*1.2,5.02,1.75) for k in range(2)] | flat() | mat("tail", color=(1,0.2,0.2), emissive=(1,0.1,0.1))
+
+# wheels: l = +X, r = -X; f at -Y. Low-profile tyres on big chrome rims
+_tf = cyl(FR,0.95,segs=16,axis=x) | bevel(all,0.12)
+_tr = cyl(RR,1.1,segs=16,axis=x) | bevel(all,0.12)
+sports__wheel_fl = _tf | move(FX,FY,FR) | smooth(40) | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+sports__wheel_fr = _tf | move(-FX,FY,FR) | smooth(40) | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+sports__wheel_rl = _tr | move(RX,RY,RR) | smooth(40) | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+sports__wheel_rr = _tr | move(-RX,RY,RR) | smooth(40) | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+sports__wheel_fl_hub = cyl(0.62,1.0,segs=10,axis=x) | move(FX,FY,FR) | flat() | mat("chrome", color=(0.88,0.9,0.93), metallic=0.9, roughness=0.25)
+sports__wheel_fr_hub = cyl(0.62,1.0,segs=10,axis=x) | move(-FX,FY,FR) | flat() | mat("chrome", color=(0.88,0.9,0.93), metallic=0.9, roughness=0.25)
+sports__wheel_rl_hub = cyl(0.66,1.15,segs=10,axis=x) | move(RX,RY,RR) | flat() | mat("chrome", color=(0.88,0.9,0.93), metallic=0.9, roughness=0.25)
+sports__wheel_rr_hub = cyl(0.66,1.15,segs=10,axis=x) | move(-RX,RY,RR) | flat() | mat("chrome", color=(0.88,0.9,0.93), metallic=0.9, roughness=0.25)

@@ -6,7 +6,8 @@
 
 import * as THREE from 'three';
 import { angLerp, clamp, lerp, pick } from '../../engine/math';
-import { COUNTDOWN, CURB, KN, SPEEDS, WALL, type ItemId, type SpeedId } from './constants';
+import { carById, type CarId, type CarStats } from './cars';
+import { COUNTDOWN, KN, SPEEDS, type ItemId, type SpeedId } from './constants';
 import { ITEM, pickItem } from './items';
 import { wrap, type Track } from './track';
 import type { RemoteKart } from './remote';
@@ -30,6 +31,8 @@ export interface Racer {
     baseSkill: number; skill: number;
     /** bots: how long they hold a drift before letting go, how keen they are on items */
     maxCharge: number; itemSkill: number;
+    /** the car it drives, and that car's stats (see cars.ts) */
+    car: CarId; stats: CarStats;
     pos: THREE.Vector3; vel: THREE.Vector3; h: number; speed: number; vy: number; gvy: number; air: boolean;
     idx: number; prevIdx: number; lat: number;
     lap: number; half: boolean; finished: boolean; finishT: number; finishOrder: number; lapStart: number; laps: number[]; progress: number;
@@ -70,6 +73,8 @@ export interface RaceHooks {
 export interface RacerSpec {
     id: string; name: string; color: string; human: boolean; mine: boolean; local: boolean;
     skill: number; charge: number; items: number;
+    /** the car (default the Wobble Kart) */
+    car?: CarId;
 }
 
 let hzN = 0;
@@ -106,10 +111,12 @@ export class Race {
     addRacer(spec: RacerSpec): Racer {
         const s = this.racers.length, T = this.track;
         const row = Math.floor(s / 2), idx = wrap(-Math.round((14 + row * 10) / T.seg)), p = T.p[idx], r = T.r[idx];
-        const lat = s % 2 ? 7 : -7;
+        const lat = (s % 2 ? 7 : -7) * Math.min(1, T.rw[idx] / 14);
         const k: Racer = {
             ridx: s, id: spec.id, name: spec.name, color: spec.color, human: spec.human, mine: spec.mine, local: spec.local,
-            baseSkill: spec.skill, skill: spec.skill, maxCharge: spec.charge, itemSkill: spec.items,
+            // a bot gets only half of its car's extra top speed, so a field of bots in fancy cars stays catchable in the starter
+            baseSkill: botSkill(spec), skill: botSkill(spec), maxCharge: spec.charge, itemSkill: spec.items,
+            car: carById(spec.car).id, stats: carById(spec.car).stats,
             pos: new V3(p.x + r.x * lat, p.y, p.z + r.z * lat), vel: new V3(), h: T.heading(idx), speed: 0, vy: 0, gvy: 0, air: false,
             idx, prevIdx: idx, lat,
             lap: -1, half: true, finished: false, finishT: 0, finishOrder: 0, lapStart: 0, laps: [], progress: 0,
@@ -178,14 +185,15 @@ export class Race {
 
     // ---------- driving physics (shared by you and the bots) ----------
     physics(k: Racer, inp: KartInput, dt: number): void {
-        const T = this.track, H = this.hooks, mult = this.mult, sm = Math.sqrt(mult), kTop = this.top;
+        const T = this.track, H = this.hooks, mult = this.mult, sm = Math.sqrt(mult), kTop = this.top, C = k.stats;
         k.boostT = Math.max(0, k.boostT - dt); k.shieldT = Math.max(0, k.shieldT - dt); k.inv = Math.max(0, k.inv - dt); k.padCD = Math.max(0, k.padCD - dt); k.slideT = Math.max(0, k.slideT - dt);
         let { gas, brake, steer } = inp;
         if (k.spin > 0) { k.spin -= dt; gas = brake = false; steer = 0; }
-        const offroad = Math.abs(k.lat) > CURB;
-        const top = kTop * k.skill * (offroad && k.boostT <= 0 ? 0.5 : 1), boostTop = kTop * 1.45;
+        // the ground: off the road (or on mud, sand, gravel...) slows you and makes you slide, less so in a car built for it
+        const [slow, slip] = T.drag(k.idx, k.lat, C.offroad);
+        const top = kTop * k.skill * C.top * (k.boostT <= 0 ? slow : 1), boostTop = kTop * 1.45 * C.boost;
         if (k.boostT > 0) k.speed = Math.min(k.speed + 120 * mult * dt, Math.max(top, boostTop));
-        else if (gas) { if (k.speed < top) k.speed += (k.speed < 0 ? 80 : 58 * mult * (1 - 0.5 * Math.max(0, k.speed) / top)) * dt; else k.speed = lerp(k.speed, top, Math.min(1, 2.2 * dt)); }
+        else if (gas) { if (k.speed < top) k.speed += (k.speed < 0 ? 80 : 58 * mult * C.accel * (1 - 0.5 * Math.max(0, k.speed) / top)) * dt; else k.speed = lerp(k.speed, top, Math.min(1, 2.2 * dt)); }
         else if (brake) k.speed -= (k.speed > 0 ? 90 * mult : 30) * dt;
         else k.speed = Math.sign(k.speed) * Math.max(0, Math.abs(k.speed) - 18 * dt);
         if (k.spin > 0) k.speed *= Math.max(0, 1 - 2.4 * dt);
@@ -200,15 +208,15 @@ export class Race {
         const sf = clamp(Math.abs(k.speed) / 14, 0, 1) * (k.speed >= 0 ? 1 : -1);
         if (k.drifting) {
             const t = steer * k.driftDir;
-            turn = k.driftDir * (1.15 + 0.72 * t) * sm;
+            turn = k.driftDir * (1.15 + 0.72 * t) * sm * (0.5 + 0.5 * C.handling);
             k.charge += dt * (0.75 + 0.55 * Math.max(0, t));
             const tier = k.charge > 2.7 ? 3 : k.charge > 1.6 ? 2 : k.charge > 0.75 ? 1 : 0;
             if (tier > k.tier) H.sound('tier', k, tier);
             k.tier = tier;
-        } else turn = steer * 2.05 * sm * sf * (1 - 0.28 * clamp(k.speed / (kTop * 1.4), 0, 1));
+        } else turn = steer * 2.05 * sm * sf * C.handling * (1 - 0.28 * clamp(k.speed / (kTop * 1.4), 0, 1));
         if (k.air && !k.drifting) turn *= 0.6;
         k.h -= turn * dt;
-        const grip = k.slideT > 0 ? 2.2 : k.drifting ? 2.6 : offroad ? 6 : 9.5;
+        const grip = k.slideT > 0 ? 2.2 : k.drifting ? 2.6 * C.grip : 9.5 * C.grip * slip;
         const dx = Math.sin(k.h) * k.speed, dz = Math.cos(k.h) * k.speed;
         k.vel.x = lerp(k.vel.x, dx, Math.min(1, grip * dt)); k.vel.z = lerp(k.vel.z, dz, Math.min(1, grip * dt));
         k.pos.x += k.vel.x * dt; k.pos.z += k.vel.z * dt;
@@ -216,7 +224,7 @@ export class Race {
         const p = T.p[k.idx], r = T.r[k.idx];
         k.lat = (k.pos.x - p.x) * r.x + (k.pos.z - p.z) * r.z;
         // walls
-        const lim = WALL - 2.4;
+        const lim = T.ww[k.idx] - 2.4;
         if (Math.abs(k.lat) > lim) {
             const s = Math.sign(k.lat), over = Math.abs(k.lat) - lim;
             k.pos.x -= r.x * s * over; k.pos.z -= r.z * s * over; k.lat = s * lim;
@@ -364,10 +372,11 @@ export class Race {
             o.p.addScaledVector(o.v, dt);
             o.idx = T.nearest(o.p, o.idx);
             const p = T.p[o.idx], r = T.r[o.idx], lat = (o.p.x - p.x) * r.x + (o.p.z - p.z) * r.z;
-            if (Math.abs(lat) > WALL - 1.2) {
+            const wl = T.ww[o.idx] - 1.2;
+            if (Math.abs(lat) > wl) {
                 const s = Math.sign(lat), vn = o.v.x * r.x * s + o.v.z * r.z * s;
                 if (vn > 0) { o.v.x -= 2 * vn * r.x * s; o.v.z -= 2 * vn * r.z * s; }
-                o.p.x -= r.x * s * (Math.abs(lat) - (WALL - 1.2)); o.p.z -= r.z * s * (Math.abs(lat) - (WALL - 1.2));
+                o.p.x -= r.x * s * (Math.abs(lat) - wl); o.p.z -= r.z * s * (Math.abs(lat) - wl);
                 this.hooks.sound('wallTick', null);
             }
             o.p.y = T.groundY(o.p, o.idx) + 1.2;
@@ -388,13 +397,15 @@ export class Race {
             const dx = bx - ax, dz = bz - az, d = Math.hypot(dx, dz);
             if (d >= KR * 2 || d < 1e-4) continue;
             const nx = dx / d, nz = dz / d, pen = KR * 2 - d;
-            A.pos.x -= nx * pen / 2; A.pos.z -= nz * pen / 2; B.pos.x += nx * pen / 2; B.pos.z += nz * pen / 2;
+            // the heavier car is shoved less (two Wobble Karts split everything evenly, as before)
+            const mA = A.stats.weight, mB = B.stats.weight, fA = mB / (mA + mB), fB = mA / (mA + mB);
+            A.pos.x -= nx * pen * fA; A.pos.z -= nz * pen * fA; B.pos.x += nx * pen * fB; B.pos.z += nz * pen * fB;
             const rel = (B.vel.x - A.vel.x) * nx + (B.vel.z - A.vel.z) * nz;
             if (rel >= 0) continue;
-            const j = -(1 + 0.55) * rel / 2;
-            A.vel.x -= nx * j; A.vel.z -= nz * j; B.vel.x += nx * j; B.vel.z += nz * j;
+            const j = -(1 + 0.55) * rel, jA = j * fA, jB = j * fB;
+            A.vel.x -= nx * jA; A.vel.z -= nz * jA; B.vel.x += nx * jB; B.vel.z += nz * jB;
             // speed changes along each kart's nose: rear-ending slows you and shoves them
-            A.speed -= (nx * Math.sin(A.h) + nz * Math.cos(A.h)) * j; B.speed += (nx * Math.sin(B.h) + nz * Math.cos(B.h)) * j;
+            A.speed -= (nx * Math.sin(A.h) + nz * Math.cos(A.h)) * jA; B.speed += (nx * Math.sin(B.h) + nz * Math.cos(B.h)) * jB;
             A.slideT = B.slideT = 0.35; A.wob = B.wob = Math.min(1, -rel / 25);
             if (-rel > 8) {
                 const cx = (ax + bx) / 2, cz = (az + bz) / 2, cy = (A.pos.y + B.pos.y) / 2 + 1.2;
@@ -419,11 +430,17 @@ export class Race {
     estimate(k: Racer): number {
         if (k.finished) return k.finishT;
         const left = this.laps * this.track.len - k.progress;
-        return this.raceT + Math.max(0, left) / (this.top * 0.85 * (k.skill || 1));
+        return this.raceT + Math.max(0, left) / (this.top * 0.85 * (k.skill || 1) * k.stats.top);
     }
 
     /** the results table: everyone by (estimated) finish time */
     results(): Racer[] { return [...this.racers].sort((a, b) => this.estimate(a) - this.estimate(b)); }
+
+    /** change the car a racer drives (my garage pick, or what its own screen says it is) */
+    setCar(k: Racer, id: CarId): void {
+        const c = carById(id);
+        k.car = c.id; k.stats = c.stats;
+    }
 
     /** a bot or a kart I take over (the sim changed): pick up where its last update left it */
     adopt(k: Racer): void {
@@ -441,3 +458,8 @@ export function rankRacers<T extends { finished: boolean; finishOrder: number; p
     return [...racers].sort((a, b) => (a.finished && b.finished) ? a.finishOrder - b.finishOrder : a.finished ? -1 : b.finished ? 1 : b.progress - a.progress);
 }
 
+
+/** a racer's skill, with a bot's car's extra top speed halved */
+function botSkill(spec: RacerSpec): number {
+    return spec.human ? spec.skill : spec.skill * (1 - (carById(spec.car ?? 'kart').stats.top - 1) * 0.5);
+}

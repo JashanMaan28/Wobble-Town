@@ -9,8 +9,14 @@ import tree from '@phosphor-icons/core/fill/tree-fill.svg?raw';
 import snow from '@phosphor-icons/core/fill/snowflake-fill.svg?raw';
 import cactus from '@phosphor-icons/core/fill/cactus-fill.svg?raw';
 import dice from '@phosphor-icons/core/fill/dice-five-fill.svg?raw';
+import flame from '@phosphor-icons/core/fill/flame-fill.svg?raw';
+import castle from '@phosphor-icons/core/fill/castle-turret-fill.svg?raw';
+import plant from '@phosphor-icons/core/fill/plant-fill.svg?raw';
+import palm from '@phosphor-icons/core/fill/tree-palm-fill.svg?raw';
+import { isTheme, MAP_INFO, THEME_IDS, type ThemeId } from './mapinfo';
 
 const TOWN = SPOTS.beds;
+const MAP_ICON: Record<ThemeId, string> = { meadow: tree, frost: snow, mesa: cactus, ember: flame, citadel: castle, jungle: plant, oasis: palm };
 
 export const def: MinigameDef = {
     info: GAMES.beds,
@@ -32,9 +38,11 @@ export const def: MinigameDef = {
     ],
     settings: [
         { key: 'map', label: 'Map', type: 'select', default: 'meadow', choices: [
-            { value: 'meadow', label: 'Sky Meadow', icon: tree }, { value: 'frost', label: 'Frost Isles', icon: snow },
-            { value: 'mesa', label: 'Sunset Mesa', icon: cactus }, { value: 'random', label: 'Random', icon: dice }] },
-        { key: 'teams', label: 'Teams', type: 'select', default: 4, choices: [{ value: 2, label: '2 teams' }, { value: 4, label: '4 teams' }] },
+            ...THEME_IDS.map((id) => ({ value: id, label: MAP_INFO[id].n, icon: MAP_ICON[id], hint: MAP_INFO[id].hint })),
+            { value: 'random', label: 'Random', icon: dice, hint: 'Any map made for the number of teams' }] },
+        // maps made for one team count only (Ember Depths, Pharaoh's Oasis) hide this
+        { key: 'teams', label: 'Teams', type: 'select', default: 4, choices: [{ value: 2, label: '2 teams' }, { value: 4, label: '4 teams' }],
+            when: (v) => !isTheme(v.map) || MAP_INFO[v.map].teams.length > 1 },
         { key: 'size', label: 'Team size', type: 'select', default: 1, hint: 'Bots fill the empty spots · party members play on the same team', choices: [{ value: 1, label: 'Solo' }, { value: 2, label: 'Duos' }, { value: 3, label: 'Trios' }] },
         { key: 'diff', label: 'Bot skill', type: 'select', default: 'normal', choices: [{ value: 'easy', label: 'Easy' }, { value: 'normal', label: 'Normal' }, { value: 'hard', label: 'Hard' }] },
     ],

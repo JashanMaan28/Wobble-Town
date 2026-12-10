@@ -1,0 +1,14 @@
+# microscope: a black and white microscope. Prop Hunt, school; 0.9 wide, 1.5 tall, 1 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+microscope__black = box(0.8,1,0.14) | bevel(all,0.04,segs=1) | align_z0(0) | move(0,0,0)
+  | add(box(0.2,0.25,0.95) | bevel(all,0.04,segs=1) | align_z0(0) | move(0,0.3,0.14))
+  | add(box(0.2,0.55,0.2) | bevel(all,0.04,segs=1) | rot(-25,0,0) | align_z0(0) | move(0,0.05,1))
+  | add(box(0.6,0.55,0.06) | align_z0(0) | move(0,-0.1,0.55))
+  | smooth(40) | mat("black", color=(0.12,0.12,0.14), roughness=0.5)
+microscope__white = cyl(0.1,0.65,segs=8) | align_z0(0) | move(0,0,0) | rot(-25,0,0) | move(0,-0.15,1.05)
+  | add(cyl(0.12,0.12,segs=8) | align_z0(0) | move(0,0,0) | rot(-25,0,0) | move(0,0.0,1.38))
+  | smooth(40) | mat("white", color=(0.95,0.95,0.93), roughness=0.5)
+microscope__chrome = cyl(0.06,0.25,segs=6) | align_z0(0.7) | move(0,-0.25,0)
+  | add(cyl(0.1,0.9,segs=8) | rot(0,90,0) | move(0,0.3,0.55))
+  | smooth(40) | mat("chrome", color=(0.78,0.8,0.84), roughness=0.3, metallic=0.6)

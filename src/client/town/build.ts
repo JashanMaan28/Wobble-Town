@@ -87,6 +87,10 @@ export interface TownBuildContext {
     addInteractable(i: Interactable): () => void;
     /** a mesh owned by the town (freed with it) */
     addMesh<T extends THREE.Object3D>(m: T): T;
+    /** draw only the instances in view (and near you); maxDist: not past this far from the camera */
+    cull?(im: THREE.InstancedMesh, maxDist?: number): void;
+    /** stop culling a mesh that was taken out */
+    uncull?(im: THREE.InstancedMesh): void;
 }
 
 export interface TownLayout {
@@ -433,14 +437,13 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
             }
             solid(xc - 3, 0.5, -42, xc + 3, 3.4, -34, cmat('#1e88e5'));
             deco(xc - 2.6, 3.4, -41.6, xc + 2.6, 3.5, -34.4, cmat('#ffffff'));
-            // the Wobble Strike cabinet against the back wall
+            // the big high-score cabinet against the back wall (it opened Wobble Strike, which is shelved: see shared/games.ts)
             solid(xc - 4.5, 0.5, ZB + 1, xc + 4.5, 11, ZB + 4.5, cmat('#15151c'));
             deco(xc - 3.6, 3.6, ZB + 4.5, xc + 3.6, 9.4, ZB + 4.62, cmat('#000000', { emissive: '#ff4b2b', ei: 0.9 }));
             deco(xc - 4.7, 11, ZB + 0.9, xc + 4.7, 11.5, ZB + 4.7, cmat('#ff4b2b', { emissive: '#ff4b2b', ei: 0.7 }));
             deco(xc - 3.4, 0.5, ZB + 4.6, xc + 3.4, 0.56, ZB + 10, cmat('#ff4b2b', { emissive: '#ff4b2b', ei: 0.5, noShadow: true }));
-            c.addSign(xc, 6.5, ZB + 4.66, 6.8, 1.4, signTex('WOBBLE STRIKE', 'PRESS E TO PLAY', '#ff4b2b'));
-            c.addSign(xc, 12.6, ZB + 4.75, 9, 1.6, signTex('WOBBLE STRIKE', '', '#15151c', '#ff4b2b'));
-            c.addInteractable({ x: xc, y: 0.5, z: ZB + 8.5, r: 7.5, h: 6.5, text: 'Play', obj: 'Wobble Strike', act: () => spot('strike') });
+            c.addSign(xc, 6.5, ZB + 4.66, 6.8, 1.4, signTex('HIGH SCORES', 'INSERT COIN', '#ff4b2b'));
+            c.addSign(xc, 12.6, ZB + 4.75, 9, 1.6, signTex('PIXEL ARCADE', '', '#15151c', '#ff4b2b'));
             // a big gamepad on the roof, as in the picture
             const pad = cmat('#f4f1ff'), btn = (col: string) => cmat(col, { emissive: col, ei: 0.6 });
             solid(xc - 8, 30.5, ZF - 6, xc + 8, 36, ZF - 3, pad);

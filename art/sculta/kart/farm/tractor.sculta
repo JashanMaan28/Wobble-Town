@@ -1,0 +1,19 @@
+# Wobble Kart prop (Hayfield): a chunky cartoon tractor, parked. 6.3 long along X (nose toward +X, so its side faces
+# the road), 3.4 wide, 4.1 tall: big rear wheels, small front wheels, green body with a canopy roof on four posts,
+# yellow hubs, an exhaust stack and two headlights.
+units("m")
+_hood = box(3.2,1.4,1.3) | bevel(sharp,0.12) | move(1.4,0,1.65)
+_rear = box(1.9,1.9,0.9) | move(-1.3,0,1.45)
+_fendl = box(2.3,0.95,0.2) | move(-1.3,1.3,2.85)
+_fendr = box(2.3,0.95,0.2) | move(-1.3,-1.3,2.85)
+_roof = box(2.3,2.3,0.22) | move(-1.35,0,4.0)
+tractor__body = union([_hood,_rear]) | add(_fendl) | add(_fendr) | add(_roof) | flat() | mat("tractor_green", color=(0.2,0.68,0.25), roughness=0.45)
+_rw = cyl(1.35,0.8,segs=12,axis=y)
+_fw = cyl(0.75,0.55,segs=10,axis=y)
+tractor__tire = [_rw | move(-1.3,1.3,1.35), _fw | move(2.15,0.95,0.75)] | add([_rw | move(-1.3,-1.3,1.35), _fw | move(2.15,-0.95,0.75)]) | flat() | mat("tractor_tire", color=(0.13,0.13,0.14), roughness=0.9)
+_rh = cyl(0.6,0.1,segs=8,axis=y)
+_fh = cyl(0.36,0.1,segs=8,axis=y)
+tractor__hub = [_rh | move(-1.3,1.73,1.35), _fh | move(2.15,1.25,0.75)] | add([_rh | move(-1.3,-1.73,1.35), _fh | move(2.15,-1.25,0.75)]) | flat() | mat("tractor_yellow", color=(1,0.8,0.15), roughness=0.5)
+_posts = [box(0.14,0.14,1.9) | move(-2.3,0.95,2.95), box(0.14,0.14,1.9) | move(-0.4,0.95,2.95)] | add([box(0.14,0.14,1.9) | move(-2.3,-0.95,2.95), box(0.14,0.14,1.9) | move(-0.4,-0.95,2.95)])
+tractor__dark = _posts | add(box(0.1,1.1,0.9) | move(3.05,0,1.6)) | add(cyl(0.13,1.5,segs=6) | move(2.3,0.4,3.05)) | add(box(0.7,0.9,0.7) | move(-1.6,0,2.25)) | flat() | mat("tractor_dark", color=(0.18,0.18,0.2), roughness=0.6)
+tractor__light = [box(0.08,0.28,0.24) | move(3.06,0.5,2.0), box(0.08,0.28,0.24) | move(3.06,-0.5,2.0)] | flat() | mat("tractor_light", color=(1,0.97,0.8), emissive=(1,0.92,0.6))

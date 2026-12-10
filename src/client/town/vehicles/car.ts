@@ -6,7 +6,7 @@ import { lerp, angLerp } from '../../engine/math';
 import type { Solid, World } from '../../engine/world';
 import type { Remote } from '../remotes';
 import { CAR, carSettled, stepCar, type CarBody } from './carPhysics';
-import type { CarMesh, VehicleParts } from './models';
+import { kartSeat, type CarMesh, type VehicleParts } from './models';
 import { PASSENGER_SEATS, seatWorld, SIT_DROP, type SeatClaim } from './seats';
 import type { CarPose } from './vehicleNet';
 
@@ -17,7 +17,7 @@ export class Car {
     prevX = 0; prevY = 0; prevZ = 0; prevYaw = 0;
     /** where it's drawn this frame */
     readonly drawn = { x: 0, y: 0, z: 0, yaw: 0 };
-    readonly mesh: CarMesh;
+    mesh: CarMesh;
     /** spinning the wheels */
     private spin = 0;
     /** parked and still: no physics until something moves it */
@@ -50,11 +50,13 @@ export class Car {
         /** a spawned car's owner (a player id, or 'me'), null for a town car */
         public owner: string | null,
         readonly color: string,
+        /** a Wobble Kart car's id (drawn as the town car until its model loads), or null for the town car */
+        readonly model: string | null,
         x: number, y: number, z: number, yaw: number,
         acts: { drive: (c: Car) => void; ride: (c: Car) => void; out: (c: Car) => void },
     ) {
         this.body = { x, y, z, yaw, speed: 0, steer: 0 };
-        this.mesh = parts.car(color);
+        this.mesh = (model && parts.kart(model, color)) || parts.car(color);
         parent.add(this.mesh.root);
         this.drivePrompt = { text: 'Drive', obj: 'Car', act: () => acts.drive(this), x, y: y + 7, z };
         this.ridePrompt = { text: 'Ride', obj: 'Car', act: () => acts.ride(this), x, y: y + 7, z };
@@ -83,7 +85,20 @@ export class Car {
     /** someone drives (or claims to) */
     get busy(): boolean { return this.nDriver > 0 || !!this.netDriver; }
 
+    /** the kart model has arrived since it was made: swap the stand-in for it */
+    refit(parts: VehicleParts): void {
+        if (!this.model || this.mesh.model) return;
+        const m = parts.kart(this.model, this.color);
+        if (!m) return;
+        const parent = this.mesh.root.parent;
+        parts.disposeCar(this.mesh);
+        this.mesh = m;
+        parent?.add(m.root);
+        this.draw(1, 0, this.mesh.lights.emissiveIntensity);
+    }
+
     freeSeats(): number {
+        if (this.model) return 0;   // a kart seats the driver only
         let n = PASSENGER_SEATS;
         for (const s of this.seatOf.values()) if (s) n--;
         return n;
@@ -106,7 +121,7 @@ export class Car {
         const r = this.mesh.root;
         r.position.set(d.x, d.y, d.z); r.rotation.y = d.yaw;
         this.spin += b.speed * dt / CAR.wheelR;
-        for (const wh of this.mesh.wheels) { wh.w.rotation.x = this.spin; if (wh.front) wh.piv.rotation.y = b.steer * 0.45; }
+        for (const wh of this.mesh.wheels) { wh.w.rotation.x = this.spin * (wh.roll ?? 1); if (wh.front) wh.piv.rotation.y = b.steer * 0.45; }
         if (this.mesh.lights.emissiveIntensity !== lightK) this.mesh.lights.emissiveIntensity = lightK;
         const a = this.drivePrompt, b2 = this.ridePrompt, c = this.outPrompt;
         a.x = b2.x = c.x = d.x; a.y = b2.y = c.y = d.y + 7; a.z = b2.z = c.z = d.z;
@@ -115,6 +130,12 @@ export class Car {
     /** where someone in seat i sits (their feet), as drawn this frame */
     seatFeet(i: number, out: { x: number; y: number; z: number }): { x: number; y: number; z: number } {
         const d = this.drawn;
+        if (this.model) {
+            // a kart: the driver sits in the middle, where the model's seat is
+            const s = kartSeat(this.model);
+            out.x = d.x + Math.sin(d.yaw) * s.fz; out.y = d.y + s.y; out.z = d.z + Math.cos(d.yaw) * s.fz;
+            return out;
+        }
         seatWorld(d.x, d.y, d.z, d.yaw, i, out);
         out.y -= SIT_DROP;
         return out;

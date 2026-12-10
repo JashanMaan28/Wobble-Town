@@ -1,0 +1,58 @@
+# Pip: a tiny bubbly city car. A soft rounded tub with cut-out wheel arches, a tall glass bubble over the driver,
+# big round chrome-ringed headlights, chunky bumpers, a white roundel on each door and a little roof antenna.
+# Z up, nose toward -Y, wheels standing on z = 0, middle of the wheelbase at y = 0. Seat point S = (0, 0.2, 1.25).
+units("m")
+Sy = 0.2
+Sz = 1.25
+_driver = [box(1.24,0.62,1.24) | move(0,Sy,Sz+1.86), box(0.8,0.8,0.8) | move(0,Sy,Sz+2.9), box(1.0,1.3,0.5) | move(0,Sy-0.8,Sz+1.1)]
+WX = 1.95
+WY = 2.3
+WR = 0.8
+
+# body: one soft rounded tub, the cockpit scooped out under the bubble, wheel arches cut through
+_arch = cyl(1.0,1.4,segs=20,axis=x)
+_tubb = box(4.1,6.9,2.1) | bevel(sharp,0.6) | subsurf(1) | move(0,0,1.5)
+  | cut(box(2.9,3.6,2.0) | bevel(vertical,0.6,segs=2) | move(0,-0.05,3.0))
+  | cut(_arch | move(WX+0.1,-WY,WR)) | cut(_arch | move(-WX-0.1,-WY,WR)) | cut(_arch | move(WX+0.1,WY,WR)) | cut(_arch | move(-WX-0.1,WY,WR))
+_mirl = box(0.45,0.2,0.3) | bevel(sharp,0.08) | move(1.88,-1.9,2.22)
+_mirr = box(0.45,0.2,0.3) | bevel(sharp,0.08) | move(-1.88,-1.9,2.22)
+pip__paint = union([_tubb,_mirl,_mirr]) | smooth(40) | mat("paint", color=(0.31,0.76,0.97), roughness=0.3, metallic=0.25)
+
+# the glass bubble: a thin revolved shell, egg-shaped
+_dome = revolve([(0,0.95),(0.55,0.9),(0.8,0.72),(0.93,0.42),(0.95,0.0),(1.0,0.0),(0.98,0.44),(0.84,0.76),(0.58,0.95),(0,1.0)], segs=18)
+pip__glass = _dome | scale(1.75,2.2,2.7) | move(0,-0.15,2.15) | smooth(60) | mat("glass", color=(0.6,0.85,1,0.45), alpha=0.45, roughness=0.1)
+
+# bumpers, cabin floor rim, dashboard, steering wheel, antenna, axles
+_bf = box(3.7,0.55,0.55) | bevel(sharp,0.22,segs=2) | move(0,-3.42,0.95)
+_br = box(3.7,0.55,0.55) | bevel(sharp,0.22,segs=2) | move(0,3.42,1.15)
+_dash = box(2.6,0.7,0.55) | bevel(sharp,0.2) | move(0,-1.55,2.55)
+_sw = torus(0.38,0.07,segs=12,rings=4) | rot(-55,0,0) | move(0,-1.1,2.95)
+_col = tube([(0,-1.55,2.6),(0,-1.1,2.95)], r=0.06)
+_rim = revolve([(1.7,2.05),(1.8,2.05),(1.8,2.35),(1.7,2.35)], segs=14) | scale(1,1.25,1) | move(0,-0.15,0)
+_ant = cyl(0.04,1.3,segs=6) | align_z0(2.2) | move(-1.25,2.9,0)
+_axf = cyl(0.1,3.6,segs=8,axis=x) | move(0,-WY,WR)
+_axr = cyl(0.1,3.6,segs=8,axis=x) | move(0,WY,WR)
+pip__trim = union([_bf,_br,_dash,_sw,_col,_rim,_ant,_axf,_axr]) | smooth(40) | mat("trim", color=(0.16,0.17,0.2), roughness=0.55, metallic=0.2)
+
+# round headlights with chrome rings, exhaust pipes under the back bumper (outlets at y = 3.7)
+_hlr = torus(0.45,0.09,segs=14,rings=4) | rot(90,0,0)
+_pipe = pipe(0.2,0.13,0.9,segs=10) | rot(90,0,0)
+pip__chrome = [_hlr | move(1.2,-3.33,1.75), _hlr | move(-1.2,-3.33,1.75), _pipe | move(0.8,3.25,0.6), _pipe | move(-0.8,3.25,0.6), sphere(0.11,segs=8,rings=5) | move(-1.25,2.9,3.55)] | smooth(40) | mat("chrome", color=(0.88,0.9,0.93), metallic=0.9, roughness=0.25)
+pip__light = [cyl(0.42,0.2,segs=16,axis=y) | move(1.2,-3.3,1.75), cyl(0.42,0.2,segs=16,axis=y) | move(-1.2,-3.3,1.75)] | smooth(40) | mat("light", color=(1,0.97,0.85), emissive=(1,0.95,0.8))
+pip__tail = [box(0.5,0.16,0.5) | bevel(sharp,0.12) | move(1.3,3.33,1.75), box(0.5,0.16,0.5) | bevel(sharp,0.12) | move(-1.3,3.33,1.75)] | flat() | mat("tail", color=(1,0.2,0.2), emissive=(1,0.1,0.1))
+
+# white door roundels (detail), cream seat (detail2)
+pip__detail = [cyl(0.55,0.08,segs=18,axis=x) | move(2.14,0.05,1.5), cyl(0.55,0.08,segs=18,axis=x) | move(-2.14,0.05,1.5)] | flat() | mat("white", color=(0.97,0.97,0.95), roughness=0.4)
+pip__detail2 = box(1.5,1.2,0.45) | bevel(sharp,0.15) | move(0,0.3,2.0) | add(box(1.6,0.4,1.7) | bevel(sharp,0.18) | rot(-8,0,0) | move(0,0.95,2.85)) | flat() | mat("seat", color=(0.98,0.9,0.72), roughness=0.7)
+
+# wheels: l = +X, r = -X; f at -Y
+_t = cyl(WR,0.8,segs=16,axis=x) | bevel(all,0.18,segs=2)
+_h = cyl(0.42,0.9,segs=10,axis=x)
+pip__wheel_fl = _t | move(WX,-WY,WR) | smooth(40) | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+pip__wheel_fr = _t | move(-WX,-WY,WR) | smooth(40) | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+pip__wheel_rl = _t | move(WX,WY,WR) | smooth(40) | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+pip__wheel_rr = _t | move(-WX,WY,WR) | smooth(40) | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+pip__wheel_fl_hub = _h | move(WX,-WY,WR) | smooth(40) | mat("hub", color=(0.97,0.97,0.95), roughness=0.35)
+pip__wheel_fr_hub = _h | move(-WX,-WY,WR) | smooth(40) | mat("hub", color=(0.97,0.97,0.95), roughness=0.35)
+pip__wheel_rl_hub = _h | move(WX,WY,WR) | smooth(40) | mat("hub", color=(0.97,0.97,0.95), roughness=0.35)
+pip__wheel_rr_hub = _h | move(-WX,WY,WR) | smooth(40) | mat("hub", color=(0.97,0.97,0.95), roughness=0.35)
