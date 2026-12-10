@@ -151,6 +151,7 @@ a unit's folder only holds what is its own:
 | `lib.py` | scenes, collections, flat/painted materials, rounded boxes, spheres, cylinders |
 | `r6.py` | the R6 body (`body`), posing (`aim_arm`), held props (`hand_prop`) |
 | `gunner.py` | a long gun held in both hands: `hold_low_ready`, `two_hand_aim`, `muzzle_flash`, `shot` |
+| `hero.py` | a one-character unit holding its weapon (the launch roster): `hero_body`, hair/face/weapon helpers, effects (`burst`, `arc_fx`, `ring_fx`), the standard clips with an attack style (`slash`, `reap`, `draw`, `cast`, `punch`, `slam`, `thrust`, `throw`, `blast`), `export_hero`, `preview_hero` |
 | `rig.py` | rigging (`rig_actor`, `merge`, `marker`), clips (`clip`, `poses`, `plus`, `hide_at_rest`), `export_scene`, `export_glb` |
 | `stage.py` | lights, camera and renders for previews |
 | `<unit>/` | its look (`chars.py` etc.), `build.py` (`preview()`), `export.py` (`OUT`, `export_unit(path)`, its clips) |
@@ -165,6 +166,20 @@ B="/c/Program Files/Blender Foundation/Blender 5.3/blender.exe"
 ```
 
 Files are Draco-compressed (the decoder ships in `public/draco/`); Harry & AJ is about 290 KB.
+
+Without a Blender install, the `bpy` wheel from PyPI (`pip install bpy`, same version) runs `run.py` too:
+`python -c "import sys; sys.argv=['blender','--','kenji','-export']; exec(open('art/blender/units/run.py').read())"`.
+That wheel ships without Blender's Draco library, so the file comes out uncompressed; compress it the same way
+afterwards with `npx @gltf-transform/cli draco <file> <file> --quantize-position 13 --quantize-normal 9`.
+
+#### A unit on `hero.py`
+
+Most units are one character with a weapon in the right hand. For those, the unit's folder holds only its look:
+`chars.py` defines `<unit>(c, loc, yaw, level=None) -> (body, variants, fx)` on `hero_body()`; `export.py` is
+`OUT = '<id>.glb'` and `export_unit(path): return export_hero(path, '<id>', <unit>, '<attack style>')`; `build.py`
+is `preview_hero(<unit>, <top level>)`. Variants are pieces of the look for a range of levels (a longer blade, a coat);
+fx are effects hidden at rest that the attack clip pops (a slash, a flash). Give the top variants a range up to 7
+if the unit awakens. `kenji/` is the example.
 
 The game finds a file's nodes by name (studs inside the unit's root, Y up, facing +Z):
 
