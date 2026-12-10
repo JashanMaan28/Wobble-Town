@@ -22,7 +22,7 @@ import type { UnitClip } from '../../src/client/games/defense/view/anim';
 import { ChalkFx } from '../../src/client/games/defense/view/chalk';
 import { HILL_H, buildMap, type MapView } from '../../src/client/games/defense/view/mapView';
 import {
-    RARITY_COL, enemyModel, loadAllUnitArt, playClip, setLevelParts, setPips, setTree, setTreeLevel, setUnitState, setZzz,
+    RARITY_COL, enemyModel, loadAllEnemyArt, loadAllUnitArt, playEnemyClip, stepEnemy, playClip, setLevelParts, setPips, setTree, setTreeLevel, setUnitState, setZzz,
     unitArtLoaded, unitModel, type EnemyModel, type UnitModel,
 } from '../../src/client/games/defense/view/models';
 
@@ -367,11 +367,14 @@ function handle(events: MatchEvent[]): void {
             case 'upgrade': queueClip(e.uid, 'upgrade'); if (lab.sound) snd.tone(660, 0.12, 'triangle', 0.05, 990); break;
             case 'summon': queueClip(e.uid, 'summon'); if (lab.sound) snd.spawn(); break;
             case 'collect': queueClip(e.uid, 'harvest'); break;
-            case 'fx':
+            case 'fx': {
+                const ev = e.what === 'phase' ? enemyViews.get(e.eid) : undefined;
+                if (ev) playEnemyClip(ev, 'roar');
                 if (!lab.sound) break;
                 if (e.what === 'freeze') snd.tone(1500, 0.12, 'sine', 0.03, 2200);
                 else if (e.what === 'detonate') snd.noise(0.12, 0.06, 2500, 2);
                 break;
+            }
             default: break;
         }
     }
@@ -445,8 +448,7 @@ function draw(dt: number): void {
         p.y += ((e.flying ? FLY_Y + Math.sin(v.t * 3) * 0.3 : 0) - p.y) * k * 0.5;
         const P = s.paths[e.path];
         if (P) v.body.rotation.y = P.heading(e.dist);
-        const held = e.st.frozenT > 0 || e.st.stunT > 0 || lab.freeze;
-        v.body.position.y = held ? 0 : Math.abs(Math.sin(v.t * 8)) * 0.25;
+        stepEnemy(v, dt, e.st.frozenT > 0 || e.st.stunT > 0 || lab.freeze, e.flying);
         v.ice.visible = e.st.frozenT > 0;
         v.shield.visible = e.shield > 0;
         const w = v.fill.parent!.children[0]!.scale.x - 0.08;
@@ -717,6 +719,7 @@ addEventListener('keydown', (ev) => {
 
 // ---------------------------------------------------------------- go
 await loadAllUnitArt(ROSTER);
+await loadAllEnemyArt(ENEMIES.values());
 loadWorld(world);
 buildTop();
 refresh();

@@ -18,7 +18,7 @@ import { createState, step } from './core/sim';
 import { isCurve } from './core/curve';
 import type { MatchEvent, Placed, State } from './core/state';
 import { MAX_LEVEL, MAX_STARS, levelsOf, maxLevel } from './core/stats';
-import { CATALOG, UNITS, WORLDS, actOf, worldOf } from './content/index';
+import { CATALOG, ENEMIES, UNITS, WORLDS, actOf, worldOf } from './content/index';
 import { MASTERY } from './content/mastery';
 import { MODIFIERS } from './content/modifiers';
 import { applyMatch } from './meta/rewards';
@@ -34,7 +34,7 @@ import { defaultSel, defenseActions, defenseHud, initialHud, type CardView, type
 import { AUTO_KEY, abilityDue, dpsOf, newFlags, pickUpgrade, readAuto, rowOf, skipDue, treeFull, upgradesWithin, type AutoSettings } from './manager';
 import { HILL_H, buildMap, type MapView } from './view/mapView';
 import { ChalkFx } from './view/chalk';
-import { setTree, setTreeLevel, setLevelParts, setZzz, enemyModel, setPips, unitModel, loadAllUnitArt, unitArtLoaded, playClip, setUnitState, type EnemyModel, type UnitModel } from './view/models';
+import { setTree, setTreeLevel, setLevelParts, setZzz, enemyModel, setPips, unitModel, loadAllUnitArt, loadAllEnemyArt, unitArtLoaded, playClip, playEnemyClip, setUnitState, stepEnemy, type EnemyModel, type UnitModel } from './view/models';
 import type { UnitClip } from './view/anim';
 
 /** how far from my character I may place or pick a unit */
@@ -186,6 +186,7 @@ export class DefenseMatch implements Scene {
     // ---------- the Match ----------
     start(): void {
         void loadAllUnitArt(UNITS.values());   // units placed before it arrives are boxes until then
+        void loadAllEnemyArt(ENEMIES.values());   // so are enemies that come in before theirs
         this.hello();
     }
 
@@ -685,6 +686,8 @@ export class DefenseMatch implements Scene {
                     if (e.what === 'phase') {
                         const en = s?.enemies.find((x) => x.id === e.eid), ph = en?.def.phases?.[en.phase];
                         if (ph?.say) defenseHud.setState({ banner: { id: ++this.msgId, title: en!.def.name, sub: `"${ph.say}"` } });
+                        const ev = this.enemies.get(e.eid);
+                        if (ev) playEnemyClip(ev, 'roar');
                         this.rig.shake = Math.max(this.rig.shake, 0.8);
                     } else if (e.what === 'freeze') snd?.tone(1500, 0.12, 'sine', 0.03, 2200);
                     else if (e.what === 'detonate') snd?.noise(0.12, 0.06, 2500, 2);
@@ -944,8 +947,7 @@ export class DefenseMatch implements Scene {
             p.y = lerp(p.y, e.flying ? FLY_Y + Math.sin(v.t * 3) * 0.3 : 0, k * 0.5);
             const P = s.paths[e.path];
             if (P) v.body.rotation.y = P.heading(e.dist);
-            const held = e.st.frozenT > 0 || e.st.stunT > 0;
-            v.body.position.y = held ? 0 : Math.abs(Math.sin(v.t * 8)) * 0.25;
+            stepEnemy(v, dt, e.st.frozenT > 0 || e.st.stunT > 0, e.flying);
             v.ice.visible = e.st.frozenT > 0;
             v.shield.visible = e.shield > 0;
             v.fill.scale.x = Math.max(0.001, (e.hp / e.max) * (v.fill.parent!.children[0]!.scale.x - 0.08));
