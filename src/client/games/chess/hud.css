@@ -54,8 +54,9 @@
     background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.35), transparent 60%), repeating-conic-gradient(from 0deg at 50% 50%, rgba(255, 255, 255, 0.08) 0deg 10deg, transparent 10deg 20deg); }
 .chess-board2d { pointer-events: auto; padding: calc(var(--sz) * 0.03); border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r);
     background: linear-gradient(180deg, #e08a4e, var(--wood) 40%, var(--wood-d)); box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.35), var(--wk-drop-lg), var(--wk-drop-soft); touch-action: manipulation; }
-.chess-grid { display: grid; grid-template-columns: repeat(8, 1fr); width: var(--sz); height: var(--sz); border: 3px solid var(--wk-ink); border-radius: 8px; overflow: hidden; }
-.chess-sq { position: relative; padding: 0; margin: 0; border: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; font: inherit;
+/* eight equal rows as well as columns: left to size themselves, rows with pieces grew and empty ones shrank */
+.chess-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); width: var(--sz); height: var(--sz); border: 3px solid var(--wk-ink); border-radius: 8px; overflow: hidden; }
+.chess-sq { position: relative; min-width: 0; min-height: 0; padding: 0; margin: 0; border: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; font: inherit;
     -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .chess-sq.is-light { background: var(--light); } .chess-sq.is-dark { background: var(--dark); }
 .chess-sq.is-last.is-light { background: #ffe58a; } .chess-sq.is-last.is-dark { background: #b8cc55; }
