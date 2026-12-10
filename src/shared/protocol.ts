@@ -159,7 +159,7 @@ export type S2C =
     | { t: 'tp'; x: number; y: number; z: number; by: string }
     | ({ t: 'afx' } & AdminFx)                               // an admin power acting on you (see AdminFx)
     | { t: 'pflag'; id: PlayerId; hid: boolean; adm: boolean } // an admin vanished, came back, or showed the badge
-    | { t: 'admin'; ok: boolean; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard };
+    | { t: 'admin'; ok: boolean; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard; names?: NameWaiting[] };
 
 /** one UTC day of what the server counted (the World keeps the last 35) */
 export interface DayStats {
@@ -253,13 +253,16 @@ export interface AdminState {
     motd: string;
     online: number;
     bans: { k: string; name: string; until: number; reason: string; at: number; net: boolean; kick: boolean }[];
-    players: { id: PlayerId; name: string; user: string; zone: Zone; muted: number; admin: boolean; acct: string; frozen: boolean }[];
+    players: { id: PlayerId; name: string; user: string; zone: Zone; muted: number; admin: boolean; acct: string; frozen: boolean; /** their username is waiting for an admin */ pend?: boolean }[];
     /** the admin asking: vanished, showing the badge */
     you: { hid: boolean; badge: boolean };
     /** what's set for everyone: a world event (1 = normal) and the clock an admin set (null = nobody did) */
     world: { grav: number; speed: number; jump: number };
     clock: { min: number; stop: boolean } | null;
 }
+
+/** the admin panel's Names tab: a new username waiting for an admin, and when the account was made */
+export interface NameWaiting { u: string; t: number }
 
 /** the admin panel's Community tab: suggestions waiting for a yes or no, the approved ones, the ads */
 export interface AdminBoard {

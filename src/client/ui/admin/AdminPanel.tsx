@@ -1,6 +1,6 @@
-// The admin login and panel. Four tabs: Powers (AdminPowers.tsx: fly, noclip, teleports, the free camera, world events,
+// The admin login and panel. Five tabs: Powers (AdminPowers.tsx: fly, noclip, teleports, the free camera, world events,
 // Wobux, rooms and the match's cheats), Analytics (AdminAnalytics.tsx), Community (AdminCommunity.tsx: the suggestion
-// box, the vote board and the Community Center's ads) and Manage: announce, message of the day, players (go to, bring,
+// box, the vote board and the Community Center's ads), Names (AdminNames.tsx: new usernames waiting for a yes or no) and Manage: announce, message of the day, players (go to, bring,
 // freeze, launch, respawn, Wobux, a private message, mute, rename, kick, ban), bans, clearing chat, account info and password resets.
 
 import { useState, type FormEvent } from 'react';
@@ -12,12 +12,13 @@ import { useApp } from '../app';
 import { Button, Dialog, Head, Icon, Panel, Screen, Seg, Tag } from '../kit';
 import { hopTo } from '../flow';
 import { playerPos } from '../social/actions';
-import { adminAct, adminLogin, adminStore, closeAdmin, loadBoard, loadStats } from './admin';
+import { adminAct, adminLogin, adminStore, closeAdmin, loadBoard, loadNames, loadStats } from './admin';
+import { AdminNames } from './AdminNames';
 import { AdminAnalytics } from './AdminAnalytics';
 import { AdminCommunity } from './AdminCommunity';
 import { AdminPowers } from './AdminPowers';
 
-type AdminTab = 'powers' | 'manage' | 'stats' | 'community';
+type AdminTab = 'powers' | 'manage' | 'names' | 'stats' | 'community';
 /** the tab you were on last time (the panel opens there again) */
 let lastTab: AdminTab = 'powers';
 
@@ -66,7 +67,7 @@ function PlayerRow({ p, opts }: { p: P; opts: { reason: string; muteMins: number
             <Head av={app.net.avatarOf(p.id)} size={64} />
             <div className="admn">
                 <b>{p.name}{mine ? ' (you)' : ''}{p.admin && <Icon name="shield" tone="grape" />}</b>
-                <span>@{p.user}{p.acct ? '' : ' · guest'} · {zone(p.zone)} {muted && <Tag tone="tang"><Icon name="mute" />muted · {left(p.muted)}</Tag>} {p.frozen && <Tag tone="sky"><Icon name="snow" />frozen</Tag>}</span>
+                <span>@{p.pend ? p.acct : p.user}{p.acct ? '' : ' · guest'} · {zone(p.zone)} {p.pend && <Tag tone="sun"><Icon name="hourglass" />username waiting</Tag>} {muted && <Tag tone="tang"><Icon name="mute" />muted · {left(p.muted)}</Tag>} {p.frozen && <Tag tone="sky"><Icon name="snow" />frozen</Tag>}</span>
             </div>
             {!mine && (asking ? (
                 <form className="admb" onSubmit={(e) => {
@@ -112,6 +113,7 @@ function PlayerRow({ p, opts }: { p: P; opts: { reason: string; muteMins: number
 export function AdminPanel() {
     const S = useStore(adminStore, (s) => s.state);
     const note = useStore(adminStore, (s) => s.note);
+    const waiting = useStore(adminStore, (s) => s.names?.length ?? 0);
     const [ann, setAnn] = useState('');
     const [secs, setSecs] = useState(8);
     const [motd, setMotd] = useState<string | null>(null);
@@ -132,17 +134,17 @@ export function AdminPanel() {
                 <Button tone="berry" onClick={() => { adminAct('clear'); setClearSure(false); }}>Yes, clear everyone's chat</Button>
                 <Button tone="paper" onClick={() => setClearSure(false)}>No</Button>
             </> : <Button tone="paper" icon="broom" onClick={() => setClearSure(true)}>Clear everyone's chat</Button>}
-            <Button tone="sky" icon="refresh" onClick={() => (tab === 'stats' ? loadStats() : tab === 'community' ? loadBoard() : adminAct('state'))}>Refresh</Button>
+            <Button tone="sky" icon="refresh" onClick={() => (tab === 'stats' ? loadStats() : tab === 'community' ? loadBoard() : tab === 'names' ? loadNames() : adminAct('state'))}>Refresh</Button>
             <Button id="admOut" tone="berry" icon="logout" onClick={() => adminAct('logout')}>Log out</Button>
         </>
     );
     return (
         <Screen className="admpanel" label="Admin panel" title="Admin" icon="shield" onBack={closeAdmin} backLabel="Close" foot={foot}>
             <div className="admtabs">
-                <Seg label="Admin section" value={tab} onChange={setTab} options={[{ value: 'powers', label: <><Icon name="bolt" /> Powers</> }, { value: 'manage', label: <><Icon name="shield" /> Manage</> }, { value: 'community', label: <><Icon name="house" /> Community</> }, { value: 'stats', label: <><Icon name="ranking" /> Analytics</> }]} />
+                <Seg label="Admin section" value={tab} onChange={setTab} options={[{ value: 'powers', label: <><Icon name="bolt" /> Powers</> }, { value: 'manage', label: <><Icon name="shield" /> Manage</> }, { value: 'names', label: <><Icon name="idCard" /> Names{waiting ? ` (${waiting})` : ''}</> }, { value: 'community', label: <><Icon name="house" /> Community</> }, { value: 'stats', label: <><Icon name="ranking" /> Analytics</> }]} />
             </div>
             {note && tab === 'powers' && <p className="admnote wk-note wk-note--grape" role="status"><Icon name="shield" tone="grape" />{note}</p>}
-            {tab === 'powers' ? <AdminPowers /> : tab === 'stats' ? <AdminAnalytics /> : tab === 'community' ? <AdminCommunity /> : <>
+            {tab === 'powers' ? <AdminPowers /> : tab === 'names' ? <AdminNames /> : tab === 'stats' ? <AdminAnalytics /> : tab === 'community' ? <AdminCommunity /> : <>
             {note && <p className="admnote wk-note wk-note--grape" role="status"><Icon name="shield" tone="grape" />{note}</p>}
             <div className="admgrid">
                 <Panel ribbon="Announcement" icon="megaphone" tone="grape" className="admsec">

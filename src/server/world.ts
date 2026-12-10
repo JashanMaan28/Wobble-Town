@@ -19,6 +19,8 @@ import { decodeMoveUp, encodeMoveDown } from '../shared/frames';
 import { GAMES, GAME_IDS, MAX_AVATAR_JSON, MAX_CHAT, MAX_MSG_BYTES, MAX_NAME, MAX_PARTY, MAX_PLAYERS, MAX_RATE, MAX_ROOMS_PER_GAME, MAX_ROOM_PEERS, TOWN_FLUSH_MS, isGameId, type GameId } from '../shared/games';
 import { PROTO, type AdminState, type AdminStats, type Avatar, type DeviceTier, type Json, type PartyView, type PlayerId, type PublicPlayer, type RoomSummary, type RoomView, type S2C, type Zone } from '../shared/protocol';
 import { acctFromToken, adminAccount, adminAccountStats, adminResetPassword, ensureSchema } from './accounts';
+import { nameDecide, nameDevice, namesWaiting } from './names';
+import { NAME_MSG } from '../shared/rules';
 import { adminBoard, approve, giveWobux, postAd, removeAd, removeSuggestion } from './community';
 import { Daily } from './daily';
 import { MAX_SESSION_SECS, visitEnd, visitStart, visitorStats } from './visits';
@@ -42,6 +44,8 @@ interface Att {
     id: PlayerId; n: number; ip: string; hello: boolean; gone?: boolean;
     name: string; user: string; av: Avatar | null; zone: Zone; afk: boolean; guest: boolean; tier: DeviceTier;
     pid: string | null; acct: string; admin: boolean; forcedName: string;
+    /** an account whose username an admin hasn't approved yet (names.ts): others see a Wobbler name */
+    pend: boolean;
     /** admin powers: vanished from town, showing the admin badge, frozen in place by an admin */
     hid: boolean; badge: boolean; frozen: boolean;
     /** for the analytics: when they got in (ms), their device key, on a phone or tablet, their country ('' unknown) */
@@ -68,12 +72,12 @@ interface Room {
     cfg: Json; picks: Record<PlayerId, Json>; roster: Json[] | null; seed: number; at: number;
 }
 interface Party { id: string; leader: PlayerId; members: PlayerId[]; invited: PlayerId[] }
-interface Ban { k: string; pid: string | null; ip: string | null; name: string; reason: string; at: number; until: number; kick: boolean }
+interface Ban { k: string; pid: string | null; ip: string | null; name: string; reason: string; at: number; until: number; kick: boolean; /** a device key (a rejected username's device) */ vk?: string }
 
 type Msg = Record<string, unknown>;
 type StoreKey = 'rooms' | 'parties' | 'bans' | 'mutes' | 'motd' | 'afails' | 'daily' | 'world';
 
-const ATT_KEYS = ['id', 'n', 'ip', 'hello', 'gone', 'name', 'user', 'av', 'zone', 'afk', 'guest', 'tier', 'pid', 'acct', 'admin', 'forcedName', 'mv', 'hid', 'badge', 'frozen', 'at', 'vk', 'mob', 'cc', 'wk', 'wt'] as const;
+const ATT_KEYS = ['id', 'n', 'ip', 'hello', 'gone', 'name', 'user', 'av', 'zone', 'afk', 'guest', 'tier', 'pid', 'acct', 'admin', 'forcedName', 'pend', 'mv', 'hid', 'badge', 'frozen', 'at', 'vk', 'mob', 'cc', 'wk', 'wt'] as const;
 const isTier = (v: unknown): v is DeviceTier => v === 0 || v === 1 || v === 2;
 const rk = (g: GameId, id: string): string => g + ':' + id;
 const without = <T>(a: T[], x: T): T[] => a.filter(v => v !== x);
@@ -147,7 +151,7 @@ export class World extends DurableObject<Env> {
         while (this.players.has(id)) id = randHex(4);
         const p: Player = {
             ws: server, id, n: this.freeN(), ip: ipOf(req), hello: false,
-            name: '', user: '', av: null, zone: 'town', afk: false, guest: true, tier: 0, pid: null, acct: '', admin: false, forcedName: '', mv: null, hid: false, badge: false, frozen: false,
+            name: '', user: '', av: null, zone: 'town', afk: false, guest: true, tier: 0, pid: null, acct: '', admin: false, forcedName: '', pend: false, mv: null, hid: false, badge: false, frozen: false,
             at: 0, vk: '', mob: MOBILE_RE.test(req.headers.get('User-Agent') ?? ''), cc: countryOf(req), wk: '', wt: 0,
             helloing: false, chatT: 0, muteNote: 0, aloginT: 0, rateT: 0, rateN: 0, mvSavedT: 0, avSeq: 0,
         };
@@ -310,7 +314,9 @@ export class World extends DurableObject<Env> {
         ]);
         if (p.gone) return;
         p.guest = !acct; p.acct = acct ? acct.u : '';
+        p.pend = acct?.nst === 'wait';
         p.pid = acct ? acct.pid : (str(m.pid, 40) || null);
+        p.vk = vk;
         const ban = this.banFor(p);
         if (ban) {
             this.send(p, { t: ban.kick ? 'kicked' : 'banned', reason: ban.reason, until: ban.until });
@@ -319,8 +325,9 @@ export class World extends DurableObject<Env> {
         }
         const asked = str(m.name, MAX_NAME);
         let renamed = false;
-        if (p.guest) {   // guests are Wobbler and a number, nothing else
+        if (p.guest || p.pend) {   // guests are Wobbler and a number, nothing else, and so is a username an admin hasn't approved yet
             p.name = /^Wobbler\d{4}$/.test(asked) ? asked : guestName(); p.user = p.name;
+            if (p.pend) void nameDevice(this.env.DB, acct!.lu, vk).catch(() => undefined);
         } else {
             p.user = acct!.u;
             p.name = asked || acct!.u;
@@ -350,6 +357,7 @@ export class World extends DurableObject<Env> {
         // where everyone in town is standing right now
         try { p.ws.send(encodeMoveDown(others.filter(o => o.zone === 'town' && o.mv).map(o => ({ n: o.n, payload: o.mv! })))); } catch { /* closing */ }
         if (renamed) this.send(p, { t: 'rename', name: p.name, user: p.user, filter: true });
+        if (p.pend) this.send(p, { t: 'sys', text: NAME_MSG.waiting });
         this.broadcast({ t: 'join', p: this.pub(p) }, p);
         // what admins set for everyone
         const ev = this.worldEv;
@@ -380,6 +388,11 @@ export class World extends DurableObject<Env> {
                 if (!to?.hello || !isObj(m.d) || jsonLen(m.d) > MAX_DM) return;
                 // guests can't send anything to anyone, and nobody can friend a guest
                 if (p.guest || (to.guest && /^f/.test(String(m.d.k ?? '')))) return;
+                // a username waiting for an admin can't send or get friend requests (the friend list keeps usernames)
+                if ((p.pend || to.pend) && /^f/.test(String(m.d.k ?? ''))) {
+                    if (p.pend && now - p.muteNote > 3000) { p.muteNote = now; this.send(p, { t: 'sys', text: NAME_MSG.noFriends }); }
+                    return;
+                }
                 this.send(to, { t: 'dm', f: p.id, d: m.d });
                 return;
             }
@@ -537,12 +550,12 @@ export class World extends DurableObject<Env> {
             av = stripUnowned(av, owned);
         }
         const nn = str(av.name, MAX_NAME);
-        if (p.guest) p.name = p.forcedName || p.name;   // guests keep their number
+        if (p.guest || p.pend) p.name = p.forcedName || p.name;   // guests keep their number, and so does a username waiting for an admin
         else {
             p.name = p.forcedName || (nn && !nameIsBad(nn) ? nn : p.name);   // a bad new name keeps the old one
             p.user = p.acct;
         }
-        if (p.guest) p.user = p.name;
+        if (p.guest || p.pend) p.user = p.name;
         p.av = { ...(av as Avatar), name: p.name, user: p.user };
         this.saveAtt(p);
         this.broadcast({ t: 'pav', id: p.id, av: p.av, name: p.name, user: p.user }, p);
@@ -765,7 +778,7 @@ export class World extends DurableObject<Env> {
         const now = Date.now(), n = this.bans.length;
         this.bans = this.bans.filter(b => !b.until || b.until > now);
         if (this.bans.length !== n) this.mark('bans');
-        return this.bans.find(b => (b.pid && b.pid === p.pid) || (b.ip && b.ip === p.ip)) ?? null;
+        return this.bans.find(b => (b.pid && b.pid === p.pid) || (b.ip && b.ip === p.ip) || (b.vk && b.vk === p.vk)) ?? null;
     }
     private mutedFor(p: Player): number {
         const u = p.pid ? this.mutes[p.pid] : 0; if (!u) return 0;
@@ -789,7 +802,7 @@ export class World extends DurableObject<Env> {
         return {
             motd: this.motd, online: this.helloed().length,
             bans: this.bans.map(b => ({ k: b.k, name: b.name, until: b.until, reason: b.reason, at: b.at, net: !!b.ip, kick: b.kick })),
-            players: this.helloed().map(p => ({ id: p.id, name: p.name, user: p.user, zone: p.zone, muted: this.mutedFor(p), admin: p.admin, acct: p.acct, frozen: !!p.frozen })),
+            players: this.helloed().map(p => ({ id: p.id, name: p.name, user: p.user, zone: p.zone, muted: this.mutedFor(p), admin: p.admin, acct: p.acct, frozen: !!p.frozen, ...(p.pend ? { pend: true } : {}) })),
             you: { hid: !!me?.hid, badge: !!me?.badge },
             world: { ...this.worldEv },
             clock: this.clock ? { min: this.clockNow(now), stop: this.clock.stop } : null,
@@ -830,6 +843,38 @@ export class World extends DurableObject<Env> {
         f = this.afails[key] = { n: (f?.n ?? 0) + 1, t: now }; this.mark('afails');
         const left = ADMIN_TRIES - f.n;
         this.send(p, { t: 'admin', ok: false, e: left <= 0 ? 'Wrong password · locked for 10 minutes' : `Wrong password (${left} tr${left === 1 ? 'y' : 'ies'} left)` });
+    }
+    /** approve or reject a username, and tell whoever is online on that account. Returns the admin's note. */
+    private async decideName(u: string, ok: boolean, ban: boolean, mins: number, reason: string, now: number): Promise<string> {
+        if (!u) return 'Type a username';
+        const r = await nameDecide(this.env.DB, u, ok);
+        if ('e' in r) return r.e;
+        const online = this.helloed().filter(q => q.acct.toLowerCase() === r.u.toLowerCase());
+        if (ok) {
+            for (const q of online) {
+                if (!q.pend) continue;
+                q.pend = false; q.name = q.forcedName || r.u; q.user = r.u;
+                if (q.av) q.av = { ...q.av, name: q.name, user: q.user };
+                this.saveAtt(q);
+                this.send(q, { t: 'rename', name: q.name, user: q.user });
+                this.send(q, { t: 'sys', text: NAME_MSG.approved(q.name) });
+                this.broadcast({ t: 'pav', id: q.id, av: q.av, name: q.name, user: q.user }, q);
+            }
+            return `Approved @${r.u}`;
+        }
+        // rejected: the account is logged out for good. With `ban`, the devices it played on are banned too.
+        const until = ban ? (mins > 0 ? now + Math.min(mins, 60 * 24 * 365) * 60000 : 0) : 0;
+        const why = reason || NAME_MSG.rejected;
+        if (ban) {
+            const vks = new Set([r.vk, ...online.map(q => q.vk)].filter(Boolean));
+            for (const vk of vks) this.bans.push({ k: 'b' + randHex(4), pid: null, ip: null, vk, name: '@' + r.u, reason: why, at: now, until, kick: false });
+            if (vks.size) this.mark('bans');
+        }
+        for (const q of online) {
+            this.send(q, ban ? { t: 'banned', reason: why, until } : { t: 'kicked', reason: why, until: 0 });
+            this.drop(q, 4003, ban ? 'banned' : 'kicked');
+        }
+        return `Rejected @${r.u}${ban ? (until ? ` and banned their device for ${Math.round((until - now) / 60000)} minutes` : ' and banned their device for good') : ''}`;
     }
     /** an admin action: only for a connection that logged in with the password */
     private async adminAct(me: Player, m: Msg): Promise<void> {
@@ -906,6 +951,20 @@ export class World extends DurableObject<Env> {
                 } catch (e) {
                     console.warn('admin community', e);
                     this.send(me, { t: 'admin', ok: true, note: 'The community boards didn\'t load · try again' });
+                }
+                return;
+            }
+            // username review (names.ts): the list, approve (u), reject (u, and ban that device for `mins`, 0 = for good, when `ban`)
+            case 'names': case 'nok': case 'nno': {
+                const db = this.env.DB;
+                let note = '';
+                try {
+                    await ensureSchema(db);
+                    if (m.a !== 'names') note = await this.decideName(str(m.u, 16), m.a === 'nok', m.ban === true, Number(m.mins) || 0, str(m.reason, 120), now);
+                    this.send(me, { t: 'admin', ok: true, names: await namesWaiting(db), state: this.adminState(me), ...(note ? { note } : {}) });
+                } catch (e) {
+                    console.warn('admin names', e);
+                    this.send(me, { t: 'admin', ok: true, note: 'The username list didn\'t load · try again' });
                 }
                 return;
             }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env, exports } from 'cloudflare:workers';
 import { MAX_SAVE } from '../shared/api';
-import { api, freshIp, freshUser } from './testkit';
+import { api, approveName, freshIp, freshUser } from './testkit';
 import { acctFromToken, ensureSchema } from './accounts';
 import { iceServers, resetIceCache, turnUsage } from './turn';
 
@@ -66,7 +66,7 @@ describe('accounts', () => {
     });
 
     it('caps stats per report, spaces them out, and ranks the leaderboard in SQL', async () => {
-        const mk = async (): Promise<{ u: string; tok: string }> => { const u = freshUser('lb'); const r = await api('signup', { u, p: P }); if (!r.ok) throw new Error(r.e); return { u, tok: r.tok }; };
+        const mk = async (): Promise<{ u: string; tok: string }> => { const u = freshUser('lb'); const r = await api('signup', { u, p: P }); if (!r.ok) throw new Error(r.e); await approveName(u); return { u, tok: r.tok }; };
         const a = await mk(), b = await mk(), c = await mk();
         const r1 = await api('stat', { tok: a.tok, add: { wins: 5, kills: 100, w_brawl: 1, bogus: 3, beds: -2 } });
         expect(r1).toMatchObject({ ok: true, stats: { wins: 1, kills: 60, w_brawl: 1 } });

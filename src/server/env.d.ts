@@ -18,6 +18,8 @@ interface Env {
     CF_ANALYTICS_TOKEN?: string;
     /** the limit in GB (default 950) */
     TURN_MONTHLY_GB_LIMIT?: string;
+    /** 'off' approves new usernames at once instead of waiting for an admin (names.ts) */
+    NAME_REVIEW?: string;
 }
 declare namespace Cloudflare {
     interface Env {
@@ -29,5 +31,6 @@ declare namespace Cloudflare {
         CF_ACCOUNT_ID?: string;
         CF_ANALYTICS_TOKEN?: string;
         TURN_MONTHLY_GB_LIMIT?: string;
+        NAME_REVIEW?: string;
     }
 }

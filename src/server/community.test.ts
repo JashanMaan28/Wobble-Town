@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
 import { MAX_ADS, MAX_PENDING_PER_ACCOUNT, MAX_SUGGESTION } from '../shared/api';
 import type { AdminBoard } from '../shared/protocol';
-import { Client, account, api, freshWorld } from './testkit';
+import { Client, account, api, approveName, freshWorld } from './testkit';
 
 /** an admin connection to a world of its own */
 async function admin(): Promise<Client> {
@@ -38,6 +38,7 @@ describe('wobux', () => {
         const mk = async (u: string, n: number): Promise<{ u: string; tok: string }> => {
             const s = await api('signup', { u, p: 'secret123' });
             if (!s.ok) throw new Error(s.e);
+            await approveName(u);   // a username waiting for an admin stays off the boards
             if (n) await env.DB.prepare('INSERT INTO wallet (lu, wobux) VALUES (?, ?)').bind(u.toLowerCase(), n).run();
             return { u, tok: s.tok };
         };

@@ -6,9 +6,13 @@ import { cloudflare } from '@cloudflare/vite-plugin';
 // (with its Durable Object and D1 database) in the real Workers runtime.
 // WT_STATE picks where the local database lives, so test runs don't share one.
 // WT_E2E (set by the browser tests) switches hot reload off, so editing files while tests run
-// can't reload their pages halfway through.
+// can't reload their pages halfway through. It also approves new usernames at once (NAME_REVIEW, src/server/names.ts),
+// so the tests' fresh accounts show their names.
 export default defineConfig({
-    plugins: [react(), cloudflare({ persistState: { path: process.env.WT_STATE ?? '.wrangler/state' } })],
+    plugins: [react(), cloudflare({
+        persistState: { path: process.env.WT_STATE ?? '.wrangler/state' },
+        ...(process.env.WT_E2E ? { config: { vars: { NAME_REVIEW: 'off' } } } : {}),
+    })],
     server: process.env.WT_E2E ? { hmr: false } : {},
     build: { target: 'es2022', chunkSizeWarningLimit: 900 },
 });
