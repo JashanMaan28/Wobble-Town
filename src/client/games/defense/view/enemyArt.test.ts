@@ -1,6 +1,7 @@
 // Every enemy whose look names a model has that file, and the file has what view/models.ts reads from it: the
 // character node named after the enemy and its `walk` clip, plus `roar` for bosses and `fly` for those that take
 // flight. Only the GLB's JSON chunk is read, which stays plain in a Draco-compressed file.
+// @ts-expect-error -- Node's fs: the client's tsconfig has no Node types, and vitest runs this file in Node
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ENEMIES } from '../content/index';
