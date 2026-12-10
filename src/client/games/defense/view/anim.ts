@@ -5,6 +5,9 @@
 // below on whichever actor has them; an actor without a clip just skips it. Every actor loops its state
 // (`idle`, `summoned` while the unit's ability is out, or `asleep` while a dozer naps) and goes back to it after a one-shot clip. In a state
 // other than idle, "<state>_<clip>" plays in place of <clip> when the actor has it (aj.summoned_attack).
+//
+// Enemies are actors too (art/blender/enemies/): they loop `walk` (or `fly` while a boss flies) and a boss plays
+// `roar` when its phase changes.
 
 import * as THREE from 'three';
 
@@ -21,6 +24,10 @@ export type UnitClip =
 
 /** the looping states */
 export type UnitState = 'idle' | 'summoned' | 'asleep';
+
+/** an enemy's looping states, and its one-shot */
+export type EnemyState = 'walk' | 'fly';
+export type EnemyClip = 'roar';
 
 /** one-shots that only play when nothing else is: a shot doesn't cut a jump short */
 const MINOR = new Set<string>(['attack']);
@@ -79,7 +86,7 @@ export class Actor {
     private current: THREE.AnimationAction | null = null;
     /** the clip `current` plays, as the match named it (attack, not summoned_attack) */
     private currentClip = '';
-    private state: UnitState = 'idle';
+    private state: UnitState | EnemyState = 'idle';
     /** a one-shot just finished: go back to the loop after this mixer update */
     private backToLoop = false;
 
@@ -92,11 +99,11 @@ export class Actor {
     }
 
     /** true if it has the clip (or a variant of it for its state) */
-    has(clip: UnitClip | UnitState): boolean { return this.clips.has(this.variant(clip)); }
+    has(clip: UnitClip | UnitState | EnemyClip | EnemyState): boolean { return this.clips.has(this.variant(clip)); }
 
     /** play a one-shot from its start, cross-fading from what plays over `fade` seconds. A minor clip (attack)
      *  is skipped while another one-shot runs. */
-    play(clip: UnitClip, fade = 0.1): void {
+    play(clip: UnitClip | EnemyClip, fade = 0.1): void {
         const name = this.variant(clip);
         if (!this.clips.has(name)) return;
         if (MINOR.has(clip) && this.oneShotRunning() && !MINOR.has(this.currentClip)) return;
@@ -104,10 +111,13 @@ export class Actor {
     }
 
     /** loop `state` from now on (idle if it has no such clip): at once, or after the one-shot playing */
-    setState(state: UnitState, fade = 0.3): void {
+    setState(state: UnitState | EnemyState, fade = 0.3): void {
         this.state = state;
         if (!this.oneShotRunning()) this.run(this.loop(), fade);
     }
+
+    /** the state it loops */
+    get looping(): UnitState | EnemyState { return this.state; }
 
     private loop(): string { return this.clips.has(this.state) ? this.state : 'idle'; }
 
