@@ -1,6 +1,7 @@
 // Draws the top half of every Wobbly Soccer skin (body, skin extras and eyes, team 1, facing right) with the game's own
 // cosmetics registry, and saves each as public/art/soccer/skins/<id>.webp for the lobby's skin picker.
 // Run it again after adding or changing skins:  node scripts/soccer-skin-art.mjs
+// Only some (a new premium skin, say), leaving the rest as they are:  node scripts/soccer-skin-art.mjs soccer_kraken
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,12 +19,13 @@ await page.setContent('<!doctype html><html><body></body></html>');
 await page.addScriptTag({ content: registry, type: 'module' });
 await page.waitForFunction(() => window.Cosmetics);
 
-const shots = await page.evaluate(() => {
+const only = process.argv.slice(2);
+const shots = await page.evaluate((only) => {
     const C = window.Cosmetics;
     // drawn big on a canvas as wide and tall as a skin's extras may reach, then cut from the top of whatever was drawn to
     // just below the eyes, fitted (bottom-aligned, centred) into one size so every skin's blob sits the same way
     const r = 60, X = 2.4 * r, TOP = 2.6 * r, CUT = 0.1 * r, OW = 156, OH = 96;
-    return C.list('skin', { all: true }).map((skin) => {
+    return C.list('skin', { all: true }).filter((skin) => !only.length || only.includes(skin.id)).map((skin) => {
         const cv = document.createElement('canvas');
         cv.width = 2 * X; cv.height = TOP + CUT;
         const g = cv.getContext('2d');
@@ -51,7 +53,7 @@ const shots = await page.evaluate(() => {
         o.getContext('2d').drawImage(cv, X - sw / 2, cv.height - sh, sw, sh, 0, 0, OW, OH);
         return { id: skin.id, url: o.toDataURL('image/webp', 0.9) };
     });
-});
+}, only);
 await browser.close();
 
 mkdirSync(out, { recursive: true });

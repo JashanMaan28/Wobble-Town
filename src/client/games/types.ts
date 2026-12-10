@@ -24,6 +24,8 @@ export interface Choice {
      */
     icon?: string;
     hint?: string;
+    /** sold in the Wobux shop: this choice's shop item id (src/shared/shop.ts). Locked in the lobby until bought. */
+    item?: string;
 }
 
 export interface OptionDef {

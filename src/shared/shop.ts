@@ -1,6 +1,7 @@
 // The avatar shop: the items you unlock with Wobux, and what each costs. Shared by the server (which sells them and
 // strips them from the look of anyone who doesn't own them) and the client (the Locker and the item lists).
 // Minigame passes are sold here too (slot 'gumpass': Wobble Gum's), bought and owned the same way but never worn.
+// So are minigame cosmetics (slot 'soccerskin': Wobble Soccer's premium skins), picked in that game's lobby.
 //
 // The items are modelled in Sculta (art/sculta/avatar, built into public/avatar/plus/*.glb). Every item that was
 // in the game before the shop stays free.
@@ -10,8 +11,8 @@ export type ShopSlot = 'hat' | 'faceAcc' | 'neck' | 'shoulder' | 'back' | 'pkg';
 
 export const SHOP_SLOTS: readonly ShopSlot[] = ['hat', 'faceAcc', 'neck', 'shoulder', 'back', 'pkg'];
 
-/** a pass for a minigame: bought with Wobux like an item, never worn */
-export type PassSlot = 'gumpass';
+/** a pass or cosmetic for a minigame: bought with Wobux like an item, never worn on the avatar */
+export type PassSlot = 'gumpass' | 'soccerskin';
 
 export interface ShopItem {
     id: string;
@@ -66,6 +67,8 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
     ...T('gumpass', 'legendary', [
         ['gum_fast', 'Fast Summon', 1000], ['gum_x10', 'Summon 10x', 1000], ['gum_luck', 'Extra Luck', 1000], ['gum_trash', 'Auto Pet Delete', 1000], ['gum_auto', 'Auto Summon', 1000],
     ]),
+    // ---- Wobble Soccer premium skins (the id is the skin's id: games/soccer/cosmetics, rigs in games/soccer/premium) ----
+    ...T('soccerskin', 'epic', [['soccer_kraken', 'Kraken', 5000]]),
 ];
 
 export const SHOP: ReadonlyMap<string, ShopItem> = new Map(SHOP_ITEMS.map((i) => [i.id, i]));
@@ -93,3 +96,38 @@ export function stripUnowned<T extends Record<string, unknown>>(av: T, owned: Re
 
 /** the shop items a look wears */
 export const premiumIn = (av: Record<string, unknown>): string[] => SHOP_SLOTS.map((s) => av[s]).filter((v): v is string => isPremium(v));
+
+// ---------- minigame cosmetics: shop items picked in a game's lobby ----------
+
+/** where each minigame-cosmetic slot is picked: the game, the lobby pick's key, and what it falls back to unowned */
+export const PICK_SLOTS: Readonly<Partial<Record<PassSlot, { game: string; key: string; def: string }>>> = {
+    soccerskin: { game: 'soccer', key: 'skin', def: 'classic' },
+};
+
+/** the shop item behind a game's lobby choice, if that choice is sold */
+export function pickItem(game: string, key: string, value: unknown): ShopItem | undefined {
+    const item = typeof value === 'string' ? SHOP.get(value) : undefined;
+    const at = item && PICK_SLOTS[item.slot as PassSlot];
+    return at && at.game === game && at.key === key ? item : undefined;
+}
+
+/** true when a lobby pick for `game` has any shop item in it (only then is ownership worth looking up) */
+export function premiumPickIn(game: string, pick: unknown): boolean {
+    if (!pick || typeof pick !== 'object' || Array.isArray(pick)) return false;
+    return Object.entries(pick as Record<string, unknown>).some(([k, v]) => !!pickItem(game, k, v));
+}
+
+/**
+ * A lobby pick with every shop item its player doesn't own swapped for the free default. Returns the same object
+ * when nothing changed. `owned` null: owns nothing (a guest, a bot).
+ */
+export function stripPick<T>(game: string, pick: T, owned: ReadonlySet<string> | readonly string[] | null): T {
+    if (!pick || typeof pick !== 'object' || Array.isArray(pick)) return pick;
+    const has = (id: string) => !!owned && (Array.isArray(owned) ? (owned as readonly string[]).includes(id) : (owned as ReadonlySet<string>).has(id));
+    let out: Record<string, unknown> | null = null;
+    for (const [k, v] of Object.entries(pick as Record<string, unknown>)) {
+        const item = pickItem(game, k, v);
+        if (item && !has(item.id)) { out ??= { ...(pick as Record<string, unknown>) }; out[k] = PICK_SLOTS[item.slot as PassSlot]!.def; }
+    }
+    return (out ?? pick) as T;
+}

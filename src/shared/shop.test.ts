@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SHOP, SHOP_ITEMS, premiumIn, stripUnowned } from './shop';
+import { SHOP, SHOP_ITEMS, pickItem, premiumIn, premiumPickIn, stripPick, stripUnowned } from './shop';
 
 describe('the shop list', () => {
     it('has unique ids, names and sensible prices', () => {
@@ -30,5 +30,34 @@ describe('stripUnowned', () => {
     });
     it('ignores an item worn in the wrong slot', () => {
         expect(stripUnowned({ hat: 'phoenixwings' }, [])).toEqual({ hat: 'phoenixwings' });
+    });
+});
+
+describe('minigame cosmetics (premium soccer skins)', () => {
+    it('sells the Kraken as an epic soccer skin for 5000 Wobux, never worn on the avatar', () => {
+        expect(SHOP.get('soccer_kraken')).toEqual({ id: 'soccer_kraken', slot: 'soccerskin', name: 'Kraken', price: 5000, tier: 'epic' });
+        expect(stripUnowned({ hat: 'soccer_kraken' }, [])).toEqual({ hat: 'soccer_kraken' });
+    });
+    it('knows which lobby choices are sold: only in their own game and key', () => {
+        expect(pickItem('soccer', 'skin', 'soccer_kraken')?.id).toBe('soccer_kraken');
+        expect(pickItem('soccer', 'hat', 'soccer_kraken')).toBeUndefined();
+        expect(pickItem('smash', 'skin', 'soccer_kraken')).toBeUndefined();
+        expect(pickItem('soccer', 'skin', 'classic')).toBeUndefined();
+        expect(pickItem('soccer', 'skin', 'fedora')).toBeUndefined();   // an avatar item isn't a soccer skin
+        expect(premiumPickIn('soccer', { skin: 'soccer_kraken', hat: 'crown' })).toBe(true);
+        expect(premiumPickIn('soccer', { skin: 'gold' })).toBe(false);
+        expect(premiumPickIn('soccer', null)).toBe(false);
+        expect(premiumPickIn('soccer', ['soccer_kraken'])).toBe(false);
+    });
+    it('swaps an unowned premium skin for the default, and leaves the rest alone', () => {
+        const pick = { skin: 'soccer_kraken', hat: 'crown', boots: 'none', acc: 'none' };
+        expect(stripPick('soccer', pick, null)).toEqual({ ...pick, skin: 'classic' });
+        expect(stripPick('soccer', pick, ['fedora'])).toEqual({ ...pick, skin: 'classic' });
+        expect(stripPick('soccer', pick, ['soccer_kraken'])).toBe(pick);
+        expect(stripPick('soccer', pick, new Set(['soccer_kraken']))).toBe(pick);
+        expect(stripPick('smash', pick, null)).toBe(pick);
+        const free = { skin: 'gold' };
+        expect(stripPick('soccer', free, null)).toBe(free);
+        expect(stripPick('soccer', 'x', null)).toBe('x');
     });
 });

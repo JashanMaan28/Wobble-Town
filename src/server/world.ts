@@ -23,7 +23,7 @@ import { adminBoard, approve, giveWobux, postAd, removeAd, removeSuggestion } fr
 import { Daily } from './daily';
 import { MAX_SESSION_SECS, visitEnd, visitStart, visitorStats } from './visits';
 import { ownedOf } from './shop';
-import { premiumIn, stripUnowned } from '../shared/shop';
+import { premiumIn, premiumPickIn, stripPick, stripUnowned } from '../shared/shop';
 import { iceServers, turnReport, turnUsage } from './turn';
 import { CORS, ipOf, isObj, jsonLen, randHex, str } from './util';
 
@@ -93,6 +93,8 @@ export class World extends DurableObject<Env> {
     private rooms = new Map<string, Room>();
     /** player -> the room they're in (members, waiting or watching). Rebuilt whenever rooms change. */
     private roomIdx = new Map<PlayerId, Room>();
+    /** the latest pick each player sent, so an ownership lookup that comes back late never overwrites a newer one */
+    private pickSeq = new Map<PlayerId, number>();
     private parties: Record<string, Party> = {};
     private bans: Ban[] = [];
     private mutes: Record<string, number> = {};
@@ -439,14 +441,14 @@ export class World extends DurableObject<Env> {
                 const R = this.roomIdx.get(p.id);
                 if (!R || (!R.members.includes(p.id) && !R.waiting.includes(p.id))) return;
                 if (m.pick === undefined || jsonLen(m.pick) > MAX_PICK) return;
-                R.picks[p.id] = m.pick as Json; this.roomChanged(R);
+                this.setPick(R, p, m.pick as Json); this.roomChanged(R);
                 return;
             }
             case 'rstart': {
                 const R = this.roomIdx.get(p.id);
                 if (!R || R.host !== p.id || R.state !== 'lobby' || !Array.isArray(m.roster) || m.roster.length > MAX_ROOM_PEERS || jsonLen(m.roster) > MAX_ROSTER) return;
                 if (m.cfg !== undefined && jsonLen(m.cfg) > MAX_CFG) return;
-                R.state = 'playing'; R.roster = m.roster as Json[]; if (m.cfg !== undefined) R.cfg = m.cfg as Json;
+                R.state = 'playing'; R.roster = this.cleanRoster(R, m.roster as Json[]); if (m.cfg !== undefined) R.cfg = m.cfg as Json;
                 R.at = Date.now(); R.ready = []; R.seed = (Math.random() * 1e9) | 0;
                 R.sim = this.pickSim(R);
                 this.daily.match(now, R.g); this.touchDaily(now, true);
@@ -665,6 +667,33 @@ export class World extends DurableObject<Env> {
         R.state = 'lobby'; R.members = [...R.members, ...R.waiting]; R.waiting = []; R.watchers = []; R.ready = []; R.roster = null; R.sim = R.host;
     }
 
+    /**
+     * A player's lobby pick, with shop items they don't own swapped for the free default (premium soccer skins).
+     * A pick wearing one is set without it at once, then again once the account's items are looked up.
+     */
+    private setPick(R: Room, p: Player, pick: Json): void {
+        if (!premiumPickIn(R.g, pick)) { R.picks[p.id] = pick; this.pickSeq.set(p.id, (this.pickSeq.get(p.id) ?? 0) + 1); return; }
+        R.picks[p.id] = stripPick(R.g, pick, null);
+        if (p.guest || !p.acct) return;
+        const seq = (this.pickSeq.get(p.id) ?? 0) + 1;
+        this.pickSeq.set(p.id, seq);
+        void ownedOf(this.env.DB, p.acct.toLowerCase()).catch(() => [] as string[]).then((owned) => {
+            if (this.pickSeq.get(p.id) !== seq || p.gone || this.roomIdx.get(p.id) !== R) return;
+            R.picks[p.id] = stripPick(R.g, pick, owned);
+            this.roomChanged(R);
+        });
+    }
+
+    /** the host's roster, wearing only the shop items its players' (checked) picks wear: never a bot's or a guest's */
+    private cleanRoster(R: Room, roster: Json[]): Json[] {
+        return roster.map((e) => {
+            if (!isObj(e) || !premiumPickIn(R.g, e.pick)) return e;
+            const mine = typeof e.id === 'string' ? R.picks[e.id] : undefined;
+            const worn = isObj(mine) ? Object.values(mine).filter((v): v is string => typeof v === 'string') : [];
+            return { ...e, pick: stripPick(R.g, e.pick, worn) } as Json;
+        });
+    }
+
     private roomJoin(p: Player, m: Msg): void {
         const g = m.g; if (!isGameId(g)) return;
         if (GAMES[g].shelved) { this.send(p, { t: 'rerr', e: 'That game is not available right now' }); return; }
@@ -696,7 +725,7 @@ export class World extends DurableObject<Env> {
         if (M.state === 'lobby' || info.dropIn) M.members.push(p.id); else M.waiting.push(p.id);
         if (!M.members.includes(M.host)) { M.host = M.members[0] ?? p.id; if (M.state === 'lobby') M.sim = M.host; }
         if (!M.members.includes(M.sim) && M.members.length) M.sim = M.state === 'playing' ? this.pickSim(M) : M.host;
-        if (m.pick !== undefined && jsonLen(m.pick) <= MAX_PICK) M.picks[p.id] = m.pick as Json;
+        if (m.pick !== undefined && jsonLen(m.pick) <= MAX_PICK) this.setPick(M, p, m.pick as Json);
         this.roomChanged(M);
         // the party leader went in: everyone else in the party follows (into this room)
         const P = this.partyOf(p.id);
@@ -735,7 +764,7 @@ export class World extends DurableObject<Env> {
             return;
         }
         const wasHost = R.host === id, wasSim = R.sim === id;
-        R.members = without(R.members, id); R.waiting = without(R.waiting, id); R.ready = without(R.ready, id); delete R.picks[id];
+        R.members = without(R.members, id); R.waiting = without(R.waiting, id); R.ready = without(R.ready, id); delete R.picks[id]; this.pickSeq.delete(id);
         if (R.state === 'playing' || GAMES[R.g].dropIn) this.sendMany(this.peers(R), { t: 'rleft', id });
         let alive = true;
         if (!R.members.length) {

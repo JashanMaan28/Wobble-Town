@@ -33,15 +33,16 @@ export function Chips<T extends Val>({ value, options, onChange, disabled, label
     );
 }
 
-/** one of many, as big cards with a picture (champions, agents, tracks) */
-export function PickCards<T extends Val>({ value, options, onChange, disabled, labelledBy }: { value: T; options: (Opt<T> & { icon: ReactNode })[]; onChange?: (v: T) => void; disabled?: boolean; labelledBy?: string }) {
+/** one of many, as big cards with a picture (champions, agents, tracks). A `locked` card (not yours yet) shows its `badge`. */
+export function PickCards<T extends Val>({ value, options, onChange, disabled, labelledBy }: { value: T; options: (Opt<T> & { icon: ReactNode; locked?: boolean; badge?: ReactNode })[]; onChange?: (v: T) => void; disabled?: boolean; labelledBy?: string }) {
     return (
         <div className="wt-picks" role="radiogroup" aria-labelledby={labelledBy}>
             {options.map((o) => (
-                <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} className={cx('wk-card wt-pick', o.value === value && 'is-on', disabled && o.value !== value && 'is-off')}
+                <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} className={cx('wk-card wt-pick', o.value === value && 'is-on', disabled && o.value !== value && 'is-off', o.locked && 'is-locked')}
                     title={o.title} disabled={disabled && o.value !== value} onClick={() => { if (o.value !== value) onChange?.(o.value); }}>
                     <span className="wt-pick__icon" aria-hidden="true">{o.icon}</span>
                     <span className="wt-pick__name">{o.label}</span>
+                    {o.badge != null && <span className="wt-pick__badge">{o.badge}</span>}
                     {o.value === value && <span className="wt-pick__tick" aria-hidden="true"><Icon name="check" /></span>}
                 </button>
             ))}
