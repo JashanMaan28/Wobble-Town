@@ -210,14 +210,16 @@ export function drawPlayer(g: CanvasRenderingContext2D, p: Actor, lookAt: { x: n
     Cosmetics.draw('skin', 'extras', g, skin, c);
     Cosmetics.draw('boots', 'main', g, Cosmetics.get('boots', L.boots), c);
     Cosmetics.draw('hat', 'main', g, hat, c);
-    // the eyes: pupils follow the ball
-    const look = c.look, ex = r * 0.4 * look, ey = -r * 0.4;
-    g.fillStyle = '#ffffff';
-    g.beginPath(); g.arc(ex, ey, 8, 0, Math.PI * 2); g.fill();
-    let px = r * 0.45 * look, py = ey;
-    if (lookAt) { const a = Math.atan2(lookAt.y - p.y, lookAt.x - p.x) - p.angle; px = ex + Math.cos(a) * 3.5; py = ey + Math.sin(a) * 3.5; }
-    g.fillStyle = '#000000';
-    g.beginPath(); g.arc(px, py, 4, 0, Math.PI * 2); g.fill();
+    // the eyes: pupils follow the ball (not on a skin with a face of its own)
+    if (skin.eyes !== false) {
+        const look = c.look, ex = r * 0.4 * look, ey = -r * 0.4;
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.arc(ex, ey, 8, 0, Math.PI * 2); g.fill();
+        let px = r * 0.45 * look, py = ey;
+        if (lookAt) { const a = Math.atan2(lookAt.y - p.y, lookAt.x - p.x) - p.angle; px = ex + Math.cos(a) * 3.5; py = ey + Math.sin(a) * 3.5; }
+        g.fillStyle = '#000000';
+        g.beginPath(); g.arc(px, py, 4, 0, Math.PI * 2); g.fill();
+    }
     Cosmetics.draw('acc', 'main', g, Cosmetics.get('acc', L.acc), c);
     // the charge arc above the head, lifted over the hat
     if (p.chargeAmount > 5) {

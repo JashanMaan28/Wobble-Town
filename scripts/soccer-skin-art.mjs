@@ -15,17 +15,29 @@ const registry = readFileSync(join(root, 'src/client/games/soccer/cosmetics/regi
 // CHROME=/path/to/chromium if Playwright's own browser isn't installed
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
 const page = await browser.newPage();
-await page.setContent('<!doctype html><html><body></body></html>');
+// a made-up origin that serves public/, for skins that draw a picture (a photo face) from '/art/...'
+await page.route('http://wt.local/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body></body></html>' });
+    try { return route.fulfill({ body: readFileSync(join(root, 'public', path)) }); } catch { return route.fulfill({ status: 404 }); }
+});
+await page.goto('http://wt.local/');
 await page.addScriptTag({ content: registry, type: 'module' });
 await page.waitForFunction(() => window.Cosmetics);
 
 const only = process.argv.slice(2);
-const shots = await page.evaluate((only) => {
+const shots = await page.evaluate(async (only) => {
     const C = window.Cosmetics;
+    // draw every skin once to start loading the pictures they use, then wait for them
+    const scratch = document.createElement('canvas').getContext('2d');
+    for (const skin of C.list('skin', { all: true })) C.draw('skin', 'extras', scratch, skin, { r: 60, t: 0, look: 1, team: '#00d2ff', teamNum: 1, hat: null, zoom: 1 });
+    await C.imagesReady();
     // drawn big on a canvas as wide and tall as a skin's extras may reach, then cut from the top of whatever was drawn to
     // just below the eyes, fitted (bottom-aligned, centred) into one size so every skin's blob sits the same way
-    const r = 60, X = 2.4 * r, TOP = 2.6 * r, CUT = 0.1 * r, OW = 156, OH = 96;
+    // a skin with a face of its own (eyes: false) is cut lower, below the chin
+    const r = 60, X = 2.4 * r, TOP = 2.6 * r, OW = 156, OH = 96;
     return C.list('skin', { all: true }).filter((skin) => !only.length || only.includes(skin.id)).map((skin) => {
+        const CUT = (skin.eyes === false ? 0.85 : 0.1) * r;
         const cv = document.createElement('canvas');
         cv.width = 2 * X; cv.height = TOP + CUT;
         const g = cv.getContext('2d');
@@ -35,8 +47,10 @@ const shots = await page.evaluate((only) => {
         C.draw('skin', 'extras', g, skin, c);
         // the eyes, as the game draws them (scaled from its 32px blob)
         const k = r / 32, ey = -r * 0.4;
-        g.fillStyle = '#ffffff'; g.beginPath(); g.arc(r * 0.4, ey, 8 * k, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#000000'; g.beginPath(); g.arc(r * 0.45, ey, 4 * k, 0, Math.PI * 2); g.fill();
+        if (skin.eyes !== false) {
+            g.fillStyle = '#ffffff'; g.beginPath(); g.arc(r * 0.4, ey, 8 * k, 0, Math.PI * 2); g.fill();
+            g.fillStyle = '#000000'; g.beginPath(); g.arc(r * 0.45, ey, 4 * k, 0, Math.PI * 2); g.fill();
+        }
         // what was drawn: its widest reach from the centre line and its top
         const px = g.getImageData(0, 0, cv.width, cv.height).data;
         let x0 = cv.width, x1 = 0, y0 = cv.height;

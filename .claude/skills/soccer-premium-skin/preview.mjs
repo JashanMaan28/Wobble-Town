@@ -16,7 +16,14 @@ const browser = await pw.chromium.launch(process.env.CHROME ? { executablePath: 
 const page = await browser.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
-await page.setContent('<body style="margin:0;background:#000"></body>');
+// a made-up origin that serves public/, for skins that draw a picture ('/art/...')
+const { readFileSync } = await import('node:fs');
+await page.route('http://wt.local/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/') return route.fulfill({ contentType: 'text/html', body: '<body style="margin:0;background:#000"></body>' });
+    try { return route.fulfill({ body: readFileSync(join(root, 'public', path)) }); } catch { return route.fulfill({ status: 404 }); }
+});
+await page.goto('http://wt.local/');
 await page.evaluate(([s, h]) => { window.SKIN = s; window.HAT = h; }, [skin, hat]);
 await page.addScriptTag({ content: bundle.outputFiles[0].text, type: 'module' });
 await page.waitForFunction(() => window.done || document.querySelector('#err'), null, { timeout: 20000 }).catch(() => {});

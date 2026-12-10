@@ -62,6 +62,22 @@ The drawing rules:
   mantle becomes a low cap).
 - Leave canvas state as you found it (`g.save()` / `g.restore()` around clips and transforms).
 
+### A photo face (a real person)
+
+Mr. Sigma's head is a photo of the real teacher. **Only use a real person's likeness when the user confirms that
+person has agreed.** Ask if they haven't said so, and note the permission in a comment on the item. Never use a
+school's or team's logo or wordmark: use its colours instead (Mr. Sigma's royal blue and orange polo has no logo).
+
+- Cut the head out of the photo in Python (PIL): trace a polygon round the head and beard, supersample it, feather it
+  (Gaussian blur, about 2 px), then remove leftover wall-coloured pixels near the edge. Look at the cutout on a flat
+  colour and fix any fringe. Save it as a webp with alpha in `public/art/soccer/premium/<name>-face.webp`
+  (around 300 × 420 px, quality 90).
+- In `extras`, get the picture with `u.image('/art/...')`. It returns null until the image has loaded, so draw a plain
+  fallback head meanwhile. The item needs `anim: true`, because a cached sprite would freeze the fallback.
+- Set `eyes: false` so the game doesn't draw its cartoon eye over the photo. The picker art is then cut below the chin.
+- Size the head about 1.6r wide with its top at about -1.42r. The body below is the clothing; put the collar in
+  `draw` so the beard overlaps it.
+
 ## 4. The rig (premium/<name>.ts), optional but expected
 
 It implements `Rig` from `premium/index.ts`:

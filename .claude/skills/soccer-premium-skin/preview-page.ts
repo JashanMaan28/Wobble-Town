@@ -27,12 +27,17 @@ function draw(p: Actor, t: number, hat: string) {
     const c = { r, t, look, team: p.playerNum === 1 ? '#00d2ff' : '#ff3838', teamNum: p.playerNum, hat: Cosmetics.get('hat', hat), zoom: 2 };
     const skin = Cosmetics.get('skin', SKIN);
     Cosmetics.draw('skin', 'body', g, skin, c); Cosmetics.draw('skin', 'extras', g, skin, c); Cosmetics.draw('hat', 'main', g, c.hat, c);
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(r * 0.4 * look, -r * 0.4, 8, 0, 7); g.fill();
-    g.fillStyle = '#000'; g.beginPath(); g.arc(r * 0.45 * look, -r * 0.4, 4, 0, 7); g.fill();
+    if (skin.eyes !== false) {
+        g.fillStyle = '#fff'; g.beginPath(); g.arc(r * 0.4 * look, -r * 0.4, 8, 0, 7); g.fill();
+        g.fillStyle = '#000'; g.beginPath(); g.arc(r * 0.45 * look, -r * 0.4, 4, 0, 7); g.fill();
+    }
     g.restore();
     for (const q of parts) if (q.life > 0) { g.globalAlpha = q.life / q.max; g.fillStyle = q.color; g.beginPath(); g.arc(q.x, q.y, q.size, 0, 7); g.fill(); }
     g.globalAlpha = 1;
 }
+// start loading any picture the skin draws, and wait for it
+Cosmetics.draw('skin', 'extras', g, Cosmetics.get('skin', SKIN), { r: 32, t: 0, look: 1, team: '#00d2ff', teamNum: 1, hat: null, zoom: 1 });
+await Cosmetics.imagesReady();
 const shots: [string, number][] = [['idle', 60], ['charging', 100], ['rising', 112], ['apex', 128], ['falling', 150], ['landed', 166], ['after', 200]];
 const want = new Map(shots.map(([n, f]) => [f, n]));
 const frames: Record<string, ImageData> = {};

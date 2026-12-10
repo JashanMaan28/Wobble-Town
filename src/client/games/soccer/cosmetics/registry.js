@@ -40,7 +40,7 @@ const __root = {};
     };
     const COMMON_KEYS = ['id', 'name', 'rarity', 'tags', 'anim', 'cache', 'bounds', 'hidden', 'desc'];
     const CATEGORY_KEYS = {
-        skin:  ['fill', 'pattern', 'draw', 'extras'],
+        skin:  ['fill', 'pattern', 'draw', 'extras', 'eyes'],
         hat:   ['draw', 'lift', 'clearTop'],
         boots: ['colors', 'under', 'over', 'draw'],
         acc:   ['draw'],
@@ -97,6 +97,7 @@ const __root = {};
         switch (cat) {
             case 'skin':
                 if (it.fill !== undefined && !isFn(it.fill) && !isColor(it.fill)) errs.push('fill must be a colour or a function (g, c) returning a fill style');
+                if (it.eyes !== undefined && typeof it.eyes !== 'boolean') errs.push('eyes must be true or false (false: the skin draws its own face)');
                 break;
             case 'hat':
                 if (it.lift !== undefined && !(isNum(it.lift) && it.lift >= 0 && it.lift <= 120)) errs.push('lift must be a number from 0 to 120 (or leave it out to measure it)');
@@ -301,8 +302,30 @@ const __root = {};
         return listp.every(x => Array.isArray(x) && typeof x[0] === 'string') ? listp : null;
     }
 
+    // pictures some items draw (a photo face): loaded once, drawn once they're in
+    const images = new Map();
+    let imagesPending = 0;
+    const imageWaiters = [];
+    function image(src) {
+        if (!hasDOM || typeof Image === 'undefined') return null;
+        let im = images.get(src);
+        if (!im) {
+            im = new Image();
+            imagesPending++;
+            const done = () => { imagesPending--; if (!imagesPending) imageWaiters.splice(0).forEach((f) => f()); };
+            im.onload = done; im.onerror = done;
+            im.src = src;
+            images.set(src, im);
+        }
+        return im.complete && im.naturalWidth ? im : null;
+    }
+    /** resolves once every picture asked for so far has loaded (or failed) */
+    const imagesReady = () => imagesPending ? new Promise((res) => imageWaiters.push(res)) : Promise.resolve();
+
     const util = Object.freeze({
         TAU,
+        /** a picture by its address ('/art/...'), or null until it has loaded (items using one need anim: true) */
+        image,
         rng: mulberry32,
         bodyPath,
         circle(g, x, y, rad, fill, stroke, lw) { g.beginPath(); g.arc(x, y, Math.max(0, rad), 0, TAU); paint(g, fill, stroke, lw); },
@@ -574,7 +597,7 @@ const __root = {};
         CATEGORIES, PAD, RARITIES, FX_PRESETS,
         define, legacy,
         get, has, list, resolve, step, count, search, defaultItem,
-        draw, hatLift, zoomOf, util, patterns: PATTERNS,
+        draw, hatLift, zoomOf, util, patterns: PATTERNS, imagesReady,
         audit, summary, problems,
         cache: { stats, clear() { sprites.clear(); lifts.clear(); }, get enabled() { return cacheOn; }, set enabled(v) { cacheOn = !!v; sprites.clear(); } }
     });
@@ -5998,61 +6021,46 @@ Cosmetics.define({ pack: 'skin-premium', category: 'skin', author: 'core' }, (u)
             },
         },
         {
-            // Mr. Sigma, the Function Teacher from Wobble Defense (games/defense/content/units/sigma.ts): his light
-            // blue polo with a Σ crest, his grey beard, and his chalk-tipped pointer. His jumps are graphed in chalk
-            // (premium/sigma.ts).
-            id: 'soccer_sigma', name: 'Mr. Sigma', rarity: 'epic', anim: true, tags: ['premium', 'teacher', 'math', 'defense'],
-            desc: 'The Function Teacher. Every jump is a lesson, graphed in chalk.',
-            fill: (g, c) => u.radial(g, -c.r * 0.3, -c.r * 0.7, 2, 0, -0.3 * c.r, c.r * 1.6, ['#f8d6b8', '#e2a983', '#c4865f']),
+            // Mr. Sigma, the Function Teacher from Wobble Defense (games/defense/content/units/sigma.ts), from a photo
+            // of the real Mr. Sigma (used with his signed permission): his face on top of the blob (no cartoon eye),
+            // in a royal blue and orange polo, with his chalk-tipped pointer. His jumps are graphed in chalk
+            // (premium/sigma.ts). The face is public/art/soccer/premium/sigma-face.webp, cut out of the photo.
+            id: 'soccer_sigma', name: 'Mr. Sigma', rarity: 'epic', anim: true, eyes: false, tags: ['premium', 'teacher', 'math', 'defense', 'photo'],
+            desc: 'The Function Teacher himself. Every jump is a lesson, graphed in chalk.',
+            fill: (g, c) => u.linear(g, -c.r, 0, c.r, 0, ['#1d4fc4', '#0b36a8', '#062a86']),
             draw(g, c) {
-                const r = c.r, L = c.look;
-                // the polo, with its collar, placket and crest
-                g.beginPath();
-                g.moveTo(-1.3 * r, 0.02 * r); g.quadraticCurveTo(0, 0.3 * r, 1.3 * r, 0.02 * r);
-                g.lineTo(1.3 * r, 1.9 * r); g.lineTo(-1.3 * r, 1.9 * r); g.closePath();
-                g.fillStyle = u.linear(g, 0, 0, 0, 1.8 * r, ['#a9d8f7', '#74b2df', '#4f8fc0']); g.fill();
-                u.line(g, [[-1.3 * r, 1.45 * r], [1.3 * r, 1.45 * r]], 'rgba(30,70,110,0.25)', 0.06 * r);
-                u.rect(g, -0.08 * r, 0.22 * r, 0.16 * r, 0.62 * r, '#5f9fcf', 'rgba(30,70,110,0.45)', 0.03 * r);
-                for (const y of [0.38, 0.64]) u.circle(g, 0, y * r, 0.045 * r, '#f4f8fb', 'rgba(30,70,110,0.5)', 0.02 * r);
-                for (const s of [-1, 1]) u.poly(g, [[0, 0.24 * r], [s * 0.55 * r, 0.04 * r], [s * 0.46 * r, 0.42 * r]], '#c4e6fb', 'rgba(30,70,110,0.55)', 0.035 * r);
-                g.fillStyle = '#1d3b5c'; g.font = `700 ${0.36 * r}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-                g.fillText('Σ', 0.6 * r * L, 1.0 * r);
-                // an ear on the far side of the face
-                u.ellipse(g, -0.92 * r * L, -0.42 * r, 0.16 * r, 0.22 * r, 0, '#e2a983', 'rgba(120,60,30,0.35)', 0.03 * r);
-                // the beard: sideburns down to the collar, open round the face
-                g.beginPath();
-                g.moveTo(-1.15 * r, -0.62 * r); g.lineTo(-1.15 * r, 0.06 * r);
-                g.bezierCurveTo(-0.9 * r, 0.55 * r, 0.25 * r * L - 0.35 * r, 0.66 * r, 0.25 * r * L, 0.6 * r);
-                g.bezierCurveTo(0.25 * r * L + 0.35 * r, 0.66 * r, 0.9 * r, 0.55 * r, 1.15 * r, 0.06 * r);
-                g.lineTo(1.15 * r, -0.62 * r);
-                g.lineTo(0.96 * r, -0.58 * r);
-                g.quadraticCurveTo(0.8 * r, -0.12 * r, 0.3 * r * L, -0.16 * r);
-                g.quadraticCurveTo(-0.8 * r, -0.12 * r, -0.96 * r, -0.58 * r);
-                g.closePath();
-                g.fillStyle = u.linear(g, 0, -0.6 * r, 0, 0.45 * r, ['#a39890', '#8d8279', '#b8afa7']); g.fill();
-                g.strokeStyle = 'rgba(70,58,50,0.35)'; g.lineWidth = 0.03 * r; g.lineCap = 'round';
-                for (let i = -4; i <= 4; i++) { const x = 0.25 * r * L + i * 0.17 * r; g.beginPath(); g.moveTo(x, 0.1 * r); g.lineTo(x * 1.02, 0.42 * r - Math.abs(i) * 0.06 * r); g.stroke(); }
-                u.ellipse(g, 0.25 * r * L - 0.2 * r, 0.3 * r, 0.12 * r, 0.25 * r, 0.2, 'rgba(255,255,255,0.12)');
-                // moustache and a smile, on the side he faces
-                u.ellipse(g, 0.34 * r * L, -0.07 * r, 0.3 * r, 0.09 * r, 0, '#7b6f66');
-                g.strokeStyle = '#5a2b1d'; g.lineWidth = 0.05 * r;
-                g.beginPath(); g.arc(0.34 * r * L, -0.02 * r, 0.12 * r, 0.2 * Math.PI, 0.8 * Math.PI); g.stroke();
-                // hair: short and dark, grey at the temples, a side part
-                g.beginPath();
-                g.moveTo(-1.2 * r, -0.62 * r); g.lineTo(-1.2 * r, -1.5 * r); g.lineTo(1.2 * r, -1.5 * r); g.lineTo(1.2 * r, -0.62 * r);
-                g.quadraticCurveTo(1.0 * r, -0.98 * r, 0.55 * r * L, -1.0 * r);
-                g.quadraticCurveTo(-0.6 * r * L, -0.92 * r, -1.2 * r, -0.62 * r);
-                g.closePath();
-                g.fillStyle = '#3a2a22'; g.fill();
-                for (const s of [-1, 1]) u.ellipse(g, s * 1.05 * r, -0.75 * r, 0.16 * r, 0.22 * r, 0, 'rgba(170,165,160,0.8)');
-                u.line(g, [[-0.25 * r * L, -1.4 * r], [-0.1 * r * L, -1.02 * r]], 'rgba(255,255,255,0.18)', 0.04 * r);
-                // a bushy brow over the eye, lifting now and then
-                const lift = Math.max(0, Math.sin(c.t * 0.0021)) ** 6 * 0.08 * r;
-                u.line(g, [[0.2 * r * L, -0.73 * r - lift], [0.62 * r * L, -0.79 * r - lift]], '#3a2a22', 0.12 * r);
+                const r = c.r;
+                // knit texture, orange side panels and a hem band
+                for (let y = -1.3; y < 1.8; y += 0.09) u.line(g, [[-1.2 * r, y * r], [1.2 * r, y * r]], 'rgba(255,255,255,0.035)', 0.025 * r, 'butt');
+                for (const s of [-1, 1]) {
+                    g.beginPath();
+                    g.moveTo(s * 1.25 * r, -0.2 * r); g.lineTo(s * 0.86 * r, 0.1 * r); g.lineTo(s * 0.8 * r, 1.9 * r); g.lineTo(s * 1.25 * r, 1.9 * r); g.closePath();
+                    g.fillStyle = u.linear(g, s * 0.8 * r, 0, s * 1.2 * r, 0, ['#f0602a', '#d64309', '#a83306']); g.fill();
+                    u.line(g, [[s * 0.86 * r, 0.1 * r], [s * 0.8 * r, 1.9 * r]], 'rgba(255,255,255,0.55)', 0.035 * r, 'butt');
+                }
+                u.rect(g, -1.2 * r, 1.42 * r, 2.4 * r, 0.1 * r, '#d64309');
+                // the collar under his beard: orange with a blue tip line, a placket and two buttons
+                u.ellipse(g, 0, 0.72 * r, 0.62 * r, 0.24 * r, 0, 'rgba(0,0,20,0.35)');
+                u.rect(g, -0.1 * r, 0.75 * r, 0.2 * r, 0.6 * r, '#0a3296', '#d64309', 0.035 * r);
+                for (const y of [0.95, 1.18]) u.circle(g, 0, y * r, 0.05 * r, '#f5f5f0', 'rgba(0,0,40,0.5)', 0.02 * r);
+                for (const s of [-1, 1]) {
+                    u.poly(g, [[0, 0.78 * r], [s * 0.72 * r, 0.38 * r], [s * 0.66 * r, 0.62 * r], [s * 0.34 * r, 1.0 * r]], '#e04e14', 'rgba(60,15,0,0.55)', 0.035 * r);
+                    u.line(g, [[s * 0.12 * r, 0.86 * r], [s * 0.6 * r, 0.62 * r], [s * 0.36 * r, 0.93 * r]], 'rgba(11,54,168,0.85)', 0.04 * r);
+                }
             },
             extras(g, c) {
+                const r = c.r, L = c.look, face = u.image('/art/soccer/premium/sigma-face.webp');
+                // his head, from the photo (until it loads: a plain head so he's never faceless)
+                const w = 1.62 * r, h = w * 424 / 314, top = -1.42 * r;
+                if (face) {
+                    g.save(); g.shadowColor = 'rgba(0,0,0,0.35)'; g.shadowBlur = 0.15 * r; g.shadowOffsetY = 0.05 * r;
+                    g.drawImage(face, -w / 2, top, w, h);
+                    g.restore();
+                } else {
+                    u.ellipse(g, 0, top + h / 2, w / 2, h / 2, 0, '#d9a283');
+                    u.ellipse(g, 0, top + h * 0.78, w * 0.42, h * 0.22, 0, '#a8a29c');
+                }
                 // the chalk-tipped pointer in his front hand, tapping the air as if at the board
-                const r = c.r, L = c.look;
                 const hx = 1.0 * r * L, hy = 0.5 * r, len = 1.75 * r;
                 const tap = Math.max(0, Math.sin(c.t * 0.006)) ** 4 * 0.22;
                 const a = -1.05 - tap, tx = hx + L * Math.cos(a) * len, ty = hy + Math.sin(a) * len;
@@ -6061,7 +6069,7 @@ Cosmetics.define({ pack: 'skin-premium', category: 'skin', author: 'core' }, (u)
                 u.line(g, [[hx, hy], [cx, cy]], '#9a6332', 0.08 * r, 'round');
                 u.circle(g, tx, ty, 0.2 * r, 'rgba(255,255,255,0.22)');
                 u.line(g, [[cx, cy], [tx, ty]], '#fbfbf6', 0.1 * r, 'round');
-                u.circle(g, hx, hy, 0.2 * r, '#e8b08a', 'rgba(120,60,30,0.5)', 0.04 * r);
+                u.circle(g, hx, hy, 0.2 * r, '#d9a07f', 'rgba(110,50,25,0.5)', 0.04 * r);
             },
         },
     ];
