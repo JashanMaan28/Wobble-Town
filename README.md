@@ -31,6 +31,8 @@ database. Open a second window (a private one works well) to play against yourse
   spawn and clear any enemy (or a real Infinite wave), and read a live damage-a-second meter. Add
   `?world=neon&unit=sigma&enemy=golem` to preselect. `anim-viewer.html?unit=<id>` plays one unit's clips;
   `enemy-viewer.html` lines up every enemy's model walking (`?enemy=<id>,<id>` for some, `?boxes=1` for the old boxes).
+  `thumbnail.html` is the fight on Wobble Defense's game card; `node scripts/defense-thumbnail.mjs` saves it as
+  `public/art/defense.webp` (`?orbit=1` to move the camera).
 - The local admin password is in `.dev.vars` (`ADMIN_PASSWORD=...`); type `/admin` in chat.
 
 ## Check it

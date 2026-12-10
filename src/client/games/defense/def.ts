@@ -11,6 +11,7 @@ export const def: MinigameDef = {
     info: GAMES.defense,
     icon,
     tone: 'tang',
+    art: '/art/defense.webp',
     blurb: 'Summon heroes, place them by the road and hold the gate, alone or with friends',
     controls: [
         ['Enemies walk the road to your gate. Pick a unit from your team, place it near the road, and upgrade it with the cash you earn. Units work best together: one stops enemies, another hits stopped ones hard. Win to earn gems, then summon new units and train them between matches.', '', ''],
