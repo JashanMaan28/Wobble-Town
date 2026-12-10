@@ -1,6 +1,9 @@
 import type { UnitDef } from '../../core/defs';
 
 // The farm. Early upgrades pay back in about 3 waves, the last in about 6, so it only pays on long acts.
+// Looks (art/blender/units/bo/): a round merchant in a mustard coat and brown apron, an abacus held out before him. A
+// cap from 3 and a top hat from 6, a fatter coin pouch from 4, a gold abacus from 6, and the Golden Ledger under his arm
+// (with gold trim) when awakened. A farm: no attack clip.
 export default {
     id: 'bo', name: 'Bo', title: 'Market Merchant',
     rarity: 'rare', school: 'none', element: 'none', terrain: 'any', cap: 3, kind: 'farm',
@@ -18,5 +21,5 @@ export default {
         name: 'Golden Ledger', mat: 'circuit', cost: 3000, income: 2000, auras: [{ kind: 'discount', amount: 0.15 }],
         note: 'More income; upgrades nearby 15% cheaper',
     },
-    look: { col: '#d8a23a', col2: '#6b3f1f', hair: '#4a3020', weapon: 'abacus' },
+    look: { col: '#d8a23a', col2: '#6b3f1f', hair: '#4a3020', weapon: 'abacus', model: 'bo.glb' },
 } satisfies UnitDef;

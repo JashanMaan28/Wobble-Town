@@ -160,15 +160,17 @@ def _attack(style, A, fx):
         wind = {aR: ((-1.2, 1.0, 0), None), aL: ((-1.2, 0.6, 0), None), t: ((0, 0, -0.6), None)}
         cut = {aR: ((-1.1, -0.7, 0), None), aL: ((-1.1, -1.0, 0), None), t: ((0.1, 0, 0.6), None), root: (None, (0, -0.2, 0))}
         return [(0, {}), (0.16, wind), (0.26, plus(cut, pop(0.7))), (0.36, plus(cut, pop(1.15))), (0.44, plus(cut, pop(1.2))), (0.45, cut), (0.75, {})], 0.75
-    if style == 'draw':      # a bow: bow arm up and out in front, string hand pulls back to the cheek, release
-        aim = {aL: ((-1.45, 0, -0.1), None), aR: ((-1.6, 0, 0.55), None), t: ((0, 0, 0.3), None), h: ((0, 0, -0.25), None)}
+    if style == 'draw':      # a bow in the left hand, resting raised about 1 rad: up to aim, the string hand pulls
+        # back to the cheek, release
+        aim = {aL: ((-0.55, 0, -0.1), None), aR: ((-1.6, 0, 0.55), None), t: ((0, 0, 0.3), None), h: ((0, 0, -0.25), None)}
         drawn = plus(aim, {aR: ((0.15, 0, 0.35), (0, 0.25, 0))})
         loose = plus(aim, {aR: ((-0.1, 0.5, 0.2), None)})
         return [(0, {}), (0.14, aim), (0.3, drawn), (0.34, plus(loose, pop(0.9))), (0.42, plus(loose, pop(1.2, 0.3))), (0.43, loose), (0.7, {})], 0.7
-    if style == 'cast':      # a staff, an orb, a fan: raised and thrust at the target, a flash at its head
-        up = {aR: ((-2.3, 0, 0), None), t: ((-0.08, 0, 0), None), h: ((-0.12, 0, 0), None), aL: ((-0.6, 0, -0.3), None)}
-        out = {aR: ((-1.25, 0, 0), None), t: ((0.12, 0, 0), None), aL: ((-0.9, 0, -0.4), None), root: (None, (0, -0.15, 0))}
-        return [(0, {}), (0.14, up), (0.24, plus(out, pop(0.8))), (0.34, plus(out, pop(1.2))), (0.42, plus(out, pop(1.25))), (0.43, out), (0.7, {})], 0.7
+    if style == 'cast':      # a staff held upright: drawn back (the arm forward tips its head back), then swept
+        # forward so its head points at the target (the arm swings back past rest), a flash at its head
+        up = {aR: ((-0.75, 0, 0), None), t: ((-0.1, 0, 0), None), h: ((-0.12, 0, 0), None), aL: ((-0.5, 0, -0.3), None)}
+        out = {aR: ((0.65, 0, 0), None), t: ((0.18, 0, 0), None), h: ((0.05, 0, 0), None), aL: ((-0.9, 0, -0.4), None), root: (None, (0, -0.2, 0))}
+        return [(0, {}), (0.16, up), (0.26, plus(out, pop(0.8))), (0.36, plus(out, pop(1.2))), (0.44, plus(out, pop(1.25))), (0.45, out), (0.72, {})], 0.72
     if style == 'punch':     # a straight right, the left already up, then a left hook: two impacts
         guard = {aL: ((-1.2, 0, 0), None), aR: ((-1.1, 0, 0), None), t: ((0, 0, -0.2), None)}
         jabR = {aR: ((-1.6, 0, 0), (0, -0.5, 0)), aL: ((-1.2, 0, 0), None), t: ((0.1, 0, 0.35), None), root: (None, (0, -0.2, 0))}
@@ -280,3 +282,19 @@ def preview_hero(build, top):
     for lv in (0, top):
         aim(cam, (lv * PREVIEW_HERO_SPACING, 0, 2.6), 11, yaw=-22, pitch=6)
         render(f'lv{lv}.png', (1000, 900))
+
+
+def upright(rest):
+    """arm space: the way out of the fist that points straight up while the arm rests turned `rest` forward
+    (its rotation_euler.x is -rest): for a staff held upright"""
+    return Vector((0, -math.sin(rest), math.cos(rest)))
+
+
+def bent(name, mid, along, back, length, depth, r, c, m, parent, steps=8):
+    """a bow stave (or any bent rod) through `mid`: along ±`along` for length/2 each way, the ends bending
+    `depth` toward `back`. Returns (objects, the two tips)"""
+    along, back = Vector(along).normalized(), Vector(back).normalized()
+    pts = [Vector(mid) + along * (u * length / 2) + back * (depth * u * u) for u in (-1 + 2 * i / steps for i in range(steps + 1))]
+    objs = [stick(f'{name}{i}', a, b, r * (1 - 0.4 * abs(i - steps / 2) / (steps / 2)), r * (1 - 0.4 * abs(i + 1 - steps / 2) / (steps / 2)), c, m, parent, seg=8)
+            for i, (a, b) in enumerate(zip(pts, pts[1:]))]
+    return objs, (pts[0], pts[-1])
