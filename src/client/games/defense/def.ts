@@ -10,6 +10,7 @@ import icon from '@phosphor-icons/core/fill/shield-chevron-fill.svg?raw';
 export const def: MinigameDef = {
     info: GAMES.defense,
     icon,
+    art: '/art/defense.webp',
     tone: 'tang',
     blurb: 'Summon heroes, place them by the road and hold the gate, alone or with friends',
     controls: [
