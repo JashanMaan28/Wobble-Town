@@ -357,8 +357,8 @@ export function unitModel(lib: MaterialLib, def: UnitDef): UnitModel {
     part(lib, body, L.col2, 0.42, 0.9, 0.45, 0.25, 0.65, 0);
     part(lib, body, L.col, 1.15, 1.1, 0.7, 0, 1.65, 0);
     part(lib, body, L.col2, 1.2, 0.18, 0.75, 0, 1.2, 0);
-    part(lib, body, SKIN, 1.05, 1, 0.95, 0, 2.7, 0);
-    part(lib, body, L.hair, 1.15, 0.4, 1.05, 0, 3.25, -0.05);
+    part(lib, body, SKIN, 1.05, 1, 0.95, 0, 2.7, 0).name = 'head';   // portraits frame it
+    part(lib, body, L.hair, 1.15, 0.4, 1.05, 0, 3.25, -0.05).name = 'head_hair';
     part(lib, body, L.hair, 1.15, 0.75, 0.3, 0, 2.9, -0.45);
     part(lib, body, EYE, 0.16, 0.22, 0.05, -0.22, 2.72, 0.48);
     part(lib, body, EYE, 0.16, 0.22, 0.05, 0.22, 2.72, 0.48);

@@ -19,6 +19,7 @@ import { PITY_LEGENDARY, PITY_MYTHIC, RATES, SUMMON_COST, TEN_COST } from './met
 import { AWAKEN_GOLD, AWAKEN_LEVEL, AWAKEN_MATS, ECHO_PRICE, awakenNeeds, goldToNext, masteryTier, xpToNext } from './meta/units';
 import { defenseActions as A, defenseHud, type DefenseHud, type Panel } from './store';
 import { RARITY_COL } from './view/models';
+import { useUnitPortrait } from './view/portrait';
 import { AUTO_PLANS, RESERVES, type AutoPlan, type ManagerRow } from './manager';
 import type { Selection } from './net/protocol';
 import './hud.css';
@@ -33,11 +34,13 @@ const short = (n: number): string => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n 
 const clock = (ms: number): string => { const m = Math.max(0, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
 const cssVar = (o: Record<string, string | number>): React.CSSProperties => o as React.CSSProperties;
 
-/** a unit's face: its outfit colours, its initial and a rarity rim */
+/** a unit's face: a snapshot of its model's head and shoulders on its outfit colours, in a rarity rim (its initial
+ *  until the snapshot is ready) */
 function Face({ def, size = 'md', dim }: { def: UnitDef; size?: 'sm' | 'md' | 'lg'; dim?: boolean }) {
-    return <span className={`defense-face defense-face--${size}` + (dim ? ' is-dim' : '')}
+    const pic = useUnitPortrait(def);
+    return <span className={`defense-face defense-face--${size}` + (dim ? ' is-dim' : '') + (pic ? ' has-pic' : '')}
         style={cssVar({ '--c1': def.look.col, '--c2': def.look.col2, '--hair': def.look.hair, '--rar': RARITY_COL[def.rarity] })}>
-        <i className="defense-face__hair" /><b>{def.name[0]}</b>
+        {pic ? <img className="defense-face__pic" src={pic} alt="" draggable={false} /> : <><i className="defense-face__hair" /><b>{def.name[0]}</b></>}
     </span>;
 }
 
