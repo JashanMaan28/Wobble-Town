@@ -1,8 +1,8 @@
-// Daily login rewards on D1 (the rules are in shared/daily.ts). One row per account: the UTC day of the last claim,
+// Daily login rewards on D1 (the rules are in shared/reward.ts). One row per account: the UTC day of the last claim,
 // which day of the streak it was, and when it was made. A claim is one batch: the row moves to today only if it was on
 // an earlier day, and the wallet pays only if the row now carries this claim's own time, so two claims at once pay once.
 
-import { DAILY_REWARDS, DAY_MS, dayOf, nextStreak, type DailyView } from '../shared/daily';
+import { DAILY_REWARDS, DAY_MS, dayOf, nextStreak, type RewardView } from '../shared/reward';
 
 export const REWARDS_SCHEMA = [
     `CREATE TABLE IF NOT EXISTS daily (lu TEXT PRIMARY KEY, day INTEGER NOT NULL, streak INTEGER NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID`,
@@ -11,14 +11,14 @@ export const REWARDS_SCHEMA = [
 const untilTomorrow = (now: number): number => (dayOf(now) + 1) * DAY_MS - now;
 
 /** where my streak stands today */
-export async function dailyState(db: D1Database, lu: string, now = Date.now()): Promise<DailyView> {
+export async function rewardState(db: D1Database, lu: string, now = Date.now()): Promise<RewardView> {
     const r = await db.prepare('SELECT day, streak FROM daily WHERE lu = ?').bind(lu).first<{ day: number; streak: number }>();
     const today = dayOf(now), claimed = !!r && r.day === today;
     return { day: claimed ? r!.streak : nextStreak(r ? r.day : null, r ? r.streak : 0, today), claimed, next: untilTomorrow(now) };
 }
 
 /** claim today's reward: what it paid (0 if it was claimed already) and the state afterwards */
-export async function claimDaily(db: D1Database, lu: string, now = Date.now()): Promise<{ got: number; v: DailyView }> {
+export async function claimReward(db: D1Database, lu: string, now = Date.now()): Promise<{ got: number; v: RewardView }> {
     const today = dayOf(now), N = DAILY_REWARDS.length, last = DAILY_REWARDS[N - 1]!, each = DAILY_REWARDS[0]!;
     const rs = await db.batch([
         db.prepare(`INSERT INTO daily (lu, day, streak, at) VALUES (?1, ?2, 1, ?3)
@@ -28,6 +28,6 @@ export async function claimDaily(db: D1Database, lu: string, now = Date.now()): 
             ON CONFLICT (lu) DO UPDATE SET wobux = MIN(1000000000, wallet.wobux + excluded.wobux)`).bind(lu, now, N, last, each),
     ]);
     const paid = rs[0]!.meta.changes > 0 && rs[1]!.meta.changes > 0;
-    const v = await dailyState(db, lu, now);
+    const v = await rewardState(db, lu, now);
     return { got: paid ? (v.day === N ? last : each) : 0, v };
 }

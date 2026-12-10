@@ -56,8 +56,16 @@ Both live in D1 (`src/server/community.ts`). Players read the boards and vote ov
 (`/api/board`, `/api/suggest`, `/api/vote`). An idea waits in the suggestion box (`pending`) until an
 admin approves it onto the vote board (`open`). Admins act through the World's admin connection
 (`board`, `sok`, `sno`, `adpost`, `addel`), so the password check stays in one place. Wobux are a
-balance in the `wallet` table, shown in every account view. Nothing grants them yet, and `save`
-can't change them.
+balance in the `wallet` table, shown in every account view; `save` can't change them.
+
+### Daily challenges
+
+Players earn Wobux from three challenges a day (`src/shared/challenges.ts` has the rules, the same set for
+everyone, rotating through the games). Progress comes from the stats reports matches already send, plus
+`p_<game>`, which the game runner reports once you've played a match for a minute. The `stat` request passes
+what it accepted to `src/server/challenges.ts`, which keeps today's progress (`challenge_days`) and the streak
+(`streaks`) and pays a finished challenge in the same transaction, guarded so it pays only once. 50 Wobux a
+challenge, +10 for each day of streak (up to 100), +50 for all three, +150 every 7th day in a row.
 
 ### The Wobble Casino and its credits
 

@@ -20,7 +20,7 @@ export function nextStreak(last: number | null, streak: number, today: number): 
 export const rewardFor = (n: number): number => DAILY_REWARDS[Math.max(1, Math.min(DAILY_REWARDS.length, n)) - 1]!;
 
 /** what the server says about my daily reward */
-export interface DailyView {
+export interface RewardView {
     /** the streak day (1-7) that today's claim is (or was, if claimed) */
     day: number;
     /** today's is claimed already */

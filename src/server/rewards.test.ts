@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
 import { api } from './testkit';
-import { claimDaily, dailyState } from './rewards';
-import { DAY_MS, nextStreak } from '../shared/daily';
+import { claimReward, rewardState } from './rewards';
+import { DAY_MS, nextStreak } from '../shared/reward';
 
 let n = 0;
 async function player(): Promise<{ tok: string; lu: string }> {
@@ -25,35 +25,35 @@ describe('the streak', () => {
 
 describe('daily rewards', () => {
     it('guests get nothing', async () => {
-        expect((await api('daily', { tok: 'nope', claim: true })).ok).toBe(false);
+        expect((await api('reward', { tok: 'nope', claim: true })).ok).toBe(false);
     });
 
     it('pays 10 a day, 50 on the 7th day in a row, once a day', async () => {
         const p = await player(), t0 = Date.UTC(2026, 0, 5, 12);
-        expect((await dailyState(env.DB, p.lu, t0)).day).toBe(1);
+        expect((await rewardState(env.DB, p.lu, t0)).day).toBe(1);
         let total = 0;
         for (let d = 0; d < 7; d++) {
-            const r = await claimDaily(env.DB, p.lu, t0 + d * DAY_MS);
+            const r = await claimReward(env.DB, p.lu, t0 + d * DAY_MS);
             expect(r.v).toMatchObject({ day: d + 1, claimed: true });
             expect(r.got).toBe(d === 6 ? 50 : 10);
             total += r.got;
-            expect((await claimDaily(env.DB, p.lu, t0 + d * DAY_MS + 1000)).got).toBe(0);   // not twice the same day
+            expect((await claimReward(env.DB, p.lu, t0 + d * DAY_MS + 1000)).got).toBe(0);   // not twice the same day
         }
         expect(total).toBe(110);
         expect(await wobux(p.lu)).toBe(110);
         // day 8 goes round to day 1; a missed day starts again too
-        expect((await claimDaily(env.DB, p.lu, t0 + 7 * DAY_MS)).v.day).toBe(1);
-        expect((await claimDaily(env.DB, p.lu, t0 + 8 * DAY_MS)).v.day).toBe(2);
-        expect((await claimDaily(env.DB, p.lu, t0 + 11 * DAY_MS)).v.day).toBe(1);
+        expect((await claimReward(env.DB, p.lu, t0 + 7 * DAY_MS)).v.day).toBe(1);
+        expect((await claimReward(env.DB, p.lu, t0 + 8 * DAY_MS)).v.day).toBe(2);
+        expect((await claimReward(env.DB, p.lu, t0 + 11 * DAY_MS)).v.day).toBe(1);
     });
 
     it('two claims at once pay once', async () => {
         const p = await player();
-        const [a, b] = await Promise.all([api('daily', { tok: p.tok, claim: true }), api('daily', { tok: p.tok, claim: true })]);
+        const [a, b] = await Promise.all([api('reward', { tok: p.tok, claim: true }), api('reward', { tok: p.tok, claim: true })]);
         const got = [a, b].map((r) => (r.ok ? r.got : 0));
         expect(got.reduce((x, y) => x + y, 0)).toBe(10);
         expect(await wobux(p.lu)).toBe(10);
-        const s = await api('daily', { tok: p.tok });
+        const s = await api('reward', { tok: p.tok });
         expect(s.ok && s.v).toMatchObject({ day: 1, claimed: true });
     });
 });

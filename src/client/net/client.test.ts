@@ -523,6 +523,20 @@ describe('accounts', () => {
         expect(net.accounts.current?.stats).toEqual({ wins: 1 });
     });
 
+    it('takes the Wobux and the daily challenges a stats answer brings', async () => {
+        const d = { day: '2026-12-09', list: [], streak: 1, best: 1, today: true, earned: 50, next: 50, resets: 0 };
+        const got = { n: 50, lines: [{ why: 'Challenge complete', n: 50 }] };
+        const { net } = setup({ answers: { login: okLogin, stat: () => ({ ok: true, stats: { p_kart: 1 }, daily: d, got, wobux: 75 }) } });
+        await net.accounts.login('Bob', 'pw');
+        const seen: unknown[] = [];
+        net.on('daily', (dv, g) => seen.push([dv, g]));
+        net.accounts.addStats({ p_kart: 1 });
+        await vi.advanceTimersByTimeAsync(2100);
+        expect(seen).toEqual([[d, got]]);
+        expect(net.accounts.current?.wobux).toBe(75);
+        expect(net.accounts.current?.stats).toEqual({ p_kart: 1 });
+    });
+
     it('passes any API call through', async () => {
         const { net, calls } = setup({ answers: { lb: () => ({ ok: true, k: 'wins', list: [['Bob', 3]], mine: null }) } });
         const r = await net.accounts.call('lb', { k: 'wins' });

@@ -3,7 +3,8 @@
 
 import type { CasinoView } from './casino/bank';
 import type { Risk } from './casino/plinko';
-import type { DailyView } from './daily';
+import type { RewardView } from './reward';
+import type { DailyView, Payout } from './challenges';
 import { GAME_IDS } from './games';
 
 export const USER_RE = /^[A-Za-z0-9_]{3,16}$/;
@@ -15,6 +16,8 @@ export const MAX_SAVE = 64 * 1024;
 export const STAT_CAP: Record<string, number> = {
     wins: 1, kills: 60, beds: 4, mins: 15,
     ...Object.fromEntries(GAME_IDS.map(g => ['w_' + g, 1])),
+    // a match played (the game runner reports it once a match has gone on a minute): daily challenges count these
+    ...Object.fromEntries(GAME_IDS.map(g => ['p_' + g, 1])),
     // Wobble Gum: eggs opened, coins earned (as a score: 100 x log10 of the coins, see gumCoinScore), highest rebirth
     gum_eggs: 3000, gum_coins: 300, gum_rebirth: 5,
 };
@@ -22,7 +25,7 @@ export const STAT_CAP: Record<string, number> = {
 export const gumCoinScore = (coins: number): number => coins >= 1 ? Math.floor(100 * Math.log10(coins)) : 0;
 export const gumCoinsOfScore = (v: number): number => v > 0 ? Math.pow(10, v / 100) : 0;
 /** the leaderboards: Wobux first (read from the wallet; players never report it), then the stats */
-export const LB_KEYS = ['wobux', ...Object.keys(STAT_CAP)];
+export const LB_KEYS = ['wobux', ...Object.keys(STAT_CAP).filter(k => !k.startsWith('p_'))];
 export const LB_SIZE = 50;
 
 export interface AccountView {
@@ -79,7 +82,10 @@ export interface Api {
     me: { req: { tok: string }; res: { acct: AccountView } };
     logout: { req: { tok: string }; res: {} };
     save: { req: { tok: string; save: Record<string, string> }; res: { rev: number } };
-    stat: { req: { tok: string; add: Record<string, number> }; res: { stats: Record<string, number> } };
+    /** report stats. It also moves today's challenges along: `daily` is where they stand, `got` what finishing some paid and `wobux` my balance after */
+    stat: { req: { tok: string; add: Record<string, number> }; res: { stats: Record<string, number>; daily?: DailyView; got?: Payout; wobux?: number } };
+    /** today's challenges and my streak (shared/challenges.ts) */
+    daily: { req: { tok: string }; res: { d: DailyView } };
     lb: { req: { k: string; tok?: string }; res: { k: string; list: [string, number][]; mine: { u: string; v: number; rank: number } | null } };
     password: { req: { tok: string; old: string; p: string }; res: {} };
     /** set, verify (cred = a Google sign-in token) or remove (neither field) the recovery Gmail */
@@ -99,7 +105,7 @@ export interface Api {
     /** buy an avatar shop item with Wobux: the account afterwards (fewer Wobux, the item owned) */
     buy: { req: { tok: string; item: string }; res: { acct: AccountView } };
     /** my daily login reward: where the streak stands, or (claim) collect today's: `got` Wobux and the account afterwards */
-    daily: { req: { tok: string; claim?: boolean }; res: { v: DailyView; got: number; acct?: AccountView } };
+    reward: { req: { tok: string; claim?: boolean }; res: { v: RewardView; got: number; acct?: AccountView } };
     czx: { req: { tok: string; dir: 'in' | 'out'; n: number }; res: { v: CasinoView } };
     /** one spin of slot machine `m`: the server picks the stops */
     czslot: { req: { tok: string; m: number; bet: number }; res: { stops: number[]; pay: number; v: CasinoView } };

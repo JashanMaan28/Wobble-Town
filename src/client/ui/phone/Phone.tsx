@@ -20,8 +20,8 @@ import { ui, uiStore, type Tab } from '../store';
 import { useApp } from '../app';
 import { Button, Dialog, Icon, cx } from '../kit';
 import { MapApp } from './MapApp';
-import { claimDaily, dailyStore, loadDaily, untilText } from './daily';
-import { DAILY_REWARDS } from '../../../shared/daily';
+import { claimReward, rewardStore, loadReward, untilText } from './reward';
+import { DAILY_REWARDS } from '../../../shared/reward';
 import { WobuxIcon } from '../common/Wobux';
 import gift from '@phosphor-icons/core/fill/gift-fill.svg?raw';
 import './phone.css';
@@ -48,7 +48,7 @@ const TITLE: Record<PhoneApp, string> = { cars: 'Cars', emotes: 'Emotes', map: '
 const appIcon = (a: AppDef) => (typeof a.icon === 'string' ? <Icon name={a.icon} /> : <Icon raw={a.icon.raw} />);
 
 /** a reward is waiting today */
-const useRewardWaiting = () => useStore(dailyStore, (s) => !!s.v && !s.v.claimed);
+const useRewardWaiting = () => useStore(rewardStore, (s) => !!s.v && !s.v.claimed);
 
 /** the hotbar: the phone's slot (the town HUD shows it at the bottom middle) */
 export function PhoneHotbar() {
@@ -58,7 +58,7 @@ export function PhoneHotbar() {
     const waiting = useRewardWaiting();
     // read my daily reward when I log in (and pop its card up if one's waiting)
     const user = useStore(accountStore, (s) => s.acct?.u ?? '');
-    useEffect(() => { void loadDaily(app, true); }, [app, user]);
+    useEffect(() => { void loadReward(app, true); }, [app, user]);
     return (
         <div id="hotbar" className="ph-bar" role="toolbar" aria-label="Hotbar">
             <button type="button" id="phoneSlot" className={cx('ph-slot', out && 'is-on', hi && 'tourHi')} onClick={() => phone.toggle()}
@@ -225,10 +225,10 @@ function Days({ day, claimed }: { day: number; claimed: boolean }) {
 
 function RewardBody({ after }: { after?: () => void }) {
     const app = useApp();
-    const v = useStore(dailyStore, (s) => s.v);
-    const busy = useStore(dailyStore, (s) => s.busy);
+    const v = useStore(rewardStore, (s) => s.v);
+    const busy = useStore(rewardStore, (s) => s.busy);
     const acct = useStore(accountStore, (s) => s.acct);
-    useEffect(() => { void loadDaily(app, false); }, [app]);
+    useEffect(() => { void loadReward(app, false); }, [app]);
     if (!acct) return (
         <div className="ph-reward">
             <p className="ph-app__lead">Log in every day for free Wobux: {DAILY_REWARDS[0]} a day, and {DAILY_REWARDS[DAILY_REWARDS.length - 1]} on day {DAILY_REWARDS.length}. Rewards live on your account.</p>
@@ -237,9 +237,9 @@ function RewardBody({ after }: { after?: () => void }) {
     );
     if (!v) return <p className="ph-app__lead">Checking your streak…</p>;
     const claim = async () => {
-        const e = await claimDaily(app);
+        const e = await claimReward(app);
         if (e) { toast(e, 2400); return; }
-        const got = dailyStore.getState().got;
+        const got = rewardStore.getState().got;
         app.engine.sound.spawn();
         toast(`+${got} Wobux! See you tomorrow`, 2600);
         after?.();
@@ -259,10 +259,10 @@ function RewardsApp() { return <RewardBody />; }
 
 /** the card that pops up once a day when a reward is waiting */
 export function DailyPopup() {
-    const popup = useStore(dailyStore, (s) => s.popup);
+    const popup = useStore(rewardStore, (s) => s.popup);
     const title = useStore(uiStore, (s) => s.title || !!s.menu || s.tour !== null);
     if (!popup || title) return null;
-    const close = () => dailyStore.setState({ popup: false });
+    const close = () => rewardStore.setState({ popup: false });
     return (
         <Dialog id="dailyPop" className="ph-daily" label="Daily reward" title="Daily Reward" icon={<Icon raw={gift} />} tone="tang" onClose={close}>
             <RewardBody after={close} />
