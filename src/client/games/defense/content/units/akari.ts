@@ -1,6 +1,9 @@
 import type { UnitDef } from '../../core/defs';
 
 // The Fire support: burns of her own, and every burn in her range does a third more.
+// Looks (art/blender/units/akari/): a dawn celestial with knee-length golden hair in a cream and gold robe, a halo
+// behind her head (rays from 3) and an upright sun scepter (ringed at 3, blazing at 6). Wings of light from 4, larger
+// at 6. Each cast flares at the scepter head.
 export default {
     id: 'akari', name: 'Akari', title: 'Dawn Celestial',
     rarity: 'mythic', school: 'magic', element: 'fire', terrain: 'any', cap: 1,
@@ -14,5 +17,5 @@ export default {
         { cost: 2500, damage: 213, range: 13 },
         { cost: 3400, damage: 274, heal: 5, note: 'Gate heals 5 a wave' },
     ],
-    look: { col: '#fff4d8', col2: '#ff9a3a', hair: '#ffd86a', weapon: 'halo', aura: '#ffd86a' },
+    look: { col: '#fff4d8', col2: '#ff9a3a', hair: '#ffd86a', weapon: 'halo', aura: '#ffd86a', model: 'akari.glb' },
 } satisfies UnitDef;

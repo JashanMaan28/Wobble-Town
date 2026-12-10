@@ -1,6 +1,9 @@
 import type { UnitDef } from '../../core/defs';
 
 // Bolts anywhere in her huge range: shocks a crowd for Gorou, strips shields, ignores range penalties.
+// Looks (art/blender/units/kaede/): a storm sorceress with waist-length lilac hair in a purple gown with trailing
+// sleeves, an upright staff topped with a storm orb (gold crescent at 3, leaping bolts at 6). A tiara from 2 (a
+// lightning crown from 5), a storm cloud over her from 4. Each cast bursts into lightning at the staff.
 export default {
     id: 'kaede', name: 'Kaede', title: 'Storm Empress',
     rarity: 'legendary', school: 'magic', element: 'storm', terrain: 'hill', cap: 2,
@@ -14,5 +17,5 @@ export default {
         { cost: 2000, damage: 107 },
         { cost: 2800, damage: 96, targets: 6, note: '6 bolts' },
     ],
-    look: { col: '#4b2a8a', col2: '#e8e0ff', hair: '#b8a8ff', weapon: 'staff', aura: '#a890ff' },
+    look: { col: '#4b2a8a', col2: '#e8e0ff', hair: '#b8a8ff', weapon: 'staff', aura: '#a890ff', model: 'kaede.glb' },
 } satisfies UnitDef;
