@@ -76,6 +76,8 @@ small { font-size: 0.82em; }
 .wt-pick__icon { display: flex; align-items: center; justify-content: center; height: 54px; font-size: 36px; }
 .wt-pick__icon .wk-ico { width: 52px; height: 52px; }
 .wt-pick__icon .wt-chimg { width: 56px; height: 56px; }
+/* a Wobbly Soccer skin: the blob's top half, wider than tall, standing on the card's floor */
+.wt-pick__icon .wt-chimg[src^="/art/soccer/skins/"] { width: 84px; height: 52px; object-fit: contain; border: 0; border-radius: 0; }
 .wt-pick__name { font: 400 15px/1.1 var(--wk-font-d); letter-spacing: 0.3px; text-transform: uppercase; }
 .wt-pick__tick { position: absolute; top: -10px; right: -10px; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;
     background: linear-gradient(180deg, var(--wk-leaf-l), var(--wk-leaf) 55%, var(--wk-leaf-d)); border: 3px solid var(--wk-ink); border-radius: 50%; animation: wk-pop-in var(--wk-smooth) var(--wk-pop); }

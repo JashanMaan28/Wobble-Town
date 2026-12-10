@@ -67,7 +67,8 @@ export const def: MinigameDef = {
         void import('./cosmetics/names').then(({ LOOKS }) => {
             const fill = (o: OptionDef | undefined, cat: keyof typeof LOOKS) => {
                 if (!o) return;
-                o.choices = LOOKS[cat].map(([value, label, r]): Choice => ({ value, label, icon: MARK[r] || undefined, hint: RARITY[r] || undefined }));
+                // skins show a snapshot of the blob's top half (scripts/soccer-skin-art.mjs draws them); the rest, their rarity
+                o.choices = LOOKS[cat].map(([value, label, r]): Choice => ({ value, label, icon: cat === 'skin' ? `/art/soccer/skins/${value}.webp` : MARK[r] || undefined, hint: RARITY[r] || undefined }));
             };
             for (const k of ['arena', 'ball'] as const) fill(def.settings.find((o) => o.key === k), k);
             for (const k of Object.keys(LOOK_KEYS) as (keyof typeof LOOK_KEYS)[]) fill(def.picks.find((o) => o.key === k), k);
