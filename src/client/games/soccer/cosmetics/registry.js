@@ -5997,6 +5997,73 @@ Cosmetics.define({ pack: 'skin-premium', category: 'skin', author: 'core' }, (u)
                 g.stroke();
             },
         },
+        {
+            // Mr. Sigma, the Function Teacher from Wobble Defense (games/defense/content/units/sigma.ts): his light
+            // blue polo with a Σ crest, his grey beard, and his chalk-tipped pointer. His jumps are graphed in chalk
+            // (premium/sigma.ts).
+            id: 'soccer_sigma', name: 'Mr. Sigma', rarity: 'epic', anim: true, tags: ['premium', 'teacher', 'math', 'defense'],
+            desc: 'The Function Teacher. Every jump is a lesson, graphed in chalk.',
+            fill: (g, c) => u.radial(g, -c.r * 0.3, -c.r * 0.7, 2, 0, -0.3 * c.r, c.r * 1.6, ['#f8d6b8', '#e2a983', '#c4865f']),
+            draw(g, c) {
+                const r = c.r, L = c.look;
+                // the polo, with its collar, placket and crest
+                g.beginPath();
+                g.moveTo(-1.3 * r, 0.02 * r); g.quadraticCurveTo(0, 0.3 * r, 1.3 * r, 0.02 * r);
+                g.lineTo(1.3 * r, 1.9 * r); g.lineTo(-1.3 * r, 1.9 * r); g.closePath();
+                g.fillStyle = u.linear(g, 0, 0, 0, 1.8 * r, ['#a9d8f7', '#74b2df', '#4f8fc0']); g.fill();
+                u.line(g, [[-1.3 * r, 1.45 * r], [1.3 * r, 1.45 * r]], 'rgba(30,70,110,0.25)', 0.06 * r);
+                u.rect(g, -0.08 * r, 0.22 * r, 0.16 * r, 0.62 * r, '#5f9fcf', 'rgba(30,70,110,0.45)', 0.03 * r);
+                for (const y of [0.38, 0.64]) u.circle(g, 0, y * r, 0.045 * r, '#f4f8fb', 'rgba(30,70,110,0.5)', 0.02 * r);
+                for (const s of [-1, 1]) u.poly(g, [[0, 0.24 * r], [s * 0.55 * r, 0.04 * r], [s * 0.46 * r, 0.42 * r]], '#c4e6fb', 'rgba(30,70,110,0.55)', 0.035 * r);
+                g.fillStyle = '#1d3b5c'; g.font = `700 ${0.36 * r}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+                g.fillText('Σ', 0.6 * r * L, 1.0 * r);
+                // an ear on the far side of the face
+                u.ellipse(g, -0.92 * r * L, -0.42 * r, 0.16 * r, 0.22 * r, 0, '#e2a983', 'rgba(120,60,30,0.35)', 0.03 * r);
+                // the beard: sideburns down to the collar, open round the face
+                g.beginPath();
+                g.moveTo(-1.15 * r, -0.62 * r); g.lineTo(-1.15 * r, 0.06 * r);
+                g.bezierCurveTo(-0.9 * r, 0.55 * r, 0.25 * r * L - 0.35 * r, 0.66 * r, 0.25 * r * L, 0.6 * r);
+                g.bezierCurveTo(0.25 * r * L + 0.35 * r, 0.66 * r, 0.9 * r, 0.55 * r, 1.15 * r, 0.06 * r);
+                g.lineTo(1.15 * r, -0.62 * r);
+                g.lineTo(0.96 * r, -0.58 * r);
+                g.quadraticCurveTo(0.8 * r, -0.12 * r, 0.3 * r * L, -0.16 * r);
+                g.quadraticCurveTo(-0.8 * r, -0.12 * r, -0.96 * r, -0.58 * r);
+                g.closePath();
+                g.fillStyle = u.linear(g, 0, -0.6 * r, 0, 0.45 * r, ['#a39890', '#8d8279', '#b8afa7']); g.fill();
+                g.strokeStyle = 'rgba(70,58,50,0.35)'; g.lineWidth = 0.03 * r; g.lineCap = 'round';
+                for (let i = -4; i <= 4; i++) { const x = 0.25 * r * L + i * 0.17 * r; g.beginPath(); g.moveTo(x, 0.1 * r); g.lineTo(x * 1.02, 0.42 * r - Math.abs(i) * 0.06 * r); g.stroke(); }
+                u.ellipse(g, 0.25 * r * L - 0.2 * r, 0.3 * r, 0.12 * r, 0.25 * r, 0.2, 'rgba(255,255,255,0.12)');
+                // moustache and a smile, on the side he faces
+                u.ellipse(g, 0.34 * r * L, -0.07 * r, 0.3 * r, 0.09 * r, 0, '#7b6f66');
+                g.strokeStyle = '#5a2b1d'; g.lineWidth = 0.05 * r;
+                g.beginPath(); g.arc(0.34 * r * L, -0.02 * r, 0.12 * r, 0.2 * Math.PI, 0.8 * Math.PI); g.stroke();
+                // hair: short and dark, grey at the temples, a side part
+                g.beginPath();
+                g.moveTo(-1.2 * r, -0.62 * r); g.lineTo(-1.2 * r, -1.5 * r); g.lineTo(1.2 * r, -1.5 * r); g.lineTo(1.2 * r, -0.62 * r);
+                g.quadraticCurveTo(1.0 * r, -0.98 * r, 0.55 * r * L, -1.0 * r);
+                g.quadraticCurveTo(-0.6 * r * L, -0.92 * r, -1.2 * r, -0.62 * r);
+                g.closePath();
+                g.fillStyle = '#3a2a22'; g.fill();
+                for (const s of [-1, 1]) u.ellipse(g, s * 1.05 * r, -0.75 * r, 0.16 * r, 0.22 * r, 0, 'rgba(170,165,160,0.8)');
+                u.line(g, [[-0.25 * r * L, -1.4 * r], [-0.1 * r * L, -1.02 * r]], 'rgba(255,255,255,0.18)', 0.04 * r);
+                // a bushy brow over the eye, lifting now and then
+                const lift = Math.max(0, Math.sin(c.t * 0.0021)) ** 6 * 0.08 * r;
+                u.line(g, [[0.2 * r * L, -0.73 * r - lift], [0.62 * r * L, -0.79 * r - lift]], '#3a2a22', 0.12 * r);
+            },
+            extras(g, c) {
+                // the chalk-tipped pointer in his front hand, tapping the air as if at the board
+                const r = c.r, L = c.look;
+                const hx = 1.0 * r * L, hy = 0.5 * r, len = 1.75 * r;
+                const tap = Math.max(0, Math.sin(c.t * 0.006)) ** 4 * 0.22;
+                const a = -1.05 - tap, tx = hx + L * Math.cos(a) * len, ty = hy + Math.sin(a) * len;
+                const cx = hx + L * Math.cos(a) * len * 0.86, cy = hy + Math.sin(a) * len * 0.86;
+                u.line(g, [[hx - L * Math.cos(a) * 0.15 * r, hy - Math.sin(a) * 0.15 * r], [cx, cy]], '#5e3a1a', 0.13 * r, 'round');
+                u.line(g, [[hx, hy], [cx, cy]], '#9a6332', 0.08 * r, 'round');
+                u.circle(g, tx, ty, 0.2 * r, 'rgba(255,255,255,0.22)');
+                u.line(g, [[cx, cy], [tx, ty]], '#fbfbf6', 0.1 * r, 'round');
+                u.circle(g, hx, hy, 0.2 * r, '#e8b08a', 'rgba(120,60,30,0.5)', 0.04 * r);
+            },
+        },
     ];
 });
 // ---- the order old saves and old clients referred to items by

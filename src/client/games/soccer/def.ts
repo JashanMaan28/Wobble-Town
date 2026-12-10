@@ -1,6 +1,6 @@
 // Wobbly Soccer's definition: in the main bundle, so it stays small. The game itself is ./index (its own chunk).
 //
-// The cosmetics (139 skins, one of them premium; 137 hats, 56 boots, 76 accessories, 85 balls, 24 arenas) are too many to list here, so
+// The cosmetics (140 skins, two of them premium; 137 hats, 56 boots, 76 accessories, 85 balls, 24 arenas) are too many to list here, so
 // the lobby's choices start with just the defaults and are filled from ./cosmetics/names (its own small chunk,
 // fetched at startup). A look saved on your account becomes your default on a new browser.
 import { GAMES } from '../../../shared/games';

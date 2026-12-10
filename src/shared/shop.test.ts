@@ -34,8 +34,9 @@ describe('stripUnowned', () => {
 });
 
 describe('minigame cosmetics (premium soccer skins)', () => {
-    it('sells the Kraken as an epic soccer skin for 5000 Wobux, never worn on the avatar', () => {
+    it('sells the Kraken and Mr. Sigma as epic soccer skins for 5000 Wobux, never worn on the avatar', () => {
         expect(SHOP.get('soccer_kraken')).toEqual({ id: 'soccer_kraken', slot: 'soccerskin', name: 'Kraken', price: 5000, tier: 'epic' });
+        expect(SHOP.get('soccer_sigma')).toEqual({ id: 'soccer_sigma', slot: 'soccerskin', name: 'Mr. Sigma', price: 5000, tier: 'epic' });
         expect(stripUnowned({ hat: 'soccer_kraken' }, [])).toEqual({ hat: 'soccer_kraken' });
     });
     it('knows which lobby choices are sold: only in their own game and key', () => {

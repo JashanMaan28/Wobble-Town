@@ -10,9 +10,11 @@
 //   2. its price: a 'soccerskin' item in src/shared/shop.ts with the same id
 //   3. the lobby picker's art and list: names.ts, then `node scripts/soccer-skin-art.mjs soccer_<name>`
 //   4. if it moves on its own: a rig here, in RIGS
+// The whole recipe, with preview tools: .claude/skills/soccer-premium-skin/SKILL.md
 
 import type { Actor } from '../physics';
 import { kraken } from './kraken';
+import { sigma } from './sigma';
 
 /** how fx.ts makes particles (passed in, so this needn't import fx) */
 export type Emit = (x: number, y: number, n: number, o: {
@@ -33,6 +35,7 @@ export interface Rig {
 
 const RIGS: Record<string, Rig> = {
     soccer_kraken: kraken,
+    soccer_sigma: sigma,
 };
 
 /** the rig of a player's skin, if it has one */
