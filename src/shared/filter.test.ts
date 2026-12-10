@@ -34,6 +34,17 @@ describe('names', () => {
     it('lets normal names through', () => {
         for (const n of ['Wobbler1234', 'Cassie', 'class_act', 'Hello', 'Dickens', '']) expect(nameIsBad(n)).toBe(false);
     });
+    it('catches names that dodge the lists: missing letters, sound-alikes, l for i, words run together', () => {
+        // names people really used to get past the old filter
+        for (const n of ['ADOIF_HTLR', 'pusy niga', 'bigblackcock', 'niglet_warrior', 'chicklydiklyniga', 'pusyclat', 'pusyniger', 'niger69', 'siggernex67',
+            'nig3rlikecp', 'netenyahu sex toy', 'slot eyes', 'blck niger', 'blackbootybich',
+            'n1gg4', 'NiqqaBoy', 'nlgger', 'd1ckhead', 'Adolf_Hitler', 'h1tl3r', 'p0rnstar', 'biiitch', 'fuk_u', 'sh1tl0rd', 'c0ck', 'kunt', 'slant_eye']) expect(nameIsBad(n), n).toBe(true);
+    });
+    it('still lets everyday names and words through', () => {
+        for (const n of ['Knight_Rider', 'TigerKing', 'PeacockPro', 'GrapeJuice', 'SpicyNoodle', 'Nigel', 'minigamer', 'CocktailParty', 'EssexBoy', 'Dictionary', 'Analyst',
+            'BiggerBoss', 'TriggerHappy', 'cookie', 'rapper', 'kicker', 'shoes', 'ashtray', 'crisis', 'appendix', 'enigma', 'boastful', 'Dixie', 'Nikki', 'Monika', 'Ashton',
+            'Annalise', 'Inigo', 'Anushka', 'snickers', 'Hitchcock', 'raccoon', 'Dickens', 'scrapbook', 'therapist', 'Lilly', 'Alice', 'Isla', 'Kickflip', 'Spike']) expect(nameIsBad(n), n).toBe(false);
+    });
     it('cleanName swaps a bad name for a Wobbler one or the fallback', () => {
         expect(cleanName('Sam')).toBe('Sam');
         expect(cleanName('shitface')).toMatch(/^Wobbler\d{3}$/);

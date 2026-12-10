@@ -16,7 +16,7 @@ import { COMMUNITY_SCHEMA, board, suggest, vote, wobuxBoard, wobuxOf } from './c
 import { SHOP_SCHEMA, buy, ownedOf } from './shop';
 import { REWARDS_SCHEMA, claimReward, rewardState } from './rewards';
 import { VISIT_SCHEMA } from './visits';
-import { NAME_SCHEMA, NAME_SHOWN, nameAdd, reviewOn } from './names';
+import { LOCK_SCHEMA, NAME_SCHEMA, NAME_SHOWN, nameAdd, nameReserved, reviewOn } from './names';
 import { NAME_MSG } from '../shared/rules';
 import { hex, ipOf, isObj, json, randHex } from './util';
 
@@ -68,6 +68,8 @@ const SCHEMA = [
     ...VISIT_SCHEMA,
     // new usernames waiting for an admin: names.ts
     ...NAME_SCHEMA,
+    // display names an admin locked: names.ts
+    ...LOCK_SCHEMA,
 ];
 let schemaReady: Promise<void> | null = null;
 export function ensureSchema(db: D1Database): Promise<void> {
@@ -102,7 +104,7 @@ export function normGmail(em: unknown): string {
     return local.split('+')[0]!.replace(/\./g, '') + '@gmail.com';
 }
 const pwBad = (p: unknown): string => typeof p !== 'string' || p.length < 6 ? 'Passwords need at least 6 characters' : p.length > 72 ? 'That password is too long' : '';
-const userBad = (u: string): string => !USER_RE.test(u) ? 'Usernames are 3-16 letters, numbers or _' : nameIsBad(u) || /^wobbler\d*$/i.test(u) ? 'That username isn\'t allowed' : '';
+export const userBad = (u: string): string => !USER_RE.test(u) ? 'Usernames are 3-16 letters, numbers or _' : nameIsBad(u) || /^wobbler\d*$/i.test(u) ? 'That username isn\'t allowed' : '';
 
 /** the Google sign-in token says which Gmail signed in (Google checks the password, we check the token) */
 async function googleEmail(env: Env, cred: unknown): Promise<string> {
@@ -125,10 +127,12 @@ interface Row {
     created: number; last: number; fails: number; lock_t: number;
     /** username review (names.ts): null for an account from before review started, which counts as approved */
     nst: string | null;
+    /** the display name an admin locked this account to (names.ts), or null */
+    lockn: string | null;
 }
 
 const getAcct = (db: D1Database, u: unknown): Promise<Row | null> =>
-    typeof u === 'string' && USER_RE.test(u) ? db.prepare('SELECT a.*, n.st AS nst FROM accounts a LEFT JOIN name_review n ON n.lu = a.lu WHERE a.lu = ?').bind(u.toLowerCase()).first<Row>() : Promise.resolve(null);
+    typeof u === 'string' && USER_RE.test(u) ? db.prepare('SELECT a.*, n.st AS nst, l.name AS lockn FROM accounts a LEFT JOIN name_review n ON n.lu = a.lu LEFT JOIN name_lock l ON l.lu = a.lu WHERE a.lu = ?').bind(u.toLowerCase()).first<Row>() : Promise.resolve(null);
 
 async function newToken(db: D1Database, lu: string): Promise<string> {
     const tok = randHex(24);
@@ -141,7 +145,7 @@ export async function acctFromToken(db: D1Database, tok: unknown): Promise<Row |
     if (typeof tok !== 'string' || !TOKEN_RE.test(tok)) return null;
     await ensureSchema(db);
     const th = await sha(tok);
-    const r = await db.prepare('SELECT a.*, n.st AS nst, s.exp AS sexp FROM sessions s JOIN accounts a ON a.lu = s.lu LEFT JOIN name_review n ON n.lu = a.lu WHERE s.th = ?').bind(th).first<Row & { sexp: number }>();
+    const r = await db.prepare('SELECT a.*, n.st AS nst, l.name AS lockn, s.exp AS sexp FROM sessions s JOIN accounts a ON a.lu = s.lu LEFT JOIN name_review n ON n.lu = a.lu LEFT JOIN name_lock l ON l.lu = a.lu WHERE s.th = ?').bind(th).first<Row & { sexp: number }>();
     const now = Date.now();
     if (!r || r.nst === 'no') return null;   // a rejected username is logged out
     if (r.sexp < now) { await db.prepare('DELETE FROM sessions WHERE th = ?').bind(th).run(); return null; }
@@ -156,7 +160,7 @@ async function statsOf(db: D1Database, lu: string): Promise<Record<string, numbe
 function parseSave(s: string): Record<string, string> { try { const v: unknown = JSON.parse(s); return isObj(v) ? v as Record<string, string> : {}; } catch { return {}; } }
 async function view(db: D1Database, a: Row): Promise<AccountView> {
     const [stats, wobux, owned] = await Promise.all([statsOf(db, a.lu), wobuxOf(db, a.lu), ownedOf(db, a.lu)]);
-    return { u: a.u, pid: a.pid, em: a.em || '', emv: !!a.emv, rev: a.rev || 0, save: parseSave(a.save), stats, created: a.created, wobux, owned, ...(a.nst === 'wait' ? { review: true } : {}) };
+    return { u: a.u, pid: a.pid, em: a.em || '', emv: !!a.emv, rev: a.rev || 0, save: parseSave(a.save), stats, created: a.created, wobux, owned, ...(a.nst === 'wait' ? { review: true } : {}), ...(a.lockn ? { lock: a.lockn } : {}) };
 }
 
 /** saved progress: only allowed keys with text values. null when it's too big. */
@@ -221,7 +225,7 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
             const bad = userBad(u) || pwBad(p); if (bad) return err(bad);
             if (b.agree !== true) return err(NAME_MSG.mustAgree);
             if (await bump(db, 'signup:' + ip, 3600_000) > 8) return err('Too many new accounts from here · try again later');
-            if (await getAcct(db, u)) return err('That username is taken');
+            if (await getAcct(db, u) || await nameReserved(db, u.toLowerCase())) return err('That username is taken');
             let em = '';
             if (b.em) { em = String(b.em).trim().toLowerCase(); if (!normGmail(em)) return err('Only Gmail addresses (@gmail.com) work for recovery'); }
             const save = cleanSave(b.save); if (save === null) return err('Your saved data is too big');

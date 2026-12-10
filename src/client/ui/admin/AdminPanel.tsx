@@ -51,7 +51,7 @@ function PlayerRow({ p, opts }: { p: P; opts: { reason: string; muteMins: number
     const app = useApp();
     const [sure, setSure] = useState<'kick' | 'ban' | null>(null);
     const [renaming, setRenaming] = useState(false);
-    const [asking, setAsking] = useState<'wobux' | 'whisper' | null>(null);
+    const [asking, setAsking] = useState<'wobux' | 'whisper' | 'user' | null>(null);
     const mine = p.id === app.net.id, muted = p.muted > Date.now();
     const goTo = () => {
         const at = p.zone === 'town' ? playerPos(app, p.id) : null;
@@ -74,11 +74,12 @@ function PlayerRow({ p, opts }: { p: P; opts: { reason: string; muteMins: number
                     e.preventDefault();
                     const v = String(new FormData(e.currentTarget).get('v') ?? '').trim();
                     if (asking === 'wobux') { const n = Math.trunc(Number(v)); if (n) adminAct('wobux', { id: p.id, n }); else { toast('Type how many (a minus takes them away)'); return; } }
+                    else if (asking === 'user') { if (v) adminAct('urename', { u: p.acct, nu: v.slice(0, 16) }); }
                     else if (v) adminAct('whisper', { id: p.id, text: v.slice(0, 200) });
                     setAsking(null);
                 }}>
-                    <input name="v" className="wk-input" maxLength={asking === 'wobux' ? 10 : 200} placeholder={asking === 'wobux' ? 'Wobux (like 500 or -100)' : 'A message only they see'} autoFocus aria-label={asking === 'wobux' ? `Wobux for ${p.name}` : `Message to ${p.name}`} />
-                    <Button type="submit" size="sm" tone="leaf">{asking === 'wobux' ? 'Give' : 'Send'}</Button><Button size="sm" tone="paper" onClick={() => setAsking(null)}>Cancel</Button>
+                    <input name="v" className="wk-input" maxLength={asking === 'wobux' ? 10 : asking === 'user' ? 16 : 200} placeholder={asking === 'wobux' ? 'Wobux (like 500 or -100)' : asking === 'user' ? 'New username (locked)' : 'A message only they see'} autoFocus aria-label={asking === 'wobux' ? `Wobux for ${p.name}` : asking === 'user' ? `New username for ${p.acct}` : `Message to ${p.name}`} />
+                    <Button type="submit" size="sm" tone="leaf">{asking === 'wobux' ? 'Give' : asking === 'user' ? 'Change' : 'Send'}</Button><Button size="sm" tone="paper" onClick={() => setAsking(null)}>Cancel</Button>
                 </form>
             ) : renaming ? (
                 <form className="admb" onSubmit={(e) => { e.preventDefault(); const n = String(new FormData(e.currentTarget).get('n') ?? '').trim(); if (n) adminAct('rename', { id: p.id, name: n.slice(0, 20) }); setRenaming(false); }}>
@@ -101,7 +102,8 @@ function PlayerRow({ p, opts }: { p: P; opts: { reason: string; muteMins: number
                     <Button size="sm" icon="reset" onClick={() => adminAct('slay', { id: p.id })} title="Make them fall apart and respawn (town only)">Respawn</Button>
                     {p.acct && <Button size="sm" tone="leaf" icon="coins" onClick={() => setAsking('wobux')}>Wobux</Button>}
                     <Button size="sm" icon="envelope" onClick={() => setAsking('whisper')} title="A message that pops up only on their screen">Message</Button>
-                    <Button size="sm" onClick={() => setRenaming(true)}>Rename</Button>
+                    <Button size="sm" onClick={() => setRenaming(true)} title={p.acct ? 'Change the name over their head (locked, so they can\'t change it back)' : 'Change their name for this visit'}>Rename</Button>
+                    {p.acct && <Button size="sm" tone="sky" icon="idCard" onClick={() => setAsking('user')} title="Give them a new username (locked, so they can't change it back)">Username</Button>}
                     <Button size="sm" tone="berry" onClick={() => setSure('kick')}>Kick</Button>
                     <Button size="sm" tone="berry" onClick={() => setSure('ban')}>Ban</Button>
                 </div>

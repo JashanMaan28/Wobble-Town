@@ -292,7 +292,8 @@ export function createNet(options: NetOptions = {}): NetClientControl {
                 ev.emit('kicked', m.t === 'banned', m.reason, m.until);
                 break;
             case 'rename':
-                if (you) you = { ...you, name: m.name, user: m.user };
+                if (you) you = { ...you, name: m.name, user: m.user, ...(m.acct ? { acct: m.acct } : {}) };
+                if (m.acct || !m.filter) void accounts.refresh();   // an admin changed my username or locked my name: the account view says so
                 if (myAv) myAv = { ...myAv, name: m.name, user: m.user };
                 ev.emit('renamed', m.name, m.user, !!m.filter);
                 break;

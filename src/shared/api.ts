@@ -47,6 +47,8 @@ export interface AccountView {
     owned: string[];
     /** true while an admin hasn't checked the username yet (others see a Wobbler name until then) */
     review?: boolean;
+    /** the display name an admin locked this account to: the game shows it whatever the player picks */
+    lock?: string;
 }
 
 // ---------- the community center: the suggestion box, the voting board and the ads board ----------

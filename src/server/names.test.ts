@@ -96,3 +96,75 @@ describe('username review', () => {
         adm.close();
     });
 });
+
+describe('changing and locking names', () => {
+    it('changes a username: everything moves, the name is locked, and the old name stays taken', async () => {
+        const w = freshWorld();
+        const A = await account(freshUser('old'), true);
+        await api('stat', { tok: A.tok, add: { kills: 7 } });
+        const adm = await admin(w);
+        const [a] = await Client.join(w, { tok: A.tok });
+        const nu = freshUser('New');
+        adm.send({ t: 'a', a: 'urename', u: A.u, nu: 'ADOIF_HTLR' });
+        expect((await adm.next('admin', m => !!m.note)).note).toBe('That username isn\'t allowed');
+        adm.send({ t: 'a', a: 'urename', u: A.u, nu });
+        expect((await adm.next('admin', m => !!m.note)).note).toBe(`@${A.u} is now @${nu} · their name is locked`);
+        expect(await a.next('rename', m => m.acct === nu)).toMatchObject({ name: nu, user: nu });
+        expect((await a.next('sys', m => m.text === NAME_MSG.changed(nu))).text).toContain(`log in as ${nu}`);
+        // the same login still works, with the stats, under the new name
+        const me = await api('me', { tok: A.tok });
+        expect(me.ok && me.acct).toMatchObject({ u: nu, lock: nu, stats: { kills: 7 } });
+        expect(me.ok && me.acct.review).toBeUndefined();
+        expect((await api('login', { u: nu, p: P })).ok).toBe(true);
+        expect(await api('login', { u: A.u, p: P })).toEqual({ ok: false, e: 'Wrong username or password' });
+        expect(await api('signup', { u: A.u, p: P })).toEqual({ ok: false, e: 'That username is taken' });
+        a.close();
+        // they can't change it back: the name they ask for is ignored, on joining and in the Locker
+        const [a2, w2] = await Client.join(w, { tok: A.tok, name: 'MyOldName' });
+        expect(w2.you.name).toBe(nu);
+        const [other] = await Client.join(w, { name: 'Wobbler3333' });
+        a2.send({ t: 'av', av: { name: 'MyOldName' } });
+        expect((await other.next('pav', m => m.id === a2.id)).name).toBe(nu);
+        // until an admin unlocks it
+        adm.send({ t: 'a', a: 'unlock', u: nu });
+        await adm.next('admin', m => !!m.note);
+        a2.send({ t: 'av', av: { name: 'FreshName' } });
+        expect((await other.next('pav', m => m.id === a2.id && m.name === 'FreshName')).name).toBe('FreshName');
+        for (const c of [a2, other, adm]) c.close();
+    });
+
+    it('a rename from the Manage tab sticks after logging in again', async () => {
+        const w = freshWorld();
+        const B = await account(freshUser('rn'));
+        const adm = await admin(w);
+        const [b, wb] = await Client.join(w, { tok: B.tok, name: 'Whatever' });
+        adm.send({ t: 'a', a: 'rename', id: wb.id, name: 'Sunny' });
+        await b.next('rename');
+        b.close();
+        const [, again] = await Client.join(w, { tok: B.tok, name: 'Whatever' });
+        expect(again.you.name).toBe('Sunny');
+        adm.close();
+    });
+});
+
+describe('older usernames the filter now catches', () => {
+    it('queues them when they join (shown as a Wobbler), and a scan queues the rest', async () => {
+        const { env } = await import('cloudflare:workers');
+        const now = Date.now(), tag = now.toString(36).slice(-5);
+        // accounts from before review, made straight in the database (sign-up would refuse these names now)
+        const mk = async (u: string): Promise<void> => {
+            await env.DB.prepare('INSERT INTO accounts (lu, u, pid, h, s, it, created, last) VALUES (?, ?, ?, \'x\', \'x\', 1, ?, ?)').bind(u.toLowerCase(), u, 'p' + u, now, now).run();
+        };
+        const scanned = 'pusyniger' + tag;
+        await mk(scanned);
+        await mk('Sunny' + tag);
+        const w = freshWorld();
+        const adm = await admin(w);
+        adm.send({ t: 'a', a: 'nscan' });
+        const r = await adm.next('admin', m => !!m.note && !!m.names);
+        expect(r.note).toMatch(/^Found \d+ username/);
+        expect(r.names!.some(n => n.u === scanned)).toBe(true);
+        expect(r.names!.some(n => n.u === 'Sunny' + tag)).toBe(false);
+        adm.close();
+    });
+});
