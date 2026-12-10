@@ -207,10 +207,10 @@ describe('parties', () => {
         expect((await a.next('party', m => m.p?.leader === wb.id)).p!.leader).toBe(wb.id);
 
         // the leader goes into a room: the others are told to follow, and following lands them in that room
-        b.send({ t: 'rjoin', g: 'brawl', room: 'new' });
+        b.send({ t: 'rjoin', g: 'smash', room: 'new' });
         const rb = await b.next('room');
-        expect(await a.next('pfollow')).toMatchObject({ g: 'brawl', f: wb.id, room: rb.r!.id });
-        a.send({ t: 'rjoin', g: 'brawl' });
+        expect(await a.next('pfollow')).toMatchObject({ g: 'smash', f: wb.id, room: rb.r!.id });
+        a.send({ t: 'rjoin', g: 'smash' });
         const ra = await a.next('room', m => !!m.r?.members.includes(wa.id));
         expect(ra.r!.id).toBe(rb.r!.id);
         expect(ra.r!.parties).toEqual({ [wa.id]: pa.p!.id, [wb.id]: pa.p!.id });
@@ -229,14 +229,14 @@ describe('rooms', () => {
         const [d, wd] = await Client.join(w, { tier: 1 });
         const [x, wx] = await Client.join(w, { tier: 2 });   // never joins: must hear nothing of the match
 
-        a.send({ t: 'rjoin', g: 'brawl', room: 'new', pick: { champ: 'bonk' } });
+        a.send({ t: 'rjoin', g: 'smash', room: 'new', pick: { champ: 'bonk' } });
         const r1 = (await a.next('room')).r!;
-        expect(r1).toMatchObject({ g: 'brawl', state: 'lobby', host: wa.id, sim: wa.id, members: [wa.id], picks: { [wa.id]: { champ: 'bonk' } } });
-        expect((await x.next('rooms')).list).toEqual([expect.objectContaining({ id: r1.id, g: 'brawl', host: wa.id, members: [wa.id], watchers: 0 })]);
+        expect(r1).toMatchObject({ g: 'smash', state: 'lobby', host: wa.id, sim: wa.id, members: [wa.id], picks: { [wa.id]: { champ: 'bonk' } } });
+        expect((await x.next('rooms')).list).toEqual([expect.objectContaining({ id: r1.id, g: 'smash', host: wa.id, members: [wa.id], watchers: 0 })]);
 
-        b.send({ t: 'rjoin', g: 'brawl' });   // no room given: any open lobby
+        b.send({ t: 'rjoin', g: 'smash' });   // no room given: any open lobby
         expect((await b.next('room')).r!.members).toEqual([wa.id, wb.id]);
-        d.send({ t: 'rjoin', g: 'brawl', room: r1.id });
+        d.send({ t: 'rjoin', g: 'smash', room: r1.id });
         expect((await d.next('room')).r!.members).toEqual([wa.id, wb.id, wd.id]);
         a.clear(); b.clear(); d.clear();
 
@@ -276,7 +276,7 @@ describe('rooms', () => {
         await a.none('sig', 10); await b.none('rel', 10);
 
         // a watcher: the sim is asked for a snapshot, and room traffic reaches them
-        x.send({ t: 'rwatch', g: 'brawl' });
+        x.send({ t: 'rwatch', g: 'smash' });
         expect((await x.next('room')).r).toMatchObject({ id: r1.id, watchers: [wx.id], state: 'playing', sim: wb.id });
         expect((await b.next('rwatcher')).id).toBe(wx.id);
         b.send({ t: 'rel', to: [wx.id], d: 'snapshot' });
@@ -308,16 +308,18 @@ describe('rooms', () => {
         d.send({ t: 'rjoin', g: 'kart', room: 'new' });
         expect((await d.next('room', m => m.r?.g === 'kart')).r!.members).toEqual([wd.id]);
         const list = (await x.next('rooms', m => m.list.some(r => r.g === 'kart'))).list;
-        expect(list.map(r => r.g)).toEqual(['kart']);   // the empty brawl room is gone
+        expect(list.map(r => r.g)).toEqual(['kart']);   // the empty smash room is gone
     });
 
     it('errors: finished room, nothing to watch, too many rooms', async () => {
         const w = freshWorld();
         const [a] = await Client.join(w);
-        a.send({ t: 'rjoin', g: 'brawl', room: 'rnope' });
+        a.send({ t: 'rjoin', g: 'smash', room: 'rnope' });
         expect((await a.next('rerr')).e).toBe('That game has finished');
-        a.send({ t: 'rwatch', g: 'brawl' });
+        a.send({ t: 'rwatch', g: 'smash' });
         expect((await a.next('rerr')).e).toBe('There\'s no game on to watch right now');
+        a.send({ t: 'rjoin', g: 'brawl', room: 'new' });   // shelved: no rooms for it
+        expect((await a.next('rerr')).e).toBe('That game is not available right now');
         const cs: Client[] = [];
         for (let i = 0; i < 8; i++) { const [c] = await Client.join(w); c.send({ t: 'rjoin', g: 'prop', room: 'new' }); await c.next('room'); cs.push(c); }
         a.send({ t: 'rjoin', g: 'prop', room: 'new' });
@@ -368,9 +370,9 @@ describe('rooms', () => {
         const w = freshWorld();
         const [a, wa] = await Client.join(w);
         const [b] = await Client.join(w);
-        b.send({ t: 'rjoin', g: 'wings', room: 'new' });
+        b.send({ t: 'rjoin', g: 'kart', room: 'new' });
         const r = (await b.next('room')).r!;
-        a.send({ t: 'rjoin', g: 'wings', room: r.id });
+        a.send({ t: 'rjoin', g: 'kart', room: r.id });
         await b.next('room', m => m.r!.members.length === 2);
         a.send({ t: 'afk', on: true });
         await a.next('afkout');
@@ -613,12 +615,12 @@ describe('admin analytics', () => {
         const [a] = await Client.join(w, {});
         const [b] = await Client.join(w, {});
         await sleep(700);                                  // everyone in town
-        a.send({ t: 'rjoin', g: 'brawl', room: 'new' });
+        a.send({ t: 'rjoin', g: 'smash', room: 'new' });
         const r = (await a.next('room')).r!;
         await sleep(700);                                  // a waits in the brawl lobby
         a.send({ t: 'rstart', roster: [{ id: a.id }, { bot: 1 }] });
         await a.next('rstart');
-        b.send({ t: 'rwatch', g: 'brawl', room: r.id });
+        b.send({ t: 'rwatch', g: 'smash', room: r.id });
         await b.next('room');
         await sleep(700);                                  // a plays, b watches
         adm.send({ t: 'alogin', pw: 'test-admin-pw' });
@@ -626,17 +628,17 @@ describe('admin analytics', () => {
         adm.send({ t: 'a', a: 'stats' });
         const s = (await adm.next('admin', m => !!m.stats)).stats!;
         const where = s.days.at(-1)!.s.where;
-        expect(Object.keys(where).sort()).toEqual(['lobby:brawl', 'play:brawl', 'town', 'watch:brawl']);
+        expect(Object.keys(where).sort()).toEqual(['lobby:smash', 'play:smash', 'town', 'watch:smash']);
         expect(where['town']).toBeGreaterThanOrEqual(3);   // three players for at least 0.7 s, plus b until watching
-        expect(where['lobby:brawl']).toBeGreaterThanOrEqual(1);
-        expect(where['play:brawl']).toBeGreaterThanOrEqual(1);
-        expect(where['watch:brawl']).toBeGreaterThanOrEqual(1);
+        expect(where['lobby:smash']).toBeGreaterThanOrEqual(1);
+        expect(where['play:smash']).toBeGreaterThanOrEqual(1);
+        expect(where['watch:smash']).toBeGreaterThanOrEqual(1);
         expect(s.all.where).toEqual(where);
         // leaving counts the rest
         a.ws.close(); await sleep(600);
         adm.send({ t: 'a', a: 'stats' });
         const after = (await adm.next('admin', m => !!m.stats)).stats!.days.at(-1)!.s.where;
-        expect(after['play:brawl']).toBeGreaterThanOrEqual(where['play:brawl']!);
+        expect(after['play:smash']).toBeGreaterThanOrEqual(where['play:smash']!);
     });
 
     it('keeps the counts when the object goes to sleep and wakes up', async () => {

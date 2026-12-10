@@ -7,7 +7,7 @@ import { avatarGeo, type AvatarMesh } from '../../engine/avatar';
 import { lerp } from '../../engine/math';
 import type { ColorBoxes } from './boxes';
 import { dist } from './colors';
-import { ACC, BODY, FC, FN, G, PC, PT, type BodyId, type PoseId } from './constants';
+import { ACC, BODY, DIM, FC, FN, G, NC, PC, PT, type BodyId, type PoseId } from './constants';
 import { cellLocal } from './paint';
 
 // ---------- body types ----------
@@ -74,7 +74,7 @@ export function skinMeshes(av: AvatarMesh): SkinMeshes {
     return { main, acc, face };
 }
 
-const P_ = new THREE.Vector3(), N_ = new THREE.Vector3(), L_ = { x: 0, y: 0, z: 0 };
+const P_ = new THREE.Vector3(), N_ = new THREE.Vector3(), C_ = new THREE.Vector3(), L_ = { x: 0, y: 0, z: 0 };
 
 /** a painted avatar: one canvas per side of each body part (cs pixels per cell) */
 export class PaintSkin {
@@ -83,6 +83,8 @@ export class PaintSkin {
     private tex: THREE.CanvasTexture[] = [];
     private mats: THREE.Material[] = [];
     private accMat: THREE.MeshStandardMaterial;
+    /** what each cell shows right now (a colour, or a colour and '*' under the brush), so draw() only redraws what changed */
+    private shown: string[] = new Array<string>(NC).fill('');
 
     constructor(readonly av: AvatarMesh, paint: readonly string[], private cs = 8) {
         const M = this.M = skinMeshes(av), Gm = avatarGeo();
@@ -106,19 +108,31 @@ export class PaintSkin {
         this.draw(paint);
     }
 
-    /** draw every cell; `hov` (with `col`) shows where the brush would paint */
+    /**
+     * Draw the cells that look different from last time; `hov` (with `col`) shows where the brush would paint.
+     * Only the sides that changed are sent to the GPU again, so moving the brush about stays cheap on weak devices.
+     */
     draw(paint: readonly string[], hov?: ReadonlySet<number> | null, col = '#ffffff'): void {
-        const cs = this.cs, dot = dist(col, '#000000') > 0.5 ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.5)', d = Math.max(1, cs / 4);
+        const cs = this.cs, sh = this.shown, mark = col + '*';
+        let dot = '', d = 0;
         for (let p = 0; p < 6; p++) for (let f = 0; f < 6; f++) {
-            const g = this.ctx[p * 6 + f]!, base = p * PC + f * FC;
+            const k = p * 6 + f, g = this.ctx[k]; if (!g) return;
+            const base = p * PC + f * FC;
+            let dirty = false;
             for (let c = 0; c < FC; c++) {
-                const idx = base + c, x = (c % G) * cs, y = (G - 1 - ((c / G) | 0)) * cs;
-                if (hov && hov.has(idx)) { g.fillStyle = col; g.fillRect(x, y, cs, cs); g.fillStyle = dot; g.fillRect(x + cs / 2 - d / 2, y + cs / 2 - d / 2, d, d); }
-                else { g.fillStyle = paint[idx]!; g.fillRect(x, y, cs, cs); }
+                const idx = base + c, on = !!hov && hov.has(idx), want = on ? mark : paint[idx]!;
+                if (sh[idx] === want) continue;
+                sh[idx] = want; dirty = true;
+                const x = (c % G) * cs, y = (G - 1 - ((c / G) | 0)) * cs;
+                if (on) {
+                    if (!dot) { dot = dist(col, '#000000') > 0.5 ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.5)'; d = Math.max(1, cs / 4); }
+                    g.fillStyle = col; g.fillRect(x, y, cs, cs); g.fillStyle = dot; g.fillRect(x + cs / 2 - d / 2, y + cs / 2 - d / 2, d, d);
+                } else { g.fillStyle = want; g.fillRect(x, y, cs, cs); }
             }
-            this.tex[p * 6 + f]!.needsUpdate = true;
+            if (dirty) this.tex[k]!.needsUpdate = true;
         }
-        this.accMat.color.set(hov && hov.has(ACC) ? col : paint[ACC]!);
+        const acc = hov && hov.has(ACC) ? col : paint[ACC]!;
+        if (sh[ACC] !== acc) { sh[ACC] = acc; this.accMat.color.set(acc); }
     }
 
     /** where a paint cell is in the world and which way it faces (matrices must be up to date) */
@@ -137,7 +151,13 @@ export class PaintSkin {
         r *= this.av.root.scale.x;
         this.av.root.updateMatrixWorld(true);
         const out: number[] = [];
-        for (let i = 0; i < ACC; i++) { this.cellWorld(i, P_, N_); if (P_.distanceTo(hit.p) < r && N_.dot(hit.n) > -0.15) out.push(i); }
+        for (let p = 0; p < 6; p++) {
+            // skip parts that are nowhere near the brush (most of them), instead of testing all their cells
+            const m = this.M.main[p]!, [W, H, D] = DIM[p]!;
+            C_.setFromMatrixPosition(m.matrixWorld);
+            if (C_.distanceTo(hit.p) > r + 0.5 * Math.hypot(W, H, D) * m.matrixWorld.getMaxScaleOnAxis()) continue;
+            for (let i = p * PC; i < (p + 1) * PC; i++) { this.cellWorld(i, P_, N_); if (P_.distanceTo(hit.p) < r && N_.dot(hit.n) > -0.15) out.push(i); }
+        }
         if (!out.length) out.push(hit.idx);
         return out;
     }

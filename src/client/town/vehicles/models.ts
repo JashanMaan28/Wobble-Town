@@ -4,6 +4,21 @@
 
 import * as THREE from 'three';
 import { clamp } from '../../engine/math';
+import { carById, isCarId } from '../../games/kart/cars';
+import { makeCar } from '../../games/kart/carModels';
+import { CAR } from './carPhysics';
+
+/** how much bigger a Wobble Kart car is drawn in town, where people are full size (it seats one: the driver) */
+export function kartScale(id: string): number {
+    const def = carById(id);
+    return Math.min(1 / def.driverScale, 14 / def.length);
+}
+
+/** where the driver of a kart car sits in town, in the car's frame (forward fz, feet height y) */
+export function kartSeat(id: string): { fz: number; y: number } {
+    const def = carById(id), k = kartScale(id);
+    return { fz: -def.seat[2] * k, y: def.seat[1] * k };
+}
 
 function roundedBox(w: number, h: number, d: number, r: number, seg: number): THREE.BufferGeometry {
     const g = new THREE.BoxGeometry(w, h, d, seg, seg, seg);
@@ -22,9 +37,12 @@ export interface CarMesh {
     root: THREE.Group;
     /** the two headlights' material (they glow brighter while someone drives, and at night) */
     lights: THREE.MeshStandardMaterial;
-    wheels: { piv: THREE.Group; w: THREE.Mesh; front: boolean }[];
+    /** roll: how much the wheel turns for the town's wheel spin (a kart wheel is another size and faces the other way) */
+    wheels: { piv: THREE.Object3D; w: THREE.Object3D; front: boolean; roll?: number }[];
     /** the meshes that cast shadows (switched with the quality) */
     casters: THREE.Mesh[];
+    /** the Wobble Kart car it is (null: the town car) */
+    model: string | null;
 }
 
 export interface PlaneMesh {
@@ -82,7 +100,23 @@ export class VehicleParts {
             const w = new THREE.Mesh(G.wheel!, dark); w.castShadow = this.shadows; casters.push(w);
             piv.add(w); g.add(piv); wheels.push({ piv, w, front: z > 0 });
         }
-        return { root: g, lights, wheels, casters };
+        return { root: g, lights, wheels, casters, model: null };
+    }
+
+    /** a Wobble Kart car in `color`, grown to town size and facing +z like the town car (null until cars.glb has loaded) */
+    kart(id: string, color: string): CarMesh | null {
+        if (!isCarId(id)) return null;
+        const o = makeCar(id, { color, shadows: this.shadows });
+        if (!o) return null;
+        const k = kartScale(id), g = new THREE.Group(), casters: THREE.Mesh[] = [];
+        o.object.rotation.y = Math.PI; o.object.scale.setScalar(k);
+        g.add(o.object);
+        o.object.traverse((m) => { if ((m as THREE.Mesh).isMesh) casters.push(m as THREE.Mesh); });
+        // its own headlight material (unused by the model, but the car's glow code wants one to set)
+        const lights = new THREE.MeshStandardMaterial({ color: '#fffbe0', emissive: '#fff2b0', emissiveIntensity: 0.3 });
+        // the model rolls with rotation.x -= distance / radius in its own (turned, scaled) frame
+        const wheels: CarMesh['wheels'] = o.wheels.map((w) => ({ piv: w.pivot, w: w.spin, front: w.front, roll: -CAR.wheelR / (w.radius * k) }));
+        return { root: g, lights, wheels, casters, model: id };
     }
 
     /** a chunky cartoon plane; the pilot's seat is at the origin, nose toward +z */

@@ -1,0 +1,9 @@
+# bball: an orange basketball. Prop Hunt, school; 1 wide, 1 tall, 1 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+bball__ball = sphere(0.5,segs=14,rings=8) | move(0,0,0.5)
+  | smooth(40) | mat("orange", color=(1,0.55,0.12), roughness=0.5)
+bball__lines = torus(0.505,0.02,segs=16,rings=3) | move(0,0,0.5)
+  | add(torus(0.505,0.02,segs=16,rings=3) | rot(90,0,0) | move(0,0,0.5))
+  | add(torus(0.505,0.02,segs=16,rings=3) | rot(90,0,0) | move(0,0,0.5) | rot(0,0,90) | move(0,0,0))
+  | smooth(40) | mat("black", color=(0.12,0.12,0.14), roughness=0.5)

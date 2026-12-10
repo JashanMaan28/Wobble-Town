@@ -1,0 +1,12 @@
+# basket: a red shopping basket with black handles. Prop Hunt, market; 1.8 wide, 1 tall, 1.2 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+basket__basket = box(1.8,1.2,0.75) | bevel(all,0.06,segs=1) | align_z0(0) | move(0,0,0) | cut(box(1.6,1.0,0.75) | align_z0(0.12))
+  | smooth(40) | mat("red", color=(0.9,0.22,0.22), roughness=0.45)
+basket__handles = box(0.08,0.08,0.3) | align_z0(0) | move(-0.6,-0.5,0.7)
+  | add(box(0.08,0.08,0.3) | align_z0(0) | move(-0.6,0.5,0.7))
+  | add(box(0.08,0.08,0.3) | align_z0(0) | move(0.6,-0.5,0.7))
+  | add(box(0.08,0.08,0.3) | align_z0(0) | move(0.6,0.5,0.7))
+  | add(box(0.1,1.08,0.08) | align_z0(0) | move(-0.6,0,0.92))
+  | add(box(0.1,1.08,0.08) | align_z0(0) | move(0.6,0,0.92))
+  | smooth(40) | mat("black", color=(0.12,0.12,0.14), roughness=0.5)

@@ -1,0 +1,5 @@
+# Wobble Kart prop (Pinewood): a fallen log 8 long along X, 1.4 thick, with pale cut ends and a broken branch stub.
+units("m")
+log__bark = [cyl(0.7,8,segs=8,axis=x) | rot(22.5,0,0) | move(0,0,0.66), cyl(0.18,0.9,segs=5) | rot(0,-35,0) | move(-1.4,0,1.55)] | flat() | mat("log_bark", color=(0.45,0.3,0.2), roughness=0.95)
+log__end = [cyl(0.58,0.06,segs=8,axis=x) | rot(22.5,0,0) | move(-4.0,0,0.66), cyl(0.58,0.06,segs=8,axis=x) | rot(22.5,0,0) | move(4.0,0,0.66)] | flat() | mat("log_end", color=(0.93,0.76,0.5), roughness=0.85)
+log__ring = [cyl(0.3,0.08,segs=8,axis=x) | rot(22.5,0,0) | move(-4.02,0,0.66), cyl(0.3,0.08,segs=8,axis=x) | rot(22.5,0,0) | move(4.02,0,0.66)] | flat() | mat("log_ring", color=(0.72,0.5,0.3), roughness=0.85)

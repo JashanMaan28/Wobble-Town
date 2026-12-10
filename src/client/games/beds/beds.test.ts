@@ -7,11 +7,12 @@ import { describe, expect, it } from 'vitest';
 import type { Json } from '../../../shared/protocol';
 import { randomAvatar } from '../../engine/avatar/items';
 import type { LobbyPlayer } from '../types';
-import { botBlockKey, defCells, lanePt, planPath, shopPick, toolFor, whereIs } from './bots';
-import { B, BLOCKS, HP, INTRO, RESPAWN, VOID_Y, Y0 } from './constants';
+import { bedSide, botBlockKey, defCells, islePt, lanePt, planPath, rushBlocks, shopPick, toolFor, whereIs } from './bots';
+import { B, BLOCKS, HP, INTRO, MAXB, MINB, N, RESPAWN, VOID_Y, Y0 } from './constants';
 import { BedsGame, noInput, type Hooks } from './game';
 import { applyWorld, cellOf, encodeWorld, Grid, idx, isWorldSnap } from './grid';
-import { genMap, MID, THEME_IDS } from './map';
+import { genMap, MID, THEME_IDS, THEMES, type Layout, type TeamLayout } from './map';
+import { fitTeams, MAP_INFO, mapsFor } from './mapinfo';
 import { meshChunk } from './mesher';
 import { decodeState, emptyState, encodeState, FL, InterpBuffer, isState } from './netcode';
 import { phys } from './physics';
@@ -35,21 +36,138 @@ const play = (g: BedsGame) => { g.clock = INTRO + 0.01; g.step(1 / 60, noInput()
 const same = (a: Uint8Array, b: Uint8Array) => { expect(a.length).toBe(b.length); let d = -1; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { d = i; break; } expect(d).toBe(-1); };
 const holder = (o: Partial<Holder> = {}): Holder => ({ alive: true, inv: newInv(), res: newRes(), armor: 0, held: 'sword', team: 0, ...o });
 
+/** every map with every team count it's made for (and the other count too: the grid must still be sound) */
+const ALL_MAPS = THEME_IDS.flatMap((th) => [2, 4].map((n) => ({ th, n, made: MAP_INFO[th].teams.includes(n as 2 | 4) })));
+const fl = Math.floor;
+/** somewhere a person can stand: a solid floor and two free cells above it */
+const standable = (g: Grid, x: number, z: number): boolean => g.solidH(x, Y0 - 1, z) >= 1 && !g.get(x, Y0, z) && !g.get(x, Y0 + 1, z);
+/** every cell you can walk to from (x, z) without building, on the island's top */
+function walkable(g: Grid, x: number, z: number): Set<number> {
+    const seen = new Set<number>(), todo = [[x, z]];
+    while (todo.length) {
+        const [i, k] = todo.pop()!;
+        if (i! < 0 || k! < 0 || i! >= N || k! >= N || seen.has(i! + N * k!) || !standable(g, i!, k!)) continue;
+        seen.add(i! + N * k!);
+        todo.push([i! + 1, k!], [i! - 1, k!], [i!, k! + 1], [i!, k! - 1]);
+    }
+    return seen;
+}
+const reaches = (s: Set<number>, x: number, z: number) => s.has(fl(x) + N * fl(z));
+
 describe('the map', () => {
     it('builds islands, beds and generators the same way every time', () => {
-        for (const th of THEME_IDS) for (const n of [2, 4]) {
+        for (const { th, n } of ALL_MAPS) {
             const a = new Grid(), b = new Grid();
             const L = genMap(a, th, n); genMap(b, th, n);
             same(a.v, b.v);
             expect(L.teams.length).toBe(n);
-            expect(L.gens.filter((x) => x.kind === 'dia').length).toBe(4);
-            expect(L.gens.filter((x) => x.kind === 'em').length).toBe(2);
+            expect(L.gens.filter((x) => x.kind === 'dia').length).toBeGreaterThanOrEqual(2);
+            expect(L.gens.filter((x) => x.kind === 'em').length).toBeGreaterThanOrEqual(1);
             for (const T of L.teams) {
                 for (const c of T.bed) expect(BLOCKS[a.v[c]!]!.kind).toBe('bed');
                 // you stand on the island at the spawn
                 expect(a.get(Math.floor(T.spawn.x), Y0 - 1, Math.floor(T.spawn.z))).not.toBe(0);
             }
         }
+        // the classic three keep their layout: four diamond islands, two emeralds
+        for (const th of ['meadow', 'frost', 'mesa'] as const) {
+            const L = genMap(new Grid(), th, 4);
+            expect([L.gens.filter((x) => x.kind === 'dia').length, L.gens.filter((x) => x.kind === 'em').length]).toEqual([4, 2]);
+        }
+    });
+
+    it('every map puts beds, spawns, shopkeepers and generators on solid ground you can walk between', () => {
+        for (const { th, n } of ALL_MAPS) {
+            const g = new Grid(), L = genMap(g, th, n), where = `${th} with ${n} teams`;
+            for (const T of L.teams) {
+                for (const p of [T.spawn, T.shop, T.upg, T.gen, T.bedPos]) {
+                    expect(p.x > 1 && p.x < N - 1 && p.z > 1 && p.z < N - 1, where).toBe(true);
+                    expect(p.y, where).toBe(Y0);
+                }
+                // the bed lies on the floor, the long way out from the middle
+                for (const c of T.bed) { const [i, j, k] = cellOf(c); expect(j).toBe(Y0); expect(g.solidH(i, Y0 - 1, k), where).toBe(1); }
+                expect(T.bedPos.x - T.center.x + T.dir.x * 4.5, where).toBeCloseTo(0);
+                expect(T.bedPos.z - T.center.z + T.dir.z * 4.5, where).toBeCloseTo(0);
+                // spawn, shopkeepers, generator pad: standing room, all joined up on foot, the bed reachable
+                const on = walkable(g, fl(T.spawn.x), fl(T.spawn.z));
+                expect(on.size, where).toBeGreaterThan(80);
+                for (const p of [T.shop, T.upg, T.gen, T.edge]) expect(reaches(on, p.x, p.z), `${where}: team ${T.t} at ${p.x},${p.z}`).toBe(true);
+                expect(T.bed.some((c) => { const [i, , k] = cellOf(c); return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => reaches(on, i + a!, k + b!)); }), where).toBe(true);
+                expect(g.get(fl(T.gen.x), Y0 - 1, fl(T.gen.z))).toBe(B.METAL);
+                // nothing in the way where the bots walk round their bed and out to the lane
+                for (let a = -6.5; a <= 1.5; a += 1) for (const l of [-3, 3]) { const p = islePt(T, a, l); expect(reaches(on, p.x, p.z), `${where}: team ${T.t} path ${a},${l}`).toBe(true); }
+                for (const s of [T.reach - 3, T.reach - 2, T.reach - 4.5]) { const p = lanePt(T, s); expect(reaches(on, p.x, p.z), `${where}: team ${T.t} lane at ${s}`).toBe(true); }
+                // the island is inside the grid with room to build round it
+                expect(T.reach + T.hu, where).toBeLessThanOrEqual(N / 2 - 3);
+            }
+            // generators sit on their block, in the floor
+            for (const G of L.gens) expect(g.get(fl(G.x), Y0 - 1, fl(G.z)), where).toBe(G.kind === 'dia' ? B.DIAB : B.EMB);
+            // nothing stands higher than you can build or lower than you fall
+            for (let c = 0; c < g.v.length; c++) if (g.v[c]) { const [, j] = cellOf(c); expect(j >= VOID_Y && j < MAXB, where).toBe(true); }
+        }
+    });
+
+    it('keeps the lanes and the middle clear, so bots can bridge out and cross', () => {
+        for (const { th, n, made } of ALL_MAPS) {
+            const g = new Grid(), L: Layout = genMap(g, th, n), where = `${th} with ${n} teams`;
+            // the middle's centre is open ground (the bots cross it between the lanes' ends)
+            const mid = walkable(g, MID, MID);
+            for (let x = -3; x <= 3; x++) for (let z = -3; z <= 3; z++) expect(reaches(mid, MID + x + 0.5, MID + z + 0.5), `${where}: middle ${x},${z}`).toBe(true);
+            for (const T of L.teams) {
+                // the lane from the middle to the island: never blocked at body height, solid or bridgeable all the way
+                for (let s = 3; s <= T.reach - 3; s++) {
+                    const p = lanePt(T, s), i = fl(p.x), k = fl(p.z);
+                    expect(!g.get(i, Y0, k) && !g.get(i, Y0 + 1, k), `${where}: team ${T.t} lane at ${s}`).toBe(true);
+                    expect(!g.get(i, Y0 - 1, k) || g.solidH(i, Y0 - 1, k) >= 1).toBe(true);
+                }
+                // the lane's start is on the middle island, and the gap the bots plan for is about what they'll cross
+                expect(reaches(mid, lanePt(T, 3).x, lanePt(T, 3).z), where).toBe(true);
+                let gap = 0; for (let s = 3; s <= T.reach - 3; s++) { const p = lanePt(T, s); if (!g.get(fl(p.x), Y0 - 1, fl(p.z))) gap++; }
+                if (made) expect(Math.abs(gap - T.gap), where).toBeLessThanOrEqual(2);
+                expect(rushBlocks(T)).toBeGreaterThan(T.gap);
+                // where the bots say things are
+                expect(whereIs(L.teams, T.center), where).toEqual({ k: 'island', t: T.t });
+                expect(whereIs(L.teams, lanePt(T, T.reach - T.hu - T.gap / 2)), where).toEqual({ k: 'lane', t: T.t });
+                expect(whereIs(L.teams, bedSide(T)), where).toEqual({ k: 'island', t: T.t });
+            }
+            expect(whereIs(L.teams, { x: MID + 0.5, z: MID + 0.5 }), where).toEqual({ k: 'mid' });
+        }
+    });
+
+    it('offers each map with the team counts it is made for', () => {
+        for (const th of THEME_IDS) {
+            const info = MAP_INFO[th];
+            expect(info.teams.length).toBeGreaterThan(0);
+            expect(THEMES[th].n).toBe(info.n);
+            for (const n of [2, 4] as const) {
+                const cfg = normCfg({ map: th, teams: n });
+                expect(info.teams).toContain(cfg.teams);
+                expect(cfg.teams).toBe(fitTeams(th, n));
+                if (info.teams.includes(n)) expect(cfg.teams).toBe(n);
+            }
+        }
+        expect(normCfg({ map: 'ember', teams: 2 }).teams).toBe(4);
+        expect(normCfg({ map: 'oasis', teams: 4 }).teams).toBe(2);
+        expect(normCfg({ map: 'random', teams: 2 }).teams).toBe(2);
+        // random only picks maps made for the team count
+        for (let seed = 0; seed < 40; seed++) {
+            expect(mapsFor(2)).toContain(themeOf(normCfg({ map: 'random', teams: 2 }), seed));
+            expect(mapsFor(4)).toContain(themeOf(normCfg({ map: 'random', teams: 4 }), seed));
+        }
+        expect(mapsFor(2)).not.toContain('ember');
+        expect(mapsFor(4)).not.toContain('oasis');
+        expect(new Set(Array.from({ length: 40 }, (_, s) => themeOf(normCfg({ map: 'random', teams: 4 }), s))).size).toBe(mapsFor(4).length);
+        // the roster follows the map's team count
+        expect(new Set(buildRoster({ cfg: { map: 'oasis', teams: 4, size: 1 }, players: [], seed: 3 }).map((e) => e.team)).size).toBe(2);
+    });
+
+    it('uses only blocks that exist, and the new ones can never be broken', () => {
+        for (const id of [B.NETHERRACK, B.MAGMA, B.BASALT, B.GLOWSTONE, B.MARBLE, B.JGRASS, B.MOSSY, B.CAP_RED, B.CAP_BROWN, B.STEM, B.CHISELED, B.LAPIS, B.CLOUD]) {
+            expect(BLOCKS[id]!.kind).toBe('map');
+            expect(BLOCKS[id]!.tex.every((t) => t >= 0 && t < 64)).toBe(true);
+            expect(breakTime(holder({ held: 'pick', inv: { ...newInv(), pick: 4 } }), id, newUps())).toBe(Infinity);
+        }
+        for (const { th, n } of ALL_MAPS) { const g = new Grid(); genMap(g, th, n); for (const id of new Set(g.v)) if (id) expect(BLOCKS[id], `${th}: block ${id}`).toBeTruthy(); }
     });
 });
 
@@ -485,6 +603,31 @@ describe('bots', () => {
         expect(g.ents.some((e) => e.inv.sword > 0 || e.res.iron > 0 || e.inv.wool > 0)).toBe(true);
         // someone left their island
         expect(g.ents.some((e) => Math.hypot(e.pos.x - g.teams[e.team]!.center.x, e.pos.z - g.teams[e.team]!.center.z) > 9 || e.deaths > 0)).toBe(true);
+    });
+
+    it('find their way on every new map: they bridge out along their lane to the middle', () => {
+        for (const th of ['ember', 'citadel', 'jungle', 'oasis'] as const) {
+            const n = MAP_INFO[th].teams[0]!;
+            const roster = Array.from({ length: n }, (_, t) => ({ id: 'bot' + t, name: 'Bot ' + t, bot: true, team: t }));
+            const g = new BedsGame({ theme: th, nTeams: n, diff: 'hard', roster, me: 'nobody', watching: false }, hooks());
+            for (const e of g.ents) e.bot!.rushAt = 20;
+            g.clock = INTRO;
+            let far = 0, onLane = false;
+            for (let s = 0; s < 60 * 150; s++) {
+                g.step(1 / 60, null);
+                if (s % 30) continue;
+                for (const e of g.ents) {
+                    if (!e.alive) continue;
+                    const T: TeamLayout = g.teams[e.team]!;
+                    far = Math.max(far, Math.hypot(e.pos.x - T.center.x, e.pos.z - T.center.z) - T.hu);
+                    if (whereIs(g.teams, e.pos).k === 'lane' && Math.abs(e.pos.y - Y0) < 1) onLane = true;
+                }
+            }
+            let wool = 0; for (let c = 0; c < g.grid.v.length; c++) if (BLOCKS[g.grid.v[c]!]?.kind === 'wool') wool++;
+            expect(wool, th).toBeGreaterThan(5);
+            expect(onLane, th).toBe(true);
+            expect(far, th).toBeGreaterThan(g.teams[0]!.gap / 2);
+        }
     });
 });
 

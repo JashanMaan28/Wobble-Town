@@ -1,0 +1,66 @@
+# Rally Hatch: a stubby rally hatchback. A tapered glass greenhouse framed by pillars under a roof with twin white
+# stripes and a roof scoop, a bonnet light pod, flared arches, mud flaps, a big rear wing on struts and twin pipes.
+# Z up, nose toward -Y, wheels standing on z = 0, middle of the wheelbase near y = 0. Seat point S = (0, 0.4, 1.4).
+units("m")
+Sy = 0.4
+Sz = 1.4
+_driver = [box(1.24,0.62,1.24) | move(0,Sy,Sz+1.86), box(0.8,0.8,0.8) | move(0,Sy,Sz+2.9), box(1.0,1.3,0.5) | move(0,Sy-0.8,Sz+1.1)]
+WX = 2.05
+FY = -2.85
+RY = 2.75
+WR = 0.95
+
+# lower body from a side profile, hollowed under the glass, with arches cut and flares on top
+_arch = cyl(1.12,1.4,segs=20,axis=x)
+_low = extrude2d([(-4.45,0.55),(4.3,0.55),(4.38,1.0),(4.32,2.5),(4.1,2.55),(-1.9,2.5),(-2.2,2.4),(-4.3,2.02),(-4.6,1.6),(-4.6,0.9)], -2.05, 2.05) | rot(90,0,0) | rot(0,0,90) | bevel(sharp,0.3)
+  | cut(box(3.2,5.6,2.0) | move(0,1.0,2.6))
+  | cut(_arch | move(WX+0.2,FY,WR)) | cut(_arch | move(-WX-0.2,FY,WR)) | cut(_arch | move(WX+0.2,RY,WR)) | cut(_arch | move(-WX-0.2,RY,WR))
+_fl = extrude2d([((1.4-0.32*(k-k%9)/9)*cos((10+(k%9)*20+(k-k%9)/9*(160-40*(k%9)))*pi/180), (1.4-0.32*(k-k%9)/9)*sin((10+(k%9)*20+(k-k%9)/9*(160-40*(k%9)))*pi/180)) for k in range(18)], -0.3, 0.3) | rot(90,0,0) | rot(0,0,90)
+_flares = [_fl | move((1-2*(k%2))*1.95,FY+(k-k%2)/2*(RY-FY),WR) for k in range(4)]
+# pillars along the greenhouse edges, the roof, and the rear wing
+_pils = [tube([((1-2*(k%2))*1.85,-2.05,2.4),((1-2*(k%2))*1.5,-0.55,4.85)], r=0.15, segs=6) | add(tube([((1-2*(k%2))*1.85,1.1,2.4),((1-2*(k%2))*1.5,1.1,4.85)], r=0.13, segs=6)) | add(tube([((1-2*(k%2))*1.85,4.1,2.4),((1-2*(k%2))*1.5,3.1,4.85)], r=0.15, segs=6)) for k in range(2)]
+_roof = box(3.3,4.0,0.32) | bevel(sharp,0.12) | move(0,1.27,5.0)
+_wing = box(4.1,1.0,0.16) | bevel(sharp,0.06) | rot(-6,0,0) | move(0,3.95,4.75)
+_wpl = [box(0.14,1.2,0.7) | bevel(sharp,0.05) | move((1-2*k)*2.05,3.95,4.7) for k in range(2)]
+rally__paint = union([_low,_roof,_wing]) | add(_flares) | add(_pils) | add(_wpl) | flat() | mat("paint", color=(0.12,0.53,0.9), roughness=0.3, metallic=0.3)
+
+rally__glass = loft([(1.7,[(-1.85,-2.05),(1.85,-2.05),(1.85,4.1),(-1.85,4.1)]),(2.4,[(-1.85,-2.05),(1.85,-2.05),(1.85,4.1),(-1.85,4.1)]),(4.85,[(-1.5,-0.55),(1.5,-0.55),(1.5,3.1),(-1.5,3.1)])])
+  | flat() | mat("glass", color=(0.6,0.85,1,0.45), alpha=0.45, roughness=0.1)
+
+# twin white roof stripes and door numbers roundels (detail); black bucket seat (detail2)
+rally__detail = [box(0.5,4.02,0.05) | move((1-2*k)*0.55,1.27,5.17) for k in range(2)]
+  | add([cyl(0.5,0.06,segs=16,axis=x) | move((1-2*k)*2.06,-0.2,1.5) for k in range(2)])
+  | flat() | mat("white", color=(0.97,0.97,0.95), roughness=0.4)
+rally__detail2 = box(1.45,1.25,0.45) | bevel(sharp,0.15) | move(0,0.45,2.12) | add(box(1.55,0.4,1.9) | bevel(sharp,0.15) | rot(-8,0,0) | move(0,1.0,3.05)) | flat() | mat("seat", color=(0.12,0.12,0.13), roughness=0.7)
+
+# trim: bumpers, bonnet light pod, roof scoop, wing struts, mud flaps, dashboard, steering wheel, grille
+_bf = box(4.2,0.45,0.5) | bevel(sharp,0.16) | move(0,-4.5,0.95)
+_bb = box(4.1,0.45,0.45) | bevel(sharp,0.16) | move(0,4.42,1.15)
+_pod = box(2.6,0.55,0.45) | bevel(sharp,0.12) | move(0,-3.95,2.25)
+_scoop = extrude2d([(-0.3,4.95),(1.1,4.95),(1.1,5.12),(-0.2,5.55)], -0.55, 0.55) | rot(90,0,0) | rot(0,0,90)
+_struts = [box(0.16,0.5,0.75) | rot(-20,0,0) | move((1-2*k)*1.1,3.75,4.35) for k in range(2)]
+_flaps = [box(0.85,0.08,0.8) | move((1-2*(k%2))*WX,FY+1.05+(k-k%2)/2*(RY-FY),0.6) for k in range(4)]
+_dash = box(3.0,0.6,0.45) | bevel(sharp,0.15) | move(0,-1.55,2.5)
+_sw = torus(0.4,0.08,segs=14,rings=4) | rot(-60,0,0) | move(0,-0.85,2.95)
+_col = tube([(0,-1.4,2.6),(0,-0.88,2.92)], r=0.07, segs=6)
+_grille = box(2.2,0.1,0.5) | move(0,-4.6,1.65)
+rally__trim = union([_bf,_bb,_pod,_scoop,_dash,_sw,_col,_grille]) | add(_struts) | add(_flaps) | flat() | mat("trim", color=(0.14,0.15,0.17), roughness=0.55, metallic=0.3)
+
+_pipe = pipe(0.18,0.11,0.7,segs=10) | rot(90,0,0)
+rally__chrome = _pipe | move(0.8,4.25,0.72) | add(_pipe | move(-0.8,4.25,0.72)) | flat() | mat("chrome", color=(0.88,0.9,0.93), metallic=0.9, roughness=0.25)
+rally__light = [cyl(0.32,0.12,segs=12,axis=y) | move((1-2*k)*1.45,-4.55,1.65) for k in range(2)]
+  | add([cyl(0.2,0.1,segs=10,axis=y) | move(-0.93+0.62*k,-4.25,2.25) for k in range(4)])
+  | flat() | mat("light", color=(1,0.97,0.85), emissive=(1,0.95,0.8))
+rally__tail = [box(0.7,0.12,0.4) | bevel(sharp,0.04) | move((1-2*k)*1.4,4.35,2.05) for k in range(2)] | flat() | mat("tail", color=(1,0.2,0.2), emissive=(1,0.1,0.1))
+
+# wheels: l = +X, r = -X; f at -Y. White rally rims
+_t = cyl(WR,0.9,segs=16,axis=x) | bevel(all,0.15)
+_h = cyl(0.55,0.96,segs=10,axis=x)
+rally__wheel_fl = _t | move(WX,FY,WR) | smooth(40) | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+rally__wheel_fr = _t | move(-WX,FY,WR) | smooth(40) | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+rally__wheel_rl = _t | move(WX,RY,WR) | smooth(40) | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+rally__wheel_rr = _t | move(-WX,RY,WR) | smooth(40) | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+rally__wheel_fl_hub = _h | move(WX,FY,WR) | flat() | mat("hub", color=(0.97,0.97,0.95), metallic=0.3, roughness=0.35)
+rally__wheel_fr_hub = _h | move(-WX,FY,WR) | flat() | mat("hub", color=(0.97,0.97,0.95), metallic=0.3, roughness=0.35)
+rally__wheel_rl_hub = _h | move(WX,RY,WR) | flat() | mat("hub", color=(0.97,0.97,0.95), metallic=0.3, roughness=0.35)
+rally__wheel_rr_hub = _h | move(-WX,RY,WR) | flat() | mat("hub", color=(0.97,0.97,0.95), metallic=0.3, roughness=0.35)

@@ -1,59 +1,92 @@
-// What Wobble Chess's HUD draws (CAG's Godot HUD: status label, tier dropdowns, Ready, Standard army, the piece-card
-// strip, the hotseat handoff cover and the promotion choice). The match writes it; hud.tsx reads it.
+// What Wobble Chess's HUD shows. The match writes it; hud.tsx reads it. Both the 2D board (drawn by the HUD)
+// and the 3D board (drawn by the match) show this same state.
 
 import { createStore } from 'zustand/vanilla';
+import type { Color } from './rules';
 
-export interface PaletteItem { id: string; label: string; desc: string; disabled: boolean }
-export interface PaletteTier { tier: string; items: PaletteItem[]; shown: string | null }
+export type ViewMode = '2d' | '3d';
 
-export interface PieceCard { key: number; name: string; desc: string; hp: number; maxHp: number; lines: string[]; stone: boolean }
-
-export interface Cards { side: string; mana: number; bounties: number; pieces: PieceCard[] }
-
-export interface PromotionChoice { id: string; name: string; desc: string }
-
-export interface ChessHud {
-    /** 'home' = CAG's main page (its own DOM in `homeUi`), 'match' = the board, 'loading' = building one */
-    screen: 'loading' | 'home' | 'match';
-    status: string;
-    /** null hides the tier dropdowns */
-    palette: PaletteTier[] | null;
-    /** the Ready button: its text (an error explains why it's disabled) */
-    ready: { text: string; disabled: boolean } | null;
-    standardArmy: boolean;
-    cards: Cards | null;
-    /** the full-screen cover between White's and Black's hidden deployment */
-    handoff: string | null;
-    promotion: PromotionChoice[] | null;
-    /** solo on a touch screen: buttons for R (new board) and M (main page) */
-    keys: boolean;
-    /** a line under the status, online: who you are, back to the lobby in… */
-    note: string;
+export interface SideCard {
+    name: string;
+    bot: boolean;
+    /** the kinds of the pieces this side has taken */
+    taken: number[];
+    /** the material lead in pawns (0 when behind or level) */
+    lead: number;
 }
 
+export interface ChessResult {
+    title: string;
+    sub: string;
+    tone: 'win' | 'lose' | 'draw';
+}
+
+export interface ChessHud {
+    view: ViewMode;
+    /** 64 squares, a1 first (see rules.ts) */
+    board: number[];
+    turn: Color;
+    /** my colour, or null when watching */
+    me: Color | null;
+    /** the colour drawn at the bottom of the 2D board */
+    bottom: Color;
+    selected: number;
+    /** where the selected piece can go */
+    targets: number[];
+    last: [number, number] | null;
+    /** the square of a king in check, or -1 */
+    check: number;
+    white: SideCard;
+    black: SideCard;
+    /** the moves so far, in standard notation */
+    moves: string[];
+    /** clocks are on */
+    clock: boolean;
+    status: string;
+    /** a pawn reached the last rank: pick what it becomes */
+    promo: boolean;
+    /** 'in' = the other side offers a draw, 'out' = I offered one */
+    draw: 'in' | 'out' | null;
+    /** I may offer a draw right now */
+    canOffer: boolean;
+    result: ChessResult | null;
+    /** online: seconds until everyone goes back to the lobby */
+    backIn: number;
+    online: boolean;
+    watching: boolean;
+    /** counts moves, so the 2D board can pop the piece that just landed */
+    ply: number;
+}
+
+const blankSide = (): SideCard => ({ name: '', bot: false, taken: [], lead: 0 });
+
 export const initialHud = (): ChessHud => ({
-    screen: 'loading', status: '', palette: null, ready: null, standardArmy: false, cards: null,
-    handoff: null, promotion: null, keys: false, note: '',
+    view: '3d', board: new Array<number>(64).fill(0), turn: 'w', me: 'w', bottom: 'w', selected: -1, targets: [], last: null, check: -1,
+    white: blankSide(), black: blankSide(), moves: [], clock: false, status: '', promo: false, draw: null, canOffer: false,
+    result: null, backIn: 0, online: false, watching: false, ply: 0,
 });
 
 export const chessStore = createStore<ChessHud>(() => initialHud());
 
+/** the clocks, in milliseconds left; they change every frame, so the HUD reads them in its own animation loop */
+export const chessClocks = { w: 0, b: 0, running: null as Color | null };
+
 /** what the HUD's buttons call; the match fills these in */
 export const chessActions = {
-    pick: (_id: string) => {},
-    ready: () => {},
-    standardArmy: () => {},
-    handoff: () => {},
-    promote: (_id: string) => {},
-    newBoard: () => {},
-    mainPage: () => {},
+    tap: (_sq: number) => {},
+    promote: (_kind: number) => {},
+    cancelPromo: () => {},
+    toggleView: () => {},
+    resign: () => {},
+    offerDraw: () => {},
+    answerDraw: (_yes: boolean) => {},
+    again: () => {},
+    leave: () => {},
 };
-
-/** the main page draws its panels into this element; the HUD puts it on screen */
-export const chessUi = { el: null as HTMLDivElement | null };
 
 export function resetChessHud(): void {
     chessStore.setState(initialHud(), true);
     for (const k of Object.keys(chessActions) as (keyof typeof chessActions)[]) (chessActions as Record<string, unknown>)[k] = () => {};
-    chessUi.el = null;
+    chessClocks.w = chessClocks.b = 0;
+    chessClocks.running = null;
 }

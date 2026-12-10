@@ -1,0 +1,14 @@
+# globe: a world globe on a stand. Prop Hunt, school; 1.4 wide, 2 tall, 1.4 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+globe__stand = cyl(0.6,0.12,segs=12) | align_z0(0) | move(0,0,0)
+  | add(cyl(0.06,0.6,segs=6) | align_z0(0.12) | move(0,0,0))
+  | smooth(40) | mat("darkwood", color=(0.42,0.26,0.15), roughness=0.75)
+globe__ring = torus(0.66,0.04,segs=16,rings=3) | rot(90,0,0) | move(0,0,1.32)
+  | smooth(40) | mat("brass", color=(0.8,0.62,0.3), roughness=0.35, metallic=0.5)
+globe__sea = sphere(0.58,segs=12,rings=7) | move(0,0,1.32)
+  | smooth(40) | mat("blue", color=(0.25,0.5,0.95), roughness=0.45)
+globe__land = sphere(0.3,segs=8,rings=4) | scale(0.9,0.5,0.9) | move(-0.269,-0.299,1.47) | move(0,0,0)
+  | add(sphere(0.3,segs=8,rings=4) | scale(0.9,0.5,0.9) | move(0.19,-0.448,1.12) | move(0,0,0))
+  | add(sphere(0.3,segs=8,rings=4) | scale(0.9,0.5,0.9) | move(0.248,0.154,1.57) | move(0,0,0))
+  | smooth(40) | mat("green", color=(0.3,0.75,0.3), roughness=0.55)

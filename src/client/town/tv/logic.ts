@@ -10,10 +10,10 @@ export const SOFA_Z = TV.z + 8.6;
 export const SOFA_SEATS = [-4.2, 0, 4.2] as const;
 
 export type ChannelId = 'soccer' | 'brawl' | 'kart' | 'live';
-/** the channels in order: CH 1 to CH 4 (colours are the kit's: sun, grape, tang, leaf) */
+/** the channels in order: CH 1 to CH 3 (colours are the kit's: sun, tang, leaf). The Wobble Brawl studio ('brawl',
+ * colour --wk-grape) is off the air while Brawl is shelved; its code is kept in ./brawl. */
 export const CHANNELS: readonly { id: ChannelId; name: string; col: string }[] = [
     { id: 'soccer', name: 'Wobbly Soccer', col: '--wk-sun' },
-    { id: 'brawl', name: 'Wobble Brawl', col: '--wk-grape' },
     { id: 'kart', name: 'Wobble Kart', col: '--wk-tang' },
     { id: 'live', name: 'Live: Players', col: '--wk-leaf' },
 ];

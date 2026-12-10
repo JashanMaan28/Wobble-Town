@@ -1,0 +1,5 @@
+# Wobble Kart prop (Downtown): a street lamp 9 tall whose arm reaches 3 toward -Y over the road, with a glowing head.
+units("m")
+lamp__pole = [box(0.6,0.6,0.5) | align_z0(0), cone(0.22,0.14,8.4,segs=6) | align_z0(0.52), box(0.18,3.0,0.18) | move(0,-1.45,8.75)] | flat() | mat("lamp_pole", color=(0.25,0.27,0.32), metallic=0.5, roughness=0.4)
+lamp__head = cone(0.55,0.22,0.4,segs=6) | align_z0(8.55) | move(0,-3.0,0) | flat() | mat("lamp_hood", color=(0.25,0.27,0.32), metallic=0.5, roughness=0.4)
+lamp__glow = cyl(0.42,0.16,segs=6) | align_z0(8.4) | move(0,-3.0,0) | flat() | mat("lamp_glow", color=(1,0.95,0.75), emissive=(1,0.88,0.55))

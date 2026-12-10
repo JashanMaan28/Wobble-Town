@@ -58,9 +58,9 @@ thunder_mesa__col_1 = box(0.8, 0.8, 7) | move(13.2, -15.2, 9.5) | mat("collider"
 thunder_mesa__col_2 = box(0.8, 0.8, 6) | move(-15, 17, 6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 thunder_mesa__col_3 = colat(97, 23, 1.0, 1.0, 8.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 thunder_mesa__col_4 = colat(250, 23, 1.0, 1.0, 8.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-thunder_mesa__col_5 = colat(55, 22.2, 1.6, 1.6, 5.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-thunder_mesa__col_6 = colat(207, 22.7, 1.6, 1.6, 5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-thunder_mesa__col_7 = colat(330, 22.7, 1.5, 1.5, 4.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+thunder_mesa__col_5 = colat(55, 22.2, 3.6, 3.6, 6.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+thunder_mesa__col_6 = colat(207, 22.7, 3.3, 3.3, 6.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+thunder_mesa__col_7 = colat(330, 22.7, 3.0, 3.0, 5.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 thunder_mesa__col_8 = colat(35, 22.5, 3.6, 3.6, 6.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 thunder_mesa__col_9 = colat(160, 22, 3, 3, 5.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 thunder_mesa__col_10 = colat(232, 22.5, 3.8, 3.8, 7.1) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
@@ -70,6 +70,10 @@ thunder_mesa__col_13 = colat(118, 23, 3.6, 3.2, 2.3) | mat("collider", color=(1,
 thunder_mesa__col_14 = colat(262, 23.8, 3.0, 2.6, 2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 thunder_mesa__col_15 = colat(300, 23.5, 2.5, 2.2, 1.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 thunder_mesa__col_16 = box(2.6, 2.2, 1.8) | move(-23.5, -9, 0.9) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+# the dead trees' long branches
+thunder_mesa__col_17 = box(2.40, 2.40, 4.32) | move(22*cos(d2r(55)) + 1.68*cos(d2r(95)), 22*sin(d2r(55)) + 1.68*sin(d2r(95)), 4.56) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+thunder_mesa__col_18 = box(2.20, 2.20, 3.96) | move(22.5*cos(d2r(207)) + 1.54*cos(d2r(205)), 22.5*sin(d2r(207)) + 1.54*sin(d2r(205)), 4.18) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+thunder_mesa__col_19 = box(2.00, 2.00, 3.60) | move(22.5*cos(d2r(330)) + 1.40*cos(d2r(5)), 22.5*sin(d2r(330)) + 1.40*sin(d2r(5)), 3.80) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 
 # ---- platform: a dark storm cloud with a lightning bolt underneath (unit square top at Z = 0) ----
 def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]

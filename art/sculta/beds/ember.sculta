@@ -1,0 +1,41 @@
+# Ember Depths' backdrop: a lava sea far below the arena, basalt spires rising out of it, floating chunks of netherrack
+# pouring lava, a ruined portal and two ghasts. All in blocks (1 m = 1 block), origin where people stand in the middle of
+# the arena; the playable square is |x|, |y| <= 64 down to z = -26, so everything here stays outside it.
+units("m")
+def cube(x, y, z, sx=1, sy=1, sz=1) = box(sx, sy, sz) | move(x + sx/2, y + sy/2, z + sz/2)
+def ang(i, n, off=0) = (i + off) * 2 * pi / n
+# a point on a square ring r blocks out (so nothing comes inside the playable square, whatever the angle)
+def mx(a, b) = (a + b + abs(a - b)) / 2
+def rx(a, r) = floor(r * cos(a) / mx(abs(cos(a)), abs(sin(a))))
+def ry(a, r) = floor(r * sin(a) / mx(abs(cos(a)), abs(sin(a))))
+
+# ---- the lava sea, and darker crust drifting on it ----
+ember__lava = cube(-480, -480, -52, 960, 960, 4) | mat("lava", color=(1.0, 0.42, 0.08), emissive=(1.0, 0.36, 0.04))
+ember__crust = [cube(floor(260*cos(ang(i, 23, 0.3))*(0.35+0.65*rand(i,1))), floor(260*sin(ang(i, 23, 0.3))*(0.35+0.65*rand(i,1))), -48, 6+floor(14*rand(i,2)), 5+floor(12*rand(i,3)), 1) for i in range(23)] | mat("crust", color=(0.28, 0.07, 0.05))
+
+# ---- basalt spires: clusters of stepped columns rising out of the lava ----
+def spire(x, y, h, w) = union([cube(x, y, -50, w, w, h), cube(x + 1, y + 1, -50 + h, w - 2, w - 2, 4 + floor(h / 6))])
+def cluster(a, r, s) = union([spire(rx(a, r), ry(a, r), 44 + 30*s, 7), spire(rx(a, r) + 8, ry(a, r) + 2, 30 + 20*s, 5), spire(rx(a, r) - 5, ry(a, r) + 7, 24 + 14*s, 5), spire(rx(a, r) + 3, ry(a, r) - 7, 36 + 16*s, 4)])
+def cr(i) = 86 + 50*rand(i, 4)
+ember__basalt = [cluster(ang(i, 9, 0.5), cr(i), rand(i, 5)) for i in range(9)] | add([cluster(ang(i, 13, 0.2), 170 + 70*rand(i, 6), 0.6 + 0.8*rand(i, 7)) for i in range(13)]) | mat("basalt", color=(0.22, 0.22, 0.25))
+ember__glowtops = [cube(rx(ang(i, 9, 0.5), cr(i)) + 2, ry(ang(i, 9, 0.5), cr(i)) + 2, -50 + 44 + 30*rand(i, 5) + 4 + floor((44 + 30*rand(i, 5))/6), 3, 3, 2) for i in range(9)] | mat("glowstone", color=(1.0, 0.85, 0.45), emissive=(1.0, 0.75, 0.3))
+
+# ---- floating netherrack chunks, each pouring a lava fall into the sea ----
+def chunk(x, y, z, w) = union([cube(x, y, z, w, w, 4), cube(x + 2, y + 1, z - 4, w - 4, w - 3, 4), cube(x + 4, y + 3, z - 8, w - 8, w - 6, 4), cube(x + 1, y - 1, z + 4, w - 5, w - 2, 2)])
+def cx(i) = rx(ang(i, 7, 0.05), 84 + 40*rand(i, 7))
+def cy(i) = ry(ang(i, 7, 0.05), 84 + 40*rand(i, 7))
+def cz(i) = 6 + floor(26*rand(i, 8))
+ember__rack = [chunk(cx(i), cy(i), cz(i), 16) for i in range(7)] | mat("netherrack", color=(0.46, 0.15, 0.14))
+ember__falls = [cube(cx(i) + 6, cy(i) + 6, -50, 3, 3, cz(i) + 40) for i in range(7)] | mat("lavafall", color=(1.0, 0.5, 0.1), emissive=(1.0, 0.45, 0.08))
+
+# ---- a ruined portal on a basalt pillar, beyond the far side ----
+ember__portal = [cube(-12, 150, -50, 24, 10, 46), cube(-9, 152, -4, 3, 3, 21), cube(6, 152, -4, 3, 3, 15), cube(-9, 152, 17, 12, 3, 3), cube(-6, 152, -4, 12, 3, 3), cube(10, 150, -4, 3, 3, 3)] | mat("obsidian", color=(0.13, 0.08, 0.2))
+ember__portalglow = cube(-6, 153, -1, 12, 1, 18) | cut(cube(3, 152, 9, 4, 3, 9)) | mat("portal", color=(0.55, 0.2, 0.95), emissive=(0.5, 0.15, 0.95))
+
+# ---- two ghasts, bobbing in the haze ----
+def ghast(x, y, z) = union([cube(x - 6, y - 6, z, 12, 12, 12), union([cube(x - 5 + 3*(k % 3), y - 5 + 3*floor(k / 3), z - 6 - 3*rand(k, 9), 1, 1, 6 + 3*rand(k, 9)) for k in range(9)])])
+def gface(x, y, z) = [cube(x - 4, y - 6.4, z + 6, 2, 1, 2), cube(x + 2, y - 6.4, z + 6, 2, 1, 2), cube(x - 2, y - 6.4, z + 2, 4, 1, 2)]
+ember__bob1_ghast = ghast(-110, 70, 26) | mat("ghast", color=(0.95, 0.94, 0.92))
+ember__bob1_face = gface(-110, 70, 26) | mat("ghastface", color=(0.35, 0.33, 0.35))
+ember__bob2_ghast = ghast(95, -120, 40) | mat("ghast")
+ember__bob2_face = gface(95, -120, 40) | rot(0, 0, 180) | move(190, -240, 0) | mat("ghastface")

@@ -1,7 +1,7 @@
 // What changed in each update: the main menu's What's New panel, and the New Games wall at the Community Center
 // (the games named in `games`, newest first). Newest entry first. Add one at the top with every update.
 
-import type { GameId } from '../../../shared/games';
+import { GAMES, type GameId } from '../../../shared/games';
 
 export interface ChangeEntry {
     /** the day it went live, YYYY-MM-DD (UTC) */
@@ -13,6 +13,26 @@ export interface ChangeEntry {
 }
 
 export const CHANGELOG: readonly ChangeEntry[] = [
+    {
+        date: '2026-12-10', title: 'Wobble Tower, the phone, and a lot more',
+        items: [
+            'Wobble Tower: a huge, menacing obby tower where the Brawl Dome stood. Race everyone to the top of a new tower every round',
+            'Your phone: press P (or tap the hotbar) to take it out. Games, Locker, Cars, Emotes, Map, Rewards and more are apps now',
+            'The Map app shows the whole town and everyone in it: tap a place and hop there',
+            'Daily rewards: 10 Wobux a day for logging in, 50 on day 7 of your streak',
+            'Wobble Kart: 5 new tracks, from a farm dirt road to woods, city streets, the beach and alpine switchbacks',
+            'Wobble Kart: 7 new cars with better stats, bought with coins you win in races. Drive the ones you own around town too',
+            'Wobble Chess is back, simpler: play a friend or the CPU, on a 3D board or a flat 2D one (press V to switch)',
+            'Prop Hunt: 7 new maps (a diner, a haunted manor, a supermarket, a campsite, a pirate ship, a school and an office) and 91 new props',
+            'Wobble Beds: 4 new maps (Ember Depths, Sky Citadel, Mushroom Jungle and Pharaoh\'s Oasis) and 13 new blocks',
+            'Paint & Seek: paint a whole body part with one key (1 to 5), copy the wall next to you with E, undo with U, and the camera no longer squashes up against walls',
+            'Wobble Gum: World 2 islands are solid now (no more falling through them), and two new pet tiers past shiny: Rainbow and Cosmic',
+            'The casino is one card in the Games list, and Plinko no longer shows a balance that drops after a burst of balls',
+            'Wobble Strike, Wobble Wings and Wobble Brawl are taking a break. The plane at the airfield still flies',
+            'Smoother on Chromebooks: the town draws only the trees and props you can see',
+        ],
+        games: ['tower', 'chess'],
+    },
     {
         date: '2026-12-09', title: 'Daily Challenges: earn Wobux!',
         items: [
@@ -122,6 +142,7 @@ export function fmtDay(date: string): string {
 /** the newest games, newest first, with the day each came out */
 export function newGames(n: number): { g: GameId; date: string }[] {
     const out: { g: GameId; date: string }[] = [];
-    for (const e of CHANGELOG) for (const g of e.games ?? []) if (out.length < n && !out.some((x) => x.g === g)) out.push({ g, date: e.date });
+    // (a shelved game isn't new to anyone: it can't be played)
+    for (const e of CHANGELOG) for (const g of e.games ?? []) if (out.length < n && !GAMES[g]?.shelved && !out.some((x) => x.g === g)) out.push({ g, date: e.date });
     return out;
 }

@@ -1,4 +1,5 @@
-// Drawing the block world: a little 16px texture atlas drawn at load time, and one mesh per 16³ chunk with
+// Drawing the block world: a little 16px texture atlas drawn at load time (8 x 8 tiles, with a second one for the
+// blocks that glow: magma, glowstone), and one mesh per 16³ chunk with
 // only the faces you can see, corner shading (ambient occlusion) and a touch of colour variation per block.
 // Glass goes in a second, see-through mesh. Only the chunks the grid marks dirty are meshed again, and only a
 // few a frame, so placing a block costs one small chunk rebuild.
@@ -10,11 +11,25 @@ import { Grid, idx } from './grid';
 // ---------- textures ----------
 const clampB = (v: number) => Math.max(0, Math.min(255, v));
 
-export function makeAtlas(): THREE.CanvasTexture {
-    const W = 128, H = 64, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+/** tiles across and down the atlas */
+export const ATLAS_N = 8;
+
+/** the block atlas */
+export function makeAtlas(): THREE.CanvasTexture { return makeAtlases().atlas; }
+
+/** the block atlas and its glow (black except where a block lights itself up), drawn together so they line up */
+export function makeAtlases(): { atlas: THREE.CanvasTexture; glow: THREE.CanvasTexture } {
+    const W = 16 * ATLAS_N, H = 16 * ATLAS_N, cv = document.createElement('canvas'), gv = document.createElement('canvas');
+    cv.width = gv.width = W; cv.height = gv.height = H;
     const g = cv.getContext('2d')!, img = g.createImageData(W, H), D = img.data;
+    const gg = gv.getContext('2d')!, gimg = gg.createImageData(W, H), GD = gimg.data;
     let seed = 12345; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
-    const px = (t: number, x: number, y: number, c: number[]) => { const X = (t % 8) * 16 + x, Y = Math.floor(t / 8) * 16 + y, o = (Y * W + X) * 4; D[o] = clampB(c[0]!); D[o + 1] = clampB(c[1]!); D[o + 2] = clampB(c[2]!); D[o + 3] = c[3] === undefined ? 255 : c[3]; };
+    // c = [r, g, b, alpha?, glow?]: glow (0-1) is how much of the colour shines by itself
+    const px = (t: number, x: number, y: number, c: number[]) => {
+        const X = (t % ATLAS_N) * 16 + x, Y = Math.floor(t / ATLAS_N) * 16 + y, o = (Y * W + X) * 4;
+        D[o] = clampB(c[0]!); D[o + 1] = clampB(c[1]!); D[o + 2] = clampB(c[2]!); D[o + 3] = c[3] === undefined ? 255 : c[3];
+        const k = c[4] ?? 0; GD[o] = clampB(c[0]! * k); GD[o + 1] = clampB(c[1]! * k); GD[o + 2] = clampB(c[2]! * k); GD[o + 3] = 255;
+    };
     const noisy = (b: number[], n: number) => { const v = (rnd() - 0.5) * 2 * n; return [b[0]! + v, b[1]! + v, b[2]! + v]; };
     const tile = (t: number, fn: (x: number, y: number) => number[]) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) px(t, x, y, fn(x, y)); };
     const dirt = [134, 96, 67], grass = [98, 172, 64];
@@ -44,10 +59,46 @@ export function makeAtlas(): THREE.CanvasTexture {
     tile(21, (x, y) => (x === 0 || y === 0 || x === 15 || y === 15) ? [214, 240, 252, 255] : (x - y === 3 || x - y === 4 || x - y === 9) ? [255, 255, 255, 150] : [205, 232, 248, 40]);
     tile(22, () => rnd() < 0.12 ? [92, 62, 140] : noisy([30, 20, 46], 6));
     tile(23, (x, y) => (x === 0 || y === 0 || x === 15 || y === 15) ? [190, 190, 190] : noisy([236, 236, 236], 6));
-    g.putImageData(img, 0, 0);
-    const tex = new THREE.CanvasTexture(cv); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
+    // the newer maps: netherrack, magma, basalt (top, side), glowstone, marble brick, jungle grass (top, side), mossy
+    // stone, mushroom caps (red, brown) and stem, chiseled sandstone, lapis tile, cloud
+    tile(24, () => { const r = rnd(); return r < 0.15 ? [72, 22, 24] : r > 0.92 ? [146, 62, 58] : noisy([112, 40, 38], 12); });
+    const seeds: [number, number][] = []; for (let q = 0; q < 6; q++) seeds.push([rnd() * 16, rnd() * 16]);
+    const wrapD = (x: number, y: number, sx: number, sy: number) => { const dx = Math.abs(x - sx), dy = Math.abs(y - sy); return Math.hypot(Math.min(dx, 16 - dx), Math.min(dy, 16 - dy)); };
+    tile(25, (x, y) => {
+        // dark plates with glowing cracks between them
+        const d = seeds.map(([sx, sy]) => wrapD(x + 0.5, y + 0.5, sx, sy)).sort((a, b) => a - b);
+        if (d[1]! - d[0]! < 1.3) return [255, 150 + rnd() * 50, 40, 255, 1];
+        return rnd() < 0.2 ? [160, 52, 22, 255, 0.35] : [...noisy([118, 32, 16], 8), 255, 0.2];
+    });
+    tile(26, (x, y) => Math.floor(Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5))) % 2 ? noisy([74, 74, 80], 5) : noisy([56, 56, 62], 5));
+    tile(27, (x) => x % 4 === 0 ? [46, 46, 52] : noisy([72, 72, 80], 6));
+    tile(28, () => { const r = rnd(); return [...(r < 0.12 ? [176, 122, 62] : r > 0.75 ? [255, 238, 170] : noisy([240, 198, 108], 12)), 255, 0.85]; });
+    tile(29, (x, y) => (y % 8 === 7 || (x + (Math.floor(y / 8) % 2) * 8) % 16 === 0) ? [196, 194, 190] : noisy([238, 236, 232], 4));
+    tile(30, () => { const r = rnd(); return r < 0.15 ? [30, 98, 30] : r > 0.92 ? [96, 176, 64] : noisy([54, 138, 46], 12); });
+    const jedge: number[] = []; for (let x = 0; x < 16; x++) jedge[x] = 3 + Math.floor(rnd() * 4);
+    tile(31, (x, y) => y < jedge[x]! ? noisy([54, 138, 46], 10) : y === jedge[x] ? [36, 96, 30] : rnd() < 0.1 ? [110, 78, 52] : noisy(dirt, 9));
+    const moss: boolean[] = []; for (let q = 0; q < 16; q++) moss[q] = rnd() < 0.45;
+    tile(32, (x, y) => (x % 8 === 0 && y % 4 === 0) || y % 4 === 3 ? [88, 88, 84] : moss[Math.floor(x / 4) + 4 * Math.floor(y / 4)] && rnd() < 0.75 ? noisy([76, 124, 54], 12) : noisy([122, 122, 116], 9));
+    const spots: [number, number, number][] = [[3, 4, 2.2], [11, 3, 1.6], [8, 10, 2.4], [2, 12, 1.4], [13, 12, 1.5]];
+    tile(33, (x, y) => spots.some(([sx, sy, r]) => Math.hypot(x + 0.5 - sx, y + 0.5 - sy) < r) ? noisy([242, 236, 226], 4) : noisy([198, 40, 36], 9));
+    tile(34, () => rnd() < 0.14 ? [118, 82, 56] : noisy([150, 110, 78], 9));
+    tile(35, (x) => x % 5 === 2 ? noisy([200, 192, 174], 4) : noisy([228, 220, 202], 5));
+    tile(36, (x, y) => {
+        const e = Math.min(x, y, 15 - x, 15 - y);
+        if (e === 0) return [184, 162, 110];
+        if (e === 2) return [190, 168, 114];
+        if (e >= 5 && (x === 7 || x === 8 || y === 7)) return [164, 140, 92];
+        return noisy([216, 196, 142], 6);
+    });
+    tile(37, (x, y) => x % 8 === 0 || y % 8 === 0 ? [24, 54, 124] : rnd() < 0.05 ? [232, 192, 70] : noisy([38, 84, 172], 10));
+    tile(38, (x, y) => Math.sin(x * 0.7) + Math.cos(y * 0.6 + x * 0.2) > 1 ? noisy([226, 232, 242], 3) : noisy([248, 250, 253], 3));
+    g.putImageData(img, 0, 0); gg.putImageData(gimg, 0, 0);
+    const mk = (c: HTMLCanvasElement) => {
+        const tex = new THREE.CanvasTexture(c); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
+    };
+    return { atlas: mk(cv), glow: mk(gv) };
 }
 
 /** the crack overlay while you mine: 8 stages side by side */
@@ -68,8 +119,8 @@ export function makeCrackTex(): THREE.CanvasTexture {
 /** a cube showing one atlas tile on every side (items, generator piles, the block in your hand) */
 export function cubeGeo(tileN: number, size = 1): THREE.BoxGeometry {
     const g = new THREE.BoxGeometry(size, size, size), uv = g.attributes.uv as THREE.BufferAttribute;
-    const tu = (tileN % 8) / 8, tv = Math.floor(tileN / 8) / 4, IN = 0.5 / 128, INV = 0.5 / 64;
-    for (let i = 0; i < uv.count; i++) { const u = uv.getX(i), v = uv.getY(i); uv.setXY(i, tu + IN + u * (1 / 8 - 2 * IN), 1 - (tv + INV + (1 - v) * (1 / 4 - 2 * INV))); }
+    const T = 1 / ATLAS_N, tu = (tileN % ATLAS_N) * T, tv = Math.floor(tileN / ATLAS_N) * T, IN = 0.5 / (16 * ATLAS_N);
+    for (let i = 0; i < uv.count; i++) { const u = uv.getX(i), v = uv.getY(i); uv.setXY(i, tu + IN + u * (T - 2 * IN), 1 - (tv + IN + (1 - v) * (T - 2 * IN))); }
     return g;
 }
 
@@ -105,7 +156,7 @@ const opq = (id: number): boolean => !!id && !!BLOCKS[id]?.opaque;
 export function meshChunk(g: Grid, key: number): [ChunkArrays, ChunkArrays] {
     const ci = key % CN, ck = Math.floor(key / CN) % CN, cj = Math.floor(key / (CN * CN));
     const out: [ChunkArrays, ChunkArrays] = [newArrays(), newArrays()];
-    const TU = 1 / 8, TV = 1 / 4, IN = 0.5 / 128, INV = 0.5 / 64, V = g.v;
+    const TU = 1 / ATLAS_N, TV = 1 / ATLAS_N, IN = 0.5 / (16 * ATLAS_N), INV = IN, V = g.v;
     for (let j = cj * C; j < (cj + 1) * C; j++) for (let k = ck * C; k < (ck + 1) * C; k++) for (let i = ci * C; i < (ci + 1) * C; i++) {
         const id = V[idx(i, j, k)]!; if (!id) continue;
         const Bd = BLOCKS[id]; if (!Bd || Bd.hidden) continue;
@@ -116,7 +167,7 @@ export function meshChunk(g: Grid, key: number): [ChunkArrays, ChunkArrays] {
             const ni = i + f.d[0], nj = j + f.d[1], nk = k + f.d[2], nid = g.get(ni, nj, nk);
             if (opq(nid)) continue;
             if (Bd.glass && nid === id) continue;
-            const t = Bd.tex[f.s], tu = (t % 8) * TU, tv = Math.floor(t / 8) * TV;
+            const t = Bd.tex[f.s], tu = (t % ATLAS_N) * TU, tv = Math.floor(t / ATLAS_N) * TV;
             const base = o.p.length / 3, ao: number[] = [];
             // the two axes along the face
             const ax = f.d[0] ? [1, 2] : f.d[1] ? [0, 2] : [0, 1];

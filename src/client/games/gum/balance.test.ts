@@ -50,6 +50,16 @@ describe('wobble gum pace', () => {
         }
     });
 
+    it('shinies, rainbows and cosmics are prizes, not shortcuts', () => {
+        // a player five times as lucky with them as anyone can be is a little quicker, never a lot
+        [7, 99, 2024].forEach((seed, i) => {
+            const lucky = simulate({ hours: 40, seed, variantBoost: 5 }), base = runs[i]!;
+            expect(lucky.w2Top).toBeGreaterThan(base.w2Top * 0.7);
+            expect(lucky.w2Top).toBeLessThanOrEqual(base.w2Top * 1.02);
+            expect(lucky.coinMult).toBeLessThan(1000);
+        });
+    });
+
     it('the luck pass and ten at a time help, without breaking the pace', () => {
         const base = runs[0]!, rich = simulate({ hours: 40, seed: 7, luck: true, perOpen: 10, hatchSecs: 1.5 });
         expect(rich.w2Top).toBeLessThan(base.w2Top * 1.05);

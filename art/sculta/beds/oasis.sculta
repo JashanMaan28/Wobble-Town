@@ -1,0 +1,40 @@
+# Pharaoh's Oasis's backdrop: the arena floats high over a desert. Three great step pyramids with gold capstones, a
+# sphinx, obelisks, dunes and a palm-ringed oasis pool on the sand far below. All in blocks (1 m = 1 block), origin
+# where people stand in the middle of the arena (the two teams are out along y); nothing comes inside |x|, |y| <= 64
+# above z = -26.
+units("m")
+def cube(x, y, z, sx=1, sy=1, sz=1) = box(sx, sy, sz) | move(x + sx/2, y + sy/2, z + sz/2)
+F = -64
+
+# ---- the desert and its dunes ----
+oasis__sand = cube(-440, -440, F - 4, 880, 880, 4) | mat("sand", color=(0.88, 0.76, 0.5))
+def dune(x, y, w) = union([cube(x, y, F, w, floor(w / 2), 3), cube(x + 4, y + 2, F + 3, w - 8, floor(w / 2) - 4, 3), cube(x + 9, y + 4, F + 6, w - 18, floor(w / 2) - 8, 2)])
+oasis__dunes = [dune(floor(360 * (rand(i, 1) - 0.5) * 2), floor(360 * (rand(i, 2) - 0.5) * 2), 26 + floor(30 * rand(i, 3))) for i in range(26)] | mat("dune", color=(0.93, 0.8, 0.54))
+
+# ---- three step pyramids: layers 4 high and 2 in on every side, then a gold capstone ----
+def pyr(x, y, h) = union([cube(x - h + 2 * k, y - h + 2 * k, F + 4 * k, 2 * h - 4 * k, 2 * h - 4 * k, 4) for k in range(floor(h / 2) - 1)])
+def cap(x, y, h) = cube(x - 2, y - 2, F + 4 * (floor(h / 2) - 1), 4, 4, 4)
+oasis__pyramids = [pyr(170, 30, 60), pyr(-160, -80, 48), pyr(40, 215, 66)] | mat("sandstone", color=(0.86, 0.72, 0.46))
+oasis__caps = [cap(170, 30, 60), cap(-160, -80, 48), cap(40, 215, 66)] | mat("gold", color=(1.0, 0.8, 0.25), emissive=(0.4, 0.28, 0.05))
+
+# ---- the sphinx, lying west of the arena and looking at it ----
+SX = -150
+SY = 70
+oasis__sphinx = union([cube(SX - 30, SY - 8, F, 36, 16, 12), cube(SX + 6, SY - 9, F, 22, 5, 5), cube(SX + 6, SY + 4, F, 22, 5, 5), cube(SX - 2, SY - 7, F + 12, 12, 14, 12), cube(SX + 10, SY - 5, F + 16, 5, 10, 8), cube(SX + 15, SY - 2, F + 18, 2, 4, 4), cube(SX - 36, SY - 2, F, 8, 4, 3)]) | mat("sphinx", color=(0.83, 0.69, 0.44))
+oasis__nemes = union([cube(SX - 3, SY - 8, F + 22, 13, 16, 4), cube(SX - 2, SY - 9, F + 12, 8, 2, 12), cube(SX - 2, SY + 7, F + 12, 8, 2, 12)]) | mat("lapis", color=(0.17, 0.33, 0.7))
+oasis__stripes = [cube(SX - 3.2, SY - 9.2, F + 13 + 3 * k, 8.4, 2.4, 1) for k in range(3)] | add([cube(SX - 3.2, SY + 6.8, F + 13 + 3 * k, 8.4, 2.4, 1) for k in range(3)]) | mat("gold")
+
+# ---- obelisks along an avenue to the big pyramid ----
+oasis__obelisks = [union([cube(96 + 14 * floor(k / 2), -14 + 28 * (k % 2), F, 6, 6, 4), cube(97 + 14 * floor(k / 2), -13 + 28 * (k % 2), F + 4, 4, 4, 40 + 6 * (k % 3)), cube(98 + 14 * floor(k / 2), -12 + 28 * (k % 2), F + 44 + 6 * (k % 3), 2, 2, 3)]) for k in range(6)] | mat("sandstone")
+
+# ---- the oasis: a pool with palms round it, south-east of the arena ----
+OX = 90
+OY = -140
+oasis__water = cube(OX - 22, OY - 14, F + 0.2, 44, 28, 0.5) | mat("water", color=(0.2, 0.62, 0.8), emissive=(0.03, 0.12, 0.18))
+def ptrunk(x, y, h) = union([cube(x, y, F, 2, 2, floor(h / 2)), cube(x + 1, y, F + floor(h / 2), 2, 2, h - floor(h / 2))])
+def fronds(x, y, z) = union([cube(x - 5, y, z, 12, 2, 1), cube(x + 1, y - 6, z, 2, 14, 1), cube(x - 8, y, z - 2, 3, 2, 2), cube(x + 7, y, z - 2, 3, 2, 2), cube(x + 1, y - 9, z - 2, 2, 3, 2), cube(x + 1, y + 8, z - 2, 2, 3, 2), cube(x - 1, y - 2, z + 1, 6, 6, 1)])
+def palmx(k) = OX + floor(30 * cos(k * 2 * pi / 9))
+def palmy(k) = OY + floor(22 * sin(k * 2 * pi / 9))
+def palmh(k) = 16 + floor(10 * rand(k, 4))
+oasis__palms = [ptrunk(palmx(k), palmy(k), palmh(k)) for k in range(9)] | mat("palm", color=(0.55, 0.4, 0.24))
+oasis__fronds = [fronds(palmx(k), palmy(k), F + palmh(k)) for k in range(9)] | mat("frond", color=(0.25, 0.6, 0.22))

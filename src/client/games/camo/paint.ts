@@ -39,6 +39,49 @@ export function cellLocal(p: number, f: number, i: number, j: number, out: { x: 
 /** the colour the old game puffed out of a moving hider: the middle of the torso's front */
 export const PUFF_CELL = PC + 4 * FC + (G / 2) * G + G / 2;
 
+// ---------- painting a lot at once ----------
+const range = (a: number, n: number): number[] => Array.from({ length: n }, (_, k) => a + k);
+
+/** every cell of body part p (6 = hair, hats and back things, one cell) */
+export const partCells = (p: number): number[] => p === 6 ? [ACC] : range(p * PC, PC);
+
+/** every cell on the same side of the same part as cell idx */
+export const sideCells = (idx: number): number[] => idx === ACC ? [ACC] : range(idx - (idx % FC), FC);
+
+/** the cells of a group of parts (GROUPS in constants: head, torso, arms, legs, all) */
+export function groupCells(parts: readonly number[], acc: boolean): number[] {
+    const out: number[] = [];
+    for (const p of parts) out.push(...partCells(p));
+    if (acc) out.push(ACC);
+    return out;
+}
+
+/** what a fill tool covers when you click cell idx: 'side' = that side of the part, 'part' = the whole part */
+export const fillCells = (kind: 'side' | 'part', idx: number): number[] => kind === 'side' ? sideCells(idx) : partCells(partOf(idx));
+
+/** paint cells in place; true when anything changed */
+export function paintCells(P: string[], cells: readonly number[], col: string): boolean {
+    let ch = false;
+    for (const i of cells) if (i >= 0 && i < NC && P[i] !== col) { P[i] = col; ch = true; }
+    return ch;
+}
+
+/** the last few coats, to undo a stroke or a fill */
+export class PaintUndo {
+    private st: string[][] = [];
+    constructor(private max = 30) {}
+    get size(): number { return this.st.length; }
+    /** keep a copy of the coat as it is before a change */
+    push(P: readonly string[]): void { this.st.push(P.slice()); if (this.st.length > this.max) this.st.shift(); }
+    /** put the last kept coat back into P; false when there's nothing to undo */
+    undo(P: string[]): boolean {
+        const s = this.st.pop(); if (!s) return false;
+        for (let i = 0; i < NC; i++) P[i] = s[i]!;
+        return true;
+    }
+    clear(): void { this.st.length = 0; }
+}
+
 // ---------- the whole coat ----------
 export interface PaintFull { p: string[]; s: string }
 

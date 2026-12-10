@@ -77,12 +77,12 @@ test.describe.configure({ mode: 'serial' });
 
 test('town: the bed in town opens the Wobble Beds lobby', async ({ browser }) => {
     const a = await open(browser);
-    await a.evaluate(() => (window as any).__wt.town.teleport(193, 0.5, 260, Math.PI / 2));
+    await a.evaluate(() => (window as any).__wt.town.teleport(-186, 0.5, -62, -Math.PI / 2));
     await a.waitForTimeout(500);
     await expect(a.locator('.wt-prompt .obj')).toHaveText('Wobble Beds');
     await a.keyboard.press('KeyE');
     await expect.poll(() => a.evaluate(() => (window as any).__game.getState().lobby)).toBe('beds');
-    await a.evaluate(() => { const w = (window as any).__wt; w.town.teleport(180, 0.5, 260, -Math.PI / 2); w.town.rig.yaw = -Math.PI / 2; w.town.rig.pitch = 0.2; w.town.rig.distT = 26; w.town.rig.snap?.(); (window as any).__game.setState({ lobby: null }); });
+    await a.evaluate(() => { const w = (window as any).__wt; w.town.teleport(-172, 0.5, -62, Math.PI / 2); w.town.rig.yaw = Math.PI / 2; w.town.rig.pitch = 0.2; w.town.rig.distT = 26; w.town.rig.snap?.(); (window as any).__game.setState({ lobby: null }); });
     await a.waitForTimeout(800);
     await shot(a, 'town-entrance');
     expect(errorsOf(a)).toEqual([]);

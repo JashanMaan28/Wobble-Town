@@ -1,0 +1,11 @@
+# bucket: a wooden bucket of water with iron bands and a handle. Prop Hunt, pirate; 1.1 wide, 1.2 tall, 1.1 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+bucket__wood = cone(0.45,0.55,0.95,segs=12) | align_z0(0) | move(0,0,0)
+  | smooth(40) | mat("wood", color=(0.72,0.48,0.28), roughness=0.75)
+bucket__iron = torus(0.48,0.04,segs=12,rings=3) | move(0,0,0.2)
+  | add(torus(0.53,0.04,segs=12,rings=3) | move(0,0,0.75))
+  | add(torus(0.52,0.03,segs=12,rings=3) | rot(90,0,0) | bisect(normal=(0,0,-1), offset=0) | scale(1,1,0.48) | move(0,0,0.95))
+  | smooth(40) | mat("iron", color=(0.22,0.23,0.26), roughness=0.5, metallic=0.4)
+bucket__water = cyl(0.5,0.04,segs=12) | align_z0(0.82) | move(0,0,0)
+  | smooth(40) | mat("water", color=(0.35,0.65,0.95), roughness=0.15)

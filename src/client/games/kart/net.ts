@@ -2,7 +2,7 @@
 // everything else is a little JSON event sent reliable.
 //
 //   binary  [1][n][time ms u32] + n × 33 bytes: ridx, x y z (f32), heading, speed, vx, vz, vy (i16),
-//           flags, drift dir, tier (u8/i8), progress (f32), lap (i8), track point (u16)
+//           flags, drift dir (u8/i8), tier + car << 2 (u8), progress (f32), lap (i8), track point (u16)
 //   oil     { k: 'oil', id, p: [x, y, z], i }         someone dropped an oil slick
 //   orb     { k: 'orb', id, p, v, i, o }              someone fired an orb (o = their kart)
 //   hz      { k: 'hz', id }                           an oil slick or orb hit a kart and is gone
@@ -30,7 +30,7 @@ export function encodeStates(list: KartState[], tMs: number): Uint8Array {
         dv.setFloat32(o + 1, s.x); dv.setFloat32(o + 5, s.y); dv.setFloat32(o + 9, s.z);
         dv.setInt16(o + 13, i16(wrapAng(s.h), 10000));
         dv.setInt16(o + 15, i16(s.speed, 100)); dv.setInt16(o + 17, i16(s.vx, 100)); dv.setInt16(o + 19, i16(s.vz, 100)); dv.setInt16(o + 21, i16(s.vy, 100));
-        dv.setUint8(o + 23, s.flags & 255); dv.setInt8(o + 24, Math.sign(s.driftDir)); dv.setUint8(o + 25, s.tier & 255);
+        dv.setUint8(o + 23, s.flags & 255); dv.setInt8(o + 24, Math.sign(s.driftDir)); dv.setUint8(o + 25, (s.tier & 3) | (((s.car ?? 0) & 63) << 2));
         dv.setFloat32(o + 26, s.progress); dv.setInt8(o + 30, Math.max(-128, Math.min(127, s.lap))); dv.setUint16(o + 31, s.idx);
     }
     return new Uint8Array(buf);
@@ -48,7 +48,7 @@ export function decodeStates(u: Uint8Array): KartState[] | null {
             ridx: dv.getUint8(o), t,
             x: dv.getFloat32(o + 1), y: dv.getFloat32(o + 5), z: dv.getFloat32(o + 9),
             h: dv.getInt16(o + 13) / 10000, speed: dv.getInt16(o + 15) / 100, vx: dv.getInt16(o + 17) / 100, vz: dv.getInt16(o + 19) / 100, vy: dv.getInt16(o + 21) / 100,
-            flags: dv.getUint8(o + 23), driftDir: dv.getInt8(o + 24), tier: dv.getUint8(o + 25),
+            flags: dv.getUint8(o + 23), driftDir: dv.getInt8(o + 24), tier: dv.getUint8(o + 25) & 3, car: dv.getUint8(o + 25) >> 2,
             progress: dv.getFloat32(o + 26), lap: dv.getInt8(o + 30), idx: dv.getUint16(o + 31),
         });
     }

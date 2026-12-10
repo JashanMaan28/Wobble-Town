@@ -1,7 +1,10 @@
 // A Wobble Kart match: its own scene (track, lights, sky, karts), the chase camera, your controls, the
 // network (your kart's state 30 times a second, events reliable), and the HUD feed. One class runs all four
 // ways: alone against bots, online as the sim (it also drives the bots and closes the race), online as a
-// player, and watching (draws everything, sends nothing).
+// player, and watching (draws everything, sends nothing). Each racer drives a car (cars.ts): yours comes from your
+// garage (garage.ts, kept with ctx.save), the bots' from the roster, everyone else's from their state frames. The
+// garage screen opens on the grid when racing alone (the lights wait) and on the results card; a finished race pays
+// kart coins.
 
 import * as THREE from 'three';
 import { Sky, fixAvatar, nameTag, disposeSprite, type AvatarConfig, type Engine, type QualitySpec, type QualityTier, type Scene, type TouchButton } from '../../engine';
@@ -12,18 +15,21 @@ import type { Cheat, MatchContext } from '../types';
 import { botInput } from './bots';
 import { KartAudio } from './audio';
 import {
-    COUNTDOWN, CURB, ITEMS, KN, KTHEME, KX, KZ, LAST_CALL, LOAD_GRACE, RESULTS_DELAY, RESULTS_HOLD, ROAD, SPEED_NAME, TIER_COL, TRACK_LIGHT,
+    COUNTDOWN, ITEMS, KN, KTHEME, KX, KZ, LAST_CALL, LOAD_GRACE, RESULTS_DELAY, RESULTS_HOLD, SPEED_NAME, SURFACE, TIER_COL, TRACK_LIGHT,
     isTrack, kTime, ordinal, type DiffId, type SpeedId, type TrackId,
 } from './constants';
 import { KartFx } from './fx';
 import { pickItem } from './items';
 import { buildKartModel, disposeKartModel, type KartModel } from './models';
+import { CARS, CAR_IDS, carBars, carById, type CarId } from './cars';
+import { loadCarModels } from './carModels';
+import { SAVE_KEY, addCoins, buyCar, parseGarage, raceEarnings, resolveCar, saveGarage, selectCar, type Garage } from './garage';
 import { decodeStates, encodeStates, parseMsg, r2, v3, type KartMsg } from './net';
 import { NO_INPUT, Race, type KartInput, type Racer, type RaceHooks, type RaceSound } from './race';
 import { RemoteKart, stateOf } from './remote';
 import { buildKartRoster, readEntry, type KartEntry } from './roster';
 import { buildScenery, type Scenery } from './scenery';
-import { initialHud, kartHud, type KartResults, type MapDot } from './store';
+import { initialHud, kartHud, type GarageView, type KartResults, type MapDot } from './store';
 import { ICONS, svgIcon } from '../../icons';
 import i_cam from '@phosphor-icons/core/fill/video-camera-fill.svg?raw';
 import i_drift from '@phosphor-icons/core/fill/tire-fill.svg?raw';
@@ -110,6 +116,14 @@ export class KartMatch implements Scene {
     private lastScreech = 0;
     // admin powers that stay on (see cheats())
     private cheat = { boost: false, items: false, armor: false, ghost: false, freeze: false };
+    /** an admin power was used this race: it pays nothing */
+    private cheated = false;
+    // the garage: my coins and cars, the lobby's car pick, whether its screen is open
+    private garage: Garage;
+    private carPick: Json | undefined;
+    private garageOpen = false;
+    private garageNote = '';
+    private disposed = false;
 
     constructor(readonly ctx: MatchContext) {
         this.cfg = readCfg(ctx.cfg);
@@ -117,6 +131,10 @@ export class KartMatch implements Scene {
         this.entries = ctx.roster.map(readEntry);
         const mine = this.entries.find((e) => e.id === ctx.me && !e.bot);
         this.autoGas = !!(mine?.pick && (mine.pick as Record<string, Json>).autoGas === true);
+        // my car: the lobby's pick if I own it, else my garage's
+        this.garage = ctx.watching ? parseGarage(null) : parseGarage(ctx.load(SAVE_KEY));
+        this.carPick = (mine?.pick as Record<string, Json> | undefined)?.car;
+        if (mine && !ctx.watching) mine.car = resolveCar(this.garage, this.carPick);
         const L = TRACK_LIGHT[this.track.def.theme];
         this.fog = new THREE.Fog(L.fog, L.near, L.far);
         this.scene.fog = this.fog;
@@ -142,7 +160,7 @@ export class KartMatch implements Scene {
         this.entries.forEach((e) => {
             const human = !e.bot, mine = human && e.id === ctx.me && !watching;
             const local = mine || (!human && sim);
-            const k = race.addRacer({ id: e.id, name: String(e.name || 'Racer').slice(0, 24), color: e.color, human, mine, local, skill: e.skill, charge: e.charge, items: e.items });
+            const k = race.addRacer({ id: e.id, name: String(e.name || 'Racer').slice(0, 24), color: e.color, human, mine, local, skill: e.skill, charge: e.charge, items: e.items, car: e.car });
             if (!local) k.remote = new RemoteKart();
         });
         race.focus = race.me ?? race.racers.find((k) => k.human) ?? race.racers[0];
@@ -152,13 +170,7 @@ export class KartMatch implements Scene {
 
     private buildKarts(): void {
         for (const v of this.views) this.disposeView(v);
-        this.views = this.race.racers.map((k, s) => {
-            const m = buildKartModel(k.color, this.avatarFor(k), String(s + 1), this.scene);
-            let tag: THREE.Sprite | null = null;
-            if (!k.mine) { tag = nameTag(k.name); tag.scale.set(7, 0.88, 1); tag.position.y = 6.6; m.root.add(tag); }
-            m.root.position.copy(k.pos); m.root.rotation.y = k.h;
-            return { m, tag, steerVis: 0, lean: 0, spinVis: 0, wheelRot: 0, prevH: k.h, lastPos: k.pos.clone(), lastH: k.h, curPos: k.pos.clone(), curH: k.h };
-        });
+        this.views = this.race.racers.map((k) => this.makeView(k));
         if (this.track.def.theme === 'neon') {
             // real headlights so the road ahead lights up as you drive
             this.headlight ??= new THREE.SpotLight('#dfe8ff', 420, 110, 0.55, 0.6, 1.6);
@@ -166,6 +178,31 @@ export class KartMatch implements Scene {
             this.attachHeadlight();
         }
         const pk = this.focus; this.cam.pos.copy(pk.pos).add(new V3(Math.sin(pk.h) * 20, 8, Math.cos(pk.h) * 20));
+    }
+
+    private makeView(k: Racer): View {
+        const m = buildKartModel(k.color, this.avatarFor(k), String(k.ridx + 1), this.scene, k.car);
+        let tag: THREE.Sprite | null = null;
+        if (!k.mine) { tag = nameTag(k.name); tag.scale.set(7, 0.88, 1); tag.position.y = k.car === 'monster' ? 9 : 6.6; m.root.add(tag); }
+        m.root.position.copy(k.pos); m.root.rotation.y = k.h;
+        return { m, tag, steerVis: 0, lean: 0, spinVis: 0, wheelRot: 0, prevH: k.h, lastPos: k.pos.clone(), lastH: k.h, curPos: k.pos.clone(), curH: k.h };
+    }
+
+    /** draw racer k again (its car changed, or the car models arrived), keeping where it's drawn */
+    private rebuildView(k: Racer): void {
+        const old = this.views[k.ridx]; if (!old) return;
+        const v = this.makeView(k);
+        v.lastPos.copy(old.lastPos); v.curPos.copy(old.curPos); v.lastH = old.lastH; v.curH = old.curH; v.wheelRot = old.wheelRot;
+        v.m.root.position.copy(old.m.root.position); v.m.root.rotation.y = old.m.root.rotation.y; v.m.root.visible = old.m.root.visible;
+        this.disposeView(old);
+        this.views[k.ridx] = v;
+        if (k === this.focus) this.attachHeadlight();
+    }
+
+    /** every kart whose drawing doesn't show its car yet (the models just arrived, or a car changed) */
+    private refreshCars(): void {
+        if (this.disposed || !this.built) return;
+        for (const k of this.race.racers) { const v = this.views[k.ridx]; if (v && v.m.car !== k.car) this.rebuildView(k); }
     }
 
     private attachHeadlight(): void {
@@ -198,6 +235,8 @@ export class KartMatch implements Scene {
             this.audio = new KartAudio(engine.sound);
             this.makeEnv(engine.renderer);
             this.buildKarts();
+            // the cars' models: until they arrive, every car is drawn as the kart
+            void loadCarModels().then(() => this.refreshCars());
         }
         this.bindInput();
         kartHud.setState({ ...initialHud(), on: true, watching: this.ctx.watching, map: this.scenery!.map, touch: engine.input.touch.visible,
@@ -205,7 +244,10 @@ export class KartMatch implements Scene {
             lights: 0, lap: `LAP 1/${this.cfg.laps}`, cam: 'Chase',
             onAgain: this.online ? null : () => this.again(),
             onTown: () => this.toTown(),
-            onNext: (d) => this.switchFollow(d) });
+            onNext: (d) => this.switchFollow(d),
+            onGarage: (open) => this.openGarage(open),
+            onBuy: (id) => this.buy(id),
+            onDrive: (id) => this.drive(id) });
     }
 
     exit(): void { this.unbindInput(); this.audio?.dispose(); }
@@ -260,7 +302,8 @@ export class KartMatch implements Scene {
         inp.bind('kLeft', ['KeyA', 'ArrowLeft']); inp.bind('kRight', ['KeyD', 'ArrowRight']);
         inp.bind('kDrift', ['Space']); inp.bind('kItem', ['ShiftLeft', 'ShiftRight', 'KeyE', 'KeyX']);
         inp.bind('kLook', ['KeyQ']); inp.bind('kReset', ['KeyR']);
-        inp.bind('wCam', ['KeyV', 'KeyC']); inp.bind('kAgain', ['Enter', 'NumpadEnter']);
+        inp.bind('wCam', ['KeyV', 'KeyC']); inp.bind('kAgain', ['Enter', 'NumpadEnter']); inp.bind('kGarage', ['KeyG']);
+        this.offs.push(inp.onPress('kGarage', () => this.openGarage(!this.garageOpen)));
         // the results card: Enter races again (alone)
         this.offs.push(inp.onPress('kAgain', () => { const r = kartHud.getState().results; if (r?.again) this.again(); }));
         inp.wantLock = false;
@@ -284,7 +327,7 @@ export class KartMatch implements Scene {
 
     private unbindInput(): void {
         const inp = this.engine?.input; if (!inp) return;
-        for (const a of ['kGas', 'kBrake', 'kLeft', 'kRight', 'kDrift', 'kItem', 'kLook', 'kReset', 'wCam', 'kAgain']) inp.unbind(a);
+        for (const a of ['kGas', 'kBrake', 'kLeft', 'kRight', 'kDrift', 'kItem', 'kLook', 'kReset', 'wCam', 'kAgain', 'kGarage']) inp.unbind(a);
         for (const b of this.buttons) b.remove();
         this.buttons = [];
         for (const b of ['jump', 'sprint', 'zoomIn', 'zoomOut']) inp.touch.showBuiltIn(b, true);
@@ -320,6 +363,8 @@ export class KartMatch implements Scene {
         this.simT += dt;
         // where each kart was drawn at the last step, for drawing between steps
         for (const v of this.views) { v.lastPos.copy(v.curPos); v.lastH = v.curH; }
+        // alone, the lights wait while the garage is open on the grid
+        if (this.garageOpen && !this.online && race.phase === 'countdown') return;
         // online, everyone's clock is the server's: the countdown and race time agree on every screen
         if (this.online && ctx.room) {
             const el = this.elapsed();
@@ -499,6 +544,9 @@ export class KartMatch implements Scene {
                 if (k.human ? k.id !== from : from !== this.ctx.simId()) continue;   // only a kart's own driver moves it, and the sim the bots
                 if (!k.remote.last) { k.pos.set(s.x, s.y, s.z); k.h = s.h; const v = this.views[k.ridx]; if (v) { v.curPos.copy(k.pos); v.lastPos.copy(k.pos); v.curH = v.lastH = k.h; } }
                 k.remote.push(s, now, from);
+                // the car it really drives (a player's garage, or the sim's bots)
+                const car = s.car !== undefined ? CAR_IDS[s.car] : undefined;
+                if (car && car !== k.car) { race.setCar(k, car); this.rebuildView(k); }
             }
             return;
         }
@@ -595,7 +643,7 @@ export class KartMatch implements Scene {
             res = {
                 title: win ? `${win.name} WINS` : 'RACE OVER', sub: `${this.track.def.name} · ${this.cfg.laps} laps` + (!race.racers.some((k) => k.finished && !k.left) ? ' · everyone left the race' : ''),
                 rows: rows.map((k, i) => ({ n: i + 1, img: img(k), name: k.name, time: t(k, i), me: false, human: k.human, color: k.color })),
-                again: false, back: this.over ? Math.ceil(this.overT) : null, watch: true,
+                again: false, back: this.over ? Math.ceil(this.overT) : null, watch: true, earn: null,
             };
         } else {
             const place = rows.indexOf(P) + 1, pt = est(P);
@@ -603,15 +651,87 @@ export class KartMatch implements Scene {
                 title: place === 1 ? '1st PLACE!' : `${place}${ordinal(place)} PLACE`,
                 sub: `${this.track.def.name} · ` + (place === 1 ? `you won in ${kTime(pt)}!` : `${win.name} won · your time ${kTime(pt)}`) + (P.laps.length ? ` · best lap ${kTime(Math.min(...P.laps))}` : ''),
                 rows: rows.map((k, i) => ({ n: i + 1, img: img(k), name: k.name, time: k.left ? 'left' : i === 0 ? kTime(est(k)) : '+' + (est(k) - est(win)).toFixed(3), me: k === P, human: k.human, color: k.color })),
-                again: !this.online, back: this.over ? Math.ceil(this.overT) : null, watch: false,
+                again: !this.online, back: this.over ? Math.ceil(this.overT) : null, watch: false, earn: null,
             };
             if (!this.statted) {
                 this.statted = true;
                 if (place === 1) ctx.stats({ wins: 1, w_kart: 1 });
+                this.payout = this.pay(P, place);
             }
+            res.earn = this.payout;
         }
         if (!this.resultsShown) { this.resultsShown = true; if (!P) this.engine.sound.spawn(); }
         kartHud.setState({ results: res });
+    }
+
+    /** what this race paid me (worked out once, when my results first show) */
+    private payout: KartResults['earn'] = null;
+
+    /** coins for my place: finishing pays in full, a race closed before I got round pays half; admin powers pay nothing */
+    private pay(P: Racer, place: number): KartResults['earn'] {
+        const race = this.race, humans = race.racers.filter((k) => k.human && !k.left).length;
+        if (this.cheated) return { coins: 0, total: this.garage.coins, note: 'Admin powers were on: no coins this race' };
+        const full = raceEarnings({ lapLen: this.track.len, laps: race.laps, place, racers: race.racers.length, humans: Math.max(1, humans), diff: this.cfg.diff });
+        const done = P.finished && !P.left && P.finishT < 9000, coins = done ? full : Math.max(1, Math.round(full / 2));
+        this.garage = addCoins(this.garage, coins);
+        this.ctx.save(SAVE_KEY, saveGarage(this.garage));
+        const note = !done ? 'Half pay: the race closed before you finished' : humans <= 1 ? 'Racing only bots pays 40%: race people online for more' : '';
+        return { coins, total: this.garage.coins, note };
+    }
+
+    // ---------- the garage ----------
+    /** the Garage button is there alone on the grid and on the results card (not while watching) */
+    private garageAllowed(): boolean {
+        if (this.ctx.watching || !this.race.me) return false;
+        return (!this.online && this.race.phase === 'countdown' && this.started) || !!kartHud.getState().results;
+    }
+
+    private garageView(): GarageView {
+        const g = this.garage;
+        return {
+            coins: g.coins, earned: g.earned, note: this.garageNote, holding: !this.online && this.race.phase === 'countdown',
+            cars: CARS.map((c) => ({ id: c.id, name: c.name, kind: c.kind, blurb: c.blurb, price: c.price, color: c.color, bars: carBars(c.stats), owned: g.owned.includes(c.id), driving: (this.race.me?.car ?? g.car) === c.id })),
+        };
+    }
+
+    private openGarage(open: boolean): void {
+        if (open && !this.garageAllowed()) return;
+        if (open === this.garageOpen) return;
+        this.garageOpen = open; this.garageNote = '';
+        this.engine?.sound.click();
+        kartHud.setState({ garage: open ? this.garageView() : null });
+    }
+
+    private buy(id: CarId): void {
+        if (!this.garageOpen) return;
+        const r = buyCar(this.garage, id), c = carById(id);
+        if (r.ok) {
+            this.garage = r.g; this.ctx.save(SAVE_KEY, saveGarage(this.garage));
+            this.garageNote = `${c.name} is yours!`;
+            this.engine?.sound.win();
+            this.useCar(c.id);
+        } else {
+            this.garageNote = r.why === 'coins' ? `${c.name} needs ${c.price - this.garage.coins} more coins` : r.why === 'owned' ? `You already have the ${c.name}` : '';
+            this.engine?.sound.click();
+        }
+        kartHud.setState({ garage: this.garageView() });
+    }
+
+    private drive(id: CarId): void {
+        if (!this.garageOpen || !this.garage.owned.includes(id)) return;
+        this.garage = selectCar(this.garage, id); this.ctx.save(SAVE_KEY, saveGarage(this.garage));
+        this.garageNote = `Driving the ${carById(id).name}`;
+        this.engine?.sound.click();
+        this.useCar(id);
+        kartHud.setState({ garage: this.garageView() });
+    }
+
+    /** from now on I drive this car: at once if I'm alone on the grid, else from the next race */
+    private useCar(id: CarId): void {
+        this.carPick = 'garage';
+        const e = this.entries.find((x) => !x.bot && x.id === this.ctx.me); if (e) e.car = id;
+        const me = this.race.me;
+        if (me && !this.online && this.race.phase === 'countdown' && me.car !== id) { this.race.setCar(me, id); this.rebuildView(me); }
     }
 
     /** solo: the same race again with a fresh grid of bots */
@@ -622,16 +742,17 @@ export class KartMatch implements Scene {
         if (me) {
             const players = [{ id: me.id, name: me.name, pick: (me.pick ?? {}) as Record<string, Json>, party: null, av: ctx.myAvatar }];
             this.entries = buildKartRoster({ cfg: ctx.cfg, players, seed: (Math.random() * 0x7fffffff) | 0 });
+            const mine = this.entries.find((e) => !e.bot); if (mine) mine.car = resolveCar(this.garage, this.carPick);
             ctx.roster.splice(0, ctx.roster.length, ...this.entries);
         }
         for (const id of this.oilMeshes.keys()) this.dropMesh(this.oilMeshes, id);
         for (const id of this.orbMeshes.keys()) this.dropMesh(this.orbMeshes, id);
         this.fx?.clear();
         this.audio?.stopMusic();
-        Object.assign(this, { resultsT: 0, resultsShown: false, statted: false, over: false, overT: 0, ended: false, lightsN: 0 });
+        Object.assign(this, { resultsT: 0, resultsShown: false, statted: false, over: false, overT: 0, ended: false, lightsN: 0, payout: null, cheated: false, garageOpen: false });
         this.newRace();
         this.setGantry(0);
-        kartHud.setState({ results: null, lights: 0, msg: null, laps: [] });
+        kartHud.setState({ results: null, lights: 0, msg: null, laps: [], garage: null });
     }
 
     private toTown(): void {
@@ -660,7 +781,7 @@ export class KartMatch implements Scene {
             m.body.scale.set(1 + k.squash * 0.12, 1 - k.squash * 0.2, 1);
             m.body.position.y = Math.sin(simT * 30 + k.idx) * 0.04 * clamp(k.speed / 60, 0, 1);
             v.wheelRot += k.speed * dt;
-            for (const w of m.wheels) { w.spin.rotation.x = v.wheelRot / w.r; if (w.front) w.piv.rotation.y = -v.steerVis * 0.4; }
+            for (const w of m.wheels) { w.spin.rotation.x = w.dir * v.wheelRot / w.r; if (w.front) w.piv.rotation.y = -v.steerVis * 0.4; }
             const boosting = k.boostT > 0;
             m.flames.forEach((f) => { f.visible = boosting || (k.drifting && k.tier > 0); f.scale.set(1, boosting ? 1.3 + Math.random() * 0.8 : 0.5 + Math.random() * 0.3, 1); f.material.color.set(boosting ? '#ffb347' : TIER_COL[k.tier]); });
             m.shield.visible = k.shieldT > 0; if (m.shield.visible) m.shield.scale.setScalar(1 + Math.sin(simT * 12) * 0.03);
@@ -674,7 +795,8 @@ export class KartMatch implements Scene {
                 this.fx.add(p, new V3((Math.random() - 0.5) * 3, 1.5 + Math.random() * 2, (Math.random() - 0.5) * 3).addScaledVector(back, 4), 0.25, 0.32, TIER_COL[k.tier], 18);
                 if (Math.random() < 0.3) this.fx.add(p, back.clone().multiplyScalar(3).add(new V3(0, 1.2, 0)), 0.5, 0.45, '#d5d8dc', -1, 1.2);
             }
-            if (Math.abs(k.lat) > CURB && Math.abs(k.speed) > 15 && !k.air && Math.random() < 0.6) this.fx.add(k.pos.clone().addScaledVector(back, 2.5).add(new V3(0, 0.5, 0)), new V3((Math.random() - 0.5) * 3, 2, (Math.random() - 0.5) * 3), 0.6, 0.8, KTHEME[T.def.theme].dust, 0, 1.4);
+            const ground = T.surfaceAt(k.idx, k.lat);
+            if (ground !== 'asphalt' && Math.abs(k.speed) > 15 && !k.air && Math.random() < (ground === T.surface ? 0.25 : 0.6)) this.fx.add(k.pos.clone().addScaledVector(back, 2.5).add(new V3(0, 0.5, 0)), new V3((Math.random() - 0.5) * 3, 2, (Math.random() - 0.5) * 3), 0.6, 0.8, ground === 'grass' ? KTHEME[T.def.theme].dust : SURFACE[ground].dust, 0, 1.4);
             if (boosting && Math.random() < 0.9) this.fx.add(k.pos.clone().addScaledVector(back, 4.6).add(new V3((Math.random() - 0.5), 1.7, 0)), back.clone().multiplyScalar(8), 0.25, 0.55, pick(['#ffb347', '#ffd23f', '#ff6a00']), 0);
         });
     }
@@ -758,7 +880,8 @@ export class KartMatch implements Scene {
         if (C.pos.y < gy) C.pos.y = gy;
         cam.position.copy(C.pos);
         // high-speed rumble + hit shake
-        const rumble = race.phase === 'race' ? Math.max(0, sk - 0.55) * 0.18 + (Math.abs(P.lat) > ROAD && !P.air ? 0.12 : 0) : 0;
+        const rough = this.track.surfaceAt(P.idx, P.lat) !== 'asphalt' && this.track.surfaceAt(P.idx, P.lat) !== this.track.surface;
+        const rumble = race.phase === 'race' ? Math.max(0, sk - 0.55) * 0.18 + ((Math.abs(P.lat) > this.track.rw[P.idx] || rough) && !P.air ? 0.12 : 0) : 0;
         const sh = C.shake + rumble;
         if (sh > 0) { cam.position.x += (Math.random() - 0.5) * sh; cam.position.y += (Math.random() - 0.5) * sh; }
         C.shake = Math.max(0, C.shake - dt * 1.8);
@@ -790,6 +913,8 @@ export class KartMatch implements Scene {
         const patch: Partial<typeof H> = {};
         const set = <K extends keyof typeof H>(k: K, v: (typeof H)[K]) => { if (H[k] !== v) patch[k] = v; };
         set('touch', this.engine.input.touch.visible);
+        set('canGarage', this.garageAllowed());
+        if (this.garageOpen && !this.garageAllowed() && !H.results) { this.garageOpen = false; patch.garage = null; }
         set('lights', race.phase === 'countdown' ? (this.started ? this.lightsN : 0) : this.lightsHideT > 0 ? 4 : -1);
         set('place', P.place);
         set('lap', `LAP ${clamp(P.lap + 1, 1, race.laps)}/${race.laps}`);
@@ -824,7 +949,7 @@ export class KartMatch implements Scene {
         const ctx = this.ctx, race = this.race, me = race.me, C = this.cheat;
         if (ctx.watching || !me) return [];
         const sim = ctx.isSim();
-        const flag = (id: keyof typeof C, label: string, hint: string): Cheat => ({ id, label, hint, on: () => C[id], act: () => { C[id] = !C[id]; } });
+        const flag = (id: keyof typeof C, label: string, hint: string): Cheat => ({ id, label, hint, on: () => C[id], act: () => { C[id] = !C[id]; this.cheated = true; } });
         const out: Cheat[] = [
             flag('boost', 'Endless boost', 'Your kart stays boosting at top speed'),
             flag('items', 'Endless items', 'A new item the moment you use one'),
@@ -867,6 +992,7 @@ export class KartMatch implements Scene {
     /** move my kart on `n` tenths of a lap, crossing the line on the way, so laps and the finish count as normal */
     private warp(n: number): void {
         const race = this.race, k = race.me, T = this.track;
+        this.cheated = true;
         if (!k || k.finished || race.phase !== 'race') return;
         // a tenth of a lap at a time always lands once inside the halfway window, which a lap needs
         const step = Math.round(KN / 10);
@@ -878,6 +1004,7 @@ export class KartMatch implements Scene {
     }
 
     dispose(): void {
+        this.disposed = true;
         this.cheat = { boost: false, items: false, armor: false, ghost: false, freeze: false };
         if (!this.ctx.watching && this.playSecs >= 30) this.ctx.stats({ mins: Math.max(1, Math.round(this.playSecs / 60)) });
         for (const off of this.offs) off();

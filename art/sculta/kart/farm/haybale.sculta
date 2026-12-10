@@ -1,0 +1,4 @@
+# Wobble Kart prop (Hayfield): a round hay bale lying on its side (axis along X), 2.4 across and 2 long, with twine.
+units("m")
+haybale__hay = revolve([(0,-1),(0.95,-1),(1.2,-0.78),(1.2,0.78),(0.95,1),(0,1)], segs=10) | rot(0,90,0) | align_z0(0) | flat() | mat("hay", color=(0.98,0.78,0.3), roughness=0.95)
+haybale__twine = [cyl(1.25,0.12,segs=10,axis=x) | move(-0.42,0,1.2), cyl(1.25,0.12,segs=10,axis=x) | move(0.42,0,1.2)] | flat() | mat("hay_twine", color=(0.72,0.48,0.2), roughness=0.9)

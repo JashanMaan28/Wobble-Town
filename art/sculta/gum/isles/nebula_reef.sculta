@@ -48,14 +48,22 @@ nebula_reef__orbring = torus(1.9, 0.1, segs=32, rings=5) | rot(20, 10, 0) | move
 
 # ---- colliders (the four big rim corals) ----
 def colat(a, r, sx, sy, sz) = box(sx, sy, sz) | move(r*cos(d2r(a)), r*sin(d2r(a)), sz/2)
-nebula_reef__col_1 = colat(35, 19.5, 2.8, 2.8, 4.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+nebula_reef__col_1 = colat(35, 19.5, 3.4, 3.4, 4.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 nebula_reef__col_2 = colat(125, 19.5, 2.6, 2.6, 3.9) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-nebula_reef__col_3 = colat(215, 19.5, 3.0, 3.0, 4.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+nebula_reef__col_3 = colat(215, 19.5, 3.6, 3.6, 4.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 nebula_reef__col_4 = colat(310, 19.5, 2.4, 2.4, 3.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 nebula_reef__col_5 = box(2.0, 2.0, 3.0) | move(25, -24.5, 3.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 nebula_reef__col_6 = box(2.0, 2.0, 3.0) | move(-25, -24.5, 0.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 nebula_reef__col_7 = box(2.2, 2.2, 3.2) | move(-25, 24.5, 4.1) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 nebula_reef__col_8 = box(2.0, 2.0, 3.0) | move(25, 24.5, 1.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+nebula_reef__col_9 = box(2.34, 2.34, 2.21) | move(20*cos(d2r(60)), 20*sin(d2r(60)), 1.10) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+nebula_reef__col_10 = box(1.80, 1.80, 1.70) | move(20.5*cos(d2r(100)), 20.5*sin(d2r(100)), 0.85) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+nebula_reef__col_11 = box(1.98, 1.98, 1.87) | move(20*cos(d2r(160)), 20*sin(d2r(160)), 0.94) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+nebula_reef__col_12 = box(2.16, 2.16, 2.04) | move(20.5*cos(d2r(240)), 20.5*sin(d2r(240)), 1.02) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+nebula_reef__col_13 = box(1.80, 1.80, 1.70) | move(20*cos(d2r(290)), 20*sin(d2r(290)), 0.85) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+nebula_reef__col_14 = box(1.62, 1.62, 1.53) | move(20.5*cos(d2r(335)), 20.5*sin(d2r(335)), 0.77) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+nebula_reef__col_15 = box(1.62, 1.62, 1.53) | move(-24, -19, -0.23) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+nebula_reef__col_16 = box(1.44, 1.44, 1.36) | move(24.5, 19, 0.68) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 
 # ---- platform: a glowing nebula puff (unit square top at Z = 0) ----
 def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]

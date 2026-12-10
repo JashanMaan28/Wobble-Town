@@ -1,10 +1,14 @@
 // The props: every kind of thing a hider can turn into. Each one is a single merged mesh with vertex colours,
-// standing on the floor and centred, built from boxes, cylinders and spheres exactly as in the old game.
-// Its size gives its health (bigger props take more hits). Built once and shared by the map, the hiders and
-// the stall in town.
+// standing on the floor and centred. The first ones (PROP_DEFS, the Knick-Knack Depot's) are built from boxes,
+// cylinders and spheres exactly as in the old game; the rest are modelled in Sculta (catalog.ts), drawn as a
+// stand-in until their model arrives (models.ts swaps it in). Its size gives its health (bigger props take more
+// hits). Built once and shared by the maps, the hiders and the stall in town.
+//
+// A match only uses its map's props: their order in the map's list is the number the netcode sends.
 
 import * as THREE from 'three';
 import { clamp } from '../../engine/math';
+import { modelProp, type ModelProp } from './catalog';
 // each prop's icon: raw SVG text for the HUD (drawn with the kit's .wk-ico), never emoji
 import p_crate from '@phosphor-icons/core/fill/package-fill.svg?raw';
 import p_box from '@phosphor-icons/core/fill/archive-fill.svg?raw';
@@ -36,6 +40,8 @@ export interface PropType {
     w: number; h: number; d: number;
     /** a hider's health as this prop */
     hp: number;
+    /** modelled in Sculta (null for the old game's props, built here) */
+    model: ModelProp | null;
 }
 
 type Parts = {
@@ -169,21 +175,68 @@ export const PROP_DEFS: readonly [string, string, string, (P: Parts) => void][] 
 /** a prop's health from its size (the old game's formula) */
 export const hpFor = (w: number, h: number, d: number): number => Math.round(clamp(16 + Math.cbrt(w * h * d) * 21, 25, 140));
 
+const BUILT = new Map<string, PropType>();
 let TYPES: PropType[] | null = null;
 let MAT: THREE.MeshStandardMaterial | null = null;
 
-/** every prop type, in PROP_DEFS order (built the first time it's asked for, then kept) */
+/** one of the old game's props, built from its parts */
+function buildDef(i: number): PropType {
+    const [id, name, icon, fn] = PROP_DEFS[i]!;
+    const P = parts(); fn(P);
+    const g = merge(P.L); g.computeBoundingBox();
+    const b = g.boundingBox!; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
+    g.computeBoundingBox(); g.computeBoundingSphere();
+    const s = new THREE.Vector3(); g.boundingBox!.getSize(s);
+    return { id, name, icon, g, w: s.x, h: s.y, d: s.z, hp: hpFor(s.x, s.y, s.z), model: null };
+}
+
+/** a modelled prop's stand-in: its shape at its size, with a band of the second colour on top */
+export function standIn(m: ModelProp): THREE.BufferGeometry {
+    const P = parts(), [w, h, d] = m.size, [shape, a, b] = m.look, band = Math.min(0.3, h * 0.12);
+    if (shape === 'box') { P.box(w, h - band, d, a, 0, (h - band) / 2, 0); P.box(w * 0.94, band, d * 0.94, b, 0, h - band / 2, 0); }
+    // the rest are made about one stud big, then stretched to the prop's size
+    else if (shape === 'cyl') { P.cyl(0.5, 0.5, 0.88, a, 0, 0.44, 0, 12); P.cyl(0.47, 0.47, 0.12, b, 0, 0.94, 0, 12); }
+    else if (shape === 'ball') { P.sph(0.5, a, 0, 0.5, 0); P.cyl(0.12, 0.12, 0.14, b, 0, 1.0, 0, 8); }
+    else { P.cone(0.5, 1, a, 0, 0.5, 0, 4); P.cyl(0.5, 0.5, 0.06, b, 0, 0.03, 0, 4); }
+    const g = merge(P.L);
+    return fitTo(g, w, h, d);
+}
+
+/** move and stretch g so it stands on y = 0, centred, exactly w by h by d */
+export function fitTo(g: THREE.BufferGeometry, w: number, h: number, d: number): THREE.BufferGeometry {
+    g.computeBoundingBox();
+    const b = g.boundingBox!, s = new THREE.Vector3(); b.getSize(s);
+    g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
+    g.scale(w / Math.max(1e-4, s.x), h / Math.max(1e-4, s.y), d / Math.max(1e-4, s.z));
+    g.computeBoundingBox(); g.computeBoundingSphere();
+    return g;
+}
+
+/** a prop type by id (built the first time it's asked for, then kept); throws for an unknown id */
+export function propType(id: string): PropType {
+    let T = BUILT.get(id);
+    if (T) return T;
+    const i = PROP_DEFS.findIndex((d) => d[0] === id);
+    if (i >= 0) T = buildDef(i);
+    else {
+        const m = modelProp(id);
+        if (!m) throw new Error('prop hunt: no prop ' + id);
+        const [w, h, d] = m.size;
+        T = { id, name: m.name, icon: m.icon, g: standIn(m), w, h, d, hp: hpFor(w, h, d), model: m };
+    }
+    BUILT.set(id, T);
+    return T;
+}
+
+/** the types for a list of ids, in that order (a map's props) */
+export const typesFor = (ids: readonly string[]): PropType[] => ids.map(propType);
+
+/** is this a prop id (the old game's or a modelled one)? */
+export const isPropId = (id: string): boolean => PROP_DEFS.some((d) => d[0] === id) || !!modelProp(id);
+
+/** every one of the old game's prop types, in PROP_DEFS order (the depot's list, and the stall's) */
 export function propTypes(): PropType[] {
-    if (TYPES) return TYPES;
-    TYPES = PROP_DEFS.map(([id, name, icon, fn]) => {
-        const P = parts(); fn(P);
-        const g = merge(P.L); g.computeBoundingBox();
-        const b = g.boundingBox!; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
-        g.computeBoundingBox(); g.computeBoundingSphere();
-        const s = new THREE.Vector3(); g.boundingBox!.getSize(s);
-        return { id, name, icon, g, w: s.x, h: s.y, d: s.z, hp: hpFor(s.x, s.y, s.z) };
-    });
-    return TYPES;
+    return TYPES ??= PROP_DEFS.map((d) => propType(d[0]));
 }
 
 /** the material every prop shares (vertex colours) */
@@ -191,12 +244,12 @@ export function propMaterial(): THREE.MeshStandardMaterial {
     return MAT ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.02 });
 }
 
-/** a type's index by id */
+/** a type's index by id in the old game's list (propTypes()) */
 export const typeIndex = (id: string): number => PROP_DEFS.findIndex((d) => d[0] === id);
 
-/** one prop as its own mesh */
-export function propMesh(t: number): THREE.Mesh {
-    const m = new THREE.Mesh(propTypes()[t]!.g, propMaterial());
+/** one prop as its own mesh: t is an index into `types` (the old game's list by default) */
+export function propMesh(t: number, types: readonly PropType[] = propTypes()): THREE.Mesh {
+    const m = new THREE.Mesh(types[t]!.g, propMaterial());
     m.castShadow = true; m.receiveShadow = true;
     return m;
 }

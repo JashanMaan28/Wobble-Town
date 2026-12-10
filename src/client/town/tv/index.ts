@@ -1,7 +1,7 @@
 // Wobble TV: a big TV at the Jelly Bar at the back of the Bluff Café showing CPU vs CPU matches, as the old game had
-// it. CH 1 is a real Wobbly Soccer match playing itself, CH 2 and CH 3 are little broadcast studios (Wobble Brawl
-// fighters on a floating stage, Wobble Kart racers on a circuit), CH 4 is the live board of matches people are
-// playing. E at the TV watches it up close (A / D change the channel there); on the sofa E changes the channel and F
+// it. CH 1 is a real Wobbly Soccer match playing itself, CH 2 is a little broadcast studio (Wobble Kart racers on a
+// circuit; the Wobble Brawl studio is off the air while Brawl is shelved), CH 3 is the live board of matches people
+// are playing. E at the TV watches it up close (A / D change the channel there); on the sofa E changes the channel and F
 // (or the TV button on touch) watches up close. The channel you watched last is remembered.
 //
 // This file is in the main bundle and stays small: the furniture (built with the town), the gate that decides

@@ -667,6 +667,7 @@ export class World extends DurableObject<Env> {
 
     private roomJoin(p: Player, m: Msg): void {
         const g = m.g; if (!isGameId(g)) return;
+        if (GAMES[g].shelved) { this.send(p, { t: 'rerr', e: 'That game is not available right now' }); return; }
         const info = GAMES[g];
         const want = typeof m.room === 'string' ? str(m.room, 12) : '';
         const cur = this.roomIdx.get(p.id) ?? null;

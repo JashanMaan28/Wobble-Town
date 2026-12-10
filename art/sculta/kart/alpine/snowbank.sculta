@@ -1,0 +1,6 @@
+# Wobble Kart prop (Summit): a low lumpy snow drift 6 long along X, about 2.4 deep and 1.2 tall.
+units("m")
+_a = sphere(1.6,segs=12,rings=8) | scale(1.2,0.75,0.6) | move(-1.2,0,0.1)
+_b = sphere(1.4,segs=12,rings=8) | scale(1.1,0.8,0.75) | move(1.0,0.1,0.1)
+_c = sphere(1.0,segs=10,rings=6) | scale(1.2,0.9,0.6) | move(-0.1,-0.2,0.35)
+snowbank__snow = union([_a,_b,_c]) | scale(1.09,1,1) | remesh(0.25) | bisect(normal=(0,0,-1), offset=0) | decimate(faces=75) | flat() | vcolor(low=(0.8,0.86,0.96), high=(1,1,1), axis=z, ao=0.4) | mat("snow", color=(0.97,0.98,1.0), roughness=0.7)

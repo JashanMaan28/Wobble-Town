@@ -1,5 +1,5 @@
 // One Wobble Beds match on screen: its own scene (the islands in the theme's light), the block world's chunk
-// meshes, beds, generators and shopkeepers, everyone's character, the first-person hand, the keys, mouse and
+// meshes, the map's backdrop (decor.ts), beds, generators and shopkeepers, everyone's character, the first-person hand, the keys, mouse and
 // touch buttons, the cameras (first person, V for third person, the death orbit, flying about once you're
 // out, watching), the network glue and the HUD store. The rules are in game.ts.
 //
@@ -18,7 +18,8 @@ import { BedsGame, noCheats, noInput, type CheatFlags, type Ent, type Hooks, typ
 import { applyWorld, isWorldSnap } from './grid';
 import { animGen, avatarFor, bedMesh, disposeGen, disposeGroup, genLook, projMesh, shopkeeper, tntMesh, type GenLook } from './looks';
 import { MID, THEMES } from './map';
-import { ChunkMeshes, makeAtlas, makeCrackTex } from './mesher';
+import { ChunkMeshes, makeAtlases, makeCrackTex } from './mesher';
+import { loadDecor, type Decor } from './decor';
 import { decodeState, encodeState, isState } from './netcode';
 import { dirOf, ray } from './physics';
 import { buildRoster, normCfg, themeOf, type BedsCfg } from './roster';
@@ -65,6 +66,9 @@ export class BedsMatch implements Scene {
     /** everything in block units: the world, beds, generators, effects (scaled by BS) */
     readonly world = new THREE.Group();
     private atlas: THREE.CanvasTexture | null = null;
+    /** what glows in the atlas (magma, glowstone) */
+    private glowTex: THREE.CanvasTexture | null = null;
+    private decor: Decor | null = null;
     private mats: { solid: THREE.MeshLambertMaterial; glass: THREE.MeshLambertMaterial; crack: THREE.MeshBasicMaterial; line: THREE.LineBasicMaterial } | null = null;
     chunks: ChunkMeshes | null = null;
     fx: BedsFx | null = null;
@@ -186,10 +190,10 @@ export class BedsMatch implements Scene {
         const low = engine.quality === 'low';
         this.sky = new Sky(this.scene);
         this.applyLight();
-        try { this.atlas = makeAtlas(); } catch { this.atlas = null; }
+        try { const a = makeAtlases(); this.atlas = a.atlas; this.glowTex = a.glow; } catch { this.atlas = this.glowTex = null; }
         const atlas = this.atlas ?? new THREE.Texture();
         this.mats = {
-            solid: new THREE.MeshLambertMaterial({ map: atlas, vertexColors: true }),
+            solid: new THREE.MeshLambertMaterial({ map: atlas, vertexColors: true, ...(this.glowTex ? { emissive: '#ffffff', emissiveMap: this.glowTex } : {}) }),
             glass: new THREE.MeshLambertMaterial({ map: atlas, vertexColors: true, transparent: true, depthWrite: false }),
             crack: new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }),
             line: new THREE.LineBasicMaterial({ color: '#111111', transparent: true, opacity: 0.6 }),
@@ -212,6 +216,7 @@ export class BedsMatch implements Scene {
         this.chunks.shadows = !!this.engine?.spec.shadows;
         this.world.add(this.chunks.group);
         this.chunks.all();
+        this.decor = loadDecor(G.theme, this.world);
         this.fx = new BedsFx(this.world, G.grid);
         this.fx.low = low;
         for (const T of G.teams) { const b = bedMesh(T); this.world.add(b); this.beds.set(T.t, b); }
@@ -230,6 +235,7 @@ export class BedsMatch implements Scene {
         for (const m of this.projMeshes.values()) disposeGroup(m); this.projMeshes.clear();
         for (const t of this.tntMeshes.values()) disposeGroup(t.g); this.tntMeshes.clear();
         this.fx?.dispose(); this.fx = null;
+        this.decor?.dispose(); this.decor = null;
         if (this.chunks) { this.chunks.dispose(); this.chunks.group.removeFromParent(); this.chunks = null; }
         if (this.hl) { this.hl.removeFromParent(); this.hl.geometry.dispose(); this.hl = null; }
         if (this.crack) { this.crack.removeFromParent(); this.crack.geometry.dispose(); this.crack = null; }
@@ -478,6 +484,7 @@ export class BedsMatch implements Scene {
         for (const v of this.views) { v.hide = !!me && v.e === me && !this.third; v.draw(dt, this.time, alpha); }
         for (const c of this.npcs) { c.body.vx = c.body.vz = 0; c.body.grounded = true; c.animate(dt, this.time, 1); }
         for (let n = 0; n < G.gens.length; n++) animGen(G.gens[n]!, this.genLooks[n]!, this.time);
+        if (!this.still) this.decor?.update(this.time);
         this.syncBeds(); this.syncFlying(dt);
         this.chunks?.flush(G.state === 'intro' ? Infinity : 8);
         this.fx?.step(dt);
@@ -775,6 +782,7 @@ export class BedsMatch implements Scene {
         this.sky?.dispose(); this.sky = null;
         if (this.mats) { this.mats.solid.dispose(); this.mats.glass.dispose(); this.mats.crack.map?.dispose(); this.mats.crack.dispose(); this.mats.line.dispose(); this.mats = null; }
         this.atlas?.dispose(); this.atlas = null;
+        this.glowTex?.dispose(); this.glowTex = null;
         this.sun.shadow.map?.dispose();
         this.scene.onAfterRender = () => {};
         resetBedsHud();

@@ -106,6 +106,16 @@
 .cachips .wk-chip.is-off { pointer-events: auto; }
 .cabr { display: inline-block; border-radius: 50%; background: var(--wk-ink); flex: none; }
 .cabr.b0 { width: 6px; height: 6px; } .cabr.b1 { width: 10px; height: 10px; } .cabr.b2 { width: 14px; height: 14px; }
+/* copy the wall next to me, beside your colour */
+.camo-cur .camo-near { margin-left: auto; flex: none; min-height: 34px; padding: 2px 12px; font-size: 13px; gap: 4px; }
+.camo-cur .camo-near kbd { min-width: 16px; height: 16px; font-size: 10px; margin: 0 -4px 0 4px; box-shadow: none; }
+/* one click paints a whole part: big buttons, each with a dab of the brush colour */
+.camo-parts { display: grid; grid-template-columns: auto repeat(6, minmax(0, 1fr)); gap: 6px; align-items: center; padding-top: 4px; border-top: 2px dashed var(--wk-paper-3); }
+.camo-parts > span { min-width: 70px; font: 700 var(--wk-fs-xs)/1 var(--wk-font); letter-spacing: 1px; text-transform: uppercase; color: var(--wk-ink-2); }
+.camo-parts .wk-chip { min-height: 36px; padding: 2px 8px; margin: 0; font-size: 13px; gap: 5px; justify-content: center; white-space: nowrap; }
+.camo-parts .wk-chip kbd { min-width: 16px; height: 16px; font-size: 10px; margin: 0 2px 0 -2px; box-shadow: none; }
+.camo-parts .wk-chip.is-off { pointer-events: auto; opacity: 0.5; }
+.capot { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--wk-ink); }
 
 /* ---------- hints, the mirror tip, prompts ---------- */
 .camo-hint { position: absolute; left: var(--camo-l); bottom: var(--camo-b); max-width: 226px; padding: 8px 12px; font-size: 13px; font-weight: 600; line-height: 1.75;
@@ -191,7 +201,12 @@
 .camo-paint.touch .camo-pre button.on, .camo-paint.touch .camo-sw button.on { transform: scale(0.92); }
 .camo-paint.touch .camo-sw .caem { display: none; }
 .camo-paint.touch .camo-sw:empty { display: none; }
-.camo-paint.touch .cachips:nth-of-type(n+3) { display: none; }
+.camo-paint.touch .camo-bodyrow, .camo-paint.touch .camo-poserow { display: none; }
+.camo-paint.touch .camo-cur { flex-direction: row; flex-wrap: wrap; }
+.camo-paint.touch .camo-near { min-height: 44px; font-size: 14px; }
+.camo-paint.touch .camo-parts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.camo-paint.touch .camo-parts > span { display: none; }
+.camo-paint.touch .camo-parts .wk-chip { min-height: 46px; font-size: 14px; }
 .camo-paint.touch .cachips > span { min-width: 44px; font-size: 10px; }
 .camo-paint.touch .cachips .wk-chip { min-height: 44px; padding: 2px 14px; font-size: 14px; }
 .camo-hud.touch .camo-list:not(.open) div { display: none; }

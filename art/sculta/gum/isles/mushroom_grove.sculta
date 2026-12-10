@@ -52,6 +52,11 @@ mushroom_grove__col_8 = colat(75, 21.5, 1.8, 1.8, 2.3) | mat("collider", color=(
 mushroom_grove__col_9 = colat(205, 22, 1.9, 1.9, 2.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 mushroom_grove__col_10 = colat(290, 22, 1.7, 1.7, 2.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 mushroom_grove__col_11 = colat(135, 22, 1.6, 1.6, 2.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+mushroom_grove__col_12 = colat(31, 22.3, 1.9, 1.9, 2.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+mushroom_grove__col_13 = colat(256, 20.5, 1.7, 1.7, 1.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+mushroom_grove__col_14 = colat(80, 22.5, 1.5, 1.5, 1.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+mushroom_grove__col_15 = colat(199, 22.8, 1.3, 1.3, 1.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+mushroom_grove__col_16 = colat(340, 22, 1.6, 1.6, 1.9) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 
 # ---- platform: a bouncy mushroom cap (unit square top at Z = 0) ----
 def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]

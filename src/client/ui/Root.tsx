@@ -23,6 +23,7 @@ import { casinoStore } from '../state/casino';
 
 const CasinoLayer = lazy(() => import('./casino/Casino'));
 import { WobuxInfo } from './common/Wobux';
+import { DailyPopup } from './phone/Phone';
 
 /** kicked or banned */
 function Boot() {
@@ -70,6 +71,7 @@ export function Root() {
             {menu && <Menu />}
             {inspect && !title && <Inspect />}
             {wobux && !(title && !menu) && <WobuxInfo />}
+            {!title && !bare && phase === 'town' && <DailyPopup />}
             {admin === 'login' && <AdminLogin />}
             {admin === 'panel' && <AdminPanel />}
             {tour !== null && !title && <Tour />}

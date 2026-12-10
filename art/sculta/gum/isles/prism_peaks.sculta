@@ -36,11 +36,11 @@ prism_peaks__shards = [shard(60, 24, 12.5, 1.0), shard(120, 24, 13.5, 0.9), shar
 
 # ---- colliders (the five point clusters) ----
 def colat(a, r, sx, sy, sz) = box(sx, sy, sz) | move(r*cos(d2r(a)), r*sin(d2r(a)), sz/2)
-prism_peaks__col_1 = colat(60, 24, 5.6, 5.6, 9.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-prism_peaks__col_2 = colat(120, 24, 5.8, 5.8, 9.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+prism_peaks__col_1 = colat(60, 24, 6.8, 6.8, 9.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+prism_peaks__col_2 = colat(120, 24, 7.0, 7.0, 9.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 prism_peaks__col_3 = colat(180, 25.6, 3.6, 3.6, 5.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-prism_peaks__col_4 = colat(240, 24, 5.6, 5.6, 9.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
-prism_peaks__col_5 = colat(300, 24, 5.6, 5.6, 9.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+prism_peaks__col_4 = colat(240, 24, 6.8, 6.8, 9.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+prism_peaks__col_5 = colat(300, 24, 6.8, 6.8, 9.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
 
 # ---- platform: a crystal slab (unit square top at Z = 0) ----
 def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]

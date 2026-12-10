@@ -1,0 +1,11 @@
+# cheese: a wheel of yellow cheese with a slice cut out. Prop Hunt, market; 1.4 wide, 0.7 tall, 1.4 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+cheese__cheese = cyl(0.7,0.7,segs=16) | align_z0(0) | move(0,0,0) | cut(box(0.8,0.8,0.8) | align_z0(-0.05) | move(0.4,-0.4,0))
+  | smooth(40) | mat("cheese", color=(1,0.8,0.25), roughness=0.6)
+cheese__rind = cyl(0.71,0.12,segs=16) | align_z0(0) | move(0,0,0) | cut(box(0.8,0.8,0.8) | align_z0(-0.05) | move(0.4,-0.4,0))
+  | smooth(40) | mat("red", color=(0.9,0.22,0.22), roughness=0.45)
+cheese__holes = sphere(0.08,segs=6,rings=3) | move(0.25,-0.02,0.4)
+  | add(sphere(0.06,segs=6,rings=3) | move(0.02,-0.3,0.25))
+  | add(sphere(0.07,segs=6,rings=3) | move(-0.3,0.2,0.7))
+  | smooth(40) | mat("orange", color=(1,0.55,0.12), roughness=0.5)

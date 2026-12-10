@@ -5,6 +5,7 @@
 // is kept as an offset that melts away over a few frames, so the kart glides instead of snapping.
 
 import { angDiff, clamp } from '../../engine/math';
+import { CAR_IDS } from './cars';
 import type { Racer } from './race';
 import type { Track } from './track';
 
@@ -19,6 +20,8 @@ export interface KartState {
     flags: number;
     driftDir: number; tier: number;
     progress: number; lap: number; idx: number;
+    /** the car it drives: its place in CARS (cars.ts) */
+    car?: number;
 }
 
 export const F_AIR = 1, F_DRIFT = 2, F_BOOST = 4, F_SPIN = 8, F_SHIELD = 16, F_FIN = 32;
@@ -141,6 +144,6 @@ export function stateOf(k: Racer, t: number): KartState {
     return {
         ridx: k.ridx, t, x: k.pos.x, y: k.pos.y, z: k.pos.z, h: k.h, speed: k.speed, vx: k.vel.x, vz: k.vel.z, vy: k.air ? k.vy : 0,
         flags: (k.air ? F_AIR : 0) | (k.drifting ? F_DRIFT : 0) | (k.boostT > 0 ? F_BOOST : 0) | (k.spin > 0 ? F_SPIN : 0) | (k.shieldT > 0 ? F_SHIELD : 0) | (k.finished ? F_FIN : 0),
-        driftDir: k.driftDir || 0, tier: k.tier || 0, progress: k.progress, lap: k.lap, idx: k.idx,
+        driftDir: k.driftDir || 0, tier: k.tier || 0, progress: k.progress, lap: k.lap, idx: k.idx, car: Math.max(0, CAR_IDS.indexOf(k.car)),
     };
 }

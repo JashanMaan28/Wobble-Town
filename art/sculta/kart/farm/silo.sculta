@@ -1,0 +1,7 @@
+# Wobble Kart prop (Hayfield): a grain silo 5 wide and 16 tall: a blue cylinder with steel bands, a silver dome and a
+# ladder up the -Y side.
+units("m")
+silo__body = cyl(2.5,13.4,segs=12) | align_z0(0) | flat() | mat("silo_blue", color=(0.3,0.55,0.85), roughness=0.5, metallic=0.2)
+silo__dome = revolve([(0,13.4),(2.65,13.4),(2.35,14.8),(1.3,15.7),(0,16)], segs=12) | flat() | mat("silo_silver", color=(0.82,0.84,0.88), metallic=0.7, roughness=0.3)
+silo__bands = [cyl(2.56,0.25,segs=12) | move(0,0,4.5), cyl(2.56,0.25,segs=12) | move(0,0,9)] | flat() | mat("silo_band", color=(0.82,0.84,0.88), metallic=0.7, roughness=0.3)
+silo__ladder = [box(0.48,0.1,0.1) | move(0,-2.62,1.2+1.9*i) for i in range(7)] | add(box(0.08,0.1,12.8) | move(-0.36,-2.62,6.8)) | add(box(0.08,0.1,12.8) | move(0.36,-2.62,6.8)) | flat() | mat("silo_ladder", color=(0.25,0.26,0.3), metallic=0.5, roughness=0.5)

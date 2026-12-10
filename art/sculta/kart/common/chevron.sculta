@@ -1,0 +1,7 @@
+# Wobble Kart prop: a hairpin warning sign. A red board 6 wide x 1.8 tall (z 1-2.8) on two posts, with white
+# chevrons pointing +X on its -Y face (the game mirrors the prop for left-hand bends).
+units("m")
+chevron__posts = [box(0.22,0.22,2.95) | align_z0(0) | move(-2.2,0.19,0), box(0.22,0.22,2.95) | align_z0(0) | move(2.2,0.19,0)] | flat() | mat("sign_post", color=(0.55,0.57,0.6), metallic=0.4, roughness=0.5)
+chevron__board = box(6,0.16,1.8) | align_z0(1) | flat() | mat("sign_red", color=(0.9,0.12,0.12), roughness=0.45)
+_chev = extrude2d([(-0.45,-0.65),(-0.05,-0.65),(0.45,0),(-0.05,0.65),(-0.45,0.65),(0.05,0)], 0, 0.04) | rot(90,0,0) | move(0,-0.08,1.9)
+chevron__marks = [_chev | move(-1.8,0,0), _chev, _chev | move(1.8,0,0)] | flat() | mat("sign_white", color=(0.98,0.98,0.96), roughness=0.4)

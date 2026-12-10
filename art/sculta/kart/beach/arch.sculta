@@ -1,0 +1,8 @@
+# Wobble Kart prop (Sunburn Shores): a sandstone rock arch 26 wide (X) and 20 tall: two tapering legs and a
+# span (with stepped haunches) built from stacked faceted slabs in rust, orange and pale canyon bands, light on top. The opening is about
+# 9.5 wide and 13.8 tall (centred on x = 0), the arch about 6 deep.
+units("m")
+def slab(x, y, z0, h, r0, r1, sy, a) = cone(r0,r1,h,segs=8) | scale(1,sy,1) | rot(0,0,a) | align_z0(z0) | move(x,y,0)
+arch__rust = [slab(-9.03,-0.04,-0.05,2.95,4.30,4.00,0.7,-9.5), slab(8.73,-0.04,-0.05,2.95,4.30,4.00,0.7,-10.4)] | add([slab(-8.75,-0.08,8.35,2.95,3.55,3.25,0.7,-7.4), slab(8.96,0.14,8.35,2.95,3.55,3.25,0.7,5.6)]) | add(slab(0,0,16.2,2.2,12.2,11.3,0.32,3)) | flat() | vcolor(low=(0.72,0.7,0.68), high=(1,1,1), axis=z, ao=0.3) | mat("arch_rust", color=(0.82,0.36,0.2), roughness=0.95)
+arch__orange = [slab(-8.69,0.11,2.75,2.95,4.05,3.75,0.7,7.2), slab(8.76,-0.09,2.75,2.95,4.05,3.75,0.7,0.9)] | add([slab(-8.71,0.04,11.15,2.95,3.30,3.00,0.7,-9.9), slab(8.99,-0.13,11.15,2.95,3.30,3.00,0.7,0.1)]) | add(slab(0,0,18.3,1.7,9.5,8.0,0.34,-4)) | flat() | vcolor(low=(0.72,0.7,0.68), high=(1,1,1), axis=z, ao=0.3) | mat("arch_orange", color=(0.95,0.58,0.3), roughness=0.95)
+arch__pale = [slab(-9.06,-0.11,5.55,2.95,3.80,3.50,0.7,-9.5), slab(9.11,0.12,5.55,2.95,3.80,3.50,0.7,7.9)] | add([slab(-6.7,0,10.95,2.85,2.1,3.1,1.05,8), slab(6.7,0,10.95,2.85,2.1,3.1,1.05,-8)]) | add(slab(0,0,13.85,2.45,13.3,13.0,0.34,0)) | flat() | vcolor(low=(0.72,0.7,0.68), high=(1,1,1), axis=z, ao=0.3) | mat("arch_pale", color=(0.99,0.8,0.55), roughness=0.95)

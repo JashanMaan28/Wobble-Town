@@ -42,6 +42,9 @@ export const BOT_NAMES: readonly (readonly [string, string])[] = [['Pillow Fight
 export const B = {
     AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, LOG: 4, LEAVES: 5, SAND: 6, SNOW: 7, ICE: 8, SANDSTONE: 9, CLAY: 10, METAL: 11, GOLDB: 12, DIAB: 13, EMB: 14, PINE: 15,
     WOOL: 20, PLANKS: 24, BRICK: 25, GLASS: 26, OBSIDIAN: 27, BED: 30, RIM: 34,
+    // the newer maps' blocks (map blocks: nobody can break them)
+    NETHERRACK: 40, MAGMA: 41, BASALT: 42, GLOWSTONE: 43, MARBLE: 44, JGRASS: 45, MOSSY: 46, CAP_RED: 47, CAP_BROWN: 48, STEM: 49,
+    CHISELED: 50, LAPIS: 51, CLOUD: 52,
 } as const;
 
 export type BlockKind = 'map' | 'wool' | 'planks' | 'brick' | 'glass' | 'obsidian' | 'bed';
@@ -75,6 +78,11 @@ for (let t = 0; t < 4; t++) {
 }
 def(B.PLANKS, 'Planks', [19, 19, 19], 'planks'); def(B.BRICK, 'Stone Brick', [20, 20, 20], 'brick');
 def(B.GLASS, 'Blast Glass', [21, 21, 21], 'glass', { opaque: false, glass: true }); def(B.OBSIDIAN, 'Obsidian', [22, 22, 22], 'obsidian');
+def(B.NETHERRACK, 'Netherrack', [24, 24, 24], 'map'); def(B.MAGMA, 'Magma', [25, 25, 25], 'map'); def(B.BASALT, 'Basalt', [26, 27, 26], 'map');
+def(B.GLOWSTONE, 'Glowstone', [28, 28, 28], 'map'); def(B.MARBLE, 'Marble Brick', [29, 29, 29], 'map'); def(B.JGRASS, 'Jungle Grass', [30, 31, 2], 'map');
+def(B.MOSSY, 'Mossy Stone', [32, 32, 32], 'map'); def(B.CAP_RED, 'Red Mushroom', [33, 33, 35], 'map'); def(B.CAP_BROWN, 'Brown Mushroom', [34, 34, 35], 'map');
+def(B.STEM, 'Mushroom Stem', [35, 35, 35], 'map'); def(B.CHISELED, 'Chiseled Sandstone', [11, 36, 11], 'map'); def(B.LAPIS, 'Lapis Tile', [37, 37, 37], 'map');
+def(B.CLOUD, 'Cloud', [38, 38, 38], 'map');
 
 export const blockOf = (id: number): BlockDef | undefined => BLOCKS[id];
 

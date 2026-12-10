@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { useStore } from 'zustand';
 import { sessionStore } from '../../state/session';
 import { gameStore } from '../../state/game';
-import { GAME_IDS, GAMES, type GameId } from '../../../shared/games';
+import { CASINO_TABLES, GAME_IDS, GAMES, type GameId } from '../../../shared/games';
 import type { RoomSummary } from '../../../shared/protocol';
 import { gameDef } from '../../games/registry';
 import { useApp } from '../app';
@@ -18,15 +18,30 @@ import { plural } from '../common/text';
 import { Button, GameCard, Icon, Note, Panel, Tag, cx } from '../kit';
 import { SubScreen } from '../menu/SubScreen';
 import { gameArt, gameCount, gameIcon, gameShort, gameTone } from './meta';
+import { DOORS, CASINO } from '../../town/casino/layout';
+import chipIcon from '@phosphor-icons/core/fill/poker-chip-fill.svg?raw';
 
 /** what the old game said about the games that aren't in this version yet */
 export const SOON: Partial<Record<GameId, string>> = {
-    strike: 'Tactical team shooter with agents and abilities', soccer: 'Physics soccer: charge your jump, head the ball',
-    kart: 'Kart racing with drifts and boosts', brawl: 'Platform fighter: knock everyone off the stage',
+    soccer: 'Physics soccer: charge your jump, head the ball', kart: 'Kart racing with drifts and boosts',
     prop: 'Hide as a prop, or blast the ones that aren\'t real', smash: 'Arena badminton: set it up, jump and smash',
     camo: 'Paint yourself to blend in, then don\'t move', cards: 'Bluffing card game: sit at the table to join',
-    beds: 'Bridge to their island, break their bed, guard yours', wings: 'Dogfight: lock on, fire missiles, blow up planes',
+    beds: 'Bridge to their island, break their bed, guard yours', tower: 'Race everyone up a huge obby tower',
 };
+
+/** a card in the grid: one game, or the Wobble Casino (its three tables on one card) */
+type Pick = GameId | 'casino';
+const isTable = (g: GameId): boolean => (CASINO_TABLES as readonly GameId[]).includes(g);
+/** the cards, in menu order: shelved games left out, the casino's tables folded into one card where the first one was */
+function cards(): Pick[] {
+    const out: Pick[] = [];
+    for (const g of GAME_IDS) {
+        if (GAMES[g].shelved) continue;
+        if (isTable(g)) { if (!out.includes('casino')) out.push('casino'); continue; }
+        out.push(g);
+    }
+    return out;
+}
 
 const age = (at: number, now: number) => { const s = Math.max(0, Math.floor((now - at) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
@@ -112,8 +127,50 @@ function GamePanel({ g, now }: { g: GameId; now: number }) {
     );
 }
 
-/** the game picked last time the screen was open */
-let lastPick: GameId | null = null;
+/** the Wobble Casino's panel: each table with its players, a way in, and a hop to the doors */
+function CasinoPanel({ now }: { now: number }) {
+    const app = useApp();
+    const rooms = useStore(sessionStore, (s) => s.rooms);
+    const status = useStore(sessionStore, (s) => s.status);
+    const phase = useStore(gameStore, (s) => s.phase);
+    const busy = phase !== 'town';
+    const doorZ = CASINO.z1 - 6;
+    return (
+        <Panel id="gmSide" className="gs-side" sash="Casino" tone="berry" data-game="casino" key="casino">
+            <div className="gs-side__head">
+                <span className="gs-side__icon wk-tone--berry" aria-hidden="true"><Icon raw={chipIcon} /></span>
+                <div>
+                    <h3 className="gs-side__name">Wobble Casino</h3>
+                    <div className="wk-row wk-row--wrap gs-side__tags">
+                        <Tag><Icon name="friends" />3 tables</Tag>
+                        <Tag><Icon name="star" />slots & Plinko</Tag>
+                    </div>
+                </div>
+            </div>
+            <p className="gs-side__blurb">Blackjack, Hold'em and roulette tables, slot machines and Plinko, all in one grand hall. Swap Wobux for credits with the cashier; you need an account to play.</p>
+            {CASINO_TABLES.map((g) => {
+                const def = gameDef(g), open = openRooms(rooms, g), spot = def ? gameSpot(app, g) : null;
+                return (
+                    <div key={g}>
+                        <div className="wk-rule">{GAMES[g].name.replace(/^Wobble\s+/, '')}</div>
+                        {status === 'on' && open.length > 0 && <div className="xrlist">{open.map((r) => <RoomRow key={r.id} g={g} r={r} now={now} />)}</div>}
+                        <div className="gs-side__row">
+                            <Button tone="sun" size="lg" disabled={busy || !def} onClick={() => { ui.closeMenu(); openLobby(g); }}>Open table</Button>
+                            {spot && <Button size="lg" square tone="paper" disabled={busy} aria-label={`Go to the ${GAMES[g].name} table`} title="Go there in town"
+                                onClick={() => hopTo(app, spot.x, spot.y, spot.z + 3, GAMES[g].name)}><Icon name="pin" tone="berry" /></Button>}
+                        </div>
+                    </div>
+                );
+            })}
+            <div className="gs-side__go">
+                <Button tone="berry" size="lg" wide icon="pin" disabled={busy} onClick={() => hopTo(app, DOORS.x, CASINO.floor, doorZ, 'Wobble Casino')}>Go to the casino</Button>
+            </div>
+        </Panel>
+    );
+}
+
+/** the card picked last time the screen was open */
+let lastPick: Pick | null = null;
 
 export function GamesScreen() {
     const phase = useStore(gameStore, (s) => s.phase);
@@ -121,9 +178,11 @@ export function GamesScreen() {
     const rooms = useStore(sessionStore, (s) => s.rooms);
     const [now, setNow] = useState(Date.now());
     useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-    const ids = [...GAME_IDS].sort((a, b) => Number(!!gameDef(b)) - Number(!!gameDef(a)));
-    const [pick, setPickState] = useState<GameId>(() => (lastPick && ids.includes(lastPick) ? lastPick : ids[0]!));
-    const setPick = (g: GameId) => { lastPick = g; setPickState(g); };
+    // games you can play first (a game with no def yet shows greyed out at the end)
+    const has = (p: Pick) => p === 'casino' || !!gameDef(p);
+    const ids = cards().sort((a, b) => Number(has(b)) - Number(has(a)));
+    const [pick, setPickState] = useState<Pick>(() => (lastPick && ids.includes(lastPick) ? lastPick : ids[0]!));
+    const setPick = (g: Pick) => { lastPick = g; setPickState(g); };
     const live = rooms.filter((r) => r.state === 'playing' && r.members.length).length;
     return (
         <SubScreen tab="games" title="Game Select" sparks right={status === 'on' && live > 0 ? <Tag tone="berry"><i className="wt-livedot" aria-hidden="true" />{plural(live, 'match', 'matches')} on</Tag> : undefined}>
@@ -132,6 +191,15 @@ export function GamesScreen() {
             <div className="gs">
                 <div id="gmList" className="gs-grid">
                     {ids.map((g) => {
+                        if (g === 'casino') {
+                            const live = CASINO_TABLES.some((t) => openRooms(rooms, t).some((r) => r.state === 'playing' && r.members.length > 0));
+                            return (
+                                <div key="casino" className="gmcard" data-game="casino">
+                                    <GameCard name="Casino" art={gameArt('roulette')} tone="berry" count="1-6" live={status === 'on' && live} on={pick === 'casino'} aria-label="Wobble Casino"
+                                        onClick={() => setPick('casino')} />
+                                </div>
+                            );
+                        }
                         const def = gameDef(g);
                         const playing = openRooms(rooms, g).some((r) => r.state === 'playing' && r.members.length > 0);
                         return (
@@ -145,7 +213,7 @@ export function GamesScreen() {
                         );
                     })}
                 </div>
-                <GamePanel g={pick} now={now} />
+                {pick === 'casino' ? <CasinoPanel now={now} /> : <GamePanel g={pick} now={now} />}
             </div>
         </SubScreen>
     );

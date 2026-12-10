@@ -1,0 +1,13 @@
+# stump: a tree stump with roots and rings. Prop Hunt, camp; 2 wide, 1.6 tall, 2 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+stump__bark = cyl(0.8,1.5,segs=10) | align_z0(0) | move(0,0,0)
+  | add(cone(0.35,0.1,0.5,segs=5) | align_z0(0) | move(0,0,0) | rot(0,70,20) | move(0.752,0.274,0.15))
+  | add(cone(0.35,0.1,0.5,segs=5) | align_z0(0) | move(0,0,0) | rot(0,70,140) | move(-0.613,0.514,0.15))
+  | add(cone(0.35,0.1,0.5,segs=5) | align_z0(0) | move(0,0,0) | rot(0,70,260) | move(-0.139,-0.788,0.15))
+  | smooth(40) | mat("bark", color=(0.45,0.3,0.18), roughness=0.9)
+stump__top = cyl(0.74,0.08,segs=10) | align_z0(1.5) | move(0,0,0)
+  | smooth(40) | mat("lightwood", color=(0.88,0.7,0.48), roughness=0.7)
+stump__rings = torus(0.25,0.03,segs=10,rings=3) | move(0,0,1.58)
+  | add(torus(0.5,0.03,segs=10,rings=3) | move(0,0,1.58))
+  | smooth(40) | mat("wood", color=(0.72,0.48,0.28), roughness=0.75)

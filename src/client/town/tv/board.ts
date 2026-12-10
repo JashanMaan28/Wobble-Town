@@ -19,9 +19,10 @@ import defense from '@phosphor-icons/core/fill/shield-chevron-fill.svg?raw';
 import blackjack from '@phosphor-icons/core/fill/spade-fill.svg?raw';
 import poker from '@phosphor-icons/core/fill/club-fill.svg?raw';
 import roulette from '@phosphor-icons/core/fill/poker-chip-fill.svg?raw';
+import tower from '@phosphor-icons/core/fill/stairs-fill.svg?raw';
 
 /** the games the board shows, with their icons (raw SVG from the icon set, see src/client/icons) */
-export const LIVE_ICON: Record<GameId, string> = { strike, kart, brawl, prop, camo, smash, wings, beds, soccer, cards, chess, gum, defense, blackjack, poker, roulette };
+export const LIVE_ICON: Partial<Record<GameId, string>> = { kart, prop, camo, smash, beds, soccer, cards, chess, gum, defense, blackjack, poker, roulette, tower };
 
 export interface LiveMatch {
     g: GameId; room: string; members: PlayerId[]; watchers: number;

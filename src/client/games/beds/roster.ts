@@ -6,20 +6,25 @@ import { seededRng } from '../../engine/math';
 import type { Json } from '../../../shared/protocol';
 import type { LobbyPlayer, RosterEntry } from '../types';
 import { BOT_NAMES, DIFF, type Diff } from './constants';
-import { isTheme, THEME_IDS, type ThemeId } from './map';
+import { fitTeams, isTheme, mapsFor, type ThemeId } from './mapinfo';
 
 export interface BedsCfg { map: ThemeId | 'random'; teams: 2 | 4; size: 1 | 2 | 3; diff: Diff }
 
 export function normCfg(c: Record<string, Json>): BedsCfg {
     const map = c.map === 'random' || isTheme(c.map) ? c.map : 'meadow';
-    const teams = Number(c.teams) === 2 ? 2 : 4;
+    // a map made for one team count only is always played with it
+    const asked = Number(c.teams) === 2 ? 2 : 4, teams = map === 'random' ? asked : fitTeams(map, asked);
     const s = Number(c.size), size = s === 2 || s === 3 ? s : 1;
     const diff = typeof c.diff === 'string' && c.diff in DIFF ? c.diff as Diff : 'normal';
     return { map, teams, size, diff };
 }
 
-/** the theme everyone plays on: 'random' picks from the match's shared seed */
-export const themeOf = (cfg: BedsCfg, seed: number): ThemeId => cfg.map === 'random' ? THEME_IDS[Math.abs(seed) % THEME_IDS.length]! : cfg.map;
+/** the map everyone plays on: 'random' picks one made for the team count, from the match's shared seed */
+export function themeOf(cfg: BedsCfg, seed: number): ThemeId {
+    if (cfg.map !== 'random') return cfg.map;
+    const pool = mapsFor(cfg.teams);
+    return pool[Math.abs(seed) % pool.length]!;
+}
 
 /** which team each player goes on: a party stays together while its team has room, everyone else fills the emptiest team */
 export function formTeams(ids: readonly string[], parties: Record<string, string | null>, nTeams: number, size: number): Record<string, number> {

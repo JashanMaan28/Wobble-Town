@@ -54,6 +54,14 @@ describe('town events and the newcomer message', () => {
         expect(readCarsMessage({ k: 'cars', t: [], s: [['x', 'nope', 1, 2, 3, 4]] })!.spawned).toEqual([]);
     });
 
+    it('carries a kart car model with a spawn and to a newcomer', () => {
+        expect(readVehEvent(spawnEvent('#e53935', 1, 0, 2, 0.5, 'buggy'))).toEqual({ a: 'spawn', color: '#e53935', x: 1, y: 0, z: 2, yaw: 0.5, model: 'buggy' });
+        expect(readVehEvent({ k: 'car', a: 'spawn', c: '#e53935', p: [0, 0, 0, 0], m: '<script>' })).toEqual({ a: 'spawn', color: '#e53935', x: 0, y: 0, z: 0, yaw: 0 });
+        const msg = carsMessage({ town: [], spawned: [{ owner: 'ab12cd34', color: '#43a047', x: 5, y: 0, z: 6, yaw: 1, model: 'rocket' }, { owner: 'ff00ff00', color: '#212121', x: 1, y: 0, z: 1, yaw: 0 }] });
+        const back = readCarsMessage(JSON.parse(JSON.stringify(msg)))!;
+        expect(back.spawned).toEqual([{ owner: 'ab12cd34', color: '#43a047', x: 5, y: 0, z: 6, yaw: 1, model: 'rocket' }, { owner: 'ff00ff00', color: '#212121', x: 1, y: 0, z: 1, yaw: 0 }]);
+    });
+
     it('picks one player to tell a newcomer: the smallest id with an account, else the smallest guest by town event', () => {
         const P = (id: string, guest = true) => ({ id, guest });
         const nc = '00000001';   // the newcomer (the smallest id of all, and must never count)

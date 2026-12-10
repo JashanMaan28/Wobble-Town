@@ -1,0 +1,8 @@
+# Wobble Kart prop (Downtown): an office tower, 20 x 20 footprint and 60 tall (64 to the antenna tip): a coloured
+# body wrapped in proud glass window bands, corner pilasters, a dark lobby, a crown and rooftop plant.
+units("m")
+tower__body = box(20,20,56) | align_z0(2.5) | flat() | mat("tower_body", color=(0.94,0.45,0.38), roughness=0.5)
+tower__glass = [box(20.3,20.3,2.2) | align_z0(5.0+3.9*k) for k in range(13)] | flat() | mat("tower_glass", color=(0.62,0.85,0.98), metallic=0.6, roughness=0.15, emissive=(0.12,0.2,0.3))
+tower__trim = [box(21.4,21.4,2.5) | align_z0(0), box(21.0,21.0,1.5) | align_z0(58.5)] | add([box(1.4,1.4,56) | align_z0(2.5) | move(-9.9,-9.9,0), box(1.4,1.4,56) | align_z0(2.5) | move(9.9,-9.9,0)]) | add([box(1.4,1.4,56) | align_z0(2.5) | move(-9.9,9.9,0), box(1.4,1.4,56) | align_z0(2.5) | move(9.9,9.9,0)]) | flat() | mat("tower_trim", color=(0.92,0.92,0.95), roughness=0.5)
+tower__roof = [box(7,6,2.5) | align_z0(60) | move(-3,-2,0), box(3,3,1.6) | align_z0(60) | move(5,4,0), cyl(0.2,4.5,segs=6) | align_z0(60) | move(4,-5,0)] | flat() | mat("tower_roofunit", color=(0.55,0.57,0.62), metallic=0.4, roughness=0.5)
+tower__beacon = sphere(0.45,segs=6,rings=3) | move(4,-5,64.6) | flat() | mat("tower_beacon", color=(1,0.25,0.2), emissive=(1,0.15,0.1))

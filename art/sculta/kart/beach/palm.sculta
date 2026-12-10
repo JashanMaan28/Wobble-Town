@@ -1,0 +1,7 @@
+# Wobble Kart prop (Sunburn Shores): a palm 10 tall whose ringed trunk curves toward +X, with seven drooping fronds
+# and three coconuts under the crown.
+units("m")
+palm__trunk = union([cone(0.52,0.41,2.65,segs=6) | rot(0,2.6,0) | move(0.06,0,1.28), cone(0.46,0.35,2.65,segs=6) | rot(0,7.7,0) | move(0.29,0,3.77), cone(0.40,0.29,2.65,segs=6) | rot(0,12.7,0) | move(0.74,0,6.28), cone(0.34,0.23,2.65,segs=6) | rot(0,17.5,0) | move(1.42,0,8.78)]) | bisect(normal=(0,0,-1), offset=0) | flat() | mat("palm_bark", color=(0.66,0.48,0.3), roughness=0.9)
+_leaf = extrude2d([(0.35,0),(1.7,0.62),(4.8,0),(1.7,-0.62)], -0.04, 0.04) | rot(0,38,0)
+palm__fronds = [_leaf | rot(0,0,k*51.4+10) for k in range(7)] | move(1.8,0,10.1) | flat() | vcolor(low=(0.6,0.7,0.55), high=(1,1,1), axis=z, ao=0.3) | mat("palm_leaf", color=(0.3,0.75,0.25), roughness=0.8)
+palm__coconuts = [sphere(0.29,segs=5,rings=3) | move(1.65,-0.6,9.6), sphere(0.29,segs=5,rings=3) | move(2.15,0,9.62), sphere(0.29,segs=5,rings=3) | move(1.6,0.6,9.58)] | flat() | mat("palm_coconut", color=(0.42,0.28,0.15), roughness=0.8)

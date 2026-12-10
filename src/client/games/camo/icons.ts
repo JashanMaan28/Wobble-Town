@@ -10,5 +10,5 @@ import i_climb from '@phosphor-icons/core/fill/ladder-fill.svg?raw';
 /** by the name used in HUD text as {{name}} */
 export const CI: Record<string, string> = {
     paint: ICONS.palette, brush: ICONS.brush, pick: ICONS.eyedropper, pose: i_pose, body: i_body, watch: ICONS.watch, tag: i_tap,
-    next: ICONS.caretRight, check: ICONS.check, ceil: i_ceil, climb: i_climb, trophy: ICONS.trophy, up: ICONS.caretUp, down: ICONS.caretDown,
+    next: ICONS.caretRight, bucket: ICONS.bucket, undo: ICONS.reset, check: ICONS.check, ceil: i_ceil, climb: i_climb, trophy: ICONS.trophy, up: ICONS.caretUp, down: ICONS.caretDown,
 };

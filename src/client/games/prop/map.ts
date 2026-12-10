@@ -14,36 +14,17 @@ import type { MaterialLib, MatOpts, StdMat } from '../../engine/materials';
 import type { Solid, World } from '../../engine/world';
 import { makeTownMaterials, makeTownTextures } from '../../town/build';
 import { ext } from './geom';
-import { propMaterial, typeIndex, type PropType } from './props';
+import { setPropMatrix, type MapProp, type PropMap } from './maps/kit';
+import { PROP_DEFS, propMaterial, typeIndex, type PropType } from './props';
 
-/** one real prop on the map */
-export interface MapProp {
-    t: number;
-    x: number; y: number; z: number;
-    yaw: number;
-    /** its collision box */
-    s: Solid;
-    /** instance number in its type's mesh */
-    k: number;
-    /** wobble after a hit (fades out) */
-    wob: number;
-}
+/** the depot's props: the old game's, in their order */
+export const DEPOT_IDS: readonly string[] = PROP_DEFS.map((d) => d[0]);
 
-export interface DepotMap {
-    group: THREE.Group;
-    props: MapProp[];
-    inst: (THREE.InstancedMesh | null)[];
-    /** where the seeker bots like to look: [x, z, floor height] */
-    poi: [number, number, number][];
-    /** props on the floor (or the mezzanine floor) by type: what hider bots copy */
-    floorTypes: { t: number; l: number[] }[];
-    /** the staff room's shutter (a collision box) and its mesh */
-    shutter: Solid;
-    shutterMesh: THREE.Mesh;
-    /** the map's own boxes (not the invisible walls), for placing things */
-    solids: Solid[];
-    dispose(): void;
-}
+export type { MapProp, PropMap } from './maps/kit';
+export { setPropMatrix } from './maps/kit';
+
+/** the depot as the match sees it (every map has the same shape) */
+export type DepotMap = PropMap;
 
 /** the map's edges: nobody is ever outside these */
 export const BOUNDS = { x0: -89.5, x1: 151, z0: -69.5, z1: 70 } as const;
@@ -55,7 +36,7 @@ export const hiderSpawn = (k: number): [number, number, number] => [-44 + (k % 6
 export const seekerSpawn = (k: number): [number, number, number] => [-82 + (k % 3) * 6.5, 0, 52 + Math.floor(k / 3) * 5.5];
 
 /** build the depot into `world` (boxes) and a group of meshes; `lite` (low quality) skips the trees outside */
-export function buildDepot(world: World, lib: MaterialLib, types: PropType[], lite: boolean): DepotMap {
+export function buildDepot(world: World, lib: MaterialLib, types: PropType[], lite: boolean): PropMap {
     const group = new THREE.Group();
     const tex = makeTownTextures(seededRng(77));
     for (const t of Object.values(tex)) lib.own(t);
@@ -275,16 +256,13 @@ export function buildDepot(world: World, lib: MaterialLib, types: PropType[], li
     const floorTypes = Object.entries(by).map(([t, l]) => ({ t: +t, l })).filter((o) => types[o.t]!.h < 6.6);
     world.flush(group);
     return {
-        group, props, inst, poi, floorTypes, shutter, shutterMesh, solids,
+        id: 'depot', group, props, inst, poi, floorTypes, shutter, shutterMesh, solids,
+        shutterSpan: [shutter.y0, shutter.y1],
+        setShutter(k) { shutterMesh.position.y = 6 + 11.6 * k; },
+        bounds: BOUNDS, floors: [0, 12], navTop: 13, inStart: inStaffRoom, hiderSpawn, seekerSpawn, hiderYaw: Math.PI, seekerYaw: Math.PI / 2,
+        view: [-30, 30, 70], fallback: typeIndex('mug'),
         dispose() { for (const im of inst) im?.dispose(); group.removeFromParent(); },
     };
-}
-
-const _o = new THREE.Object3D();
-/** place a map prop's instance (wobbling a little after a hit) */
-export function setPropMatrix(p: MapProp, im: THREE.InstancedMesh, t: number): void {
-    _o.position.set(p.x, p.y, p.z); _o.rotation.set(Math.cos(t * 31) * 0.05 * p.wob, p.yaw, Math.sin(t * 38) * 0.09 * p.wob); _o.updateMatrix();
-    im.setMatrixAt(p.k, _o.matrix); im.instanceMatrix.needsUpdate = true;
 }
 
 /** the town's trees: a trunk box and two leafy blobs each */

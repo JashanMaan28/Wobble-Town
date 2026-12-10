@@ -1,0 +1,13 @@
+# keg: a small wooden keg with iron hoops and a tap. Prop Hunt, pirate; 1.4 wide, 1.6 tall, 1.4 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+keg__wood = cyl(0.6,1.6,segs=12) | align_z0(0) | move(0,0,0)
+  | add(cyl(0.66,0.8,segs=12) | align_z0(0.4) | move(0,0,0))
+  | smooth(40) | mat("wood", color=(0.72,0.48,0.28), roughness=0.75)
+keg__hoops = torus(0.62,0.05,segs=12,rings=3) | move(0,0,0.2)
+  | add(torus(0.62,0.05,segs=12,rings=3) | move(0,0,1.4))
+  | add(torus(0.67,0.05,segs=12,rings=3) | move(0,0,0.55))
+  | add(torus(0.67,0.05,segs=12,rings=3) | move(0,0,1.05))
+  | smooth(40) | mat("iron", color=(0.22,0.23,0.26), roughness=0.5, metallic=0.4)
+keg__tap = cyl(0.07,0.2,segs=6) | rot(90,0,0) | move(0,-0.7,0.35)
+  | smooth(40) | mat("brass", color=(0.8,0.62,0.3), roughness=0.35, metallic=0.5)

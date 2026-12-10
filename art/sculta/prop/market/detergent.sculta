@@ -1,0 +1,10 @@
+# detergent: an orange jug of washing liquid with a white cap. Prop Hunt, market; 0.9 wide, 1.4 tall, 0.6 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+detergent__jug = box(0.9,0.6,1.1) | bevel(all,0.18,segs=1) | align_z0(0) | move(0,0,0) | cut(box(0.25,0.7,0.4) | align_z0(0.55) | move(-0.2,0,0))
+  | add(cyl(0.15,0.12,segs=8) | align_z0(1.1) | move(0.2,0,0))
+  | smooth(40) | mat("orange", color=(1,0.55,0.12), roughness=0.5)
+detergent__cap = cyl(0.18,0.18,segs=8) | align_z0(1.22) | move(0.2,0,0)
+  | smooth(40) | mat("white", color=(0.95,0.95,0.93), roughness=0.5)
+detergent__label = box(0.55,0.04,0.4) | align_z0(0) | move(0.1,-0.3,0.15)
+  | smooth(40) | mat("blue", color=(0.25,0.5,0.95), roughness=0.45)

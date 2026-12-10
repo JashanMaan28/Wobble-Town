@@ -1,0 +1,6 @@
+# Wobble Kart prop (Sunburn Shores): a saguaro cactus 6 tall with two raised arms (3.2 across) and a pink flower.
+units("m")
+cactus__trunk = revolve([(0,0),(0.55,0),(0.55,5.4),(0.38,5.85),(0,6)], segs=8) | flat() | vcolor(low=(0.7,0.75,0.7), high=(1,1,1), axis=z, ao=0.3) | mat("cactus_green", color=(0.3,0.7,0.3), roughness=0.7)
+_up = revolve([(0,0),(0.36,0),(0.36,1.55),(0.25,1.85),(0,1.95)], segs=6)
+cactus__arms = [cyl(0.3,0.43,segs=6,axis=x) | move(-0.665,0,2.4), _up | move(-1.25,0,2.1)] | add([cyl(0.3,0.43,segs=6,axis=x) | move(0.665,0,3.1), _up | scale(1,1,0.8) | move(1.25,0,2.8)]) | flat() | vcolor(low=(0.7,0.75,0.7), high=(1,1,1), axis=z, ao=0.3) | mat("cactus_green", color=(0.3,0.7,0.3), roughness=0.7)
+cactus__flower = sphere(0.22,segs=5,rings=3) | scale(1,1,0.6) | move(0,0,6.02) | flat() | mat("cactus_flower", color=(1,0.4,0.65), roughness=0.5)

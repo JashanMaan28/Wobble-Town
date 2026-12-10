@@ -22,6 +22,8 @@ async function open(browser: Browser, ctx: BrowserContextOptions = {}): Promise<
     // each browser looks like its own computer to the server (its limits on new accounts are per address)
     const ip = `10.${(Math.random() * 250) | 0}.${(Math.random() * 250) | 0}.${1 + ((Math.random() * 250) | 0)}`;
     const page = await (await browser.newContext({ ...ctx, extraHTTPHeaders: { 'CF-Connecting-IP': ip } })).newPage();
+    // today's daily-reward card has been seen (it would catch the Esc these tests press after logging in)
+    await page.addInitScript(() => { try { localStorage.setItem('wobbleTown.dailySeen.v1', String(Math.floor(Date.now() / 86_400_000))); } catch { /* no storage */ } });
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     if (process.env.UI_LOG) page.on('console', (m) => console.log('[page]', m.type(), m.text()));
@@ -68,8 +70,13 @@ async function signup(page: Page, u: string): Promise<void> {
 async function registerTestGame(page: Page): Promise<void> {
     await page.evaluate(async () => {
         const { def } = await import('/e2e/harness/games/walkabout.ts' as string);
-        (window as any).__wt.gameDefs.wings = def;
+        (window as any).__wt.gameDefs.smash = def;
     });
+}
+/** Game Select: a game's lobby (show it in the side panel with its card, then its PLAY button) */
+async function playFromGames(page: Page, g: string): Promise<void> {
+    if (!(await page.locator(`#gmSide[data-game="${g}"]`).count())) await page.locator(`.gmcard[data-game="${g}"] button`).first().click();
+    await page.locator(`#gmSide[data-game="${g}"] .gs-play`).click();
 }
 
 /** get into the car I spawned (from wherever it is) */
@@ -97,35 +104,38 @@ async function clearOfTouchButtons(page: Page, sel: string): Promise<void> {
     expect(inView).toBe(true);
 }
 
-test('the vehicle HUD and the Vehicles button', async ({ browser }) => {
+test('the vehicle HUD and the phone\'s Cars app', async ({ browser }) => {
     test.setTimeout(120_000);
     const page = await open(browser);
     await page.evaluate(() => (window as any).__wt.town.teleport(-20, 0.5, 30, 0));
     await expect(page.locator('#vehHud, #plHud')).toHaveCount(0);
 
-    // the Vehicles button and its colours; a colour spawns that car
-    await expect(page.locator('#sbCar')).toContainText('Vehicles');
-    await page.locator('#sbCar').click();
-    await expect(page.locator('#popCar')).toBeVisible();
-    await expect(page.locator('#popCar button')).toHaveText(['Red', 'Blue', 'Black', 'White', 'Yellow', 'Green']);
+    // the phone's Cars app and its colours; a colour spawns that car and puts the phone away
+    await page.locator('#phoneSlot').click();
+    await expect(page.locator('#phone')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (window as any).__wt.me.held)).toBe(1);
+    await page.locator('#app-cars').click();
+    await expect(page.locator('#phoneCars button')).toHaveText(['Red', 'Blue', 'Black', 'White', 'Yellow', 'Green']);
     await shot(page, 'vehicles-pop');
-    // the Emotes button swaps the pop-up
-    await page.locator('#sbEmote').click();
-    await expect(page.locator('#popCar')).toHaveCount(0);
-    await expect(page.locator('#popEmote')).toBeVisible();
-    await page.locator('#sbCar').click();
-    await page.locator('#popCar button', { hasText: 'Blue' }).click();
-    await expect(page.locator('#popCar')).toHaveCount(0);
+    // back home, then the Emotes app
+    await page.locator('.ph-app__back').click();
+    await page.locator('#app-emotes').click();
+    await expect(page.locator('#phoneEmotes')).toBeVisible();
+    await page.locator('.ph-app__back').click();
+    await page.locator('#app-cars').click();
+    await page.locator('#phoneCars button', { hasText: 'Blue' }).click();
+    await expect(page.locator('#phone')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => (window as any).__wt.town.vehicles.ownCar?.color)).toBe('#1e88e5');
     await expect(page.locator('.wt-toast')).toContainText('Car spawned');
     // when the town says no, say why
     await page.evaluate(() => { const t = (window as any).__wt.town; t.__spawn = t.spawnCar; t.spawnCar = () => false; });
-    await page.locator('#sbCar').click();
-    await page.locator('#popCar button', { hasText: 'Green' }).click();
+    await page.keyboard.press('KeyP');
+    await page.locator('#app-cars').click();
+    await page.locator('#phoneCars button', { hasText: 'Green' }).click();
     await expect(page.locator('.wt-toast')).toContainText('Can\'t spawn a car right now');
-    await expect(page.locator('#popCar')).toBeVisible();
+    await expect(page.locator('#phoneCars')).toBeVisible();
     await page.evaluate(() => { const t = (window as any).__wt.town; t.spawnCar = t.__spawn; delete t.__spawn; });
-    await page.locator('#popCar button', { hasText: 'Red' }).click();
+    await page.locator('#phoneCars button', { hasText: 'Red' }).click();
     await expect.poll(() => page.evaluate(() => (window as any).__wt.town.vehicles.ownCar?.color)).toBe('#e53935');
 
     // driving: the speedometer and the car hint
@@ -142,12 +152,12 @@ test('the vehicle HUD and the Vehicles button', async ({ browser }) => {
     await expect(page.locator('#vehHud')).toHaveCount(0);
 
     // the plane: speed, altitude and throttle
-    await page.evaluate(() => (window as any).__wt.town.teleport(-205, 0.5, -132, Math.PI));
+    await page.evaluate(() => (window as any).__wt.town.teleport(243, 0.5, 246, Math.PI / 2));   // beside the parked plane
     await expect.poll(() => prompt(page)).toBe('Fly');
     await page.keyboard.press('KeyE');
     await expect.poll(() => kind(page)).toBe('plane');
     await expect(page.locator('#plHud')).toBeVisible();
-    await expect(page.locator('#plHud b')).toHaveText('✈ 0 mph');
+    await expect(page.locator('#plHud b')).toHaveText('0 mph');   // (after a plane icon)
     await expect(page.locator('#plHud span')).toHaveText('altitude 0');
     await expect(page.locator('#plHud small')).toHaveText('W to speed up · take off at 70 mph');
     await hold(page, ['KeyW'], 1500);
@@ -163,19 +173,20 @@ test('the vehicle HUD and the Vehicles button', async ({ browser }) => {
 });
 
 for (const [label, ctx] of [['sideways', PHONE_WIDE], ['upright', PHONE_TALL]] as const) {
-    test(`a phone held ${label}: the Vehicles button, the speedometer and the plane HUD clear of the buttons`, async ({ browser }) => {
+    test(`a phone held ${label}: the phone's Cars app, the speedometer and the plane HUD clear of the buttons`, async ({ browser }) => {
         test.setTimeout(90_000);
         const page = await open(browser, ctx);
         await page.evaluate(() => (window as any).__wt.town.teleport(-20, 0.5, 30, 0));
-        await expect(page.locator('#hud.touch #sbCar')).toBeVisible();
-        await page.locator('#sbCar').tap();
-        await expect(page.locator('#popCar')).toBeVisible();
+        await expect(page.locator('#hud.touch #phoneSlot')).toBeVisible();
+        await page.locator('#phoneSlot').tap();
+        await page.locator('#app-cars').tap();
+        await expect(page.locator('#phoneCars')).toBeVisible();
         await shot(page, `phone-${label}-vehicles`);
-        await page.locator('#popCar button', { hasText: 'Yellow' }).tap();
+        await page.locator('#phoneCars button', { hasText: 'Yellow' }).tap();
         await expect.poll(() => page.evaluate(() => (window as any).__wt.town.vehicles.ownCar?.color)).toBe('#fdd835');
         await driveOwnCar(page);
         await expect(page.locator('#speedo')).toBeVisible();
-        await expect(page.locator('#carHint')).toHaveText('Stick to drive and steer · 📯 horn · 🚪 get out');
+        await expect(page.locator('#carHint')).toHaveText(/^Stick to drive and steer · +horn · +get out$/);   // (the horn and door are icons)
         await expect(page.locator('.wt-btn[data-action="vehExit"]')).toBeVisible();
         await clearOfTouchButtons(page, '#vehHud');
         await shot(page, `phone-${label}-driving`);
@@ -226,7 +237,7 @@ test('my name after signing up, logging out and logging in, everywhere and in an
     await expect(b.locator('#chatLog')).toContainText(`${ua}: hello as ${ua}`);
     // the lobby
     await a.keyboard.press('KeyG');
-    await a.locator('.gmcard[data-game="wings"]').getByRole('button', { name: 'Play' }).click();
+    await playFromGames(a, 'smash');
     await a.locator('#lbOnline').click();
     await expect(a.locator('.panel.lobby .mpchip.me b')).toHaveText(`${ua} (you)`);
     await expect(a.locator('.panel.lobby .mpchip.me .crown')).toBeVisible();
@@ -289,7 +300,9 @@ test('inspect someone and try on their outfit; ask to join a friend mid-game, de
     await expect(a.locator('.panel.inspect')).toBeVisible();
     await expect(a.locator('#inName')).toContainText(ub);
     await expect(a.locator('.inwhere')).toContainText('In town');
-    await expect(a.locator('#inItems .kv')).toHaveCount(6);
+    // face, hair, hat, shirt, pants and back, and Extras when the random avatar wears any
+    await expect.poll(() => a.locator('#inItems .kv').count()).toBeGreaterThanOrEqual(6);
+    expect(await a.locator('#inItems .kv').count()).toBeLessThanOrEqual(7);
     await expect(a.locator('.panel.inspect')).toContainText('Add Friend');
     await a.waitForTimeout(600);
     await shot(a, 'inspect');
@@ -309,14 +322,14 @@ test('inspect someone and try on their outfit; ask to join a friend mid-game, de
     // friends, so A can ask to join B
     await rowB.getByRole('button', { name: 'Add Friend' }).click();
     await b.locator('.socnote', { hasText: 'wants to be friends' }).getByRole('button', { name: 'Accept' }).click();
-    await expect(rowB.locator('.fbtn.done')).toHaveText('Friends ✓');
+    await expect(rowB.locator('.fbtn.done')).toHaveText('Friends');   // (with a check icon)
     await expect(rowB.getByRole('button', { name: 'Ask to join' })).toHaveCount(0);   // B is in town: just Go to
     await closeMenu(a);
 
     // B starts a match on their own (an online room)
     await registerTestGame(a); await registerTestGame(b);
     await b.keyboard.press('KeyG');
-    await b.locator('.gmcard[data-game="wings"]').getByRole('button', { name: 'Play' }).click();
+    await playFromGames(b, 'smash');
     await b.locator('#lbOnline').click();
     await b.locator('#lbStart').click();
     await expect.poll(() => b.evaluate(() => ((window as any).__wt.games.playing ? 'playing' : 'town')), { timeout: 15_000 }).toBe('playing');
@@ -343,7 +356,7 @@ test('inspect someone and try on their outfit; ask to join a friend mid-game, de
     await screen(a, 'people');
     await rowB.getByRole('button', { name: 'Ask to join' }).click();
     await b.locator('.socnote.ask').getByRole('button', { name: 'Let them in' }).click();
-    await expect(a.locator('#chatLog')).toContainText(`🎉 ${ub} said yes!`);
+    await expect(a.locator('#chatLog')).toContainText(`${ub} said yes!`);
     await expect.poll(() => a.evaluate(() => (window as any).__wt.net.party.current?.members.length ?? 0)).toBe(2);
     await expect.poll(() => a.evaluate(() => (window as any).__wt.net.rooms.current?.id ?? null)).toBe(roomB);
     expect(await a.evaluate((id) => (window as any).__wt.net.rooms.current.waiting.includes(id), idA)).toBe(true);

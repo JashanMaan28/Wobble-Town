@@ -3,6 +3,7 @@
 
 import type { CasinoView } from './casino/bank';
 import type { Risk } from './casino/plinko';
+import type { RewardView } from './reward';
 import type { DailyView, Payout } from './challenges';
 import { GAME_IDS } from './games';
 
@@ -103,6 +104,8 @@ export interface Api {
     /** swap whole Wobux for credits ('in') or credits for whole Wobux ('out') */
     /** buy an avatar shop item with Wobux: the account afterwards (fewer Wobux, the item owned) */
     buy: { req: { tok: string; item: string }; res: { acct: AccountView } };
+    /** my daily login reward: where the streak stands, or (claim) collect today's: `got` Wobux and the account afterwards */
+    reward: { req: { tok: string; claim?: boolean }; res: { v: RewardView; got: number; acct?: AccountView } };
     czx: { req: { tok: string; dir: 'in' | 'out'; n: number }; res: { v: CasinoView } };
     /** one spin of slot machine `m`: the server picks the stops */
     czslot: { req: { tok: string; m: number; bet: number }; res: { stops: number[]; pay: number; v: CasinoView } };

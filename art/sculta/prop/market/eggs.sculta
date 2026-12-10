@@ -1,0 +1,12 @@
+# eggs: a box of six eggs. Prop Hunt, market; 1.4 wide, 0.5 tall, 0.7 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+eggs__box = box(1.4,0.7,0.3) | bevel(all,0.06,segs=1) | align_z0(0) | move(0,0,0)
+  | smooth(40) | mat("lightgrey", color=(0.8,0.82,0.85), roughness=0.6)
+eggs__eggs = sphere(0.17,segs=8,rings=5) | scale(1,1,1.25) | move(-0.45,-0.17,0.33)
+  | add(sphere(0.17,segs=8,rings=5) | scale(1,1,1.25) | move(-0.45,0.17,0.33))
+  | add(sphere(0.17,segs=8,rings=5) | scale(1,1,1.25) | move(0,-0.17,0.33))
+  | add(sphere(0.17,segs=8,rings=5) | scale(1,1,1.25) | move(0,0.17,0.33))
+  | add(sphere(0.17,segs=8,rings=5) | scale(1,1,1.25) | move(0.45,-0.17,0.33))
+  | add(sphere(0.17,segs=8,rings=5) | scale(1,1,1.25) | move(0.45,0.17,0.33))
+  | smooth(40) | mat("cream", color=(1,0.95,0.75), roughness=0.6)

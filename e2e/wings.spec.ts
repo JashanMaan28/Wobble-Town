@@ -9,6 +9,9 @@ import { newPage, TEN_MINUTES, type PageOpts } from './harness/clock';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+// Wobble Wings is shelved (src/shared/games.ts): it isn't in the menus, the town or the server, so its tests are off until it comes back.
+test.skip(true, 'Wobble Wings is shelved');
+
 const SHOTS = process.env.WINGS_SHOTS ?? '';
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 async function shot(p: Page, name: string): Promise<void> { if (SHOTS) await p.screenshot({ path: join(SHOTS, name + '.png') }); }

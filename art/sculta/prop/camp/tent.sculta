@@ -1,0 +1,13 @@
+# tent: an orange A-frame tent with a dark door. Prop Hunt, camp; 5 wide, 4 tall, 5.6 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+tent__fabric = extrude2d([(-2.5,0),(2.5,0),(0,3.8)], -2.8, 2.8) | rot(90,0,0) | move(0,0,0)
+  | smooth(40) | mat("orange", color=(1,0.55,0.12), roughness=0.5)
+tent__door = extrude2d([(-1,0),(1,0),(0,2.6)], -0.05, 0.05) | rot(90,0,0) | move(0,-2.82,0)
+  | smooth(40) | mat("navy", color=(0.15,0.22,0.5), roughness=0.55)
+tent__poles = cyl(0.06,4,segs=6) | align_z0(0) | move(0,-2.85,0)
+  | add(cyl(0.06,4,segs=6) | align_z0(0) | move(0,2.85,0))
+  | add(cyl(0.06,5.8,segs=5) | rot(90,0,0) | move(0,0,3.8))
+  | smooth(40) | mat("iron", color=(0.22,0.23,0.26), roughness=0.5, metallic=0.4)
+tent__ridge = extrude2d([(-0.45,3.1),(0.45,3.1),(0,3.84)], -2.82, 2.82) | rot(90,0,0) | move(0,0,0)
+  | smooth(40) | mat("teal", color=(0.2,0.75,0.72), roughness=0.5)

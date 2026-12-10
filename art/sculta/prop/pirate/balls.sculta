@@ -1,0 +1,11 @@
+# balls: a pile of cannonballs on a little tray. Prop Hunt, pirate; 1.8 wide, 1.2 tall, 1.8 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+balls__balls = sphere(0.38,segs=10,rings=5) | move(-0.42,-0.42,0.48)
+  | add(sphere(0.38,segs=10,rings=5) | move(-0.42,0.42,0.48))
+  | add(sphere(0.38,segs=10,rings=5) | move(0.42,-0.42,0.48))
+  | add(sphere(0.38,segs=10,rings=5) | move(0.42,0.42,0.48))
+  | add(sphere(0.38,segs=10,rings=5) | move(0,0,1))
+  | smooth(40) | mat("iron", color=(0.22,0.23,0.26), roughness=0.5, metallic=0.4)
+balls__tray = box(1.8,1.8,0.1) | bevel(all,0.03,segs=1) | align_z0(0) | move(0,0,0)
+  | smooth(40) | mat("wood", color=(0.72,0.48,0.28), roughness=0.75)

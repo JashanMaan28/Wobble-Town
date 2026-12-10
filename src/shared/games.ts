@@ -1,6 +1,6 @@
 // The minigames, and the limits the server and the client both need to agree on.
 
-export const GAME_IDS = ['brawl', 'kart', 'strike', 'soccer', 'prop', 'camo', 'cards', 'smash', 'wings', 'beds', 'chess', 'gum', 'defense', 'blackjack', 'poker', 'roulette'] as const;
+export const GAME_IDS = ['brawl', 'kart', 'strike', 'soccer', 'prop', 'camo', 'cards', 'smash', 'wings', 'beds', 'chess', 'gum', 'defense', 'blackjack', 'poker', 'roulette', 'tower'] as const;
 export type GameId = (typeof GAME_IDS)[number];
 
 export interface GameInfo {
@@ -12,18 +12,26 @@ export interface GameInfo {
     single?: boolean;
     /** people may join a match that's already running (they become members straight away) */
     dropIn?: boolean;
+    /**
+     * taken out of rotation: kept in the code (so it can come back by deleting this flag) but nowhere to be seen. No card
+     * in the games menu, no spot in town, and the server won't open a room for it.
+     */
+    shelved?: boolean;
 }
 
+/** the casino's table games: the games menu shows them as one "Wobble Casino" card */
+export const CASINO_TABLES = ['blackjack', 'poker', 'roulette'] as const;
+
 export const GAMES: Record<GameId, GameInfo> = {
-    brawl: { id: 'brawl', name: 'Wobble Brawl', maxPlayers: 6 },
+    brawl: { id: 'brawl', name: 'Wobble Brawl', maxPlayers: 6, shelved: true },
     kart: { id: 'kart', name: 'Wobble Kart', maxPlayers: 8 },
-    strike: { id: 'strike', name: 'Wobble Strike', maxPlayers: 10 },
+    strike: { id: 'strike', name: 'Wobble Strike', maxPlayers: 10, shelved: true },
     soccer: { id: 'soccer', name: 'Wobbly Soccer', maxPlayers: 4 },
     prop: { id: 'prop', name: 'Prop Hunt', maxPlayers: 10 },
     camo: { id: 'camo', name: 'Paint & Seek', maxPlayers: 10 },
     cards: { id: 'cards', name: 'Wobble Bluff', maxPlayers: 4, single: true },
     smash: { id: 'smash', name: 'Wobbly Smash', maxPlayers: 6 },
-    wings: { id: 'wings', name: 'Wobble Wings', maxPlayers: 8 },
+    wings: { id: 'wings', name: 'Wobble Wings', maxPlayers: 8, shelved: true },
     beds: { id: 'beds', name: 'Wobble Beds', maxPlayers: 12 },
     chess: { id: 'chess', name: 'Wobble Chess', maxPlayers: 2 },
     gum: { id: 'gum', name: 'Wobble Gum', maxPlayers: 12, dropIn: true },
@@ -32,7 +40,12 @@ export const GAMES: Record<GameId, GameInfo> = {
     blackjack: { id: 'blackjack', name: 'Wobble Blackjack', maxPlayers: 5, single: true, dropIn: true },
     poker: { id: 'poker', name: "Wobble Hold'em", maxPlayers: 6, single: true, dropIn: true },
     roulette: { id: 'roulette', name: 'Wobble Roulette', maxPlayers: 6, single: true, dropIn: true },
+    // the obby tower: climb to the top before everyone else; people can drop into a climb that's going
+    tower: { id: 'tower', name: 'Wobble Tower', maxPlayers: 12, dropIn: true },
 };
+
+/** a game people can play right now (not shelved) */
+export const isLive = (g: GameId): boolean => !GAMES[g].shelved;
 
 export const isGameId = (v: unknown): v is GameId => typeof v === 'string' && (GAME_IDS as readonly string[]).includes(v);
 

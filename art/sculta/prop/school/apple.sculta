@@ -1,0 +1,9 @@
+# apple: a shiny red apple with a leaf. Prop Hunt, school; 0.6 wide, 0.75 tall, 0.6 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+apple__apple = sphere(0.3,segs=12,rings=7) | scale(1,1,0.95) | move(0,0,0.29)
+  | smooth(40) | mat("red", color=(0.9,0.22,0.22), roughness=0.45)
+apple__stem = cyl(0.025,0.2,segs=5) | align_z0(0.5) | move(0,0,0)
+  | smooth(40) | mat("bark", color=(0.45,0.3,0.18), roughness=0.9)
+apple__leaf = sphere(0.12,segs=6,rings=3) | scale(1,0.5,0.3) | rot(0,-25,0) | move(0.12,0,0.66)
+  | smooth(40) | mat("leaf", color=(0.35,0.7,0.25), roughness=0.7)

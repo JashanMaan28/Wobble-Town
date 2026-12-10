@@ -1,0 +1,16 @@
+# easel: a painter's easel with a picture on it. Prop Hunt, school; 2.2 wide, 5 tall, 2 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+easel__wood = tube([(-0.9,-0.8,0),(-0.3,-0.2,5)], r=0.08, segs=6)
+  | add(tube([(0.9,-0.8,0),(0.3,-0.2,5)], r=0.08, segs=6))
+  | add(tube([(0,1.2,0),(0,-0.25,4.6)], r=0.08, segs=6))
+  | add(box(2.2,0.35,0.1) | align_z0(0) | move(0,-0.48,1.95))
+  | smooth(40) | mat("lightwood", color=(0.88,0.7,0.48), roughness=0.7)
+easel__canvas = box(1.9,0.08,1.9) | rot(-7,0,0) | align_z0(0) | move(0,-0.5,2.05)
+  | smooth(40) | mat("white", color=(0.95,0.95,0.93), roughness=0.5)
+easel__paint = box(1.7,0.03,0.9) | rot(-7,0,0) | align_z0(0) | move(0,-0.58,2.95)
+  | smooth(40) | mat("skyblue", color=(0.55,0.8,1), roughness=0.4)
+easel__sun = cyl(0.22,0.03,segs=10) | rot(90,0,0) | move(0.45,-0.64,3.45)
+  | smooth(40) | mat("yellow", color=(1,0.84,0.2), roughness=0.5)
+easel__hill = box(1.7,0.03,0.75) | rot(-7,0,0) | align_z0(0) | move(0,-0.6,2.15)
+  | smooth(40) | mat("green", color=(0.3,0.75,0.3), roughness=0.55)

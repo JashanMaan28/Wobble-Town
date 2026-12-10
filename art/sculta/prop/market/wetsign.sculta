@@ -1,0 +1,12 @@
+# wetsign: a yellow "wet floor" A-frame sign. Prop Hunt, market; 1.4 wide, 2.4 tall, 1.2 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+wetsign__sign = box(1.4,0.08,2.4) | bevel(all,0.03,segs=1) | rot(-14,0,0) | move(0,-0.3,1.18)
+  | add(box(1.4,0.08,2.4) | bevel(all,0.03,segs=1) | rot(14,0,0) | move(0,0.3,1.18))
+  | smooth(40) | mat("yellow", color=(1,0.84,0.2), roughness=0.5)
+wetsign__mark = extrude2d([(-0.4,0),(0.4,0),(0,0.65)], -0.02, 0.02) | rot(90,0,0) | move(0,-0.06,-0.1) | rot(-14,0,0) | move(0,-0.3,1.18)
+  | add(box(0.9,0.04,0.12) | move(0,-0.06,-0.5) | rot(-14,0,0) | move(0,-0.3,1.18))
+  | smooth(40) | mat("black", color=(0.12,0.12,0.14), roughness=0.5)
+wetsign__dot = box(0.1,0.04,0.3) | move(0,-0.09,0.2) | rot(-14,0,0) | move(0,-0.3,1.18)
+  | add(box(0.1,0.04,0.1) | move(0,-0.09,-0.02) | rot(-14,0,0) | move(0,-0.3,1.18))
+  | smooth(40) | mat("yellow", color=(1,0.84,0.2), roughness=0.5)

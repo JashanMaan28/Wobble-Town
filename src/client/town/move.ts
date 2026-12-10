@@ -7,7 +7,7 @@ import { TOWN_RENDER_DELAY_MS, TOWN_SAMPLE_MS, TOWN_SEND_MS } from '../../shared
 import { MAX_MOVE_SAMPLES, type MoveBatch, type MoveSample, type MoveState } from '../../shared/townMove';
 
 /** veh, seat, spd, pitch and roll are the vehicle tail of the batch the sample came in (see shared/townMove.ts) */
-export interface TimedSample { t: number; x: number; y: number; z: number; yaw: number; st: MoveState; veh: number; seat: number; spd: number; pitch: number; roll: number }
+export interface TimedSample { t: number; x: number; y: number; z: number; yaw: number; st: MoveState; held: number; veh: number; seat: number; spd: number; pitch: number; roll: number }
 
 /** a jump this big between two samples is a teleport (respawn, a minigame putting you back): no gliding across */
 export const TELEPORT_DIST = 30;
@@ -16,6 +16,7 @@ const GAP_MS = 1000;
 
 export interface Pose {
     x: number; y: number; z: number; yaw: number; st: MoveState;
+    /** what's in their hand (0 nothing, 1 the phone) */ held?: number;
     /** ground speed, studs a second */ speed: number;
     /** jumped somewhere far: don't smooth */ teleported: boolean;
     /** the vehicle they're in at this point (-1 = on foot), their seat, the speed they send (a car's or a plane's) and a plane's tilt */
@@ -61,7 +62,7 @@ export class MoveBuffer {
         for (let i = 0; i < n; i++) {
             const s = b.samples[i]!;
             const t = base + offs[i]!;
-            this.samples.push({ t, x: s.x, y: s.y, z: s.z, yaw: s.yaw, st: s.st, veh: b.veh, seat: b.seat, spd: b.spd, pitch: b.pitch ?? 0, roll: b.roll ?? 0 });
+            this.samples.push({ t, x: s.x, y: s.y, z: s.z, yaw: s.yaw, st: s.st, held: s.held ?? 0, veh: b.veh, seat: b.seat, spd: b.spd, pitch: b.pitch ?? 0, roll: b.roll ?? 0 });
             this.lastT = t;
         }
         const L = this.latest, newest = b.samples[n - 1]!;
@@ -94,7 +95,7 @@ export class MoveBuffer {
         let d = b.yaw - a.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
         out.yaw = a.yaw + d * kk;
         const cur = kk < 0.5 ? a : b;
-        out.st = cur.st; out.veh = cur.veh; out.seat = cur.seat; out.spd = cur.spd;
+        out.st = cur.st; out.held = cur.held; out.veh = cur.veh; out.seat = cur.seat; out.spd = cur.spd;
         out.pitch = a.pitch + (b.pitch - a.pitch) * kk; out.roll = a.roll + (b.roll - a.roll) * kk;
         out.speed = !tele && span > 0 && k < 1 ? Math.hypot(b.x - a.x, b.z - a.z) / (span / 1000) : 0;
         out.teleported = tele && kk === 1 && rt - b.t < 100;
@@ -118,16 +119,16 @@ export class MoveSender {
     private last: (MoveSample & { at: number }) | null = null;
     private sent: MoveSample | null = null;
     private resting = true;
-    private cur: MoveSample = { dt: 0, x: 0, y: 0, z: 0, yaw: 0, st: 'idle' };
+    private cur: MoveSample = { dt: 0, x: 0, y: 0, z: 0, yaw: 0, st: 'idle', held: 0 };
     /** send one frame now even if nothing moved (just connected, someone joined) */
     private force = true;
 
-    sample(now: number, x: number, y: number, z: number, yaw: number, st: MoveState): void {
-        const c = this.cur; c.x = x; c.y = y; c.z = z; c.yaw = yaw; c.st = st;
+    sample(now: number, x: number, y: number, z: number, yaw: number, st: MoveState, held = 0): void {
+        const c = this.cur; c.x = x; c.y = y; c.z = z; c.yaw = yaw; c.st = st; c.held = held;
         if (now - this.lastSampleAt < TOWN_SAMPLE_MS) return;
         const dt = this.last ? now - this.last.at : 0;
         this.lastSampleAt = now;
-        const s = { dt, x, y, z, yaw, st, at: now };
+        const s = { dt, x, y, z, yaw, st, held, at: now };
         this.last = s;
         this.pending.push(s);
         if (this.pending.length > MAX_MOVE_SAMPLES) this.pending.shift();
@@ -163,5 +164,5 @@ export class MoveSender {
 }
 
 function differs(a: MoveSample, b: MoveSample): boolean {
-    return Math.abs(a.x - b.x) > 0.02 || Math.abs(a.y - b.y) > 0.02 || Math.abs(a.z - b.z) > 0.02 || Math.abs(Math.atan2(Math.sin(a.yaw - b.yaw), Math.cos(a.yaw - b.yaw))) > 0.02 || a.st !== b.st;
+    return Math.abs(a.x - b.x) > 0.02 || Math.abs(a.y - b.y) > 0.02 || Math.abs(a.z - b.z) > 0.02 || Math.abs(Math.atan2(Math.sin(a.yaw - b.yaw), Math.cos(a.yaw - b.yaw))) > 0.02 || a.st !== b.st || (a.held ?? 0) !== (b.held ?? 0);
 }

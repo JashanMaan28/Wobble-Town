@@ -1,10 +1,14 @@
 // The kart: a rounded body in the racer's colour, wheels that spin and steer, exhaust flames for boosts
-// and drift sparks, a shield bubble, a number plate, and the driver's own avatar sitting in it.
+// and drift sparks, a shield bubble, a number plate, and the driver's own avatar sitting in it. The other cars
+// (cars.ts) come from their Sculta models (carModels.ts) with the same flames, shield and driver; until those have
+// loaded, a car is drawn as the kart.
 
 import * as THREE from 'three';
 import { animateAvatar, buildAvatar, disposeAvatar, type AvatarConfig, type AvatarMesh } from '../../engine/avatar';
 import { canvasTex } from '../../engine/textures';
 import { clamp } from '../../engine/math';
+import { carById, type CarId } from './cars';
+import { makeCar } from './carModels';
 
 export function roundedBox(w: number, h: number, d: number, r: number, seg = 4): THREE.BufferGeometry {
     const g = new THREE.BoxGeometry(w, h, d, seg, seg, seg);
@@ -24,13 +28,16 @@ export function shade(hex: string, k: number): string { const c = new THREE.Colo
 export interface KartModel {
     root: THREE.Group;
     body: THREE.Group;
-    wheels: { piv: THREE.Group; spin: THREE.Group; front: boolean; r: number }[];
+    /** dir: which way `spin` turns for forward (the car models face the other way inside the kart's frame) */
+    wheels: { piv: THREE.Group; spin: THREE.Group; front: boolean; r: number; dir: number }[];
     flames: THREE.Mesh<THREE.ConeGeometry, THREE.MeshBasicMaterial>[];
     shield: THREE.Mesh;
     av: AvatarMesh;
     geos: THREE.BufferGeometry[];
     mats: THREE.Material[];
     texs: THREE.Texture[];
+    /** the car it shows (the kart while a car's model is still loading) */
+    car: CarId;
 }
 
 // the body parts' geometry is the same for every kart: made once per page
@@ -42,7 +49,8 @@ function geoOf(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeome
     return g;
 }
 
-export function buildKartModel(color: string, cfg: AvatarConfig, label: string, parent: THREE.Object3D): KartModel {
+export function buildKartModel(color: string, cfg: AvatarConfig, label: string, parent: THREE.Object3D, car: CarId = 'kart'): KartModel {
+    if (car !== 'kart') { const m = buildCarModel(car, color, cfg, parent); if (m) return m; }
     const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
     const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.25, metalness: 0.35 }), paint2 = new THREE.MeshStandardMaterial({ color: shade(color, 0.72), roughness: 0.32, metalness: 0.3 });
     const dark = new THREE.MeshStandardMaterial({ color: '#23252b', roughness: 0.55, metalness: 0.3 }), chrome = new THREE.MeshStandardMaterial({ color: '#dfe3e8', roughness: 0.15, metalness: 0.95 }), rubber = new THREE.MeshStandardMaterial({ color: '#15161a', roughness: 0.9 });
@@ -83,7 +91,7 @@ export function buildKartModel(color: string, cfg: AvatarConfig, label: string, 
         const tire = new THREE.Mesh(geoOf('tire' + rr, () => new THREE.CylinderGeometry(rr, rr, 0.85, 18)), rubber); tire.rotation.z = Math.PI / 2; tire.castShadow = true; spin.add(tire);
         const rim = new THREE.Mesh(geoOf('rim' + rr, () => new THREE.CylinderGeometry(rr * 0.55, rr * 0.55, 0.9, 12)), chrome); rim.rotation.z = Math.PI / 2; spin.add(rim);
         const hub = new THREE.Mesh(geoOf('hub' + rr, () => new THREE.BoxGeometry(0.95, rr * 0.25, rr * 0.9)), paint); spin.add(hub);
-        wheels.push({ piv, spin, front: !!front, r: rr });
+        wheels.push({ piv, spin, front: !!front, r: rr, dir: 1 });
     }
     const shM = new THREE.MeshBasicMaterial({ color: '#7fe3ff', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false });
     const shield = new THREE.Mesh(geoOf('shield', () => new THREE.SphereGeometry(4.6, 24, 16)), shM); shield.position.y = 2; shield.visible = false; root.add(shield); mats.push(shM);
@@ -91,7 +99,33 @@ export function buildKartModel(color: string, cfg: AvatarConfig, label: string, 
     for (let i = 0; i < 12; i++) animateAvatar(av, 'drive', 0.1, 0, 0, 0);
     av.parts.forEach((p) => { p.castShadow = true; });
     parent.add(root);
-    return { root, body, wheels, flames, shield, av, geos, mats, texs };
+    return { root, body, wheels, flames, shield, av, geos, mats, texs, car: 'kart' };
+}
+
+/** one of the modelled cars (null until cars.glb has loaded): the same parts as the kart, so the match drives both alike */
+function buildCarModel(id: CarId, color: string, cfg: AvatarConfig, parent: THREE.Object3D): KartModel | null {
+    const c = makeCar(id, { color });
+    if (!c) return null;
+    const def = carById(id), root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+    // car space faces -Z, the kart's frame +Z: turn the car round, and its wheels (kept out of the body so it can lean)
+    const shell = c.object; shell.rotation.y = Math.PI; body.add(shell);
+    const axles = new THREE.Group(); axles.rotation.y = Math.PI; root.add(axles);
+    const wheels: KartModel['wheels'] = c.wheels.map((w) => { axles.add(w.pivot); return { piv: w.pivot, spin: w.spin, front: w.front, r: w.radius, dir: -1 }; });
+    const mats: THREE.Material[] = [];
+    const flames: KartModel['flames'] = [];
+    const [ex, ey, ez] = def.exhaust;
+    for (const sx of [ex, -ex]) {
+        const fl = new THREE.Mesh(geoOf('flame', () => new THREE.ConeGeometry(0.35, 2.2, 10)) as THREE.ConeGeometry, new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+        fl.rotation.x = -Math.PI / 2; fl.position.set(-sx, ey, -ez - 1.1); fl.visible = false; body.add(fl); flames.push(fl); mats.push(fl.material);
+    }
+    const shM = new THREE.MeshBasicMaterial({ color: '#7fe3ff', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false });
+    const shield = new THREE.Mesh(geoOf('shield', () => new THREE.SphereGeometry(4.6, 24, 16)), shM);
+    shield.scale.setScalar(Math.max(1, def.length / 8.8)); shield.position.y = 2 + Math.max(0, def.seat[1] - 1.45) * 0.6; shield.visible = false; root.add(shield); mats.push(shM);
+    const av = buildAvatar(cfg); av.root.scale.setScalar(def.driverScale); av.root.position.set(-def.seat[0], def.seat[1], -def.seat[2]); body.add(av.root);
+    for (let i = 0; i < 12; i++) animateAvatar(av, 'drive', 0.1, 0, 0, 0);
+    av.parts.forEach((p) => { p.castShadow = true; });
+    parent.add(root);
+    return { root, body, wheels, flames, shield, av, geos: [], mats, texs: [], car: id };
 }
 
 export function disposeKartModel(m: KartModel): void {

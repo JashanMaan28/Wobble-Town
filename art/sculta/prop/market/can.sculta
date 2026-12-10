@@ -1,0 +1,9 @@
+# can: a tin can with a red label. Prop Hunt, market; 0.6 wide, 0.8 tall, 0.6 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+can__tin = cyl(0.29,0.8,segs=12) | align_z0(0) | move(0,0,0)
+  | smooth(40) | mat("chrome", color=(0.78,0.8,0.84), roughness=0.3, metallic=0.6)
+can__label = cyl(0.3,0.5,segs=12) | align_z0(0.15) | move(0,0,0)
+  | smooth(40) | mat("red", color=(0.9,0.22,0.22), roughness=0.45)
+can__stripe = cyl(0.305,0.1,segs=12) | align_z0(0.35) | move(0,0,0)
+  | smooth(40) | mat("white", color=(0.95,0.95,0.93), roughness=0.5)

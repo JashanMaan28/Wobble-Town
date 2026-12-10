@@ -45,7 +45,7 @@ type Stats = { on: boolean; steps: number; draws: number; overlays: number; ms: 
 const stats = (p: Page) => p.evaluate(() => JSON.parse(JSON.stringify((window as any).__wt.town.tv.stats)) as Stats);
 const tvCh = (p: Page) => p.evaluate(() => (window as any).__wt.town.tv.ch as number);
 const zoomed = (p: Page) => p.evaluate(() => !!(window as any).__wt.town.tv.rt?.zoomed);
-const IDS = ['soccer', 'brawl', 'kart', 'live'];
+const IDS = ['soccer', 'kart', 'live'];
 
 /** a fingerprint of the screen right now: the picture (canvas or render target) and the graphics over it */
 const screenPrint = (p: Page) => p.evaluate(() => {
@@ -103,19 +103,19 @@ test('the prompt, every channel moves, E on the sofa changes it and a reload rem
     await sitOnSofa(a);
     await expect(a.locator('.wt-prompt .act')).toHaveText('Next channel');
     await expect(a.locator('.wt-prompt .obj')).toContainText('CH 1 Wobbly Soccer');
-    for (let ch = 0; ch < 4; ch++) {
+    for (let ch = 0; ch < IDS.length; ch++) {
         expect(await tvCh(a)).toBe(ch);
         await waitLive(a, IDS[ch]!);
         await a.waitForTimeout(1800);   // past the static
         const mv = await movement(a);
         // the picture moves (the live board is all graphics: they move instead)
-        if (ch < 3) expect(mv.pic, IDS[ch] + ' picture').toBeGreaterThan(2);
+        if (IDS[ch] !== 'live') expect(mv.pic, IDS[ch] + ' picture').toBeGreaterThan(2);
         expect(mv.ov, IDS[ch] + ' graphics').toBeGreaterThan(1);
         await shot(a, `sofa-ch${ch + 1}-${IDS[ch]}`);
         const st0 = await stats(a);
         expect(st0.on).toBe(true);
         await press(a, 'KeyE');
-        await expect.poll(() => tvCh(a)).toBe((ch + 1) % 4);
+        await expect.poll(() => tvCh(a)).toBe((ch + 1) % IDS.length);
         // only the channel on is kept
         await expect.poll(async () => (await stats(a)).live).not.toBe(IDS[ch]);
     }
@@ -185,15 +185,13 @@ test('up close: E opens it, A / D change the channel, Esc closes it (not the pau
     await shot(a, 'zoom-ch1');
     await press(a, 'KeyD');
     await expect.poll(() => tvCh(a)).toBe(1);
-    await expect(a.locator('.wt-tvz__name')).toContainText('Wobble Brawl');
-    await waitLive(a, 'brawl');
+    await expect(a.locator('.wt-tvz__name')).toContainText('Wobble Kart');
+    await waitLive(a, 'kart');
     await a.waitForTimeout(1800);
     await shot(a, 'zoom-ch2');
     await press(a, 'ArrowRight');
     await expect.poll(() => tvCh(a)).toBe(2);
-    await waitLive(a, 'kart');
-    await a.waitForTimeout(1800);
-    await shot(a, 'zoom-ch3');
+    await waitLive(a, 'live');
     await press(a, 'KeyA');
     await press(a, 'KeyA');
     await expect.poll(() => tvCh(a)).toBe(0);
@@ -241,8 +239,8 @@ test('the live channel lists a match another browser is playing, and watching it
     await b.waitForFunction(() => (window as any).__wt.net.rooms.current?.g === 'soccer');
     await b.evaluate(() => (window as any).__wt.games.startOnline());
     await expect.poll(() => phase(b), { timeout: 20_000 }).toBe('playing');
-    // A: CH 4, up close
-    await a.evaluate(() => { const tv = (window as any).__wt.town.tv; while (tv.ch !== 3) tv.next(1); });
+    // A: CH 3 (the live board), up close
+    await a.evaluate(() => { const tv = (window as any).__wt.town.tv; while (tv.ch !== 2) tv.next(1); });
     await goToTv(a);
     await waitLive(a, 'live');
     await press(a, 'KeyE');
@@ -317,7 +315,7 @@ test('low quality: smaller pictures, still moving', async ({ browser }) => {
     const a = await open(browser);
     await a.evaluate(() => (window as any).__wt.engine.commands.setQuality('low'));
     await sitOnSofa(a);
-    for (let ch = 0; ch < 3; ch++) {
+    for (let ch = 0; ch < IDS.length - 1; ch++) {
         await waitLive(a, IDS[ch]!);
         await a.waitForTimeout(1800);
         const mv = await movement(a);
@@ -360,7 +358,7 @@ test('cost', async ({ browser }) => {
         out[`${q} far`] = await measure(4000);
         if (!(await a.evaluate(() => !!(window as any).__wt.town.tv))) continue;
         await sitOnSofa(a);
-        for (let ch = 0; ch < 4; ch++) {
+        for (let ch = 0; ch < IDS.length; ch++) {
             await a.evaluate((c) => { const tv = (window as any).__wt.town.tv; while (tv.ch !== c) tv.next(1); }, ch);
             await waitLive(a, IDS[ch]!);
             await a.waitForTimeout(2000);

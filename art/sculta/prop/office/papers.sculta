@@ -1,0 +1,15 @@
+# papers: a messy stack of papers with a clip. Prop Hunt, office; 1.1 wide, 0.9 tall, 0.8 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+papers__paper = box(1,0.75,0.11) | rot(0,0,-6) | align_z0(0) | move(0,0,0)
+  | add(box(1,0.75,0.11) | rot(0,0,5) | align_z0(0) | move(0,0,0.12))
+  | add(box(1,0.75,0.11) | rot(0,0,3) | align_z0(0) | move(0,0,0.24))
+  | add(box(1,0.75,0.11) | rot(0,0,1) | align_z0(0) | move(0,0,0.36))
+  | add(box(1,0.75,0.11) | rot(0,0,-1) | align_z0(0) | move(0,0,0.48))
+  | add(box(1,0.75,0.11) | rot(0,0,-3) | align_z0(0) | move(0,0,0.6))
+  | add(box(1,0.75,0.11) | rot(0,0,-5) | align_z0(0) | move(0,0,0.72))
+  | smooth(40) | mat("paper", color=(0.98,0.98,0.95), roughness=0.8)
+papers__yellow = box(1,0.75,0.04) | rot(0,0,4) | align_z0(0) | move(0,0,0.84)
+  | smooth(40) | mat("yellow", color=(1,0.84,0.2), roughness=0.5)
+papers__clip = box(0.25,0.1,0.12) | align_z0(0) | move(0,-0.38,0.78)
+  | smooth(40) | mat("black", color=(0.12,0.12,0.14), roughness=0.5)

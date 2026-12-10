@@ -38,8 +38,11 @@ export interface Pet {
     /** added to the coin multiplier (0.3 = +30%), and to the bubble multiplier */
     coins: number; bubble: number;
 }
-/** one pet I own: `k` is its kind (a Pet id), `s` = 1 for a shiny */
-export interface PetInst { id: number; k: string; s: 0 | 1 }
+/** how special one pet is, on top of its kind: 0 plain, 1 shiny, 2 rainbow, 3 cosmic (saves keep it as `s`, so a
+ *  shiny from before the rainbows still reads as a shiny) */
+export type Variant = 0 | 1 | 2 | 3;
+/** one pet I own: `k` is its kind (a Pet id), `s` its variant */
+export interface PetInst { id: number; k: string; s: Variant }
 
 export interface Egg {
     id: string; name: string;
@@ -147,10 +150,40 @@ export const secretOf = (world: number): Pet => SECRETS.find((p) => p.world === 
 
 /** how many pets walk with you at once */
 export const MAX_EQUIPPED = 3;
-/** one egg in a hundred hatches a shiny; five of a kind can be fused into one */
-export const SHINY_CHANCE = 0.01;
-export const SHINY_BONUS = 3;
+
+// ---------- variants: shiny, rainbow, cosmic ----------
+export interface VariantInfo {
+    /** what goes before the pet's name ('' for a plain one), and its badge colour */
+    name: string; col: string;
+    /** what it multiplies its kind's bonuses by */
+    bonus: number;
+    /** the chance an egg hatches one, 0..1 (rolled apart from the pet's rarity, so any pet can be any variant) */
+    p: number;
+}
+/** each step up is far rarer and stronger. Five of a kind of one variant fuse into one of the next. */
+export const VARIANTS: readonly VariantInfo[] = [
+    { name: '', col: '', bonus: 1, p: 0 },
+    { name: 'Shiny', col: '#ffd43b', bonus: 3, p: 1 / 100 },
+    { name: 'Rainbow', col: '#ff5fd2', bonus: 10, p: 1 / 2500 },
+    { name: 'Cosmic', col: '#7048e8', bonus: 40, p: 1 / 100000 },
+];
+export const TOP_VARIANT: Variant = 3;
+/** the old names: a shiny's chance and bonus */
+export const SHINY_CHANCE = VARIANTS[1]!.p;
+export const SHINY_BONUS = VARIANTS[1]!.bonus;
 export const FUSE = 5;
+/** a number off a save or the wire as a variant (anything odd is plain) */
+export const asVariant = (v: unknown): Variant => v === 1 || v === 2 || v === 3 ? v : 0;
+/** the variant an egg hatches, for a random number r in [0, 1): the rarest first */
+export function rollVariant(r: number): Variant {
+    let acc = 0;
+    for (let v = TOP_VARIANT; v >= 1; v--) { acc += VARIANTS[v]!.p; if (r < acc) return v as Variant; }
+    return 0;
+}
+/** "Rainbow Gum Pup", "Gum Pup" */
+export const variantName = (v: Variant, name: string): string => (VARIANTS[v]!.name ? VARIANTS[v]!.name + ' ' : '') + name;
+/** "1 in 2,500" */
+export const variantOdds = (v: Variant): string => `1 in ${Math.round(1 / VARIANTS[v]!.p).toLocaleString('en-US')}`;
 /** pets you can keep, and what each extra row of ten costs */
 export const BASE_SLOTS = 30;
 export const SLOT_PRICES: readonly number[] = [2000, 20000, 200000, 2000000, 20000000, 200000000, 2000000000, 2e11, 2e13, 2e15];
@@ -193,8 +226,8 @@ export function pct(p: number): string {
 }
 
 /** what one pet adds to the coin and the bubble multipliers */
-export const instCoins = (p: { k: string; s: 0 | 1 }): number => (petById(p.k)?.coins ?? 0) * (p.s ? SHINY_BONUS : 1);
-export const instBubble = (p: { k: string; s: 0 | 1 }): number => (petById(p.k)?.bubble ?? 0) * (p.s ? SHINY_BONUS : 1);
+export const instCoins = (p: { k: string; s: Variant }): number => (petById(p.k)?.coins ?? 0) * (VARIANTS[p.s]?.bonus ?? 1);
+export const instBubble = (p: { k: string; s: Variant }): number => (petById(p.k)?.bubble ?? 0) * (VARIANTS[p.s]?.bonus ?? 1);
 /** the old name: a pet's worth is its coin bonus */
 export const instBonus = instCoins;
 const equipped = (inv: readonly PetInst[], eq: readonly number[]): PetInst[] => inv.filter((p) => eq.includes(p.id));
@@ -205,19 +238,21 @@ export const petPuff = (inv: readonly PetInst[], eq: readonly number[]): number 
 /** the best pets you own, to take along (their ids) */
 export const bestPets = (inv: readonly PetInst[]): number[] => [...inv].sort((a, b) => instCoins(b) - instCoins(a) || a.id - b.id).slice(0, MAX_EQUIPPED).map((p) => p.id);
 
-/** the kinds you hold enough plain copies of to fuse into a shiny */
-export function fusable(inv: readonly PetInst[]): string[] {
+/** what you hold FUSE of (a kind, in one variant below the top) and can fuse into one of the next variant: plain
+ *  into shiny, shiny into rainbow, rainbow into cosmic. Pets in `busy` (on the trading table) don't count. */
+export function fusable(inv: readonly PetInst[], busy: readonly number[] = []): { k: string; s: Variant }[] {
     const n = new Map<string, number>();
-    for (const p of inv) if (!p.s) n.set(p.k, (n.get(p.k) ?? 0) + 1);
-    return [...n].filter(([, c]) => c >= FUSE).map(([k]) => k);
+    for (const p of inv) if (p.s < TOP_VARIANT && !busy.includes(p.id)) { const key = p.s + ':' + p.k; n.set(key, (n.get(key) ?? 0) + 1); }
+    return [...n].filter(([, c]) => c >= FUSE).map(([key]) => ({ k: key.slice(2), s: asVariant(Number(key[0])) }))
+        .sort((a, b) => b.s - a.s || (petById(b.k)?.coins ?? 0) - (petById(a.k)?.coins ?? 0));
 }
 
-/** a pet as it travels to other players: its kind, with a star for a shiny */
-export const petCode = (p: { k: string; s: 0 | 1 }): string => p.k + (p.s ? '*' : '');
-export function readCode(c: unknown): { k: string; s: 0 | 1 } | null {
+/** a pet as it travels to other players: its kind, with a star for each step of variant (fox, fox*, fox**, fox***) */
+export const petCode = (p: { k: string; s: Variant }): string => p.k + '*'.repeat(p.s);
+export function readCode(c: unknown): { k: string; s: Variant } | null {
     if (typeof c !== 'string' || c.length > 24) return null;
-    const s = c.endsWith('*'), k = s ? c.slice(0, -1) : c;
-    return petById(k) ? { k, s: s ? 1 : 0 } : null;
+    const k = c.replace(/\*+$/, ''), s = c.length - k.length;
+    return s <= TOP_VARIANT && petById(k) ? { k, s: s as Variant } : null;
 }
 
 /** 2.5 as ×2.5, 12000 as ×12K */

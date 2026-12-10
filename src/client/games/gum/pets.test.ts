@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-    EGGS, LUCK, PETS, RARITY, RARITY_ORDER, SECRET, SECRETS, SHINY_BONUS, bestPets, chances, eggPets, fusable, instBubble, instCoins, maxPets, multText, oneIn, pct, petCode, petMult, petPuff, readCode, rollPet, type PetInst,
+    EGGS, FUSE, LUCK, PETS, RARITY, RARITY_ORDER, SECRET, SECRETS, SHINY_BONUS, SHINY_CHANCE, TOP_VARIANT, VARIANTS, asVariant, bestPets, chances, eggPets, fusable, instBubble, instCoins, maxPets, multText,
+    oneIn, pct, petCode, petMult, petPuff, readCode, rollPet, rollVariant, variantName, variantOdds, type PetInst,
 } from './pets';
 
-const inv = (...ks: string[]): PetInst[] => ks.map((k, i) => ({ id: i + 1, k: k.replace('*', ''), s: k.endsWith('*') ? 1 : 0 }));
+/** pets from codes: 'pup' plain, 'pup*' shiny, 'pup**' rainbow, 'pup***' cosmic */
+const inv = (...ks: string[]): PetInst[] => ks.map((k, i) => ({ id: i + 1, ...readCode(k)! }));
 
 describe('wobble gum pets', () => {
     it('the chances add up to one, with or without luck, and the secret is one in 100,000', () => {
@@ -65,17 +67,68 @@ describe('wobble gum pets', () => {
         expect(multText(12000)).toBe('×12K');
     });
 
-    it('five plain pets of a kind can be fused; shinies do not count', () => {
+    it('five of a kind in one variant fuse into the next; mixed variants do not add up', () => {
         expect(fusable(inv('pup', 'pup', 'pup', 'pup', 'pup*', 'cat'))).toEqual([]);
-        expect(fusable(inv('pup', 'pup', 'pup', 'pup', 'pup', 'cat'))).toEqual(['pup']);
+        expect(fusable(inv('pup', 'pup', 'pup', 'pup', 'pup', 'cat'))).toEqual([{ k: 'pup', s: 0 }]);
+        expect(fusable(inv('pup*', 'pup*', 'pup*', 'pup*', 'pup*', 'cat**', 'cat**', 'cat**', 'cat**', 'cat**'))).toEqual([{ k: 'cat', s: 2 }, { k: 'pup', s: 1 }]);
+        // cosmic is the top: five of those fuse into nothing
+        expect(fusable(inv('pup***', 'pup***', 'pup***', 'pup***', 'pup***'))).toEqual([]);
+        // pets on the trading table are not to hand
+        expect(fusable(inv('pup', 'pup', 'pup', 'pup', 'pup'), [3])).toEqual([]);
     });
 
-    it('pets travel as codes', () => {
+    it('pets travel as codes, a star for each step of variant', () => {
         expect(petCode({ k: 'fox', s: 1 })).toBe('fox*');
+        expect(petCode({ k: 'fox', s: 3 })).toBe('fox***');
         expect(readCode('fox*')).toEqual({ k: 'fox', s: 1 });
+        expect(readCode('fox**')).toEqual({ k: 'fox', s: 2 });
+        expect(readCode('fox***')).toEqual({ k: 'fox', s: 3 });
         expect(readCode('fox')).toEqual({ k: 'fox', s: 0 });
+        expect(readCode('fox****')).toBeNull();
+        expect(readCode('*fox')).toBeNull();
         expect(readCode('nope')).toBeNull();
         expect(readCode(5)).toBeNull();
+        for (const p of PETS) for (const s of [0, 1, 2, 3] as const) expect(readCode(petCode({ k: p.id, s }))).toEqual({ k: p.id, s });
+    });
+
+    it('variants: each step far rarer and much stronger than the last', () => {
+        expect(SHINY_CHANCE).toBe(0.01); expect(SHINY_BONUS).toBe(3);
+        for (let v = 2; v <= TOP_VARIANT; v++) {
+            expect(VARIANTS[v]!.p).toBeLessThanOrEqual(VARIANTS[v - 1]!.p / 20);
+            expect(VARIANTS[v]!.bonus).toBeGreaterThanOrEqual(VARIANTS[v - 1]!.bonus * 3);
+            // fusing up loses a little in total (only three walk with you, so one strong pet is still worth it)
+            expect(VARIANTS[v]!.bonus).toBeLessThan(VARIANTS[v - 1]!.bonus * FUSE);
+        }
+        expect(variantOdds(2)).toBe('1 in 2,500');
+        expect(variantOdds(3)).toBe('1 in 100,000');
+        expect(variantName(0, 'Gum Pup')).toBe('Gum Pup');
+        expect(variantName(3, 'Gum Pup')).toBe('Cosmic Gum Pup');
+        expect([asVariant(2), asVariant(4), asVariant('3'), asVariant(undefined), asVariant(-1)]).toEqual([2, 0, 0, 0, 0]);
+    });
+
+    it('rolls variants where the chances say, the rarest first', () => {
+        expect(rollVariant(0)).toBe(3);
+        expect(rollVariant(0.000009)).toBe(3);
+        expect(rollVariant(0.00002)).toBe(2);
+        expect(rollVariant(0.0004)).toBe(2);
+        expect(rollVariant(0.005)).toBe(1);
+        expect(rollVariant(0.0105)).toBe(0);
+        expect(rollVariant(0.99)).toBe(0);
+        let s = 11; const n = 400000, got = [0, 0, 0, 0];
+        for (let i = 0; i < n; i++) { s = (s * 1664525 + 1013904223) >>> 0; got[rollVariant(s / 4294967296)]!++; }
+        expect(got[1]! / n).toBeCloseTo(0.01, 2);
+        expect(got[2]! / n).toBeGreaterThan(0.0002); expect(got[2]! / n).toBeLessThan(0.0007);
+        // on average a hatch is barely stronger for them: they are prizes, not the pace
+        const mean = VARIANTS.reduce((a, v) => a + v.p * (v.bonus - 1), 1);
+        expect(mean).toBeLessThan(1.03);
+    });
+
+    it('a variant multiplies everything its kind gives, and the best pets are picked by it', () => {
+        const I = inv('fox', 'fox*', 'fox**', 'fox***', 'unicorn');
+        [0.55, 1.65, 5.5, 22, 3].forEach((v, i) => expect(instCoins(I[i]!)).toBeCloseTo(v, 5));
+        expect(instBubble(I[3]!)).toBeCloseTo(instBubble(I[0]!) * 40, 5);
+        expect(bestPets(I)).toEqual([4, 3, 5]);
+        expect(petMult(I, [4])).toBeCloseTo(23, 5);
     });
 
     it('storage grows by ten a time, to a limit', () => {

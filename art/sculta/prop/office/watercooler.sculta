@@ -1,0 +1,17 @@
+# watercooler: a water cooler with a big blue bottle. Prop Hunt, office; 1.4 wide, 4.4 tall, 1.4 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+watercooler__body = box(1.4,1.4,2.8) | bevel(all,0.12,segs=1) | align_z0(0) | move(0,0,0)
+  | add(cone(0.35,0.25,0.25,segs=10) | align_z0(2.8) | move(0,0,0))
+  | smooth(40) | mat("white", color=(0.95,0.95,0.93), roughness=0.5)
+watercooler__bottle = cyl(0.55,1.15,segs=12) | align_z0(3) | move(0,0,0)
+  | add(sphere(0.55,segs=12,rings=4) | scale(1,1,0.4) | move(0,0,4.15))
+  | smooth(40) | mat("glass", color=(0.75,0.9,1), roughness=0.1)
+watercooler__water = cyl(0.5,0.9,segs=12) | align_z0(3.05) | move(0,0,0)
+  | smooth(40) | mat("water", color=(0.35,0.65,0.95), roughness=0.15)
+watercooler__taps = box(0.18,0.2,0.2) | bevel(all,0.03,segs=1) | align_z0(0) | move(-0.3,-0.75,1.9)
+  | smooth(40) | mat("red", color=(0.9,0.22,0.22), roughness=0.45)
+watercooler__tap2 = box(0.18,0.2,0.2) | bevel(all,0.03,segs=1) | align_z0(0) | move(0.3,-0.75,1.9)
+  | smooth(40) | mat("blue", color=(0.25,0.5,0.95), roughness=0.45)
+watercooler__tray = box(1,0.3,0.1) | align_z0(0) | move(0,-0.75,1.3)
+  | smooth(40) | mat("dark", color=(0.25,0.25,0.28), roughness=0.6)

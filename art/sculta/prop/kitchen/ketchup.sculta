@@ -1,0 +1,12 @@
+# ketchup: a red squeeze bottle of ketchup with a white cap. Prop Hunt, kitchen; 0.6 wide, 1.5 tall, 0.6 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+ketchup__bottle = cyl(0.3,1.05,segs=12) | align_z0(0) | move(0,0,0)
+  | add(cone(0.3,0.12,0.2,segs=12) | align_z0(1.05) | move(0,0,0))
+  | smooth(40) | mat("red", color=(0.9,0.22,0.22), roughness=0.45)
+ketchup__cap = cyl(0.13,0.15,segs=8) | align_z0(1.25) | move(0,0,0)
+  | add(cone(0.06,0.02,0.1,segs=6) | align_z0(1.4) | move(0,0,0))
+  | add(cyl(0.31,0.35,segs=12) | align_z0(0.35) | move(0,0,0))
+  | smooth(40) | mat("white", color=(0.95,0.95,0.93), roughness=0.5)
+ketchup__tomato = sphere(0.12,segs=8,rings=4) | scale(1,0.3,1) | move(0,-0.3,0.52)
+  | smooth(40) | mat("red", color=(0.9,0.22,0.22), roughness=0.45)

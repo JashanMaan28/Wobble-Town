@@ -1,0 +1,11 @@
+# pot: a red cooking pot with handles and a lid. Prop Hunt, kitchen; 2.4 wide, 1.5 tall, 1.8 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+pot__body = cyl(0.9,1.15,segs=14) | align_z0(0) | move(0,0,0)
+  | smooth(40) | mat("red", color=(0.9,0.22,0.22), roughness=0.45)
+pot__lid = cyl(0.94,0.12,segs=14) | align_z0(1.15) | move(0,0,0)
+  | add(sphere(0.16,segs=8,rings=4) | scale(1,1,0.8) | move(0,0,1.33))
+  | smooth(40) | mat("chrome", color=(0.78,0.8,0.84), roughness=0.3, metallic=0.6)
+pot__handles = box(0.32,0.5,0.18) | bevel(all,0.036,segs=1) | align_z0(0) | move(-1.04,0,0.85)
+  | add(box(0.32,0.5,0.18) | bevel(all,0.036,segs=1) | align_z0(0) | move(1.04,0,0.85))
+  | smooth(40) | mat("black", color=(0.12,0.12,0.14), roughness=0.5)

@@ -23,10 +23,11 @@ function game(n: number, cfg: Partial<PropCfg> = {}, seekers: number[] = [0]) {
 
 describe('settings', () => {
     it('reads the host settings and falls back on junk', () => {
-        expect(readCfg({})).toEqual({ rounds: 3, n: 8, hide: 30, hunt: 180, diff: 'normal', auto: 30, lock: true, found: 'seek' });
-        const c = readCfg({ rounds: 4, n: 10, hide: 45, hunt: 240, diff: 'hard', auto: 0, lock: false, found: 'spec' });
-        expect(c).toEqual({ rounds: 4, n: 10, hide: 45, hunt: 240, diff: 'hard', auto: 0, lock: false, found: 'spec' });
-        expect(readCfg({ rounds: 99, n: 'x', hide: -1, hunt: 7, diff: 'insane', auto: 13 })).toMatchObject({ rounds: 3, n: 8, hide: 30, hunt: 180, diff: 'normal', auto: 30 });
+        expect(readCfg({})).toEqual({ rounds: 3, n: 8, hide: 30, hunt: 180, diff: 'normal', auto: 30, lock: true, found: 'seek', map: 'depot' });
+        const c = readCfg({ rounds: 4, n: 10, hide: 45, hunt: 240, diff: 'hard', auto: 0, lock: false, found: 'spec', map: 'ship' });
+        expect(c).toEqual({ rounds: 4, n: 10, hide: 45, hunt: 240, diff: 'hard', auto: 0, lock: false, found: 'spec', map: 'ship' });
+        expect(readCfg({ map: 'random' }).map).toBe('random');
+        expect(readCfg({ rounds: 99, n: 'x', hide: -1, hunt: 7, diff: 'insane', auto: 13, map: 'moon' })).toMatchObject({ rounds: 3, n: 8, hide: 30, hunt: 180, diff: 'normal', auto: 30, map: 'depot' });
     });
 });
 

@@ -1,0 +1,10 @@
+# bedroll: a rolled-up green sleeping bag with straps. Prop Hunt, camp; 1.8 wide, 0.9 tall, 0.9 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+bedroll__bag = cyl(0.45,1.65,segs=12) | rot(0,90,0) | move(0,0,0.45)
+  | smooth(40) | mat("darkgreen", color=(0.15,0.48,0.22), roughness=0.6)
+bedroll__lining = cyl(0.3,1.7,segs=10) | rot(0,90,0) | move(0,0,0.45)
+  | smooth(40) | mat("orange", color=(1,0.55,0.12), roughness=0.5)
+bedroll__straps = torus(0.46,0.05,segs=12,rings=3) | rot(90,0,0) | rot(0,0,90) | move(-0.5,0,0.45)
+  | add(torus(0.46,0.05,segs=12,rings=3) | rot(90,0,0) | rot(0,0,90) | move(0.5,0,0.45))
+  | smooth(40) | mat("black", color=(0.12,0.12,0.14), roughness=0.5)

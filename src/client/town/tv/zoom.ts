@@ -163,7 +163,7 @@ export class Zoom {
             const bt = document.createElement('button');
             bt.type = 'button'; bt.className = 'wk-btn wk-btn--sm ' + (n === this.sel ? 'wk-btn--sun' : 'wk-btn--paper');
             bt.dataset.n = String(n); bt.disabled = r.mine;
-            bt.append(`${LIVE_ICON[r.g]} ${GAMES[r.g].name} · ${r.members.length}`);
+            bt.append(`${LIVE_ICON[r.g] ?? ""} ${GAMES[r.g].name} · ${r.members.length}`);
             const s = document.createElement('small'); s.textContent = r.mine ? 'you\'re in it' : 'Watch';
             bt.append(s);
             bt.addEventListener('click', (e) => { e.preventDefault(); this.tv.town.engine?.sound.click(); this.spectate(n); });

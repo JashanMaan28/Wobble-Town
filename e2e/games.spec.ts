@@ -9,12 +9,12 @@ async function open(browser: Browser): Promise<Page> {
     (page as any).errors = errors;
     await page.goto('/?autoplay');
     await page.waitForFunction(() => (window as any).__wt?.net.status === 'on' && (window as any).__wt.engine.frames > 5, null, { timeout: 30_000 });
-    // register the test game under an id that has no real game yet
+    // register the test game in place of a real one (only in this page)
     await page.evaluate(async () => {
         const [{ def }, reg, store] = await Promise.all([
             import('/e2e/harness/games/walkabout.ts' as string), import('/src/client/games/registry.ts' as string), import('/src/client/state/game.ts' as string),
         ]);
-        reg.GAME_DEFS.wings = def;
+        reg.GAME_DEFS.smash = def;
         (window as any).__game = store.gameStore;
     });
     return page;
@@ -24,7 +24,7 @@ const inTown = (p: Page) => p.evaluate(() => { const w = (window as any).__wt; r
 
 test('solo: play alone, walk to the finish, come back to town', async ({ browser }) => {
     const a = await open(browser);
-    await a.evaluate(() => (window as any).__wt.games.playSolo('wings', { size: 3 }));
+    await a.evaluate(() => (window as any).__wt.games.playSolo('smash', { size: 3 }));
     await expect.poll(() => phase(a)).toBe('playing');
     expect(await inTown(a)).toBe(false);
     expect(await a.evaluate(() => (window as any).__match.chars.size)).toBe(3);
@@ -37,10 +37,10 @@ test('solo: play alone, walk to the finish, come back to town', async ({ browser
 test('online: host starts, both play, positions cross the mesh, the sim ends it, both return to the lobby', async ({ browser }) => {
     const a = await open(browser), b = await open(browser);
     const idA = await a.evaluate(() => (window as any).__wt.net.id as string), idB = await b.evaluate(() => (window as any).__wt.net.id as string);
-    await a.evaluate(() => (window as any).__wt.net.rooms.join('wings', 'new', { colour: 'blue' }));
-    await a.waitForFunction(() => (window as any).__wt.net.rooms.current?.g === 'wings');
+    await a.evaluate(() => (window as any).__wt.net.rooms.join('smash', 'new', { colour: 'blue' }));
+    await a.waitForFunction(() => (window as any).__wt.net.rooms.current?.g === 'smash');
     const room = await a.evaluate(() => (window as any).__wt.net.rooms.current.id as string);
-    await b.evaluate((room) => (window as any).__wt.net.rooms.join('wings', room), room);
+    await b.evaluate((room) => (window as any).__wt.net.rooms.join('smash', room), room);
     await a.waitForFunction(() => (window as any).__wt.net.rooms.current?.members.length === 2);
     await a.evaluate(() => (window as any).__wt.net.rooms.mesh.ready());
 
@@ -50,7 +50,7 @@ test('online: host starts, both play, positions cross the mesh, the sim ends it,
     expect(await inTown(b)).toBe(false);
     expect(await b.evaluate(() => [...(window as any).__match.chars.keys()])).toEqual([idA, idB]);
     // both are out of the town zone for everyone else
-    await expect.poll(() => b.evaluate((id) => (window as any).__wt.net.players.get(id)?.zone, idA)).toBe('wings');
+    await expect.poll(() => b.evaluate((id) => (window as any).__wt.net.players.get(id)?.zone, idA)).toBe('smash');
 
     // A moves: B sees A's character there
     await a.evaluate(() => (window as any).__match.me.place(10, 0.5, 3, 0));

@@ -14,6 +14,7 @@ import { CASINO_SCHEMA, casinoBusy, casinoState, exchange, plinkoDrop, slotSpin,
 import { CHALLENGE_SCHEMA, advance, dailyState } from './challenges';
 import { COMMUNITY_SCHEMA, board, suggest, vote, wobuxBoard, wobuxOf } from './community';
 import { SHOP_SCHEMA, buy, ownedOf } from './shop';
+import { REWARDS_SCHEMA, claimReward, rewardState } from './rewards';
 import { VISIT_SCHEMA } from './visits';
 import { hex, ipOf, isObj, json, randHex } from './util';
 
@@ -59,6 +60,8 @@ const SCHEMA = [
     ...SHOP_SCHEMA,
     // daily challenges and streaks: challenges.ts
     ...CHALLENGE_SCHEMA,
+    // daily login rewards: rewards.ts
+    ...REWARDS_SCHEMA,
     // every player key ever seen, for the analytics' all-time numbers: visits.ts
     ...VISIT_SCHEMA,
 ];
@@ -359,6 +362,13 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
             const a = await auth(); if (!a) return err('Make an account to buy items');
             const r = await buy(db, a.lu, b.item);
             return 'e' in r ? err(r.e) : ok('buy', { acct: await view(db, a) });
+        }
+        // daily login rewards (rewards.ts): without `claim` it only says where the streak stands
+        case 'reward': {
+            const a = await auth(); if (!a) return err('Make an account to collect daily rewards');
+            if (b.claim !== true) return ok('reward', { v: await rewardState(db, a.lu), got: 0 });
+            const r = await claimReward(db, a.lu);
+            return ok('reward', { v: r.v, got: r.got, acct: r.got ? await view(db, a) : undefined });
         }
         // ---------- the casino (casino.ts) ----------
         case 'cz': case 'czx': case 'czslot': case 'czplinko': case 'czsit': case 'cztick': case 'czstand': {

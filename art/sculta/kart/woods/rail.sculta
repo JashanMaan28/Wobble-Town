@@ -1,0 +1,5 @@
+# Wobble Kart prop (Pinewood): a wooden bridge railing 6 long along X, 1.3 tall: two posts (3 apart, so tiles stay
+# evenly spaced), a chunky top beam and a mid rail.
+units("m")
+rail__post = [box(0.34,0.34,1.18) | align_z0(0) | move(-1.5,0,0), box(0.34,0.34,1.18) | align_z0(0) | move(1.5,0,0)] | flat() | mat("rail_post", color=(0.5,0.33,0.2), roughness=0.9)
+rail__beam = [box(6,0.42,0.12) | move(0,0,1.24), box(6,0.16,0.22) | move(0,-0.26,0.6)] | flat() | mat("rail_beam", color=(0.68,0.47,0.28), roughness=0.85)

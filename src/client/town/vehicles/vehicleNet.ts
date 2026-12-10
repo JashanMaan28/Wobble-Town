@@ -9,10 +9,11 @@
 //   100 + n     the car spawned by the player whose binary-frame number is n (a passenger in someone's car)
 //
 // One-off town events (net.townEvent, to everyone):
-//   { k: 'car', a: 'spawn', c: '#rrggbb', p: [x, y, z, yaw] }                 I spawned a car (it replaces my old one)
+//   { k: 'car', a: 'spawn', c: '#rrggbb', p: [x, y, z, yaw], m?: model }      I spawned a car (it replaces my old one);
+//                                                                             m: a Wobble Kart car's id, else the town car
 //   { k: 'car', a: 'park', v: veh, p: [x, y, z, yaw, speed, steer] }          I got out of car v: it rolls on from here
 // And for a newcomer, from one player already in town:
-//   { k: 'cars', t: [[x, y, z, yaw, speed, steer] x3], s: [[ownerId, '#rrggbb', x, y, z, yaw], ...] }
+//   { k: 'cars', t: [[x, y, z, yaw, speed, steer] x3], s: [[ownerId, '#rrggbb', x, y, z, yaw, model?], ...] }
 // sent with net.dm by the smallest id among players with an account (the server drops a guest's DMs), or, when
 // everyone is a guest, by the smallest id as a town event with `to: newcomerId` (everyone else ignores it).
 // The server caps a DM at 1000 bytes, so a long list of spawned cars goes in several messages (only the first has t).
@@ -55,6 +56,8 @@ export function parseVeh(v: number): VehRef {
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+/** a kart car's id, as sent (cars.ts says which ones exist; an unknown one is drawn as the town car) */
+const isModel = (v: unknown): v is string => typeof v === 'string' && /^[a-z]{2,16}$/.test(v);
 const nums = (v: unknown, n: number): number[] | null => Array.isArray(v) && v.length === n && v.every(isNum) ? v as number[] : null;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -62,11 +65,13 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 export interface CarPose { x: number; y: number; z: number; yaw: number; speed: number; steer: number }
 
 export type VehEvent =
-    | { a: 'spawn'; color: string; x: number; y: number; z: number; yaw: number }
+    | { a: 'spawn'; color: string; x: number; y: number; z: number; yaw: number; model?: string }
     | { a: 'park'; veh: number; pose: CarPose };
 
-export function spawnEvent(color: string, x: number, y: number, z: number, yaw: number): Json {
-    return { k: 'car', a: 'spawn', c: color, p: [r2(x), r2(y), r2(z), r3(yaw)] };
+export function spawnEvent(color: string, x: number, y: number, z: number, yaw: number, model?: string | null): Json {
+    const e: { [k: string]: Json } = { k: 'car', a: 'spawn', c: color, p: [r2(x), r2(y), r2(z), r3(yaw)] };
+    if (model) e.m = model;
+    return e;
 }
 
 export function parkEvent(veh: number, p: CarPose): Json {
@@ -79,7 +84,9 @@ export function readVehEvent(d: Json): VehEvent | null {
     if (d.a === 'spawn') {
         const p = nums(d.p, 4);
         if (!p || !isColor(d.c)) return null;
-        return { a: 'spawn', color: d.c, x: p[0]!, y: p[1]!, z: p[2]!, yaw: p[3]! };
+        const e: VehEvent = { a: 'spawn', color: d.c, x: p[0]!, y: p[1]!, z: p[2]!, yaw: p[3]! };
+        if (isModel(d.m)) e.model = d.m;
+        return e;
     }
     if (d.a === 'park') {
         const p = nums(d.p, 6);
@@ -89,14 +96,20 @@ export function readVehEvent(d: Json): VehEvent | null {
     return null;
 }
 
-export interface SpawnedCarState { owner: string; color: string; x: number; y: number; z: number; yaw: number }
+export interface SpawnedCarState { owner: string; color: string; x: number; y: number; z: number; yaw: number; model?: string | null }
 export interface CarsState { town: CarPose[]; spawned: SpawnedCarState[] }
+
+const spawnedEntry = (c: SpawnedCarState): Json[] => {
+    const e: Json[] = [c.owner, c.color, r2(c.x), r2(c.y), r2(c.z), r3(c.yaw)];
+    if (c.model) e.push(c.model);
+    return e;
+};
 
 export function carsMessage(s: CarsState): Json {
     return {
         k: 'cars',
         t: s.town.map((p) => [r2(p.x), r2(p.y), r2(p.z), r3(p.yaw), r2(p.speed), r3(p.steer)]),
-        s: s.spawned.map((c) => [c.owner, c.color, r2(c.x), r2(c.y), r2(c.z), r3(c.yaw)]),
+        s: s.spawned.map(spawnedEntry),
     };
 }
 
@@ -107,7 +120,7 @@ export function carsMessages(s: CarsState, maxBytes = 950, to?: string): Json[] 
     if (to) head.to = to;
     let cur = head;
     for (const c of s.spawned) {
-        const e: Json = [c.owner, c.color, r2(c.x), r2(c.y), r2(c.z), r3(c.yaw)];
+        const e = spawnedEntry(c);
         if (cur.s.length && JSON.stringify(cur).length + JSON.stringify(e).length + 1 > maxBytes) {
             out.push(cur);
             cur = { k: 'cars', t: [], s: [] };
@@ -131,9 +144,12 @@ export function readCarsMessage(d: Json, myId?: string): CarsState | null {
     }
     const spawned: SpawnedCarState[] = [];
     for (const e of d.s.slice(0, 100)) {
-        if (!Array.isArray(e) || e.length !== 6 || typeof e[0] !== 'string' || !isColor(e[1])) continue;
-        const p = nums(e.slice(2), 4);
-        if (p) spawned.push({ owner: e[0], color: e[1], x: p[0]!, y: p[1]!, z: p[2]!, yaw: p[3]! });
+        if (!Array.isArray(e) || (e.length !== 6 && e.length !== 7) || typeof e[0] !== 'string' || !isColor(e[1])) continue;
+        const p = nums(e.slice(2, 6), 4);
+        if (!p) continue;
+        const sc: SpawnedCarState = { owner: e[0], color: e[1], x: p[0]!, y: p[1]!, z: p[2]!, yaw: p[3]! };
+        if (isModel(e[6])) sc.model = e[6];
+        spawned.push(sc);
     }
     return { town, spawned };
 }

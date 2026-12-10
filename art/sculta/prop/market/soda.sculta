@@ -1,0 +1,10 @@
+# soda: a green bottle of soda with a red cap. Prop Hunt, market; 0.6 wide, 1.6 tall, 0.6 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+soda__bottle = cyl(0.3,0.9,segs=12) | align_z0(0) | move(0,0,0)
+  | add(cone(0.3,0.12,0.35,segs=12) | align_z0(0.9) | move(0,0,0))
+  | add(cyl(0.12,0.25,segs=8) | align_z0(1.25) | move(0,0,0))
+  | smooth(40) | mat("green", color=(0.3,0.75,0.3), roughness=0.55)
+soda__cap = cyl(0.14,0.1,segs=8) | align_z0(1.5) | move(0,0,0)
+  | add(cyl(0.31,0.35,segs=12) | align_z0(0.3) | move(0,0,0))
+  | smooth(40) | mat("red", color=(0.9,0.22,0.22), roughness=0.45)

@@ -1,0 +1,12 @@
+# anchor: an iron anchor with a ring. Prop Hunt, pirate; 2.8 wide, 3.8 tall, 0.8 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+anchor__iron = box(0.35,0.35,2.9) | bevel(all,0.05,segs=1) | align_z0(0) | move(0,0,0.5)
+  | add(torus(0.32,0.09,segs=10,rings=4) | rot(90,0,0) | move(0,0,3.5))
+  | add(cyl(0.13,0.8,segs=8) | rot(90,0,0) | move(0,0,2.95))
+  | add(torus(1.2,0.16,segs=16,rings=4) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,0,1.4))
+  | add(cone(0.32,0,0.5,segs=4) | align_z0(1.4) | move(-1.2,0,0))
+  | add(cone(0.32,0,0.5,segs=4) | align_z0(1.4) | move(1.2,0,0))
+  | smooth(40) | mat("iron", color=(0.22,0.23,0.26), roughness=0.5, metallic=0.4)
+anchor__rope = torus(0.18,0.05,segs=8,rings=3) | rot(90,0,0) | move(0,0,3.25) | rot(0,0,90)
+  | smooth(40) | mat("burlap", color=(0.8,0.66,0.45), roughness=0.9)

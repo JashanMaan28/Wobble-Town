@@ -1,0 +1,5 @@
+# Wobble Kart prop (Pinewood): a tree stump 1.1 tall with flared roots and a pale cut top with a ring.
+units("m")
+stump__bark = revolve([(0,0),(1.35,0),(1.0,0.25),(0.85,0.6),(0.82,1.0),(0,1.0)], segs=8) | flat() | mat("stump_bark", color=(0.45,0.3,0.2), roughness=0.95)
+stump__top = cyl(0.74,0.1,segs=8) | move(0,0,1.03) | flat() | mat("stump_wood", color=(0.93,0.76,0.5), roughness=0.85)
+stump__ring = cyl(0.36,0.06,segs=8) | move(0,0,1.1) | flat() | mat("stump_ring", color=(0.72,0.5,0.3), roughness=0.85)

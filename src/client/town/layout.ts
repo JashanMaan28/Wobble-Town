@@ -16,8 +16,10 @@ export const SPAWN_AT = { x: PLAZA.x + 40, y: 0.4, z: PLAZA.z } as const;
 
 /** the minigames' spots in town ({x, z} is the middle of each) */
 export const SPOTS = {
-    /** the Brawl Dome, north-west of the plaza (door to the south) */
+    /** the Brawl Dome, north-west of the plaza (door to the south); Brawl is shelved, so nothing is built here */
     brawl: { x: -150, z: -25 },
+    /** Wobble Tower, where the Brawl Dome stood: a huge dark tower north-west of the plaza (door to the south) */
+    tower: { x: -150, z: -25 },
     /** the Wobble Beds islet in the north-west corner */
     beds: { x: -205, z: -62 },
     /** the Wobbly Smash court in the sports park */

@@ -18,8 +18,8 @@ describe('changelog', () => {
 
     it('lists the newest games, each once', () => {
         const list = newGames(4);
-        expect(list.map((x) => x.g)).toEqual(['blackjack', 'poker', 'roulette', 'defense']);
-        expect(list[0]!.date).toBe('2026-12-09');
+        expect(list.map((x) => x.g)).toEqual(['tower', 'chess', 'blackjack', 'poker']);
+        expect(list[0]!.date).toBe('2026-12-10');
         expect(newGames(100).length).toBe(new Set(newGames(100).map((x) => x.g)).size);
     });
 

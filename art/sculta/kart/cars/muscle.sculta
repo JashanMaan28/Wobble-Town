@@ -1,0 +1,67 @@
+# Thunderbolt: a 70s muscle-car convertible. A long bonnet with a big chrome scoop, twin white racing stripes from nose
+# to tail, chrome bumpers and windscreen frame, a ducktail, flared rear arches over fat rear tyres and twin pipes.
+# Z up, nose toward -Y, wheels standing on z = 0, middle of the wheelbase near y = 0. Seat point S = (0, 0.6, 1.35).
+units("m")
+Sy = 0.6
+Sz = 1.35
+_driver = [box(1.24,0.62,1.24) | move(0,Sy,Sz+1.86), box(0.8,0.8,0.8) | move(0,Sy,Sz+2.9), box(1.0,1.3,0.5) | move(0,Sy-0.8,Sz+1.1)]
+FX = 2.05
+FY = -3.0
+FR = 0.95
+RX = 2.0
+RY = 2.85
+RR = 1.05
+
+# the body's side profile (y, z), extruded across; the stripes reuse it, a little proud of the paint
+_prof = [(-4.6,0.55),(4.5,0.55),(4.67,1.0),(4.65,1.85),(4.5,2.38),(2.1,2.3),(-1.3,2.3),(-1.5,2.12),(-4.45,1.88),(-4.7,1.35)]
+_cock = box(3.3,3.2,2.0) | bevel(vertical,0.5) | move(0,0.35,2.7)
+_arch = cyl(1.18,1.4,segs=20,axis=x)
+_archr = cyl(1.3,1.6,segs=20,axis=x)
+_body = extrude2d(_prof, -2.1, 2.1) | rot(90,0,0) | rot(0,0,90) | bevel(sharp,0.3)
+  | cut(_cock) | cut(_arch | move(FX+0.3,FY,FR)) | cut(_arch | move(-FX-0.3,FY,FR)) | cut(_archr | move(RX+0.4,RY,RR)) | cut(_archr | move(-RX-0.4,RY,RR))
+_flrl = box(0.55,2.9,0.42) | bevel(sharp,0.15) | move(2.15,RY,2.25)
+_flrr = box(0.55,2.9,0.42) | bevel(sharp,0.15) | move(-2.15,RY,2.25)
+_duck = box(3.9,0.7,0.3) | bevel(sharp,0.12) | rot(-12,0,0) | move(0,4.3,2.48)
+muscle__paint = union([_body,_flrl,_flrr,_duck]) | flat() | mat("paint", color=(0.48,0.18,0.97), roughness=0.25, metallic=0.35)
+
+_str = extrude2d(_prof, 0.25, 0.85) | rot(90,0,0) | rot(0,0,90) | scale(1,1.006,1) | move(0,0,0.035) | cut(_cock)
+muscle__detail = [_str | mirror(x)] | add(_str) | flat() | mat("white", color=(0.97,0.97,0.95), roughness=0.4)
+
+# chrome: bumpers, the bonnet scoop, windscreen frame, pipes, mirror
+_scoop = extrude2d([(-3.7,1.95),(-1.8,2.2),(-1.8,2.75),(-2.3,2.85),(-3.5,2.45)], -0.75, 0.75) | rot(90,0,0) | rot(0,0,90) | bevel(sharp,0.12)
+_bf = box(4.3,0.36,0.42) | bevel(sharp,0.15) | move(0,-4.72,0.95)
+_bb = box(4.3,0.36,0.42) | bevel(sharp,0.15) | move(0,4.7,1.05)
+_wsf = box(3.8,0.14,0.14) | rot(-28,0,0) | move(0,-0.95,3.35)
+_wsl = box(0.14,0.14,1.15) | rot(-28,0,0) | move(1.85,-1.25,2.85)
+_wsr = box(0.14,0.14,1.15) | rot(-28,0,0) | move(-1.85,-1.25,2.85)
+_pipe = pipe(0.19,0.12,0.8,segs=10) | rot(90,0,0)
+muscle__chrome = union([_scoop,_bf,_bb,_wsf,_wsl,_wsr]) | add(_pipe | move(0.9,4.5,0.62)) | add(_pipe | move(-0.9,4.5,0.62))
+  | flat() | mat("chrome", color=(0.88,0.9,0.93), metallic=0.9, roughness=0.25)
+muscle__glass = box(3.6,0.08,1.05) | rot(-28,0,0) | move(0,-1.25,2.85) | mat("glass", color=(0.6,0.85,1,0.45), alpha=0.45, roughness=0.1)
+
+# trim: scoop mouth, grille, dashboard, steering wheel, floor, axles
+_mouth = box(1.2,0.12,0.42) | move(0,-3.66,2.42)
+_grille = box(2.0,0.12,0.55) | move(0,-4.7,1.45)
+_dash = box(3.2,0.6,0.5) | bevel(sharp,0.15) | move(0,-1.0,2.25)
+_sw = torus(0.42,0.08,segs=14,rings=4) | rot(-60,0,0) | move(0,-0.6,2.85)
+_col = tube([(0,-1.1,2.4),(0,-0.62,2.82)], r=0.07, segs=6)
+_axf = cyl(0.1,3.8,segs=8,axis=x) | move(0,FY,FR)
+_axr = cyl(0.12,3.6,segs=8,axis=x) | move(0,RY,RR)
+muscle__trim = union([_mouth,_grille,_dash,_sw,_col,_axf,_axr]) | flat() | mat("trim", color=(0.14,0.15,0.17), roughness=0.55, metallic=0.3)
+
+muscle__light = [cyl(0.34,0.12,segs=14,axis=y) | move((1-2*i)*1.5,-4.72,1.45) for i in range(2)] | flat() | mat("light", color=(1,0.97,0.85), emissive=(1,0.95,0.8))
+muscle__tail = [box(1.2,0.12,0.36) | bevel(sharp,0.04) | move((1-2*i)*1.3,4.68,1.75) for i in range(2)] | flat() | mat("tail", color=(1,0.2,0.2), emissive=(1,0.1,0.1))
+# black buckets (detail2)
+muscle__detail2 = box(1.5,1.3,0.5) | bevel(sharp,0.15) | move(0,0.4,2.05) | add(box(1.6,0.4,1.7) | bevel(sharp,0.15) | rot(-10,0,0) | move(0,1.1,2.95)) | flat() | mat("seat", color=(0.12,0.12,0.13), roughness=0.7)
+
+# wheels: l = +X, r = -X; f at -Y. chrome hubs
+_tf = cyl(FR,0.9,segs=20,axis=x) | bevel(all,0.15)
+_tr = cyl(RR,1.2,segs=20,axis=x) | bevel(all,0.17)
+muscle__wheel_fl = _tf | move(FX,FY,FR) | smooth(40) | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+muscle__wheel_fr = _tf | move(-FX,FY,FR) | smooth(40) | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+muscle__wheel_rl = _tr | move(RX,RY,RR) | smooth(40) | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+muscle__wheel_rr = _tr | move(-RX,RY,RR) | smooth(40) | mat("tire", color=(0.08,0.08,0.09), roughness=0.9)
+muscle__wheel_fl_hub = cyl(0.55,0.94,segs=12,axis=x) | move(FX,FY,FR) | flat() | mat("chrome", color=(0.88,0.9,0.93), metallic=0.9, roughness=0.25)
+muscle__wheel_fr_hub = cyl(0.55,0.94,segs=12,axis=x) | move(-FX,FY,FR) | flat() | mat("chrome", color=(0.88,0.9,0.93), metallic=0.9, roughness=0.25)
+muscle__wheel_rl_hub = cyl(0.62,1.24,segs=12,axis=x) | move(RX,RY,RR) | flat() | mat("chrome", color=(0.88,0.9,0.93), metallic=0.9, roughness=0.25)
+muscle__wheel_rr_hub = cyl(0.62,1.24,segs=12,axis=x) | move(-RX,RY,RR) | flat() | mat("chrome", color=(0.88,0.9,0.93), metallic=0.9, roughness=0.25)

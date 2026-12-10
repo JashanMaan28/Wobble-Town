@@ -1,0 +1,10 @@
+# Wobble Kart prop (Hayfield): a scarecrow on a pole, 4.6 tall, arms out along X, facing -Y: blue shirt on the
+# crossbar, sack head with a face, straw hat and straw tufts at the cuffs.
+units("m")
+scarecrow__pole = [box(0.22,0.22,3.1) | align_z0(0), box(0.2,0.2,0.2) | move(0,0,3.9)] | flat() | mat("crow_wood", color=(0.5,0.33,0.2), roughness=0.9)
+scarecrow__shirt = [box(1.15,0.6,1.35) | move(0,0,2.75), box(0.95,0.42,0.42) | move(-1.08,0,3.2), box(0.95,0.42,0.42) | move(1.08,0,3.2)] | flat() | mat("crow_shirt", color=(0.25,0.45,0.85), roughness=0.8)
+scarecrow__pants = [box(0.42,0.46,1.0) | move(-0.3,0,1.6), box(0.42,0.46,1.0) | move(0.3,0,1.6)] | flat() | mat("crow_pants", color=(0.55,0.35,0.22), roughness=0.85)
+scarecrow__head = sphere(0.5,segs=7,rings=4) | scale(1,0.95,1.05) | move(0,0,3.95) | flat() | mat("crow_sack", color=(0.88,0.75,0.52), roughness=0.95)
+scarecrow__hat = [cyl(0.85,0.07,segs=8) | move(0,0,4.32), cone(0.48,0.3,0.55,segs=8) | align_z0(4.36)] | flat() | mat("crow_straw", color=(0.98,0.82,0.32), roughness=0.9)
+scarecrow__straw = [cone(0.06,0.32,0.4,segs=5) | rot(0,90,0) | move(1.73,0,3.2), cone(0.06,0.32,0.4,segs=5) | rot(0,-90,0) | move(-1.73,0,3.2)] | flat() | mat("crow_straw", color=(0.98,0.82,0.32), roughness=0.9)
+scarecrow__face = [box(0.36,0.1,0.07) | move(0,-0.45,3.76), box(0.12,0.1,0.13) | move(-0.18,-0.46,4.06), box(0.12,0.1,0.13) | move(0.18,-0.46,4.06)] | flat() | mat("crow_stitch", color=(0.12,0.1,0.1), roughness=0.9)

@@ -1,0 +1,12 @@
+# lifebuoy: a red and white life ring. Prop Hunt, pirate; 2 wide, 2 tall, 0.5 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+lifebuoy__ring = torus(0.75,0.25,segs=16,rings=6) | rot(90,0,0) | move(0,0,1)
+  | smooth(40) | mat("red", color=(0.9,0.22,0.22), roughness=0.45)
+lifebuoy__white = cyl(0.27,0.32,segs=8) | align_z0(0) | move(0,0,0) | rot(0,-45,0) | move(0.53,0,1.53)
+  | add(cyl(0.27,0.32,segs=8) | align_z0(0) | move(0,0,0) | rot(0,-135,0) | move(-0.53,0,1.53))
+  | add(cyl(0.27,0.32,segs=8) | align_z0(0) | move(0,0,0) | rot(0,-225,0) | move(-0.53,0,0.47))
+  | add(cyl(0.27,0.32,segs=8) | align_z0(0) | move(0,0,0) | rot(0,-315,0) | move(0.53,0,0.47))
+  | smooth(40) | mat("white", color=(0.95,0.95,0.93), roughness=0.5)
+lifebuoy__rope = torus(0.78,0.03,segs=16,rings=3) | rot(90,0,0) | move(0,0,1) | scale(1.27,1,1.27) | move(0,0,-0.27)
+  | smooth(40) | mat("cream", color=(1,0.95,0.75), roughness=0.6)

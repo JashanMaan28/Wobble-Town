@@ -5,6 +5,7 @@ import type { MinigameDef } from '../types';
 import { SPOTS } from '../../town/layout';
 import { turned } from '../../town/build';
 import icon from '@phosphor-icons/core/fill/mask-happy-fill.svg?raw';
+import { MAPS } from './mapinfo';
 
 const sel = (key: string, label: string, def: string | number, choices: [string | number, string][], hint?: string) =>
     ({ key, label, type: 'select' as const, default: def, hint, choices: choices.map(([value, l]) => ({ value, label: l })) });
@@ -16,7 +17,7 @@ export const def: MinigameDef = {
     tone: 'sky',
     blurb: 'Hiders turn into props, seekers hunt them',
     controls: [
-        ['Hiders turn into props and blend in at the Knick-Knack Depot. Seekers get a few minutes to find them, but every real prop they hit costs them health. Roles swap every round; the best total score wins.', '', ''],
+        ['Hiders turn into props and blend in: in a toy shop, a diner, a haunted manor, a supermarket, a camp, a pirate ship, a school or an office. Seekers get a few minutes to find them, but every real prop they hit costs them health. Roles swap every round; the best total score wins.', '', ''],
         ['Move · jump', 'WASD · Space', 'stick · JUMP'],
         ['Hider: aim at a prop and become it', 'E / Click', 'the mask button'],
         ['Hider: lock / unlock your rotation', 'R', 'the lock button'],
@@ -29,6 +30,10 @@ export const def: MinigameDef = {
         ['Points: a hit on a hider +1 · finding one +20 · a taunt +3 · surviving the round +30 · a point every 5 s still hiding', '', ''],
     ],
     settings: [
+        {
+            key: 'map', label: 'Map', type: 'select', default: 'depot', hint: 'Random picks a different one each match',
+            choices: [{ value: 'random', label: 'Random', hint: 'Any of them, picked when the match starts' }, ...MAPS.map((m) => ({ value: m.id, label: m.name, hint: m.hint }))],
+        },
         sel('rounds', 'Rounds', 3, [[2, '2'], [3, '3'], [4, '4']], 'Everyone gets a turn as a seeker'),
         sel('n', 'Players', 8, [[6, '6'], [8, '8'], [10, '10']], 'Bots fill the empty spots · about a third are seekers'),
         sel('hide', 'Hide time', 30, [[20, '20 s'], [30, '30 s'], [45, '45 s']]),

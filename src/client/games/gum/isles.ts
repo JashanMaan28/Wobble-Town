@@ -73,6 +73,16 @@ export function stripBox(i: number, st: Strip): [number, number, number, number]
     return [Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z)];
 }
 
+/** a collider from island i's model (a box in the model's frame: x along the way up, y up from the lawn, z across) as
+ *  a box in the world: x0, y0, z0, x1, y1, z1. The island only turns by quarter turns, so a box stays a box. */
+export function colBox(i: number, b: { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } }): [number, number, number, number, number, number] {
+    const a = isleAt(i, b.min.x, b.min.z), q = isleAt(i, b.max.x, b.max.z), y = ZONES[i]!.y;
+    return [Math.min(a.x, q.x), y + b.min.y, Math.min(a.z, q.z), Math.max(a.x, q.x), y + b.max.y, Math.max(a.z, q.z)];
+}
+
+/** is this part of a model a collider? ("col" and a number, "col_3" or "col3"; never "coral" or "collar") */
+export const isCollider = (part: string): boolean => /^col_?\d+$/.test(part);
+
 /** an island's model id: its name, lower case, without "the" (Coral Lagoon: coral_lagoon; The Gum Core: gum_core) */
 export const isleId = (i: number): string => ZONES[i]!.name.toLowerCase().replace(/^the /, '').replace(/[^a-z]+/g, '_');
 

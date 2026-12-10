@@ -1,0 +1,17 @@
+# pumpkin: a carved jack-o-lantern with a glowing face. Prop Hunt, spooky; 1.8 wide, 1.7 tall, 1.8 deep.
+# Z up, the front looks down -Y, standing on z = 0.
+units("m")
+pumpkin__pumpkin = sphere(0.9,segs=12,rings=6) | scale(1,1,0.72) | move(0,0,0.66)
+  | add(sphere(0.5,segs=6,rings=4) | scale(1,1,1.25) | move(0.461,0.195,0.66))
+  | add(sphere(0.5,segs=6,rings=4) | scale(1,1,1.25) | move(-0.194,0.461,0.66))
+  | add(sphere(0.5,segs=6,rings=4) | scale(1,1,1.25) | move(-0.461,-0.194,0.66))
+  | add(sphere(0.5,segs=6,rings=4) | scale(1,1,1.25) | move(0.194,-0.461,0.66))
+  | smooth(40) | mat("orange", color=(1,0.55,0.12), roughness=0.5)
+pumpkin__stem = cyl(0.12,0.55,segs=6) | align_z0(1.15) | move(0,0,0) | rot(0,12,0) | move(-0.15,0,0)
+  | add(sphere(0.25,segs=8,rings=3) | scale(1,1,0.25) | move(0.2,0.1,1.32))
+  | smooth(40) | mat("darkgreen", color=(0.15,0.48,0.22), roughness=0.6)
+pumpkin__face = extrude2d([(-0.17,0),(0.17,0),(0,0.24)], -0.05, 0.05) | rot(90,0,0) | move(-0.32,-0.86,0.8)
+  | add(extrude2d([(-0.17,0),(0.17,0),(0,0.24)], -0.05, 0.05) | rot(90,0,0) | move(0.32,-0.86,0.8))
+  | add(extrude2d([(-0.45,0.1),(0.45,0.1),(0.3,-0.1),(-0.3,-0.1)], -0.05, 0.05) | rot(90,0,0) | move(0,-0.84,0.4))
+  | add(extrude2d([(-0.08,0),(0.08,0),(0,0.14)], -0.05, 0.05) | rot(90,0,0) | move(0,-0.88,0.62))
+  | smooth(40) | mat("glow", color=(1,0.85,0.4), emissive=(1,0.7,0.2))

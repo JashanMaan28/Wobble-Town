@@ -6,7 +6,7 @@
 import {
     FLAVORS, GUMS, PUFF, W2, ZONES, bubbleFor, canEnterW2, eggPrice, lastOf, rebirthCoins, rebirthCost, rebirthPuff, rebirthZone, sellValue, worldOf,
 } from './data';
-import { EGGS, SHINY_CHANCE, bestPets, petMult, petPuff, rollPet, type PetInst } from './pets';
+import { EGGS, bestPets, petMult, petPuff, rollPet, rollVariant, type PetInst } from './pets';
 
 export interface SimEvent { t: number; what: string }
 export interface SimResult {
@@ -24,6 +24,8 @@ export interface SimOpts {
     /** eggs per open (1, 3, or 10 with the pass) */
     perOpen?: number;
     luck?: boolean;
+    /** how many times likelier shinies, rainbows and cosmics are (1; more, to see what a very lucky player gets) */
+    variantBoost?: number;
 }
 
 /** walking to the stand and selling, each bubble */
@@ -85,7 +87,7 @@ export function simulate(o: SimOpts): SimResult {
             eggBank -= ep; t += hatchSecs; eggs += perOpen;
             for (let n = 0; n < perOpen; n++) {
                 const p = rollPet(tier, rnd(), o.luck);
-                inv.push({ id: nextId++, k: p.id, s: rnd() < SHINY_CHANCE ? 1 : 0 });
+                inv.push({ id: nextId++, k: p.id, s: rollVariant(rnd() / (o.variantBoost ?? 1)) });
             }
             eq = bestPets(inv); inv = inv.filter((p) => eq.includes(p.id));
             continue;

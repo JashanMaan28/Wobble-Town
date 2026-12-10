@@ -8,7 +8,7 @@
 // is a different kind of course: bobbing shells, clouds that blink out, bounce pads, wind, and so on (PathKind).
 
 import { GRAV, JUMP } from '../../engine/constants';
-import { EGGS, MAX_EQUIPPED, petById, type PetInst } from './pets';
+import { EGGS, MAX_EQUIPPED, asVariant, petById, type PetInst, type Variant } from './pets';
 
 /** seconds between puffs while you hold the button */
 export const PUFF = 0.3;
@@ -381,15 +381,16 @@ export function readSave(text: string | null): Save {
         s.told = o.told ? { eggs: Math.min(s.rolls, int(told.eggs, 1e12)), coins: Math.min(s.earned, int(told.coins, 1e30)), reb: Math.min(s.rebirths, int(told.reb, 1e6)) } : { eggs: 0, coins: 0, reb: 0 };
         if (Array.isArray(o.trash)) s.trash = [...new Set(o.trash.filter((k): k is string => typeof k === 'string' && !!petById(k) && petById(k)!.rarity !== 'secret'))].slice(0, 80);
         const ids = new Set<number>();
-        const add = (k: string, shiny: boolean, id = 0): void => {
+        const add = (k: string, v: Variant, id = 0): void => {
             if (!petById(k) || s.inv.length >= 500) return;
             if (!id || ids.has(id)) id = s.next;
             ids.add(id); s.next = Math.max(s.next, id + 1);
-            s.inv.push({ id, k, s: shiny ? 1 : 0 });
+            s.inv.push({ id, k, s: v });
             if (!s.seen.includes(k)) s.seen.push(k);
         };
-        if (Array.isArray(o.inv)) for (const p of o.inv as Record<string, unknown>[]) { if (p && typeof p.k === 'string') add(p.k, p.s === 1, int(p.id, 1e12)); }
-        else if (o.pets && typeof o.pets === 'object') for (const [k, n] of Object.entries(o.pets as Record<string, unknown>)) for (let i = 0; i < Math.min(40, int(n, 1e9)); i++) add(k, false);
+        // a pet's variant: 1 was shiny before there were rainbows, and still is
+        if (Array.isArray(o.inv)) for (const p of o.inv as Record<string, unknown>[]) { if (p && typeof p.k === 'string') add(p.k, asVariant(p.s), int(p.id, 1e12)); }
+        else if (o.pets && typeof o.pets === 'object') for (const [k, n] of Object.entries(o.pets as Record<string, unknown>)) for (let i = 0; i < Math.min(40, int(n, 1e9)); i++) add(k, 0);
         if (Array.isArray(o.seen)) for (const k of o.seen) if (typeof k === 'string' && petById(k) && !s.seen.includes(k)) s.seen.push(k);
         if (Array.isArray(o.eq)) for (const e of o.eq) {
             // an id now; the kind's name in older saves

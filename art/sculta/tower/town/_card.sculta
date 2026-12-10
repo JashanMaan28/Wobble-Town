@@ -1,0 +1,12 @@
+# The games-menu card's backdrop, added under tower.sculta when art/sculta/tower/build.mjs -card renders the card (never
+# shipped: no "__" in the names). A storm sky in emissive bands (dark at the top, a red-purple glow at the horizon),
+# black ground, and a far-off lightning bolt.
+def band(k, z0, h) = pipe(240, 238, h) | align_z0(z0)
+sky0 = band(0, -1, 14) | mat("sky0", color=(0.3,0.04,0.14), emissive=(0.34,0.04,0.16), double_sided=true)
+sky1 = band(1, 13, 22) | mat("sky1", color=(0.2,0.04,0.17), emissive=(0.22,0.04,0.2), double_sided=true)
+sky2 = band(2, 35, 35) | mat("sky2", color=(0.12,0.03,0.15), emissive=(0.13,0.035,0.17), double_sided=true)
+sky3 = band(3, 70, 60) | mat("sky3", color=(0.07,0.02,0.1), emissive=(0.075,0.025,0.11), double_sided=true)
+sky4 = band(4, 130, 400) | mat("sky4", color=(0.035,0.015,0.055), emissive=(0.035,0.015,0.055), double_sided=true)
+lid = cyl(242, 1, segs=48) | align_z0(529) | mat("sky4", color=(0.035,0.015,0.055), emissive=(0.035,0.015,0.055), double_sided=true)
+ground = box(480, 480, 0.2) | align_z0(-0.21) | mat("ground", color=(0.05,0.04,0.06), roughness=1)
+farbolt = tube([(150, 150, 140), (140, 158, 110), (152, 162, 96), (138, 170, 60), (146, 176, 40)], r=0.9) | mat("farbolt", color=(0.85,0.7,1), emissive=(0.8,0.6,1))
