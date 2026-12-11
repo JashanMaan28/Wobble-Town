@@ -8,6 +8,7 @@ import type { FxSpec } from './cosmetics/registry';
 import { DIG_MAX, grounded, type Actor } from './physics';
 import { GOLD, GROUND, TEAM, W, type Team } from './rules';
 import type { SimEvent, SoccerState } from './sim';
+import { rigOf, type Emit } from './premium';
 
 export interface Particle {
     x: number; y: number; vx: number; vy: number;
@@ -58,6 +59,9 @@ export function emit(fx: FxState, x: number, y: number, n: number, o: EmitOpts =
         });
     }
 }
+
+/** emit() bound to one match's effects, for a premium skin's rig */
+const emitTo = (fx: FxState): Emit => (x, y, n, o) => emit(fx, x, y, n, o);
 
 function updateParticles(fx: FxState): void {
     let w = 0;
@@ -125,10 +129,16 @@ export function applyEvent(s: SoccerState, e: SimEvent, o: FxOpts = {}): void {
             break;
         }
         case 'bounce': snd('bounce', e.v); break;
-        case 'land': { const p = P(e.p); if (p) emit(fx, p.x, GROUND, Math.min(14, e.v | 0), { color: groundDustColor(s), speed: 2.5, spread: Math.PI * 0.9, life: 22, size: 3, gravity: 0.12 }); break; }
+        case 'land': {
+            const p = P(e.p); if (!p) return;
+            emit(fx, p.x, GROUND, Math.min(14, e.v | 0), { color: groundDustColor(s), speed: 2.5, spread: Math.PI * 0.9, life: 22, size: 3, gravity: 0.12 });
+            rigOf(p)?.splash?.('land', p, e.v, emitTo(fx));
+            break;
+        }
         case 'jump': {
             const p = P(e.p); if (!p) return;
             snd('jump', e.c);
+            rigOf(p)?.splash?.('jump', p, e.c, emitTo(fx));
             emit(fx, p.x, GROUND, 6 + Math.round(e.c * 16), { color: groundDustColor(s), speed: 2 + e.c * 3, spread: Math.PI * 0.8, life: 24, size: 3.5, gravity: 0.1 });
             if (e.c > 0.95) {
                 emit(fx, p.x, GROUND - 10, 24, { color: [GOLD, '#ffeaa7', '#fff'], speed: 5, life: 26, size: 3, gravity: 0.05, drag: 0.92 });

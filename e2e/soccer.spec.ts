@@ -67,7 +67,7 @@ test('town: the Wobbly Soccer cabinet in the arcade opens the lobby', async ({ b
     expect(await a.evaluate(async () => {
         const { def } = await import('/src/client/games/soccer/def.ts' as string);
         return def.picks.map((o: any) => o.choices.length);
-    })).toEqual([138, 137, 56, 76]);
+    })).toEqual([140, 137, 56, 76]);
     expect(errorsOf(a)).toEqual([]);
 });
 

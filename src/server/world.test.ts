@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { evictDurableObject, runInDurableObject } from 'cloudflare:test';
-import { exports } from 'cloudflare:workers';
+import { env, exports } from 'cloudflare:workers';
 import { decodeMoveDown } from '../shared/frames';
 import { GAMES } from '../shared/games';
 import { PROTO } from '../shared/protocol';
@@ -309,6 +309,32 @@ describe('rooms', () => {
         expect((await d.next('room', m => m.r?.g === 'kart')).r!.members).toEqual([wd.id]);
         const list = (await x.next('rooms', m => m.list.some(r => r.g === 'kart'))).list;
         expect(list.map(r => r.g)).toEqual(['kart']);   // the empty smash room is gone
+    });
+
+    it('a premium soccer skin is worn only by a player who bought it, in the lobby and in the roster', async () => {
+        const w = freshWorld();
+        const rich = await account(), poor = await account();
+        await env.DB.prepare('INSERT INTO owned (lu, item, at) VALUES (?, ?, ?)').bind(rich.u.toLowerCase(), 'soccer_kraken', Date.now()).run();
+        const [a, wa] = await Client.join(w, { tok: rich.tok });
+        const [b, wb] = await Client.join(w, { tok: poor.tok });
+        const [g, wg] = await Client.join(w, {});   // a guest
+        const kraken = { skin: 'soccer_kraken', hat: 'crown', boots: 'none', acc: 'none' };
+        const look = (m: { r?: { picks: Record<string, unknown> } | null }, id: string) => m.r?.picks[id] as { skin?: string; hat?: string } | undefined;
+        a.send({ t: 'rjoin', g: 'soccer', room: 'new', pick: kraken });
+        const r1 = (await a.next('room', m => look(m, wa.id)?.skin === 'soccer_kraken')).r!;
+        b.send({ t: 'rjoin', g: 'soccer', room: r1.id, pick: kraken });
+        g.send({ t: 'rjoin', g: 'soccer', room: r1.id, pick: { skin: 'gold' } });
+        await b.next('room'); await g.next('room');
+        g.send({ t: 'rpick', pick: kraken });
+        b.send({ t: 'rpick', pick: { ...kraken, hat: 'cap' } });
+        const r2 = (await a.next('room', m => look(m, wb.id)?.hat === 'cap' && look(m, wg.id)?.hat === 'crown')).r!;
+        expect(r2.picks[wa.id]).toEqual(kraken);
+        expect(r2.picks[wb.id]).toEqual({ ...kraken, skin: 'classic', hat: 'cap' });
+        expect(r2.picks[wg.id]).toEqual({ ...kraken, skin: 'classic' });
+        // the host's roster can't dress anyone else (or a bot) in it
+        a.send({ t: 'rstart', roster: [{ id: wa.id, pick: kraken }, { id: wb.id, pick: kraken }, { id: 'bot1', bot: true, pick: kraken }] });
+        const roster = (await b.next('rstart')).r!.roster as { pick: { skin: string } }[];
+        expect(roster.map((e) => e.pick.skin)).toEqual(['soccer_kraken', 'classic', 'classic']);
     });
 
     it('errors: finished room, nothing to watch, too many rooms', async () => {

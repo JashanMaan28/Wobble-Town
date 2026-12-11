@@ -68,7 +68,7 @@ export const NICE: Record<string, string> = {
     scarf: 'Scarf', chain: 'Gold Chain', bowtie: 'Bow Tie', pearls: 'Pearls', bandana: 'Bandana', phones: 'Neck Phones', bell: 'Bell Collar',
     kitty: 'Kitty', duck: 'Duckling', parrot: 'Parrot', froggy: 'Froggy', slime: 'Slime', dragon: 'Baby Dragon',
     angel: 'Angel Wings', bat: 'Bat Wings', fairy: 'Fairy Wings', backpack: 'Backpack', cape: 'Cape', katana: 'Katana', guitar: 'Guitar', jetpack: 'Jetpack', teddy: 'Teddy Pack', skateboard: 'Skateboard',
-    ...Object.fromEntries(SHOP_ITEMS.filter((i) => i.slot !== 'gumpass').map((i) => [i.id, i.name])),
+    ...Object.fromEntries(SHOP_ITEMS.filter((i) => i.slot !== 'gumpass' && i.slot !== 'soccerskin').map((i) => [i.id, i.name])),
 };
 
 /**

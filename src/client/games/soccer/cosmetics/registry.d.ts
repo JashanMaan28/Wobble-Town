@@ -32,6 +32,8 @@ export interface CosItem {
     readonly index: number;
     readonly hidden?: boolean;
     readonly clearTop?: boolean;
+    /** skins: false when the skin draws its own face (a photo), so the game draws no eye on it */
+    readonly eyes?: boolean;
     // balls
     readonly trail?: string;
     readonly goal?: readonly string[];
@@ -63,6 +65,8 @@ export interface CosmeticsApi {
     /** how far the charge arc and name tag rise above the head for this hat */
     hatLift(it: CosItem | null, r: number): number;
     zoomOf(g: CanvasRenderingContext2D): number;
+    /** resolves once every picture an item asked for (util.image) has loaded or failed */
+    imagesReady(): Promise<void>;
     summary(): { total: number; byCategory: Record<CosCategory, number>; errors: number; warnings: number };
     readonly problems: readonly CosProblem[];
     readonly cache: { readonly stats: { hits: number; misses: number; uncached: number }; clear(): void; enabled: boolean };

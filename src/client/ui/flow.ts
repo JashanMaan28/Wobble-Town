@@ -4,6 +4,7 @@ import type { App } from '../app';
 import { systemLine } from '../state/session';
 import { gameStore, openLobby, closeLobby } from '../state/game';
 import { toast } from '../state/hud';
+import { accountStore } from '../state/account';
 import { GAMES, type GameId } from '../../shared/games';
 import type { Json } from '../../shared/protocol';
 import { defaults, gameDef } from '../games/registry';
@@ -77,14 +78,17 @@ export function saveChoice(g: GameId, kind: 'cfg' | 'pick', v: Record<string, Js
     p[g] = { ...p[g], [kind]: v };
     writePrefs();
 }
-/** only keys the game still has, with values still allowed */
-function clean(opts: { key: string; type: string; choices?: { value: unknown }[]; min?: number; max?: number }[], v: Record<string, Json> | undefined): Record<string, Json> {
+/** only keys the game still has, with values still allowed (and a choice sold in the shop only if it's mine) */
+function clean(opts: { key: string; type: string; choices?: { value: unknown; item?: string }[]; min?: number; max?: number }[], v: Record<string, Json> | undefined): Record<string, Json> {
     const out: Record<string, Json> = {};
     if (!v) return out;
     for (const o of opts) {
         const x = v[o.key];
         if (x === undefined) continue;
-        if (o.type === 'select' && !o.choices?.some((c) => c.value === x)) continue;
+        if (o.type === 'select') {
+            const c = o.choices?.find((cc) => cc.value === x);
+            if (!c || (c.item && !(accountStore.getState().acct?.owned ?? []).includes(c.item))) continue;
+        }
         if (o.type === 'toggle' && typeof x !== 'boolean') continue;
         if (o.type === 'range' && (typeof x !== 'number' || (o.min !== undefined && x < o.min) || (o.max !== undefined && x > o.max))) continue;
         out[o.key] = x;

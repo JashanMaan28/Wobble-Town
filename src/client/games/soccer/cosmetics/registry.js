@@ -40,7 +40,7 @@ const __root = {};
     };
     const COMMON_KEYS = ['id', 'name', 'rarity', 'tags', 'anim', 'cache', 'bounds', 'hidden', 'desc'];
     const CATEGORY_KEYS = {
-        skin:  ['fill', 'pattern', 'draw', 'extras'],
+        skin:  ['fill', 'pattern', 'draw', 'extras', 'eyes'],
         hat:   ['draw', 'lift', 'clearTop'],
         boots: ['colors', 'under', 'over', 'draw'],
         acc:   ['draw'],
@@ -97,6 +97,7 @@ const __root = {};
         switch (cat) {
             case 'skin':
                 if (it.fill !== undefined && !isFn(it.fill) && !isColor(it.fill)) errs.push('fill must be a colour or a function (g, c) returning a fill style');
+                if (it.eyes !== undefined && typeof it.eyes !== 'boolean') errs.push('eyes must be true or false (false: the skin draws its own face)');
                 break;
             case 'hat':
                 if (it.lift !== undefined && !(isNum(it.lift) && it.lift >= 0 && it.lift <= 120)) errs.push('lift must be a number from 0 to 120 (or leave it out to measure it)');
@@ -301,8 +302,30 @@ const __root = {};
         return listp.every(x => Array.isArray(x) && typeof x[0] === 'string') ? listp : null;
     }
 
+    // pictures some items draw (a photo face): loaded once, drawn once they're in
+    const images = new Map();
+    let imagesPending = 0;
+    const imageWaiters = [];
+    function image(src) {
+        if (!hasDOM || typeof Image === 'undefined') return null;
+        let im = images.get(src);
+        if (!im) {
+            im = new Image();
+            imagesPending++;
+            const done = () => { imagesPending--; if (!imagesPending) imageWaiters.splice(0).forEach((f) => f()); };
+            im.onload = done; im.onerror = done;
+            im.src = src;
+            images.set(src, im);
+        }
+        return im.complete && im.naturalWidth ? im : null;
+    }
+    /** resolves once every picture asked for so far has loaded (or failed) */
+    const imagesReady = () => imagesPending ? new Promise((res) => imageWaiters.push(res)) : Promise.resolve();
+
     const util = Object.freeze({
         TAU,
+        /** a picture by its address ('/art/...'), or null until it has loaded (items using one need anim: true) */
+        image,
         rng: mulberry32,
         bodyPath,
         circle(g, x, y, rad, fill, stroke, lw) { g.beginPath(); g.arc(x, y, Math.max(0, rad), 0, TAU); paint(g, fill, stroke, lw); },
@@ -574,7 +597,7 @@ const __root = {};
         CATEGORIES, PAD, RARITIES, FX_PRESETS,
         define, legacy,
         get, has, list, resolve, step, count, search, defaultItem,
-        draw, hatLift, zoomOf, util, patterns: PATTERNS,
+        draw, hatLift, zoomOf, util, patterns: PATTERNS, imagesReady,
         audit, summary, problems,
         cache: { stats, clear() { sprites.clear(); lifts.clear(); }, get enabled() { return cacheOn; }, set enabled(v) { cacheOn = !!v; sprites.clear(); } }
     });
@@ -5909,6 +5932,148 @@ Cosmetics.define({ pack: 'skin-a-spooky', category: 'skin', author: 'helper' }, 
         },
     },
 ]);
+// ---- cosmetics/packs/skin-premium.js
+// Premium skins: bought with Wobux (src/shared/shop.ts, slot 'soccerskin'; the shop id is the skin id). What a
+// picture can't do (limbs with their own physics, splashes) lives in ../premium, keyed by the same id.
+Cosmetics.define({ pack: 'skin-premium', category: 'skin', author: 'core' }, (u) => {
+    const srand = u.rng(808);
+    // chromatophores: the colour spots a squid's skin flickers with
+    const SPOTS = Array.from({ length: 13 }, () => ({ x: srand() * 1.7 - 0.85, y: srand() * 2.1 - 0.9, s: 0.07 + srand() * 0.08, ph: srand() * 6.28 }));
+    // the glowing dots down each flank
+    const GLOW = [[-0.9, -0.05], [-0.93, 0.35], [-0.9, 0.75], [-0.78, 1.15], [0.9, -0.05], [0.93, 0.35], [0.9, 0.75], [0.78, 1.15]];
+    const KRAKEN_SKIN = (g, c) => u.radial(g, -c.r * 0.3, -c.r * 0.6, 2, 0, 0.1 * c.r, c.r * 1.9, [[0, '#ff8a96'], [0.32, '#c8324f'], [0.72, '#6e1638'], [1, '#2a0718']]);
+    return [
+        {
+            id: 'soccer_kraken', name: 'Kraken', rarity: 'epic', anim: true, tags: ['premium', 'ocean', 'squid'],
+            desc: 'A squid-headed terror of the deep. Its arms swing on their own and every jump makes a splash.',
+            fill: KRAKEN_SKIN,
+            draw(g, c) {
+                const r = c.r, t = c.t;
+                // pale underside
+                u.ellipse(g, 0, 1.3 * r, 0.78 * r, 0.62 * r, 0, 'rgba(255,212,222,0.38)');
+                for (let k = 0; k < 3; k++) u.line(g, [[-0.5 * r, (0.95 + k * 0.22) * r], [0.5 * r, (0.95 + k * 0.22) * r]], 'rgba(150,40,70,0.22)', 1.5, 'round');
+                // chromatophores, each pulsing on its own beat
+                for (const s of SPOTS) {
+                    const k = 0.55 + 0.45 * Math.sin(t * 0.004 + s.ph);
+                    u.circle(g, s.x * r, s.y * r, s.s * r * (0.7 + 0.5 * k), `rgba(255,150,120,${0.18 * k})`);
+                    u.circle(g, s.x * r, s.y * r, s.s * r * 0.55 * k, 'rgba(60,6,26,0.6)');
+                }
+                // bioluminescence: a wave of light running down the flanks
+                for (const [x, y] of GLOW) {
+                    const a = Math.max(0, Math.sin(t * 0.005 - y * 2.4));
+                    u.circle(g, x * r, y * r, 0.14 * r, `rgba(90,230,255,${0.12 + 0.3 * a})`);
+                    u.circle(g, x * r, y * r, 0.055 * r, `rgba(210,252,255,${0.45 + 0.55 * a})`);
+                }
+                // the eye: a gold socket ring round where the game draws it, and a heavy brow
+                const ex = 0.4 * r * c.look, ey = -0.4 * r;
+                u.circle(g, ex, ey, 0.36 * r, '#f6b93b', '#7d3c0a', 0.05 * r);
+                g.strokeStyle = '#3d0a1f'; g.lineWidth = 0.11 * r; g.lineCap = 'round';
+                g.beginPath(); g.arc(ex, ey + 0.06 * r, 0.47 * r, Math.PI * 1.15, Math.PI * 1.85); g.stroke();
+            },
+            extras(g, c) {
+                // the mantle: the squid's long head, leaning back as it swims, fins beating near the tip. Under a hat
+                // only the fins and a low cap show, so the hat still sits on the head.
+                const r = c.r, t = c.t, back = -c.look, hat = !!(c.hat && !c.hat.clearTop);
+                const tipY = (hat ? -1.75 : -2.55) * r, sway = Math.sin(t * 0.003) * 0.07 * r, tipX = back * 0.18 * r + sway;
+                const baseY = -0.7 * r, finY = hat ? -1.35 * r : -1.95 * r, beat = 0.75 + 0.25 * Math.sin(t * 0.009);
+                // fins first, so the mantle overlaps their roots
+                for (const s of [-1, 1]) {
+                    const fx = tipX * 0.6 + s * 0.22 * r, out = fx + s * (hat ? 0.85 : 1.05) * r * beat;
+                    g.beginPath();
+                    g.moveTo(fx, finY - 0.5 * r);
+                    g.quadraticCurveTo(out, finY - 0.45 * r, out, finY + 0.05 * r);
+                    g.quadraticCurveTo(fx + s * 0.55 * r, finY + 0.35 * r, fx + s * 0.25 * r, finY + 0.6 * r);
+                    g.closePath();
+                    g.fillStyle = u.linear(g, fx, 0, fx + s * r, 0, ['#d9435f', '#7a1a3c']);
+                    g.fill();
+                    g.strokeStyle = 'rgba(40,0,18,0.45)'; g.lineWidth = 1.5; g.stroke();
+                    for (let k = 0; k < 4; k++) u.line(g, [[fx + s * 0.3 * r, finY - 0.3 * r + k * 0.18 * r], [out - s * 0.12 * r, finY - 0.3 * r + k * 0.11 * r]], 'rgba(255,190,200,0.4)', 1, 'round');
+                }
+                // the mantle itself
+                g.beginPath();
+                g.moveTo(-0.9 * r, baseY);
+                g.bezierCurveTo(-0.95 * r, (baseY + tipY) * 0.55, tipX - 0.45 * r, tipY + 0.25 * r, tipX, tipY);
+                g.bezierCurveTo(tipX + 0.45 * r, tipY + 0.25 * r, 0.95 * r, (baseY + tipY) * 0.55, 0.9 * r, baseY);
+                g.quadraticCurveTo(0, baseY + 0.35 * r, -0.9 * r, baseY);
+                g.closePath();
+                g.fillStyle = u.radial(g, -0.25 * r, (baseY + tipY) * 0.55, 2, 0, baseY, 1.9 * r, [[0, '#ff8a96'], [0.4, '#c8324f'], [1, '#4a0d27']]);
+                g.fill();
+                g.save(); g.clip();
+                // ridges running up to the tip, and spots
+                for (const k of [-0.5, 0, 0.5]) {
+                    g.beginPath(); g.moveTo(k * 1.3 * r, baseY + 0.2 * r);
+                    g.quadraticCurveTo(k * 0.9 * r + tipX * 0.4, (baseY + tipY) * 0.5, tipX, tipY + 0.05 * r);
+                    g.strokeStyle = 'rgba(70,6,30,0.35)'; g.lineWidth = 2; g.stroke();
+                }
+                for (let i = 0; i < 5; i++) {
+                    const k = 0.55 + 0.45 * Math.sin(t * 0.004 + i * 1.7);
+                    u.circle(g, ((i % 3) - 1) * 0.42 * r + tipX * (0.3 + i * 0.1), baseY + (tipY - baseY) * (0.2 + i * 0.14), 0.07 * r * k + 1, 'rgba(60,6,26,0.55)');
+                }
+                // a soft highlight down the front
+                u.ellipse(g, tipX * 0.5 - 0.35 * r, (baseY + tipY) * 0.5, 0.14 * r, 0.6 * r, 0.15 * back, 'rgba(255,255,255,0.18)');
+                g.restore();
+                g.strokeStyle = 'rgba(40,0,18,0.4)'; g.lineWidth = 2;
+                g.beginPath();
+                g.moveTo(-0.9 * r, baseY);
+                g.bezierCurveTo(-0.95 * r, (baseY + tipY) * 0.55, tipX - 0.45 * r, tipY + 0.25 * r, tipX, tipY);
+                g.bezierCurveTo(tipX + 0.45 * r, tipY + 0.25 * r, 0.95 * r, (baseY + tipY) * 0.55, 0.9 * r, baseY);
+                g.stroke();
+            },
+        },
+        {
+            // Mr. Sigma, the Function Teacher from Wobble Defense (games/defense/content/units/sigma.ts), from a photo
+            // of the real Mr. Sigma (used with his signed permission): his face on top of the blob (no cartoon eye),
+            // in a royal blue and orange polo, with his chalk-tipped pointer. His jumps are graphed in chalk
+            // (premium/sigma.ts). The face is public/art/soccer/premium/sigma-face.webp, cut out of the photo.
+            id: 'soccer_sigma', name: 'Mr. Sigma', rarity: 'legendary', anim: true, eyes: false, tags: ['premium', 'teacher', 'math', 'defense', 'photo'],
+            desc: 'The Function Teacher himself. Every jump is a lesson, graphed in chalk.',
+            fill: (g, c) => u.linear(g, -c.r, 0, c.r, 0, ['#1d4fc4', '#0b36a8', '#062a86']),
+            draw(g, c) {
+                const r = c.r;
+                // knit texture, orange side panels and a hem band
+                for (let y = -1.3; y < 1.8; y += 0.09) u.line(g, [[-1.2 * r, y * r], [1.2 * r, y * r]], 'rgba(255,255,255,0.035)', 0.025 * r, 'butt');
+                for (const s of [-1, 1]) {
+                    g.beginPath();
+                    g.moveTo(s * 1.25 * r, -0.2 * r); g.lineTo(s * 0.86 * r, 0.1 * r); g.lineTo(s * 0.8 * r, 1.9 * r); g.lineTo(s * 1.25 * r, 1.9 * r); g.closePath();
+                    g.fillStyle = u.linear(g, s * 0.8 * r, 0, s * 1.2 * r, 0, ['#f0602a', '#d64309', '#a83306']); g.fill();
+                    u.line(g, [[s * 0.86 * r, 0.1 * r], [s * 0.8 * r, 1.9 * r]], 'rgba(255,255,255,0.55)', 0.035 * r, 'butt');
+                }
+                u.rect(g, -1.2 * r, 1.42 * r, 2.4 * r, 0.1 * r, '#d64309');
+                // the collar under his beard: orange with a blue tip line, a placket and two buttons
+                u.ellipse(g, 0, 0.72 * r, 0.62 * r, 0.24 * r, 0, 'rgba(0,0,20,0.35)');
+                u.rect(g, -0.1 * r, 0.75 * r, 0.2 * r, 0.6 * r, '#0a3296', '#d64309', 0.035 * r);
+                for (const y of [0.95, 1.18]) u.circle(g, 0, y * r, 0.05 * r, '#f5f5f0', 'rgba(0,0,40,0.5)', 0.02 * r);
+                for (const s of [-1, 1]) {
+                    u.poly(g, [[0, 0.78 * r], [s * 0.72 * r, 0.38 * r], [s * 0.66 * r, 0.62 * r], [s * 0.34 * r, 1.0 * r]], '#e04e14', 'rgba(60,15,0,0.55)', 0.035 * r);
+                    u.line(g, [[s * 0.12 * r, 0.86 * r], [s * 0.6 * r, 0.62 * r], [s * 0.36 * r, 0.93 * r]], 'rgba(11,54,168,0.85)', 0.04 * r);
+                }
+            },
+            extras(g, c) {
+                const r = c.r, L = c.look, face = u.image('/art/soccer/premium/sigma-face.webp');
+                // his head, from the photo (until it loads: a plain head so he's never faceless)
+                const w = 1.62 * r, h = w * 424 / 314, top = -1.42 * r;
+                if (face) {
+                    g.save(); g.shadowColor = 'rgba(0,0,0,0.35)'; g.shadowBlur = 0.15 * r; g.shadowOffsetY = 0.05 * r;
+                    g.drawImage(face, -w / 2, top, w, h);
+                    g.restore();
+                } else {
+                    u.ellipse(g, 0, top + h / 2, w / 2, h / 2, 0, '#d9a283');
+                    u.ellipse(g, 0, top + h * 0.78, w * 0.42, h * 0.22, 0, '#a8a29c');
+                }
+                // the chalk-tipped pointer in his front hand, tapping the air as if at the board
+                const hx = 1.0 * r * L, hy = 0.5 * r, len = 1.75 * r;
+                const tap = Math.max(0, Math.sin(c.t * 0.006)) ** 4 * 0.22;
+                const a = -1.05 - tap, tx = hx + L * Math.cos(a) * len, ty = hy + Math.sin(a) * len;
+                const cx = hx + L * Math.cos(a) * len * 0.86, cy = hy + Math.sin(a) * len * 0.86;
+                u.line(g, [[hx - L * Math.cos(a) * 0.15 * r, hy - Math.sin(a) * 0.15 * r], [cx, cy]], '#5e3a1a', 0.13 * r, 'round');
+                u.line(g, [[hx, hy], [cx, cy]], '#9a6332', 0.08 * r, 'round');
+                u.circle(g, tx, ty, 0.2 * r, 'rgba(255,255,255,0.22)');
+                u.line(g, [[cx, cy], [tx, ty]], '#fbfbf6', 0.1 * r, 'round');
+                u.circle(g, hx, hy, 0.2 * r, '#d9a07f', 'rgba(110,50,25,0.5)', 0.04 * r);
+            },
+        },
+    ];
+});
 // ---- the order old saves and old clients referred to items by
 const COS_LEGACY = {
             skin: ['classic', 'gold', 'galaxy', 'tiger', 'ninja', 'robot', 'slime', 'magma', 'jersey_hoops', 'jersey_brazil', 'jersey_pinstripe', 'jersey_sash', 'jersey_checker', 'jersey_retro', 'jersey_tuxedo', 'jersey_hawaiian', 'jersey_rainbow', 'jersey_camo'],

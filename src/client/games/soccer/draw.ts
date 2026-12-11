@@ -7,6 +7,7 @@
 //   drawSoccer(ctx, state, { w, h, dpr })   → the stage's place inside the area
 
 import Cosmetics, { type CosCtx } from './cosmetics/registry';
+import { rigOf, skinLift } from './premium';
 import { DIG_MAX, type Actor } from './physics';
 import { GOAL_H, GOAL_W, GOLD, GROUND, H, TEAM, W, mulberry32 } from './rules';
 import type { SoccerState } from './sim';
@@ -191,33 +192,38 @@ const cosCtx: CosCtx = { r: 32, t: 0, look: 1, team: '', teamNum: 1, hat: null, 
 export function drawPlayer(g: CanvasRenderingContext2D, p: Actor, lookAt: { x: number; y: number } | null, t: number): void {
     const r = p.radius, L = p.look ?? { skin: 'classic', hat: 'none', boots: 'none', acc: 'none' };
     const skin = Cosmetics.get('skin', L.skin), hat = Cosmetics.get('hat', L.hat), c = cosCtx;
+    // squash and stretch with the charge (and the dig)
+    const chargeRatio = p.chargeAmount / p.maxCharge;
+    const digK = Math.max((p.digAnim || 0) / 12, (p.digCharge || 0) / DIG_MAX * 0.7);
+    const sx = 1.0 + chargeRatio * 0.15 + digK * 0.12, sy = 1.0 - chargeRatio * 0.35 - digK * 0.22;
+    // a premium skin's live layer (tentacles and the like) goes behind the blob, in the field's space
+    rigOf(p)?.behind?.(g, p, t, sx, sy);
     g.save();
     g.translate(p.x, p.y);
     c.r = r; c.t = t; c.look = p.playerNum === 1 ? 1 : -1; c.team = TEAM[p.playerNum]; c.teamNum = p.playerNum; c.hat = hat;
     c.zoom = Cosmetics.zoomOf(g);
     g.rotate(p.angle);
-    // squash and stretch with the charge (and the dig)
-    const chargeRatio = p.chargeAmount / p.maxCharge;
-    const digK = Math.max((p.digAnim || 0) / 12, (p.digCharge || 0) / DIG_MAX * 0.7);
-    g.scale(1.0 + chargeRatio * 0.15 + digK * 0.12, 1.0 - chargeRatio * 0.35 - digK * 0.22);
+    g.scale(sx, sy);
     if (p.chargeAmount === p.maxCharge && Math.floor(t / 50) % 2 === 0) { g.shadowBlur = 20; g.shadowColor = GOLD; }
     Cosmetics.draw('skin', 'body', g, skin, c);
     g.shadowBlur = 0;
     Cosmetics.draw('skin', 'extras', g, skin, c);
     Cosmetics.draw('boots', 'main', g, Cosmetics.get('boots', L.boots), c);
     Cosmetics.draw('hat', 'main', g, hat, c);
-    // the eyes: pupils follow the ball
-    const look = c.look, ex = r * 0.4 * look, ey = -r * 0.4;
-    g.fillStyle = '#ffffff';
-    g.beginPath(); g.arc(ex, ey, 8, 0, Math.PI * 2); g.fill();
-    let px = r * 0.45 * look, py = ey;
-    if (lookAt) { const a = Math.atan2(lookAt.y - p.y, lookAt.x - p.x) - p.angle; px = ex + Math.cos(a) * 3.5; py = ey + Math.sin(a) * 3.5; }
-    g.fillStyle = '#000000';
-    g.beginPath(); g.arc(px, py, 4, 0, Math.PI * 2); g.fill();
+    // the eyes: pupils follow the ball (not on a skin with a face of its own)
+    if (skin.eyes !== false) {
+        const look = c.look, ex = r * 0.4 * look, ey = -r * 0.4;
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.arc(ex, ey, 8, 0, Math.PI * 2); g.fill();
+        let px = r * 0.45 * look, py = ey;
+        if (lookAt) { const a = Math.atan2(lookAt.y - p.y, lookAt.x - p.x) - p.angle; px = ex + Math.cos(a) * 3.5; py = ey + Math.sin(a) * 3.5; }
+        g.fillStyle = '#000000';
+        g.beginPath(); g.arc(px, py, 4, 0, Math.PI * 2); g.fill();
+    }
     Cosmetics.draw('acc', 'main', g, Cosmetics.get('acc', L.acc), c);
     // the charge arc above the head, lifted over the hat
     if (p.chargeAmount > 5) {
-        const lift = Cosmetics.hatLift(hat, r);
+        const hl = Cosmetics.hatLift(hat, r), lift = hl + skinLift(p, hl);
         g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 6;
         g.beginPath(); g.arc(0, -r * 1.5 - lift, 15, 0, Math.PI * 2); g.stroke();
         g.strokeStyle = GOLD; g.lineWidth = 4;
@@ -321,7 +327,7 @@ function drawParticles(ctx: CanvasRenderingContext2D, s: SoccerState): void {
 function drawMarkers(ctx: CanvasRenderingContext2D, s: SoccerState, view: SoccerView): void {
     const show = view.showLabels ?? (s.phase === 'countdown' || s.players.length > 2);
     s.players.forEach((p, i) => {
-        const lift = Cosmetics.hatLift(Cosmetics.get('hat', p.look?.hat ?? 'none'), p.radius);
+        const hl = Cosmetics.hatLift(Cosmetics.get('hat', p.look?.hat ?? 'none'), p.radius), lift = hl + skinLift(p, hl);
         const y = Math.max(14, p.y - p.radius * 2.25 - lift);
         ctx.fillStyle = TEAM[p.playerNum];
         ctx.beginPath(); ctx.moveTo(p.x - 7, y - 8); ctx.lineTo(p.x + 7, y - 8); ctx.lineTo(p.x, y); ctx.closePath(); ctx.fill();

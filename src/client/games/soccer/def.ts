@@ -1,10 +1,12 @@
 // Wobbly Soccer's definition: in the main bundle, so it stays small. The game itself is ./index (its own chunk).
 //
-// The cosmetics (138 skins, 137 hats, 56 boots, 76 accessories, 85 balls, 24 arenas) are too many to list here, so
+// The cosmetics (140 skins, two of them premium; 137 hats, 56 boots, 76 accessories, 85 balls, 24 arenas) are too many to list here, so
 // the lobby's choices start with just the defaults and are filled from ./cosmetics/names (its own small chunk,
 // fetched at startup). A look saved on your account becomes your default on a new browser.
 import { GAMES } from '../../../shared/games';
 import type { Json } from '../../../shared/protocol';
+import { pickItem } from '../../../shared/shop';
+import { accountStore } from '../../state/account';
 import type { Choice, MinigameDef, OptionDef } from '../types';
 import i_soccer from '@phosphor-icons/core/fill/soccer-ball-fill.svg?raw';
 import i_rare from '@phosphor-icons/core/fill/diamond-fill.svg?raw';
@@ -68,7 +70,15 @@ export const def: MinigameDef = {
             const fill = (o: OptionDef | undefined, cat: keyof typeof LOOKS) => {
                 if (!o) return;
                 // skins show a snapshot of the blob's top half (scripts/soccer-skin-art.mjs draws them); the rest, their rarity
-                o.choices = LOOKS[cat].map(([value, label, r]): Choice => ({ value, label, icon: cat === 'skin' ? `/art/soccer/skins/${value}.webp` : MARK[r] || undefined, hint: RARITY[r] || undefined }));
+                const list = LOOKS[cat].map(([value, label, r]): Choice => {
+                    const item = pickItem('soccer', cat, value);
+                    return {
+                        value, label, icon: cat === 'skin' ? `/art/soccer/skins/${value}.webp` : MARK[r] || undefined,
+                        hint: item ? `Premium · ${RARITY[r] || 'Common'}` : RARITY[r] || undefined, ...(item ? { item: item.id } : {}),
+                    };
+                });
+                // premium choices (sold for Wobux) right after the default, where they're seen
+                o.choices = [list[0]!, ...list.slice(1).filter((c) => c.item), ...list.slice(1).filter((c) => !c.item)];
             };
             for (const k of ['arena', 'ball'] as const) fill(def.settings.find((o) => o.key === k), k);
             for (const k of Object.keys(LOOK_KEYS) as (keyof typeof LOOK_KEYS)[]) fill(def.picks.find((o) => o.key === k), k);
@@ -78,9 +88,10 @@ export const def: MinigameDef = {
                 let saved: Record<string, Json> | null = null;
                 try { saved = JSON.parse(net?.accounts.load('wobbleTown.soccer.look') ?? 'null') as Record<string, Json> | null; } catch { saved = null; }
                 if (!saved || typeof saved !== 'object') return;
+                const owned = accountStore.getState().acct?.owned ?? [];
                 for (const o of def.picks) {
                     const v = saved[o.key];
-                    if (typeof v === 'string' && o.choices?.some((c) => c.value === v)) o.default = v;
+                    if (typeof v === 'string' && o.choices?.some((c) => c.value === v && (!c.item || owned.includes(c.item)))) o.default = v;
                 }
             };
             fromAccount();
