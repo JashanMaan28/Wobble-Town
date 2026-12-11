@@ -31,7 +31,7 @@ import { claimWords, isOk, rankOf, RANKS, sortHand, Table, type Ev, type PubStat
 import { playCardSound, type CardSound } from './sound';
 import { CAFE } from './spot';
 import { cardsActions, cardsClock, cardsLive, cardsStore, resetCardsHud, type Badge, type ResultRow, type Seg } from './store';
-import { readReport, rebuild, takesOver, type Report } from './takeover';
+import { readReport, rebuild, Reports, takesOver, type Report } from './takeover';
 import { TableView } from './view';
 
 /** how long online results stay up before the sim closes the table */
@@ -71,8 +71,8 @@ export class CardsMatch {
     private handRd = -1;
     sel: number[] = [];
     readonly view: TableView;
-    /** hands reported to me, by sender (for when I take over as the sim) */
-    readonly reports = new Map<string, Report>();
+    /** hands reported to me, by sender (for when I take over as the sim; only the ones from around the takeover count) */
+    readonly reports = new Reports();
     /** who left the match */
     readonly gone = new Set<string>();
     /** I'm the new sim, waiting for the hands */
@@ -262,7 +262,8 @@ export class CardsMatch {
                 return;
             case 'mine': {
                 const r = readReport(d);
-                if (r && this.roster.some((e) => e.id === from && !e.bot)) this.reports.set(from, r);
+                // only while I don't run a table (a would-be new sim), from a player at it
+                if (r && !this.T && !this.watching && from !== this.ctx.me && this.roster.some((e) => e.id === from && !e.bot)) this.reports.put(from, r, performance.now());
                 return;
             }
         }
@@ -370,7 +371,8 @@ export class CardsMatch {
         if (!this.wait || this.disposed) return;
         const P = this.P;
         const need = this.roster.filter((e) => !e.bot && e.id !== this.ctx.me && !this.gone.has(e.id) && P?.pl[seatOf(e)] && !P.pl[seatOf(e)]!.left);
-        const all = need.every((e) => this.reports.has(e.id));
+        const got = this.reports.fresh(this.wait.since);
+        const all = need.every((e) => got.has(e.id));
         if (!all && performance.now() - this.wait.since < TAKEOVER_WAIT) return;
         this.wait = null;
         cardsStore.setState({ wait: false });
@@ -379,12 +381,14 @@ export class CardsMatch {
             this.T.start();
         } else {
             const bySeat = new Map<number, Report>();
-            for (const [id, r] of this.reports) { const e = this.roster.find((x) => x.id === id); if (e) bySeat.set(seatOf(e), r); }
+            for (const [id, r] of got) { const e = this.roster.find((x) => x.id === id); if (e && seatOf(e) !== this.mySeat) bySeat.set(seatOf(e), r); }
             if (this.mySeat >= 0 && P.pl[this.mySeat]) bySeat.set(this.mySeat, { rd: this.handRd, gid: P.gid, h: this.hand.slice(), p: this.myPile.slice() });
-            this.T = rebuild(P, bySeat, Math.random, { elapsed: (performance.now() - this.pAt) / 1000, resultsFor: RESULTS_FOR, gone: this.gone });
+            // my own cards come first and stand; the others' reports are checked against them and each other (takeover.ts)
+            this.T = rebuild(P, bySeat, Math.random, { elapsed: (performance.now() - this.pAt) / 1000, resultsFor: RESULTS_FOR, gone: this.gone, first: this.mySeat });
             this.T.evs.unshift({ e: 'host', id: this.ctx.me });
             this.T.dirty = true;
         }
+        this.reports.clear();
         this.flushSim();
     }
 

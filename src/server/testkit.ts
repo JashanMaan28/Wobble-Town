@@ -121,3 +121,11 @@ export async function approveName(u: string): Promise<void> {
     const r = await nameDecide(env.DB, u, true);
     if ('e' in r) throw new Error(r.e);
 }
+
+/** the World saw `u` playing game `g` for `secs` seconds: their stat budgets grow by that (statcaps.ts) */
+export async function played(u: string, g: import('../shared/games').GameId, secs: number): Promise<void> {
+    const { ensureSchema } = await import('./accounts');
+    const { creditPlay } = await import('./statcaps');
+    await ensureSchema(env.DB);
+    await creditPlay(env.DB, u.toLowerCase(), g, secs);
+}

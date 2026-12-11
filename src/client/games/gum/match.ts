@@ -28,6 +28,7 @@ import {
 import { PetTrail, animatePet, freePet, makePet } from './petMesh';
 import { eggAnchor, gumActions, gumHud, initialHud, resetActions, type ElevMark, type PetsTab, type ShopTab } from './store';
 import { Trader, readTradeMsg } from './trade';
+import { SHOUT_GAP, rateOk } from './gate';
 
 /** someone else in the world */
 interface Remote { ch: Character; trail: PetTrail; ball: THREE.Mesh; mat: THREE.MeshStandardMaterial; x: number; y: number; z: number; yaw: number; bubble: number; world: 1 | 2; r: number; seen: number }
@@ -121,6 +122,8 @@ export class GumMatch implements Scene {
     private reportT = 0;
     private hudT = 0;
     private tradeT = 0;
+    /** when each player last got a "rare pet" shout through (see gate.ts) */
+    private shoutAt = new Map<string, number>();
     private dirty = false;
     private savedAt = 0;
     private msgId = 0;
@@ -1263,7 +1266,8 @@ export class GumMatch implements Scene {
         }
         if (typeof m.w === 'string') {
             const c = readCode(m.w), pet = c && petById(c.k);
-            if (pet && (rank(pet.rarity) >= 5 || c.s >= 2)) { this.say(`${this.ctx.nameOf(from)} got a ${(VARIANTS[c.s]!.name ? VARIANTS[c.s]!.name + ' ' : '') + RARITY[pet.rarity].name.toUpperCase()} pet: ${variantName(c.s, pet.name)}!`); this.engine.sound.win(); }
+            // only real pets worth a shout, and one shout per player every few seconds
+            if (pet && (rank(pet.rarity) >= 5 || c.s >= 2) && rateOk(this.shoutAt, from, performance.now(), SHOUT_GAP)) { this.say(`${this.ctx.nameOf(from)} got a ${(VARIANTS[c.s]!.name ? VARIANTS[c.s]!.name + ' ' : '') + RARITY[pet.rarity].name.toUpperCase()} pet: ${variantName(c.s, pet.name)}!`); this.engine.sound.win(); }
             return;
         }
         const p = m.p;

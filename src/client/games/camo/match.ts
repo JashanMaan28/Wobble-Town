@@ -29,6 +29,7 @@ import { decodePaint, diffPaint, encodePaint, fillCells, groupCells, newCopy, pa
 import { Climber, stepBox } from './physics';
 import { buildRoster, fmt, newPlayer, pickedBody, readCfg, readEntry, readPhaseMsg, Rules, type CamoCfg, type CamoEntry, type Phase, type Player } from './rules';
 import { sampleAround } from './sample';
+import { TagGuard } from './guard';
 import { applyBody, applyPose, bodyOf, needsWall, PaintSkin, wallOff } from './skin';
 import { camoActions, camoHud, camoLive, initialHud, resetCamoHud, type CamoHud, type ListRow, type PaintPanel, type Results } from './store';
 
@@ -168,6 +169,8 @@ export class CamoMatch implements Scene {
     private hsv: [number, number, number] = [0, 0, 1];
     /** admin cheats (cheats.ts flips them): markers over every hider, twice the speed, tags on me don't count (sim), bots stand still (sim) */
     readonly cheat = { xray: false, fast: false, safe: false, freeze: false };
+    /** sim: the check on seekers' tags (cooldown, no teleporting) */
+    private readonly guard = new TagGuard();
     private xrayKey = '';
 
     constructor(readonly ctx: MatchContext) {
@@ -419,6 +422,7 @@ export class CamoMatch implements Scene {
             e.ch.place(s[0] * S, 0, s[1] * S, yaw);
             if (e.buf) e.buf.clear();
         }
+        this.guard.reset();
         this.paintMode = false; this.spectating = this.watching; this.myPose = 'stand'; this.col = '#ffffff'; this.sw = []; this.bsize = TOOL_START; this.undos.clear();
         this.hov = null; this.pend = null; this.lastP = null; this.tagCd = 0; this.peek = false; this.painting = false;
         if (this.climber) this.climber.c = null;
@@ -903,6 +907,7 @@ export class CamoMatch implements Scene {
                 const e = this.ents[st.i];
                 if (!e || e.ctl !== 'peer' || !e.buf || (e.p.bot ? from !== this.simId : e.e.id !== from)) continue;
                 e.buf.push(from, s.t, now, st);
+                if (this.sim && !e.p.bot) this.guard.seen(e.i, now, st.x, st.z);
             }
             return;
         }
@@ -917,6 +922,10 @@ export class CamoMatch implements Scene {
                 if (!this.sim) return;
                 const S_ = this.ents[idx(d.by)], H = this.ents[idx(d.h)];
                 if (!S_ || !H || S_.p.bot || S_.e.id !== from) return;
+                // the tag cooldown, and no tagging straight after an impossible move (guard.ts)
+                const at = performance.now();
+                if (!this.guard.canTag(S_.i, at)) return;
+                this.guard.tagged(S_.i, at);
                 const sp = S_.buf?.latest ?? S_.ch, hp = H.buf?.latest ?? H.ch;   // where they are now, not where they're drawn
                 if (Math.hypot(sp.x - hp.x, sp.z - hp.z) < TAGR + 14 && this.canFind(H.i)) this.rules.find(H.i, S_.i);
                 return;
@@ -928,7 +937,7 @@ export class CamoMatch implements Scene {
                 const p = new V(num(d.p[0]), num(d.p[1]), num(d.p[2])), nn = new V(num(d.n[0]), num(d.n[1]), num(d.n[2]));
                 if (![p.x, p.y, p.z, nn.x, nn.y, nn.z].every(Number.isFinite)) return;
                 if (S_.ctl === 'peer') this.missFx(p, nn, S_.i);
-                if (this.sim && !S_.p.bot) this.rules.miss(S_.i);
+                if (this.sim && !S_.p.bot) { this.rules.miss(S_.i); this.guard.missed(S_.i, performance.now()); }
                 return;
             }
             case 'p': case 'pd': {

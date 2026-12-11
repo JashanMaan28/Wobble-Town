@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
-import { account, api } from './testkit';
+import { account, api, played } from './testkit';
 import { advance, dailyState } from './challenges';
 import { ensureSchema } from './accounts';
 import { wobuxOf } from './community';
@@ -69,9 +69,14 @@ describe('daily challenges', () => {
     });
 
     it('moves along with the stats reports players send, and only what the server accepted', async () => {
-        const { tok } = await account();
-        const g = challengesFor(dayKey(Date.now())).find((c) => c.k === 'play')!;
-        const k = 'p_' + (g as { g: string }).g;
+        const { u, tok } = await account();
+        const g = challengesFor(dayKey(Date.now())).find((c) => c.k === 'play')! as Extract<Challenge, { k: 'play' }>;
+        const k = 'p_' + g.g;
+        // a match played needs the time played: a report the World never saw is not believed, and pays nothing
+        const fake = await api('stat', { tok, add: { [k]: 1 } });
+        expect(fake.ok && fake.stats[k]).toBeUndefined();
+        expect(fake.ok && fake.got).toBeFalsy();
+        await played(u, g.g, 600);
         const a = await api('stat', { tok, add: { [k]: 1 } });
         expect(a.ok && a.stats[k]).toBe(1);
         expect(a.ok && a.daily?.list[0]!.have).toBe(1);

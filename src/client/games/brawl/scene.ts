@@ -263,7 +263,7 @@ export class BrawlMatch implements Scene {
 
     private applySnap(d: Record<string, Json>): void {
         const B = this.sim;
-        const rows = Array.isArray(d.f) ? d.f : [];
+        const rows = Array.isArray(d.f) ? d.f.slice(0, B.fighters.length) : [];
         rows.forEach((s, i) => {
             const f = B.fighters[i]; if (!f || !Array.isArray(s)) return;
             const n = (k: number) => Number(s[k]) || 0;
@@ -282,7 +282,7 @@ export class BrawlMatch implements Scene {
         if (this.disposed) return;
         if (d instanceof Uint8Array) { const s = decodeState(d); if (s) this.sim.gotStates(from, s.t, performance.now(), s.list); return; }
         if (!d || typeof d !== 'object' || Array.isArray(d)) return;
-        if (d.k === 'snap') { if (this.watching) this.applySnap(d); return; }
+        if (d.k === 'snap') { if (this.watching && from === this.simId) this.applySnap(d); return; }   // only the sim's word on the match
         this.sim.got(from, d, this.simId);
     }
 

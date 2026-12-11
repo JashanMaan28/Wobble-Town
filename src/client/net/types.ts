@@ -30,6 +30,8 @@ export interface NetEvents {
     clearChat: () => void;
     townEvent: (from: PlayerId, d: Json) => void;
     dm: (from: PlayerId, d: Json) => void;
+    /** a casino table's dealer (the server) said something: see the 'tbl' message in shared/protocol.ts */
+    table: (m: { g: GameId; e: number; k: 'pub' | 'priv' | 'bal'; s?: Json; d?: Json; c?: number }) => void;
     party: (p: PartyView | null) => void;
     partyInvite: (from: PlayerId, party: string, size: number) => void;
     partyDecline: (from: PlayerId) => void;
@@ -173,6 +175,8 @@ export interface NetClient extends Emitter<NetEvents> {
     setAfk(on: boolean): void;
     townEvent(d: Json): void;
     dm(to: PlayerId, d: Json): void;
+    /** to the casino table I'm at (the server deals) */
+    table(k: 'hi' | 'act', d: Json): void;
 
     readonly rooms: Rooms;
     readonly party: Party;

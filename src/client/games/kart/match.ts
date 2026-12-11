@@ -25,6 +25,7 @@ import { CARS, CAR_IDS, carBars, carById, type CarId } from './cars';
 import { loadCarModels } from './carModels';
 import { SAVE_KEY, addCoins, buyCar, parseGarage, raceEarnings, resolveCar, saveGarage, selectCar, type Garage } from './garage';
 import { decodeStates, encodeStates, parseMsg, r2, v3, type KartMsg } from './net';
+import { KartGuard, applyEvent } from './guard';
 import { NO_INPUT, Race, type KartInput, type Racer, type RaceHooks, type RaceSound } from './race';
 import { RemoteKart, stateOf } from './remote';
 import { buildKartRoster, readEntry, type KartEntry } from './roster';
@@ -69,6 +70,8 @@ export class KartMatch implements Scene {
     readonly cfg: KartCfg;
     readonly track: Track;
     race!: Race;
+    /** checks what other screens tell this one (guard.ts) */
+    private guard!: KartGuard;
     private entries: KartEntry[];
     private views: View[] = [];
     private engine!: Engine;
@@ -165,6 +168,7 @@ export class KartMatch implements Scene {
         });
         race.focus = race.me ?? race.racers.find((k) => k.human) ?? race.racers[0];
         this.race = race;
+        this.guard = new KartGuard(race, () => this.ctx.simId());
         if (this.built) this.buildKarts();
     }
 
@@ -542,8 +546,11 @@ export class KartMatch implements Scene {
                 const k = race.racers[s.ridx];
                 if (!k || k.local || k.left || !k.remote) continue;
                 if (k.human ? k.id !== from : from !== this.ctx.simId()) continue;   // only a kart's own driver moves it, and the sim the bots
+                s.progress = this.guard.progress(s.progress, k.remote.last?.progress ?? k.progress);
                 if (!k.remote.last) { k.pos.set(s.x, s.y, s.z); k.h = s.h; const v = this.views[k.ridx]; if (v) { v.curPos.copy(k.pos); v.lastPos.copy(k.pos); v.curH = v.lastH = k.h; } }
                 k.remote.push(s, now, from);
+                // a finish that came before the updates that get the kart round
+                if (this.guard.waiting(k.ridx)) { const t = this.guard.recheck(k.ridx); if (t !== null) race.finish(k, t); }
                 // the car it really drives (a player's garage, or the sim's bots)
                 const car = s.car !== undefined ? CAR_IDS[s.car] : undefined;
                 if (car && car !== k.car) { race.setCar(k, car); this.rebuildView(k); }
@@ -551,29 +558,16 @@ export class KartMatch implements Scene {
             return;
         }
         const m = parseMsg(d); if (!m) return;
-        this.apply(m);
+        this.apply(m, from);
     }
 
-    private apply(m: KartMsg): void {
-        const race = this.race;
-        switch (m.k) {
-            case 'oil': race.addOil(m.id, new V3(...m.p), m.i); break;
-            case 'orb': race.addOrb(m.id, new V3(...m.p), new V3(...m.v), m.i, m.o); break;
-            case 'hz': race.removeHazard(m.id); break;
-            case 'box': if (race.boxActive[m.b]) { race.takeBox(m.b); this.boxBurst(m.b); } break;
-            case 'fin': { const k = race.racers[m.i]; if (k && !k.local && !k.finished && !k.left) race.finish(k, m.t); break; }
-            case 'over': this.raceOver(); break;
-            case 'snap': {
-                for (const [i, t] of m.fin) { const k = race.racers[i]; if (k && !k.finished) race.finish(k, t); }
-                for (const i of m.left) { const k = race.racers[i]; if (k) race.remove(k); }
-                for (const b of m.box) race.takeBox(b);
-                for (const o of m.oil) race.addOil(o.id, new V3(...o.p), o.i, o.life);
-                for (const o of m.orb) race.addOrb(o.id, new V3(...o.p), new V3(...o.v), o.i, o.o);
-                if (m.over) this.raceOver();
-                if (this.focus.left) this.switchFollow(1);
-                break;
-            }
-        }
+    /** an event from `from`: only what they may say (guard.ts) */
+    private apply(m: KartMsg, from: string): void {
+        applyEvent(this.guard, m, from, {
+            over: () => this.raceOver(),
+            box: (b) => this.boxBurst(b),
+            snapped: () => { if (this.focus.left) this.switchFollow(1); },
+        });
     }
 
     // ---------- people coming and going ----------

@@ -117,7 +117,7 @@ export function applyMatch(s: Save, m: MatchSummary): Rewards {
         }
     }
 
-    if (m.mode === 'challenge' && won && m.challenge && world && !s.chal.includes(m.challenge)) {
+    if (m.mode === 'challenge' && won && m.challenge && m.challenge.length <= 24 && world && !s.chal.includes(m.challenge)) {
         s.chal = [...s.chal, m.challenge].slice(-12);
         gems += Math.round(CHALLENGE.gems * (anyHot ? 1 + HOT_GEMS : 1));
         r.crystals += CHALLENGE.crystals;

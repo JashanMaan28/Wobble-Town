@@ -17,7 +17,7 @@ import type { RosterEntry } from '../types';
 import { POWERS, type PowerId, type UltId } from './info';
 import { InterpBuffer, FL, type PState } from './net';
 import {
-    CHARGE_T, COL, DASH_CD, DASH_T, DASH_V, DIFF, DT, ENDING_T, EV, FORM, HW, JUMP_APEX, JUMP_HANG, JUMP_K, JUMP_UP, L, POINT_T,
+    BIRDIE_R, CHARGE_T, COL, DASH_CD, DASH_T, DASH_V, DIFF, DT, ENDING_T, EV, FORM, HW, REACH, JUMP_APEX, JUMP_HANG, JUMP_K, JUMP_UP, L, POINT_T,
     SERVE_Z, SET_CD, SIDE, SMS, SPEED, SR, SWING_CD, SWING_WIN, chargeOf, contactRel, inReach, isOver, landingCall, lookShot,
     newShuttle, pointNote, pointWord, powerOf, racketPt, scorePoint, setLaunch, simLand, simStep, solveShot, ultOf, zc,
     type Shuttle, type ShotKind, type SmashCfg,
@@ -128,6 +128,18 @@ const num = (v: Json | undefined, d = 0): number => (typeof v === 'number' && Nu
 const nums = (v: Json | undefined, n: number): number[] | null => Array.isArray(v) && v.length >= n && v.slice(0, n).every((x) => typeof x === 'number' && Number.isFinite(x)) ? (v as number[]).slice(0, n) : null;
 const SHOTS: readonly string[] = ['smash', 'drive', 'lob', 'lift', 'set', 'serve'];
 
+// ---------- limits on what other screens send (see gotLaunch and 'FX') ----------
+/** a launch's number may be at most this far past ours (we may have missed a few) */
+export const N_AHEAD = 8;
+/** the fastest real shot: a full Overdrive smash is 36 × 1.22 ≈ 44 m/s; Swerve bends at 11 */
+export const MAX_SHOT_V = 46, MAX_CURVE = 11;
+/** where a remote player is drawn lags behind where they are: this much more than the reach (m) */
+export const HIT_SLACK = 2.5;
+/** a hit must be this close to the shuttle's flight as this screen flies it (m) */
+export const ON_FLIGHT = 1.5;
+/** a power may look this much early across the network (ms); an ultimate (a full meter) comes back no sooner than this */
+export const FX_SLACK_MS = 1500, ULT_GAP_MS = 6000;
+
 /**
  * Admin powers (the admin panel's Powers tab; the list is in cheats.ts). They change only my own player, except
  * `freeze`, which holds the other side's players this game runs (the bots, so only on the sim's game).
@@ -181,6 +193,10 @@ export class SmashGame {
     private cdN = 4;
     private syncT = 0;
     private res: Res | null = null;
+    /** checking what other screens send: a launch that may come after one we haven't had yet, when each player last used a power or an ultimate, and where they blinked */
+    private deferred: { from: string; d: Record<string, Json> } | null = null;
+    private fxAt = new Map<string, number>();
+    private blinkAt = new Map<number, { x: number; z: number; t: number }>();
 
     constructor(readonly o: GameOpts, readonly hooks: Hooks = {}) {
         this.cfg = o.cfg;
@@ -247,7 +263,7 @@ export class SmashGame {
         S.held = srv; S.vx = S.vy = S.vz = 0; S.curve = 0; S.netted = false; S.down = false;
         if (srv) { srv.bot.serveT = rand(0.9, 1.5); const rp = this.racketOf(srv); S.px = rp.x; S.py = rp.y; S.pz = rp.z; }
         this.touches = [0, 0]; this.lastHitTeam = -1; this.lastHitter = null; this.lastKind = ''; this.wallAfterHit = false; this.rally = 0;
-        this.pred.n = 0; this.pred.landN = 0; this.pendingLand = null;
+        this.pred.n = 0; this.pred.landN = 0; this.pendingLand = null; this.deferred = null;
     }
 
     predict(): void {
@@ -748,9 +764,16 @@ export class SmashGame {
             case 'L': this.gotLaunch(from, d, fromSim); break;
             case 'P': if (fromSim && !this.isSim) { const p = readPoint(d); if (p) this.applyPoint(p); } break;
             case 'FX': {
+                // only the player's own power or ultimate, and no more often than it comes back (Freeze holds this
+                // screen's own player, so a flood of them would freeze it for good)
                 const e = this.ents[num(d.i, -1)]; if (!e || e.local || !this.owns(from, e) || typeof d.kd !== 'string') break;
-                e.p.x = num(d.x, e.p.x); e.p.z = num(d.z, e.p.z);
-                if (d.kd === 'blink' || d.kd === 'freeze' || d.kd === 'overdrive' || d.kd === 'tremor' || d.kd === 'swerve' || d.kd === 'banner') this.fx(e, d.kd, false);
+                const pw = d.kd === e.power, ul = d.kd === e.ult; if (!pw && !ul) break;
+                const now = this.nowMs(), key = (pw ? 'p' : 'u') + e.i, last = this.fxAt.get(key);
+                if (last !== undefined && now - last < (pw ? POWERS[e.power].cd * 1000 - FX_SLACK_MS : ULT_GAP_MS)) break;
+                this.fxAt.set(key, now);
+                e.p.x = clamp(num(d.x, e.p.x), -HW, HW); e.p.z = zc(num(d.z, e.p.z), e.side, 0, L + 3);
+                if (d.kd === 'blink') this.blinkAt.set(e.i, { x: e.p.x, z: e.p.z, t: this.time });
+                this.fx(e, d.kd, false);
                 break;
             }
             case 'sy': if (fromSim && !this.isSim) this.applySync(d); break;
@@ -758,16 +781,36 @@ export class SmashGame {
         }
     }
 
+    /**
+     * A hit from another screen. Anyone can run a modified client, so it's checked against this screen's match first:
+     * the number only a little past ours (a huge one would lock everyone else out), from the player's owner, from
+     * where the shuttle really is (on its flight, or on the server's racket) and within the hitter's reach, no faster
+     * than any real shot. The team that hit it is the hitter's, and the touches can't be wound back or pinned on the
+     * other side.
+     */
     private gotLaunch(from: string, d: Record<string, Json>, fromSim: boolean): void {
         const S = this.sh, n = num(d.n, -1), s = nums(d.s, 7), tm = nums(d.tm, 2);
-        if (!s || !tm || n < 0) return;
-        if (!(n > S.n || (n === S.n && fromSim && !this.isSim))) return;
+        if (!s || !tm || !Number.isInteger(n) || n < 0) return;
+        const tie = n === S.n && fromSim && !this.isSim;
+        if (!(n > S.n || tie) || n > S.n + N_AHEAD) return;
         if (this.phase === 'point' || this.phase === 'ending' || this.phase === 'over') return;
-        const e = this.ents[num(d.i, -1)]; if (!e || !this.owns(from, e)) return;
+        const e = this.ents[num(d.i, -1)]; if (!e || e.gone || !this.owns(from, e)) return;
         const kd = typeof d.kd === 'string' && SHOTS.includes(d.kd) ? d.kd : 'lob';
-        [S.px, S.py, S.pz, S.vx, S.vy, S.vz, S.curve] = s; S.n = n; S.netted = false; S.held = null; S.down = false;
-        this.touches = [tm[0], tm[1]]; this.lastHitTeam = num(d.lt, e.team); this.lastHitter = e; this.lastKind = kd; this.lastJump = !!d.j; this.wallAfterHit = false;
-        this.rally = num(d.ra, this.rally + 1); this.pendingLand = null;
+        const px = clamp(s[0], -HW, HW), py = clamp(s[1], 0, 12), pz = clamp(s[2], -L - 8, L + 8);
+        if (pz * e.side < -0.3 || !this.nearHitter(e, px, pz)) return;
+        if (S.held ? S.held !== e : !tie && this.pred.n > 0 && !this.onFlight(px, py, pz)) {
+            // maybe a hit we haven't had yet came first (it happens across several screens): try again after it
+            if (!S.held && n > S.n + 1) this.deferred = { from, d };
+            return;
+        }
+        const v = [s[3], s[4], s[5]], sp = Math.hypot(v[0], v[1], v[2]), k = sp > MAX_SHOT_V ? MAX_SHOT_V / sp : 1;
+        [S.px, S.py, S.pz, S.vx, S.vy, S.vz, S.curve] = [px, py, pz, v[0] * k, v[1] * k, v[2] * k, clamp(s[6], -MAX_CURVE, MAX_CURVE)];
+        S.n = n; S.netted = false; S.held = null; S.down = false;
+        const mine = kd === 'serve' ? 1 : this.lastHitTeam === e.team ? this.touches[e.team] + 1 : 1;
+        // touches: what the hitter says, but never fewer than this screen counted (one fewer when two hit at once)
+        this.touches[e.team] = clamp(Math.max(Math.round(tm[e.team]), tie ? mine - 1 : mine), 1, 4); this.touches[1 - e.team] = 0;
+        this.lastHitTeam = e.team; this.lastHitter = e; this.lastKind = kd; this.lastJump = !!d.j; this.wallAfterHit = false;
+        this.rally = clamp(Math.round(num(d.ra, this.rally + 1)), 1, this.rally + N_AHEAD); this.pendingLand = null;
         if (this.phase === 'serve' || this.phase === 'countdown') { this.phase = 'rally'; this.stateT = 0; }
         if (kd === 'set') e.stats.sets++; else e.stats.hits++;
         if (kd === 'smash') e.stats.smashes++;
@@ -781,6 +824,27 @@ export class SmashGame {
             this.pred.t0 = this.time - Math.round(lag / DT) * DT;
         }
         if (this.isSim && this.touches[e.team] > 3) this.award(1 - e.team, 'TOO MANY TOUCHES', 'Only 3 touches per side');
+        const q = this.deferred;
+        if (q && num(q.d.n, -1) > S.n) { this.deferred = null; this.gotLaunch(q.from, q.d, q.from === this.o.simId()); }
+    }
+
+    /** this screen's clock in ms for timing what others send (the shared clock online, the match's alone) */
+    private nowMs(): number { return this.hooks.clock ? this.hooks.clock() : this.time * 1000; }
+
+    /** is (x, y, z) on the shuttle's current flight, as this screen flies it? */
+    private onFlight(x: number, y: number, z: number): boolean {
+        const P = this.pred;
+        for (let i = 0; i <= P.n; i++) if (Math.hypot(P.xs[i] - x, P.ys[i] - y, P.zs[i] - z) < ON_FLIGHT) return true;
+        return false;
+    }
+
+    /** could remote player e have hit the shuttle at (x, z)? Where it's drawn lags, so where its newest state or its last Blink put it count too */
+    private nearHitter(e: Ent, x: number, z: number): boolean {
+        const r = REACH + BIRDIE_R + HIT_SLACK, near = (px: number, pz: number) => Math.hypot(x - px, z - pz) <= r;
+        if (near(e.p.x, e.p.z)) return true;
+        const s = e.buf?.newest; if (s && near(s.x / SMS, s.z / SMS)) return true;
+        const b = this.blinkAt.get(e.i);
+        return !!b && this.time - b.t < 2 && near(b.x, b.z);
     }
 
     private applySync(d: Record<string, Json>): void {
@@ -813,7 +877,7 @@ export class SmashGame {
         const held = this.ents[num(d.held, -1)]; S.held = held ?? null;
         if (tm) this.touches = [tm[0], tm[1]];
         this.lastHitTeam = num(d.lt, -1); this.rally = num(d.ra, 0); this.lastKind = typeof d.lk === 'string' ? d.lk : '';
-        const rows = Array.isArray(d.rows) ? d.rows : [];
+        const rows = Array.isArray(d.rows) ? d.rows.slice(0, this.ents.length) : [];
         rows.forEach((r, i) => {
             const e = this.ents[i], v = nums(r, 9); if (!e || !v) return;
             e.stats.hits = v[0]; e.stats.smashes = v[1]; e.stats.sets = v[2]; e.stats.winners = v[3]; e.meter = v[4]; e.frozenT = v[5]; e.slowT = v[6]; e.boostT = v[7];
@@ -861,7 +925,7 @@ export function readPoint(d: Record<string, Json>): PointMsg | null {
 export function readRes(d: Record<string, Json>, g: SmashGame): Res {
     const sc = nums(d.sc, 2) ?? g.score;
     const mine = g.resRows();
-    const rows = Array.isArray(d.rows) ? d.rows.map((r, k): ResultRow | null => {
+    const rows = Array.isArray(d.rows) ? d.rows.slice(0, mine.length).map((r): ResultRow | null => {
         if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
         const i = num(r.i, -1), base = mine[i]; if (!base) return null;
         return { i, name: base.name, t: base.t, h: num(r.h), s: num(r.s), st: num(r.st), w: num(r.w), gone: r.gone ? 1 : base.gone };

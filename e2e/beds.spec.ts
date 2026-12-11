@@ -329,6 +329,9 @@ test('online: a watcher gets the block world; the sim leaves, the generators and
     // some building before the watcher comes
     await a.evaluate(() => { const G = (window as any).__beds.game; G.me.inv.wool = 20; for (let n = 0; n < 6; n++) G.place(G.me, 60 + n, 30, 60, 'wool'); });
     await expect.poll(() => cell(b, 63, 30, 60)).not.toBe(0);
+    // B builds too, standing on the end of A's row: the sim only takes blocks a person could reach from where they are
+    await put(b, 65.5, 31, 60.5);
+    await b.waitForTimeout(600);
     await b.evaluate(() => { const G = (window as any).__beds.game; G.me.inv.wool = 20; for (let n = 0; n < 4; n++) G.place(G.me, 60 + n, 31, 60, 'wool'); });
     await expect.poll(() => Promise.all([a, b].map((p) => p.evaluate(() => (window as any).__beds.game.pending.size)))).toEqual([0, 0]);
     const c = await open(browser);

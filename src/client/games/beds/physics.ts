@@ -66,6 +66,10 @@ function sweep(g: Grid, e: Mover, ax: 0 | 1 | 2, d: number, canStep = false, edg
     return false;
 }
 
+/** the fastest anything moves (blocks a second), and the most sub-steps one step takes */
+export const MAX_V = 60, MAX_SUB = 16;
+const clampV = (v: number): number => (Number.isFinite(v) ? Math.max(-MAX_V, Math.min(MAX_V, v)) : 0);
+
 /** one step of walking, jumping and falling; returns how far you fell if you just landed hard (blocks over 3.4), else 0 */
 export function phys(g: Grid, e: Mover, dt: number, wx: number, wz: number, jump: boolean, sneak: boolean, sprint: boolean): number {
     if (e.kbT > 0) e.kbT -= dt; if (e.slowT > 0) e.slowT -= dt;
@@ -75,8 +79,10 @@ export function phys(g: Grid, e: Mover, dt: number, wx: number, wz: number, jump
     e.vel.x += (wx * spd - e.vel.x) * k; e.vel.z += (wz * spd - e.vel.z) * k;
     if (jump && e.grounded) { e.vel.y = JUMP; e.grounded = false; }
     e.vel.y = Math.max(-48, e.vel.y - GRAV * dt);
+    // nothing honest goes near these (a bonk-stick hit plus a TNT is ~30 a second); they keep a bad push from taking forever
+    e.vel.x = clampV(e.vel.x); e.vel.y = clampV(e.vel.y); e.vel.z = clampV(e.vel.z);
     const wasG = e.grounded; e.grounded = false;
-    const n = Math.max(1, Math.ceil(Math.max(Math.abs(e.vel.x), Math.abs(e.vel.y), Math.abs(e.vel.z)) * dt / 0.4)), h = dt / n;
+    const n = Math.min(MAX_SUB, Math.max(1, Math.ceil(Math.max(Math.abs(e.vel.x), Math.abs(e.vel.y), Math.abs(e.vel.z)) * dt / 0.4))), h = dt / n;
     for (let s = 0; s < n; s++) {
         sweep(g, e, 1, e.vel.y * h);
         const gr = e.grounded || (wasG && e.vel.y <= 0);

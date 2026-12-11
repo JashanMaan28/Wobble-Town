@@ -27,6 +27,9 @@ import { MAX_SESSION_SECS, visitEnd, visitStart, visitorStats } from './visits';
 import { ownedOf } from './shop';
 import { premiumIn, stripUnowned } from '../shared/shop';
 import { iceServers, turnReport, turnUsage } from './turn';
+import { creditPlay } from './statcaps';
+import { TABLE_TICK_MS, Tables } from './tables';
+import { isTableGame } from '../shared/casino/bank';
 import { CORS, ipOf, isObj, jsonLen, randHex, str } from './util';
 
 const ADMIN_TRIES = 5, ADMIN_LOCK = 10 * 60 * 1000;   // wrong admin passwords per address before a 10 minute lock
@@ -116,6 +119,16 @@ export class World extends DurableObject<Env> {
     private dailyT = 0;
     /** greeted players right now */
     private onlineN = 0;
+    /** the casino's tables, dealt here (tables.ts), and the timer that runs their clocks while any is open */
+    private tables = new Tables({
+        db: this.env.DB,
+        send: (id, m) => this.sendTo(id, m),
+        peersOf: (g) => { const R = this.rooms.get(rk(g, 'main')); return R ? this.peers(R) : null; },
+        roomOf: (g) => { const R = this.rooms.get(rk(g, 'main')); return R ? { cfg: R.cfg, roster: R.roster } : null; },
+        acctOf: (id) => (this.players.get(id)?.acct ?? '').toLowerCase(),
+        nameOf: (id) => this.players.get(id)?.name ?? 'Player',
+    });
+    private tableTimer: ReturnType<typeof setInterval> | null = null;
 
     constructor(ctx: DurableObjectState, env: Env) {
         super(ctx, env);
@@ -392,6 +405,14 @@ export class World extends DurableObject<Env> {
             }
             case 'emote': { const e = str(m.e, 12); if (e) this.broadcast({ t: 'emote', id: p.id, e }, p); return; }
             case 'tev': { if (m.d === undefined || jsonLen(m.d) > MAX_TEV) return; this.broadcast({ t: 'tev', f: p.id, d: m.d as Json }, p); return; }
+            case 'tbl': {   // a casino table: the server deals (tables.ts). Only its room's players sit; watchers just get the table.
+                const R = this.roomIdx.get(p.id);
+                if (!R || !isTableGame(R.g) || R.id !== 'main' || jsonLen(m.d ?? null) > MAX_DM) return;
+                if (!R.members.includes(p.id)) { if (m.k === 'hi') this.tables.show(p.id, R.g); return; }
+                this.tables.msg(p.id, R.g, m.k, m.d, now);
+                this.tableClock();
+                return;
+            }
             case 'dm': {   // a small private message to one player (friend requests, town state for a newcomer)
                 const to = typeof m.to === 'string' && m.to !== p.id ? this.players.get(m.to) : undefined;
                 if (!to?.hello || !isObj(m.d) || jsonLen(m.d) > MAX_DM) return;
@@ -654,8 +675,43 @@ export class World extends DurableObject<Env> {
     /** count the time since `wt` toward where they were */
     private settle(p: Player, now: number): void {
         if (!p.wk || !p.wt) return;
-        this.daily.where(now, p.wk, Math.min(MAX_SESSION_SECS, Math.max(0, now - p.wt) / 1000));
+        const secs = Math.min(MAX_SESSION_SECS, Math.max(0, now - p.wt) / 1000);
+        this.daily.where(now, p.wk, secs);
+        this.creditPlay(p, secs);
         p.wt = now;
+    }
+
+    // ---------- play time, for the stat budgets (statcaps.ts) ----------
+    /** per account: the newest write of play time, so a stat report can wait for the ones before it */
+    private playWrites = new Map<string, Promise<void>>();
+    /** a logged-in player spent `secs` playing (a match, or a game alone): their stats may grow by that much more */
+    private creditPlay(p: Player, secs: number): void {
+        if (!p.acct || !p.wk.startsWith('play:') || !(secs > 0)) return;
+        const g = p.wk.slice(5); if (!isGameId(g)) return;
+        const lu = p.acct.toLowerCase(), db = this.env.DB;
+        const w = (this.playWrites.get(lu) ?? Promise.resolve())
+            .then(() => ensureSchema(db)).then(() => creditPlay(db, lu, g, secs))
+            .catch((e: unknown) => console.warn('play credit failed', e));
+        this.playWrites.set(lu, w);
+        void w.then(() => { if (this.playWrites.get(lu) === w) this.playWrites.delete(lu); });
+    }
+    /** the casino tables' clocks run while any table is open */
+    private tableClock(): void {
+        // (a timer keeps the object awake, which the free plan counts: it only runs while someone sits at a table)
+        if (this.tables.busy && !this.tableTimer) this.tableTimer = setInterval(() => {
+            this.tables.tick(Date.now());
+            if (!this.tables.busy && this.tableTimer) { clearInterval(this.tableTimer); this.tableTimer = null; }
+        }, TABLE_TICK_MS);
+    }
+    /** the accounts API: is this account seated at a table the World is dealing? (then a new page mustn't pay it out) */
+    async tableHeld(lu: string): Promise<boolean> { return this.tables.held(lu); }
+    /** the accounts API (standing up, sitting elsewhere): take this account off its table and pay it out */
+    async tableRelease(lu: string): Promise<number> { return this.tables.release(lu); }
+    /** the accounts API, before taking a stat report: count this account's play up to now, and wait until it's written */
+    async flushPlay(lu: string): Promise<void> {
+        const now = Date.now();
+        for (const p of this.helloed()) if (p.acct && p.acct.toLowerCase() === lu && p.wk && p.wt) { this.settle(p, now); this.saveAtt(p); }
+        await this.playWrites.get(lu);
     }
     /** if they've moved to another place: count the time where they were, and start counting the new place */
     private track(p: Player, now: number): void {
@@ -758,6 +814,7 @@ export class World extends DurableObject<Env> {
         }
         const wasHost = R.host === id, wasSim = R.sim === id;
         R.members = without(R.members, id); R.waiting = without(R.waiting, id); R.ready = without(R.ready, id); delete R.picks[id];
+        if (isTableGame(R.g)) void this.tables.left(id, R.g);   // off the table, paid out
         if (R.state === 'playing' || GAMES[R.g].dropIn) this.sendMany(this.peers(R), { t: 'rleft', id });
         let alive = true;
         if (!R.members.length) {

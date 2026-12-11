@@ -21,6 +21,8 @@ import { v3 } from './net';
 import type { MapData } from './terrain';
 
 const V3 = THREE.Vector3;
+/** a kill reported before the shooter's hit arrived still counts if the hit turns up within this (s) */
+const KILL_WAIT = 3;
 
 /** what a pilot (you, or a bot) does this step. turn + = right, pitch + = nose up, thr + = more throttle */
 export interface PlaneInput { turn: number; pitch: number; thr: number; boost: boolean; fire: boolean; missile: boolean; flare: boolean }
@@ -96,6 +98,13 @@ export class Dogfight {
     private misN = 0;
     private edgeT = -99;
     private idPrefix: string;
+    /**
+     * Who has shot at each plane in its current life, as this screen saw it (roster indexes): a kill another screen
+     * reports only counts for someone who really did. A kill reported before the hit that caused it got here waits a
+     * moment in `pending` for that hit.
+     */
+    private hitBy = new Map<number, Set<number>>();
+    private pending = new Map<number, { by: number; at: number }>();
 
     constructor(o: DogfightOpts) {
         this.map = o.map; this.mode = o.mode; this.diffId = o.diff; this.diff = WG_DIFF[o.diff]; this.kills = o.kills; this.limit = o.limit ?? LIMIT;
@@ -119,6 +128,7 @@ export class Dogfight {
         e.pos.set(x, Math.max(this.height(x, z) + 260, 420 + R() * 200), z);
         e.yaw = Math.atan2(-x, -z) + (R() - 0.5) * 0.5;
         resetPlane(e);
+        this.newLife(e.i);
         fwd(e.yaw, e.pitch, e.vel).multiplyScalar(e.speed);
     }
 
@@ -253,6 +263,7 @@ export class Dogfight {
         const id = `${e.i}:${this.idPrefix}:${++this.misN}`, f = fwd(e.yaw, e.pitch);
         const p = e.pos.clone().addScaledVector(f, 8).add(new V3(0, -3, 0)), v = f.multiplyScalar(Math.max(e.speed + 60, 280));
         this.addMissile(id, e, e.lockC, p, v);
+        this.noteHit(e.lockC, e.i);
         this.hooks.send?.({ k: 'm', id, i: e.i, t: e.lockC.i, p: v3(p), v: v3(v) });
         return true;
     }
@@ -280,7 +291,7 @@ export class Dogfight {
     damage(t: Plane, dmg: number, by: Plane): void {
         if (!t.alive || t.invT > 0) return;
         if (t.local) this.applyDamage(t, dmg, by.i);
-        else this.hooks.send?.({ k: 'h', t: t.i, d: dmg, by: by.i });
+        else { this.noteHit(t, by.i); this.hooks.send?.({ k: 'h', t: t.i, d: dmg, by: by.i }); }
         if (by.mine) { this.hooks.hitMark?.(); this.hooks.sound?.('hit', by); }
     }
 
@@ -301,23 +312,48 @@ export class Dogfight {
         this.onDeath(e.i, byI, p);
     }
 
-    /** plane i went down (here, or on its owner's screen) */
-    onDeath(i: number, byI: number, p: [number, number, number]): void {
+    /**
+     * Plane i went down (here, or on its owner's screen). `checked`: the owner's screen said so over the network, so
+     * the kill only counts for an enemy this screen saw shoot at it this life (or whose hit arrives a moment later).
+     */
+    onDeath(i: number, byI: number, p: [number, number, number], checked = false): void {
         const e = this.planes[i]; if (!e || !e.alive) return;
         e.alive = false; e.respawnT = WG_RESPAWN; e.deaths++; e.firing = false; e.lockC = null; e.lockT = 0;
         this.hooks.explode?.(new V3(...p), e.color, true);
-        const k = this.planes[byI] ?? null, killer = k && k !== e ? k : null;
-        if (killer) { killer.kills++; if (this.mode === 'teams') this.score[killer.team === 1 ? 1 : 0]++; }
+        const k = this.planes[byI] ?? null;
+        let killer = k && this.enemy(k, e) ? k : null;
+        if (killer && checked && !this.hitBy.get(i)?.has(killer.i)) { this.pending.set(i, { by: killer.i, at: this.time }); killer = null; }
+        if (killer) this.credit(killer, e);
         this.hooks.feed?.(killer, e);
-        if (killer?.mine) { this.hooks.msg?.('SPLASH ONE!', `You shot down ${e.name}`, 1.6); this.hooks.sound?.('splash', killer); }
         if (this.isSim()) this.checkEnd();
     }
+
+    /** a kill counts: the killer's kills and team score */
+    private credit(killer: Plane, e: Plane): void {
+        killer.kills++; if (this.mode === 'teams') this.score[killer.team === 1 ? 1 : 0]++;
+        if (killer.mine) { this.hooks.msg?.('SPLASH ONE!', `You shot down ${e.name}`, 1.6); this.hooks.sound?.('splash', killer); }
+    }
+
+    /** `byI` shot at `t` (a hit, or a missile fired at it), as its shooter's screen said */
+    noteHit(t: Plane, byI: number): void {
+        let s = this.hitBy.get(t.i); if (!s) this.hitBy.set(t.i, s = new Set());
+        s.add(byI);
+        const w = this.pending.get(t.i), k = this.planes[byI];
+        if (w && w.by === byI && k && this.phase !== 'over') {
+            this.pending.delete(t.i);
+            if (this.time - w.at <= KILL_WAIT) { this.credit(k, t); if (this.isSim()) this.checkEnd(); }
+        }
+    }
+
+    /** a plane is back in the air: nobody has shot at this life yet */
+    newLife(i: number): void { this.hitBy.delete(i); this.pending.delete(i); }
 
     /** plane i is back (on its owner's screen) */
     onRespawn(i: number): void {
         const e = this.planes[i]; if (!e || e.local || e.left) return;
         e.alive = true; e.hp = WG_HP; e.invT = WG_INV; e.lockC = null; e.lockT = 0; e.respawnT = 0;
         e.remote?.clear();
+        this.newLife(i);
     }
 
     // ---------- bullets, missiles, rings ----------

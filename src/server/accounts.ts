@@ -10,12 +10,13 @@
 import { nameIsBad } from '../shared/filter';
 import type { AdminStats } from '../shared/protocol';
 import { LB_KEYS, LB_SIZE, MAX_SAVE, SAVE_KEY_RE, STAT_CAP, USER_RE, type AccountView, type Api, type ApiName } from '../shared/api';
-import { CASINO_SCHEMA, casinoBusy, casinoState, exchange, plinkoDrop, slotSpin, tableSit, tableStand, tableTick } from './casino';
+import { CASINO_SCHEMA, casinoBusy, casinoState, exchange, plinkoDrop, slotSpin, tableSit, tableStand } from './casino';
 import { CHALLENGE_SCHEMA, advance, dailyState } from './challenges';
 import { COMMUNITY_SCHEMA, board, suggest, vote, wobuxBoard, wobuxOf } from './community';
 import { SHOP_SCHEMA, buy, ownedOf } from './shop';
 import { REWARDS_SCHEMA, claimReward, rewardState } from './rewards';
 import { VISIT_SCHEMA } from './visits';
+import { STATCAP_SCHEMA, budgetOf, takeBudget } from './statcaps';
 import { LOCK_SCHEMA, NAME_SCHEMA, NAME_SHOWN, nameAdd, nameReserved, reviewOn } from './names';
 import { NAME_MSG } from '../shared/rules';
 import { hex, ipOf, isObj, json, randHex } from './util';
@@ -64,6 +65,8 @@ const SCHEMA = [
     ...CHALLENGE_SCHEMA,
     // daily login rewards: rewards.ts
     ...REWARDS_SCHEMA,
+    // what each account's stats may still grow by, earned by playing: statcaps.ts
+    ...STATCAP_SCHEMA,
     // every player key ever seen, for the analytics' all-time numbers: visits.ts
     ...VISIT_SCHEMA,
     // new usernames waiting for an admin: names.ts
@@ -198,6 +201,13 @@ function burstHit(ip: string): boolean {
 /** what one report may add to each stat, and how often (wins: once per game every 20 s; minutes: every ~4 min) */
 const statGap = (k: string): number => k === 'wins' || k.startsWith('w_') ? 20_000 : k.startsWith('p_') ? 45_000 : k === 'mins' ? 230_000 : 3_000;
 
+/** ask the World something (RPC); `fail` when it can't be reached */
+async function world<T>(env: Env, f: (w: DurableObjectStub<import('./world').World>) => Promise<T>, fail: T): Promise<T> {
+    try { return await f(env.WORLD.get(env.WORLD.idFromName('world'))); } catch (e) { console.warn('world call failed', e); return fail; }
+}
+/** the World counts the play still going on for this account, so its stat budgets are up to date (statcaps.ts) */
+const flushPlay = (env: Env, lu: string): Promise<void> => world(env, (w) => w.flushPlay(lu), undefined);
+
 // ---------- the API ----------
 type Body = Record<string, unknown>;
 type Res<N extends ApiName> = { ok: true } & Api[N]['res'];
@@ -276,20 +286,27 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
         }
         case 'stat': {
             const a = await auth(); if (!a) return err('Logged out');
-            const add = isObj(b.add) ? b.add : {}, now = Date.now(), q: D1PreparedStatement[] = [], adds: [string, number][] = [];
+            const add = isObj(b.add) ? b.add : {}, now = Date.now(), want: [string, number][] = [];
             for (const [k, v0] of Object.entries(add)) {
                 const cap = STAT_CAP[k]; if (!cap) continue;
                 const v = Math.floor(Number(v0)); if (!(v > 0)) continue;
-                // goes up only when the last report of this stat is at least the gap ago (no row comes back when it didn't)
-                q.push(db.prepare(`INSERT INTO stats (lu, k, v, t) VALUES (?1, ?2, ?3, ?4)
-                    ON CONFLICT (lu, k) DO UPDATE SET v = stats.v + excluded.v, t = excluded.t WHERE excluded.t - stats.t >= ?5 RETURNING k`)
-                    .bind(a.lu, k, Math.min(v, cap), now, statGap(k)));
-                adds.push([k, Math.min(v, cap)]);
+                want.push([k, Math.min(v, cap)]);
             }
+            if (!want.length) return ok('stat', { stats: await statsOf(db, a.lu) });
+            // a stat only grows as fast as the time the World saw this account playing (statcaps.ts): count the
+            // play still going on first, then take from the budget
+            await flushPlay(env, a.lu);
+            const left = await budgetOf(db, a.lu, want.map(([k]) => k));
+            const fit = (list: [string, number][]): [string, number, number][] =>
+                list.map(([k, v]): [string, number, number] => [k, Math.min(v, left[k] ?? 0), statGap(k)]).filter(([, v]) => v > 0);
+            // a win counts toward `wins` only alongside a win of a game in the same report
+            const accepted = await takeBudget(db, a.lu, fit(want.filter(([k]) => k !== 'wins')), now);
+            if (Object.keys(accepted).some((k) => k.startsWith('w_'))) Object.assign(accepted, await takeBudget(db, a.lu, fit(want.filter(([k]) => k === 'wins')), now));
+            const q = Object.entries(accepted).map(([k, v]) => db.prepare(`INSERT INTO stats (lu, k, v, t) VALUES (?1, ?2, ?3, ?4)
+                ON CONFLICT (lu, k) DO UPDATE SET v = stats.v + excluded.v, t = excluded.t`).bind(a.lu, k, v, now));
             if (!q.length) return ok('stat', { stats: await statsOf(db, a.lu) });
-            const rs = await db.batch(q);
+            await db.batch(q);
             // daily challenges move with what was accepted
-            const accepted = Object.fromEntries(adds.filter((_, i) => rs[i]!.results.length > 0));
             const r = await advance(db, a.lu, accepted, now);
             return ok('stat', { stats: await statsOf(db, a.lu), daily: r.d, ...(r.got ? { got: r.got, wobux: await wobuxOf(db, a.lu) } : {}) });
         }
@@ -388,17 +405,18 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
             return ok('reward', { v: r.v, got: r.got, acct: r.got ? await view(db, a) : undefined });
         }
         // ---------- the casino (casino.ts) ----------
-        case 'cz': case 'czx': case 'czslot': case 'czplinko': case 'czsit': case 'cztick': case 'czstand': {
+        case 'cz': case 'czx': case 'czslot': case 'czplinko': case 'czsit': case 'czstand': {
             const a = await auth(); if (!a) return err('Make an account to play at the casino');
             if (casinoBusy(a.lu)) return err('Slow down a little');
             switch (name) {
-                case 'cz': return ok('cz', { v: await casinoState(db, a.lu, b.settle === true) });
+                // a new page pays back a table left behind, but never one the World is still dealing me in at
+                case 'cz': return ok('cz', { v: await casinoState(db, a.lu, b.settle === true && !(await world(env, (w) => w.tableHeld(a.lu), true))) });
                 case 'czx': { const r = await exchange(db, a.lu, b.dir, b.n); return 'e' in r ? err(r.e) : ok('czx', { v: r.v }); }
                 case 'czslot': { const r = await slotSpin(db, a.lu, b.m, b.bet); return 'e' in r ? err(r.e) : ok('czslot', { stops: r.stops, pay: r.pay, v: r.v }); }
                 case 'czplinko': { const r = await plinkoDrop(db, a.lu, b.risk, b.bet, b.n); return 'e' in r ? err(r.e) : ok('czplinko', { drops: r.drops, v: r.v }); }
-                case 'czsit': { const r = await tableSit(db, a.lu, b.g); return 'e' in r ? err(r.e) : ok('czsit', { v: r.v }); }
-                case 'cztick': { const r = await tableTick(db, a.lu, b.g, b.stack); return 'e' in r ? err(r.e) : ok('cztick', {}); }
-                default: { const r = await tableStand(db, a.lu, b.g, b.stack); return 'e' in r ? err(r.e) : ok('czstand', { back: r.back, v: r.v }); }
+                case 'czsit': { await world(env, (w) => w.tableRelease(a.lu), 0); const r = await tableSit(db, a.lu, b.g); return 'e' in r ? err(r.e) : ok('czsit', { v: r.v }); }
+                // the World pays out the stack it dealt me; then anything it no longer held pays back what it kept
+                default: { const paid = await world(env, (w) => w.tableRelease(a.lu), 0); const r = await tableStand(db, a.lu, b.g); return 'e' in r ? err(r.e) : ok('czstand', { back: paid + r.back, v: r.v }); }
             }
         }
     }

@@ -2,6 +2,11 @@
 // own hand and what they put on the pile this round (a "mine" report), and the rest (the bots' hands, the cards of
 // anyone who didn't report) is dealt again at random from the cards nobody holds, with the same counts everyone
 // could see. The round, the rank, the claims, whose turn it is, everyone's Jelly Dial and who's out stay as they were.
+//
+// A report is only a player's word, so: the new sim's own cards come first and stand as they are; a report must fit
+// what everyone saw (this game and round, as many cards as that player holds and put down); it can't hold a card the
+// new sim holds; and when two reports say the same card, neither is believed: both those players are dealt again at
+// random (who sent theirs first doesn't matter). Reports only count when they come in around the takeover (Reports).
 
 import type { Rng } from '../../engine/math';
 import { copyTut } from '../casinokit/tutorial';
@@ -23,6 +28,27 @@ export interface Report { rd: number; gid: number; h: number[]; p: number[] }
 const cardList = (v: unknown): number[] | null =>
     Array.isArray(v) && v.length <= DECK && v.every((c) => Number.isInteger(c) && c >= 0 && c < DECK) ? (v as number[]) : null;
 
+/** how long before I learn I'm the new sim a report may have come in (ms): the room's news can come after theirs */
+export const REPORT_EARLY_MS = 5000;
+
+/**
+ * The reports a would-be new sim has been sent, by sender, with when each came. Only the ones that came in around
+ * the takeover count (`fresh`), and they are dropped once the table is rebuilt: a report sent at any other time is
+ * never used.
+ */
+export class Reports {
+    private m = new Map<string, { r: Report; at: number }>();
+    put(from: string, r: Report, now: number): void { this.m.set(from, { r, at: now }); }
+    delete(id: string): void { this.m.delete(id); }
+    clear(): void { this.m.clear(); }
+    /** the reports that came in since `since` - REPORT_EARLY_MS */
+    fresh(since: number): Map<string, Report> {
+        const out = new Map<string, Report>();
+        for (const [id, x] of this.m) if (x.at >= since - REPORT_EARLY_MS) out.set(id, x.r);
+        return out;
+    }
+}
+
 /** a "mine" message, checked */
 export function readReport(d: Record<string, unknown>): Report | null {
     const h = cardList(d.h), p = cardList(d.p);
@@ -31,22 +57,38 @@ export function readReport(d: Record<string, unknown>): Report | null {
 }
 
 /**
- * Rebuild the whole table from the last public state and what the players reported.
- * `reports` is by seat; `elapsed` = seconds since that public state arrived; `gone` = players who left meanwhile.
+ * The reports (by seat) to believe. `first` = the new sim's own seat: its cards come first and stand. Every other
+ * report must fit what everyone saw, hold none of the new sim's cards, and share no card with another report.
  */
-export function rebuild(pub: PubState, reports: Map<number, Report>, rng: Rng, o: { elapsed: number; resultsFor: number; gone: ReadonlySet<string> }): Table {
-    const used = new Set<number>();
+export function trustedReports(pub: PubState, reports: ReadonlyMap<number, Report>, first = -1): Map<number, Report> {
     const claimsOf = (s: number) => pub.claims.filter(([q]) => q === s).reduce((a, [, n]) => a + n, 0);
-    // the reports that fit what everyone saw (this round, the right counts, no card twice)
-    const ok = new Map<number, Report>();
-    for (const [s, r] of reports) {
+    const cards = (r: Report) => [...r.h, ...r.p];
+    // this game and round, the right counts, no card twice
+    const fits = (s: number, r: Report): boolean => {
         const q = pub.pl[s];
-        if (!q || q.bot || r.gid !== pub.gid || r.rd !== pub.rd || r.h.length !== q.n || r.p.length !== claimsOf(s)) continue;
-        const all = [...r.h, ...r.p];
-        if (new Set(all).size !== all.length || all.some((c) => used.has(c))) continue;
-        for (const c of all) used.add(c);
-        ok.set(s, r);
-    }
+        if (!q || q.bot || r.gid !== pub.gid || r.rd !== pub.rd || r.h.length !== q.n || r.p.length !== claimsOf(s)) return false;
+        const all = cards(r);
+        return new Set(all).size === all.length;
+    };
+    const ok = new Map<number, Report>();
+    const mine = new Set<number>();
+    const own = reports.get(first);
+    if (own && fits(first, own)) { ok.set(first, own); for (const c of cards(own)) mine.add(c); }
+    const rest = [...reports].filter(([s, r]) => s !== first && fits(s, r) && !cards(r).some((c) => mine.has(c)));
+    const said = new Map<number, number>();
+    for (const [, r] of rest) for (const c of cards(r)) said.set(c, (said.get(c) ?? 0) + 1);
+    for (const [s, r] of rest) if (cards(r).every((c) => said.get(c) === 1)) ok.set(s, r);
+    return ok;
+}
+
+/**
+ * Rebuild the whole table from the last public state and what the players reported.
+ * `reports` is by seat; `first` = the new sim's own seat (its report stands, see trustedReports); `elapsed` = seconds
+ * since that public state arrived; `gone` = players who left meanwhile.
+ */
+export function rebuild(pub: PubState, reports: Map<number, Report>, rng: Rng, o: { elapsed: number; resultsFor: number; gone: ReadonlySet<string>; first?: number }): Table {
+    const ok = trustedReports(pub, reports, o.first ?? -1);
+    const used = new Set<number>([...ok.values()].flatMap((r) => [...r.h, ...r.p]));
     const pool = shuffled(rng).filter((c) => !used.has(c));
     const pl: (Player | null)[] = pub.pl.map((q) => {
         if (!q) return null;

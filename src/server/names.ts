@@ -80,7 +80,7 @@ export async function nameReserved(db: D1Database, lu: string): Promise<boolean>
 }
 
 /** every table keyed by the lowercased username (accounts itself and name_review are done separately) */
-const LU_TABLES = ['sessions', 'stats', 'casino', 'challenge_days', 'streaks', 'votes', 'wallet', 'daily', 'owned', 'name_lock'];
+const LU_TABLES = ['sessions', 'stats', 'stat_caps', 'casino', 'challenge_days', 'streaks', 'votes', 'wallet', 'daily', 'owned', 'name_lock'];
 
 /**
  * An admin changes a username. Everything the account owns moves to the new name, the new name counts as

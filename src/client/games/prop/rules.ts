@@ -208,7 +208,45 @@ export type PropMsg = SimMsg | PlayerMsg | SnapMsg;
 
 export interface ResultRow { i: number; name: string; sc: number; fd: number; sv: number; ta: number; gone: 0 | 1 }
 
-const ROLE_CODE: Record<string, Role> = { h: 'hider', s: 'seeker', c: 'seeker', v: 'spec', x: 'gone' };
+// ---------- the sim checks what players say they did ----------
+type P3 = readonly [number, number, number];
+const dist3 = (a: P3, b: P3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/** how far (studs) what someone reports may be from where the sim sees them (interpolation lag, muzzle offset) */
+export const POS_SLACK = 12;
+/** a taunt this early (s) before its cooldown is up still counts (it was sent on time, the clocks drift a little) */
+export const TAUNT_SLACK = 1;
+
+/**
+ * sim: a seeker's shot arrived. Shots may arrive bunched (two at once after a hiccup) but never faster than FIRE on
+ * average: each one adds FIRE to the seeker's cooldown, and one that finds more than a shot's worth waiting is dropped.
+ */
+export function takeShot(e: PEnt): boolean {
+    if (e.fireCd > FIRE) return false;
+    e.fireCd = Math.max(0, e.fireCd) + FIRE;
+    return true;
+}
+
+/**
+ * sim: a shot that says it hit a hider must fit what the sim sees: fired from near the seeker, no longer than the
+ * blaster reaches, ending on the hider (size = the hider's biggest extent), with the seeker within reach of them.
+ * shooter/target are the feet positions the sim has.
+ */
+export function shotPlausible(a: { shooter: P3; target: P3; size: number; from: P3; end: P3 }): boolean {
+    if (dist3(a.from, a.shooter) > POS_SLACK) return false;
+    if (dist3(a.from, a.end) > RANGE + 1) return false;
+    if (dist3(a.end, a.target) > a.size + POS_SLACK) return false;
+    return dist3(a.shooter, a.target) <= RANGE + 2 * POS_SLACK;
+}
+
+/** sim: a hider's taunt arrived; it only scores once per TAUNT_CD (an early one is ignored) */
+export function takeTaunt(e: PEnt, auto: boolean): boolean {
+    if (auto) return true;
+    if (e.tauntCd > TAUNT_SLACK) return false;
+    e.tauntCd = TAUNT_CD;
+    return true;
+}
+
+const ROLE_CODE: Record<string, Role> ={ h: 'hider', s: 'seeker', c: 'seeker', v: 'spec', x: 'gone' };
 
 export class PropRules {
     phase: Phase = 'idle';

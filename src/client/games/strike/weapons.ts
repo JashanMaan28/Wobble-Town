@@ -144,10 +144,10 @@ export const AGENTS: Record<AgentId, Agent> = {
 /** what killed someone, for the kill feed: a gun's name, an ability's name, the Core or a fall */
 export function killLabel(w: string | null | undefined): string {
     if (!w) return '';
-    if (WEAPONS[w]) return WEAPONS[w].name;
+    if (Object.hasOwn(WEAPONS, w)) return WEAPONS[w]!.name;
     const [ag, key] = String(w).split(':');
-    const A = AGENTS[ag as AgentId];
-    if (A && key && key in A.ab) return A.ab[key as AbKey].name;
+    const A = ag && Object.hasOwn(AGENTS, ag) ? AGENTS[ag as AgentId] : null;
+    if (A && key && Object.hasOwn(A.ab, key)) return A.ab[key as AbKey].name;
     return w === 'core' ? 'Core' : w === 'fall' ? 'Fall' : String(w);
 }
 

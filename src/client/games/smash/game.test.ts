@@ -159,7 +159,9 @@ describe('online', () => {
         expect(b.sh.vz).toBe(vz);
         b.got('B', { k: 'L', n: n + 5, s: [0, 1, 0, 0, 5, 5, 0], i: 0, kd: 'lob', tm: [1, 0], lt: 0 });
         expect(b.sh.n).toBe(n);
-        b.got('A', { k: 'L', n: n + 1, s: [0, 1, 0, 0, 5, 5, 0], i: 0, kd: 'lob', tm: [1, 0], lt: 0 });
+        // a newer one from the owner, from a point on the shuttle's flight near them, wins
+        const P = b.pred;
+        b.got('A', { k: 'L', n: n + 1, s: [P.xs[5], P.ys[5], P.zs[5], 0, 5, 5, 0], i: 0, kd: 'lob', tm: [2, 0], lt: 0 });
         expect(b.sh.n).toBe(n + 1);
         b.got('A', { k: 'L', n: 'x', s: 'nope' });
         b.got('A', { k: 'P', w: 7 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readCode } from './pets';
-import { ASK_WAIT, COMMIT_WAIT, Trader, readTradeMsg, type TradeMsg } from './trade';
+import { SHOUT_GAP, rateOk } from './gate';
+import { ASK_GAP, ASK_WAIT, COMMIT_WAIT, Trader, readTradeMsg, type TradeMsg } from './trade';
 
 /** one player: their pets (id -> code), and a Trader wired to a mailbox */
 class Side {
@@ -10,6 +11,8 @@ class Side {
     out: { to: string; m: TradeMsg }[] = [];
     trades = 0;
     cap = 50;
+    /** a modified client: takes what it's given and never hands its own pets over */
+    cheat = false;
     /** is a code one that exists? (any word with up to three stars, unless a test wants the match's own check) */
     check = (c: string): boolean => /^[a-z]+\*{0,3}$/.test(c);
     t: Trader;
@@ -20,7 +23,7 @@ class Side {
             codeOf: (q) => this.pets.get(q) ?? null,
             valid: (c) => this.check(c),
             room: (give, get) => this.pets.size - give + get <= this.cap,
-            exec: (give, get) => { for (const q of give) this.pets.delete(q); for (const c of get) this.pets.set(this.next++, c); this.trades++; },
+            exec: (give, get) => { if (this.cheat) { for (const c of get) this.pets.set(this.next++, c); return; } for (const q of give) this.pets.delete(q); for (const c of get) this.pets.set(this.next++, c); this.trades++; },
             say: (s) => { this.said.push(s); },
             nameOf: (p) => p,
         });
@@ -121,21 +124,25 @@ describe('wobble gum trading', () => {
         expect(c.t.state).toBeNull(); expect(c.said).toContain("b can't trade right now");
         b.t.answer(false, 0); flush(a, b);
         expect(a.t.state).toBeNull(); expect(b.t.state).toBeNull();
-        a.t.ask('b', 0); flush(a, b); b.t.answer(true, 0); flush(a, b);
-        b.t.cancel(); flush(a, b);
+        // asking again a moment later (asks from one player count once every ASK_GAP)
+        const t1 = ASK_GAP + 1;
+        a.t.ask('b', t1); flush(a, b, t1); b.t.answer(true, t1); flush(a, b, t1);
+        b.t.cancel(); flush(a, b, t1);
         expect(a.t.state).toBeNull(); expect(a.said).toContain('b cancelled the trade');
         // nobody answers
         a.t.ask('c', 0);
         expect(a.t.tick(ASK_WAIT - 1)).toBe(false);
         expect(a.t.tick(ASK_WAIT + 1)).toBe(true);
         expect(a.t.state).toBeNull();
+        a.out.length = 0;   // what went to c (flush hands everything to b)
         // a go that's never confirmed
-        a.t.ask('b', 0); flush(a, b); b.t.answer(true, 0); flush(a, b);
-        a.t.toggle(1); flush(a, b); b.t.setReady(true, 0); flush(a, b);
-        a.t.setReady(true, 0);
+        const t2 = t1 + ASK_GAP + 1;
+        a.t.ask('b', t2); flush(a, b, t2); b.t.answer(true, t2); flush(a, b, t2);
+        a.t.toggle(1); flush(a, b, t2); b.t.setReady(true, t2); flush(a, b, t2);
+        a.t.setReady(true, t2);
         expect(a.t.state?.phase).toBe('commit');
         expect(a.t.cancel()).toBe(false);
-        expect(a.t.tick(COMMIT_WAIT + 1)).toBe(true);
+        expect(a.t.tick(t2 + COMMIT_WAIT + 1)).toBe(true);
         expect(a.codes()).toEqual(['fox']);
     });
 
@@ -172,5 +179,58 @@ describe('wobble gum trading', () => {
         expect(readTradeMsg({ t: 'nope' })).toBeNull();
         expect(readTradeMsg(null)).toBeNull();
         expect(readTradeMsg({ t: 'done', sig: 'a|b' })).toEqual({ t: 'done', sig: 'a|b' });
+    });
+
+    it('trade-ask spam pops one window and gets at most one no back per ASK_GAP', () => {
+        const b = new Side('b', ['cat']);
+        b.t.receive('c', { t: 'req' }, 0);
+        expect(b.t.state?.phase).toBe('in');
+        for (let i = 0; i < 50; i++) expect(b.t.receive('c', { t: 'req' }, 0.5)).toBe(false);
+        expect(b.out.filter((x) => x.m.t === 'no').length).toBe(1);
+        // cancel and ask again at once: no new window
+        b.t.receive('c', { t: 'end' }, 1);
+        expect(b.t.receive('c', { t: 'req' }, 1)).toBe(false);
+        expect(b.t.state).toBeNull();
+        // other players aren't held up by c's spam, and c may ask again later
+        expect(b.t.receive('d', { t: 'req' }, 1)).toBe(true);
+        b.t.answer(false, 1);
+        expect(b.t.receive('c', { t: 'req' }, 1 + ASK_GAP)).toBe(true);
+        expect(b.t.state?.phase).toBe('in');
+    });
+
+    it('an honest player always gets the whole agreed table, whoever cheats or vanishes', () => {
+        // a cheating leader keeps its own pets after `done`: the honest follower still gave and got exactly the table
+        let a = new Side('a', ['fox', 'owl']), b = new Side('b', ['cat']);
+        a.cheat = true;
+        a.t.ask('b', 0); flush(a, b); b.t.answer(true, 0); flush(a, b);
+        a.t.toggle(1); b.t.toggle(1); flush(a, b);
+        b.t.setReady(true, 0); a.t.setReady(true, 0); flush(a, b);
+        expect(b.codes()).toEqual(['fox']);
+        // a cheating follower: the honest leader likewise
+        a = new Side('a', ['fox', 'owl']); b = new Side('b', ['cat']);
+        b.cheat = true;
+        a.t.ask('b', 0); flush(a, b); b.t.answer(true, 0); flush(a, b);
+        a.t.toggle(1); b.t.toggle(1); flush(a, b);
+        b.t.setReady(true, 0); a.t.setReady(true, 0); flush(a, b);
+        expect(a.codes()).toEqual(['cat', 'owl']);
+        // a `done` for some other table, or from someone else, moves nothing
+        a = new Side('a', ['fox']); b = new Side('b', ['cat']);
+        a.t.ask('b', 0); flush(a, b); b.t.answer(true, 0); flush(a, b);
+        a.t.toggle(1); b.t.toggle(1); flush(a, b);
+        b.t.setReady(true, 0); flush(a, b); a.t.setReady(true, 0);
+        expect(a.t.state?.phase).toBe('commit');
+        a.out.length = 0;   // the follower vanishes: the `go` never arrives
+        expect(a.t.receive('b', { t: 'done', sig: 'cat|fox' }, 0)).toBe(false);
+        expect(a.t.receive('z', { t: 'done', sig: a.t.sig() }, 0)).toBe(false);
+        expect(a.t.left('b')).toBe(true);
+        expect(a.codes()).toEqual(['fox']); expect(a.trades).toBe(0);
+    });
+
+    it('rare-pet shouts are limited per player', () => {
+        const m = new Map<string, number>();
+        expect(rateOk(m, 'p', 0, SHOUT_GAP)).toBe(true);
+        for (let i = 1; i < 20; i++) expect(rateOk(m, 'p', i * 100, SHOUT_GAP)).toBe(false);
+        expect(rateOk(m, 'q', 500, SHOUT_GAP)).toBe(true);
+        expect(rateOk(m, 'p', SHOUT_GAP, SHOUT_GAP)).toBe(true);
     });
 });
