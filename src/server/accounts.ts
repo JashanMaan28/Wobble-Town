@@ -10,7 +10,7 @@
 import { nameIsBad } from '../shared/filter';
 import type { AdminStats } from '../shared/protocol';
 import { LB_KEYS, LB_SIZE, MAX_SAVE, SAVE_KEY_RE, STAT_CAP, USER_RE, type AccountView, type Api, type ApiName } from '../shared/api';
-import { CASINO_SCHEMA, casinoBusy, casinoState, exchange, plinkoDrop, slotSpin, tableSit, tableStand } from './casino';
+import { CASINO_SCHEMA, casinoBusy, casinoState, exchange, minesCash, minesGet, minesPick, minesStart, plinkoDrop, slotSpin, tableSit, tableStand } from './casino';
 import { CHALLENGE_SCHEMA, advance, dailyState } from './challenges';
 import { COMMUNITY_SCHEMA, board, suggest, vote, wobuxBoard, wobuxOf } from './community';
 import { SHOP_SCHEMA, buy, ownedOf } from './shop';
@@ -405,7 +405,7 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
             return ok('reward', { v: r.v, got: r.got, acct: r.got ? await view(db, a) : undefined });
         }
         // ---------- the casino (casino.ts) ----------
-        case 'cz': case 'czx': case 'czslot': case 'czplinko': case 'czsit': case 'czstand': {
+        case 'cz': case 'czx': case 'czslot': case 'czplinko': case 'czmines': case 'czsit': case 'czstand': {
             const a = await auth(); if (!a) return err('Make an account to play at the casino');
             if (casinoBusy(a.lu)) return err('Slow down a little');
             switch (name) {
@@ -414,6 +414,11 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
                 case 'czx': { const r = await exchange(db, a.lu, b.dir, b.n); return 'e' in r ? err(r.e) : ok('czx', { v: r.v }); }
                 case 'czslot': { const r = await slotSpin(db, a.lu, b.m, b.bet); return 'e' in r ? err(r.e) : ok('czslot', { stops: r.stops, pay: r.pay, v: r.v }); }
                 case 'czplinko': { const r = await plinkoDrop(db, a.lu, b.risk, b.bet, b.n); return 'e' in r ? err(r.e) : ok('czplinko', { drops: r.drops, v: r.v }); }
+                case 'czmines': {
+                    const r = b.a === 'start' ? await minesStart(db, a.lu, b.bet, b.n) : b.a === 'pick' ? await minesPick(db, a.lu, b.i)
+                        : b.a === 'cash' ? await minesCash(db, a.lu) : await minesGet(db, a.lu);
+                    return 'e' in r ? err(r.e) : ok('czmines', { r: r.r, end: r.end, v: r.v });
+                }
                 case 'czsit': { await world(env, (w) => w.tableRelease(a.lu), 0); const r = await tableSit(db, a.lu, b.g); return 'e' in r ? err(r.e) : ok('czsit', { v: r.v }); }
                 // the World pays out the stack it dealt me; then anything it no longer held pays back what it kept
                 default: { const paid = await world(env, (w) => w.tableRelease(a.lu), 0); const r = await tableStand(db, a.lu, b.g); return 'e' in r ? err(r.e) : ok('czstand', { back: paid + r.back, v: r.v }); }

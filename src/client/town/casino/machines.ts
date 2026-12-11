@@ -1,6 +1,6 @@
 // The casino's machines in 3D: two islands of slot machines (back to back, each with a lit screen showing its reels,
 // a topper sign with a dome light, a spin button and a lever), and the two Plinko cabinets by the cashier with balls
-// bouncing down their pegs. E in front of one opens its screen (state/casino.ts; the UI draws it). Every machine's
+// bouncing down their pegs, and the two Mines cabinets by the doors, their 5 by 5 screens turning up gems. E in front of one opens its screen (state/casino.ts; the UI draws it). Every machine's
 // screen idles through spins on its own; the one you play shows your reels.
 
 import * as THREE from 'three';
@@ -11,7 +11,8 @@ import { casinoStore, openCasino } from '../../state/casino';
 import { drawSym } from '../../casino/art';
 import { SLOT_THEMES, STRIP_LEN, symAt } from '../../../shared/casino/slots';
 import { BINS, ROWS } from '../../../shared/casino/plinko';
-import { CASINO, PLINKO_AT, SLOT_D, SLOT_ISLANDS, SLOT_STAND, SLOT_XS, SLOTS, ZONES } from './layout';
+import { SIDE as MSIDE, TILES as MTILES } from '../../../shared/casino/mines';
+import { CASINO, MINES_AT, PLINKO_AT, SLOT_D, SLOT_ISLANDS, SLOT_STAND, SLOT_XS, SLOTS, ZONES } from './layout';
 
 export interface MachineKit {
     mesh(g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, shadow?: boolean): THREE.Mesh;
@@ -209,6 +210,52 @@ export function buildMachines(c: TownBuildContext, _town: TownScene, k: MachineK
         }
     });
 
+    // ---------- the Mines cabinets ----------
+    // an upright cabinet against the front wall, its screen a 5 by 5 field that turns up gems (and now and then a mine)
+    const mineScreens: { ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; shown: number[]; t: number }[] = [];
+    const MS = 256, drawMines = (m: (typeof mineScreens)[number]) => {
+        const g = m.ctx, pad = 14, cell = (MS - pad * 2) / MSIDE;
+        g.fillStyle = '#0f1a24'; g.fillRect(0, 0, MS, MS);
+        for (let t = 0; t < MTILES; t++) {
+            const x = pad + (t % MSIDE) * cell, y = pad + Math.floor(t / MSIDE) * cell, s = m.shown[t]!;
+            g.fillStyle = s ? '#132230' : '#2c3e55'; g.beginPath(); g.roundRect(x + 3, y + 3, cell - 6, cell - 6, 6); g.fill();
+            g.save(); g.translate(x + cell / 2, y + cell / 2); g.scale(1.45, 1.45);
+            if (s === 1) {
+                g.fillStyle = '#3fe36a'; g.beginPath();
+                g.moveTo(-13, -4); g.lineTo(-7, -12); g.lineTo(7, -12); g.lineTo(13, -4); g.lineTo(0, 14); g.closePath(); g.fill();
+                g.fillStyle = '#9dffb4'; g.beginPath(); g.moveTo(-7, -12); g.lineTo(0, -4); g.lineTo(7, -12); g.closePath(); g.fill();
+            } else if (s === 2) {
+                g.fillStyle = '#e8283f'; g.beginPath(); g.arc(0, 2, 12, 0, Math.PI * 2); g.fill();
+                g.fillStyle = '#ffd24a'; g.beginPath(); g.arc(10, -11, 4, 0, Math.PI * 2); g.fill();
+            }
+            g.restore();
+        }
+        m.tex.needsUpdate = true;
+    };
+    MINES_AT.forEach((P, i) => {
+        const { x, z } = P, hw = 2.3, zf = z - 1.5;   // the front face (it faces -z)
+        solid(x - hw, F, zf, x + hw, F + 8.4, z, lacquer);
+        deco(x - hw - 0.1, F, zf - 0.1, x + hw + 0.1, F + 0.35, z, k.gold);
+        deco(x - hw - 0.15, F + 2.6, zf - 0.9, x + hw + 0.15, F + 2.85, z, chrome);
+        for (const sx of [-hw, hw]) deco(x + sx - 0.08, F + 2.85, zf - 0.08, x + sx + 0.08, F + 8.4, z, k.gold);
+        deco(x - hw - 0.15, F + 8.4, zf - 0.2, x + hw + 0.15, F + 8.8, z, k.gold);
+        const cv = document.createElement('canvas'); cv.width = MS; cv.height = MS;
+        const tex = k.own(new THREE.CanvasTexture(cv)); tex.colorSpace = THREE.SRGBColorSpace;
+        const scr = k.mesh(new THREE.PlaneGeometry(3.6, 3.6), k.basic(new THREE.Color('#ffffff').multiplyScalar(1.1), { map: tex }), x, F + 5.2, zf - 0.03);
+        scr.rotation.y = Math.PI;
+        const m = { ctx: cv.getContext('2d')!, tex, shown: new Array<number>(MTILES).fill(0), t: Math.random() * 2 + i };
+        drawMines(m); mineScreens.push(m);
+        // the name on top
+        const nc = document.createElement('canvas'); nc.width = 512; nc.height = 96;
+        const ng = nc.getContext('2d')!;
+        ng.fillStyle = '#3fe36a'; ng.shadowColor = '#3fe36a'; ng.shadowBlur = 18; ng.font = '64px "Lilita One", "Segoe UI", Arial, sans-serif'; ng.textAlign = 'center'; ng.textBaseline = 'middle'; ng.fillText('MINES', 256, 50);
+        const ntex = k.own(new THREE.CanvasTexture(nc)); ntex.colorSpace = THREE.SRGBColorSpace;
+        const sign = k.mesh(new THREE.PlaneGeometry(4.6, 0.86), k.basic(new THREE.Color('#ffffff').multiplyScalar(1.6), { map: ntex, transparent: true, depthWrite: false }), x, F + 9.6, zf + 0.6);
+        sign.rotation.y = Math.PI;
+        k.bulbs(Array.from({ length: 8 }, (_, j) => new THREE.Vector3(x - hw + 0.3 + j * (hw * 2 - 0.6) / 7, F + 8.95, zf - 0.15)), '#9dffb4', 0.9, 2);
+        c.addInteractable({ x, y: F, z: zf - 2.6, r: 2.6, h: 4, text: 'Play Mines', obj: 'Wobble Mines · CR 0.01+', act: () => openCasino({ k: 'mines', i }) });
+    });
+
     // ---------- the cashier ----------
     c.addInteractable({ x: ZONES.cashier.x, y: F, z: ZONES.cashier.z1 + 2.5, r: 5.5, h: 4, text: 'Cashier', obj: 'Penny · Wobux ⇄ credits', act: () => openCasino({ k: 'cashier' }) });
 
@@ -252,6 +299,16 @@ export function buildMachines(c: TownBuildContext, _town: TownScene, k: MachineK
                 if (k2 !== s.lit) { s.lit = k2; domes.setColorAt(s.dome, tmpCol.copy(s.domeCol).multiplyScalar(k2)); domesDirty = true; }
             });
             if (domesDirty && domes.instanceColor) domes.instanceColor.needsUpdate = true;
+            for (const m of mineScreens) {
+                // turn a tile over every so often; a mine (or a full board) wipes it and starts again
+                m.t -= dt;
+                if (m.t > 0) continue;
+                m.t = 0.45 + Math.random() * 0.5;
+                const left = m.shown.flatMap((s, t) => (s ? [] : [t]));
+                if (!left.length || m.shown.includes(2)) { m.shown.fill(0); m.t = 1.2; }
+                else m.shown[left[Math.floor(Math.random() * left.length)]!] = Math.random() < 0.12 ? 2 : 1;
+                drawMines(m);
+            }
             for (const b of balls) {
                 b.t += dt * 4.2;
                 if (b.t < 0) { b.m.visible = false; continue; }

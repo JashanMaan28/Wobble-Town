@@ -63,6 +63,43 @@
 .czm-plinko__board { display: block; width: auto; max-width: 100%; height: min(44vh, 500px); margin: 0 auto; border-radius: 16px; border: 3px solid var(--wk-ink);
     background: radial-gradient(ellipse at 50% 20%, #24307a, #101a4a 70%); box-shadow: inset 0 0 0 3px #b8860b, inset 0 0 30px rgba(0, 0, 0, 0.6); }
 
+/* Mines: the controls on the left, the 5 by 5 field on the right */
+.czm--mines { width: min(860px, 100%); }
+.czm-mines { display: grid; grid-template-columns: minmax(250px, 290px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.czm-mines__side { gap: 10px; }
+.czm-mines__pick { display: flex; flex-direction: column; gap: 4px; }
+.czm-mines__sel { min-height: 38px; font-weight: 700; }
+.czm-mines__quick { display: flex; gap: 6px; }
+.czm-mines__q { flex: 1; min-height: 30px; border-radius: 10px; border: 2px solid var(--wk-ink); background: #24304a; color: #fff; font: 400 15px/1 var(--wk-font-d); cursor: pointer; }
+.czm-mines__q.is-on { background: var(--czm-c); color: var(--wk-ink); }
+.czm-mines__q:disabled { opacity: 0.5; cursor: default; }
+.czm-mines__stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0; }
+.czm-mines__stats div { padding: 6px 8px; border-radius: 10px; background: rgba(0, 0, 0, 0.35); }
+.czm-mines__stats dt { font-size: 11px; opacity: 0.75; text-transform: uppercase; letter-spacing: 0.5px; }
+.czm-mines__stats dd { margin: 2px 0 0; font: 400 18px/1 var(--wk-font-d); color: var(--czm-c); }
+.czm-mines__board { position: relative; display: grid; grid-template-columns: repeat(var(--side), 1fr); grid-template-rows: repeat(var(--side), 1fr); gap: 8px; padding: 12px; border-radius: 16px;
+    aspect-ratio: 1; width: min(100%, 52vh); justify-self: center;
+    background: #0f1a24; border: 3px solid var(--wk-ink); box-shadow: inset 0 0 0 3px #b8860b, inset 0 0 30px rgba(0, 0, 0, 0.7); }
+.czm-mines__tile { position: relative; display: grid; place-items: center; padding: 0; min-width: 0; min-height: 0; overflow: hidden; border: 0; border-radius: 10px; cursor: pointer;
+    background: #2c3e55; box-shadow: inset 0 -5px 0 #1d2a3b; transition: transform 120ms, background 120ms; }
+.czm-mines__tile.is-hidden:not(:disabled):hover { transform: translateY(-3px); background: #3a5170; }
+.czm-mines__tile:disabled { cursor: default; }
+.czm-mines__tile.is-hidden:disabled { opacity: 0.85; }
+.czm-mines__tile:not(.is-hidden) { background: #132230; box-shadow: none; }
+.czm-mines__tile.is-busy { animation: czm-wobble 0.3s ease-in-out infinite; }
+.czm-mines__tile.is-fresh .czm-mines__ico, .czm-mines__tile.is-boom .czm-mines__ico { animation: czm-pop 0.35s var(--wk-pop, ease-out) both; }
+.czm-mines__tile.is-boom { background: #4a1220; }
+.czm-mines__ico { position: absolute; left: 14%; top: 14%; width: 72%; height: 72%; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35)); }
+.czm-mines__ico.is-dim { left: 24%; top: 24%; width: 52%; height: 52%; opacity: 0.4; filter: none; }
+.czm-mines__end { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 12px 22px; border-radius: 16px; pointer-events: none;
+    background: rgba(10, 18, 26, 0.92); border: 3px solid var(--czm-c); box-shadow: 0 0 30px color-mix(in srgb, var(--czm-c) 60%, transparent);
+    font: 400 30px/1.1 var(--wk-font-d); color: var(--czm-c); text-align: center; animation: czm-pop 0.4s var(--wk-pop, ease-out) both; }
+.czm-mines__end span { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.czm-mines__end .cz-money { font-size: 20px; color: #fff; }
+.czm-mines__end small { font-size: 14px; color: #fff; opacity: 0.8; }
+.czm-mines__end.is-lost { border-color: #ff3b5c; color: #ff3b5c; box-shadow: 0 0 30px rgba(255, 59, 92, 0.6); }
+@keyframes czm-wobble { 50% { transform: scale(0.92) rotate(-3deg); } }
+
 /* the cashier */
 .czm__hello { margin: 0; font-style: italic; opacity: 0.9; }
 .czm__bigwallet { align-self: center; transform: scale(1.25); margin: 8px 0; }
@@ -87,7 +124,10 @@
 @media (max-height: 760px) { .czm-reel { --cell: 66px; } .czm { gap: 8px; padding: 12px 14px 14px; } }
 @media (max-width: 620px) {
     .czm__controls, .czm--plinko .czm__controls { grid-template-columns: 1fr; }
+    .czm-mines { grid-template-columns: 1fr; }
+    .czm-mines__board { order: -1; width: 100%; }
     .czm__title { font-size: 26px; }
     .czm__wallet { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .czm, .czm__win, .czm-reels.is-won { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .czm, .czm__win, .czm-reels.is-won, .czm-mines__tile, .czm-mines__end, .czm-mines__ico { animation: none !important; } }
+

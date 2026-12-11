@@ -143,11 +143,11 @@ function CasinoPanel({ now }: { now: number }) {
                     <h3 className="gs-side__name">Wobble Casino</h3>
                     <div className="wk-row wk-row--wrap gs-side__tags">
                         <Tag><Icon name="friends" />3 tables</Tag>
-                        <Tag><Icon name="star" />slots & Plinko</Tag>
+                        <Tag><Icon name="star" />slots, Plinko & Mines</Tag>
                     </div>
                 </div>
             </div>
-            <p className="gs-side__blurb">Blackjack, Hold'em and roulette tables, slot machines and Plinko, all in one grand hall. Swap Wobux for credits with the cashier; you need an account to play.</p>
+            <p className="gs-side__blurb">Blackjack, Hold'em and roulette tables, slot machines, Plinko and Mines, all in one grand hall. Swap Wobux for credits with the cashier; you need an account to play.</p>
             {CASINO_TABLES.map((g) => {
                 const def = gameDef(g), open = openRooms(rooms, g), spot = def ? gameSpot(app, g) : null;
                 return (
