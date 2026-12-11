@@ -1,7 +1,7 @@
 // The HTTP API for accounts (POST /api/<name> with a JSON body; GET works for config and lb).
 // Every answer is JSON: { ok: true, ... } or { ok: false, e: 'what went wrong, in plain words' }.
 
-import type { CasinoView } from './casino/bank';
+import type { CasinoBoard, CasinoView } from './casino/bank';
 import type { Risk } from './casino/plinko';
 import type { RewardView } from './reward';
 import type { DailyView, Payout } from './challenges';
@@ -119,5 +119,7 @@ export interface Api {
     czsit: { req: { tok: string; g: string }; res: { v: CasinoView } };
     /** stand up: the stack the server dealt me comes back as credits */
     czstand: { req: { tok: string; g: string }; res: { back: number; v: CasinoView } };
+    /** the board above the cashier: today's biggest wins and what everyone won and lost (anyone may read it) */
+    casinoboard: { req: {}; res: { b: CasinoBoard } };
 }
 export type ApiName = keyof Api;

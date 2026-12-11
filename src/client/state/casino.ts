@@ -3,6 +3,7 @@
 
 import { createStore } from 'zustand/vanilla';
 import { accountStore } from './account';
+import type { CasinoBoard } from '../../shared/casino/bank';
 
 /** signup: a guest tried to play (the casino plays for Wobux, which live on an account) */
 export type CasinoPanel = { k: 'slots'; i: number } | { k: 'plinko'; i: number } | { k: 'cashier' } | { k: 'signup' };
@@ -15,9 +16,11 @@ export interface CasinoState {
     stops: Record<number, number[]>;
     /** I'm in the casino building (the HUD shows my credits) */
     inside: boolean;
+    /** the board above the cashier (today's biggest wins and totals), as the server last said; null before the first read */
+    board: CasinoBoard | null;
 }
 
-export const casinoStore = createStore<CasinoState>(() => ({ panel: null, busy: {}, stops: {}, inside: false }));
+export const casinoStore = createStore<CasinoState>(() => ({ panel: null, busy: {}, stops: {}, inside: false, board: null }));
 
 /** a guest gets the signup panel instead of a machine or a table */
 export function casinoGate(): boolean {

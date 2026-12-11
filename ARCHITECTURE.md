@@ -96,6 +96,10 @@ with plus what's left of a daily cap on table winnings. No browser deals, sees o
 reports a stack. Every change is one guarded UPDATE or a batch, so nothing is spent twice. You need an
 account to play; Bluff plays for nothing, so anyone can.
 
+The board above the cashier (`src/client/town/casino/board.ts`) shows the UTC day's biggest wins and what players won
+and lost. Every spin, Plinko drop and settled sitting adds to `casino_today` and, if it makes the list, `casino_wins`
+(only the top few rows are kept). Anyone reads it over `/api/casinoboard`; the town reads it every 20 s while you're inside.
+
 ### Stats only grow as fast as real play
 
 Wins, knockouts, minutes and matches played are reported by the browser (`ctx.stats`), and they feed the

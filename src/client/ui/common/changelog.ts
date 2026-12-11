@@ -14,6 +14,14 @@ export interface ChangeEntry {
 
 export const CHANGELOG: readonly ChangeEntry[] = [
     {
+        date: '2026-12-11', title: "The casino's Big Wins board",
+        items: [
+            "A new board hangs above Penny's cashier cage: the day's six biggest wins in the casino, from the slots, Plinko and the tables",
+            'It also shows what players have won and lost today, all together, and whether the players or the house are up',
+            'It starts fresh at midnight UTC',
+        ],
+    },
+    {
         date: '2026-12-10', title: 'A quick check on new usernames',
         items: [
             "We're sorry for the extra step: some people have been picking hurtful or inappropriate usernames, so for now a real person checks every new one",

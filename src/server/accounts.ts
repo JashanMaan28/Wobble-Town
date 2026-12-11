@@ -10,7 +10,7 @@
 import { nameIsBad } from '../shared/filter';
 import type { AdminStats } from '../shared/protocol';
 import { LB_KEYS, LB_SIZE, MAX_SAVE, SAVE_KEY_RE, STAT_CAP, USER_RE, type AccountView, type Api, type ApiName } from '../shared/api';
-import { CASINO_SCHEMA, casinoBusy, casinoState, exchange, plinkoDrop, slotSpin, tableSit, tableStand } from './casino';
+import { CASINO_SCHEMA, casinoBoard, casinoBusy, casinoState, exchange, plinkoDrop, slotSpin, tableSit, tableStand } from './casino';
 import { CHALLENGE_SCHEMA, advance, dailyState } from './challenges';
 import { COMMUNITY_SCHEMA, board, suggest, vote, wobuxBoard, wobuxOf } from './community';
 import { SHOP_SCHEMA, buy, ownedOf } from './shop';
@@ -405,6 +405,7 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
             return ok('reward', { v: r.v, got: r.got, acct: r.got ? await view(db, a) : undefined });
         }
         // ---------- the casino (casino.ts) ----------
+        case 'casinoboard': return ok('casinoboard', { b: await casinoBoard(db) });
         case 'cz': case 'czx': case 'czslot': case 'czplinko': case 'czsit': case 'czstand': {
             const a = await auth(); if (!a) return err('Make an account to play at the casino');
             if (casinoBusy(a.lu)) return err('Slow down a little');

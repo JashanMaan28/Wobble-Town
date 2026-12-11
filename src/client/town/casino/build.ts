@@ -14,6 +14,7 @@ import type { TownScene } from '../town';
 import { bigChipTex, bigSignTex, carpetTex, ceilingTex, damaskTex, marbleTex, marqueeTex, neonTex, runnerTex } from './art';
 import { CASINO, DOORS, ZONES } from './layout';
 import { buildMachines, type MachinesLive } from './machines';
+import { winsBoard, type WinsBoard } from './board';
 
 /** a lit-up colour: brighter than white so it glows */
 export const glow = (col: string, k = 2.2): THREE.Color => new THREE.Color(col).multiplyScalar(k);
@@ -33,6 +34,8 @@ export interface CasinoLive {
     /** lights inside (only on medium and high quality) */
     lamps: THREE.PointLight[];
     machines: MachinesLive;
+    /** the board of today's biggest wins over the cashier (index.ts paints it when the server's numbers change) */
+    board: WinsBoard;
     /** where the middle of the hall is, for "am I near?" */
     centre: THREE.Vector3;
 }
@@ -60,7 +63,7 @@ export function buildCasino(c: TownBuildContext, town: TownScene): CasinoLive {
     const damask = shell('#ffffff', { map: own(damaskTex()), tile: 7, rough: 0.85 });
     const ceiling = shell('#ffffff', { map: own(ceilingTex()), tile: 7, rough: 0.9 });
     const greenGlow = shell('#0dff8a', { emissive: '#0dff8a', ei: 2.4 });
-    const live: CasinoLive = { bulbs: [], chip: new THREE.Object3D(), beams: [], neon: [], spin: [], lamps: [], machines: null!, centre: new THREE.Vector3((x0 + x1) / 2, 10, (z0 + z1) / 2) };
+    const live: CasinoLive = { bulbs: [], chip: new THREE.Object3D(), beams: [], neon: [], spin: [], lamps: [], machines: null!, board: null!, centre: new THREE.Vector3((x0 + x1) / 2, 10, (z0 + z1) / 2) };
 
     // bulbs along a string of points: one instanced mesh, chasing
     const bulbGeo = own(new THREE.SphereGeometry(0.26, 8, 6));
@@ -309,6 +312,14 @@ export function buildCasino(c: TownBuildContext, town: TownScene): CasinoLive {
     // over the cashier's cage, on the back wall
     neon('CASHIER', '#ffd24a', ZONES.cashier.x, 13.4, iz0 + 0.12, 12, 0, 'WOBUX ⇄ CREDITS');
     neon('WOBBLE TV', '#4fc3ff', ZONES.tv.x, 17, iz0 + 0.12, 10);
+    // above the CASHIER sign: today's biggest wins and what everyone won and lost, in a gold frame with bulbs
+    {
+        const bw = 24, bh = 12, bx = ZONES.cashier.x, by = 22.6, bz = iz0 + 0.3;
+        deco(bx - bw / 2 - 0.7, by - bh / 2 - 0.7, iz0, bx + bw / 2 + 0.7, by + bh / 2 + 0.7, bz - 0.06, gold);
+        live.board = winsBoard();
+        mesh(new THREE.PlaneGeometry(bw, bh), basic(new THREE.Color('#ffffff').multiplyScalar(1.1), { map: own(live.board.tex) }), bx, by, bz);
+        bulbs(rect(bx - bw / 2 - 0.35, by - bh / 2 - 0.35, bx + bw / 2 + 0.35, by + bh / 2 + 0.35, bz + 0.15, 1.1), '#fff1c4', 0.8, 3);
+    }
 
     // a long bar of light over the doors inside, and the casino's name on the wall above them
     neon('WOBBLE CASINO', '#ffd24a', DOORS.x, DOORS.h + 5, iz1 - 0.12, 20, Math.PI);

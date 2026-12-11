@@ -8,10 +8,11 @@
 // pays it back when I leave, never more than I sat down with plus what's left of the day's table cap. A browser never
 // reports a stack. If the World lost the table (a restart), the next `cz` with settle pays back the `last` it kept.
 
-import { CENTS_PER_WOBUX, MAX_CREDITS, MAX_EXCHANGE, PLINKO_BATCH, TABLE_DAY_CAP, casinoDay, isTableGame, tablePayback, type CasinoView, type TableGame } from '../shared/casino/bank';
+import { BOARD_WINS, CENTS_PER_WOBUX, MAX_CREDITS, MAX_EXCHANGE, PLINKO_BATCH, TABLE_DAY_CAP, casinoDay, isTableGame, tablePayback, type BoardGame, type CasinoBoard, type CasinoView, type TableGame } from '../shared/casino/bank';
 import { drop, PLINKO_MAX, RISKS, type Risk } from '../shared/casino/plinko';
 import { SLOT_MAX, spin } from '../shared/casino/slots';
 import { wobuxOf } from './community';
+import { NAME_SHOWN } from './names';
 
 export const CASINO_SCHEMA = [
     // one row per account that has been to the casino. tbl: the table holding the credits (esc: what was sat down
@@ -22,6 +23,13 @@ export const CASINO_SCHEMA = [
         tbl TEXT, esc INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL DEFAULT 0, tat INTEGER NOT NULL DEFAULT 0,
         day TEXT NOT NULL DEFAULT '', won INTEGER NOT NULL DEFAULT 0
     ) WITHOUT ROWID`,
+    // the board above the cashier (UTC days): what players won and lost on every play, and the day's biggest wins
+    // (only the top few are kept: a win goes in only if it makes the list, and the rest, and older days, are cleared)
+    `CREATE TABLE IF NOT EXISTS casino_today (
+        day TEXT PRIMARY KEY, won INTEGER NOT NULL DEFAULT 0, lost INTEGER NOT NULL DEFAULT 0, plays INTEGER NOT NULL DEFAULT 0
+    ) WITHOUT ROWID`,
+    `CREATE TABLE IF NOT EXISTS casino_wins (day TEXT NOT NULL, lu TEXT NOT NULL, game TEXT NOT NULL, amt INTEGER NOT NULL, at INTEGER NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS casino_wins_day ON casino_wins (day, amt)`,
 ];
 
 interface CRow { credits: number; tbl: string | null; esc: number; last: number; tat: number; day: string; won: number }
@@ -55,10 +63,47 @@ async function settle(db: D1Database, lu: string, r: CRow, stack: number): Promi
     const won = (r.day === day ? r.won : 0) + Math.max(0, back - r.esc);
     const res = await db.prepare(`UPDATE casino SET credits = MIN(?1, credits + ?2), tbl = NULL, esc = 0, last = 0, tat = 0, day = ?3, won = ?4
         WHERE lu = ?5 AND tbl = ?6 AND tat = ?7`).bind(MAX_CREDITS, back, day, won, lu, r.tbl, r.tat).run();
-    return res.meta.changes ? back : 0;
+    if (!res.meta.changes) return 0;
+    await onBoard(db, lu, r.tbl as TableGame, back - r.esc, now);
+    return back;
 }
 
 type Out<T> = { e: string } | T;
+
+// ---------- the board above the cashier ----------
+/** the board as last read in this isolate (a play here clears it) */
+let boardCache: { t: number; b: CasinoBoard } | null = null;
+/** note one play for the board: `net` is what it paid less what it cost (cents). Never fails the play itself. */
+async function onBoard(db: D1Database, lu: string, game: BoardGame, net: number, now = Date.now()): Promise<void> {
+    const day = casinoDay(now);
+    const q = [db.prepare(`INSERT INTO casino_today (day, won, lost, plays) VALUES (?1, ?2, ?3, 1)
+        ON CONFLICT (day) DO UPDATE SET won = won + ?2, lost = lost + ?3, plays = plays + 1`).bind(day, Math.max(0, net), Math.max(0, -net))];
+    if (net > 0) q.push(
+        db.prepare(`INSERT INTO casino_wins (day, lu, game, amt, at) SELECT ?1, ?2, ?3, ?4, ?5
+            WHERE (SELECT COUNT(*) FROM casino_wins WHERE day = ?1) < ?6 OR ?4 > (SELECT MIN(amt) FROM casino_wins WHERE day = ?1)`)
+            .bind(day, lu, game, net, now, BOARD_WINS),
+        db.prepare(`DELETE FROM casino_wins WHERE day <> ?1 OR rowid NOT IN (SELECT rowid FROM casino_wins WHERE day = ?1 ORDER BY amt DESC, at ASC LIMIT ?2)`)
+            .bind(day, BOARD_WINS),
+    );
+    try { await db.batch(q); } catch (e) { console.warn('casino board', e); }
+    boardCache = null;
+}
+
+/** the board: today's biggest wins and totals (kept for a few seconds per isolate: everyone in the casino reads it) */
+export async function casinoBoard(db: D1Database, now = Date.now()): Promise<CasinoBoard> {
+    const day = casinoDay(now);
+    if (boardCache && boardCache.b.day === day && now - boardCache.t < 5000) return boardCache.b;
+    const [w, t] = await db.batch([
+        db.prepare(`SELECT CASE WHEN ${NAME_SHOWN} THEN a.u ELSE NULL END AS u, c.game AS g, c.amt AS amt, c.at AS at
+            FROM casino_wins c JOIN accounts a ON a.lu = c.lu LEFT JOIN name_review n ON n.lu = c.lu
+            WHERE c.day = ? ORDER BY c.amt DESC, c.at ASC LIMIT ?`).bind(day, BOARD_WINS),
+        db.prepare('SELECT won, lost, plays FROM casino_today WHERE day = ?').bind(day),
+    ]);
+    const tot = (t!.results[0] as { won: number; lost: number; plays: number } | undefined) ?? { won: 0, lost: 0, plays: 0 };
+    const b: CasinoBoard = { day, wins: w!.results as CasinoBoard['wins'], won: tot.won, lost: tot.lost, plays: tot.plays };
+    boardCache = { t: now, b };
+    return b;
+}
 
 /** my casino money; with `settle`, a table still holding my credits pays them back (I'm not at it: the page is new) */
 export async function casinoState(db: D1Database, lu: string, doSettle: boolean): Promise<CasinoView> {
@@ -103,6 +148,7 @@ export async function slotSpin(db: D1Database, lu: string, mIn: unknown, betIn: 
     const res = await db.prepare('UPDATE casino SET credits = MIN(?4, credits - ?2 + ?3) WHERE lu = ?1 AND credits >= ?2 AND tbl IS NULL')
         .bind(lu, bet, s.pay, MAX_CREDITS).run();
     if (!res.meta.changes) return { e: 'Not enough credits' };
+    await onBoard(db, lu, 'slots', s.pay - bet);
     return { stops: s.stops, pay: s.pay, v: await casinoView(db, lu) };
 }
 
@@ -116,6 +162,7 @@ export async function plinkoDrop(db: D1Database, lu: string, riskIn: unknown, be
     const res = await db.prepare('UPDATE casino SET credits = MIN(?4, credits - ?2 + ?3) WHERE lu = ?1 AND credits >= ?2 AND tbl IS NULL')
         .bind(lu, bet * n, pay, MAX_CREDITS).run();
     if (!res.meta.changes) return { e: 'Not enough credits' };
+    await onBoard(db, lu, 'plinko', pay - bet * n);
     return { drops, v: await casinoView(db, lu) };
 }
 
