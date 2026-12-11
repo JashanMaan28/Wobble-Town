@@ -3,8 +3,8 @@
 // whenever you like after the first gem.
 //
 // The multiplier after k gems is the edge divided by the chance of finding k gems in a row, so whatever you do (how
-// many mines, when you cash out) the long-run payback is EDGE, 85%. Pays are rounded down to the cent, which only
-// ever takes a little more. The server rolls the mines and keeps them until the round ends (server/casino.ts).
+// many mines, when you cash out) the long-run payback is EDGE, 99%, the same as Plinko. Pays are rounded down to the
+// cent, which only ever takes a little more. The server rolls the mines and keeps them until the round ends (server/casino.ts).
 
 /** a random number in [0, 1) */
 export type Rng = () => number;
@@ -13,7 +13,7 @@ export const SIDE = 5;
 export const TILES = SIDE * SIDE;
 export const MIN_MINES = 1, MAX_MINES = TILES - 1;
 /** what the game pays back in the long run, whatever you do */
-export const EDGE = 0.85;
+export const EDGE = 0.99;
 /** the most one round may bet (W$1,000) */
 export const MINES_MAX = 100_000;
 /** the most one round may pay (CR 100,000) */

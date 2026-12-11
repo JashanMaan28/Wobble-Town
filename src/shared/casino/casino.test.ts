@@ -82,7 +82,7 @@ describe('Wobble Plinko', () => {
 });
 
 describe('Wobble Mines', () => {
-    it('pays back 85% whatever you do: every mine count, cashing out after any number of gems', () => {
+    it('pays back 99% (as Plinko does) whatever you do: every mine count, cashing out after any number of gems', () => {
         for (let n = MIN_MINES; n <= MAX_MINES; n++) {
             for (let k = 1; k <= TILES - n; k++) {
                 expect(survive(n, k) * mult(n, k)).toBeCloseTo(EDGE, 10);
@@ -96,9 +96,9 @@ describe('Wobble Mines', () => {
         expect(payOf(100, 3, 0)).toBe(0);
         for (let n = MIN_MINES; n <= MAX_MINES; n++)
             for (let k = 2; k <= TILES - n; k++) expect(mult(n, k)).toBeGreaterThan(mult(n, k - 1));
-        expect(mult(24, 1)).toBeCloseTo(0.85 * 25, 10);
-        expect(mult(1, 24)).toBeCloseTo(0.85 * 25, 10);
-        expect(multShown(1, 1)).toBe(0.88);
+        expect(mult(24, 1)).toBeCloseTo(EDGE * 25, 10);
+        expect(mult(1, 24)).toBeCloseTo(EDGE * 25, 10);
+        expect(multShown(1, 1)).toBe(1.03);
     });
 
     it('caps what one round can pay', () => {
@@ -114,7 +114,7 @@ describe('Wobble Mines', () => {
         }
     });
 
-    it('a simulated player who cashes out after 3 gems with 5 mines gets about 85% back', () => {
+    it('a simulated player who cashes out after 3 gems with 5 mines gets about 99% back', () => {
         const rng = seededRng(11);
         let bet = 0, back = 0;
         for (let r = 0; r < 200_000; r++) {
@@ -125,7 +125,7 @@ describe('Wobble Mines', () => {
             for (let t = 0; t < TILES; t++) if (has(order, t) && has(m, t)) ok = false;
             if (ok) back += payOf(100, 5, 3);
         }
-        expect(back / bet).toBeGreaterThan(0.83);
-        expect(back / bet).toBeLessThan(0.87);
+        expect(back / bet).toBeGreaterThan(EDGE - 0.02);
+        expect(back / bet).toBeLessThan(EDGE + 0.02);
     });
 });
