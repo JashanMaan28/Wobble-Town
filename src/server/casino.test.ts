@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
-import { TABLE_DAY_CAP } from '../shared/casino/bank';
+import { BOARD_WINS, TABLE_DAY_CAP } from '../shared/casino/bank';
 import { api, freshUser } from './testkit';
 
 /** a new account holding `wobux` Wobux */
@@ -92,5 +92,39 @@ describe('casino credits', () => {
         expect(await view(p.tok)).toMatchObject({ credits: 0, table: 'poker' });
         const r = await api('cz', { tok: p.tok, settle: true });
         expect(r.ok && r.v).toMatchObject({ credits: 640, table: null });
+    });
+
+    it('the board above the cashier keeps today\'s totals and biggest wins', async () => {
+        const board = async () => { const r = await api('casinoboard', {}); if (!r.ok) throw new Error(r.e); return r.b; };
+        const before = await board();
+        const p = await player(100);
+        await api('czx', { tok: p.tok, dir: 'in', n: 100 });
+        let won = 0, lost = 0, best = 0;
+        for (let i = 0; i < 25; i++) {
+            const r = await api('czslot', { tok: p.tok, m: 1, bet: 20 });
+            if (!r.ok) throw new Error(r.e);
+            const net = r.pay - 20;
+            if (net > 0) won += net; else lost -= net;
+            best = Math.max(best, net);
+        }
+        // a sitting that loses: sat with 10, the World kept 4, a new page pays it back
+        await api('czsit', { tok: p.tok, g: 'roulette' });
+        const esc = (await view(p.tok)).esc;
+        await env.DB.prepare('UPDATE casino SET last = ? WHERE lu = ?').bind(esc - 400, p.lu).run();
+        await api('cz', { tok: p.tok, settle: true });
+        lost += 400;
+        const after = await board();
+        expect(after.day).toBe(before.day);
+        expect(after.plays - before.plays).toBe(26);
+        expect(after.won - before.won).toBe(won);
+        expect(after.lost - before.lost).toBe(lost);
+        expect(after.wins.length).toBeLessThanOrEqual(BOARD_WINS);
+        for (let i = 1; i < after.wins.length; i++) expect(after.wins[i - 1]!.amt).toBeGreaterThanOrEqual(after.wins[i]!.amt);
+        // a big enough win makes the list, under its name (once approved) or none
+        const top = after.wins.find((w) => w.amt === best && w.g === 'slots');
+        if (best > 0 && (before.wins.length < BOARD_WINS || best > before.wins.at(-1)!.amt)) expect(top).toBeTruthy();
+        // only the top few are kept, and only today's
+        const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM casino_wins').first<{ n: number }>();
+        expect(n!.n).toBeLessThanOrEqual(BOARD_WINS);
     });
 });

@@ -11,6 +11,7 @@ import { createStore } from 'zustand/vanilla';
 import type { Api, ApiName, ApiResult } from '../../shared/api';
 import { MAX_CREDITS, type CasinoView, type TableGame } from '../../shared/casino/bank';
 import type { Risk } from '../../shared/casino/plinko';
+import { casinoStore } from './casino';
 
 /** the most anyone can hold (cents) */
 export const MAX_CENTS = MAX_CREDITS;
@@ -162,6 +163,18 @@ export async function standUp(): Promise<void> {
     const r = await ask('czstand', { g: s.table });
     if (r.ok) take(r.v, false);
     else void reloadCredits();
+}
+
+// ---------- the board above the cashier ----------
+
+let boardAsked = 0;
+/** read the board above the cashier again (anyone may, guests too); the town shows it from casinoStore.board */
+export async function loadCasinoBoard(): Promise<void> {
+    const now = Date.now();
+    if (!backing || now - boardAsked < 3000) return;
+    boardAsked = now;
+    const r = await backing.call('casinoboard', {});
+    if (r.ok) casinoStore.setState({ board: r.b });
 }
 
 // ---------- writing and reading amounts ----------

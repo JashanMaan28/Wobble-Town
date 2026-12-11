@@ -43,3 +43,20 @@ export function tablePayback(stack: number, esc: number, capLeft: number): numbe
     const s = Number.isFinite(stack) ? Math.floor(stack) : 0;
     return Math.max(0, Math.min(s, esc + Math.max(0, capLeft)));
 }
+
+/** the games a win on the board can come from */
+export type BoardGame = 'slots' | 'plinko' | TableGame;
+/** how many of the day's biggest wins the board above the cashier lists */
+export const BOARD_WINS = 6;
+
+/** the board above the cashier: the day's biggest wins, and what everyone won and lost today (all in cents, UTC day) */
+export interface CasinoBoard {
+    day: string;
+    /** biggest first: who (null: a name still waiting for an admin), the game, the win above the bet, when (ms) */
+    wins: { u: string | null; g: BoardGame; amt: number; at: number }[];
+    /** what players won on winning plays, and lost on losing ones, today */
+    won: number;
+    lost: number;
+    /** spins, Plinko drops and table sittings settled today */
+    plays: number;
+}
