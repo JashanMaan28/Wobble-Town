@@ -91,3 +91,20 @@
     .czm__wallet { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .czm, .czm__win, .czm-reels.is-won { animation: none; } }
+
+/* the Wobble Arena's betting window (Arena.tsx): the two fighters, my bet, the rules */
+.czm--arena { width: min(620px, 100%); }
+.cza-fighters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cza-fighter { --cza-c: #ffd24a; position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 10px; cursor: pointer;
+    border-radius: 16px; border: 3px solid var(--wk-ink); background: #14081c; color: #fff; font: inherit; font-weight: 700;
+    box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--cza-c) 45%, #000); }
+.cza-fighter:disabled { cursor: default; opacity: 0.6; }
+.cza-fighter.is-on { opacity: 1; box-shadow: inset 0 0 0 3px var(--cza-c), 0 0 22px color-mix(in srgb, var(--cza-c) 60%, transparent); }
+.cza-fighter__name { font: 400 24px/1.1 var(--wk-font-d); color: var(--cza-c); -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; text-align: center; }
+.cza-fighter__team { padding: 1px 10px; border-radius: 999px; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: #fff; }
+.cza-fighter__team--blue { background: #0096c7; }
+.cza-fighter__team--red { background: #d62839; }
+.cza-fighter__pot { font-size: 14px; opacity: 0.85; }
+.cza-fighter__won { position: absolute; top: -10px; right: -6px; padding: 2px 10px; border-radius: 999px; background: #3dffa0; color: var(--wk-ink); font-size: 13px; }
+.cza-mine { margin: 0; text-align: center; font-weight: 700; }
+.cza-rules { margin: 0; font-size: 13px; line-height: 1.4; opacity: 0.75; text-align: center; }

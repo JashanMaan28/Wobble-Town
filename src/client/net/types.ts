@@ -4,6 +4,7 @@
 // Nothing here knows about React or three.js.
 
 import type { GameId } from '../../shared/games';
+import type { ArenaMine, ArenaPub } from '../../shared/arena';
 import type { AdminBoard, AdminFx, AdminState, AdminStats, Avatar, NameWaiting, DeviceTier, IceServer, Json, PartyView, PlayerId, PublicPlayer, RoomSummary, RoomView, YouInfo, Zone } from '../../shared/protocol';
 import type { AccountView, Api, ApiName, ApiResult } from '../../shared/api';
 import type { DailyView, Payout } from '../../shared/challenges';
@@ -32,6 +33,9 @@ export interface NetEvents {
     dm: (from: PlayerId, d: Json) => void;
     /** a casino table's dealer (the server) said something: see the 'tbl' message in shared/protocol.ts */
     table: (m: { g: GameId; e: number; k: 'pub' | 'priv' | 'bal'; s?: Json; d?: Json; c?: number }) => void;
+    /** the casino's betting room (the server runs it): its screen's state, a frame of the match (base64), one of its
+     *  reliable events, or my own bet. See the 'arena' message in shared/protocol.ts */
+    arena: (m: { k: 'pub'; s: ArenaPub } | { k: 'f'; b: string } | { k: 'ev'; at: number; e: Json } | { k: 'me'; d: ArenaMine }) => void;
     party: (p: PartyView | null) => void;
     partyInvite: (from: PlayerId, party: string, size: number) => void;
     partyDecline: (from: PlayerId) => void;
@@ -177,6 +181,8 @@ export interface NetClient extends Emitter<NetEvents> {
     dm(to: PlayerId, d: Json): void;
     /** to the casino table I'm at (the server deals) */
     table(k: 'hi' | 'act', d: Json): void;
+    /** the casino's betting room: I walked in or out, or I back fighter f with c more cents */
+    arena(m: { k: 'in' | 'out' } | { k: 'bet'; f: number; c: number }): void;
 
     readonly rooms: Rooms;
     readonly party: Party;

@@ -10,6 +10,7 @@
 import { nameIsBad } from '../shared/filter';
 import type { AdminStats } from '../shared/protocol';
 import { LB_KEYS, LB_SIZE, MAX_SAVE, SAVE_KEY_RE, STAT_CAP, USER_RE, type AccountView, type Api, type ApiName } from '../shared/api';
+import { ARENA_SCHEMA } from './arena';
 import { CASINO_SCHEMA, casinoBusy, casinoState, exchange, plinkoDrop, slotSpin, tableSit, tableStand } from './casino';
 import { CHALLENGE_SCHEMA, advance, dailyState } from './challenges';
 import { COMMUNITY_SCHEMA, board, suggest, vote, wobuxBoard, wobuxOf } from './community';
@@ -59,6 +60,8 @@ const SCHEMA = [
     ...COMMUNITY_SCHEMA,
     // the casino's credits: casino.ts
     ...CASINO_SCHEMA,
+    // the betting room's bets: arena.ts
+    ...ARENA_SCHEMA,
     // the avatar shop: who owns which item, shop.ts
     ...SHOP_SCHEMA,
     // daily challenges and streaks: challenges.ts

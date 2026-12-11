@@ -8,6 +8,7 @@
 // whose networks can't connect directly, relays their game messages (`rel`).
 
 import type { AdView, SuggestionView } from './api';
+import type { ArenaMine, ArenaPub } from './arena';
 import type { GameId } from './games';
 
 export const PROTO = 2;
@@ -98,6 +99,9 @@ export type C2S =
     | { t: 'dm'; to: PlayerId; d: Json }
     /** a casino table (the server deals: server/tables.ts): sit down or ask again ('hi'), or play ('act') */
     | { t: 'tbl'; k: 'hi' | 'act'; d: Json }
+    /** the Wobble Arena (server/arena.ts): I walked into the betting room ('in') or out of it ('out'), or I back fighter f with c more cents ('bet') */
+    | { t: 'arena'; k: 'in' | 'out' }
+    | { t: 'arena'; k: 'bet'; f: number; c: number }
     // parties
     | { t: 'pinv'; to: PlayerId }
     | { t: 'pjoin'; party: string }
@@ -137,6 +141,12 @@ export type S2C =
     | { t: 'dm'; f: PlayerId; d: Json }
     /** a casino table's dealer: the public state ('pub', s), something only I may see ('priv', d), or the credits it holds for me ('bal', c). e: the table's run (a new one starts its versions again) */
     | { t: 'tbl'; g: GameId; e: number; k: 'pub' | 'priv' | 'bal'; s?: Json; d?: Json; c?: number }
+    /** the Wobble Arena, to everyone in the betting room: the screen's state ('pub'), a frame of the match (Wobbly Soccer's
+     *  spectator frame, base64: 'f'), one of its reliable events ('ev', at its step), or my own bet ('me') */
+    | { t: 'arena'; k: 'pub'; s: ArenaPub }
+    | { t: 'arena'; k: 'f'; b: string }
+    | { t: 'arena'; k: 'ev'; at: number; e: Json }
+    | { t: 'arena'; k: 'me'; d: ArenaMine }
     | { t: 'sys'; text: string }
     | { t: 'announce'; text: string; secs: number }
     | { t: 'clearchat' }

@@ -68,25 +68,9 @@ export interface MinigameDef {
 }
 
 // ---------- the roster: who is in the match, decided by the host when it starts ----------
-export interface RosterEntry {
-    /** a player's connection id, or 'bot1', 'bot2'... */
-    id: string;
-    name: string;
-    bot: boolean;
-    team?: number;
-    pick?: Json;
-    av?: Json;
-    [k: string]: Json | undefined;
-}
-
-export interface LobbyPlayer {
-    id: PlayerId;
-    name: string;
-    pick: Record<string, Json>;
-    /** people with the same party id want to be on the same team */
-    party: string | null;
-    av: AvatarConfig;
-}
+// RosterEntry and LobbyPlayer live in ./roster (no DOM or engine there, so the server can import a game's pure rules)
+import type { LobbyPlayer, RosterEntry } from './roster';
+export type { LobbyPlayer, RosterEntry };
 
 export interface MinigameModule {
     /** who plays, on which team, and which bots fill the rest. Must be the same for everyone, so use only its arguments. */

@@ -29,6 +29,7 @@ import { premiumIn, stripUnowned } from '../shared/shop';
 import { iceServers, turnReport, turnUsage } from './turn';
 import { creditPlay } from './statcaps';
 import { TABLE_TICK_MS, Tables } from './tables';
+import { ARENA_TICK_MS, Arena } from './arena';
 import { isTableGame } from '../shared/casino/bank';
 import { CORS, ipOf, isObj, jsonLen, randHex, str } from './util';
 
@@ -129,6 +130,15 @@ export class World extends DurableObject<Env> {
         nameOf: (id) => this.players.get(id)?.name ?? 'Player',
     });
     private tableTimer: ReturnType<typeof setInterval> | null = null;
+    /** the casino's betting room (arena.ts): CPU soccer on the big screen, run here, and the timer that runs it */
+    private arena = new Arena({
+        db: this.env.DB,
+        send: (id, m) => this.sendTo(id, m),
+        acctOf: (id) => { const p = this.players.get(id); return p && !p.guest ? p.acct.toLowerCase() : ''; },
+        away: (id) => this.players.get(id)?.afk ?? true,
+        prepare: () => ensureSchema(this.env.DB),
+    });
+    private arenaTimer: ReturnType<typeof setInterval> | null = null;
 
     constructor(ctx: DurableObjectState, env: Env) {
         super(ctx, env);
@@ -301,6 +311,7 @@ export class World extends DurableObject<Env> {
             }
             this.leaveRoom(p.id);
             this.leaveParty(p.id);
+            this.arena.exit(p.id);
             for (const P of Object.values(this.parties)) if (P.invited.includes(p.id)) {
                 P.invited = without(P.invited, p.id);
                 if (P.members.length <= 1 && !P.invited.length) { delete this.parties[P.id]; this.sendParty(null, P.members); } else this.sendParty(P);
@@ -413,6 +424,13 @@ export class World extends DurableObject<Env> {
                 this.tableClock();
                 return;
             }
+            case 'arena': {   // the casino's betting room (arena.ts): in, out, or a bet
+                if (m.k === 'in') { if (p.zone === 'town') this.arena.enter(p.id, now); }
+                else if (m.k === 'out') this.arena.exit(p.id);
+                else if (m.k === 'bet') void this.arena.bet(p.id, m.f, m.c, now);
+                this.arenaClock();
+                return;
+            }
             case 'dm': {   // a small private message to one player (friend requests, town state for a newcomer)
                 const to = typeof m.to === 'string' && m.to !== p.id ? this.players.get(m.to) : undefined;
                 if (!to?.hello || !isObj(m.d) || jsonLen(m.d) > MAX_DM) return;
@@ -432,7 +450,7 @@ export class World extends DurableObject<Env> {
                 if (z !== 'town' && !isGameId(z)) return;
                 if (z === p.zone) return;
                 p.zone = z;
-                if (z !== 'town') { p.mv = null; this.pending.delete(p.id); }
+                if (z !== 'town') { p.mv = null; this.pending.delete(p.id); this.arena.exit(p.id); }
                 this.track(p, now);
                 this.saveAtt(p);
                 this.broadcast({ t: 'pzone', id: p.id, z }, p);
@@ -442,6 +460,8 @@ export class World extends DurableObject<Env> {
                 const on = !!m.on; if (on === p.afk) return;
                 p.afk = on; this.saveAtt(p);
                 this.broadcast({ t: 'afk', id: p.id, on }, p);
+                // back at the keyboard in the betting room: the arena runs again if it stopped while everyone was away
+                if (!on && this.arena.viewers.has(p.id) && !this.arena.busy) { this.arena.enter(p.id, now); this.arenaClock(); }
                 const R = this.roomIdx.get(p.id);
                 if (on && R && !GAMES[R.g].dropIn && ((R.state === 'lobby' && R.members.includes(p.id)) || R.waiting.includes(p.id))) {
                     this.leaveRoom(p.id);
@@ -702,6 +722,14 @@ export class World extends DurableObject<Env> {
             this.tables.tick(Date.now());
             if (!this.tables.busy && this.tableTimer) { clearInterval(this.tableTimer); this.tableTimer = null; }
         }, TABLE_TICK_MS);
+    }
+    /** the betting room's clock runs while a match is on */
+    private arenaClock(): void {
+        // (like the tables' clock, it keeps the object awake: only while someone is in the room or bets ride on a match)
+        if (this.arena.busy && !this.arenaTimer) this.arenaTimer = setInterval(() => {
+            this.arena.tick(Date.now());
+            if (!this.arena.busy && this.arenaTimer) { clearInterval(this.arenaTimer); this.arenaTimer = null; }
+        }, ARENA_TICK_MS);
     }
     /** the accounts API: is this account seated at a table the World is dealing? (then a new page mustn't pay it out) */
     async tableHeld(lu: string): Promise<boolean> {
