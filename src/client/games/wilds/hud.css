@@ -1,0 +1,90 @@
+/* Wobble Wilds' HUD. Every class starts with wilds- (the app has global classes such as .pop). */
+.wilds-hud { position: absolute; inset: 0; pointer-events: none; font-family: var(--wk-font); color: var(--wk-white); user-select: none; }
+
+.wilds-hurt { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 120px 30px rgba(255, 40, 60, 0.75); }
+
+.wilds-top { position: absolute; top: 14px; left: 14px; display: flex; gap: 8px; align-items: center; }
+.wilds-clock, .wilds-mode { display: flex; align-items: center; gap: 6px; font-size: 18px; }
+.wilds-mode { font-size: 15px; }
+
+.wilds-cross { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.wilds-cross i, .wilds-cross b { position: absolute; background: #fff; box-shadow: 0 0 0 1.5px rgba(29, 35, 80, 0.7); border-radius: 2px; }
+.wilds-cross i { width: 18px; height: 3px; left: -9px; top: -1.5px; }
+.wilds-cross b { width: 3px; height: 18px; left: -1.5px; top: -9px; }
+.wilds-dig { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; opacity: 0;
+    background: conic-gradient(var(--wk-sun) calc(var(--p, 0) * 360deg), rgba(255, 255, 255, 0.18) 0);
+    -webkit-mask: radial-gradient(circle, transparent 15px, #000 16px); mask: radial-gradient(circle, transparent 15px, #000 16px); }
+
+.wilds-look { position: absolute; left: 50%; top: calc(50% + 30px); transform: translateX(-50%); font-weight: 700; font-size: 15px;
+    text-shadow: 0 2px 0 var(--wk-ink), 0 0 6px rgba(0, 0, 0, 0.5); white-space: nowrap; }
+.wilds-toast { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); font-size: 18px; white-space: nowrap; }
+
+.wilds-bottom { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.wilds-bars { display: flex; gap: 24px; width: 100%; justify-content: space-between; padding: 0 4px; }
+.wilds-bar { display: flex; gap: 1px; font-size: 13px; }
+.wilds-bar .wk-ico { width: 18px; height: 18px; }
+.wilds-bar.is-hp .wk-ico { fill: var(--wk-berry); }
+.wilds-bar.is-food { flex-direction: row-reverse; }
+.wilds-bar.is-food .wk-ico { fill: var(--wk-tang-l); }
+.wilds-bar .wk-ico.is-empty { fill: rgba(29, 35, 80, 0.55); }
+
+.wilds-hot { display: flex; gap: 4px; padding: 6px; border-radius: var(--wk-r-sm); background: var(--wk-plate); border: var(--wk-line) solid var(--wk-ink);
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.18), 0 5px 0 rgba(12, 14, 44, 0.55); pointer-events: auto; }
+.wilds-slot { position: relative; width: 52px; height: 52px; border-radius: 12px; border: 3px solid rgba(29, 35, 80, 0.9); background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04));
+    display: grid; place-items: center; padding: 0; cursor: pointer; color: var(--wk-white); font: inherit; pointer-events: auto; }
+.wilds-slot:hover { background: linear-gradient(180deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.1)); }
+.wilds-slot.is-on { border-color: var(--wk-sun); box-shadow: 0 0 0 3px var(--wk-ink), 0 0 14px rgba(255, 201, 40, 0.7); transform: translateY(-3px); }
+.wilds-slot.is-picked { border-color: var(--wk-sky); box-shadow: 0 0 0 3px var(--wk-ink), 0 0 14px rgba(53, 180, 255, 0.8); }
+.wilds-item { display: block; background-repeat: no-repeat; image-rendering: pixelated; flex: none; }
+.wilds-n { position: absolute; right: 3px; bottom: 0; font-size: 15px; font-weight: 700; text-shadow: 0 2px 0 var(--wk-ink), 1px 0 0 var(--wk-ink), -1px 0 0 var(--wk-ink); }
+.wilds-key { position: absolute; left: 4px; top: 1px; font-size: 11px; opacity: 0.7; }
+.wilds-wear { position: absolute; left: 6px; right: 6px; bottom: 4px; height: 4px; border-radius: 2px; background: rgba(29, 35, 80, 0.8); overflow: hidden; }
+.wilds-wear span { display: block; height: 100%; }
+.wilds-bagbtn .wk-ico { width: 30px; height: 30px; }
+
+.wilds-inv-wrap { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20, 24, 60, 0.45); pointer-events: auto; }
+.wilds-inv { position: relative; display: flex; gap: 22px; padding: 20px 22px; max-width: min(1000px, 96vw); max-height: 92vh; color: var(--wk-ink); }
+.wilds-inv .wilds-slot { background: linear-gradient(180deg, #c7cde6, #aab2d6); color: var(--wk-white); }
+.wilds-inv .wilds-slot:hover { background: linear-gradient(180deg, #d8ddf0, #bcc4e4); }
+.wilds-inv h3 { margin: 0 0 10px; font-size: 22px; }
+.wilds-x { position: absolute; right: -14px; top: -14px; }
+.wilds-grid { display: grid; grid-template-columns: repeat(9, 52px); gap: 4px; }
+.wilds-grid--hot { margin-top: 12px; padding-top: 12px; border-top: 3px dashed rgba(29, 35, 80, 0.25); }
+.wilds-tip { font-size: 13px; margin: 10px 0 0; max-width: 500px; }
+.wilds-inv-right { width: 360px; display: flex; flex-direction: column; min-height: 0; }
+.wilds-stations { display: flex; gap: 12px; font-size: 13px; margin-bottom: 8px; color: var(--wk-ink-3); }
+.wilds-stations span { display: flex; align-items: center; gap: 4px; }
+.wilds-stations span.is-on { color: var(--wk-leaf-d); font-weight: 700; }
+.wilds-stations .wk-ico { width: 16px; height: 16px; }
+.wilds-recs { overflow-y: auto; max-height: 420px; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; }
+.wilds-rec { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 12px; background: rgba(255, 255, 255, 0.6); border: 2px solid rgba(29, 35, 80, 0.15); }
+.wilds-rec.is-off { opacity: 0.5; }
+.wilds-rec-out { position: relative; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; background: linear-gradient(180deg, #c7cde6, #aab2d6); flex: none; }
+.wilds-rec-mid { flex: 1; min-width: 0; font-size: 14px; }
+.wilds-need { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; margin-top: 2px; }
+.wilds-need span { display: inline-flex; align-items: center; gap: 2px; }
+.wilds-need .is-short { color: var(--wk-berry-d); font-weight: 700; }
+.wilds-at { color: var(--wk-ink-2); }
+.wilds-at .wk-ico { width: 14px; height: 14px; }
+.wilds-palette { display: grid; grid-template-columns: repeat(6, 52px); gap: 4px; overflow-y: auto; max-height: 460px; }
+
+.wilds-dead { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(circle, rgba(120, 20, 50, 0.35), rgba(40, 10, 30, 0.75)); pointer-events: auto; }
+.wilds-dead-card { text-align: center; padding: 24px 32px; color: var(--wk-ink); }
+.wilds-dead-card h2 { margin: 0 0 6px; font-size: 32px; }
+
+.wilds-help { position: absolute; right: 14px; top: 14px; max-width: 320px; font-size: 14px; pointer-events: auto; cursor: pointer; }
+.wilds-help ul { margin: 6px 0; padding-left: 18px; }
+.wilds-help li { margin: 3px 0; }
+
+.wilds-loading { position: absolute; inset: 0; display: grid; place-items: center; background: linear-gradient(180deg, #7ccfff, #c9f0c0); pointer-events: auto; }
+.wilds-loading .wk-plate { font-size: 22px; }
+
+@media (max-width: 760px) {
+    .wilds-slot { width: 42px; height: 42px; }
+    .wilds-item { transform: scale(0.85); }
+    .wilds-inv { flex-direction: column; overflow-y: auto; padding: 14px; }
+    .wilds-grid { grid-template-columns: repeat(9, 38px); }
+    .wilds-inv .wilds-slot { width: 38px; height: 38px; }
+    .wilds-inv-right { width: auto; }
+    .wilds-bottom { bottom: 8px; }
+}
