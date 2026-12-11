@@ -1,4 +1,4 @@
-// Wobble Gum: blow a bubble, sell it for coins, buy bigger flavours, and hop up to the next floating island. Eggs
+// Wobble Gum: blow a bubble, sell it for coins, buy bigger flavors, and hop up to the next floating island. Eggs
 // stand on some islands and hatch pets that multiply your coins and your bubble; five of a kind fuse up a step (plain
 // to shiny, shiny to rainbow, rainbow to cosmic), and pets can be traded; a rebirth starts the climb again with a
 // lasting boost. At the top of World 1, with enough rebirths, a portal opens to World 2: shaped islands, each with its
@@ -16,19 +16,24 @@ import { accountStore } from '../../state/account';
 import {
     AIR_SPEED, CRUMBLE_AFTER, CRUMBLE_BACK, FLAVORS, GUMS, GUST, ISLE, PATH_HINT, PUFF, SPOTS, THICK, W2, W2_REBIRTHS, W2_X, ZONES, bubbleFor, bubbleRadius, canEnterW2, cloudPose,
     cloudsOf, eggPrice, firstOf, firstVisit, frameOf, gustAt, isleAt, jumpArc, jumpHeight, lastOf, pickupValue, readSave, rebirthCoins, rebirthCost, rebirthPuff, rebirthZone,
-    sellValue, short, worldOf, zonePos, type Cloud, type CloudPose, type Save,
+    sellValue, short, worldOf, zonePos, PH_KEEP, type Cloud, type CloudPose, type Save,
 } from './data';
 import { colBox, isleId, isleYaw, onPad, padStrips, stripBox } from './isles';
 import { passable, pushOut, sweep, type Query } from './collide';
 import { gumModel, loadGumModels, placeModel, whenGumModels } from './models';
 import {
     EGGS, FUSE, MAX_EQUIPPED, PETS, RARITY, SLOT_PRICES, TOP_VARIANT, VARIANTS, bestPets, hatchTimes, maxPets, petById, petCode, petMult, petPuff, rank, readCode, rollPet,
-    rollVariant, variantName, type GumPass, type Pet, type PetInst, type Variant,
+    rollVariant, variantName, asVariant, type GumPass, type Pet, type PetInst, type Variant,
 } from './pets';
 import { PetTrail, animatePet, freePet, makePet } from './petMesh';
 import { eggAnchor, gumActions, gumHud, initialHud, resetActions, type ElevMark, type PetsTab, type ShopTab } from './store';
 import { Trader, readTradeMsg } from './trade';
 import { SHOUT_GAP, rateOk } from './gate';
+import { animateCyber, cyberEgg } from './cyberMesh';
+import { PREMIUM_EGGS, premiumEgg, premiumLocked, type PremiumEgg, type PremiumHatch } from '../../../shared/premium';
+import { eventLive } from '../../../shared/events';
+import { eventStore, eventView, serverNow } from '../../state/events';
+import { flushSave, refreshAccount, serverCall, signedIn } from '../../state/server';
 
 /** someone else in the world */
 interface Remote { ch: Character; trail: PetTrail; ball: THREE.Mesh; mat: THREE.MeshStandardMaterial; x: number; y: number; z: number; yaw: number; bubble: number; world: 1 | 2; r: number; seen: number }
@@ -37,7 +42,13 @@ interface Coin { m: THREE.Mesh; x: number; y: number; z: number; zone: number; b
 interface Isle { x: number; y: number; z: number; stall: { x: number; z: number } }
 /** something to stand on: solid only from above */
 interface Plat { s: Solid; y: number }
-interface EggStand { tier: number; zone: number; x: number; y: number; z: number; mesh: THREE.Group }
+/** an egg on its stand (tier: an index into EGGS; -1 for a premium egg's, whose shows don't stay: `temp` ones are
+ *  taken away when the show ends) */
+interface EggStand { tier: number; zone: number; x: number; y: number; z: number; mesh: THREE.Group; temp?: boolean }
+/** a premium egg's stand (shared/premium.ts): on the first island of its world, there only while its event is on */
+interface PremStand { egg: PremiumEgg; zone: number; x: number; y: number; z: number; mesh: THREE.Group; root: THREE.Group }
+/** where a premium stand is on its island (u along the way up, v across): on World 1's square lawn and World 2's first */
+const PREM_SPOT = [-10, 12] as const;
 /** an egg being opened: it rattles, bursts, and the pets hang in the air for a moment */
 interface Hatching {
     t: number; egg: EggStand; items: { inst: PetInst; pet: Pet; isNew: boolean; gone: boolean }[]; best: number; shown: THREE.Group[]; beam: THREE.Mesh | null; burst: boolean;
@@ -89,6 +100,14 @@ export class GumMatch implements Scene {
     /** World 2's islands as drawn: the stand-in shapes until the models come */
     private isleArt = new Map<number, THREE.Group>();
     eggs: EggStand[] = [];
+    private prem: PremStand[] = [];
+    /** the premium stand I'm at, a purchase going through, the shows' eggs (one per premium egg, made once), and the
+     *  shop tab to open again when a premium show ends */
+    private premNear: string | null = null;
+    private premBusy = false;
+    private premShow = new Map<string, THREE.Group>();
+    private premAfter = false;
+    private premT = 0;
     private portal: { x: number; y: number; z: number; mesh: THREE.Group; swirl: THREE.Object3D | null } | null = null;
     private coins: Coin[] = [];
     remotes = new Map<string, Remote>();
@@ -184,6 +203,8 @@ export class GumMatch implements Scene {
         A.tradeToggle = (id) => { this.trader.toggle(id); this.engine?.sound.click(); this.sync(); };
         A.tradeReady = (on) => { this.trader.setReady(on, this.t); this.engine?.sound.click(); this.sync(); };
         A.tradeCancel = () => { if (this.trader.cancel()) this.say('You cancelled the trade'); this.sync(); };
+        A.buyPremium = (egg, n) => this.buyPremium(egg, n);
+        this.offs.push(eventStore.subscribe(() => this.premRefresh()));
     }
 
     // ---------- the Scene ----------
@@ -247,6 +268,7 @@ export class GumMatch implements Scene {
 
     // ---------- the Match ----------
     start(): void {
+        void this.premWaiting();
         const s = this.save;
         this.say(s.top > 0 || s.coins > 0 || s.rebirths > 0 ? `Welcome back to ${ZONES[s.at]!.name}` : 'Hold Click or F to blow a bubble · a bigger bubble jumps higher');
     }
@@ -279,7 +301,34 @@ export class GumMatch implements Scene {
             }
         }
         this.windStreaks();
+        for (const E of PREMIUM_EGGS) this.premStand(E);
     }
+
+    /** a premium egg's stand: a glowing plinth with the egg turning on it and a sign, hidden while its event is off */
+    private premStand(E: PremiumEgg): void {
+        const i = E.world === 1 ? 0 : W2, y = ZONES[i]!.y, [u, v] = PREM_SPOT, L = this.lib, root = new THREE.Group();
+        this.scene.add(root);
+        const dark = L.get('#1b2333', { metal: 0.5, rough: 0.35 }), lit = L.get(E.col, { emissive: E.col, ei: 1.1 }), green = L.get('#40c057', { emissive: '#40c057', ei: 1.2 });
+        const p = isleAt(i, u, v);
+        // square, so it needn't turn with the island
+        for (const [h0, h1, r, m] of [[0, 1.2, 2.4, dark], [1.2, 1.45, 2.1, lit], [1.45, 1.6, 1.7, green]] as const) {
+            const b = new THREE.Mesh(this.boxGeo, m); b.scale.set(r * 2, h1 - h0, r * 2); b.position.set(p.x, y + (h0 + h1) / 2, p.z); b.castShadow = b.receiveShadow = true; root.add(b);
+        }
+        const mesh = new THREE.Group();
+        mesh.add(cyberEgg(E.col, E.col2, L));
+        mesh.position.set(p.x, y + 3.9, p.z);
+        root.add(mesh);
+        // the sign stands behind it, facing the middle of the island
+        const f = isleAt(i, 0, -1), c = isleAt(i, 0, 0), sp = isleAt(i, u, v + 3.6);
+        for (const a of [-3.2, 3.2]) { const q = isleAt(i, u + a, v + 3.6), pole = new THREE.Mesh(this.boxGeo, dark); pole.scale.set(0.5, 8, 0.5); pole.position.set(q.x, y + 4, q.z); root.add(pole); }
+        root.add(this.sign(sp.x, y + 8.4, sp.z, 9, 2.4, E.name.toUpperCase(), `${E.price} WOBUX · PRESS E`, E.col, f.x - c.x, f.z - c.z));
+        root.visible = false;
+        this.prem.push({ egg: E, zone: i, x: p.x, y: y + 3.9, z: p.z, mesh, root });
+    }
+
+    /** whether a premium egg is on sale now (its event is on) */
+    private premLive(E: PremiumEgg): boolean { return eventLive(eventView(E.event), serverNow()); }
+    private premRefresh(): void { for (const P of this.prem) P.root.visible = this.premLive(P.egg); }
 
     /** a box given along the way (u) and across it (v) from island i's middle, `y` up from its lawn */
     private box(i: number, u0: number, y0: number, v0: number, u1: number, y1: number, v1: number, m: Parameters<World['deco']>[6], solid = false): void {
@@ -530,13 +579,14 @@ export class GumMatch implements Scene {
     }
 
     /** a board with words on its front, facing (fx, fz) */
-    private sign(x: number, y: number, z: number, w: number, h: number, text: string, sub: string, bg: string, fx: number, fz: number): void {
+    private sign(x: number, y: number, z: number, w: number, h: number, text: string, sub: string, bg: string, fx: number, fz: number): THREE.Mesh {
         const L = this.lib, tex = L.own(signTex(text, sub, bg));
         const back = L.get(bg, { rough: 0.8 });
         const front = L.own(new THREE.MeshBasicMaterial({ map: tex }));
         const m = new THREE.Mesh(L.own(new THREE.BoxGeometry(w, h, 0.4)), [back, back, back, back, front, back]);
         m.position.set(x, y, z); m.rotation.y = Math.atan2(fx, fz);
         this.scene.add(m);
+        return m;
     }
 
     /** streaks of wind, shown round me while a gust blows */
@@ -689,7 +739,7 @@ export class GumMatch implements Scene {
     private buyFlavor(i: number): void {
         const s = this.save, f = FLAVORS[i];
         if (!f || i !== s.flavor + 1) return;
-        if (i >= W2 && !s.w2) { this.no('World 2\'s flavours come with World 2'); return; }
+        if (i >= W2 && !s.w2) { this.no('World 2\'s flavors come with World 2'); return; }
         if (s.coins < f.price) { this.no(`You need ${short(f.price - s.coins)} more coins`); return; }
         s.coins -= f.price; s.flavor = i; this.fullSaid = false;
         this.paint();
@@ -720,7 +770,7 @@ export class GumMatch implements Scene {
         this.sync();
     }
 
-    /** through the portal: World 2 opens for good, with its first flavour and gum */
+    /** through the portal: World 2 opens for good, with its first flavor and gum */
     private enterW2(): void {
         const s = this.save;
         if (!canEnterW2(s)) {
@@ -738,7 +788,7 @@ export class GumMatch implements Scene {
         this.sync(); this.writeSave(true);
     }
 
-    /** start the climb again: coins, flavour, gum and islands go; pets stay; coins and puffs are boosted for good */
+    /** start the climb again: coins, flavor, gum and islands go; pets stay; coins and puffs are boosted for good */
     private rebirth(): void {
         const s = this.save, w2 = s.w2 === 1, z = rebirthZone(s.rebirths, w2), cost = rebirthCost(s.rebirths, w2);
         if (s.top < z) { this.no(`Reach ${ZONES[z]!.name} to rebirth`); return; }
@@ -941,7 +991,96 @@ export class GumMatch implements Scene {
         for (const g of H.shown) freePet(g);
         if (H.beam) { H.beam.removeFromParent(); (H.beam.material as THREE.Material).dispose(); }
         H.egg.mesh.visible = true; H.egg.mesh.rotation.z = 0; H.egg.mesh.scale.setScalar(1);
+        if (H.egg.temp) H.egg.mesh.removeFromParent();
         gumHud.setState({ hatch: null });
+        // a premium show opened from the shop goes back to it
+        if (this.premAfter && !this.gone) { this.premAfter = false; const st = gumHud.getState(); if (!st.shop && !st.petsOpen) gumHud.setState({ shop: 'premium' }); }
+    }
+
+    // ---------- premium eggs (shared/premium.ts: bought with Wobux, rolled by the server) ----------
+    /** buy and hatch n of a premium egg: null when it went through, else what went wrong */
+    private async buyPremium(id: string, n: number): Promise<string | null> {
+        const s = this.save, E = premiumEgg(id);
+        if (!E || this.gone || this.ctx.watching) return 'That egg isn\'t for sale';
+        if (this.premBusy || this.hatching) return 'Wait for this hatch to finish';
+        if (!signedIn()) return 'Make a free account from the menu to buy premium eggs';
+        if (!E.counts.includes(n)) return `${E.name} isn't sold in that many`;
+        if (!this.premLive(E)) return `${E.name} isn't on sale right now`;
+        const lock = premiumLocked(E, { w2: !!s.w2, top: s.top, rebirths: s.rebirths });
+        if (lock) return lock;
+        if (s.inv.length + n > maxPets(s.slots)) return 'Your pet storage is full · release some, or buy more room (P)';
+        const wobux = accountStore.getState().acct?.wobux ?? 0, cost = E.price * n;
+        if (wobux < cost) return `You need ${(cost - wobux).toLocaleString('en-US')} more Wobux`;
+        this.premBusy = true; gumHud.setState({ premBusy: true });
+        // the server checks the egg's lock against my saved progress: send it first
+        this.writeSave(true); await flushSave();
+        const r = await serverCall('gegg', { egg: id, n });
+        this.premBusy = false;
+        if (this.gone) return null;   // the pets wait on the server; the next visit takes them
+        gumHud.setState({ premBusy: false });
+        if (!r.ok) { this.no(r.e); return r.e; }
+        void refreshAccount();
+        this.premDeliver(r.pets, E);
+        return null;
+    }
+
+    /** premium pets from an earlier visit that never got into the save (a page closed mid-hatch) */
+    private async premWaiting(): Promise<void> {
+        if (!signedIn() || this.ctx.watching) return;
+        const r = await serverCall('gwait', {});
+        if (r.ok && r.pets.length && !this.gone) this.premDeliver(r.pets, null);
+    }
+
+    /** put premium hatches in my save (once each), tell the server, and (bought just now) put on the show */
+    private premDeliver(list: PremiumHatch[], E: PremiumEgg | null): void {
+        const s = this.save, bin = this.has('gum_trash') ? s.trash : [];
+        const already = list.filter((h) => s.ph.includes(h.id)).map((h) => h.id);
+        const fresh = list.filter((h) => !s.ph.includes(h.id) && petById(h.k));
+        // ones bought just now were checked for room; ones from before wait while storage is full
+        const take = E ? fresh : fresh.slice(0, Math.max(0, maxPets(s.slots) - s.inv.length));
+        const items: Hatching['items'] = [];
+        let best = 0, binned = 0;
+        for (const h of take) {
+            const pet = petById(h.k)!, v = asVariant(h.s), isNew = !s.seen.includes(pet.id);
+            const gone = !v && pet.rarity !== 'secret' && bin.includes(pet.id);
+            const inst: PetInst = gone ? { id: 0, k: pet.id, s: v } : this.addPet(pet.id, v);
+            if (gone) { binned++; if (!s.seen.includes(pet.id)) s.seen.push(pet.id); }
+            s.ph.push(h.id); s.rolls++;
+            items.push({ inst, pet, isNew, gone });
+            const b = items[best]!, i = items.length - 1;
+            if ((b.gone && !gone) || (!gone && (rank(pet.rarity) > rank(b.pet.rarity) || (rank(pet.rarity) === rank(b.pet.rarity) && inst.s > b.inst.s)))) best = i;
+        }
+        s.ph = s.ph.slice(-PH_KEEP);
+        s.eq = bestPets(s.inv);
+        this.dirty = true;
+        const wait = fresh.length - take.length;
+        gumHud.setState({ premWait: wait });
+        if (wait) this.no(`${wait} premium pet${wait > 1 ? 's wait' : ' waits'} for room · release some, or buy more room (P)`);
+        this.petsChanged(); this.writeSave(true);
+        // once the save with them is on the server, they stop waiting there
+        const got = [...already, ...take.map((h) => h.id)];
+        if (got.length) void flushSave().then(() => serverCall('ggot', { ids: got }));
+        if (!items.length) return;
+        if (binned) this.say(`${binned} thrown away (Auto Pet Delete)`);
+        if (!E) { this.say(`${take.length} premium pet${take.length > 1 ? 's' : ''} from your last visit ${take.length > 1 ? 'are' : 'is'} in your pets`); return; }
+        // the show: at the stand if I'm at it, else an egg in front of me
+        const P = this.prem.find((q) => q.egg.id === E.id && this.premNear === E.id);
+        let egg: EggStand;
+        if (P) egg = { tier: -1, zone: P.zone, x: P.x, y: P.y, z: P.z, mesh: P.mesh };
+        else {
+            let g = this.premShow.get(E.id);
+            if (!g) { g = new THREE.Group(); g.add(cyberEgg(E.col, E.col2, this.lib)); this.premShow.set(E.id, g); }
+            const yaw = this.me.yaw, x = this.me.x + Math.sin(yaw) * 7, z = this.me.z + Math.cos(yaw) * 7, y = this.me.y + 3.4;
+            g.position.set(x, y, z); g.visible = true; g.rotation.set(0, 0, 0); g.scale.setScalar(1);
+            this.scene.add(g);
+            egg = { tier: -1, zone: s.at, x, y, z, mesh: g, temp: true };
+        }
+        this.premAfter = gumHud.getState().shop === 'premium';
+        gumHud.setState({ shop: null });
+        const T = hatchTimes(this.has('gum_fast')), snd = this.engine?.sound;
+        this.hatching = { t: 0, egg, items, best, shown: [], beam: null, burst: false, burstAt: T.burst, hold: T.hold };
+        this.sync();
+        if (snd) { for (let i = 0; i < 6; i++) snd.noise(0.05, 0.05, 700 + i * 180, 3, i * T.burst / 7); snd.tone(200, T.burst * 0.55, 'sawtooth', 0.03, 900, T.burst / 3); }
     }
 
     // ---------- trading (the protocol is in trade.ts) ----------
@@ -979,15 +1118,15 @@ export class GumMatch implements Scene {
         return [
             { id: 'coins', label: 'Lots of coins', hint: 'Adds a lot of coins for where you are', act: () => { this.earn(rebirthCost(s.rebirths + 3, true)); done('Coins!'); } },
             {
-                id: 'gear', label: 'Best flavour and gum', hint: 'The best of the world you are in',
+                id: 'gear', label: 'Best flavor and gum', hint: 'The best of the world you are in',
                 act: () => {
                     const top = s.w2 ? FLAVORS.length - 1 : W2 - 1;
                     s.flavor = top; s.gum = top; this.fullSaid = false;
                     this.paint(); this.setArc();
-                    done('The best flavour and gum');
+                    done('The best flavor and gum');
                 },
             },
-            { id: 'fill', label: 'Fill my bubble', hint: 'Blows my bubble up to the flavour\'s limit at once', act: () => { this.fillBubble(); done('Bubble full'); } },
+            { id: 'fill', label: 'Fill my bubble', hint: 'Blows my bubble up to the flavor\'s limit at once', act: () => { this.fillBubble(); done('Bubble full'); } },
             { id: 'full', label: 'Bubble always full', hint: 'My bubble refills by itself, even after selling it', on: () => this.cheatFull, act: () => { this.cheatFull = !this.cheatFull; } },
             { id: 'isles', label: 'Unlock every island', hint: 'Every island opens for warping (no first-visit coins)', act: () => { s.top = last; done('Every island is open'); } },
             { id: 'top', label: 'Warp to the top island', hint: `Opens and goes to ${ZONES[last]!.name}`, act: () => { s.top = last; this.warp(last); done(ZONES[last]!.name); } },
@@ -1114,6 +1253,10 @@ export class GumMatch implements Scene {
         const near = onIsle && Math.hypot(me.x - home.stall.x, me.z - home.stall.z) < SELL_R;
         let egg: EggStand | null = null;
         for (const e of this.eggs) if (e.zone === s.at && onIsle && Math.hypot(me.x - e.x, me.z - e.z) < EGG_R) egg = e;
+        let pn: string | null = null;
+        for (const P of this.prem) if (P.root.visible && P.zone === s.at && onIsle && Math.hypot(me.x - P.x, me.z - P.z) < EGG_R) pn = P.egg.id;
+        if (pn !== this.premNear) { this.premNear = pn; gumHud.setState({ premNear: pn }); }
+        if ((this.premT -= dt) <= 0) { this.premT = 1; this.premRefresh(); }
         if (near !== this.near || egg !== this.nearEgg) {
             this.near = near; this.nearEgg = egg;
             if (!egg && this.auto) { this.auto = false; this.say('Auto Summon off'); }
@@ -1131,7 +1274,8 @@ export class GumMatch implements Scene {
             else if (inp.pressed('use') || (this.useT > 0.45 && s.coins >= price)) this.hatch(1);
             else if (inp.pressed('gOpen3')) this.hatch(3);
             else if (inp.pressed('gOpen10')) this.hatch(10);
-        } else if (near && inp.pressed('use')) this.sell();
+        } else if (pn && !menu && inp.pressed('use')) this.openShop('premium');
+        else if (near && inp.pressed('use')) this.sell();
 
         // coins
         for (const c of this.coins) {
@@ -1187,6 +1331,8 @@ export class GumMatch implements Scene {
         }
         for (const c of this.coins) if (c.m.visible) { c.m.rotation.y += dt * 2.4; c.m.position.y = c.y + 2.4 + Math.sin(this.t * 2 + c.x) * 0.3; }
         for (const e of this.eggs) if (e !== this.hatching?.egg) { e.mesh.position.y = e.y + Math.sin(this.t * 1.6 + e.x) * 0.25; e.mesh.rotation.y += dt * 0.5; }
+        for (const P of this.prem) if (P.root.visible && P.mesh !== this.hatching?.egg.mesh) { P.mesh.position.y = P.y + Math.sin(this.t * 1.6) * 0.3; P.mesh.rotation.y += dt * 0.5; animateCyber(P.mesh, this.t); }
+        if (this.hatching?.egg.temp) animateCyber(this.hatching.egg.mesh, this.t);
         if (this.portal?.swirl) this.portal.swirl.rotation.z += dt * 1.4;
         this.updateWind(dt, feet);
         this.fx?.update(dt);
@@ -1318,6 +1464,8 @@ export class GumMatch implements Scene {
         if (this.me) { this.ball.removeFromParent(); this.ballMat.dispose(); this.me.dispose(); }
         this.trail.dispose();
         for (const e of this.eggs) e.mesh.removeFromParent();
+        for (const P of this.prem) P.root.removeFromParent();
+        for (const g of this.premShow.values()) g.removeFromParent();
         for (const co of this.courses) co.mesh.removeFromParent();
         for (const a of this.isleArt.values()) a.removeFromParent();
         this.portal?.mesh.removeFromParent();

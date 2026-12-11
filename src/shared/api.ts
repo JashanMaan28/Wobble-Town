@@ -6,6 +6,8 @@ import type { Risk } from './casino/plinko';
 import type { RewardView } from './reward';
 import type { DailyView, Payout } from './challenges';
 import { GAME_IDS } from './games';
+import type { EventView } from './events';
+import type { PremiumHatch } from './premium';
 
 export const USER_RE = /^[A-Za-z0-9_]{3,16}$/;
 /** saved progress: a flat map of key -> JSON text, like localStorage. Keys must match this. */
@@ -110,6 +112,14 @@ export interface Api {
     buy: { req: { tok: string; item: string }; res: { acct: AccountView } };
     /** my daily login reward: where the streak stands, or (claim) collect today's: `got` Wobux and the account afterwards */
     reward: { req: { tok: string; claim?: boolean }; res: { v: RewardView; got: number; acct?: AccountView } };
+    /** every timed event's window (shared/events.ts), and the server's clock */
+    events: { req: {}; res: { list: EventView[]; now: number } };
+    /** buy and hatch `n` of a Wobble Gum premium egg (shared/premium.ts): the server rolls the pets */
+    gegg: { req: { tok: string; egg: string; n: number }; res: { pets: PremiumHatch[]; wobux: number } };
+    /** premium pets the game hasn't saved yet */
+    gwait: { req: { tok: string }; res: { pets: PremiumHatch[] } };
+    /** the game has saved these premium pets */
+    ggot: { req: { tok: string; ids: number[] }; res: {} };
     czx: { req: { tok: string; dir: 'in' | 'out'; n: number }; res: { v: CasinoView } };
     /** one spin of slot machine `m`: the server picks the stops */
     czslot: { req: { tok: string; m: number; bet: number }; res: { stops: number[]; pay: number; v: CasinoView } };

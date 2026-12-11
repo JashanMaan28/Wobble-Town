@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    EGGS, FUSE, LUCK, PETS, RARITY, RARITY_ORDER, SECRET, SECRETS, SHINY_BONUS, SHINY_CHANCE, TOP_VARIANT, VARIANTS, asVariant, bestPets, chances, eggPets, fusable, instBubble, instCoins, maxPets, multText,
+    EGGS, FUSE, LUCK, PETS, PREMIUM_PETS, premiumPets, RARITY, RARITY_ORDER, SECRET, SECRETS, SHINY_BONUS, SHINY_CHANCE, TOP_VARIANT, VARIANTS, asVariant, bestPets, chances, eggPets, fusable, instBubble, instCoins, maxPets, multText,
     oneIn, pct, petCode, petMult, petPuff, readCode, rollPet, rollVariant, variantName, variantOdds, type PetInst,
 } from './pets';
 
@@ -22,7 +22,7 @@ describe('wobble gum pets', () => {
     it('every egg has one pet of every rarity, and ids are unique', () => {
         for (let t = 0; t < EGGS.length; t++) for (const k of RARITY_ORDER) if (k !== 'secret') expect(PETS.filter((p) => p.tier === t && p.rarity === k).length, `${t} ${k}`).toBe(1);
         expect(new Set(PETS.map((p) => p.id)).size).toBe(PETS.length);
-        expect(PETS.length).toBe(EGGS.length * 6 + SECRETS.length);
+        expect(PETS.length).toBe(EGGS.length * 6 + SECRETS.length + PREMIUM_PETS.length);
         for (let t = 0; t < EGGS.length; t++) expect(eggPets(t).map((p) => p.rarity)).toEqual(['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic']);
     });
 
@@ -45,7 +45,8 @@ describe('wobble gum pets', () => {
     });
 
     it('the secret is the best pet, and later eggs give better pets', () => {
-        for (const S of SECRETS) for (const p of PETS) if (p.world === S.world && p !== S) expect(S.coins).toBeGreaterThan(p.coins * SHINY_BONUS);
+        // (the premium eggs' pets are meant to beat the normal eggs': see below)
+        for (const S of SECRETS) for (const p of PETS) if (p.world === S.world && p !== S && !p.premium) expect(S.coins).toBeGreaterThan(p.coins * SHINY_BONUS);
         for (let t = 1; t < EGGS.length; t++) {
             expect(EGGS[t]!.zone).toBeGreaterThan(EGGS[t - 1]!.zone);
             expect(EGGS[t]!.scale).toBeGreaterThan(EGGS[t - 1]!.scale);
@@ -135,5 +136,28 @@ describe('wobble gum pets', () => {
         expect(maxPets(0)).toBe(30);
         expect(maxPets(2)).toBe(50);
         expect(maxPets(99)).toBe(130);
+    });
+
+    describe('premium eggs', () => {
+        const best = (world: number, rarity: string, premium: boolean): number => Math.max(...PETS.filter((p) => p.world === world && p.rarity === rarity && !!p.premium === premium).map((p) => p.coins));
+        it('each has one pet of every rarity from uncommon up, with new ids', () => {
+            for (const egg of ['cyber1', 'cyber2']) expect(premiumPets(egg).map((p) => p.rarity)).toEqual(['uncommon', 'rare', 'epic', 'legendary', 'mythic', 'secret']);
+        });
+        it('beat the best normal pet of the same rarity in their world, by a little', () => {
+            for (const w of [1, 2]) for (const r of ['uncommon', 'rare', 'epic', 'legendary', 'mythic']) {
+                const n = best(w, r, false), p = best(w, r, true);
+                expect(p, `world ${w} ${r}`).toBeGreaterThan(n);
+                expect(p, `world ${w} ${r}`).toBeLessThan(n * 1.5);
+            }
+        });
+        it('their secrets are the best pets in the game: World 2\'s first, then World 1\'s', () => {
+            const [w1, w2] = [premiumPets('cyber1').at(-1)!, premiumPets('cyber2').at(-1)!];
+            for (const p of PETS) if (p !== w2) expect(w2.coins, p.id).toBeGreaterThan(p.coins);
+            for (const p of PETS) if (p !== w1 && p !== w2) expect(w1.coins, p.id).toBeGreaterThan(p.coins);
+            for (const p of [w1, w2]) expect(p.bubble).toBeLessThan(p.coins);
+        });
+        it('the shared tables agree with these', () => {
+            expect(VARIANTS.slice(1).map((v) => v.p)).toEqual([1 / 100, 1 / 2500, 1 / 100000]);
+        });
     });
 });

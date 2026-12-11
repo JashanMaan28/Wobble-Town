@@ -1,9 +1,9 @@
-// Wobble Gum's numbers: the islands of both worlds, the way up between them, the flavours, the gum, rebirths, and how
+// Wobble Gum's numbers: the islands of both worlds, the way up between them, the flavors, the gum, rebirths, and how
 // high a bubble carries you. Pure tables and formulas (no three.js, no DOM), so the tests can check the game can be
 // finished, and how long it takes (balance.test.ts plays it through).
 //
 // The islands are numbered across both worlds: World 1 is islands 0 to 13, World 2 is 14 to 23. World 2 is far off to
-// the side (W2_X), opens at the top of World 1 once you have W2_REBIRTHS rebirths, and has its own flavours and gum
+// the side (W2_X), opens at the top of World 1 once you have W2_REBIRTHS rebirths, and has its own flavors and gum
 // that carry on from World 1's. Its islands are each a different shape (their pads, below), and the way up from each
 // is a different kind of course: bobbing shells, clouds that blink out, bounce pads, wind, and so on (PathKind).
 
@@ -39,7 +39,7 @@ export function jumpArc(bubble: number, world: 1 | 2 = 1, lift = 1): { v: number
     return { v: 2 * h / t, g: 2 * h / (t * t), h };
 }
 
-// ---------- flavours and gum ----------
+// ---------- flavors and gum ----------
 export interface Flavor { name: string; cap: number; price: number; col: string }
 export interface Gum { name: string; power: number; price: number }
 
@@ -57,7 +57,7 @@ const POWERS = [
 ];
 /** round to two figures: 6075000 -> 6100000 */
 export const nice = (n: number): number => { const m = Math.pow(10, Math.max(0, Math.floor(Math.log10(n)) - 1)); return Math.round(n / m) * m; };
-/** what one full bubble sells for on island i with flavour i: the yardstick every price is set by */
+/** what one full bubble sells for on island i with flavor i: the yardstick every price is set by */
 export const sale = (i: number): number => CAPS[i]! * MULTS[i]!;
 /** the boost from pets and rebirths a player should have by island i: every price expects it, so a better boost
  *  makes the game quicker, but no boost can make it trivial */
@@ -65,7 +65,7 @@ export const CURVE = 1.45;
 export const curve = (i: number): number => Math.pow(CURVE, i);
 /** what `bubbles` full bubbles on island i come to, for a player on the curve */
 const worth = (bubbles: number, i: number): number => nice(bubbles * curve(i) * sale(i));
-/** full bubbles sold (on the curve) that buy the next flavour, and the next gum */
+/** full bubbles sold (on the curve) that buy the next flavor, and the next gum */
 const FLAVOR_BUBBLES = 22, GUM_BUBBLES = 11;
 
 const FLAVOR_LOOK: [string, string][] = [
@@ -75,7 +75,7 @@ const FLAVOR_LOOK: [string, string][] = [
     ['Sea Foam', '#7fe8e0'], ['Thunder Sour', '#ffe14d'], ['Toadstool Berry', '#e8504f'], ['Glacier Mint', '#bfefff'], ['Gale Grape', '#9b8cff'],
     ['Tick-Tock Toffee', '#d9a066'], ['Moon Cheese', '#fff1a8'], ['Prism Pop', '#ff9df0'], ['Nebula Nectar', '#8a5cff'], ['Core Fusion', '#ff3df0'],
 ];
-/** a flavour is how big a bubble you can blow. World 2's first comes free with the way in (so it has no price). */
+/** a flavor is how big a bubble you can blow. World 2's first comes free with the way in (so it has no price). */
 export const FLAVORS: readonly Flavor[] = FLAVOR_LOOK.map(([name, col], i) => ({ name, col, cap: CAPS[i]!, price: i && i !== W2 ? worth(FLAVOR_BUBBLES, i - 1) : 0 }));
 
 const GUM_NAMES = [
@@ -200,7 +200,7 @@ export const ISLE = 22;
 export const THICK = 5;
 const SQUARE: Pad[] = [{ pts: rect(-ISLE, -ISLE, ISLE, ISLE), y: 0, depth: THICK }];
 
-/** each hop up is what four fifths of that island's flavour can lift, so a nearly full bubble is enough */
+/** each hop up is what four fifths of that island's flavor can lift, so a nearly full bubble is enough */
 const hopRise = (i: number): number => Math.floor((jumpHeight(CAPS[i]! * 0.8, worldOf(i)) - 2.5) / 1.04);
 const hopsOf = (i: number, path: PathKind): number => path === 'bounce' ? 3 : i >= W2 ? 6 : 5 + Math.min(3, Math.floor(i / 3));
 
@@ -350,11 +350,15 @@ export interface Save {
     earned: number; told: { eggs: number; coins: number; reb: number };
     /** pet kinds the auto-delete pass throws away as they hatch */
     trash: string[];
+    /** the premium hatches (their server ids) already in this save, so one is never added twice */
+    ph: number[];
 }
 export const newSave = (): Save => ({
     coins: 0, bubble: 0, flavor: 0, gum: 0, top: 0, at: 0, inv: [], eq: [], seen: [], rolls: 0, next: 1, slots: 0, rebirths: 0, w2: 0,
-    earned: 0, told: { eggs: 0, coins: 0, reb: 0 }, trash: [],
+    earned: 0, told: { eggs: 0, coins: 0, reb: 0 }, trash: [], ph: [],
 });
+/** how many premium hatch ids a save remembers (the server stops offering one once the game says it has it) */
+export const PH_KEEP = 300;
 
 const int = (v: unknown, max: number): number => typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0;
 /** read a save, whatever state it's in (older saves kept pets as counts of each kind) */
@@ -380,6 +384,7 @@ export function readSave(text: string | null): Save {
         // the leaderboards start from what a save already had, so an old save isn't counted twice
         s.told = o.told ? { eggs: Math.min(s.rolls, int(told.eggs, 1e12)), coins: Math.min(s.earned, int(told.coins, 1e30)), reb: Math.min(s.rebirths, int(told.reb, 1e6)) } : { eggs: 0, coins: 0, reb: 0 };
         if (Array.isArray(o.trash)) s.trash = [...new Set(o.trash.filter((k): k is string => typeof k === 'string' && !!petById(k) && petById(k)!.rarity !== 'secret'))].slice(0, 80);
+        if (Array.isArray(o.ph)) s.ph = [...new Set(o.ph.filter((n): n is number => Number.isSafeInteger(n) && n > 0))].slice(-PH_KEEP);
         const ids = new Set<number>();
         const add = (k: string, v: Variant, id = 0): void => {
             if (!petById(k) || s.inv.length >= 500) return;

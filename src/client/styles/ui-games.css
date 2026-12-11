@@ -14,6 +14,25 @@
 .gmcard__lock .wk-ico { width: 64px; height: 64px; }
 .gmcard.soon .wk-gamecard.is-on { filter: grayscale(0.6); }
 .wk-gamecard__badge--live .wt-livedot { width: 9px; height: 9px; }
+/* a timed event (shared/events.ts): a glowing ribbon across the card's corner, and a strip in the game's panel */
+.gmcard__event { position: absolute; top: 42px; left: -6px; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 4px); padding: 3px 9px 4px 7px;
+    font: 400 14px/1 var(--wk-font-d); letter-spacing: 0.5px; color: var(--ev-ink); white-space: nowrap; overflow: hidden;
+    background: linear-gradient(180deg, var(--ev-bg), var(--ev-bg2)); border: 3px solid var(--wk-ink); border-left: 0; border-radius: 0 var(--wk-r-pill) var(--wk-r-pill) 0;
+    box-shadow: 0 3px 0 var(--wk-ink), 0 0 12px 1px var(--ev-glow); text-shadow: 0 0 6px var(--ev-glow); animation: gs-ev-glow 2.4s ease-in-out infinite; }
+.gmcard__event .wk-ico { width: 15px; height: 15px; flex: none; }
+.gmcard__event em { font-style: normal; opacity: 0.8; margin-left: 3px; }
+@keyframes gs-ev-glow { 50% { box-shadow: 0 3px 0 var(--wk-ink), 0 0 20px 4px var(--ev-glow); } }
+.gs-event { display: flex; align-items: center; gap: 10px; margin: 12px 0 2px; padding: 8px 10px; color: var(--ev-ink); border: 3px solid var(--wk-ink); border-radius: 14px;
+    background: repeating-linear-gradient(90deg, transparent 0 15px, color-mix(in srgb, var(--ev-glow) 14%, transparent) 15px 16px), linear-gradient(180deg, var(--ev-bg), var(--ev-bg2));
+    box-shadow: 0 3px 0 var(--wk-ink), 0 0 14px 1px color-mix(in srgb, var(--ev-glow) 60%, transparent); }
+.gs-event__ico { flex: none; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: color-mix(in srgb, var(--ev-glow) 25%, transparent); }
+.gs-event__ico .wk-ico { width: 22px; height: 22px; filter: drop-shadow(0 0 4px var(--ev-glow)); }
+.gs-event__txt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.gs-event__txt b { font: 400 18px/1.05 var(--wk-font-d); letter-spacing: 0.5px; text-shadow: 0 0 6px var(--ev-glow); }
+.gs-event__txt span { font-size: 13px; opacity: 0.85; }
+.gs-event__left { flex: none; display: inline-flex; align-items: center; gap: 4px; font: 400 15px/1 var(--wk-font-d); white-space: nowrap; }
+.gs-event__left .wk-ico { width: 16px; height: 16px; }
+@media (prefers-reduced-motion: reduce) { .gmcard__event { animation: none; } }
 /* the panel about the picked game */
 .gs-side { position: sticky; top: 8px; margin-right: 6px; animation: wk-pop-in var(--wk-smooth) var(--wk-pop) both; }
 .gs-side__head { display: flex; align-items: center; gap: 12px; }
@@ -166,6 +185,8 @@
     .gmcard .wk-gamecard__name { font-size: 20px; }
     .gs-side { position: sticky; top: auto; bottom: 0; z-index: 2; margin: 30px -4px 0; padding: 40px 14px 12px; border-radius: 22px 22px 18px 18px; }
     .gs-side__blurb { display: none; }
+    .gs-event { margin-top: 8px; padding: 6px 8px; } .gs-event__txt span { display: none; }
+    .gmcard__event { top: 34px; font-size: 12px; } .gmcard__event em { display: none; }
     .gs-side__icon { width: 48px; height: 48px; } .gs-side__icon .wk-ico { width: 30px; height: 30px; }
     .gs-side__name { font-size: 20px; }
     .gs-side__go { flex-direction: row; flex-wrap: wrap; align-items: center; margin-top: 10px; gap: 8px; }
