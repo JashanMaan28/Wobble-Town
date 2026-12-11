@@ -183,12 +183,20 @@ describe('what other players may ask', () => {
         expect(g.settled('a', 0)).toBe(false);
         g.seen('a', 0, 10, 30, 10);
         g.seen('a', 100, 11, 30, 10);
-        g.seen('a', 1100, 26, 0, 10);
-        expect(g.settled('a', 1100)).toBe(true);
+        g.seen('a', 300, 15, 20, 10);
+        expect(g.settled('a', 300)).toBe(true);
         g.seen('a', 1200, 120, 30, 120);
         expect(g.settled('a', 1300)).toBe(false);
         expect(g.settled('a', 1200 + JUMP_BAN)).toBe(true);
         g.drop('a');
         expect(g.settled('a', 5000)).toBe(false);
+        // many small steps sent at once add up: no creeping across the island a packet at a time
+        g.seen('b', 0, 10, 30, 10);
+        for (let n = 1; n <= 30; n++) g.seen('b', 3000 + n, 10 + n, 30, 10);
+        expect(g.settled('b', 3100)).toBe(false);
+        // an honest sprint-flyer sending 20 a second is never stopped
+        g.seen('c', 0, 10, 30, 10);
+        for (let n = 1; n <= 100; n++) g.seen('c', n * 50, 10 + n * 0.99, 30, 10);
+        expect(g.settled('c', 5000)).toBe(true);
     });
 });

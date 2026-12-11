@@ -30,7 +30,7 @@ import { animMob, disposeLook, heldMesh, mobLook, type MobLook } from './looks';
 import { makeIcons, type IconSheet } from './icons';
 import { ViewModel } from './viewmodel';
 import { decodeM, decodeP, encodeM, encodeP, encodeW, isW, type PState } from './net';
-import { Buckets, EDIT_BURST, EDIT_RATE, HIT_BURST, HIT_RATE, HIT_REACH, HI_GAP, MAX_HIT, MoveGuard, editOk } from './guard';
+import { Buckets, EDIT_BURST, EDIT_RATE, HIT_BURST, HIT_RATE, HIT_REACH, HI_GAP, MAX_HIT, MoveGuard, STATE_BURST, STATE_RATE, editOk } from './guard';
 import { clearActions, patchHud, resetWildsHud, wildsActions, wildsLive, wildsStore, type RecipeView, type SlotView } from './store';
 
 const V = THREE.Vector3;
@@ -147,6 +147,9 @@ export class WildsMatch implements Scene {
     private hits = new Buckets(HIT_BURST, HIT_RATE);
     private hiAt = new Map<string, number>();
     private moves = new MoveGuard();
+    private states = new Buckets(STATE_BURST, STATE_RATE);
+    /** when I last sent where I am (game time, s) */
+    private sentP = -1;
     // effects
     private bits: Bit[] = [];
     private bitGeos = new Map<number, THREE.BufferGeometry>();
@@ -375,7 +378,7 @@ export class WildsMatch implements Scene {
     private onMessage(from: string, d: Json | Uint8Array): void {
         if (this.disposed) return;
         if (d instanceof Uint8Array) {
-            if (d[0] === 0xd1) { const s = decodeP(d); if (s) this.gotPlayer(from, s); }
+            if (d[0] === 0xd1) { if (!this.states.take(from, performance.now())) return; const s = decodeP(d); if (s) this.gotPlayer(from, s); }
             else if (d[0] === 0xd2) { if (from === this.ctx.simId() && !this.isSim()) { const l = decodeM(d); if (l) this.gotMobs(l); } }
             else if (isW(d) && from === this.ctx.simId() && this.ready) { applyDiff(d.subarray(1), this.grid); }
             return;
@@ -465,7 +468,8 @@ export class WildsMatch implements Scene {
         else if (!this.dead) this.myStep(dt);
         this.creatureStep(dt);
         this.sendEdits();
-        if (this.online && !this.watching && this.stepN % 4 === 0) {
+        if (this.online && !this.watching && this.time - this.sentP >= 0.05) {
+            this.sentP = this.time;
             const p = this.me.pos;
             this.ctx.mesh!.send(encodeP({ x: p.x, y: p.y, z: p.z, yaw: this.yaw, pitch: this.pitch, held: this.heldId(), sneak: this.sneaking(), swing: this.swinging > 0, fly: this.flying }), { reliable: false });
         }
