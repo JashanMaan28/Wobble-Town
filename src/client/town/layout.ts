@@ -38,6 +38,8 @@ export const SPOTS = {
     gum: { x: 62, z: 160 },
     /** the torii gate and pagoda in the plaza's north-east garden: the way into Wobble Defense */
     defense: { x: 63, z: 95 },
+    /** Wobble Wilds' blocky hill, where the Wings hangar stood at the airfield (its sign faces west) */
+    wilds: { x: 195, z: 235 },
     /** the Community Center in the middle of the shop row (its doors open south, onto the promenade) */
     community: { x: 0, z: -38 },
 } as const;
