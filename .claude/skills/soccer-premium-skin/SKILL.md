@@ -25,7 +25,7 @@ server swapping an unowned skin for Classic (`stripPick` in `world.ts`), and its
 
 If the user hasn't fixed the details, ask about them in one AskUserQuestion: the concept and its signature details,
 the tier and price, and anything else that isn't obvious. The Kraken is Epic at 5,000 Wobux. Use the same ladder for
-the others: Rare 2,500, Epic 5,000, Legendary 10,000. When a skin is based on something in the repo (a tower
+the others: Rare 2,500, Epic 5,000, Legendary 10,000. Mr. Sigma (Legendary, 100,000) is a one-off showpiece price. When a skin is based on something in the repo (a tower
 defense unit, a town character), read its source and docs first, and build the design from its real details.
 
 A premium skin should have:

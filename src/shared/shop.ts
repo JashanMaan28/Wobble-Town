@@ -68,7 +68,8 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
         ['gum_fast', 'Fast Summon', 1000], ['gum_x10', 'Summon 10x', 1000], ['gum_luck', 'Extra Luck', 1000], ['gum_trash', 'Auto Pet Delete', 1000], ['gum_auto', 'Auto Summon', 1000],
     ]),
     // ---- Wobble Soccer premium skins (the id is the skin's id: games/soccer/cosmetics, rigs in games/soccer/premium) ----
-    ...T('soccerskin', 'epic', [['soccer_kraken', 'Kraken', 5000], ['soccer_sigma', 'Mr. Sigma', 5000]]),
+    ...T('soccerskin', 'legendary', [['soccer_sigma', 'Mr. Sigma', 100000]]),
+    ...T('soccerskin', 'epic', [['soccer_kraken', 'Kraken', 5000]]),
 ];
 
 export const SHOP: ReadonlyMap<string, ShopItem> = new Map(SHOP_ITEMS.map((i) => [i.id, i]));

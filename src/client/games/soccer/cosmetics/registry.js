@@ -6025,7 +6025,7 @@ Cosmetics.define({ pack: 'skin-premium', category: 'skin', author: 'core' }, (u)
             // of the real Mr. Sigma (used with his signed permission): his face on top of the blob (no cartoon eye),
             // in a royal blue and orange polo, with his chalk-tipped pointer. His jumps are graphed in chalk
             // (premium/sigma.ts). The face is public/art/soccer/premium/sigma-face.webp, cut out of the photo.
-            id: 'soccer_sigma', name: 'Mr. Sigma', rarity: 'epic', anim: true, eyes: false, tags: ['premium', 'teacher', 'math', 'defense', 'photo'],
+            id: 'soccer_sigma', name: 'Mr. Sigma', rarity: 'legendary', anim: true, eyes: false, tags: ['premium', 'teacher', 'math', 'defense', 'photo'],
             desc: 'The Function Teacher himself. Every jump is a lesson, graphed in chalk.',
             fill: (g, c) => u.linear(g, -c.r, 0, c.r, 0, ['#1d4fc4', '#0b36a8', '#062a86']),
             draw(g, c) {
