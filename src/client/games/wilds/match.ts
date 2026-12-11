@@ -30,7 +30,7 @@ import { animMob, disposeLook, heldMesh, mobLook, type MobLook } from './looks';
 import { makeIcons, type IconSheet } from './icons';
 import { ViewModel } from './viewmodel';
 import { decodeM, decodeP, encodeM, encodeP, encodeW, isW, type PState } from './net';
-import { Buckets, EDIT_BURST, EDIT_RATE, HIT_BURST, HIT_RATE, HIT_REACH, HI_GAP, MAX_HIT, editOk } from './guard';
+import { Buckets, EDIT_BURST, EDIT_RATE, HIT_BURST, HIT_RATE, HIT_REACH, HI_GAP, MAX_HIT, MoveGuard, editOk } from './guard';
 import { clearActions, patchHud, resetWildsHud, wildsActions, wildsLive, wildsStore, type RecipeView, type SlotView } from './store';
 
 const V = THREE.Vector3;
@@ -146,6 +146,7 @@ export class WildsMatch implements Scene {
     private edits = new Buckets(EDIT_BURST, EDIT_RATE);
     private hits = new Buckets(HIT_BURST, HIT_RATE);
     private hiAt = new Map<string, number>();
+    private moves = new MoveGuard();
     // effects
     private bits: Bit[] = [];
     private bitGeos = new Map<number, THREE.BufferGeometry>();
@@ -365,7 +366,7 @@ export class WildsMatch implements Scene {
     exit(): void { this.cleanup(); }
 
     // ---------- the network ----------
-    onPeerLeft(id: string): void { const r = this.remotes.get(id); if (r) { this.dropRemote(r); this.remotes.delete(id); } }
+    onPeerLeft(id: string): void { this.moves.drop(id); const r = this.remotes.get(id); if (r) { this.dropRemote(r); this.remotes.delete(id); } }
     onSimChange(_sim: string, mine: boolean): void { if (mine) this.toast('You keep the wilds running now'); }
     onWatcher(id: string): void { if (this.ready && this.isSim()) this.sendWorld(id); }
 
@@ -382,6 +383,8 @@ export class WildsMatch implements Scene {
         if (!d || typeof d !== 'object' || Array.isArray(d)) return;
         const m = d as Record<string, Json>;
         const now = performance.now(), at = this.remotes.get(from)?.st ?? null;
+        // a watcher changes nothing, and nor does anyone who just moved faster than anyone can (their position can't be trusted)
+        if ((m.t === 'b' || m.t === 'hit') && (this.ctx.watchers().includes(from) || !this.moves.settled(from, now))) return;
         if (m.t === 'b' && Array.isArray(m.l) && this.ready) {
             // only cells within reach of where we see them, only so many a second
             const l = (m.l as Json[]).slice(0, EDIT_BURST * 2);
@@ -407,9 +410,10 @@ export class WildsMatch implements Scene {
     }
 
     private gotPlayer(from: string, s: PState): void {
-        if (!this.ready) return;
+        if (!this.ready || this.ctx.watchers().includes(from)) return;
         const W = this.grid.W;
         s.x = Math.max(-2, Math.min(W + 2, s.x)); s.z = Math.max(-2, Math.min(W + 2, s.z)); s.y = Math.max(-30, Math.min(H + 40, s.y));
+        this.moves.seen(from, performance.now(), s.x, s.y, s.z);
         if (!itemOf(s.held)) s.held = 0;
         let r = this.remotes.get(from);
         if (!r) {

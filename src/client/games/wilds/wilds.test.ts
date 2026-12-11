@@ -176,4 +176,19 @@ describe('what other players may ask', () => {
         expect(b.take('a', 1000)).toBe(true);
         expect(b.take('b', 0)).toBe(true);
     });
+
+    it('refuses edits for a moment after a move nobody could make', async () => {
+        const { MoveGuard, JUMP_BAN } = await import('./guard');
+        const g = new MoveGuard();
+        expect(g.settled('a', 0)).toBe(false);
+        g.seen('a', 0, 10, 30, 10);
+        g.seen('a', 100, 11, 30, 10);
+        g.seen('a', 1100, 26, 0, 10);
+        expect(g.settled('a', 1100)).toBe(true);
+        g.seen('a', 1200, 120, 30, 120);
+        expect(g.settled('a', 1300)).toBe(false);
+        expect(g.settled('a', 1200 + JUMP_BAN)).toBe(true);
+        g.drop('a');
+        expect(g.settled('a', 5000)).toBe(false);
+    });
 });
