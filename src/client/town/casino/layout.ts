@@ -11,6 +11,7 @@
 //          |  (half-moon, dealer north)       (centrepiece)                                            |
 //          |  slots island 2 (two rows)                                            HOLD'EM (oval)      |
 //          |  slots island 1 (two rows)         red carpet                                             |
+//          |                          [mines]                 [mines]                                  |
 //   z -22  +---------------------------------------[  DOORS  ]-----------------------------------------+
 //         x 130                                      x 180                                          x 230
 
@@ -48,6 +49,9 @@ export const SLOT_W = 3.2, SLOT_D = 1.6, SLOT_STAND = 2.6;
 
 /** the two Wobble Plinko cabinets, either side of the cashier, facing the hall (+z) */
 export const PLINKO_AT = [{ x: 163, z: -77 }, { x: 197, z: -77 }] as const;
+
+/** the two Wobble Mines cabinets against the front wall, either side of the doors, facing into the hall (-z) */
+export const MINES_AT = [{ x: 168.5, z: -23.3 }, { x: 193, z: -23.3 }] as const;
 
 /** a slot machine: which island, which side (1 = faces the doors, +z; -1 = faces the back), which place along it */
 export interface SlotSpot { i: number; x: number; z: number; face: 1 | -1 }

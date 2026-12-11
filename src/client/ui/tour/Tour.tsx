@@ -34,7 +34,7 @@ function steps(app: App, touch: boolean, guest: boolean): Step[] {
         },
         { at: me, orbit: true, hi: 'games', h: 'Your phone', p: <>Take out your <b>phone</b> from the slot at the bottom{touch ? '' : <> (or <K k="P" />)</>}. Its apps do everything: <b>Games</b>{touch ? '' : <> (<K k="G" />)</>} lists every minigame, and there's the <b>Map</b>{touch ? '' : <> (<K k="M" />)</>}, cars, emotes and a daily reward.</> },
         { at: spot('soccer'), h: 'The Soccer Arcade', p: <><b>Wobbly Soccer</b> has its own arcade by the sports courts: charge your jump and head the ball in.</> },
-        { at: spot('blackjack'), h: 'The Wobble Casino', p: <>Blackjack, Hold'em, roulette, slots and Plinko under one roof. Swap Wobux for credits with the cashier (you need an account).</> },
+        { at: spot('blackjack'), h: 'The Wobble Casino', p: <>Blackjack, Hold'em, roulette, slots, Plinko and Mines under one roof. Swap Wobux for credits with the cashier (you need an account).</> },
         { at: spot('kart'), h: 'The race track', p: <>Walk through the start arch for <b>Wobble Kart</b>: drift through the corners to charge up boosts.</> },
     ];
     for (const def of gameList()) {

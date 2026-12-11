@@ -88,7 +88,7 @@ The casino (`src/client/town/casino/`, the machine screens in `src/client/ui/cas
 never for Wobux directly. Penny the cashier swaps whole Wobux for credits and back (1 for 1); credits
 are kept in cents, so a bet can be 0.01. The server keeps them (`casino` table, `src/server/casino.ts`,
 reached over `/api/cz*`; the rules are in `src/shared/casino/`): it rolls every slot spin and Plinko
-ball itself. The table games are dealt by the server too: each game's dealer (`casinokit/host.ts`)
+ball itself, and hides the mines of every Mines round (`mines` table) until the round ends. The table games are dealt by the server too: each game's dealer (`casinokit/host.ts`)
 runs inside the World (`src/server/tables.ts`) with crypto randomness. Sitting down moves all your
 credits onto the table; the World seats you with exactly that (never what a browser says), moves it with
 every hand, keeps it in D1 every 15 s, and pays it back when you leave, never more than you sat down

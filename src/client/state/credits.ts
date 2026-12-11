@@ -11,6 +11,7 @@ import { createStore } from 'zustand/vanilla';
 import type { Api, ApiName, ApiResult } from '../../shared/api';
 import { MAX_CREDITS, type CasinoView, type TableGame } from '../../shared/casino/bank';
 import type { Risk } from '../../shared/casino/plinko';
+import type { MinesEnd, MinesRound } from '../../shared/casino/mines';
 
 /** the most anyone can hold (cents) */
 export const MAX_CENTS = MAX_CREDITS;
@@ -109,6 +110,15 @@ export async function plinkoDrop(risk: Risk, bet: number, n: number): Promise<{ 
     for (const d of r.drops) if (d.pay > 0) unshown += d.pay;
     take(r.v);
     return r.drops;
+}
+
+/** Wobble Mines: read my round in play, start one, turn a tile over or cash out. The balance shows the bet taken at
+ *  once and a cash-out's win at once (the tiles show it straight away, there's nothing to wait for). */
+export async function minesAct(a: 'get' | 'start' | 'pick' | 'cash', o: { bet?: number; n?: number; i?: number } = {}): Promise<{ r: MinesRound | null; end?: MinesEnd } | string> {
+    const r = await ask('czmines', { a, ...o });
+    if (!r.ok) return r.e;
+    take(r.v);
+    return { r: r.r, end: r.end };
 }
 
 /** show a win the server already paid (a slot's or a Plinko ball's), once its animation lands */

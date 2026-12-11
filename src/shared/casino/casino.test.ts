@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BINS, binChance, drop, RISKS, ROWS, rtp as plinkoRtp } from './plinko';
-import { lineWin, payOf, PAY3, rtp as slotRtp, spin, STRIP, STRIP_LEN, symAt, SYMBOLS } from './slots';
+import { count, EDGE, has, layout, MAX_MINES, MIN_MINES, MINES_MAX, MINES_MAX_WIN, mult, multShown, payOf, survive, TILES } from './mines';
+import { lineWin, payOf as slotPayOf, PAY3, rtp as slotRtp, spin, STRIP, STRIP_LEN, symAt, SYMBOLS } from './slots';
 /** a small seeded generator (mulberry32), so the tests repeat */
 function seededRng(seed: number): () => number {
     let a = seed >>> 0;
@@ -37,11 +38,11 @@ describe('Wobble Slots', () => {
     });
 
     it('rounds wins down to the cent', () => {
-        expect(payOf(1, 1)).toBe(1);
-        expect(payOf(1, 3)).toBe(3);
-        expect(payOf(33, 1)).toBe(33);
-        expect(payOf(7, 2000)).toBe(14000);
-        expect(payOf(3, 0.5)).toBe(1);
+        expect(slotPayOf(1, 1)).toBe(1);
+        expect(slotPayOf(1, 3)).toBe(3);
+        expect(slotPayOf(33, 1)).toBe(33);
+        expect(slotPayOf(7, 2000)).toBe(14000);
+        expect(slotPayOf(3, 0.5)).toBe(1);
     });
 
     it('reads the line from where each reel stopped, wrapping round the strip', () => {
@@ -49,7 +50,7 @@ describe('Wobble Slots', () => {
         expect(symAt(0, -1)).toBe(STRIP[STRIP_LEN - 1]);
         const s = spin(100, seededRng(4));
         expect(s.line).toEqual(s.stops.map((x) => symAt(x, 0)));
-        expect(s.pay).toBe(payOf(100, s.win.mult));
+        expect(s.pay).toBe(slotPayOf(100, s.win.mult));
     });
 });
 
@@ -77,5 +78,54 @@ describe('Wobble Plinko', () => {
             expect(d.bin).toBe(d.path.filter((x) => x === 1).length);
             expect(d.pay).toBe(Math.floor(250 * d.mult + 1e-9));
         }
+    });
+});
+
+describe('Wobble Mines', () => {
+    it('pays back 85% whatever you do: every mine count, cashing out after any number of gems', () => {
+        for (let n = MIN_MINES; n <= MAX_MINES; n++) {
+            for (let k = 1; k <= TILES - n; k++) {
+                expect(survive(n, k) * mult(n, k)).toBeCloseTo(EDGE, 10);
+                // rounded down to the cent, a CR 10 bet never pays back more than the edge
+                expect(survive(n, k) * payOf(1000, n, k) / 1000).toBeLessThanOrEqual(EDGE + 1e-9);
+            }
+        }
+    });
+
+    it('pays nothing before the first gem, and more with every gem', () => {
+        expect(payOf(100, 3, 0)).toBe(0);
+        for (let n = MIN_MINES; n <= MAX_MINES; n++)
+            for (let k = 2; k <= TILES - n; k++) expect(mult(n, k)).toBeGreaterThan(mult(n, k - 1));
+        expect(mult(24, 1)).toBeCloseTo(0.85 * 25, 10);
+        expect(mult(1, 24)).toBeCloseTo(0.85 * 25, 10);
+        expect(multShown(1, 1)).toBe(0.88);
+    });
+
+    it('caps what one round can pay', () => {
+        expect(payOf(MINES_MAX, 12, 13)).toBe(MINES_MAX_WIN);
+    });
+
+    it('hides exactly the mines asked for', () => {
+        const rng = seededRng(3);
+        for (let n = MIN_MINES; n <= MAX_MINES; n++) {
+            const m = layout(n, rng);
+            expect(count(m)).toBe(n);
+            expect(m >>> 0).toBeLessThan(2 ** TILES);
+        }
+    });
+
+    it('a simulated player who cashes out after 3 gems with 5 mines gets about 85% back', () => {
+        const rng = seededRng(11);
+        let bet = 0, back = 0;
+        for (let r = 0; r < 200_000; r++) {
+            const m = layout(5, rng);
+            bet += 100;
+            const order = layout(3, rng);   // three random tiles to pick
+            let ok = true;
+            for (let t = 0; t < TILES; t++) if (has(order, t) && has(m, t)) ok = false;
+            if (ok) back += payOf(100, 5, 3);
+        }
+        expect(back / bet).toBeGreaterThan(0.83);
+        expect(back / bet).toBeLessThan(0.87);
     });
 });

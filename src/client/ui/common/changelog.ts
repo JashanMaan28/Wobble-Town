@@ -14,6 +14,14 @@ export interface ChangeEntry {
 
 export const CHANGELOG: readonly ChangeEntry[] = [
     {
+        date: '2026-12-11', title: 'Wobble Mines at the casino',
+        items: [
+            'Two Mines machines by the casino doors: pick how many mines hide in a 5 by 5 grid (1 to 24) and bet from CR 0.01',
+            'Every gem you turn over raises the multiplier. Cash out whenever you like, or hit a mine and lose the bet',
+            'More mines, bigger multipliers. A round you leave open is still there when you come back',
+        ],
+    },
+    {
         date: '2026-12-10', title: 'A quick check on new usernames',
         items: [
             "We're sorry for the extra step: some people have been picking hurtful or inappropriate usernames, so for now a real person checks every new one",
