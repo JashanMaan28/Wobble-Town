@@ -13,6 +13,7 @@ import { bindDaily } from './state/daily';
 import { openLobby } from './state/game';
 import { AVATAR_KEY, parseAvatar, profileStore, setProfileAvatar } from './state/profile';
 import { bindCredits, reloadCredits } from './state/credits';
+import { bindArena } from './state/arena';
 import { addCasino } from './town/casino';
 import { stripUnowned } from '../shared/shop';
 
@@ -43,6 +44,8 @@ export function createApp(canvas: HTMLCanvasElement, opts: { touchRoot?: HTMLEle
     town.attachNet(net);
     bindNetToStores(net);
     bindDaily(net);
+    // the casino's betting room: its screen and my bets come from the server
+    bindArena(net);
     // Wobux live in the saved progress (the account's, or this browser's for a guest)
     // casino credits live on the server, behind the account (the token goes with every request)
     bindCredits({

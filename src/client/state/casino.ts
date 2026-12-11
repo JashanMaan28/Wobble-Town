@@ -1,11 +1,11 @@
-// Which casino machine's screen is open (a slot machine, a Plinko cabinet, the cashier), for the UI. The town's
+// Which casino machine's screen is open (a slot machine, a Plinko cabinet, the cashier, the betting room's window), for the UI. The town's
 // machines open it; the UI draws it and closes it. While one is open the town takes no keys (ui/wiring.ts).
 
 import { createStore } from 'zustand/vanilla';
 import { accountStore } from './account';
 
 /** signup: a guest tried to play (the casino plays for Wobux, which live on an account) */
-export type CasinoPanel = { k: 'slots'; i: number } | { k: 'plinko'; i: number } | { k: 'cashier' } | { k: 'signup' };
+export type CasinoPanel = { k: 'slots'; i: number } | { k: 'plinko'; i: number } | { k: 'cashier' } | { k: 'signup' } | { k: 'arena' };
 
 export interface CasinoState {
     panel: CasinoPanel | null;

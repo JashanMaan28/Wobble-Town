@@ -4,7 +4,7 @@
 // in seat order, so a player's index in the roster is their index in the match.
 
 import type { Json } from '../../../shared/protocol';
-import type { LobbyPlayer, RosterEntry } from '../types';
+import type { LobbyPlayer, RosterEntry } from '../roster';
 import Cosmetics from './cosmetics/registry';
 import { MODES, TARGETS, TIMES, type ModeDef, type ModeId } from './info';
 

@@ -9,10 +9,14 @@ import { seededRng } from '../../engine/math';
 import type { TownScene } from '../town';
 import { buildCasino, type CasinoLive } from './build';
 import { animateCasino } from './live';
-import { CASINO, ZONES } from './layout';
+import { ARENA_SCREEN, CASINO, ZONES, inArena } from './layout';
 import { casinoStore } from '../../state/casino';
+import { arenaInside } from '../../state/arena';
+import { gameStore } from '../../state/game';
+import type { ArenaScreen } from './arenaScreen';
+import * as THREE from 'three';
 
-export { CASINO, ZONES } from './layout';
+export { ARENA, CASINO, ZONES } from './layout';
 
 /** the cashier behind the cage: a dark green waistcoat over a white shirt, a gold bow tie */
 function cashierAvatar(): AvatarConfig {
@@ -32,6 +36,17 @@ export function addCasino(town: TownScene): void {
     if (added) return;
     added = true;
     let live: CasinoLive | null = null, cashier: Character | null = null, t = 0;
+    // the betting room's screen: its drawing code is fetched the first time someone can see it
+    let screen: ArenaScreen | null = null, loading = false;
+    const frustum = new THREE.Frustum(), m4 = new THREE.Matrix4();
+    const screenSeen = (L: CasinoLive, inRoom: boolean): boolean => {
+        if (inRoom) return true;
+        const cam = town.camera, dx = cam.position.x - ARENA_SCREEN.x, dz = cam.position.z - ARENA_SCREEN.z;
+        if (dx > 0 || dx * dx + dz * dz > 60 * 60) return false;   // behind the screen's wall, or far away
+        cam.updateMatrixWorld();
+        frustum.setFromProjectionMatrix(m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+        return frustum.intersectsBox(L.arenaBox);
+    };
     town.addBuilder((c) => {
         live = buildCasino(c, town);
         c.world.deco(PENNY.x - 3, CASINO.floor, PENNY.z - 1.4, PENNY.x + 3, PENNY.y, PENNY.z + 1.2, c.cmat('#4a2a18', { noShadow: true }));
@@ -49,8 +64,24 @@ export function addCasino(town: TownScene): void {
             const cam = town.camera.position;
             animateCasino(live, dt, t, cam, town.day?.dayK ?? 1);
             // the HUD shows my credits while I'm in the building
-            const me = town.me?.body, inside = !!me && me.x > CASINO.x0 && me.x < CASINO.x1 && me.z > CASINO.z0 && me.z < CASINO.z1;
+            const me = town.me?.body, inTown = gameStore.getState().phase === 'town';
+            const room = !!me && inTown && inArena(me.x, me.z);
+            const inside = room || (!!me && me.x > CASINO.x0 && me.x < CASINO.x1 && me.z > CASINO.z0 && me.z < CASINO.z1);
             if (inside !== casinoStore.getState().inside) casinoStore.setState({ inside });
+            // the betting room: walking in tells the server (it sends the screen), and the screen draws while it's seen
+            arenaInside(room);
+            if (inTown && screenSeen(live, room)) {
+                if (screen) screen.frame(dt);
+                else if (!loading) {
+                    loading = true;
+                    const L = live;
+                    void import('./arenaScreen').then((m) => {
+                        screen = new m.ArenaScreen(L.arenaScreen);
+                        if (import.meta.env.DEV) (window as unknown as { __arena?: ArenaScreen }).__arena = screen;   // for the browser tests
+                    })
+                        .catch(() => { /* try again when next seen */ }).finally(() => { loading = false; });
+                }
+            }
             if (cashier) {
                 const dx = cam.x - ZONES.cashier.x, dz = cam.z - ZONES.cashier.z, near = dx * dx + dz * dz < 120 * 120;
                 cashier.av.root.visible = near;

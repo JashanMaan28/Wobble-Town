@@ -48,7 +48,8 @@ One Worker (`src/server/index.ts`):
 - **`/ws`:** upgrades into the one `World` Durable Object.
 
 `World` uses the WebSocket Hibernation API and holds presence, chat, parties, rooms and admin. It
-never sees match gameplay.
+never sees players' match gameplay. It does run the casino's own games: the table dealers and the Wobble
+Arena's CPU soccer.
 
 ### The Community Center and Wobux
 
@@ -96,6 +97,33 @@ with plus what's left of a daily cap on table winnings. No browser deals, sees o
 reports a stack. Every change is one guarded UPDATE or a batch, so nothing is spent twice. You need an
 account to play; Bluff plays for nothing, so anyone can.
 
+### The Wobble Arena: betting on CPU soccer
+
+The casino's betting room is an annex off the hall's east wall (`ARENA` in `src/client/town/casino/layout.ts`,
+built in `build.ts`). One big screen shows Wobbly Soccer between two hard CPUs, first to 3, and everyone in the
+room watches the same match. The server runs it (`src/server/arena.ts`, inside the World like the tables), so no
+browser decides a result. The rules are in `src/shared/arena.ts`.
+
+- **The loop.** Betting is open for 20 s before each match, then kickoff, then 8 s of result, then the next match.
+  The fighters get invented names and are announced with the betting. Bets are live only: there's no lobby, no
+  solo play, and no betting on a match you can't watch. Bets lock at kickoff.
+- **Sides.** At kickoff a crypto coin flip decides which fighter plays blue, and a crypto seed starts the sim. Hard
+  bots on the standard field win more often as blue. Because sides are drawn after the bets lock, each fighter
+  still wins exactly half the time.
+- **The stream.** The World steps Wobbly Soccer's own pure sim (`client/games/soccer/sim.ts`) on a 50 ms timer.
+  It sends the room the same spectator frames (`net.ts` `encodeFrame`, base64 inside JSON) and reliable events
+  that a soccer watcher gets over the mesh. The client draws them with a watching `SoccerGame` (`me = null`) onto
+  the screen's canvas (`town/casino/arenaScreen.ts`, fetched when the screen is first seen).
+- **Who's in the room.** The client sends `arena in` / `out` as you cross the room's walls (`state/arena.ts`).
+  The match only runs while someone in the room isn't away, or while a match with bets on it is still being
+  played out. That keeps the object-hours down.
+- **The money.** Each bet is one D1 batch (`arena_bet` table): credits down and the bet written, cross-checked
+  like the cashier's swaps. You can back one fighter per match and raise your bet before kickoff, from CR 0.01
+  up to CR 10,000 a match. A winner gets the stake plus the stake again less a 5% rake on the winnings, and the
+  winnings count towards the daily table cap. A match that runs too long is called off and every bet comes back.
+  If the World restarts mid-match, the open bets come back the next time the arena starts, or on that player's
+  next casino read once they're 15 minutes old.
+
 ### Stats only grow as fast as real play
 
 Wins, knockouts, minutes and matches played are reported by the browser (`ctx.stats`), and they feed the
@@ -140,6 +168,8 @@ own cheats with `Match.cheats()` (see `games/README.md`).
 - **One Durable Object:** the free plan gives about 28 object-hours a day, so there is one object
   that sleeps when nobody is sending. The casino dealers' clock (every 250 ms) only runs while
   someone is seated at a table, and a seated player's credits are written to D1 at most every 15 s.
+  The Wobble Arena's 50 ms clock only runs while someone (not away) is in the betting room, or while
+  a match with bets on it is being played out. Its frames are outgoing messages, so they're free.
 
 ### Rooms
 

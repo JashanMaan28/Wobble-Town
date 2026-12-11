@@ -12,7 +12,8 @@ import * as THREE from 'three';
 import type { TownBuildContext } from '../build';
 import type { TownScene } from '../town';
 import { bigChipTex, bigSignTex, carpetTex, ceilingTex, damaskTex, marbleTex, marqueeTex, neonTex, runnerTex } from './art';
-import { CASINO, DOORS, ZONES } from './layout';
+import { ARENA, ARENA_COUNTER_Z, ARENA_DOOR, ARENA_SCREEN, ARENA_WINDOWS, CASINO, DOORS, ZONES } from './layout';
+import { openCasino } from '../../state/casino';
 import { buildMachines, type MachinesLive } from './machines';
 
 /** a lit-up colour: brighter than white so it glows */
@@ -35,6 +36,9 @@ export interface CasinoLive {
     machines: MachinesLive;
     /** where the middle of the hall is, for "am I near?" */
     centre: THREE.Vector3;
+    /** the betting room's big screen: its material (arenaScreen.ts draws the match into it) and the box it fills */
+    arenaScreen: THREE.MeshBasicMaterial;
+    arenaBox: THREE.Box3;
 }
 
 export function buildCasino(c: TownBuildContext, town: TownScene): CasinoLive {
@@ -60,7 +64,10 @@ export function buildCasino(c: TownBuildContext, town: TownScene): CasinoLive {
     const damask = shell('#ffffff', { map: own(damaskTex()), tile: 7, rough: 0.85 });
     const ceiling = shell('#ffffff', { map: own(ceilingTex()), tile: 7, rough: 0.9 });
     const greenGlow = shell('#0dff8a', { emissive: '#0dff8a', ei: 2.4 });
-    const live: CasinoLive = { bulbs: [], chip: new THREE.Object3D(), beams: [], neon: [], spin: [], lamps: [], machines: null!, centre: new THREE.Vector3((x0 + x1) / 2, 10, (z0 + z1) / 2) };
+    const live: CasinoLive = { bulbs: [], chip: new THREE.Object3D(), beams: [], neon: [], spin: [], lamps: [], machines: null!, centre: new THREE.Vector3((x0 + x1) / 2, 10, (z0 + z1) / 2), arenaScreen: null!, arenaBox: new THREE.Box3() };
+    // the east wall has the doorway to the betting room in it: things along that wall go either side of it
+    const dz0 = ARENA_DOOR.z - ARENA_DOOR.half, dz1 = ARENA_DOOR.z + ARENA_DOOR.half;
+    const eastSplit = (za: number, zb: number, f: (a: number, b: number) => void) => { f(za, dz0); f(dz1, zb); };
 
     // bulbs along a string of points: one instanced mesh, chasing
     const bulbGeo = own(new THREE.SphereGeometry(0.26, 8, 6));
@@ -95,7 +102,8 @@ export function buildCasino(c: TownBuildContext, town: TownScene): CasinoLive {
     // walls (the front has the doors in it)
     solid(x0, F, z0, x1, H, z0 + 1, cream);
     solid(x0, F, z0, x0 + 1, H, z1, cream);
-    solid(x1 - 1, F, z0, x1, H, z1, cream);
+    eastSplit(z0, z1, (a, b) => solid(x1 - 1, F, a, x1, H, b, cream));
+    solid(x1 - 1, ARENA_DOOR.h, dz0, x1, H, dz1, cream);
     solid(x0, F, z1 - 1, DOORS.x - DOORS.half, H, z1, cream);
     solid(DOORS.x + DOORS.half, F, z1 - 1, x1, H, z1, cream);
     solid(DOORS.x - DOORS.half, DOORS.h, z1 - 1, DOORS.x + DOORS.half, H, z1, cream);
@@ -113,12 +121,13 @@ export function buildCasino(c: TownBuildContext, town: TownScene): CasinoLive {
         void nx; void nz;
     };
     for (const x of [134, 144, 154, 164, 196, 206, 216, 226]) pil(x, z1 + 0.2, 0, 1);
-    for (const z of [-30, -42, -54, -66, -76]) { pil(x0 - 0.2, z, -1, 0); pil(x1 + 0.2, z, 1, 0); }
+    for (const z of [-30, -42, -54, -66, -76]) { pil(x0 - 0.2, z, -1, 0); if (z < ARENA.z0 - 1 || z > ARENA.z1 + 1) pil(x1 + 0.2, z, 1, 0); }
     for (const y of [8, 16.4]) {
         deco(x0 - 0.35, y, z1 - 0.2, DOORS.x - DOORS.half, y + 0.5, z1 + 0.35, gold);
         deco(DOORS.x + DOORS.half, y, z1 - 0.2, x1 + 0.35, y + 0.5, z1 + 0.35, gold);
         deco(x0 - 0.35, y, z0 - 0.35, x0 + 0.2, y + 0.5, z1 + 0.35, gold);
-        deco(x1 - 0.2, y, z0 - 0.35, x1 + 0.35, y + 0.5, z1 + 0.35, gold);
+        if (y < ARENA_DOOR.h) eastSplit(z0 - 0.35, z1 + 0.35, (a, b) => deco(x1 - 0.2, y, a, x1 + 0.35, y + 0.5, b, gold));
+        else deco(x1 - 0.2, y, z0 - 0.35, x1 + 0.35, y + 0.5, z1 + 0.35, gold);
         deco(x0 - 0.35, y, z0 - 0.35, x1 + 0.35, y + 0.5, z0 + 0.2, gold);
     }
     // the doorway: a gold frame, a glowing transom, glass doors folded open
@@ -235,13 +244,14 @@ export function buildCasino(c: TownBuildContext, town: TownScene): CasinoLive {
     const lineWall = (a: number, b: number, cc: number, d: number) => {
         deco(a, F, b, cc, H - 0.5, d, damask);
     };
-    lineWall(ix0, iz0, ix0 + 0.06, iz1); lineWall(ix1 - 0.06, iz0, ix1, iz1); lineWall(ix0, iz0, ix1, iz0 + 0.06);
+    lineWall(ix0, iz0, ix0 + 0.06, iz1); eastSplit(iz0, iz1, (a, b) => lineWall(ix1 - 0.06, a, ix1, b)); lineWall(ix0, iz0, ix1, iz0 + 0.06);
+    deco(ix1 - 0.06, ARENA_DOOR.h, dz0, ix1, H - 0.5, dz1, damask);
     lineWall(ix0, iz1 - 0.06, DOORS.x - DOORS.half, iz1); lineWall(DOORS.x + DOORS.half, iz1 - 0.06, ix1, iz1);
     const panel = (a: number, b: number, cc: number, d: number) => { deco(a, F, b, cc, F + 4, d, wood); };
-    panel(ix0, iz0, ix0 + 0.25, iz1); panel(ix1 - 0.25, iz0, ix1, iz1); panel(ix0, iz0, ix1, iz0 + 0.25);
+    panel(ix0, iz0, ix0 + 0.25, iz1); eastSplit(iz0, iz1, (a, b) => panel(ix1 - 0.25, a, ix1, b)); panel(ix0, iz0, ix1, iz0 + 0.25);
     panel(ix0, iz1 - 0.25, DOORS.x - DOORS.half, iz1); panel(DOORS.x + DOORS.half, iz1 - 0.25, ix1, iz1);
     for (const y of [F + 4, H - 4]) {
-        deco(ix0, y, iz0, ix0 + 0.32, y + 0.35, iz1, gold); deco(ix1 - 0.32, y, iz0, ix1, y + 0.35, iz1, gold); deco(ix0, y, iz0, ix1, y + 0.35, iz0 + 0.32, gold);
+        deco(ix0, y, iz0, ix0 + 0.32, y + 0.35, iz1, gold); eastSplit(iz0, iz1, (a, b) => deco(ix1 - 0.32, y, a, ix1, y + 0.35, b, gold)); deco(ix0, y, iz0, ix1, y + 0.35, iz0 + 0.32, gold);
         deco(ix0, y, iz1 - 0.32, DOORS.x - DOORS.half, y + 0.35, iz1, gold); deco(DOORS.x + DOORS.half, y, iz1 - 0.32, ix1, y + 0.35, iz1, gold);
     }
     // wall sconces
@@ -249,7 +259,7 @@ export function buildCasino(c: TownBuildContext, town: TownScene): CasinoLive {
         deco(x - 0.4 - Math.abs(nz) * 0.2, 11, z - 0.4 - Math.abs(nx) * 0.2, x + 0.4 + Math.abs(nz) * 0.2, 12.4, z + 0.4 + Math.abs(nx) * 0.2, gold);
         mesh(new THREE.SphereGeometry(0.55, 10, 8), basic(glow('#ffe1a0', 2.4)), x + nx * 0.5, 12.9, z + nz * 0.5);
     };
-    for (let z = -28; z >= -76; z -= 8) { sconce(ix0 + 0.4, z, 1, 0); sconce(ix1 - 0.4, z, -1, 0); }
+    for (let z = -28; z >= -76; z -= 8) { sconce(ix0 + 0.4, z, 1, 0); if (z < dz0 - 1 || z > dz1 + 1) sconce(ix1 - 0.4, z, -1, 0); }
     for (let x = 136; x <= 224; x += 8) if (Math.abs(x - 180) > 12 && !(x > 140 && x < 152)) sconce(x, iz0 + 0.4, 0, 1);
     // the ceiling: dark coffers edged in green light
     deco(ix0, H - 0.6, iz0, ix1, H, iz1, ceiling);
@@ -333,6 +343,78 @@ export function buildCasino(c: TownBuildContext, town: TownScene): CasinoLive {
         solid(Z.x1, F, cz0 - 0.2, Z.x1 + 0.5, F + 11, front, wood);
         // stacks of gold bars and chips on the shelves behind
         for (let k = 0; k < 6; k++) deco(Z.x0 + 2 + k * 3, F, cz0 - 0.2, Z.x0 + 3.4 + k * 3, F + 1 + (k % 3) * 0.5, cz0 + 1.2, gold);
+    }
+
+    // ---------- Wobble Arena: the betting room off the east wall (layout.ts: ARENA) ----------
+    {
+        const A = ARENA, AH = A.ceil, ax0 = A.x0, ax1 = A.x1 - A.wall, az0 = A.z0 + A.wall, az1 = A.z1 - A.wall;
+        const dark = shell('#0c0d12', { rough: 0.4 });
+        // the floor, the walls (the hall's wall is the fourth) and the roof
+        solid(A.x0, 0, A.z0, A.x1, F, A.z1, marble);
+        solid(A.x0, F, A.z0, A.x1, AH, az0, cream);
+        solid(A.x0, F, az1, A.x1, AH, A.z1, cream);
+        solid(ax1, F, A.z0, A.x1, AH, A.z1, cream);
+        solid(A.x0, AH, A.z0 - 0.5, A.x1 + 0.5, AH + 1, A.z1 + 0.5, cream);
+        deco(A.x0, AH - 0.6, A.z0 - 0.7, A.x1 + 0.7, AH + 0.2, A.z1 + 0.7, gold);
+        for (const y of [8, AH - 2]) {
+            deco(A.x0, y, A.z0 - 0.35, A.x1 + 0.35, y + 0.5, A.z0 + 0.2, gold);
+            deco(A.x0, y, A.z1 - 0.2, A.x1 + 0.35, y + 0.5, A.z1 + 0.35, gold);
+            deco(A.x1 - 0.2, y, A.z0 - 0.35, A.x1 + 0.35, y + 0.5, A.z1 + 0.35, gold);
+        }
+        // the doorway: a gold frame on both sides, the room's name over it in the hall
+        for (const [xa, xb] of [[x1 - 1.3, x1 - 0.95], [x1 - 0.05, x1 + 0.3]] as const) {
+            deco(xa, F, dz0 - 1, xb, ARENA_DOOR.h + 1, dz0, gold);
+            deco(xa, F, dz1, xb, ARENA_DOOR.h + 1, dz1 + 1, gold);
+            deco(xa, ARENA_DOOR.h, dz0 - 1, xb, ARENA_DOOR.h + 1, dz1 + 1, gold);
+        }
+        neon('WOBBLE ARENA', '#3dffa0', ix1 - 0.14, ARENA_DOOR.h + 3.4, ARENA_DOOR.z, 11, -Math.PI / 2, 'LIVE CPU SOCCER · BETS PAY 2:1');
+        bulbs(line(new THREE.Vector3(ix1 - 0.3, ARENA_DOOR.h + 1.5, dz0 - 1), new THREE.Vector3(ix1 - 0.3, ARENA_DOOR.h + 1.5, dz1 + 1), 1), '#9dffcf', 1, 3);
+        // inside: a dark carpet, damask over wood, a coffered ceiling
+        deco(ax0, F, az0, ax1, F + 0.02, az1, carpet);
+        deco(ax0 + 2, F + 0.02, ARENA_DOOR.z - 2.5, ax1 - 2, F + 0.045, ARENA_DOOR.z + 2.5, runner);
+        for (const [a, b, cc, d] of [[ax0, az0, ax1, az0 + 0.06], [ax0, az1 - 0.06, ax1, az1], [ax1 - 0.06, az0, ax1, az1]] as const) {
+            deco(a, F, b, cc, AH - 0.5, d, damask);
+            deco(a, F, b, cc, F + 4, d, wood);
+            deco(a, F + 4, b, cc, F + 4.35, d, gold);
+        }
+        // the hall's wall seen from inside the room
+        eastSplit(az0, az1, (a, b) => { deco(x1, F, a, x1 + 0.06, AH - 0.5, b, damask); deco(x1, F, a, x1 + 0.25, F + 4, b, wood); });
+        deco(x1, ARENA_DOOR.h, dz0, x1 + 0.06, AH - 0.5, dz1, damask);
+        deco(ax0, AH - 0.6, az0, ax1, AH, az1, ceiling);
+        for (let x = ax0 + 5; x < ax1 - 1; x += 5) deco(x - 0.15, AH - 0.8, az0, x + 0.15, AH - 0.6, az1, greenGlow);
+        // the big screen on the east wall, in a black bezel with chasing bulbs round it
+        const S = ARENA_SCREEN;
+        deco(S.x - 0.2, S.y - S.h / 2 - 0.6, S.z - S.w / 2 - 0.6, ax1, S.y + S.h / 2 + 0.6, S.z + S.w / 2 + 0.6, dark);
+        live.arenaScreen = basic('#0b0e1a');
+        const scr = mesh(new THREE.PlaneGeometry(S.w, S.h), live.arenaScreen, S.x - 0.25, S.y, S.z);
+        scr.rotation.y = -Math.PI / 2;
+        live.arenaBox.set(new THREE.Vector3(S.x - 0.3, S.y - S.h / 2, S.z - S.w / 2), new THREE.Vector3(S.x, S.y + S.h / 2, S.z + S.w / 2));
+        {
+            const bx = S.x - 0.3, ya = S.y - S.h / 2 - 0.35, yb = S.y + S.h / 2 + 0.35, za = S.z - S.w / 2 - 0.35, zb = S.z + S.w / 2 + 0.35;
+            const A0 = new THREE.Vector3(bx, ya, za), B0 = new THREE.Vector3(bx, ya, zb), C0 = new THREE.Vector3(bx, yb, zb), D0 = new THREE.Vector3(bx, yb, za);
+            bulbs([...line(A0, B0, 1), ...line(B0, C0, 1), ...line(C0, D0, 1), ...line(D0, A0, 1)], '#fff1c4', 0.9, 3);
+        }
+        neon('WOBBLE ARENA', '#ffd24a', S.x - 0.3, S.y + S.h / 2 + 2.4, S.z, 10, -Math.PI / 2, 'HARD CPU · FIRST TO 3');
+        // the betting windows along the north wall
+        const cz0 = az0, cz1 = ARENA_COUNTER_Z;
+        solid(ax0 + 2, F, cz0, ax1 - 4, F + 3.4, cz1, wood);
+        deco(ax0 + 1.8, F + 3.4, cz0, ax1 - 3.8, F + 3.7, cz1 + 0.2, marble);
+        deco(ax0 + 1.8, F, cz1 - 0.05, ax1 - 3.8, F + 0.6, cz1 + 0.15, gold);
+        for (const wx of ARENA_WINDOWS) {
+            deco(wx - 2, F + 3.7, cz0, wx - 1.8, F + 8.5, cz0 + 1, gold);
+            deco(wx + 1.8, F + 3.7, cz0, wx + 2, F + 8.5, cz0 + 1, gold);
+            deco(wx - 2, F + 8.5, cz0, wx + 2, F + 9, cz0 + 1, gold);
+            neon('BETS', '#ffd24a', wx, F + 10.4, cz0 + 0.12, 4.2, 0, 'PAY 2:1');
+            c.addInteractable({ x: wx, y: F, z: cz1 + 2.2, r: 3.2, h: 4, text: 'Place a bet', obj: 'Wobble Arena · CPU soccer · pays 2:1', act: () => openCasino({ k: 'arena' }) });
+        }
+        // two rows of benches facing the screen
+        const bench = shell('#7a1430', { rough: 0.7 });
+        for (const bx of [ax0 + 7, ax0 + 12.5]) {
+            solid(bx - 0.9, F, ARENA_DOOR.z - 3.6, bx + 0.9, F + 1.6, ARENA_DOOR.z + 3.6, bench);
+            deco(bx - 1.15, F + 1.6, ARENA_DOOR.z - 3.6, bx - 0.85, F + 3.6, ARENA_DOOR.z + 3.6, bench);
+            deco(bx - 1.2, F, ARENA_DOOR.z - 3.7, bx + 1, F + 0.3, ARENA_DOOR.z + 3.7, gold);
+            for (const dz of [-2.4, 0, 2.4]) c.addSeat(bx, F + 1.6, ARENA_DOOR.z + dz, Math.PI / 2, 'Arena bench');
+        }
     }
 
     live.machines = buildMachines(c, town, { mesh, bulbs, basic, gold, wood, marble, own });

@@ -12,6 +12,7 @@ import { CENTS_PER_WOBUX, MAX_CREDITS, MAX_EXCHANGE, PLINKO_BATCH, TABLE_DAY_CAP
 import { drop, PLINKO_MAX, RISKS, type Risk } from '../shared/casino/plinko';
 import { SLOT_MAX, spin } from '../shared/casino/slots';
 import { wobuxOf } from './community';
+import { refundStale } from './arena';
 
 export const CASINO_SCHEMA = [
     // one row per account that has been to the casino. tbl: the table holding the credits (esc: what was sat down
@@ -60,8 +61,10 @@ async function settle(db: D1Database, lu: string, r: CRow, stack: number): Promi
 
 type Out<T> = { e: string } | T;
 
-/** my casino money; with `settle`, a table still holding my credits pays them back (I'm not at it: the page is new) */
+/** my casino money (and my stakes on lost betting-room matches back); with `settle`, a table still holding my credits pays them back (I'm not at it: the page is new) */
 export async function casinoState(db: D1Database, lu: string, doSettle: boolean): Promise<CasinoView> {
+    // bets on a betting-room match the World lost (it restarted) come back
+    await refundStale(db, lu);
     let r = await rowOf(db, lu);
     if (doSettle && r.tbl) { await settle(db, lu, r, r.last); r = await rowOf(db, lu); }
     return casinoView(db, lu, r);

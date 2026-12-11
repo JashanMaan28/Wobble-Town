@@ -271,6 +271,11 @@ export function createNet(options: NetOptions = {}): NetClientControl {
             case 'tev': ev.emit('townEvent', m.f, m.d); break;
             case 'dm': ev.emit('dm', m.f, m.d); break;
             case 'tbl': ev.emit('table', { g: m.g, e: m.e, k: m.k, s: m.s, d: m.d, c: m.c }); break;
+            case 'arena': {
+                const { t: _t, ...rest } = m; void _t;
+                ev.emit('arena', rest);
+                break;
+            }
             case 'sys': ev.emit('system', m.text); break;
             case 'announce': ev.emit('announce', m.text, m.secs); break;
             case 'clearchat': ev.emit('clearChat'); break;
@@ -390,6 +395,7 @@ export function createNet(options: NetOptions = {}): NetClientControl {
         townEvent(d) { send({ t: 'tev', d }); },
         dm(to, d) { send({ t: 'dm', to, d }); },
         table(k, d) { send({ t: 'tbl', k, d }); },
+        arena(a) { send({ t: 'arena', ...a }); },
         rooms,
         party: partyApi,
         accounts,
