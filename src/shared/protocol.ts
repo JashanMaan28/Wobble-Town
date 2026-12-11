@@ -96,6 +96,8 @@ export type C2S =
     | { t: 'tev'; d: Json }
     /** a small private message to one player (friend requests, sending town state to a newcomer) */
     | { t: 'dm'; to: PlayerId; d: Json }
+    /** a casino table (the server deals: server/tables.ts): sit down or ask again ('hi'), or play ('act') */
+    | { t: 'tbl'; k: 'hi' | 'act'; d: Json }
     // parties
     | { t: 'pinv'; to: PlayerId }
     | { t: 'pjoin'; party: string }
@@ -133,6 +135,8 @@ export type S2C =
     | { t: 'emote'; id: PlayerId; e: string }
     | { t: 'tev'; f: PlayerId; d: Json }
     | { t: 'dm'; f: PlayerId; d: Json }
+    /** a casino table's dealer: the public state ('pub', s), something only I may see ('priv', d), or the credits it holds for me ('bal', c). e: the table's run (a new one starts its versions again) */
+    | { t: 'tbl'; g: GameId; e: number; k: 'pub' | 'priv' | 'bal'; s?: Json; d?: Json; c?: number }
     | { t: 'sys'; text: string }
     | { t: 'announce'; text: string; secs: number }
     | { t: 'clearchat' }

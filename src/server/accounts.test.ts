@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env, exports } from 'cloudflare:workers';
 import { MAX_SAVE } from '../shared/api';
-import { api, approveName, freshIp, freshUser } from './testkit';
+import { api, approveName, freshIp, freshUser, played } from './testkit';
 import { acctFromToken, ensureSchema } from './accounts';
 import { iceServers, resetIceCache, turnUsage } from './turn';
 
@@ -68,6 +68,10 @@ describe('accounts', () => {
     it('caps stats per report, spaces them out, and ranks the leaderboard in SQL', async () => {
         const mk = async (): Promise<{ u: string; tok: string }> => { const u = freshUser('lb'); const r = await api('signup', { u, p: P }); if (!r.ok) throw new Error(r.e); await approveName(u); return { u, tok: r.tok }; };
         const a = await mk(), b = await mk(), c = await mk();
+        // stats only grow as fast as play the World saw (statcaps.ts): nothing played, nothing counted
+        const none = await api('stat', { tok: a.tok, add: { wins: 1, kills: 10, w_brawl: 1 } });
+        expect(none.ok && none.stats).toEqual({});
+        for (const x of [a, b, c]) await played(x.u, 'brawl', 600);
         const r1 = await api('stat', { tok: a.tok, add: { wins: 5, kills: 100, w_brawl: 1, bogus: 3, beds: -2 } });
         expect(r1).toMatchObject({ ok: true, stats: { wins: 1, kills: 60, w_brawl: 1 } });
         expect(r1.ok && r1.stats).toEqual({ wins: 1, kills: 60, w_brawl: 1 });

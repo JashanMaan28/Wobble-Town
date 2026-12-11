@@ -455,6 +455,7 @@ describe('abilities', () => {
         // the other game builds the same smoke from the message
         const other = makeSim({ mode: 'tdm', size: 1 }, { players: [player('a', 'nyx'), player('b')], me: 'b', sim: 'a' }).S;
         other.start();
+        other.gotStates('a', 0, 0, [S.stateOf(me)]);   // it knows where the caster is (states come 20 times a second)
         other.got('a', msg);
         const sm = other.ents.find((e) => e.type === 'smoke')!;
         expect(sm.p.distanceTo(S.ents.find((e) => e.type === 'smoke')!.p)).toBeLessThan(0.05);

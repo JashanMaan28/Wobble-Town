@@ -2,20 +2,19 @@
 // felt, and people walking by see everyone sitting there.
 //
 // Who does what (the casino kit's TableLink):
-//   the sim     runs the table (sim.ts): seats whoever says hello, deals, runs the bots and the clock, publishes the
-//               public state, and tells each player their own two cards ({ k: 'hole' }, to them alone).
-//   a player    draws the public state, holds only their own cards, sends their actions to the sim.
+//   the dealer  runs the table (host.ts, wrapping sim.ts): seats whoever says hello, deals, runs the bots and the
+//               clock, publishes the public state, and tells each player their own two cards ({ k: 'hole' }).
+//               Online that's the server (server/tables.ts): chips are credits, so no browser deals or holds the deck.
+//   a player    draws the public state, holds only their own cards, sends their actions to the dealer.
 //   watching    draws the public state; sends nothing.
-//   alone       the same with no network: I'm the sim and every call comes straight back.
-// The sim leaving mid-hand: the new sim calls the hand off (everyone gets back what they put in) and deals again.
-// Your chips are your credits: StackSync turns every change to your stack into a change to your wallet.
-// The dealer's tutorial: seated people vote ({k:'tut', v}); the sim runs it between hands and the dealer says each step
+//   alone       the same with no network: this browser runs the dealer and every call comes straight back.
+// Your chips are your credits: online the server tells me what it holds for me; alone StackSync follows my stack.
+// The dealer's tutorial: seated people vote ({k:'tut', v}); the dealer runs it between hands and says each step
 // as it comes up (casinokit/tutorial.ts, the steps in lesson.ts).
 
 import type { Input } from '../../engine/input';
 import { toast } from '../../state/hud';
-import { balance, fmtC } from '../../state/credits';
-import type { Json } from '../../../shared/protocol';
+import { balance, fmtC, setTableCredits } from '../../state/credits';
 import type { MatchContext } from '../types';
 import { cardText, isCard, type Card } from '../casinokit/cards';
 import { TableLink, type Msg } from '../casinokit/link';
@@ -29,7 +28,8 @@ import { handName, rate, ranksName } from './eval';
 import { BLINDS, GEO, N_SEATS, TURN_SECS } from './geo';
 import { LESSON } from './lesson';
 import { legalOf, live, type PubSeat } from './rules';
-import { BUYS, PokerSim, type Hello, type Pub, type PubEv, type SimOpts } from './sim';
+import { BUYS, type Hello, type Pub, type PubEv } from './sim';
+import { PokerHost } from './host';
 import { pokerActions, pokerClock, pokerLive, pokerStore, resetPokerHud, type SeatRow } from './store';
 import { addTable } from './table';
 import { PokerView } from './view';
@@ -50,7 +50,6 @@ export class PokerMatch {
     readonly seat: SeatControl;
     private bank = new StackSync();
     private view: PokerView | null = null;
-    private sim: PokerSim | null = null;
     /** the newest public state */
     P: Pub | null = null;
     /** my two cards, and which hand they're for */
@@ -87,14 +86,16 @@ export class PokerMatch {
         const buyRaw = Number((pick as Record<string, unknown>).buy);
         const buy = (BUYS as readonly number[]).includes(buyRaw) ? buyRaw : 100;
         this.hello = { w: balance(), want, nm: ctx.myAvatar.name || ctx.nameOf(ctx.me), buy };
-        this.link = new TableLink<Pub>(ctx, {
+        this.link = new TableLink<Pub>(ctx, 'poker', {
             isPub,
             onPub: (p) => this.onPub(p),
-            onAct: (from, a) => { this.sim?.act(from, a); this.flush(); },
-            onHello: (from, d) => this.onHello(from, d),
             onPrivate: (d) => this.onPrivate(d),
-            onBecomeSim: (last) => this.becomeSim(last),
-        });
+            onBalance: (c) => setTableCredits(c),
+        }, () => new PokerHost({ bb: this.bb, bots: this.bots, keep: { id: ctx.me, seat: want } }, {
+            rng: Math.random, nameOf: (id) => ctx.nameOf(id),
+            // a chair someone in town is already sitting in (not me, not a bot of this table)
+            blocked: (i) => seatTaken(ctx.town, GEO, i) && !this.P?.seats[i],
+        }), () => this.now());
         this.seat = new SeatControl(ctx, GEO, {
             bindings: { pkFold: ['KeyF'], pkCall: ['KeyC'], pkRaise: ['KeyR'], pkAll: ['KeyA'], pkTeach: ['KeyT'], pkNext: ['KeyN'] },
             back: [3.2, 9], up: [7.4, 13],
@@ -117,15 +118,6 @@ export class PokerMatch {
     /** the table's clock (the shared one, less any time paused alone) */
     now(): number { return this.link.now() - this.paused; }
 
-    private simOpts(): SimOpts {
-        const town = this.ctx.town;
-        return {
-            sb: Math.max(1, Math.floor(this.bb / 2)), bb: this.bb, bots: this.bots, rng: Math.random,
-            // a chair someone in town is already sitting in (not me, not a bot of this table)
-            taken: (i) => seatTaken(town, GEO, i) && !this.P?.seats[i],
-        };
-    }
-
     // start and stop
     start(): void {
         if (this.started) return;
@@ -136,10 +128,6 @@ export class PokerMatch {
         this.view = new PokerView(this.ctx.town, { sound: (k) => this.sound(k), low: () => this.ctx.engine.quality === 'low' });
         this.offs.push(this.ctx.engine.onFrame((dt) => this.frame(dt)));
         pokerStore.setState({ open: true, watching: this.watching, blinds: [Math.max(1, Math.floor(this.bb / 2)), this.bb] });
-        if (this.link.isSim) {
-            this.sim = new PokerSim({ ...this.simOpts(), keep: { id: this.ctx.me, seat: this.hello.want } });
-            this.flush();
-        }
         if (!this.watching) this.link.hello({ ...this.hello, w: balance() } as unknown as Msg);
         this.log(this.watching ? 'Watching Wobble Hold\'em' : `You sat down at Wobble Hold'em · blinds ${fmtC(Math.max(1, Math.floor(this.bb / 2)))} / ${fmtC(this.bb)}`);
     }
@@ -158,52 +146,7 @@ export class PokerMatch {
         for (const k of Object.keys(pokerActions) as (keyof typeof pokerActions)[]) pokerActions[k] = () => {};
     }
 
-    // the sim
-    private onHello(from: string, d: Msg): void {
-        if (!this.sim) return;
-        const h: Hello = {
-            w: typeof d.w === 'number' ? d.w : 0, want: typeof d.want === 'number' ? d.want | 0 : -1,
-            nm: typeof d.nm === 'string' ? d.nm : this.ctx.nameOf(from), buy: typeof d.buy === 'number' && (BUYS as readonly number[]).includes(d.buy) ? d.buy : 100,
-        };
-        if (this.gone.has(from)) return;
-        this.sim.hello(from, h);
-        this.flush();
-    }
-
-    /** the old sim left: I run the table now, from the last public state */
-    private becomeSim(last: Pub | null): void {
-        // anyone not in the room any more is gone
-        const members = this.ctx.net?.rooms.current?.members;
-        const gone = new Set(this.gone);
-        if (last && members) for (const q of last.seats) if (q && !q.bot && !members.includes(q.id) && q.id !== this.ctx.me) gone.add(q.id);
-        this.sim = last ? PokerSim.fromPub(last, this.simOpts(), gone, this.now()) : new PokerSim(this.simOpts());
-        if (!this.watching && this.sim.seatOf(this.ctx.me) < 0) this.sim.hello(this.ctx.me, { ...this.hello, w: balance() });
-        pokerStore.setState({ wait: false });
-        this.flush();
-    }
-
-    /** send what changed: the public state to everyone, the cards to their owners */
-    private flush(): void {
-        const S = this.sim;
-        if (!S || this.disposed) return;
-        if (S.dirty) this.link.publish(S.pub());
-        while (S.tells.length) { const t = S.tells.shift()!; this.link.tell(t.id, { k: 'hole', hand: t.hn, cards: t.cards }); }
-    }
-
-    onPeerLeft(id: string): void {
-        this.gone.add(id);
-        if (this.sim) { this.sim.gone(id); this.flush(); }
-    }
-
-    /** sim: a watcher arrived; send them the table now rather than at the next resend (the link's own message shape) */
-    onWatcher(id: string): void {
-        if (this.sim && this.link.last && this.ctx.mesh) this.ctx.mesh.send({ k: 'pub', s: this.link.last as unknown as Json }, { to: id });
-    }
-
-    onSimChange(sim: string, mine: boolean): void {
-        if (mine && !this.watching) pokerStore.setState({ wait: true });
-        this.link.simChanged(sim, mine);
-    }
+    onPeerLeft(id: string): void { this.gone.add(id); }
 
     // everyone
     private onPub(P: Pub): void {
@@ -215,7 +158,7 @@ export class PokerMatch {
         if (k >= 0) { const S = LESSON[k]; if (S) dealerOf('poker')?.say(S.say, Math.min(8, Math.max(4, P.tut.len / 1000))); }
         else if (tutEnded(prev?.tut, P.tut)) this.dealer('Back to the game. Next hand coming up!');
         const i = P.seats.findIndex((q) => q?.id === this.ctx.me), me = i >= 0 ? P.seats[i]! : null;
-        this.bank.see(me ? me.stack : null, me?.sit ?? 0);
+        if (!this.link.online) this.bank.see(me ? me.stack : null, me?.sit ?? 0);
         // the 3D table first: a bot leaving my new chair gets up before I sit down in it
         this.view?.sync(P);
         if (!this.watching && i !== this.mySeat) {
@@ -324,10 +267,6 @@ export class PokerMatch {
             if (input.pressed('pkAll')) this.allIn(false);
             if (input.pressed('pkTeach')) this.tutVote('want');
             if (input.pressed('pkNext')) this.tutVote('next');
-        }
-        if (this.sim && (this.online || input.enabled)) {
-            this.sim.step(this.now());
-            this.flush();
         }
     }
 

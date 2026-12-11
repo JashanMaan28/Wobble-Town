@@ -18,6 +18,7 @@ import type { Json } from '../../../shared/protocol';
 import { toast } from '../../state/hud';
 import type { Cheat, MatchContext, RosterEntry } from '../types';
 import { Thinker, botTakesDraw, type Level } from './bot';
+import { MAX_PLIES, mayWait, moverClock, sideAt, snapFitsPlayer, snapResultOk, timeLoss } from './guard';
 import { clockOf, colorOfEntry, levelOf } from './roster';
 import {
     Game, KING, colorOf, inCheck, kingSquare, other, type Color, type Move, type Result,
@@ -73,6 +74,10 @@ export class ChessMatch implements Scene {
     private readonly level: Level;
     private readonly clockMs: number;
     private clocks = { w: 0, b: 0 };
+    /** the clock of the side to move when their turn began: a mover can't say they have more than that */
+    private turnStart = 0;
+    /** the sim said this side ran out of time while my count still had some: it stands once my count runs out too */
+    private timeClaim: Color | null = null;
     private view: ViewMode = savedView();
     private selected = -1;
     private promoMove: { from: number; to: number } | null = null;
@@ -106,6 +111,7 @@ export class ChessMatch implements Scene {
         this.level = levelOf(ctx.cfg);
         this.clockMs = clockOf(ctx.cfg) * 60000;
         this.clocks.w = this.clocks.b = this.clockMs;
+        this.turnStart = this.clockMs;
         this.sims.add(ctx.simId());
         this.cam.yaw = this.cam.yawNow = this.mine === 'b' ? Math.PI : 0;
         if (ctx.mesh) this.offs.push(ctx.mesh.on('message', (from, d) => this.onMessage(from, d)));
@@ -339,7 +345,10 @@ export class ChessMatch implements Scene {
         const m = g.play(from, to, promo);
         if (!m) return null;
         const mover = colorOf(m.piece);
-        if (this.clockMs && clock >= 0) this.clocks[mover] = clock;
+        // the mover's own count of their clock, within what they had at the start of the turn (guard.ts)
+        if (this.clockMs && clock >= 0) this.clocks[mover] = moverClock(clock, this.turnStart, this.clocks[mover]);
+        this.turnStart = this.clocks[other(mover)];
+        this.timeClaim = null;
         // moving instead of answering turns a draw offer down
         if (this.drawOffer === other(mover)) this.drawOffer = null;
         this.selected = -1;
@@ -407,6 +416,7 @@ export class ChessMatch implements Scene {
         if (this.online) return;
         this.game = new Game();
         this.clocks.w = this.clocks.b = this.clockMs;
+        this.turnStart = this.clockMs; this.timeClaim = null;
         this.selected = -1; this.promoMove = null; this.drawOffer = null; this.offeredAt = { w: -1, b: -1 };
         this.thinker = null; this.overSeen = false; this.endIn = -1;
         this.lastTick = performance.now();
@@ -447,9 +457,10 @@ export class ChessMatch implements Scene {
         if (running) this.clocks[side] = Math.max(0, this.clocks[side] - d);
         chessClocks.w = this.clocks.w; chessClocks.b = this.clocks.b;
         chessClocks.running = running ? side : null;
-        if (running && this.clocks[side] <= 0 && this.sim && !this.watching) {
+        const decide = this.sim && !this.watching;
+        if (running && this.clocks[side] <= 0 && (decide || this.timeClaim === side)) {
             g.timeout(side);
-            this.send({ t: 'over', why: 'time', loser: side });
+            if (decide) this.send({ t: 'over', why: 'time', loser: side });
             this.onOver();
             this.push();
         }
@@ -470,7 +481,8 @@ export class ChessMatch implements Scene {
         switch (m.t) {
             case 'mv':
                 if (m.n < g.moves.length) return;
-                if (m.n > g.moves.length) { this.pending.set(m.n, { from, m }); return; }
+                // an early move waits, if it's near and from whoever may make it (nobody else can push one out)
+                if (m.n > g.moves.length) { if (mayWait(m.n, g.moves.length) && this.controls(from, sideAt(m.n))) this.pending.set(m.n, { from, m }); return; }
                 this.takeMove(from, m);
                 this.drain();
                 return;
@@ -490,14 +502,26 @@ export class ChessMatch implements Scene {
                 return;
             case 'over':
                 if (g.over || !this.sims.has(from)) return;
-                if (m.why === 'time') { this.clocks[m.loser] = 0; g.timeout(m.loser); }
-                else g.finish({ winner: other(m.loser), why: 'left' });
+                if (m.why === 'time') {
+                    // my own count of their clock must agree (guard.ts); if it still has time, wait for it
+                    const v = timeLoss(g, m.loser, this.clockMs, this.clocks[m.loser]);
+                    if (v === 'no') return;
+                    if (v === 'later') { this.timeClaim = m.loser; return; }
+                    this.clocks[m.loser] = 0; g.timeout(m.loser);
+                } else {
+                    // I haven't left, and the CPU can't
+                    if (m.loser === this.mine || this.isBot(m.loser)) return;
+                    g.finish({ winner: other(m.loser), why: 'left' });
+                }
                 this.onOver();
                 this.push();
                 return;
             case 'snap':
                 if (!this.sims.has(from) && from !== this.ctx.simId()) return;
-                if (this.watching || g.moves.length === 0) this.loadSnap(m);
+                if (m.moves.length > MAX_PLIES) return;
+                if (this.watching || !this.mine) this.loadSnap(m);
+                // a player only takes one before anything happened here, with none of their own moves in it
+                else if (g.moves.length === 0 && !g.over && snapFitsPlayer(m.moves.length, this.mine)) this.loadSnap(m);
                 return;
         }
     }
@@ -523,9 +547,16 @@ export class ChessMatch implements Scene {
         for (const mv of s.moves) {
             if (!Array.isArray(mv) || !g.play(Number(mv[0]), Number(mv[1]), Number(mv[2]) || 0)) break;
         }
-        if (s.result && !g.result) g.finish(s.result);
+        const clamp = (v: unknown) => Math.max(0, Math.min(this.clockMs, Number(v) || 0));
+        const clocks = s.clocks.length === 2 ? { w: clamp(s.clocks[0]), b: clamp(s.clocks[1]) } : { ...this.clocks };
+        // a player keeps their own count of their own clock
+        if (this.mine) clocks[this.mine] = this.clocks[this.mine];
+        // a result the moves don't give must make sense (guard.ts); the ones the moves give, the replay found
+        if (s.result && !g.result && snapResultOk(g, s.result, this.mine, clocks, this.clockMs)) g.finish(s.result);
         this.game = g;
-        if (s.clocks.length === 2) { this.clocks.w = Number(s.clocks[0]) || 0; this.clocks.b = Number(s.clocks[1]) || 0; }
+        this.clocks = clocks;
+        this.turnStart = clocks[g.turn];
+        this.timeClaim = null;
         this.drawOffer = isColor(s.draw) ? s.draw : null;
         this.lastTick = performance.now();
         this.board?.sync(g.pos.board);

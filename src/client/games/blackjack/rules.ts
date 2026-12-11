@@ -14,7 +14,7 @@
 // (what was left of it comes back after) and the cards aren't dealt; bets already placed stay where they are.
 
 import type { Rng } from '../../engine/math';
-import type { PubBase } from '../casinokit/link';
+import type { PubBase } from '../casinokit/host';
 import { DECK, isCard, rankOf, shoe as freshShoe, type Card } from '../casinokit/cards';
 import { copyTut, isTutPub, noTut, RESUME_MS, tutOn, tutTick, tutVote, type TutEv, type TutPub, type TutVote } from '../casinokit/tutorial';
 import { LESSON } from './lesson';

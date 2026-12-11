@@ -13,11 +13,7 @@ export const FELT_RX = 5.15, FELT_RZ = 3.25;
 export const RAIL_RX = 5.95, RAIL_RZ = 4.05;
 /** the chairs stand on this oval round the table */
 export const CHAIR_RX = 7.25, CHAIR_RZ = 5.35;
-export const N_SEATS = 6;
-/** the blinds the host can pick: the big blind in cents (the small blind is half) */
-export const BLINDS = [2, 10, 50, 200, 1000, 5000] as const;
-/** seconds to act */
-export const TURN_SECS = 25;
+export { N_SEATS, BLINDS, TURN_SECS } from './consts';
 
 /**
  * Where each chair is round the oval, as an angle (0 = south, +z). Seat numbers go clockwise seen from above (each

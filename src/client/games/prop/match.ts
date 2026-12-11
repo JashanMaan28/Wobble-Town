@@ -29,8 +29,8 @@ import { ANIMS, decodeStates, emptyState, encodeStates, InterpBuffer, type NetSt
 import { fits, propStep } from './physics';
 import { propMesh, type PropType } from './props';
 import {
-    buildRoster, CHANGE_CD, FIRE, fmtTime, isSimMsg, LOCK_T, makeEnt, MISS, parseMsg, PropRules, RANGE, REACH, readCfg, readEntry,
-    TAUNT_CD, TAUNTS, type OverMsg, type PropCfg, type PropEntry, type PropMsg, type SimMsg,
+    buildRoster, CHANGE_CD, FIRE, fmtTime, isSimMsg, LOCK_T, makeEnt, MISS, parseMsg, PropRules, RANGE, REACH, readCfg, readEntry, shotPlausible, takeShot, takeTaunt,
+    TAUNT_CD, TAUNTS, type OverMsg, type PropCfg, type PropEntry, type PropMsg, type ShotMsg, type SimMsg,
 } from './rules';
 import { PropSound } from './sound';
 import { svgIcon } from '../../icons';
@@ -323,6 +323,23 @@ export class PropMatch implements Scene, BotHost {
         this.rules.shot(sh, kind, idx);
     }
 
+    /** sim: does a seeker's reported shot hold up? The fire rate, and for a hit: range, where it ends, no wall between */
+    private shotHolds(e: Ent, m: ShotMsg): boolean {
+        if (e.role !== 'seeker' || this.rules.phase !== 'hunt' || !takeShot(e)) return false;
+        if (m.r !== 2) return true;   // a miss or a real prop only costs the seeker
+        const t = this.ents[m.x];
+        if (!t || t.gone || t.role !== 'hider') return false;
+        const T = t.prop >= 0 ? this.types[t.prop] : null, size = T ? Math.max(T.w, T.h, T.d) : 5.4;
+        const sp = this.posOf(e), tp = this.posOf(t);
+        if (!shotPlausible({ shooter: [sp.x, sp.y, sp.z], target: [tp.x, tp.y, tp.z], size, from: m.f, end: m.e })) return false;
+        // no wall between the muzzle (or the seeker's eye, if the muzzle pokes into a wall) and where it hit
+        const end = new V(...m.e), clear = (a: THREE.Vector3): boolean => {
+            const d = end.clone().sub(a), L = d.length(); if (L < 0.01) return true; d.multiplyScalar(1 / L);
+            return this.world.rayCast(a.x, a.y, a.z, d.x, d.y, d.z, L) >= L - 1.5;
+        };
+        return clear(new V(...m.f)) || clear(sp.add(new V(0, EYE, 0)));
+    }
+
     private shotFx(e: Ent, from: THREE.Vector3, to: THREE.Vector3, kind: number, idx: number): void {
         this.fx.beam(from, to, '#ff9a3c', 0.07);
         this.fx.burst(to, kind === 2 ? '#ffd23f' : kind === 1 ? '#ff9a3c' : '#d8c8a8', kind ? 7 : 3, 9);
@@ -410,9 +427,12 @@ export class PropMatch implements Scene, BotHost {
         if (!e || e.gone || e.local) return;
         if (e.human ? e.id !== from : from !== sim) return;
         if (m.k === 'sh') {
+            // the sim only counts a shot that keeps to the fire rate and fits where it sees the seeker and the hider
+            if (this.isSim() && !this.shotHolds(e, m)) return;
             this.shotFx(e, new V(...m.f), new V(...m.e), m.r, m.x);
             if (this.isSim()) this.shotRules(e, m.r, m.x);
         } else if (m.k === 'ta') {
+            if (this.isSim() && !takeTaunt(e, !!m.a)) return;
             this.tauntFx(e, m.s, !!m.a);
             if (this.isSim()) this.rules.taunted(e, !!m.a);
         } else if (m.k === 'sp') {

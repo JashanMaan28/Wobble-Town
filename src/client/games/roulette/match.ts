@@ -3,37 +3,37 @@
 // sitting there.
 //
 // Who does what (the casino kit's TableLink):
-//   the sim     holds the table (sim.ts): seats whoever says hello, takes and checks every bet, runs the clock, spins,
-//               pays. Publishes the public state; everything about roulette is public.
-//   a player    says hello with their credits, sends bets (put / take / clear / go) and draws the public state. Their
-//               stack in it is their credits (StackSync).
+//   the dealer  host.ts holds the table (sim.ts): seats whoever says hello, takes and checks every bet, runs the clock,
+//               spins, pays. Publishes the public state; everything about roulette is public. Online that's the server
+//               (server/tables.ts), with crypto randomness: stacks are credits, so no browser spins the wheel.
+//   a player    says hello, sends bets (put / take / clear / go) and draws the public state. Online the server tells
+//               me the credits it holds for me; alone StackSync follows my stack.
 //   watching    draws the public state, sends nothing.
-//   alone       the same with no network: the link hands everything straight back.
-// A new sim carries on from the last public state (a spin under way ends on the same number).
-// The croupier's tutorial: seated people vote ({a:'tut', v}); the sim runs it in the betting and Marco says each step
+//   alone       the same with no network: this browser runs the dealer.
+// The croupier's tutorial: seated people vote ({a:'tut', v}); the dealer runs it in the betting and Marco says each step
 // as it comes up (casinokit/tutorial.ts, the steps in lesson.ts).
 
 import * as THREE from 'three';
 import type { Input } from '../../engine/input';
 import type { Off } from '../../net/types';
 import { toast } from '../../state/hud';
-import { balance, fmtC } from '../../state/credits';
+import { balance, fmtC, setTableCredits } from '../../state/credits';
 import { casinoSound, type CasinoSound } from '../casinokit/sound';
 import { dealerOf } from '../casinokit/people';
 import { SeatControl } from '../casinokit/seat';
 import { StackSync } from '../casinokit/stack';
 import { seatTaken, WANT } from '../casinokit/table';
 import { TableLink, type Msg } from '../casinokit/link';
-import { isTutVote, newStep, tutEnded, tutOn, tutView, type TutVote } from '../casinokit/tutorial';
+import { newStep, tutEnded, tutOn, tutView, type TutVote } from '../casinokit/tutorial';
 import type { MatchContext } from '../types';
 import { GEO } from './geo';
 import { LESSON } from './lesson';
 import { callOf, DEFAULT_MAX, isBetKey, isTableMax, scaled, totalOf, type Bets } from './rules';
-import { BET_SECS, isRoulettePub, RouletteTable, type ActError, type RoulettePub } from './sim';
+import { BET_SECS, isRoulettePub, type ActError, type RoulettePub } from './sim';
+import { RouletteHost } from './host';
 import { resetRouletteHud, rouletteActions, rouletteClock, rouletteLive, rouletteStore, type BoardChip, type SeatTag } from './store';
 import { RouletteView } from './view';
 
-const isObj = (d: unknown): d is Record<string, unknown> => !!d && typeof d === 'object' && !Array.isArray(d);
 
 /** what to tell a player whose bet was refused */
 const WHY: Record<ActError, string> = {
@@ -55,8 +55,6 @@ export class RouletteMatch {
     readonly seat: SeatControl;
     readonly view: RouletteView;
     private bank = new StackSync();
-    /** the table, while I'm the sim */
-    T: RouletteTable | null = null;
     /** the newest public state */
     P: RoulettePub | null = null;
     mySeat = -1;
@@ -65,8 +63,6 @@ export class RouletteMatch {
     private placedRd = -1;
     /** my bets in the last round I bet in (Rebet and Double) */
     private last: Bets = {};
-    /** people who left, and the newest sitting-down number then (a new sim mustn't keep their seats; a later sitting is a return) */
-    private gone = new Map<string, number>();
     private offs: Off[] = [];
     private standAt = 0;
     private helloAt = 0;
@@ -84,14 +80,16 @@ export class RouletteMatch {
     constructor(readonly ctx: MatchContext) {
         const m = Number(ctx.cfg.max);
         this.maxCfg = isTableMax(m) ? m : DEFAULT_MAX;
-        this.link = new TableLink<RoulettePub>(ctx, {
+        this.link = new TableLink<RoulettePub>(ctx, 'roulette', {
             onPub: (p) => this.onPub(p),
-            onAct: (from, a) => this.onAct(from, a),
-            onHello: (from, d) => this.onHello(from, d),
             onPrivate: (d) => this.onPrivate(d),
-            onBecomeSim: (last) => this.becomeSim(last),
+            onBalance: (c) => setTableCredits(c),
             isPub: isRoulettePub,
-        });
+        }, () => new RouletteHost(this.maxCfg, {
+            rng: Math.random, nameOf: (id) => ctx.nameOf(id),
+            // someone in town sitting on that chair who isn't at the table
+            blocked: (i) => seatTaken(ctx.town, GEO, i),
+        }));
         this.seat = new SeatControl(ctx, GEO, {
             bindings: {
                 rUndo: ['KeyZ', 'Backspace'], rClear: ['KeyC'], rRebet: ['KeyR'], rDouble: ['KeyX'], rSpin: ['Enter', 'NumpadEnter'], rBoard: ['KeyB'],
@@ -103,7 +101,6 @@ export class RouletteMatch {
         });
         this.seat.onStand = () => this.stand();
         this.view = new RouletteView(ctx.town, (k) => this.sound(k));
-        if (this.link.isSim) this.T = new RouletteTable(this.maxCfg);
         const saved = Number(ctx.load('chip'));
         rouletteStore.setState({ chip: Number.isSafeInteger(saved) && saved >= 1 ? saved : 100 });
         rouletteActions.place = (k) => { const c = rouletteStore.getState().chip; if (c >= 1) this.place({ [k]: c }, true); else this.note('Pick an amount for your chips first'); };
@@ -131,7 +128,6 @@ export class RouletteMatch {
         this.seat.start();
         this.offs.push(this.ctx.engine.onFrame((dt) => this.frame(dt)));
         rouletteStore.setState({ open: true, watching: this.watching, max: this.maxCfg });
-        if (this.T) this.publish();
         this.sayHello();
         delete WANT.roulette;
     }
@@ -156,67 +152,6 @@ export class RouletteMatch {
         this.link.dispose();
         resetRouletteHud();
         for (const k of Object.keys(rouletteActions) as (keyof typeof rouletteActions)[]) rouletteActions[k] = () => {};
-    }
-
-    // ---------- the sim ----------
-    private publish(): void {
-        if (this.T && this.T.dirty) this.link.publish(this.T.pub());
-    }
-
-    private takenInTown(i: number, who: string): boolean {
-        // someone in town sitting on that chair who isn't at the table (the one asking is never in the way)
-        if (this.T?.s.seats[i]) return true;
-        return who !== this.ctx.me && seatTaken(this.ctx.town, GEO, i);
-    }
-
-    private onHello(from: string, d: Msg): void {
-        const T = this.T;
-        if (!T) return;
-        this.gone.delete(from);   // back again after standing up
-        const w = typeof d.w === 'number' ? d.w : 0, want = typeof d.want === 'number' ? d.want : -1;
-        const nm = typeof d.nm === 'string' ? d.nm : this.ctx.nameOf(from);
-        T.seat(from, nm, w, want, (i) => this.takenInTown(i, from));
-        T.tick(this.link.now());
-        this.publish();
-    }
-
-    private onAct(from: string, a: Msg): void {
-        const T = this.T;
-        if (!T) return;
-        let err: ActError | null = null;
-        if (a.a === 'put' && isObj(a.b)) {
-            const b: Bets = {};
-            for (const [k, c] of Object.entries(a.b)) { if (typeof c !== 'number') { err = 'bad-amount'; break; } b[k] = c; }
-            if (!err) err = T.place(from, b);
-        } else if (a.a === 'take' && typeof a.k === 'string') err = T.take(from, a.k, typeof a.c === 'number' ? a.c : undefined);
-        else if (a.a === 'clear') err = T.clear(from);
-        else if (a.a === 'go') err = T.go(from, this.link.now());
-        else if (a.a === 'tut' && isTutVote(a.v)) err = T.tutVote(from, a.v, this.link.now());
-        T.tick(this.link.now());
-        this.publish();
-        if (err) this.link.tell(from, { err });
-    }
-
-    private becomeSim(last: RoulettePub | null): void {
-        this.T = last ? RouletteTable.from(last) : new RouletteTable(this.maxCfg);
-        for (const id of this.gone.keys()) this.T.leave(id);
-        this.T.dirty = true;
-        this.publish();
-    }
-
-    // ---------- everyone ----------
-    onPeerLeft(id: string): void {
-        this.gone.set(id, this.P?.sitN ?? 0);
-        if (this.T && this.T.leave(id)) this.publish();
-    }
-
-    onSimChange(sim: string, mine: boolean): void {
-        this.link.simChanged(sim, mine);
-    }
-
-    /** sim: someone started watching: send the state now rather than at the next resend */
-    onWatcher(_id: string): void {
-        if (this.T) { this.T.dirty = true; this.publish(); }
     }
 
     private act(a: Msg): void {
@@ -306,14 +241,13 @@ export class RouletteMatch {
         if (this.disposed) return;
         const prev = this.P, me = this.ctx.me, now = this.link.now();
         this.P = p;
-        for (const S of p.seats) if (S && (this.gone.get(S.id) ?? Infinity) < S.sit) this.gone.delete(S.id);
         const s = this.watching ? -1 : p.seats.findIndex((x) => x?.id === me);
         if (s !== this.mySeat) {
             if (s >= 0) this.seat.sitAt(s); else this.seat.unseat();
             if (s >= 0 && this.mySeat < 0 && p.ph === 'bet') dealerOf('roulette')?.say(`Welcome, ${p.seats[s]!.nm}! Place your bets.`, 4);
             this.mySeat = s;
         }
-        this.bank.see(s >= 0 ? p.seats[s]!.stack : null, s >= 0 ? p.seats[s]!.sit : 0);
+        if (!this.link.online) this.bank.see(s >= 0 ? p.seats[s]!.stack : null, s >= 0 ? p.seats[s]!.sit : 0);
         if (p.rd !== this.placedRd) { this.placed = []; this.placedRd = p.rd; }
         // the round's bets, for Rebet and Double
         if (s >= 0 && p.ph === 'spin' && prev?.ph !== 'spin') {
@@ -380,7 +314,6 @@ export class RouletteMatch {
     // ---------- the clock ----------
     private step(_dt: number, input: Input): void {
         if (this.disposed) return;
-        if (this.T && this.T.tick(this.link.now())) this.publish();
         if (input.pressed('rUndo')) this.undo();
         if (input.pressed('rClear')) rouletteActions.clear();
         if (input.pressed('rRebet')) this.repeat(1);

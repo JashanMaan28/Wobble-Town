@@ -3,9 +3,9 @@
 // Credits are counted in cents, so a bet can be CR 0.01. shared/casino/bank.ts has the rules.
 //
 // The server keeps the balance and rolls the slots and Plinko itself; this store shows what it last said. At a table
-// all your credits sit on the table (the server holds them), and the table game changes this store's balance as your
-// stack goes up and down (casinokit/stack.ts); every change is reported (cztick), and standing up hands the final
-// stack back to the server (czstand), which pays it out as credits. You need an account: guests have no wallet.
+// all your credits sit on the table (the server holds them). The server deals the table games too (server/tables.ts),
+// so it knows every stack: it tells this store the credits it holds for me as they change (setTableCredits), and
+// standing up (czstand) pays out what it holds. Nothing here reports a stack. You need an account: guests have no wallet.
 
 import { createStore } from 'zustand/vanilla';
 import type { Api, ApiName, ApiResult } from '../../shared/api';
@@ -117,7 +117,6 @@ function addLocal(d: number): number {
 }
 
 // ---------- tables ----------
-let tickT: ReturnType<typeof setTimeout> | null = null;
 
 /** sit at a table: all my credits go on it. '' when seated, else what went wrong. */
 export async function sitAt(g: TableGame): Promise<string> {
@@ -127,28 +126,26 @@ export async function sitAt(g: TableGame): Promise<string> {
     return r.v.table === g ? '' : 'Couldn\'t sit down';
 }
 
-/** my stack at the table changed (casinokit/stack.ts): show it, and tell the server soon */
+/** a table played alone changed my stack (casinokit/stack.ts): show it (only the server's tables move real credits) */
 export function addCredits(d: number): number {
     d = Math.round(d);
     if (!Number.isFinite(d) || d === 0) return 0;
-    const made = addLocal(d);
-    const g = creditStore.getState().table;
-    if (made && g && !tickT) {
-        tickT = setTimeout(() => {
-            tickT = null;
-            const s = creditStore.getState();
-            if (s.table) void ask('cztick', { g: s.table, stack: s.cents });
-        }, 1200);
-    }
-    return made;
+    return addLocal(d);
 }
 
-/** stand up: my stack comes back as credits */
+/** the server's table told me the credits it holds for me now */
+export function setTableCredits(c: number): void {
+    const s = creditStore.getState();
+    if (!s.table || !Number.isFinite(c) || c < 0) return;
+    const next = Math.min(MAX_CENTS, Math.round(c)), d = next - s.cents;
+    if (d) creditStore.setState({ cents: next, flash: { d, n: s.flash.n + 1 } });
+}
+
+/** stand up: the server pays out the credits it holds for me at the table */
 export async function standUp(): Promise<void> {
     const s = creditStore.getState();
     if (!s.table) return;
-    if (tickT) { clearTimeout(tickT); tickT = null; }
-    const r = await ask('czstand', { g: s.table, stack: s.cents });
+    const r = await ask('czstand', { g: s.table });
     if (r.ok) take(r.v, false);
     else void reloadCredits();
 }

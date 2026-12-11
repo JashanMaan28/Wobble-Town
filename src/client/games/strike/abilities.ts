@@ -59,7 +59,8 @@ const add = (S: Strike, e: Ent): Ent => { e.t = 0; S.ents.push(e); return e; };
 /** every game: build the effect */
 export function castFx(S: Strike, f: Fighter, key: AbKey, eye: V3, dir: V3, x: Record<string, Json>, id: string): void {
     const ab = f.agent + ':' + key, col = AGENTS[f.agent].color;
-    const P = Array.isArray(x.p) && x.p.length >= 3 ? new V(Number(x.p[0]) || 0, Number(x.p[1]) || 0, Number(x.p[2]) || 0) : null;
+    S.noteCast(f, ab);
+    const P =Array.isArray(x.p) && x.p.length >= 3 ? new V(Number(x.p[0]) || 0, Number(x.p[1]) || 0, Number(x.p[2]) || 0) : null;
     const yaw = typeof x.yaw === 'number' ? x.yaw : Math.atan2(dir.x, dir.z);
     S.snd('abil', f.me ? null : f.pos);
     const throwV = (spd: number, up: number) => dir.clone().multiplyScalar(spd).add(new V(0, up, 0));

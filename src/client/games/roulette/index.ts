@@ -15,9 +15,6 @@ const mod: MinigameModule = {
         return {
             scene: null,
             start: () => m.start(),
-            onPeerLeft: (id) => m.onPeerLeft(id),
-            onSimChange: (sim, mine) => m.onSimChange(sim, mine),
-            onWatcher: (id) => m.onWatcher(id),
             dispose: () => {
                 m.dispose();
                 if (import.meta.env.DEV) { const w = window as unknown as W; if (w.__roulette === m) w.__roulette = null; }

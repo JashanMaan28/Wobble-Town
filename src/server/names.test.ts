@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PROTO } from '../shared/protocol';
 import { NAME_MSG } from '../shared/rules';
-import { Client, account, api, approveName, freshUser, freshWorld } from './testkit';
+import { Client, account, api, approveName, freshUser, freshWorld, played } from './testkit';
 
 const P = 'secret123';
 
@@ -23,6 +23,7 @@ describe('username review', () => {
         const s = await api('signup', { u, p: P });
         if (!s.ok) throw new Error(s.e);
         expect(s.acct.review).toBe(true);
+        await played(u, 'brawl', 600);
         await api('stat', { tok: s.tok, add: { kills: 60 } });
         const before = await api('lb', { k: 'kills' });
         expect(before.ok && before.list.some(([x]) => x === u)).toBe(false);
@@ -101,6 +102,7 @@ describe('changing and locking names', () => {
     it('changes a username: everything moves, the name is locked, and the old name stays taken', async () => {
         const w = freshWorld();
         const A = await account(freshUser('old'), true);
+        await played(A.u, 'brawl', 600);
         await api('stat', { tok: A.tok, add: { kills: 7 } });
         const adm = await admin(w);
         const [a] = await Client.join(w, { tok: A.tok });

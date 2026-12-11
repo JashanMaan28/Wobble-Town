@@ -117,9 +117,7 @@ export interface Api {
     czplinko: { req: { tok: string; risk: Risk; bet: number; n: number }; res: { drops: { path: number[]; bin: number; pay: number }[]; v: CasinoView } };
     /** sit at a table: all my credits go on it */
     czsit: { req: { tok: string; g: string }; res: { v: CasinoView } };
-    /** my stack at the table now (the server keeps it, in case I never stand up) */
-    cztick: { req: { tok: string; g: string; stack: number }; res: {} };
-    /** stand up: my stack comes back as credits */
-    czstand: { req: { tok: string; g: string; stack: number }; res: { back: number; v: CasinoView } };
+    /** stand up: the stack the server dealt me comes back as credits */
+    czstand: { req: { tok: string; g: string }; res: { back: number; v: CasinoView } };
 }
 export type ApiName = keyof Api;

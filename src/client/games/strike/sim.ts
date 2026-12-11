@@ -28,8 +28,11 @@ import {
     absorb, addCredits, agentOf, atkTeam, blastDamage, botBuy, coreBeepGap, curWid, damageFor, defTeam, DASH, ECON, fireGap, firstTo, give, halfRound, knifeDamage, mapOf, matchWinner,
     modeOf, moveSpeed, recoilKick, reloadMul, resetsLoadouts, roundByElim, roundCredits, roundEnd, roundStart, spreadOf, stripGuns, TIMES, useStep, type Sides, type StrikeCfg,
 } from './rules';
-import { canSee, chestOf, eyeOf, isEnemy, spreadDir, traceShot } from './trace';
-import { AGENTS, killLabel as killLabelOf, QUICK_GUNS, SHIELDS, SLOTS, weaponAt, weaponIndex, WEAPONS, type AbKey, type Slot } from './weapons';
+import { canSee, chestOf, eyeOf, isEnemy, losClear, spreadDir, traceShot } from './trace';
+import { AB_KEYS, AGENTS, killLabel as killLabelOf, QUICK_GUNS, SHIELDS, SLOTS, weaponAt, weaponIndex, WEAPONS, type AbKey, type Slot } from './weapons';
+import {
+    AB_FROM, AB_REACH, AB_REACH_ANY, ABIL_WINDOW, abLimit, Buckets, CLOSE, HIT_WINDOW, KILL_GAP, killCause, MAX_ENTS, maxHit, MINE_WINDOW, PEER_KNIFE, PLANT_SLACK, TRIG_SLACK, wpn,
+} from './guard';
 
 const V = THREE.Vector3;
 export const r2 = (v: number): number => Math.round(v * 100) / 100;
@@ -162,6 +165,21 @@ export class Strike {
     private syncT = 0;
     private tmp: NetState = emptyState();
     private simId: string | null;
+    // ---------- what this game keeps to check other games' messages (limits in guard.ts) ----------
+    /** who hurt whom lately (simT), as far as this game can tell: `${attacker}>${target}` */
+    private hitEv = new Map<string, number>();
+    /** when each fighter last cast each ability (simT): `${idx}:${agent}:${key}` */
+    private castEv = new Map<string, number>();
+    /** where the fighters I run were over the last second (a shot lands where the shooter saw you, a moment ago) */
+    private hist = new Map<number, V3[]>();
+    private histT = 0;
+    /** when each fighter's death was last counted (simT, and in which round) */
+    private deathAt = new Map<number, { t: number; n: number }>();
+    /** damage a gadget or wall took from shots everyone saw (only the shooter's game applies it) */
+    private entHit = new WeakMap<Ent, number>();
+    /** casts per fighter and ability, and hits per attacker, target and weapon */
+    private abTok = new Buckets();
+    private dmgTok = new Buckets();
 
     constructor(setup: SimSetup, readonly hooks: SimHooks) {
         this.cfg = setup.cfg;
@@ -215,6 +233,88 @@ export class Strike {
     /** my eye (the camera) */
     myEye(): V3 { const f = this.me!; return f.pos.clone().add(new V(0, f.crouch ? 3.1 : 4.55, 0)); }
     eyeOf(f: Fighter): V3 { return f.me ? this.myEye() : eyeOf(f); }
+
+    // ---------- checking other games (see guard.ts) ----------
+    /** a hurt b (or could have: a shot landed by them, a knife swung next to them) */
+    private noteHit(a: Fighter, b: Fighter): void { if (a !== b) this.hitEv.set(a.idx + '>' + b.idx, this.simT); }
+    /** f cast an ability (every game builds every cast, so every game knows) */
+    noteCast(f: Fighter, ab: string): void { this.castEv.set(f.idx + ':' + ab, this.simT); }
+    /** where we draw a fighter, where its newest state says it is, and a little further along that (lag) */
+    private placesOf(f: Fighter): V3[] {
+        const n = f.local ? null : f.nbuf.newest;
+        return n ? [f.pos, new V(n.x, n.y, n.z), new V(n.x + n.vx * 0.25, n.y + n.vy * 0.25, n.z + n.vz * 0.25)] : [f.pos];
+    }
+
+    /**
+     * Could `a` have hit `t` (a fighter I run) with `wid` from where we see them? Generous: any of where we see the shooter
+     * (or their turret) to anywhere `t` was this last second, or a knife within reach of it. Walls block; smoke doesn't.
+     */
+    private plausibleHit(a: Fighter, t: Fighter, wid: string): boolean {
+        const was = [t.pos, ...(this.hist.get(t.idx) ?? [])];
+        if (wid === 'knife') return this.placesOf(a).some((p) => was.some((q) => Math.hypot(p.x - q.x, p.z - q.z) <= PEER_KNIFE && Math.abs(p.y - q.y) <= 8));
+        const eyes: V3[] = [];
+        if (wid === 'autogun') { for (const e of this.ents) if (e.type === 'dev' && e.kind === 'turret' && e.owner === a && !e.dead) eyes.push(e.p.clone().add(new V(0, 2.4, 0))); }
+        else for (const p of this.placesOf(a)) for (const h of [3.1, 4.55]) eyes.push(p.clone().add(new V(0, h, 0)));
+        const q = new V();
+        for (const o of eyes) for (const w of was) for (const h of [1, 3, 4.6]) {
+            q.set(w.x, w.y + h, w.z);
+            if (o.distanceTo(q) <= CLOSE || losClear(this.world, o, q)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Someone else's hit on a fighter I run: their own fighter, with a real weapon (the turret's for its owner), no more
+     * than it does in one hit, no faster than it fires, from where they could have hit it. Friendly fire stays off (damage()).
+     */
+    private peerDamage(from: string, d: Record<string, Json>): void {
+        const t = this.fighters[num(d.ti)]; if (!t || !t.local) return;
+        const a = this.fighters[num(d.ai)]; if (!a || a.local || a.owner !== from) return;
+        const wid = String(d.w ?? ''), w = wpn(wid); if (!w || (w.slot === 'none' && wid !== 'autogun')) return;
+        const n = Math.min(num(d.n, 0), maxHit(w)); if (!(n > 0)) return;
+        const k = w.pellets || 1;
+        if (!this.dmgTok.take(a.idx + '>' + t.idx + ':' + wid, this.simT, k * 3 + 2, k * w.rate * 2 + 1)) return;
+        if (!this.plausibleHit(a, t, wid)) return;
+        this.damage(t, n, a, clamp(Math.round(num(d.p, 1)), 0, 2), wid);
+    }
+
+    /** a kill message names `a`: only if we know they hurt the victim lately (or cast the ability that did it) */
+    private mayClaim(a: Fighter, t: Fighter, w: string): boolean {
+        if (w.includes(':')) { const c = this.castEv.get(a.idx + ':' + w); if (c !== undefined && this.simT - c <= (w === 'grit:Q' ? MINE_WINDOW : ABIL_WINDOW)) return true; }
+        const h = this.hitEv.get(a.idx + '>' + t.idx);
+        return h !== undefined && this.simT - h <= HIT_WINDOW;
+    }
+
+    /** someone else's fighter died (its own game says so): once a life, and the killer only if they could have done it */
+    private peerKill(t: Fighter, d: Record<string, Json>): void {
+        const n = this.rd?.n ?? 0, last = this.deathAt.get(t.idx);
+        if (last && (this.M.rounds ? last.n === n : this.simT - last.t < KILL_GAP)) return;
+        this.deathAt.set(t.idx, { t: this.simT, n });
+        const w = killCause(d.w), a = this.by(num(d.ai));
+        this.kill(t, a && isEnemy(a, t) && this.mayClaim(a, t, w) ? a : null, clamp(Math.round(num(d.p, 1)), 0, 2), w, false);
+    }
+
+    /** someone else's ability: a real one of their agent's, cast from where they are, aimed within its reach, no more often than it comes back */
+    private peerCast(f: Fighter, key: AbKey, eye: V3, dir: V3, x: Record<string, Json>): boolean {
+        const A = AGENTS[f.agent]; if (!A || !this.M.abil) return false;
+        const L = dir.length(); if (!(L > 0.9 && L < 1.1)) return false;
+        if (!this.placesOf(f).some((p) => p.distanceTo(eye) <= AB_FROM)) return false;
+        if (x.p !== undefined) { const p = vecIn(x.p); if (!p || p.distanceTo(eye) > (AB_REACH[f.agent + ':' + key] ?? AB_REACH_ANY)) return false; }
+        if (this.ents.filter((e) => e.owner === f && !e.dead).length >= MAX_ENTS) return false;
+        const [cap, per] = abLimit(A, key);
+        return this.abTok.take(f.idx + ':' + key, this.simT, cap, per);
+    }
+
+    /** someone else's shot (drawn here): whoever it landed next to could have been hit, and gadgets it landed on were */
+    private sawShot(sh: Fighter, w: { id: string; dmg: number[]; pellets?: number }, pts: V3[]): void {
+        for (const o of this.fighters) if (!o.dead && !o.gone && isEnemy(sh, o) && this.placesOf(o).some((q) => pts.some((p) => Math.hypot(p.x - q.x, p.y - q.y - 3, p.z - q.z) <= 12))) this.noteHit(sh, o);
+        const each = (w.dmg[1] ?? 0) * Math.max(1, (w.pellets ?? 1) / 8);
+        for (const e of this.ents) {
+            if (!e.hp || e.dead || !e.box || !isEnemy(sh, e.owner)) continue;
+            const [lo, hi] = e.box;
+            for (const p of pts) if (p.x > lo.x - 0.6 && p.x < hi.x + 0.6 && p.y > lo.y - 0.6 && p.y < hi.y + 0.6 && p.z > lo.z - 0.6 && p.z < hi.z + 0.6) this.entHit.set(e, (this.entHit.get(e) ?? 0) + each);
+        }
+    }
 
     private setBarriers(up: boolean): void { for (const b of this.barriers) setBarrier(b, up && this.map === 'ridge'); }
 
@@ -302,6 +402,7 @@ export class Strike {
         if (target.ff > 0 && attacker !== target) return;
         if (target.me && this.cheat.god && wid !== 'fall') return;   // falling out of the map (or the reset key) still respawns you
         if (attacker?.me && attacker !== target && this.cheat.oneHit) amount = Math.max(amount, 999);
+        if (attacker) this.noteHit(attacker, target);
         if (this.net && !target.local) {
             if (this.watching) return;
             this.send({ k: 'dmg', ti: target.idx, ai: attacker ? attacker.idx : -1, n: Math.round(amount * 10) / 10, p: part, w: wid }, target.owner);
@@ -580,6 +681,12 @@ export class Strike {
             }
         }
         this.cheatStep();
+        // where the fighters I run have been (hits from other games are checked against it)
+        this.histT += dt;
+        if (this.histT >= 0.1) {
+            this.histT = 0;
+            for (const f of this.fighters) if (f.local && !f.dead) { const h = this.hist.get(f.idx) ?? []; h.unshift(f.pos.clone()); if (h.length > 10) h.length = 10; this.hist.set(f.idx, h); }
+        }
         entsStep(this, dt);
         if (this.net) for (const f of this.fighters) if (!f.local) this.remoteStep(f, dt);
         for (const f of this.fighters) if (!f.local && !f.dead && !f.gone) this.footsteps(f, dt);
@@ -622,7 +729,7 @@ export class Strike {
         this.side = [m.sd[0] === 'def' ? 'def' : 'atk', m.sd[1] === 'atk' ? 'atk' : 'def'];
         this.score = [m.sc[0] ?? 0, m.sc[1] ?? 0]; if (m.ls) this.loss = [m.ls[0] ?? 0, m.ls[1] ?? 0];
         this.rd = { n: m.n, phase: 'buy', t: M.econ ? TIMES.buyEcon : TIMES.buyQuick, ot: !!m.ot };
-        clearEnts(this); this.setBarriers(true); this.spawnUsed.clear();
+        clearEnts(this); this.setBarriers(true); this.spawnUsed.clear(); this.abTok.reset();
         if (!this.core) this.core = { state: 'none', carrier: null, pos: null, site: '', half: null, defusing: null, beepT: 0 };
         const C = this.core;
         C.state = 'carried'; C.carrier = this.by(m.c); C.pos = null; C.half = null; C.defusing = null;
@@ -903,7 +1010,12 @@ export class Strike {
 
     /** a state frame from another game (sender clock t, our clock r) */
     gotStates(from: string, t: number, r: number, list: readonly NetState[]): void {
-        for (const s of list) { const f = this.fighters[s.i]; if (f && !f.local && f.owner === from) f.nbuf.push(from, t, r, s); }
+        for (const s of list) {
+            const f = this.fighters[s.i]; if (!f || f.local || f.owner !== from) continue;
+            f.nbuf.push(from, t, r, s);
+            // a knife swing: anyone in reach of it could have been cut (that's how this game knows who can claim a kill)
+            if (s.fl & FL.swing && !(s.fl & FL.dead)) for (const o of this.fighters) if (!o.dead && isEnemy(f, o) && this.placesOf(o).some((q) => Math.hypot(q.x - s.x, q.z - s.z) <= PEER_KNIFE)) this.noteHit(f, o);
+        }
     }
 
     /** an event from another game */
@@ -914,26 +1026,43 @@ export class Strike {
         switch (d.k) {
             case 'shot': {
                 const sh = own(num(d.i)); if (!sh) break;
-                const w = WEAPONS[String(d.w)] ?? WEAPONS.pip!, fromP = vecIn(d.f); if (!fromP) break;
-                for (const p of Array.isArray(d.p) ? d.p.slice(0, 16) : []) { const to = vecIn(p); if (!to) continue; this.fx.beam(fromP, to, w.silent ? '#9fe8ff' : '#ffd27a', w.cls === 'snip' ? 0.09 : 0.045); this.fx.sparks(to, '#d8c8a8', 2, 6); }
+                const w = wpn(String(d.w)) ?? WEAPONS.pip!, fromP = vecIn(d.f); if (!fromP) break;
+                const pts: V3[] = [];
+                for (const p of Array.isArray(d.p) ? d.p.slice(0, 16) : []) { const to = vecIn(p); if (!to) continue; pts.push(to); this.fx.beam(fromP, to, w.silent ? '#9fe8ff' : '#ffd27a', w.cls === 'snip' ? 0.09 : 0.045); this.fx.sparks(to, '#d8c8a8', 2, 6); }
+                this.sawShot(sh, w, pts);
                 this.hooks.snd('gun', this.distVol(fromP) * (w.silent ? 0.6 : 1), w.id);
                 this.remoteShot?.(sh, w.id);
                 break;
             }
-            case 'dmg': { const t = F[num(d.ti)]; if (!t || !t.local) break; const n = num(d.n, 0); if (!(n > 0) || n > 2000) break; this.damage(t, n, this.by(num(d.ai)), num(d.p, 1), String(d.w ?? '')); break; }
-            case 'kill': { const t = own(num(d.ti)); if (!t) break; const ai = num(d.ai); this.kill(t, ai >= 0 ? this.by(ai) : null, num(d.p, 1), String(d.w ?? ''), false); break; }
+            case 'dmg': this.peerDamage(from, d); break;
+            case 'kill': { const t = own(num(d.ti)); if (t) this.peerKill(t, d); break; }
             case 'ab': {
                 const f = own(num(d.i)); if (!f) break;
-                const key = String(d.key) as AbKey, e = vecIn(d.e), dir = vecIn(d.d); if (!e || !dir || !['C', 'Q', 'E', 'X'].includes(key)) break;
-                castFx(this, f, key, e, dir, (d.x && typeof d.x === 'object' && !Array.isArray(d.x) ? d.x : {}) as Record<string, Json>, String(d.id ?? ''));
+                const key = String(d.key) as AbKey, e = vecIn(d.e), dir = vecIn(d.d); if (!e || !dir || !AB_KEYS.includes(key)) break;
+                const x = (d.x && typeof d.x === 'object' && !Array.isArray(d.x) ? d.x : {}) as Record<string, Json>;
+                if (this.peerCast(f, key, e, dir, x)) castFx(this, f, key, e, dir, x, String(d.id ?? '').slice(0, 48));
                 break;
             }
-            case 'trig': { const e = this.ents.find((x) => x.id === d.id), o = this.by(num(d.ti)); if (e && o) devTrigger(this, e, o); break; }
-            case 'entx': { const e = this.ents.find((x) => x.id === d.id); if (e && !e.dead) this.removeEnt(e); break; }
+            // a trap went off on the game of the one who walked into it: only that game says so, about its own fighter, next to the trap
+            case 'trig': {
+                const e = this.ents.find((x) => x.id === d.id), o = own(num(d.ti));
+                if (e && o && e.type === 'dev' && (e.kind === 'alarm' || e.kind === 'mine') && isEnemy(e.owner, o) && this.placesOf(o).some((p) => p.distanceTo(e.p) <= (e.r ?? 0) + TRIG_SLACK)) devTrigger(this, e, o);
+                break;
+            }
+            // a gadget or wall shot down: by its owner, or by someone whose shots we saw do (at least half) of it
+            case 'entx': {
+                const e = this.ents.find((x) => x.id === d.id); if (!e || e.dead) break;
+                const full = e.maxHp ?? e.hp ?? 0, taken = full - (e.hp ?? full) + (this.entHit.get(e) ?? 0);
+                if (e.owner.owner === from || (full > 0 && taken >= full * 0.5)) this.removeEnt(e);
+                break;
+            }
             case 'defs': if (this.core && own(num(d.i))) this.core.defusing = this.by(num(d.i)); break;
             case 'defx': if (this.core && own(num(d.i))) this.core.defusing = null; break;
-            // to the sim
-            case 'plq': if (host) { const f = own(num(d.i)), p = vecIn(d.p); if (f && p && !f.dead) this.doPlant(f, p); } break;
+            // to the sim: a plant on a site, where the carrier is
+            case 'plq': if (host) {
+                const f = own(num(d.i)), p = vecIn(d.p);
+                if (f && p && !f.dead && this.siteAt(p) && this.placesOf(f).some((q) => q.distanceTo(p) <= PLANT_SLACK)) this.doPlant(f, p);
+            } break;
             case 'dfq': if (host) { const f = own(num(d.i)), C = this.core; if (f && C && C.pos && f.pos.distanceTo(C.pos) < TIMES.defuseHostR) this.doDefuse(f); } break;
             // from the sim
             case 'rs': if (!host && fromSim && Array.isArray(d.sd) && Array.isArray(d.sc)) this.applyRoundStart({ n: num(d.n, 1), sd: d.sd.map(String), sc: d.sc.map((x) => num(x, 0)), half: num(d.half, 0), ot: num(d.ot, 0), c: num(d.c), gun: typeof d.gun === 'string' && WEAPONS[d.gun] ? d.gun : null, ls: Array.isArray(d.ls) ? d.ls.map((x) => num(x, 0)) : undefined }); break;

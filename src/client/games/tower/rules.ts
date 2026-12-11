@@ -49,6 +49,30 @@ export function addFinish(r: Round, id: string, t: number): boolean {
     return true;
 }
 
+/** the least time a climb of one section can take (s): there's ~30 studs of room to cross even with a bounce pad */
+export const MIN_SECTION_S = 1.5;
+/** how far below the roof (studs) a climber's last known position may be when their finish claim is counted */
+export const TOP_SLACK = 6;
+/** clock slack (s) between a climber's clock and mine */
+export const CLOCK_SLACK = 1.5;
+
+/** the fastest a tower of `sections` sections can plausibly be climbed (s) */
+export const minClimb = (sections: number): number => Math.max(0, sections) * MIN_SECTION_S;
+
+/**
+ * The sim checks someone's "I reached the top `t` seconds in" before counting it: a player in this match (not a
+ * watcher), for this round, no faster than the tower allows and no later than the climb has lasted so far, and
+ * their last known position is up on the roof (y = null: none heard yet).
+ */
+export function finishClaimOk(r: Round, a: {
+    player: boolean; n: number; t: number; now: number; sections: number; top: number; y: number | null;
+}): boolean {
+    if (!a.player || a.n !== r.n || !Number.isFinite(a.t)) return false;
+    if (a.t < minClimb(a.sections)) return false;
+    if (a.t > Math.max(0, (a.now - r.at) / 1000) + CLOCK_SLACK) return false;
+    return a.y !== null && a.y >= a.top - TOP_SLACK;
+}
+
 /** 1 for the winner, 2 for the next... 0 = hasn't finished */
 export const placeOf = (r: Round, id: string): number => r.fin.findIndex(([w]) => w === id) + 1;
 

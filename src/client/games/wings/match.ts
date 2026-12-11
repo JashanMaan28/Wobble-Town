@@ -10,11 +10,12 @@ import { planeColor } from '../../town/vehicles/planePhysics';
 import { VehicleParts, type PlaneMesh } from '../../town/vehicles/models';
 import type { Json } from '../../../shared/protocol';
 import type { Cheat, MatchContext, RosterEntry } from '../types';
-import { fmtClock, LOAD_GRACE, RESULTS_HOLD, TEAM_COL, TEAM_NAME, WG_GUN_DMG, WG_HP, WG_MIS_DMG, WG_MAPS } from './constants';
+import { fmtClock, LOAD_GRACE, RESULTS_HOLD, TEAM_COL, TEAM_NAME, WG_HP, WG_MAPS } from './constants';
 import { fwd, makePlane, type Plane } from './flight';
 import { WingsFx } from './fx';
 import type { MapId } from './info';
 import { buildMapView, type MapView } from './mapbuild';
+import { WingsInbox } from './inbox';
 import { decodeStates, encodeStates, parseMsg, type ResultRow, type WingsMsg } from './net';
 import { F_BOOST, F_FIRE, F_FLARE, F_INV, F_OVERHEAT, RemotePlane, type PlaneState } from './remote';
 import { buildWingsRoster, mapOf, readCfg, type WingsCfg } from './roster';
@@ -101,7 +102,8 @@ export class WingsMatch implements Scene {
     private warnT = 0;
     private hitT = 0;
     private flash = 0;
-    private pastSims = new Set<string>();
+    /** checks every event from other screens before it changes the match (inbox.ts) */
+    private inbox!: WingsInbox;
     private hudKey = '';
     // admin powers that stay on (see cheats())
     private cheat = { god: false, boost: false, ammo: false, lock: false, calm: false };
@@ -115,7 +117,6 @@ export class WingsMatch implements Scene {
         Object.assign(this.sun.shadow.camera, { left: -120, right: 120, top: 120, bottom: -120, near: 1, far: 3500 });
         this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.05;
         this.sky = new Sky(this.scene, 1500);
-        if (ctx.room?.sim) this.pastSims.add(ctx.room.sim);
         this.newMatch();
         if (ctx.mesh) this.offs.push(ctx.mesh.on('message', (from, d) => this.onMessage(from, d)));
     }
@@ -142,6 +143,7 @@ export class WingsMatch implements Scene {
         for (const p of R.planes) R.spawnAt(p);
         R.hooks = this.hooks();
         this.rules = R;
+        this.inbox = new WingsInbox(R, { simId: () => ctx.simId(), now: () => performance.now() / 1000 });
         this.follow = Math.max(0, R.planes.findIndex((p) => p.human));
         if (this.built) this.buildPlanes();
     }
@@ -406,9 +408,6 @@ export class WingsMatch implements Scene {
         };
     }
 
-    /** does `from` fly plane p (a player their own, the sim the bots)? */
-    private owns(p: Plane, from: string): boolean { return p.human ? p.id === from : (from === this.ctx.simId() || this.pastSims.has(from)); }
-
     private onMessage(from: string, d: Json | Uint8Array): void {
         const R = this.rules, now = performance.now() / 1000;
         if (d instanceof Uint8Array) {
@@ -417,7 +416,7 @@ export class WingsMatch implements Scene {
                 const p = R.planes[s.i];
                 // states (unlike events) only from whoever flies the plane now: a past sim's late frames would drag a bot back onto its clock
                 if (!p || p.local || p.left || !p.remote || (p.human ? p.id !== from : from !== this.ctx.simId())) continue;
-                if (!p.alive) { if (p.respawnT > 0) continue; p.alive = true; p.hp = s.hp; }   // missed the respawn message: it's flying again
+                if (!p.alive) { if (p.respawnT > 0) continue; p.alive = true; p.hp = s.hp; R.newLife(p.i); }   // missed the respawn message: it's flying again
                 const first = !p.remote.last;
                 p.remote.push(s, now, from);
                 if (first) { p.pos.set(s.x, s.y, s.z); p.yaw = s.yaw; p.pitch = s.pitch; p.roll = s.roll; const v = this.views[p.i]; if (v) { v.cur.copy(p.pos); v.last.copy(p.pos); this.orient(v.curQ, p); v.lastQ.copy(v.curQ); } }
@@ -427,42 +426,30 @@ export class WingsMatch implements Scene {
         const m = parseMsg(d); if (!m) return;
         const P = (i: number) => R.planes[i];
         switch (m.k) {
-            case 'h': {
-                const t = P(m.t), by = P(m.by);
-                if (!t || !by || !t.local || !this.owns(by, from)) return;
-                if (m.d !== WG_GUN_DMG && m.d !== WG_MIS_DMG) return;
-                R.applyDamage(t, m.d, by.i);
-                break;
-            }
-            case 'x': { const e = P(m.i); if (e && !e.local && this.owns(e, from)) R.onDeath(m.i, m.by, m.p); break; }
-            case 'r': { const e = P(m.i); if (e && !e.local && this.owns(e, from)) R.onRespawn(m.i); break; }
-            case 'm': {
-                const e = P(m.i), t = P(m.t);
-                if (!e || e.local || !t || !this.owns(e, from)) return;
-                const ms = R.addMissile(m.id, e, t, new V3(...m.p), new V3(...m.v));
-                // it was fired half a round trip ago: catch it up so every screen sees it in the same place
-                const ahead = Math.min(0.25, (this.ctx.mesh?.ping(from) ?? 0) / 2000);
-                if (ms && ahead > 0) { const n = Math.ceil(ahead / (1 / 60)); for (let k = 0; k < n; k++) R.missileStep(ms, ahead / n, false); }
-                break;
-            }
-            case 'md': { const ms = R.missiles.find((x) => x.id === m.id); if (ms?.t && this.owns(ms.t, from)) R.missileDumb(m.id); break; }
-            case 'mx': { const ms = R.missiles.find((x) => x.id === m.id); if (ms?.t && this.owns(ms.t, from)) R.missileHit(m.id, m.p); break; }
-            case 'fl': { const e = P(m.i); if (e && !e.local && this.owns(e, from)) { e.flaresT = 2; this.engine && playSound(this.engine.sound, 'flare', false, this.camera.position.distanceTo(e.pos)); } break; }
-            case 'rg': R.takeRing(m.r); break;
-            case 'over': if (from === this.ctx.simId() || this.pastSims.has(from)) R.finish(m.rows, m.sc); break;
             case 'snap': {
-                if (!this.watching || !(from === this.ctx.simId() || this.pastSims.has(from))) return;
-                m.e.forEach(([k, dd, alive, left], i) => {
+                if (!this.watching || !this.inbox.isSim(from)) return;
+                m.e.slice(0, R.planes.length).forEach(([k, dd, alive, left], i) => {
                     const e = P(i); if (!e) return;
                     e.kills = k; e.deaths = dd;
                     if (left) R.remove(e);
                     else if (!alive) { e.alive = false; e.respawnT = 3; }
                 });
                 R.score = [m.sc[0], m.sc[1]];
-                for (const r of m.rg) R.takeRing(r);
+                for (const r of m.rg.slice(0, R.rings.length)) R.takeRing(r);
                 if (m.over) R.finish(m.over, m.sc);
                 if (this.eye?.left) this.switchFollow(1);
                 break;
+            }
+            default: {
+                const out = this.inbox.event(from, m);
+                const ms = out?.missile;
+                if (ms) {
+                    // it was fired half a round trip ago: catch it up so every screen sees it in the same place
+                    const ahead = Math.min(0.25, (this.ctx.mesh?.ping(from) ?? 0) / 2000);
+                    if (ahead > 0) { const n = Math.ceil(ahead / (1 / 60)); for (let k = 0; k < n; k++) R.missileStep(ms, ahead / n, false); }
+                }
+                const e = out?.flare;
+                if (e && this.engine) playSound(this.engine.sound, 'flare', false, this.camera.position.distanceTo(e.pos));
             }
         }
     }
@@ -476,8 +463,7 @@ export class WingsMatch implements Scene {
         }
     }
 
-    onSimChange(sim: string, mine: boolean): void {
-        this.pastSims.add(sim);
+    onSimChange(_sim: string, mine: boolean): void {
         if (this.watching) return;
         for (const p of this.rules.planes) {
             if (p.human || p.left) continue;

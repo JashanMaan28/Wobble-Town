@@ -464,14 +464,27 @@ function trio() {
             for (const id of ids) games[id]?.step(1 / 60, noInput());
         }
     };
-    return { games, deliver, setSim: (s: string) => { sim = s; }, q };
+    /** every game sends the states of the characters it runs (the scene does it 20 times a second) */
+    let st = 0;
+    const sync = () => {
+        st += 50;
+        for (const id of ids) {
+            const g = games[id]; if (!g) continue;
+            const list = g.ents.filter((e) => e.local).map((e) => g.stateOf(e));
+            for (const t of ids) if (t !== id) games[t]?.gotStates(id, st, now, list);
+        }
+    };
+    /** someone moves (on their own game) and everyone hears where they are */
+    const put = (id: string, x: number, y: number, z: number) => { games[id]!.me!.pos.set(x, y, z); sync(); };
+    return { games, deliver, setSim: (s: string) => { sim = s; }, q, sync, put };
 }
 
 describe('online: block changes go through the sim', () => {
     it('two players putting a block in the same cell at once: the first to reach the sim wins on every screen', () => {
-        const { games, deliver } = trio();
+        const { games, deliver, put } = trio();
         const A = games.a!, Bg = games.b!, S = games.s!;
         const ea = A.me!, eb = Bg.me!;
+        put('a', MID + 0.5, Y0, MID + 2.5); put('b', MID + 0.5, Y0, MID - 1.5);   // both in reach of the cell
         ea.inv.wool = 5; eb.inv.wool = 5;
         expect(A.place(ea, MID, Y0, MID, 'wool')).toBe(true);
         expect(Bg.place(eb, MID, Y0, MID, 'wool')).toBe(true);
@@ -490,9 +503,10 @@ describe('online: block changes go through the sim', () => {
     });
 
     it('the sim says no to blocks that can\'t go there, and the cell goes back', () => {
-        const { games, deliver } = trio();
+        const { games, deliver, put } = trio();
         const A = games.a!, S = games.s!;
         A.me!.inv.wool = 1;
+        put('a', 11.5, 38.5, 12.5);
         // A's own grid thinks there's a neighbour (it doesn't on the sim's)
         A.grid.set(10, 40, 10, B.WOOL + 1);
         A.place(A.me!, 11, 40, 10, 'wool'); A.step(1 / 60, noInput());
@@ -503,8 +517,9 @@ describe('online: block changes go through the sim', () => {
     });
 
     it('beds break through the sim, and everyone sees it', () => {
-        const { games, deliver } = trio();
-        const A = games.a!, T = A.teams[2]!;
+        const { games, deliver, put } = trio();
+        const A = games.a!, T = A.teams[2]!, [bi, , bk] = cellOf(T.bed[0]!);
+        put('a', bi + 0.5, Y0, bk + 2.5);
         A.breakBlock(A.me!, ...cellOf(T.bed[0]));
         A.step(1 / 60, noInput()); deliver();
         for (const g of Object.values(games)) expect(g.teams[2]!.bedAlive).toBe(false);
@@ -533,12 +548,14 @@ describe('online: block changes go through the sim', () => {
     });
 
     it('hits go to the player who was hit; their death shows everywhere', () => {
-        const { games, deliver } = trio();
+        const { games, deliver, put, sync } = trio();
         const A = games.a!, Bg = games.b!;
         const bOnA = A.ents.find((e) => e.id === 'b')!, aOnA = A.me!;
-        aOnA.pos.set(MID + 0.5, Y0, MID + 0.5); bOnA.pos.set(MID + 2, Y0, MID + 0.5); bOnA.alive = true;
+        put('a', MID + 0.5, Y0, MID + 0.5); put('b', MID + 2, Y0, MID + 0.5);
+        bOnA.pos.set(MID + 2, Y0, MID + 0.5); bOnA.alive = true;
         Bg.me!.spawnT = 0;
         A.attack(aOnA, bOnA);
+        sync();   // the swing shows in A's states
         deliver();
         expect(Bg.me!.hp).toBeCloseTo(HP - 3.2);
         Bg.me!.pos.y = 0; Bg.step(1 / 60, noInput()); deliver();

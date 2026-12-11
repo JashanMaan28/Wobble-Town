@@ -44,10 +44,26 @@ export const MAX_OFFER = 8;
 /** an ask nobody answers, or a `go` nobody confirms, gives up after this long (s) */
 export const ASK_WAIT = 30;
 export const COMMIT_WAIT = 10;
+/** one ask per player this often (s): more pop no window and get at most one `no` back */
+export const ASK_GAP = 3;
 
 export class Trader {
     state: TradeState | null = null;
+    /** per player: when their last ask counted, and whether a cooldown `no` already went back */
+    private asks = new Map<string, { at: number; noed: boolean }>();
     constructor(private me: string, private io: TradeIO) {}
+
+    /** may this ask from `from` count? (an ask spam can't keep popping windows or make me send a reply each time) */
+    private askOk(from: string, now: number): boolean {
+        const a = this.asks.get(from);
+        if (a && now - a.at < ASK_GAP) {
+            if (!a.noed) { a.noed = true; this.io.send(from, { t: 'no' }); }
+            return false;
+        }
+        if (!a && this.asks.size >= 64) this.asks.clear();
+        this.asks.set(from, { at: now, noed: false });
+        return true;
+    }
 
     /** both sides' pets as both must see them: the leader's first */
     sig(): string {
@@ -145,6 +161,7 @@ export class Trader {
             case 'req':
                 // we asked each other at once: both take it as a yes, and the same one of us leads on both sides
                 if (mine?.phase === 'out') { mine.phase = 'open'; mine.lead = this.me < from; mine.at = now; return true; }
+                if (!this.askOk(from, now)) return false;
                 if (T) { this.io.send(from, { t: 'no' }); return false; }
                 this.open(from, false, 'in', now);
                 return true;

@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import type { Json } from '../../../shared/protocol';
 import {
-    B, BLOCKS, DIFF, EYE, FIREBALL_BREAKS, GRAV, HIT_REACH, HP, HURT_T, INTRO, MAXB, MINB, PH, PLACE_CD, PW, REACH, RES, RES_KEYS, RESPAWN, SNEAK_DY,
+    B, BLOCKS, DIFF, EYE, FIREBALL_BREAKS, GRAV, H, HIT_REACH, HP, HURT_T, INTRO, MAXB, MINB, N, PH, PLACE_CD, PW, REACH, RES, RES_KEYS, RESPAWN, SNEAK_DY,
     SWING_CD, TEAMS, TNT_BREAKS, VOID_Y, WALK, Y0, blockFor, isBlockItem, itemOf, type Diff, type Res,
 } from './constants';
 import { CELLS, cellOf, encodeWorld, Grid, idx, inside } from './grid';
@@ -23,10 +23,13 @@ import { genMap, type Layout, type TeamLayout, type ThemeId } from './map';
 import { FL, InterpBuffer, emptyState, type NetState } from './netcode';
 import { boxFree, dirOf, phys, ray, rayEnt, type Mover, type RayHit, type Vec } from './physics';
 import {
-    EVENTS, GEN_CAP, HOT, INV_KEYS, UPG, afterDeath, breakTime, buy, buyUpg, eventIndex, genRate, has, isItem, meleeDmg, meleeHit,
+    EVENTS, GEN_CAP, HOT, INV_KEYS, UPG, afterDeath, upgPrice, breakTime, buy, buyUpg, eventIndex, genRate, has, isItem, meleeDmg, meleeHit,
     newInv, newRes, newUps, newlyOut, regenRate, takeDamage, winnerAtTime, winnerNow, armorRed, type GenKind, type Holder, type Inv, type Item, type Ups, type Wallet,
 } from './rules';
 import { newBrain, botStep, type Brain } from './bots';
+import {
+    BLAST_WINDOW, BQ_BURST, BQ_RATE, BQ_REACH, Buckets, clampNum, HIT_WINDOW, MAX_PROJ, MAX_TNT, PEER_ARROW, PEER_FROM, PEER_HIT, PEER_MELEE, PROJ_V, RESPAWN_GATE,
+} from './guard';
 
 export type V3 = THREE.Vector3;
 const V = THREE.Vector3;
@@ -163,6 +166,21 @@ export class BedsGame {
     readonly pending = new Map<number, { base: number; id: number; t: number; by: number }>();
     private reqs = new Map<number, [number, number][]>();
     private genKey = ''; private genSendT = 0; private biT = 0;
+    // ---------- what this game keeps to check other games' messages (limits in guard.ts) ----------
+    /** the most each character can be carrying: what they picked up or took from kills, less known spending (everyone sees the same) */
+    private carry: Wallet[] = [];
+    /** when (h.now()) each character last died */
+    private deadAt: number[] = [];
+    /** who hurt whom, when (h.now()), as far as this game can tell: `${attacker}>${target}` */
+    private hitEv = new Map<string, number>();
+    /** each remote character's swing counter, as their newest state said */
+    private swSeen: number[] = [];
+    /** recent explosions: the sim lets the blocks they break through, wherever the exploder stands */
+    private blasts: { by: number; x: number; y: number; z: number; tnt: boolean; t: number }[] = [];
+    /** fireballs that just ended on this screen (theirs can still be flying, and blow up a moment later) */
+    private fireGone: { by: number; x: number; y: number; z: number; t: number }[] = [];
+    /** the sim: block changes each person can ask for */
+    private bqTok = new Buckets(BQ_BURST, BQ_RATE);
 
     constructor(o: GameOpts, readonly h: Hooks) {
         this.theme = o.theme; this.diff = o.diff;
@@ -180,6 +198,7 @@ export class BedsGame {
             return e;
         });
         this.me = this.ents.find((e) => e.mine) ?? null;
+        this.carry = this.ents.map(() => newRes());
         // bot roles: in a team of two or more the first bot defends
         for (const T of this.teams) {
             const bots = this.ents.filter((e) => e.team === T.t && e.bot), size = this.ents.filter((e) => e.team === T.t).length;
@@ -217,6 +236,16 @@ export class BedsGame {
     eye(e: Ent, out: Vec = { x: 0, y: 0, z: 0 }): Vec { out.x = e.pos.x; out.y = e.pos.y + EYE - (e.sneak ? SNEAK_DY : 0); out.z = e.pos.z; return out; }
     teamName = (t: number): Seg => ({ t: TEAMS[t]!.n, c: TEAMS[t]!.col, b: true });
     private who = (e: Ent): Seg => ({ t: e.name, c: TEAMS[e.team]!.col, b: true });
+
+    // ---------- checking other games (see guard.ts) ----------
+    /** where a character is as we draw it, and (someone else's) where their newest state says */
+    private placesOf(e: Ent): Vec[] { const n = e.local ? null : e.buf.newest; return n ? [e.pos, { x: n.x, y: n.y, z: n.z }] : [e.pos]; }
+    private nearAny(e: Ent, p: Vec, r: number): boolean { return this.placesOf(e).some((q) => Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) <= r); }
+    /** a hurt b (or as good as: swung right by them, blew up next to them) */
+    private noteHit(a: number, b: number): void { if (a >= 0 && a !== b) this.hitEv.set(a + '>' + b, this.h.now()); }
+    private hitLately(a: number, b: number): boolean { const w = this.hitEv.get(a + '>' + b); return w !== undefined && this.h.now() - w <= HIT_WINDOW; }
+    /** a character dead on this screen may be back: they died a respawn ago */
+    private canComeBack(e: Ent): boolean { return this.h.now() - (this.deadAt[e.i] ?? -Infinity) >= RESPAWN_GATE; }
 
     /** is a cell kept clear (generators and spawns)? */
     protectedCell(i: number, j: number, k: number): boolean {
@@ -339,6 +368,7 @@ export class BedsGame {
     /** damage someone: whoever controls them applies it */
     hit(t: Ent, dmg: number, by: number, kind: string, kx: number, ky: number, kz: number, crit = false): void {
         if (crit) this.h.burst(t.pos.x, t.pos.y + 1.4, t.pos.z, 8, '#bfe9ff', 3, 0.4, 0.08, 4);
+        this.noteHit(by, t.i);
         if (t.local) this.hurt(t, dmg, by, kind, kx, ky, kz);
         else this.h.send?.({ k: 'h', t: t.i, d: r2(dmg), by, kd: kind, kx: r2(kx), ky: r2(ky), kz: r2(kz) });
         if (t.alive) { t.flashT = 0.25; this.h.burst(t.pos.x, t.pos.y + 1.2, t.pos.z, 5, '#ff4d4d', 2.5, 0.35, 0.09, 6); }
@@ -353,7 +383,7 @@ export class BedsGame {
         takeDamage(t, dmg, kind, this.ups(t));
         t.hurtT = HURT_T; t.regenT = 0; t.flashT = 0.25;
         if (kx || ky || kz) { t.vel.x = t.vel.x * 0.2 + kx; t.vel.z = t.vel.z * 0.2 + kz; t.vel.y = Math.max(t.vel.y, ky); t.kbT = 0.42; t.grounded = false; }
-        if (by >= 0 && by !== t.i) { t.lastHit = by; t.lastHitT = this.time; }
+        if (by >= 0 && by !== t.i) { t.lastHit = by; t.lastHitT = this.time; this.noteHit(by, t.i); }
         if (t.mine) { this.h.noise(0.1, 0.12, 380, 1); this.h.hurt(); if (kind !== 'fall') this.h.shake(0.25); }
         if (t.bot) t.bot.hurtBy = by;
         if (t.hp <= 0.01) this.kill(t, kind);
@@ -374,15 +404,26 @@ export class BedsGame {
     deathPos: Vec | null = null;
     spec: Vec | null = null;
 
-    private onDeath(d: Record<string, Json>): void {
+    /** e died (`peer`: another game says so about a character it runs, so its claims are checked) */
+    private onDeath(d: Record<string, Json>, peer = false): void {
         const e = this.ents[num(d.i, -1)]; if (!e || !e.alive) return;
-        const by = num(d.by, -1), cause = String(d.c ?? ''), final = !!d.f, x = num(d.x), y = num(d.y), z = num(d.z);
+        const by = num(d.by, -1), final = !!d.f, x = num(d.x), y = num(d.y), z = num(d.z);
+        let cause = String(d.c ?? '');
         e.alive = false; e.deaths++; e.mineC = -1; e.drawT = 0; e.eatT = 0;
+        this.deadAt[e.i] = this.h.now();
         if (y > VOID_Y) this.h.burst(x, y + 1, z, 26, ['#ffffff', '#dddddd', TEAMS[e.team]!.col], 4, 0.8, 0.14, 6);
-        const k = by >= 0 ? this.ents[by] ?? null : null;
+        // who they say did it: an enemy, and (when someone else says so) only one we know hurt them lately
+        const named = by >= 0 && by !== e.i ? this.ents[by] ?? null : null;
+        const claimed = named && (!peer || named.team !== e.team) ? named : null;
+        const k = claimed && (!peer || this.hitLately(claimed.i, e.i)) ? claimed : null;
+        if (peer && !k && cause === 'knock') cause = 'void';
         if (k && k !== e) { if (final) k.finals++; else k.kills++; }
-        // the killer takes everything you were carrying
-        const res = arr(d.res).map((v) => Math.max(0, Math.floor(num(v))));
+        // the killer takes everything you were carrying (someone else's word is held to what everyone saw them pick up)
+        const res = RES_KEYS.map((_, q) => Math.max(0, Math.floor(num(arr(d.res)[q]))));
+        if (!e.local) RES_KEYS.forEach((r, q) => { res[q] = Math.min(res[q]!, this.carry[e.i]?.[r] ?? 0); });
+        const to = claimed ? this.carry[claimed.i] : undefined;
+        if (to) RES_KEYS.forEach((r, q) => { to[r] += res[q]!; });
+        this.carry[e.i] = newRes();
         if (k && k.local && k !== e) {
             RES_KEYS.forEach((r, q) => { k.res[r] += res[q] ?? 0; });
             if (k.mine && res.some((n) => n > 0)) this.h.feed([{ t: '+ ' + res.map((n, q) => n ? n + ' ' + ['iron', 'gold', 'diamonds', 'emeralds'][q] : '').filter(Boolean).join(', ') }]);
@@ -393,7 +434,7 @@ export class BedsGame {
             fall: k ? [{ t: ' was knocked off a ledge by ' }, ...K] : [{ t: ' hit the ground too hard' }], arrow: [{ t: ' was shot by ' }, ...K],
             boom: k ? [{ t: ' was blown up by ' }, ...K] : [{ t: ' blew up' }], reset: [{ t: ' gave up' }],
         };
-        this.h.feed([this.who(e), ...(how[cause] ?? (k ? [{ t: ' was killed by ' }, ...K] : [{ t: ' died' }])), ...(final ? [{ t: ' FINAL KILL!', c: '#ffcf33', b: true }] : [])]);
+        this.h.feed([this.who(e), ...(Object.hasOwn(how, cause) ? how[cause]! : (k ? [{ t: ' was killed by ' }, ...K] : [{ t: ' died' }])), ...(final ? [{ t: ' FINAL KILL!', c: '#ffcf33', b: true }] : [])]);
         if (k && k.mine && k !== e) { this.h.tone(final ? 990 : 760, 0.14, 'triangle', 0.08, final ? 1480 : 1140); if (final) this.h.msg('FINAL KILL!', e.name, 1.6, '#ffd23f'); }
         if (final) { e.out = true; e.respawnT = 0; } else e.respawnT = RESPAWN;
         if (e.mine) {
@@ -491,7 +532,8 @@ export class BedsGame {
             if (P.stuck >= 0) { P.v.set(0, 0, 0); P.stuck -= dt; if (P.stuck <= 0) { P.dead = true; this.projs.splice(n, 1); } continue; }
             const g = P.kind === 'arrow' ? 18 : P.kind === 'pearl' ? 22 : 0;
             P.v.y -= g * dt;
-            const steps = Math.max(1, Math.ceil(P.v.length() * dt / 0.25)), h = dt / steps;
+            // (the sub-steps are capped too: no speed anyone sends makes a frame take forever)
+            const steps = Math.min(16, Math.max(1, Math.ceil(P.v.length() * dt / 0.25))), h = dt / steps;
             let done = false;
             for (let s = 0; s < steps && !done; s++) {
                 const np = P.p.clone().addScaledVector(P.v, h);
@@ -513,15 +555,25 @@ export class BedsGame {
                 }
                 P.p.copy(np);
             }
-            if (P.dead) { this.projs.splice(n, 1); continue; }
+            if (P.dead) { this.dropProj(n, P); continue; }
             if (P.stuck >= 0) continue;
-            if (done && P.kind !== 'arrow') { P.dead = true; this.projs.splice(n, 1); continue; }
+            if (done && P.kind !== 'arrow') { P.dead = true; this.dropProj(n, P); continue; }
             if (P.p.y < -20 || P.t > (P.kind === 'fire' ? 4 : 8)) {
                 if (P.kind === 'fire' && P.local && P.p.y > 0) this.explode(P.p.x, P.p.y, P.p.z, 'fire', P.by, 0);
-                P.dead = true; this.projs.splice(n, 1); continue;
+                P.dead = true; this.dropProj(n, P); continue;
             }
             if (P.kind === 'fire' && Math.random() < 0.6) this.h.part(P.p.x, P.p.y, P.p.z, 0, 0.5, 0, 0.5, 0.18, Math.random() < 0.5 ? '#ff9a3c' : '#777777', -1);
             if (P.kind === 'pearl' && Math.random() < 0.4) this.h.part(P.p.x, P.p.y, P.p.z, 0, 0, 0, 0.35, 0.07, '#7ff5dc', 0, 1);
+        }
+    }
+
+    /** a projectile is done; someone else's fireball is remembered a moment (theirs runs ahead of ours and may blow up yet) */
+    private dropProj(n: number, P: Proj): void {
+        this.projs.splice(n, 1);
+        if (P.kind === 'fire' && !P.local) {
+            const now = this.h.now();
+            this.fireGone = this.fireGone.filter((f) => now - f.t < 2000);
+            this.fireGone.push({ by: P.by, x: P.p.x, y: P.p.y, z: P.p.z, t: now });
         }
     }
 
@@ -590,17 +642,22 @@ export class BedsGame {
         this.onExplode(d);
     }
 
-    private onExplode(d: Record<string, Json>): void {
+    /** an explosion everyone works out for themselves (`peer`: someone else's, already checked: it can't take away spawn protection) */
+    private onExplode(d: Record<string, Json>, peer = false): void {
         const x = num(d.x), y = num(d.y), z = num(d.z), tnt = d.kd === 'tnt', by = num(d.by, -1), tid = num(d.tid);
         if (tid) { const n = this.tnts.findIndex((T) => T.id === tid); if (n >= 0) this.tnts.splice(n, 1); }
         const R = tnt ? 4.2 : 3.2, maxD = tnt ? 9 : 3, kb = tnt ? 17 : 13, up = tnt ? 11 : 10;
+        const now = this.h.now();
+        this.blasts = this.blasts.filter((b) => now - b.t < BLAST_WINDOW);
+        this.blasts.push({ by, x, y, z, tnt, t: now });
+        for (const e of this.ents) if (e.alive && Math.hypot(e.pos.x - x, e.pos.y + 0.9 - y, e.pos.z - z) < R + 3) this.noteHit(by, e.i);
         this.h.boom(x, y, z, tnt ? 2.6 : 1.8);
         for (const e of this.ents) {
             if (!e.local || !e.alive) continue;
             const dx = e.pos.x - x, dy = e.pos.y + 0.9 - y, dz = e.pos.z - z, dist = Math.hypot(dx, dy, dz); if (dist > R) continue;
             const f = 1 - dist / R, own = e.i === by, hl = Math.hypot(dx, dz) || 1;
             if (!own && this.ents[by] && this.ents[by]!.team === e.team) continue;   // no hurting your own team
-            e.spawnT = 0;
+            if (!peer) e.spawnT = 0;
             this.hurt(e, maxD * f * (own ? 0.3 : 1), own ? -1 : by, 'boom', dx / hl * kb * f, up * Math.max(0.45, f), dz / hl * kb * f);
             if (own) e.hurtT = 0;
         }
@@ -641,8 +698,14 @@ export class BedsGame {
         if (!Object.keys(got).length) return;
         const to = G.kind === 'team' ? this.ents.filter((t) => t.alive && !t.gone && t.team === e.team && Math.abs(t.pos.x - G.x) < 2.2 && Math.abs(t.pos.z - G.z) < 2.2 && Math.abs(t.pos.y - G.y) < 2) : [e];
         if (!to.includes(e)) to.push(e);
-        for (const t of to) if (t.local) this.gotRes(t, got);
+        for (const t of to) { this.addCarry(t.i, got); if (t.local) this.gotRes(t, got); }
         this.h.send?.({ k: 'pg', g: G.id, to: to.map((t) => t.i), r: got as Record<string, number> });
+    }
+
+    /** everyone sees every pick-up, so everyone knows the most each character can be carrying */
+    private addCarry(i: number, got: Partial<Wallet>): void {
+        const c = this.carry[i]; if (!c) return;
+        for (const r of RES_KEYS) c[r] += Math.max(0, Math.floor(got[r] ?? 0));
     }
 
     private gotRes(e: Ent, got: Partial<Wallet>): void {
@@ -661,12 +724,27 @@ export class BedsGame {
     }
 
     buyUpgrade(e: Ent, k: string): string {
-        const T = this.teams[e.team]!;
+        const T = this.teams[e.team]!, u = UPG.find((x) => x.k === k), cost = u ? upgPrice(T.up, u) ?? 0 : 0;
         const err = buyUpg(e, T.up, k);
         if (err) return err;
+        this.spend(e.i, cost);
         this.h.send?.({ k: 'up', t: e.team, u: k, l: T.up[k as keyof Ups], by: e.i });
         this.upgFeed(e.team, k, e.name);
         return '';
+    }
+
+    /** diamonds everyone saw spent (an upgrade) */
+    private spend(i: number, dia: number): void { const c = this.carry[i]; if (c) c.dia = Math.max(0, c.dia - dia); }
+
+    /** another game says its player (or the sim's bot) bought team upgrade u: one level up, for their own team, with diamonds they can have */
+    private peerUpgrade(from: string, d: Record<string, Json>): void {
+        const T = this.teams[num(d.t, -1)], u = UPG.find((x) => x.k === d.u), e = this.ents[num(d.by, -1)];
+        if (!T || !u || !e || e.local || !this.owns(e, from) || e.team !== T.t) return;
+        const cur = T.up[u.k], cost = upgPrice(T.up, u);
+        if (num(d.l) !== cur + 1 || cost === null || (this.carry[e.i]?.dia ?? 0) < cost) return;
+        T.up[u.k] = cur + 1;
+        this.spend(e.i, cost);
+        this.upgFeed(T.t, u.k, e.name);
     }
 
     private upgFeed(t: number, k: string, who: string): void {
@@ -830,8 +908,8 @@ export class BedsGame {
             e.sneak = !!(s.fl & FL.sneak); e.drawT = s.fl & FL.draw ? 0.5 : 0; e.eatT = s.fl & FL.eat ? 0.5 : 0; e.spawnT = s.fl & FL.spawn ? 1 : 0;
             e.grounded = !!(s.fl & FL.ground); e.sprint = !!(s.fl & FL.sprint);
             e.held = s.held;
-            if (s.held === 'sword') e.inv.sword = s.tier; else if (s.held === 'pick') e.inv.pick = s.tier; else if (s.held === 'axe') e.inv.axe = s.tier;
-            e.armor = s.armor; e.hp = s.hp; e.abs = s.abs;
+            if (s.held === 'sword') e.inv.sword = Math.min(3, s.tier); else if (s.held === 'pick') e.inv.pick = Math.min(4, s.tier); else if (s.held === 'axe') e.inv.axe = Math.min(4, s.tier);
+            e.armor = Math.min(3, s.armor); e.hp = s.hp; e.abs = s.abs;
             if (s.sw !== e.remSw) { e.remSw = s.sw; e.swingT = 0.25; }
         }
     }
@@ -881,13 +959,75 @@ export class BedsGame {
         for (const s of list) {
             const e = this.ents[s.i]; if (!e || e.local || !this.owns(e, from)) continue;
             e.buf.push(from, t, recv, s);
-            // back after dying: the first states after a respawn carry the spawn flag (older ones still in flight don't)
-            if (!e.alive && !e.out && !e.gone && s.fl & FL.alive && s.fl & FL.spawn) { e.alive = true; e.hp = s.hp; e.pos.set(s.x, s.y, s.z); }
+            // back after dying: the first states after a respawn carry the spawn flag (older ones still in flight don't),
+            // and nobody is back sooner than a respawn takes (past that, an alive flag is enough: nothing that old is in flight)
+            if (!e.alive && !e.out && !e.gone && s.fl & FL.alive && this.canComeBack(e) && (s.fl & FL.spawn || this.h.now() - (this.deadAt[e.i] ?? 0) > RESPAWN * 1000 + 1500)) { e.alive = true; e.hp = s.hp; e.pos.set(s.x, s.y, s.z); }
+            // a swing: anyone in reach of it may have been hit (that's how this game knows who can claim a kill)
+            if (s.sw !== (this.swSeen[e.i] ?? s.sw)) for (const o of this.ents) if (o.alive && o.team !== e.team && this.nearAny(o, s, PEER_MELEE)) this.noteHit(e.i, o.i);
+            this.swSeen[e.i] = s.sw;
         }
     }
 
     /** does `from` run this character? */
     owns(e: Ent, from: string): boolean { return e.human ? e.id === from : from === this.h.simId(); }
+
+    // ---------- what other games may do here (the limits are in guard.ts) ----------
+    /**
+     * Someone else's hit on a character I run: their own character, an enemy, a melee hit from about where we see them or
+     * an arrow of theirs we saw fly (used up by the hit), and never more damage or push than that hit can have. Falls,
+     * the void and explosions are only ever worked out by the game that runs you.
+     */
+    private peerHit(from: string, t: Ent, d: Record<string, Json>): { d: number; by: number; kd: 'melee' | 'arrow'; kx: number; ky: number; kz: number } | null {
+        const kd = d.kd === undefined || d.kd === 'melee' ? 'melee' : d.kd === 'arrow' ? 'arrow' : null;
+        const a = this.ents[num(d.by, -1)];
+        if (!kd || !a || a === t || a.local || !this.owns(a, from) || a.team === t.team) return null;
+        const cap = PEER_HIT[kd];
+        let dmg = clampNum(num(d.d), 0, cap.d);
+        if (kd === 'melee') { if (!this.nearAny(a, t.pos, PEER_MELEE)) return null; }
+        else {
+            let n = -1, bd = PEER_ARROW;
+            this.projs.forEach((P, q) => { if (P.kind === 'arrow' && P.by === a.i && !P.dead) { const r = Math.hypot(P.p.x - t.pos.x, P.p.y - t.pos.y - 0.9, P.p.z - t.pos.z); if (r <= bd) { bd = r; n = q; } } });
+            if (n < 0) return null;
+            const P = this.projs[n]!;
+            dmg = Math.min(dmg, Math.round(2 + 5 * P.charge));
+            P.dead = true; this.projs.splice(n, 1);
+        }
+        let kx = num(d.kx), kz = num(d.kz);
+        const hl = Math.hypot(kx, kz); if (hl > cap.kb) { kx *= cap.kb / hl; kz *= cap.kb / hl; }
+        return { d: dmg, by: a.i, kd, kx, ky: clampNum(num(d.ky), 0, cap.up), kz };
+    }
+
+    /** someone else's explosion: set off by their own character, from a TNT of theirs we saw lit or a fireball of theirs we saw thrown */
+    private peerBlast(from: string, d: Record<string, Json>): boolean {
+        const a = this.ents[num(d.by, -1)]; if (!a || a.local || !this.owns(a, from)) return false;
+        const x = num(d.x), y = num(d.y), z = num(d.z), near = (p: Vec, r: number) => Math.hypot(p.x - x, p.y - y, p.z - z) <= r;
+        if (d.kd === 'tnt') {
+            const tid = num(d.tid), T = this.tnts.find((q) => q.id === tid && q.by === a.i);
+            // lit a while ago here (the fuse is 3 s) and going off where it sits
+            return !!T && T.t <= 2 && near({ x: T.x, y: T.y + 0.5, z: T.z }, 1.5);
+        }
+        if (d.kd !== 'fire') return false;
+        const n = this.projs.findIndex((P) => P.kind === 'fire' && P.by === a.i && near(P.p, 12));
+        if (n >= 0) { this.projs[n]!.dead = true; this.projs.splice(n, 1); return true; }
+        const now = this.h.now(), g = this.fireGone.findIndex((f) => f.by === a.i && near(f, 12) && now - f.t < 2000);
+        if (g >= 0) { this.fireGone.splice(g, 1); return true; }
+        return false;
+    }
+
+    /** the sim: cell c is within e's reach (from where we see them, or their newest state) */
+    private inReach(e: Ent, c: number): boolean {
+        if (!(c >= 0 && c < CELLS)) return false;
+        const [i, j, k] = cellOf(c);
+        return this.placesOf(e).some((p) => Math.hypot(i + 0.5 - p.x, j + 0.5 - (p.y + EYE), k + 0.5 - p.z) <= BQ_REACH);
+    }
+
+    /** the sim: an explosion of e's just now takes out cell c */
+    private blastBroke(e: Ent, c: number): boolean {
+        if (!(c >= 0 && c < CELLS)) return false;
+        const [i, j, k] = cellOf(c), kind = BLOCKS[this.grid.v[c]!]?.kind, now = this.h.now();
+        return !!kind && this.blasts.some((b) => b.by === e.i && now - b.t < BLAST_WINDOW && !!(b.tnt ? TNT_BREAKS : FIREBALL_BREAKS)[kind]
+            && Math.hypot(i + 0.5 - b.x, j + 0.5 - b.y, k + 0.5 - b.z) <= (b.tnt ? 3.4 : 2.3) + 0.2);
+    }
 
     /** a reliable message */
     got(from: string, d: Record<string, Json>): void {
@@ -904,7 +1044,8 @@ export class BedsGame {
                 if (!id && old) { const [i, j, k] = cellOf(c); this.h.bits(i, j, k, old); }
                 this.grid.setCell(c, id);
             } break;
-            case 'bn': for (const op of arr(d.a)) { const [c, id] = arr(op).map((v) => num(v, -1)); if (c !== undefined && id !== undefined && c >= 0) this.unpredict(c, id, num(d.i, -1)); } break;
+            // only the sim turns my block changes down
+            case 'bn': if (fromSim) for (const op of arr(d.a)) { const [c, id] = arr(op).map((v) => num(v, -1)); if (c !== undefined && id !== undefined && c >= 0) this.unpredict(c, id, num(d.i, -1)); } break;
             case 'bq': if (this.authority) {
                 const e = E[num(d.i, -1)]; if (!e || !e.human || e.id !== from) break;
                 const no: [number, number][] = [];
@@ -912,43 +1053,70 @@ export class BedsGame {
                     const [c, id] = arr(op).map((v) => num(v, -1));
                     if (c === undefined || id === undefined) continue;
                     const bed = c >= 0 && c < CELLS ? BLOCKS[this.grid.v[c]!] : undefined;
-                    if (!id && bed?.kind === 'bed') { if (bed.team !== e.team && e.alive) this.bedBroken(bed.team!, e.i); continue; }
-                    if (this.validOp(e, c, id)) { const old = this.grid.v[c]!; this.commit(c, id, e.i); if (!id && old) { const [i, j, k] = cellOf(c); this.h.bits(i, j, k, old); } }
+                    // what an explosion of theirs broke can be anywhere; anything else is in their reach, at a person's pace
+                    const ok = (!id && this.blastBroke(e, c)) || (this.inReach(e, c) && this.bqTok.take(e.i, this.h.now()));
+                    if (!id && bed?.kind === 'bed') { if (ok && bed.team !== e.team && e.alive) this.bedBroken(bed.team!, e.i); continue; }
+                    if (ok && this.validOp(e, c, id)) { const old = this.grid.v[c]!; this.commit(c, id, e.i); if (!id && old) { const [i, j, k] = cellOf(c); this.h.bits(i, j, k, old); } }
                     else no.push([c, id]);
                 }
                 if (no.length) this.h.send?.({ k: 'bn', i: e.i, a: no }, from);
             } break;
-            case 'h': { const t = E[num(d.t, -1)]; if (t && t.local) this.hurt(t, num(d.d), num(d.by, -1), String(d.kd ?? 'melee'), num(d.kx), num(d.ky), num(d.kz)); else if (t) t.flashT = 0.25; break; }
-            case 'x': { const e = E[num(d.i, -1)]; if (e && !e.local && this.owns(e, from)) this.onDeath(d); break; }
-            case 'r': { const e = E[num(d.i, -1)]; if (e && !e.local && this.owns(e, from) && !e.out) this.respawn(e, true); break; }
+            case 'h': {
+                const t = E[num(d.t, -1)]; if (!t) break;
+                if (!t.local) { t.flashT = 0.25; break; }
+                const ph = this.peerHit(from, t, d);
+                if (ph) this.hurt(t, ph.d, ph.by, ph.kd, ph.kx, ph.ky, ph.kz);
+                break;
+            }
+            case 'x': { const e = E[num(d.i, -1)]; if (e && !e.local && this.owns(e, from)) this.onDeath(d, true); break; }
+            case 'r': { const e = E[num(d.i, -1)]; if (e && !e.local && this.owns(e, from) && !e.out && !e.alive && this.canComeBack(e)) this.respawn(e, true); break; }
             case 'bed': if (fromSim) this.bedBroken(num(d.t, -1), num(d.by, -1)); break;
             case 'p': {
-                const e = E[num(d.i, -1)], p = arr(d.p).map((v) => num(v)), v = arr(d.v).map((v) => num(v));
-                if (e && !e.local && this.owns(e, from) && p.length === 3 && v.length === 3 && (d.kd === 'arrow' || d.kd === 'fire' || d.kd === 'pearl')) this.shoot(e, d.kd, new V(p[0], p[1], p[2]), new V(v[0], v[1], v[2]), num(d.c, 1), num(d.id));
+                const e = E[num(d.i, -1)], p = arr(d.p).map((v) => num(v)), v = arr(d.v).map((v) => num(v)), kd = d.kd;
+                if (!e || e.local || !this.owns(e, from) || p.length !== 3 || v.length !== 3 || (kd !== 'arrow' && kd !== 'fire' && kd !== 'pearl')) break;
+                // from about where they stand, inside the map, no faster than it can be thrown, and not a flood of them
+                const at = new V(clampNum(p[0]!, 0, N), clampNum(p[1]!, -20, H + 16), clampNum(p[2]!, 0, N));
+                if (!this.nearAny(e, at, PEER_FROM) || this.projs.filter((q) => q.by === e.i).length >= MAX_PROJ) break;
+                const vel = new V(v[0], v[1], v[2]), top = PROJ_V[kd];
+                if (vel.length() > top) vel.setLength(top);
+                this.shoot(e, kd, at, vel, clampNum(num(d.c, 1), 0, 1), num(d.id));
                 break;
             }
             case 'pd': {
                 const P = this.projs.find((q) => q.id === num(d.id)); if (!P) break;
+                const a = E[P.by]; if (!a || a.local || !this.owns(a, from)) break;   // only whoever threw it says where it ended
                 const p = arr(d.p).map((v) => num(v));
-                if (d.s && p.length === 3) { P.p.set(p[0]!, p[1]!, p[2]!); P.stuck = 4; } else { P.dead = true; this.projs.splice(this.projs.indexOf(P), 1); }
+                if (d.s && p.length === 3) { P.p.set(clampNum(p[0]!, 0, N), clampNum(p[1]!, -20, H + 16), clampNum(p[2]!, 0, N)); P.stuck = 4; }
+                else {
+                    P.dead = true; this.projs.splice(this.projs.indexOf(P), 1);
+                    // an arrow that hit someone: that's who it could have been
+                    if (P.kind === 'arrow' && p.length === 3) for (const o of E) if (o.alive && o.team !== P.team && Math.hypot(o.pos.x - p[0]!, o.pos.y + 0.9 - p[1]!, o.pos.z - p[2]!) < 6) this.noteHit(P.by, o.i);
+                }
                 break;
             }
-            case 't': { const e = E[num(d.i, -1)], p = arr(d.p).map((v) => num(v)); if (e && !e.local && this.owns(e, from) && p.length === 3) this.addTnt(e, p[0]!, p[1]!, p[2]!, num(d.id)); break; }
-            case 'ex': this.onExplode(d); break;
+            case 't': {
+                const e = E[num(d.i, -1)], p = arr(d.p).map((v) => num(v));
+                if (!e || e.local || !this.owns(e, from) || p.length !== 3) break;
+                const at = { x: clampNum(p[0]!, 0, N), y: clampNum(p[1]!, 0, H), z: clampNum(p[2]!, 0, N) };
+                if (this.nearAny(e, at, PEER_FROM) && this.tnts.filter((T) => T.by === e.i).length < MAX_TNT) this.addTnt(e, at.x, at.y, at.z, num(d.id));
+                break;
+            }
+            case 'ex': if (this.peerBlast(from, d)) this.onExplode(d, true); break;
             case 'gc': if (fromSim && !this.authority) arr(d.a).forEach((v, n) => { const G = this.gens[n]; if (G) G.kinds.forEach((r, q) => { G.r[r] = Math.max(0, num(arr(v)[q])); }); }); break;
             case 'pk': if (this.authority) { const G = this.gens[num(d.g, -1)], e = E[num(d.i, -1)]; if (G && e && e.alive && this.owns(e, from) && Math.abs(e.pos.x - G.x) < 3 && Math.abs(e.pos.z - G.z) < 3) this.genTake(G, e); } break;
             case 'pg': if (fromSim) {
                 const G = this.gens[num(d.g, -1)], r = (d.r && typeof d.r === 'object' && !Array.isArray(d.r) ? d.r : {}) as Record<string, Json>;
                 const got: Partial<Wallet> = {}; for (const k of RES_KEYS) if (r[k] !== undefined) got[k] = num(r[k]);
                 if (G) for (const k of Object.keys(got) as Res[]) G.r[k] = 0;
-                for (const i of arr(d.to)) { const e = E[num(i, -1)]; if (e && e.local) this.gotRes(e, got); }
+                for (const i of arr(d.to)) { const e = E[num(i, -1)]; if (!e) continue; this.addCarry(e.i, got); if (e.local) this.gotRes(e, got); }
             } break;
-            case 'up': {
-                const T = this.teams[num(d.t, -1)], u = String(d.u ?? '') as keyof Ups;
-                if (T && T.up[u] !== undefined) { T.up[u] = Math.max(0, Math.min(3, num(d.l))); const e = E[num(d.by, -1)]; this.upgFeed(T.t, u, e && e.team === T.t ? e.name : 'A teammate'); }
+            case 'up': this.peerUpgrade(from, d); break;
+            case 'tr': {
+                // the trap goes off on the intruder's own game; it's their island visit, so they say so
+                const U = this.teams[num(d.t, -1)], e = E[num(d.i, -1)];
+                if (U && e && !e.local && this.owns(e, from) && e.team !== U.t && U.up.trap && this.placesOf(e).some((q) => Math.hypot(q.x - U.center.x, q.z - U.center.z) < 9 + 8)) this.onTrap(d);
                 break;
             }
-            case 'tr': this.onTrap(d); break;
             case 'el': if (fromSim) { const T = this.teams[num(d.t, -1)]; if (T && !T.elim) { T.elim = true; this.h.feed([{ t: '', i: 'skull' }, { t: 'Team ' + T.n, c: T.col, b: true }, { t: ' has been eliminated!' }]); } } break;
             case 'end': if (fromSim && !this.over) this.ended(num(d.w, -1), arr(d.rows) as unknown as Row[]); break;
             case 'bi': if (fromSim && !this.authority) for (const v of arr(d.a)) {
