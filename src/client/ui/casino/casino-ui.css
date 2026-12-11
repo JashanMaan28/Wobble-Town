@@ -76,7 +76,6 @@
 .czm-mines__stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0; }
 .czm-mines__stats div { padding: 6px 8px; border-radius: 10px; background: rgba(0, 0, 0, 0.35); }
 .czm-mines__stats dt { font-size: 11px; opacity: 0.75; text-transform: uppercase; letter-spacing: 0.5px; }
-.czm-mines__stats .czm-mines__wide { grid-column: 1 / -1; }
 .czm-mines__stats dd { margin: 2px 0 0; font: 400 18px/1 var(--wk-font-d); color: var(--czm-c); }
 .czm-mines__board { position: relative; display: grid; grid-template-columns: repeat(var(--side), 1fr); grid-template-rows: repeat(var(--side), 1fr); gap: 8px; padding: 12px; border-radius: 16px;
     aspect-ratio: 1; width: min(100%, 52vh); justify-self: center;

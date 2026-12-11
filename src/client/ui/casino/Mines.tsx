@@ -1,7 +1,8 @@
 // A Wobble Mines cabinet's screen: set a bet and how many mines hide in the 5 by 5 grid (1 to 24), then turn tiles
 // over. Every gem raises the multiplier; a mine loses the bet. Cash out any time after the first gem. The server hides
-// the mines, takes the bet and pays the cash-out (shared/casino/mines.ts has the rules: it pays back 85% in the long
-// run, however you play). A round left open (the screen closed, the page reloaded) is still there when you come back.
+// the mines, takes the bet and pays the cash-out (shared/casino/mines.ts has the rules). Like Plinko, the screen
+// shows what each gem pays but not the odds or the long-run payback. A round left open (the screen closed, the page
+// reloaded) is still there when you come back.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
@@ -10,7 +11,7 @@ import { Button } from '../kit/Button';
 import { closeCasino } from '../../state/casino';
 import { fmtC, minesAct, creditStore } from '../../state/credits';
 import { toast } from '../../state/hud';
-import { count, EDGE, has, MAX_MINES, MIN_MINES, MINES_MAX, MINES_MAX_WIN, multShown, payOf, SIDE, TILES, type MinesEnd, type MinesRound } from '../../../shared/casino/mines';
+import { count, has, MAX_MINES, MIN_MINES, MINES_MAX, MINES_MAX_WIN, multShown, payOf, SIDE, TILES, type MinesEnd, type MinesRound } from '../../../shared/casino/mines';
 import { BetBox, Money, Wallet } from '../../games/casinokit/ui';
 import { casinoSound } from '../../games/casinokit/sound';
 
@@ -119,7 +120,7 @@ export function Mines({ i }: { i: number }) {
     }, [round, start, cash]);
 
     const n = round?.mines ?? mines, k = round ? count(round.picks) : 0, b = round?.bet ?? bet;
-    const nextMult = multShown(n, k + 1), gemChance = (TILES - n - k) / (TILES - k);
+    const nextMult = multShown(n, k + 1);
     const max = Math.max(1, Math.min(MINES_MAX, cents));
     const shown = (t: number): 'gem' | 'mine' | 'hidden' | 'gem-dim' | 'mine-dim' => {
         if (round) return has(round.picks, t) ? 'gem' : 'hidden';
@@ -162,11 +163,10 @@ export function Mines({ i }: { i: number }) {
                         <dl className="czm-mines__stats">
                             <div><dt>Multiplier</dt><dd>{multShown(n, k).toFixed(2)}×</dd></div>
                             <div><dt>Next gem</dt><dd>{k < TILES - n ? `${nextMult.toFixed(2)}×` : '—'}</dd></div>
-                            <div><dt>Gem chance</dt><dd>{k < TILES - n ? `${Math.round(gemChance * 100)}%` : '—'}</dd></div>
                             <div><dt>Gems found</dt><dd>{k} / {TILES - n}</dd></div>
-                            <div className="czm-mines__wide"><dt>Cash out now</dt><dd>{fmtC(payOf(b, n, k))}</dd></div>
+                            <div><dt>Cash out now</dt><dd>{fmtC(payOf(b, n, k))}</dd></div>
                         </dl>
-                        <p className="czm__hint">Pays back {Math.round(EDGE * 100)}% on average, however you play. Max win {fmtC(MINES_MAX_WIN, { short: true })}.</p>
+                        <p className="czm__hint">More mines, bigger multipliers. Max win {fmtC(MINES_MAX_WIN, { short: true })}.</p>
                     </div>
                     <div className="czm-mines__board" style={{ '--side': SIDE } as React.CSSProperties} role="grid" aria-label="The minefield">
                         {Array.from({ length: TILES }, (_, t) => {
