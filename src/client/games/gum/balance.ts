@@ -1,5 +1,5 @@
 // A player who plays Wobble Gum sensibly, in fast-forward: blows and sells on the highest island they've reached,
-// buys the next flavour or gum when they can, climbs when their bubble is big enough, spends some of their coins on
+// buys the next flavor or gum when they can, climbs when their bubble is big enough, spends some of their coins on
 // the best egg they can reach (keeping their three best pets), rebirths when they can, and goes through to World 2
 // when it opens. Pure maths, no game: balance.test.ts uses it to keep the pace of the game where it should be.
 
@@ -71,7 +71,7 @@ export function simulate(o: SimOpts): SimResult {
             fl = gum = top = w2 ? W2 : 0;
             say(`rebirth ${reb}`); continue;
         }
-        // the next flavour or gum, whichever is cheaper (World 2's only once it's open)
+        // the next flavor or gum, whichever is cheaper (World 2's only once it's open)
         const nf = fl + 1 < FLAVORS.length && (fl + 1 !== W2 || w2) ? FLAVORS[fl + 1]! : null;
         const ng = gum + 1 < GUMS.length && (gum + 1 !== W2 || w2) && gum < fl + 1 ? GUMS[gum + 1]! : null;
         const buy = nf && (!ng || nf.price <= ng.price) ? 'f' : ng ? 'g' : null;

@@ -14,6 +14,7 @@ import { CASINO_SCHEMA, casinoBusy, casinoState, exchange, plinkoDrop, slotSpin,
 import { CHALLENGE_SCHEMA, advance, dailyState } from './challenges';
 import { COMMUNITY_SCHEMA, board, suggest, vote, wobuxBoard, wobuxOf } from './community';
 import { SHOP_SCHEMA, buy, ownedOf } from './shop';
+import { PREMIUM_SCHEMA, buyPremium, eventViews, hatchesGot, waitingHatches } from './premium';
 import { REWARDS_SCHEMA, claimReward, rewardState } from './rewards';
 import { VISIT_SCHEMA } from './visits';
 import { STATCAP_SCHEMA, budgetOf, takeBudget } from './statcaps';
@@ -61,6 +62,8 @@ const SCHEMA = [
     ...CASINO_SCHEMA,
     // the avatar shop: who owns which item, shop.ts
     ...SHOP_SCHEMA,
+    // timed events, and Wobble Gum's premium eggs: premium.ts
+    ...PREMIUM_SCHEMA,
     // daily challenges and streaks: challenges.ts
     ...CHALLENGE_SCHEMA,
     // daily login rewards: rewards.ts
@@ -396,6 +399,23 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
             const a = await auth(); if (!a) return err('Make an account to buy items');
             const r = await buy(db, a.lu, b.item);
             return 'e' in r ? err(r.e) : ok('buy', { acct: await view(db, a) });
+        }
+        // timed events (shared/events.ts): anyone may ask
+        case 'events': return ok('events', { list: await eventViews(db), now: Date.now() });
+        // Wobble Gum's premium eggs (premium.ts): buy and hatch, what's still waiting for the game, and what it has saved
+        case 'gegg': {
+            const a = await auth(); if (!a) return err('Make a free account to buy premium eggs');
+            const r = await buyPremium(db, a.lu, b.egg, b.n, parseSave(a.save));
+            return 'e' in r ? err(r.e) : ok('gegg', { pets: r.pets, wobux: r.wobux });
+        }
+        case 'gwait': {
+            const a = await auth(); if (!a) return err('Logged out');
+            return ok('gwait', { pets: await waitingHatches(db, a.lu) });
+        }
+        case 'ggot': {
+            const a = await auth(); if (!a) return err('Logged out');
+            await hatchesGot(db, a.lu, b.ids);
+            return ok('ggot', {});
         }
         // daily login rewards (rewards.ts): without `claim` it only says where the streak stands
         case 'reward': {

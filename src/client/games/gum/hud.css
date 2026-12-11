@@ -220,3 +220,45 @@
     /* no room under the coins beside the buttons */
     .gum-purse .gum-mult, .gum-others, .gum-how { display: none; }
 }
+
+/* ---------- the shop's tab row: equal cells in a fixed grid, so six tabs never run off the panel ---------- */
+.gum-shop__title { font: 400 var(--wk-fs-xl)/1 var(--wk-font-d); letter-spacing: 0.5px; }
+.gum-shop .gum-shop__tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; flex-wrap: nowrap; }
+.gum-shop__tabs .wk-tab { min-width: 0; justify-content: center; padding: 4px 2px 7px; font-size: 15px; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gum-tab--prem:not(.is-on) { color: #b2f2bb; background: linear-gradient(180deg, #16324f, #0b1f3a 60%, #06281a); box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25), 0 4px 0 var(--wk-ink), 0 0 10px 1px rgba(64, 192, 87, 0.55); }
+.gum-tab--prem.is-on { background: linear-gradient(180deg, #8ce99a, #40c057 55%, #2b8a3e); }
+@media (max-width: 480px) {
+    .gum-shop .gum-shop__tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .gum-shop__tabs .wk-tab { min-height: 36px; font-size: var(--wk-fs-sm); }
+}
+
+/* ---------- premium eggs: a card per egg, in its colours on a circuit-board dark ---------- */
+.gum-prem { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 3px solid var(--wk-ink); border-radius: var(--wk-r-sm); color: #e7f5ff;
+    background: repeating-linear-gradient(0deg, transparent 0 13px, color-mix(in srgb, var(--egg2) 12%, transparent) 13px 14px),
+        repeating-linear-gradient(90deg, transparent 0 13px, color-mix(in srgb, var(--egg2) 12%, transparent) 13px 14px), linear-gradient(160deg, #0b1f3a, #071423 60%, #06281a);
+    box-shadow: 0 4px 0 var(--wk-ink), 0 0 16px 1px color-mix(in srgb, var(--egg) 55%, transparent); }
+.gum-prem__head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.gum-prem__egg { flex: none; position: relative; width: 38px; height: 48px; border-radius: 50% 50% 48% 48% / 60% 60% 40% 40%; border: 3px solid var(--wk-ink);
+    background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--egg2) 70%, white), transparent 40%), linear-gradient(180deg, #16243a, #0b1220);
+    box-shadow: inset 0 0 0 2px var(--egg), 0 0 12px 2px var(--egg); }
+.gum-prem__egg i { position: absolute; left: 4px; right: 4px; top: 50%; height: 3px; background: var(--egg2); box-shadow: 0 -9px 0 var(--egg), 0 9px 0 var(--egg); }
+.gum-prem__txt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.gum-prem__txt b { font: 400 var(--wk-fs-lg)/1.1 var(--wk-font-d); letter-spacing: 0.5px; color: #fff; text-shadow: 0 0 8px var(--egg); }
+.gum-prem__txt span { font-size: var(--wk-fs-xs); opacity: 0.85; }
+.gum-prem__left { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px 4px; border-radius: var(--wk-r-pill); font: 400 var(--wk-fs-sm)/1 var(--wk-font-d);
+    color: #b2f2bb; background: rgba(0, 0, 0, 0.35); border: 2px solid #40c057; white-space: nowrap; }
+.gum-prem__pets { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.gum-prem__pets .gum-epet { width: auto; min-width: 0; }
+.gum-prem__pets .gum-epet.is-secret { background: linear-gradient(135deg, #0b1f3a, #1c7ed6 45%, #40c057); }
+.gum-prem__pets .gum-epet.is-secret .gum-epet__p { color: #fff; }
+.gum-prem__foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gum-prem__foot .gum-lock { color: #e7f5ff; }
+.gum-prem__cost { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; opacity: 0.9; }
+.gum-prem.is-locked .gum-prem__pets { opacity: 0.75; }
+.gum-prem .gum-err { color: var(--wk-ink); }
+@media (max-width: 480px) {
+    .gum-prem__pets { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .gum-prem__txt span { display: none; }
+}
+/* at a premium stand */
+.gum-prembtn { color: #e7f5ff; background: linear-gradient(180deg, color-mix(in srgb, var(--egg) 70%, #0b1f3a), #0b1f3a); box-shadow: 0 4px 0 var(--wk-ink), 0 0 12px 2px var(--egg2); }

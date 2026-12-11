@@ -18,6 +18,7 @@ import { plural } from '../common/text';
 import { Button, GameCard, Icon, Note, Panel, Tag, cx } from '../kit';
 import { SubScreen } from '../menu/SubScreen';
 import { gameArt, gameCount, gameIcon, gameShort, gameTone } from './meta';
+import { EventRibbon, EventStrip } from './EventBits';
 import { DOORS, CASINO } from '../../town/casino/layout';
 import chipIcon from '@phosphor-icons/core/fill/poker-chip-fill.svg?raw';
 
@@ -105,6 +106,7 @@ function GamePanel({ g, now }: { g: GameId; now: number }) {
                 </div>
             </div>
             <p className="gs-side__blurb">{def?.blurb ?? SOON[g] ?? ''}</p>
+            {def && <EventStrip game={g} />}
             {def && online && (
                 <>
                     <div className="wk-rule">{mine.length ? 'On right now' : 'Rooms'}</div>
@@ -208,6 +210,7 @@ export function GamesScreen() {
                                     live={status === 'on' && playing} on={g === pick} off={!def} aria-label={GAMES[g].name}
                                     onClick={() => { if (g === pick && def && phase === 'town') { ui.closeMenu(); openLobby(g); } else setPick(g); }}>
                                     {!def && <span className="gmcard__lock" aria-hidden="true"><Icon name="lock" size="lg" /></span>}
+                                    {def && <EventRibbon game={g} />}
                                 </GameCard>
                             </div>
                         );

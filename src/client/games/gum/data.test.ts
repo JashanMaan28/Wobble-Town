@@ -19,7 +19,7 @@ describe('wobble gum numbers', () => {
         expect(jumpArc(400, 1, 2).h).toBeCloseTo(jumpHeight(400) * 2, 5);
     });
 
-    it('there are as many flavours and gums as islands, each dearer than the last', () => {
+    it('there are as many flavors and gums as islands, each dearer than the last', () => {
         expect(FLAVORS.length).toBe(ZONES.length);
         expect(GUMS.length).toBe(ZONES.length);
         for (let i = 1; i < FLAVORS.length; i++) {
@@ -33,7 +33,7 @@ describe('wobble gum numbers', () => {
         expect(new Set(FLAVORS.map((f) => f.name)).size).toBe(FLAVORS.length);
     });
 
-    it('every island\'s flavour can make the hops up, and a plain jump cannot', () => {
+    it('every island\'s flavor can make the hops up, and a plain jump cannot', () => {
         for (let i = 0; i < ZONES.length; i++) {
             const Z = ZONES[i]!, w = worldOf(i);
             if (i === lastOf(w)) { expect(Z.clouds).toBe(0); continue; }
@@ -43,7 +43,7 @@ describe('wobble gum numbers', () => {
             expect(need).toBeGreaterThan(FLAVORS[i]!.cap * 0.4);
             expect(jumpHeight(need, w)).toBeGreaterThan(hop + 2);
             expect(BASE_JUMP).toBeLessThan(hop);
-            if (i > 0 && i !== W2) expect(need, 'the flavour before must not be enough').toBeGreaterThan(FLAVORS[i - 1]!.cap);
+            if (i > 0 && i !== W2) expect(need, 'the flavor before must not be enough').toBeGreaterThan(FLAVORS[i - 1]!.cap);
         }
     });
 

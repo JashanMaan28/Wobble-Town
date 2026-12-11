@@ -3,7 +3,7 @@
 import { createStore } from 'zustand/vanilla';
 import type { PetInst, Variant } from './pets';
 
-export type ShopTab = 'flavors' | 'gum' | 'zones' | 'rebirth' | 'passes';
+export type ShopTab = 'flavors' | 'gum' | 'zones' | 'rebirth' | 'passes' | 'premium';
 export type PetsTab = 'pets' | 'trade';
 
 /** an egg that just hatched: what came out (codes, see petCode), which were new kinds, which were thrown away (Auto
@@ -35,7 +35,7 @@ export interface GumHud {
     coins: number;
     bubble: number;
     cap: number;
-    /** which flavour and gum I own (indexes into FLAVORS and GUMS) */
+    /** which flavor and gum I own (indexes into FLAVORS and GUMS) */
     flavor: number;
     gum: number;
     /** the island I'm on, and the highest one I've reached */
@@ -43,7 +43,7 @@ export interface GumHud {
     top: number;
     /** how high the bubble I'm holding carries me (studs) */
     jump: number;
-    /** the island above: its name, the bubble each hop takes, whether my flavour can hold that much, and the way up */
+    /** the island above: its name, the bubble each hop takes, whether my flavor can hold that much, and the way up */
     next: { name: string; need: number; fits: boolean; path: string } | null;
     /** on World 1's last island: whether the portal to World 2 is open */
     portal: { open: boolean; rebirths: number } | null;
@@ -81,12 +81,17 @@ export interface GumHud {
     gust: number;
     petsOpen: PetsTab | null;
     trade: TradeView | null;
+    /** the premium egg stand I'm at (an egg id), a premium hatch going through the server, and premium pets that
+     *  wait for room in my storage */
+    premNear: string | null;
+    premBusy: boolean;
+    premWait: number;
 }
 
 export const initialHud = (): GumHud => ({
     on: false, coins: 0, bubble: 0, cap: 25, flavor: 0, gum: 0, zone: 0, top: 0, jump: 0, next: null, portal: null, w2: 0, sell: null, egg: null, hatch: null, shop: null, msg: null, gain: null,
     players: [], inv: [], eq: [], seen: [], rolls: 0, slots: 0, maxPets: 30, boost: 1, puff: 1, rebirths: 0, passes: [], auto: false, trash: [], elev: null, elevOn: true, gust: 0,
-    petsOpen: null, trade: null,
+    petsOpen: null, trade: null, premNear: null, premBusy: false, premWait: 0,
 });
 
 export const gumHud = createStore<GumHud>(initialHud);
@@ -118,5 +123,8 @@ export const gumActions = {
     tradeToggle: none as (id: number) => void,
     tradeReady: none as (on: boolean) => void,
     tradeCancel: none as () => void,
+    /** buy and hatch n of a premium egg with Wobux: null when it went through, else what went wrong */
+    buyPremium: (async () => 'Not in Wobble Gum') as (egg: string, n: number) => Promise<string | null>,
 };
-export const resetActions = (): void => { for (const k of Object.keys(gumActions) as (keyof typeof gumActions)[]) (gumActions as Record<string, unknown>)[k] = none; };
+const fresh = { ...gumActions };
+export const resetActions = (): void => { Object.assign(gumActions, fresh); };
