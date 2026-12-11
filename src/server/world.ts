@@ -704,7 +704,16 @@ export class World extends DurableObject<Env> {
         }, TABLE_TICK_MS);
     }
     /** the accounts API: is this account seated at a table the World is dealing? (then a new page mustn't pay it out) */
-    async tableHeld(lu: string): Promise<boolean> { return this.tables.held(lu); }
+    async tableHeld(lu: string): Promise<boolean> {
+        if (this.tables.held(lu)) return true;
+        // in a table's room as a player: about to be seated (czsit comes before the table's hello), or seated
+        for (const p of this.helloed()) {
+            if (!p.acct || p.acct.toLowerCase() !== lu) continue;
+            const R = this.roomIdx.get(p.id);
+            if (R && isTableGame(R.g) && R.members.includes(p.id)) return true;
+        }
+        return false;
+    }
     /** the accounts API (standing up, sitting elsewhere): take this account off its table and pay it out */
     async tableRelease(lu: string): Promise<number> { return this.tables.release(lu); }
     /** the accounts API, before taking a stat report: count this account's play up to now, and wait until it's written */

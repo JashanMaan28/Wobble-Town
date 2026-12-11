@@ -61,11 +61,22 @@ export function bindCredits(b: Backing): void {
     void reloadCredits();
 }
 
-/** read my credits (a new page: a table still holding them pays back first) */
-export async function reloadCredits(): Promise<void> {
+/**
+ * I'm sitting down (or sat down) at a table from this page and haven't stood up. Then a table holding my credits is
+ * this page's own, and reading my credits must never pay it back: this runs on every account change (a save, a stat),
+ * and a payback between sitting down and the World seating me would hand the credits back while the World deals on.
+ */
+let seatedHere = false;
+
+/** read my credits (a table this page isn't sitting at, still holding them, pays back first) */
+export async function reloadCredits(tries = 5): Promise<void> {
     if (!backing?.signedIn()) { unshown = 0; creditStore.setState({ cents: 0, ready: false, table: null, capLeft: 0 }); return; }
-    const r = await backing.call('cz', { settle: true });
-    if (r.ok) take(r.v, false);
+    const r = await backing.call('cz', { settle: !seatedHere });
+    if (!r.ok) return;
+    take(r.v, false);
+    // A table I'm not sitting at from this page, that the World still deals me in at: the page before this one (a
+    // reload), whose connection hasn't closed yet. The World pays it out when it does, so look again shortly.
+    if (r.v.table && !seatedHere && tries > 0) setTimeout(() => { if (!seatedHere) void reloadCredits(tries - 1); }, 2000);
 }
 
 async function ask<K extends ApiName>(name: K, body: Omit<Api[K]['req'], 'tok'>): Promise<ApiResult<Api[K]['res']>> {
@@ -120,8 +131,10 @@ function addLocal(d: number): number {
 
 /** sit at a table: all my credits go on it. '' when seated, else what went wrong. */
 export async function sitAt(g: TableGame): Promise<string> {
+    seatedHere = true;   // from the moment I ask (see seatedHere)
     const r = await ask('czsit', { g });
-    if (!r.ok) return r.e;
+    if (!r.ok) { seatedHere = false; return r.e; }
+    seatedHere = r.v.table === g;
     creditStore.setState({ cents: r.v.esc, ready: true, table: r.v.table, capLeft: r.v.capLeft });
     return r.v.table === g ? '' : 'Couldn\'t sit down';
 }
@@ -144,6 +157,7 @@ export function setTableCredits(c: number): void {
 /** stand up: the server pays out the credits it holds for me at the table */
 export async function standUp(): Promise<void> {
     const s = creditStore.getState();
+    seatedHere = false;
     if (!s.table) return;
     const r = await ask('czstand', { g: s.table });
     if (r.ok) take(r.v, false);

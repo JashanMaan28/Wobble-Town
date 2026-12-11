@@ -35,6 +35,8 @@ export class GameRunner {
     /** counts starts, so a load that finishes after you left is thrown away */
     private gen = 0;
     private offs: Off[] = [];
+    /** a casino table asked for "solo": once its room is a lobby I host, start it with these settings */
+    private tableStart: { g: GameId; cfg: Record<string, Json> } | null = null;
 
     constructor(private engine: Engine, private town: TownScene, private net: NetClient, private myAvatar: () => AvatarConfig) {
         this.offs.push(
@@ -70,15 +72,15 @@ export class GameRunner {
         return r.members.map((id) => ({ id, name: this.nameOf(id), pick: asRecord(r.picks[id]), party: r.parties[id] ?? null, av: this.avatarOf(id) }));
     }
 
-    /** host: start the match for the room I'm in */
-    async startOnline(): Promise<void> {
+    /** host: start the match for the room I'm in (`over`: settings to start it with, over the room's) */
+    async startOnline(over: Record<string, Json> = {}): Promise<void> {
         const r = this.net.rooms.current;
         if (!r || !this.net.rooms.isHost || r.state !== 'lobby') return;
         const def = gameDef(r.g); if (!def) return;
         const mod = await this.load(def); if (!mod) return;
         const now = this.net.rooms.current;
         if (!now || now.id !== r.id || now.state !== 'lobby' || !this.net.rooms.isHost) return;
-        const cfg = { ...defaults(def.settings), ...asRecord(now.cfg) };
+        const cfg = { ...defaults(def.settings), ...asRecord(now.cfg), ...over };
         // the server's seed isn't known until it starts, so the roster gets its own
         const seed = (Math.random() * 0x7fffffff) | 0;
         const roster = mod.buildRoster({ cfg, players: this.lobbyPlayers(now), seed });
@@ -88,10 +90,12 @@ export class GameRunner {
     /** play alone against bots: no server involved */
     async playSolo(g: GameId, cfg: Record<string, Json> = {}, pick: Record<string, Json> = {}): Promise<void> {
         const def = gameDef(g); if (!def || this.cur) return;
+        // a casino table plays with real credits, and only the server's dealer may move them (server/tables.ts): a
+        // table dealt in this browser would show wins and losses the server never pays out. So "solo" at a table is
+        // the table opened on the server, with the dealer and bots for company.
+        if (isTableGame(g)) { this.openTable(g, cfg, pick); return; }
         const gen = ++this.gen;
         const mod = await this.load(def); if (!mod || gen !== this.gen) return;
-        if (!(await this.seat(g))) return;
-        if (gen !== this.gen) { if (isTableGame(g)) void standUp(); return; }
         const me = this.net.id ?? 'me', seed = (Math.random() * 0x7fffffff) | 0;
         const full = { ...defaults(def.settings), ...cfg };
         const players: LobbyPlayer[] = [{ id: me, name: this.myAvatar().name, pick: { ...defaults(def.picks), ...pick }, party: null, av: this.myAvatar() }];
@@ -99,8 +103,17 @@ export class GameRunner {
         this.run(def, mod, { room: null, me, roster, cfg: full, seed, watching: false });
     }
 
+    /** a casino table: join its room on the server and start it (or sit down at the game that's on) */
+    private openTable(g: GameId, cfg: Record<string, Json>, pick: Record<string, Json>): void {
+        if (this.net.status !== 'on') { toast('The casino tables need a connection to the server · try again in a moment', 2600); return; }
+        // (joining leaves any other room I'm in, quietly)
+        this.tableStart = { g, cfg: { ...cfg } };
+        this.net.rooms.join(g, 'main', pick);
+    }
+
     /** leave the match I'm in or watching (and its room) */
     leave(): void {
+        this.tableStart = null;
         const online = this.cur?.online;
         this.stop();
         if (online || this.net.rooms.current) this.net.rooms.leave();
@@ -111,6 +124,10 @@ export class GameRunner {
     // ---------- following the room ----------
     private onRoom(r: RoomView | null): void {
         const cur = this.cur, me = this.net.id;
+        const ts = this.tableStart;
+        if (ts && (!r || r.g !== ts.g || r.state !== 'lobby')) this.tableStart = null;
+        else if (ts && !cur && me && r!.host === me) { this.tableStart = null; void this.startOnline(ts.cfg); return; }
+        else if (ts) this.tableStart = null;   // someone else hosts this table's lobby: they start it
         if (!r) { if (cur?.online) this.stop(); return; }
         if (cur?.online) {
             if (r.state !== 'playing') { this.stop(); return; }

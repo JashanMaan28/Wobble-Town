@@ -140,16 +140,19 @@ export class Tables {
             if (!T.seats.size) continue;   // nobody playing: nothing to run (and the World may sleep)
             T.host.step(now);
             this.flush(T);
-            for (const S of T.seats.values()) if (S.bal !== S.kept && now - S.keptAt >= KEEP_MS) {
+            for (const [id, S] of T.seats) if (S.bal !== S.kept && now - S.keptAt >= KEEP_MS) {
                 S.kept = S.bal; S.keptAt = now;
-                this.track(keepStack(this.w.db, S.lu, T.g, S.tat, S.bal));
+                this.track(keepStack(this.w.db, S.lu, T.g, S.tat, S.bal).then((ok) => { if (!ok) this.lost(T, id, S); }));
             }
         }
     }
 
     /** the accounts API: is this account seated at a table right now? */
     held(lu: string): boolean {
-        for (const T of this.tables.values()) for (const S of T.seats.values()) if (S.lu === lu) return true;
+        for (const T of this.tables.values()) {
+            for (const S of T.seats.values()) if (S.lu === lu) return true;
+            for (const id of T.loading) if (this.w.acctOf(id) === lu) return true;   // sitting down right now
+        }
         return false;
     }
 
@@ -160,6 +163,16 @@ export class Tables {
         const n = (await Promise.all(paid)).reduce((a, b) => a + b, 0);
         await Promise.all([...this.writes]);
         return n;
+    }
+
+    /** the casino no longer holds this sitting (it was paid back some other way): off the table, with nothing to pay */
+    private lost(T: Hosted, id: PlayerId, S: Seat): void {
+        if (T.seats.get(id) !== S) return;
+        console.warn('table sitting gone from under a seat', S.lu, T.g);
+        T.seats.delete(id);
+        T.host.gone(id, Date.now());
+        this.flush(T);
+        this.w.send(id, { t: 'tbl', g: T.g, e: T.epoch, k: 'priv', d: { err: 'not-seated' } });
     }
 
     private table(g: TableGame): Hosted | null {

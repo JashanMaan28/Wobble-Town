@@ -78,6 +78,24 @@ describe('casino tables dealt by the server', () => {
         expect(after.ok && after.v).toMatchObject({ table: null, credits: 5000 });
     });
 
+    it('reading my credits between sitting down and the table seating me leaves them on the table', async () => {
+        const p = await player(40);
+        // in the room first (a drop-in or the host), then the cashier puts my credits on the table
+        const c = await atTable('blackjack', p.tok, true);
+        expect((await api('czsit', { tok: p.tok, g: 'blackjack' })).ok).toBe(true);
+        // an account change on the page reads my credits (with settle) before the table has my hello: no payback
+        const mid = await api('cz', { tok: p.tok, settle: true });
+        expect(mid.ok && mid.v).toMatchObject({ table: 'blackjack', credits: 0 });
+        // so the table seats me with them, and a lost bet stays lost
+        c.send({ t: 'tbl', k: 'hi', d: { w: 1e9, want: 0 } });
+        expect(await balOf(c, 4000)).toBe(4000);
+        c.send({ t: 'tbl', k: 'act', d: { k: 'bet', c: 1500 } });
+        expect(await balOf(c, 2500)).toBe(2500);
+        const up = await api('czstand', { tok: p.tok, g: 'blackjack' });
+        expect(up.ok && up.v).toMatchObject({ credits: 2500, table: null });
+        c.close();
+    });
+
     it('only people seated through the cashier play; one seat per account; watchers and guests only look', async () => {
         const p = await player(20);
         // never sat down at the cashier: the table won't seat me
