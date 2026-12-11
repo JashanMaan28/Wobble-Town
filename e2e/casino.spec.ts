@@ -111,3 +111,27 @@ test('online roulette: the server deals, both see the same spin, a too-big bet i
     expect(errorsOf(a)).toEqual([]);
     expect(errorsOf(b)).toEqual([]);
 });
+
+test('blackjack "Play solo": the server deals it, so a lost bet stays lost when I stand up', async ({ browser }) => {
+    test.setTimeout(120_000);
+    const a = await open(browser);
+    const ua = await signUp(a);
+    await expect.poll(async () => (await admin(a, ['login', 'test-admin-pw'])).ok, { timeout: 20_000, intervals: [2000] }).toBe(true);
+    expect((await admin(a, ['wobux', { u: ua, n: 500 }])).note).toMatch(/^Gave 500 Wobux/);
+    expect(await api(a, 'czx', { dir: 'in', n: 100 })).toMatchObject({ ok: true });
+
+    // the lobby's Play solo, with no bots: the table opens on the server and I'm dealt by it, not by this browser
+    await a.evaluate(() => (window as any).__wt.games.playSolo('blackjack', { bots: 0 }, {}));
+    await a.waitForFunction(() => { const m = (window as any).__blackjack; return !!m?.P && m.mySeat >= 0; }, null, { timeout: 20_000 });
+    expect(await a.evaluate(() => (window as any).__blackjack.link.online)).toBe(true);
+    expect((await api(a, 'cz')).v.table).toBe('blackjack');
+
+    // bet CR 5: it comes off what the server holds for me
+    await a.evaluate(() => (window as any).__wt.net.table('act', { k: 'bet', c: 500 }));
+    await expect.poll(() => a.evaluate(() => { const b = (window as any).__blackjack; return b.P.s[b.mySeat]?.stack; }), { timeout: 10_000 }).toBe(9_500);
+
+    // stand up with the hand still out (the bet is lost): the account gets back CR 95, not the CR 100 I sat down with
+    await a.evaluate(() => (window as any).__wt.games.leave());
+    await expect.poll(async () => { const c = await api(a, 'cz'); return c.ok && !c.v.table ? c.v.credits : -1; }, { timeout: 15_000 }).toBe(9_500);
+    expect(errorsOf(a)).toEqual([]);
+});

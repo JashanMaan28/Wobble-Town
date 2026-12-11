@@ -21,8 +21,15 @@ deals, runs the clock and the bots, and publishes the public state.
   you with exactly the credits the cashier moved onto the table (`czsit`), moves them with every public state, tells
   you the total (`onBalance` -> `setTableCredits`), and pays it out when you leave (`czstand`, leaving the room, or a
   closed connection). Public states are only taken from the server, never from another player.
-- **Alone** (no room, `ctx.mesh === null`) `TableLink` runs the same host in this browser, and `bank.see(myStack, mySit)`
-  (`StackSync`) follows your stack. Only the server's tables move real credits.
+- **Play solo** at a casino table is still dealt by the server: `GameRunner.playSolo` opens the table's room and
+  starts it with the lobby's settings (the dealer and bots for company), because only the server's tables move real
+  credits. A table dealt in a browser would show wins and losses the server never pays (standing up would give back
+  exactly what you sat down with).
+- **Alone** (no room, `ctx.mesh === null`: tests, or a match started without the runner) `TableLink` runs the same
+  host in this browser, and `bank.see(myStack, mySit)` (`StackSync`) follows your stack. It moves no real credits.
+- Reading your credits (`reloadCredits`, on every account change) never pays back a table this page is sitting at, and
+  the World says a table is held (`tableHeld`) from the moment you're in its room, so a payback can't land between
+  `czsit` and the table seating you.
 - Leaving needs no cashing out. A bet on the felt when you leave is lost (as in a real casino).
 - Never call `addCredits` yourself in a table game, and never let a browser report a stack.
 - A host must stay free of the DOM, three.js and the town (the server imports it): take `blocked(i)` (a town chair
@@ -35,7 +42,7 @@ Bets: any amount from the table minimum (W$0.01 at least) to the table maximum o
 ## The room
 
 The game's `GameInfo` (`shared/games.ts`) is `single: true, dropIn: true`: one table, one room (`main`). The first
-person opens it from the lobby (or plays alone with the dealer: `ctx.mesh === null`); after it's started anyone who
+person opens it from the lobby (Play solo starts it straight away, with bots); after it's started anyone who
 presses E on a free chair joins straight in (`sitOrOpen` in `casinokit/town.ts`), and `create(ctx)` runs for them
 with a roster that doesn't include them. So **don't seat people from the roster**: the dealer seats whoever says hello.
 

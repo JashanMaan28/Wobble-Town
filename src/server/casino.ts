@@ -145,9 +145,11 @@ export async function seatedAt(db: D1Database, lu: string): Promise<{ tbl: Table
     const r = await db.prepare('SELECT tbl, tat, last FROM casino WHERE lu = ?').bind(lu).first<{ tbl: string | null; tat: number; last: number }>();
     return r && isTableGame(r.tbl) ? { tbl: r.tbl, tat: r.tat, last: r.last } : null;
 }
-/** keep the stack the World dealt me, in case it loses the table before I stand up */
-export async function keepStack(db: D1Database, lu: string, g: TableGame, tat: number, stack: number): Promise<void> {
-    await db.prepare('UPDATE casino SET last = ?2 WHERE lu = ?1 AND tbl = ?3 AND tat = ?4').bind(lu, Math.max(0, Math.floor(stack)), g, tat).run();
+/** keep the stack the World dealt me, in case it loses the table before I stand up. false: that sitting is over (it was
+ *  paid back already), so the World must stop dealing me in on it */
+export async function keepStack(db: D1Database, lu: string, g: TableGame, tat: number, stack: number): Promise<boolean> {
+    const r = await db.prepare('UPDATE casino SET last = ?2 WHERE lu = ?1 AND tbl = ?3 AND tat = ?4').bind(lu, Math.max(0, Math.floor(stack)), g, tat).run();
+    return r.meta.changes > 0;
 }
 /** pay out the stack the World dealt me at that sitting (once: a sitting already paid pays nothing) */
 export async function payOut(db: D1Database, lu: string, g: TableGame, tat: number, stack: number): Promise<number> {
