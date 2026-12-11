@@ -165,6 +165,8 @@ export function wire(app: App, opts: { autoplay: boolean }): Off {
         net.on('announce', (text) => { systemLine('Announcement: ' + text); engine.sound.horn(); }),
         net.on('clearChat', () => systemLine('An admin cleared the chat')),
         net.on('renamed', (name, _u, filter) => {
+            // (an approved username comes with its own thank-you from the server)
+            if (!filter && name === net.you?.acct) return;   // (a changed username comes with its own note too)
             systemLine(filter ? `Your name isn't allowed online, so you're now ${name}` : `An admin changed your name to ${name}`);
         }),
         net.on('teleport', () => { systemLine('An admin brought you to them'); engine.sound.spawn(); }),

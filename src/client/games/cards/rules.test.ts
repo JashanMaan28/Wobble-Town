@@ -371,7 +371,8 @@ describe('a new sim takes over', () => {
         const T = midRound();
         const pub = T.pub();
         const bad = { ...reportOf(T, 1), h: T.d.pl[0]!.hand.slice() };   // claims to hold seat 0's cards
-        const N = rebuild(pub, new Map([[0, reportOf(T, 0)], [1, bad]]), seededRng(2), { elapsed: 0, resultsFor: 15, gone: new Set() });
+        // seat 0 is the new sim: its own cards stand, and a report holding any of them is not believed
+        const N = rebuild(pub, new Map([[0, reportOf(T, 0)], [1, bad]]), seededRng(2), { elapsed: 0, resultsFor: 15, gone: new Set(), first: 0 });
         expect(N.d.pl[0]!.hand).toEqual(T.d.pl[0]!.hand);
         expect(N.d.pl[1]!.hand).toHaveLength(T.d.pl[1]!.hand.length);
         const all = [...N.players.flatMap((p) => p.hand), ...N.d.pile.flatMap((q) => q.cards)];

@@ -15,6 +15,7 @@ import { botInput } from './bots';
 import { EL_COL, type Mode } from './info';
 import type { Act, Aim, Anim, BrawlApi, Fighter, Fx, HitSpec, Inp, Proj, ProjSpec, Seg, SndKind, V3 } from './model';
 import { emptyState, FL, InterpBuffer, type NetState } from './netcode';
+import { angIn, BrawlGate, dirIn, fin, finiteVec, NET_REACH, PUSH_MAX_STUN, PUSH_MAX_V, specIn, vecIn } from './guard';
 import {
     airDashCost, airJumpCost, BFALL, BG, BIG_HIT, damageOf, decideEnd, EN, FFA_COL, hitStop, hitStun, KILL_WINDOW, knockback, launch, STOCKS, TEAM_COL, TUMBLE_KB, champOf,
 } from './rules';
@@ -97,6 +98,8 @@ export class Brawl implements BrawlApi {
     /** admin powers that are switched on (the scene hands in its own, so they last through a rematch) */
     cheat: BrawlCheats = noCheats();
     private tmp: NetState = emptyState();
+    /** limits on what other games may do to the fighters this one runs (guard.ts) */
+    private gate = new BrawlGate();
 
     constructor(setup: SimSetup, readonly hooks: SimHooks) {
         this.S = setup.stage;
@@ -172,7 +175,7 @@ export class Brawl implements BrawlApi {
                 const now = this.hooks.now();
                 if (now - t.pushT < 80) return;
                 t.pushT = now;
-                this.send({ k: 'push', ti: t.idx, v: [r2(v.x), r2(v.y), r2(v.z)], st: stun, add: add ? 1 : 0 }, t.owner);
+                this.send({ k: 'push', ti: t.idx, ai: a.idx, v: [r2(v.x), r2(v.y), r2(v.z)], st: stun, add: add ? 1 : 0 }, t.owner);
                 return;
             }
         }
@@ -183,6 +186,7 @@ export class Brawl implements BrawlApi {
         if (t.dead || t.inv > 0 || t.fadeT > 0) return;
         if (t.me && this.cheat.god) return;
         if (add) t.vel.add(v); else { t.vel.copy(v); t.ground = false; }
+        if (!finiteVec(t.vel)) t.vel.set(0, 0, 0);
         if (stun) t.stun = Math.max(t.stun, stun);
     }
 
@@ -239,6 +243,7 @@ export class Brawl implements BrawlApi {
         if (t.me) this.hooks.hurt(big);
         t.hitT = 0.15;
         if (s.pull) { const pv = chest(a, 2).sub(t.pos); t.vel.copy(pv.multiplyScalar(s.pull)); t.vel.y = Math.max(t.vel.y, 12); t.ground = false; }
+        if (!finiteVec(t.vel)) t.vel.set(0, 0, 0);   // never let a bad number in: a fighter at NaN can't be knocked out
         return true;
     }
 
@@ -255,6 +260,7 @@ export class Brawl implements BrawlApi {
         if (a.me) this.shakeAt(big ? 0.9 : 0.28);
         if (!(this.t < a.ultLock)) a.ult = Math.min(100, a.ult + s.dmg);
         a.dealt += s.dmg;
+        t.lastHit = a; t.lastHitT = this.t;   // so a KO its own game reports can be checked against who really hit it
         return true;
     }
 
@@ -578,45 +584,62 @@ export class Brawl implements BrawlApi {
         const F = this.fighters, num = (v: Json | undefined) => typeof v === 'number' ? v : -1;
         // news about a fighter only counts from the game that runs it; the end only from the sim
         const own = (i: number) => { const f = F[i]; return f && !f.local && f.owner === from ? f : null; };
+        const now = this.hooks.now();
+        // a hit or push on a fighter this game runs: only from the game that runs the attacker, on an enemy, from
+        // somewhere it could reach (any distance just after an ultimate: Storm Call hits the whole stage)
+        const attack = (a: Fighter | null, t: Fighter | undefined): t is Fighter => !!a && !!t && t.local && a !== t && (this.solo || a.team !== t.team) &&
+            (a.pos.distanceTo(t.pos) <= NET_REACH || this.gate.ultRecent(a.idx, now));
         switch (d.k) {
             case 'ab': {
-                const f = own(num(d.i)); if (!f || f.dead) break;
+                const f = own(num(d.i)), n = num(d.n);
+                if (!f || !Number.isInteger(n) || n < 0 || n > 5 || (n < 4 && !f.C.moves[n])) break;
+                if (!this.gate.move(f.idx, n, n < 4 ? f.C.moves[n].cd ?? 0 : 0, now)) break;   // faster than the move's cooldown
+                if (f.dead) break;
                 const a = d.a as Record<string, Json>, A = this.aimIn(a);
-                f.yaw = num(d.y); f.act = null;
-                const n = num(d.n);
-                if (n === 5) { f.m1CD = 0; const c = num(d.c); f.combo = Math.max(0, (c || 1) - 1); f.comboT = c > 1 ? 1 : 0; this.m1(f, A); }
+                f.yaw = angIn(d.y); f.act = null;
+                if (n === 5) { f.m1CD = 0; const c = Math.round(fin(d.c, 0, 4)); f.combo = Math.max(0, (c || 1) - 1); f.comboT = c > 1 ? 1 : 0; this.m1(f, A); }
                 else if (n === 4) { f.ult = 100; this.ultimate(f, A); }
-                else if (f.C.moves[n]) { f.cds[n] = 0; this.use(f, n, A); }
+                else { f.cds[n] = 0; this.use(f, n, A); }
                 break;
             }
             case 'fx': {
-                const f = own(num(d.i)); if (!f || f.dead) break;
+                const f = own(num(d.i)); if (!f || f.dead || !this.gate.fx(f.idx, now)) break;
                 if (d.e === 'dash') { this.fx.burst(chest(f, 2.5), f.el, 10, 10, 0.45, 0.35); this.snd('dash', f.pos); }
                 else if (d.e === 'dj') { this.fx.ring(f.pos, '#ffffff', 4, 0.3, 1.4); this.snd('jump', f.pos); }
                 break;
             }
             case 'hit': {
-                const t = F[num(d.ti)], a = F[num(d.ai)], dd = d.d as number[] | undefined;
-                if (!t || !a || !t.local || !d.s || typeof d.s !== 'object' || !Array.isArray(dd)) break;
-                const s = d.s as Record<string, Json>, spec: HitSpec = { dmg: Number(s.dmg) || 0 };
-                for (const k of SPEC_KEYS) if (s[k] !== undefined && k !== 'dmg') (spec as unknown as Record<string, Json>)[k] = s[k];
-                spec.dir = new V(Number(dd[0]) || 0, 0, Number(dd[1]) || 0);
+                // the numbers are clamped to what a real move does (guard.ts); a bad direction falls back to away from the attacker
+                const t = F[num(d.ti)], a = own(num(d.ai));
+                if (!attack(a, t) || !a || !d.s || typeof d.s !== 'object' || Array.isArray(d.s) || !Array.isArray(d.d)) break;
+                if (!this.gate.hit(a.idx, t.idx, now)) break;
+                const spec = specIn(d.s as Record<string, Json>);
+                spec.dir = dirIn(d.d);
                 this.hit(a, t, spec, a.pos);
                 break;
             }
             case 'push': {
-                const t = F[num(d.ti)], v = d.v as number[] | undefined; if (!t || !t.local || !Array.isArray(v)) break;
-                this.pushLocal(t, new V(Number(v[0]) || 0, Number(v[1]) || 0, Number(v[2]) || 0), num(d.st) > 0 ? num(d.st) : 0, d.add === 1);
+                const t = F[num(d.ti)], a = own(num(d.ai));
+                if (!attack(a, t) || !a || !Array.isArray(d.v) || !this.gate.push(a.idx, t.idx, now)) break;
+                this.pushLocal(t, vecIn(d.v, PUSH_MAX_V), fin(d.st, 0, PUSH_MAX_STUN), d.add === 1);
                 break;
             }
-            case 'ko': { const f = own(num(d.i)); if (!f) break; this.ko(f, { by: num(d.by), st: Math.max(0, num(d.st)) }); break; }
+            case 'ko': {
+                // a fighter's own game says it was knocked out: once a life, never gaining lives, and the KO only goes to
+                // an enemy (and, when that's a fighter this game runs, only one that really hit it lately)
+                const f = own(num(d.i)); if (!f || f.out || !this.gate.ko(f.idx, now)) break;
+                const k = F[num(d.by)];
+                const fair = !!k && k !== f && (this.solo || k.team !== f.team) && (!k.local || (f.lastHit === k && this.t - f.lastHitT < KILL_WINDOW + 1));
+                this.ko(f, { by: fair ? k.idx : -1, st: Math.floor(fin(d.st, 0, f.stocks)) });
+                break;
+            }
             case 'rs': { const f = own(num(d.i)); if (!f) break; f.nbuf.clear(); f.dead = false; f.pct = 0; break; }
             case 'end': if (this.phase !== 'over' && (sim === null || from === sim)) this.over(num(d.w), num(d.wt)); break;
         }
     }
 
     private aimIn(a: Record<string, Json> | undefined): Aim {
-        const arr = (v: Json | undefined, n: number) => Array.isArray(v) ? v.map((x) => Number(x) || 0) : new Array(n).fill(0);
+        const arr = (v: Json | undefined, n: number) => Array.from({ length: n }, (_, k) => Array.isArray(v) ? fin(v[k], -1000, 1000) : 0);
         const d = arr(a?.d, 3), fl = arr(a?.f, 2), p = a?.p ? arr(a.p, 3) : null, t = typeof a?.t === 'number' ? a.t : -1;
         return { dir: new V(d[0], d[1], d[2]), flat: new V(fl[0], 0, fl[1]), tgt: t >= 0 ? this.fighters[t] ?? null : null, point: p ? new V(p[0], p[1], p[2]) : new V(0, 0, 0) };
     }

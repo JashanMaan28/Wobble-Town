@@ -40,6 +40,15 @@ async function nearFinish(p: Page): Promise<void> {
     });
 }
 
+/**
+ * online, the others only believe a finish that was possible: no sooner than every lap at the fastest any kart goes
+ * (kart/guard.ts minRaceTime, VMAX_K = 1.9). Wait for the race clock to pass that before teleporting to the line.
+ */
+async function waitHonestFinish(p: Page): Promise<void> {
+    const soonest = await p.evaluate(() => { const r = (window as any).__kart.race; return (r.laps * r.track.len) / (r.top * 1.9); });
+    await expect.poll(() => p.evaluate(() => (window as any).__kart.race.raceT as number), { timeout: 90_000, intervals: [500] }).toBeGreaterThan(soonest + 1);
+}
+
 async function soloRace(p: Page, cfg: Record<string, unknown>, pick: Record<string, unknown> = {}): Promise<void> {
     await p.evaluate(([c, k]) => (window as any).__wt.games.playSolo('kart', c, k), [cfg, pick] as const);
     await expect.poll(() => phase(p), { timeout: 20_000 }).toBe('playing');
@@ -228,6 +237,7 @@ test('online: two browsers race, each sees the other move, both finish, results,
     expect(moved(pa, pb).filter((d) => d > 20).length).toBeGreaterThanOrEqual(5);
     await shot(b, 'online-b');
     // both finish
+    await waitHonestFinish(a);
     await nearFinish(a); await nearFinish(b);
     await expect.poll(() => kartOf(b, idA).then((k) => k.finished), { timeout: 10_000 }).toBe(true);
     await expect.poll(() => kartOf(a, idB).then((k) => k.finished), { timeout: 10_000 }).toBe(true);
@@ -292,6 +302,7 @@ test('online: the sim leaves mid-race, the other player takes over the bots and 
     expect(moved(v0, v1).filter((d) => d > 20).length, `watcher links: ${links}`).toBeGreaterThanOrEqual(5);
     await shot(c, 'watch-after-sim-left');
     // the stayer finishes: the race closes, the watcher sees the results and everyone goes back
+    await waitHonestFinish(stayer);
     await nearFinish(stayer);
     await stayer.keyboard.down('KeyW');
     await expect(c.locator('.kart-res')).toBeVisible({ timeout: 15_000 });

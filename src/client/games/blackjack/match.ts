@@ -2,33 +2,33 @@
 // camera looks over your shoulder at the felt, and people walking by see everyone sitting there.
 //
 // Who does what (casinokit's TableLink):
-//   the sim (alone: me)  holds the Table (rules.ts): seats whoever says hello, checks every bet and move, runs the
-//                        clock and the bots, and publishes the public state after each change.
+//   the dealer           host.ts holds the Table (rules.ts): seats whoever says hello, checks every bet and move, runs
+//                        the clock and the bots, and publishes the public state after each change. Online that's the
+//                        server (server/tables.ts): stacks are credits, so no browser deals or decides them.
 //   a player             says hello, draws the public state, sends bets and moves ({k:'bet', c} / {k:'hit'} ...).
 //   watching             draws the public state; sends nothing.
-// Stacks are credits: StackSync turns every change the sim makes to my stack into a change to my wallet.
-// When the sim leaves, the new one rebuilds the Table from the last public state (a fresh shoe, a new hole card).
+// Stacks are credits: online the server tells me what it holds for me; alone StackSync follows my stack.
 // The dealer's tutorial: seated people vote ({k:'tut', v}); the Table runs it between rounds and the dealer says each
 // step as it comes up (casinokit/tutorial.ts, the steps in lesson.ts).
 
 import { seatTaken, seatLikes, WANT } from '../casinokit/table';
+import { BlackjackHost, limitOf } from './host';
 import { TableLink, type Msg } from '../casinokit/link';
 import { StackSync } from '../casinokit/stack';
 import { SeatControl } from '../casinokit/seat';
 import { dealerOf, TableBots } from '../casinokit/people';
 import { casinoSound, type CasinoSound } from '../casinokit/sound';
-import { isTutVote, newStep, tutEnded, tutOn, tutView, type TutVote } from '../casinokit/tutorial';
+import { newStep, tutEnded, tutOn, tutView, type TutVote } from '../casinokit/tutorial';
 import type { Engine } from '../../engine';
 import type { Input } from '../../engine/input';
 import type { TownScene } from '../../town/town';
 import type { Off } from '../../net/types';
 import { toast } from '../../state/hud';
-import { balance, fmtC, MAX_CENTS } from '../../state/credits';
-import { BOT_NAMES } from '../botNames';
+import { balance, fmtC, setTableCredits } from '../../state/credits';
 import type { MatchContext } from '../types';
-import { GEO, N_SEATS } from './geo';
+import { GEO } from './geo';
 import {
-    BOT_STACK, MOVES, TIMES, Table, basicMove, botBet, canDouble, canSplit, handTotal, isBlackjack, isBust, isNatural, isPub, pickSeat, totalOf, totalText,
+    TIMES, canDouble, canSplit, handTotal, isBlackjack, isBust, isNatural, isPub, totalOf, totalText,
     type Move, type Pub, type Seat,
 } from './rules';
 import { LESSON } from './lesson';
@@ -37,7 +37,6 @@ import { addTable } from './table';
 import { BjView } from './view';
 
 /** the table limits the lobby offers (cents) */
-const LIMITS = [10_000, 100_000, 1_000_000, 10_000_000];
 const BANNER_FOR = 2.6;
 const BOT_LINES: Record<Move, string[]> = {
     hit: ['Hit me.', 'One more.', 'Card!'],
@@ -45,8 +44,6 @@ const BOT_LINES: Record<Move, string[]> = {
     double: ['Double down!', 'Feeling lucky. Double!'],
     split: ['Split \'em!', 'Two hands, please.'],
 };
-
-const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 
 export class BlackjackMatch {
     readonly engine: Engine;
@@ -56,23 +53,14 @@ export class BlackjackMatch {
     readonly bank = new StackSync();
     readonly view: BjView;
     readonly bots: TableBots;
-    /** the whole truth, when I'm the sim */
-    T: Table | null = null;
     /** the public state as last seen */
     P: Pub | null = null;
-    /** who sent it (the sim at the time) */
-    private pubFrom = '';
     /** the chair the sim gave me (-1 = none) */
     mySeat = -1;
-    private readonly cfgBots: number;
     private readonly cfgMax: number;
     private readonly rng = Math.random;
-    /** my hello, kept in case I take over as the sim before I'm seated */
+    /** my hello (sent again while the table is full) */
     private helloD: Msg = {};
-    /** who left the match (a new sim frees their seats) */
-    private gone = new Set<string>();
-    /** sim: when each bot acts next, and on what */
-    private botWait = new Map<number, { key: string; at: number }>();
     /** time the table stood still while paused alone (ms) */
     private paused = 0;
     private rehello = 0;
@@ -92,16 +80,14 @@ export class BlackjackMatch {
         this.engine = ctx.engine;
         this.town = ctx.town;
         addTable(this.town);
-        this.cfgBots = Math.max(0, Math.min(2, Math.round(Number(ctx.cfg.bots ?? 1)) || 0));
-        const max = Number(ctx.cfg.max);
-        this.cfgMax = LIMITS.includes(max) ? max : 1_000_000;
-        this.link = new TableLink<Pub>(ctx, {
+        this.cfgMax = limitOf(ctx.cfg.max);
+        this.link = new TableLink<Pub>(ctx, 'blackjack', {
             isPub,
-            onPub: (p, from) => this.onPub(p, from),
-            onAct: (from, a) => this.onAct(from, a),
-            onHello: (from, d) => this.onHello(from, d),
-            onBecomeSim: (last) => this.becomeSim(last),
-        });
+            onPub: (p) => this.onPub(p),
+            onBalance: (c) => setTableCredits(c),
+        }, () => new BlackjackHost({ bots: ctx.cfg.bots, max: ctx.cfg.max }, {
+            rng: Math.random, nameOf: (id) => ctx.nameOf(id), blocked: (k) => seatTaken(this.town, GEO, k),
+        }), () => this.clock());
         this.seat = new SeatControl(ctx, GEO, {
             bindings: { bjHit: ['KeyH'], bjStand: ['KeyS'], bjDouble: ['KeyD'], bjSplit: ['KeyP'], bjBet: ['Enter', 'NumpadEnter'], bjTeach: ['KeyT'], bjNext: ['KeyN'] },
             capture: ['Enter', 'NumpadEnter'],
@@ -133,11 +119,6 @@ export class BlackjackMatch {
         this.seat.start();
         this.offs.push(this.engine.onFrame((dt) => this.frame(dt)));
         bjStore.setState({ open: true, watching: this.ctx.watching, tableMax: this.cfgMax, status: this.ctx.watching ? 'Watching the table' : 'Finding you a seat…' });
-        if (this.link.isSim) {
-            // the bots sit down after me (fillBots, in the betting), so I get the chair I pressed E on
-            this.T = new Table({ max: this.cfgMax, rng: this.rng });
-            this.publish();
-        }
         if (!this.ctx.watching) {
             const want = WANT.blackjack ?? -1;
             delete WANT.blackjack;
@@ -161,15 +142,6 @@ export class BlackjackMatch {
         resetBjHud();
     }
 
-    onPeerLeft(id: string): void {
-        this.gone.add(id);
-        const T = this.T;
-        if (!this.link.isSim || !T) return;
-        const i = T.seatOf(id);
-        if (i >= 0) { T.leave(i, this.clock()); this.publish(); }
-    }
-
-    onSimChange(sim: string, mine: boolean): void { this.link.simChanged(sim, mine); }
 
     // ---------- every step and frame ----------
     private step(dt: number, input: Input): void {
@@ -185,7 +157,6 @@ export class BlackjackMatch {
             if (input.pressed('bjTeach')) this.tutVote('want');
             if (input.pressed('bjNext')) this.tutVote('next');
         }
-        if (this.link.isSim && this.T) this.simStep();
     }
 
     private frame(dt: number): void {
@@ -200,102 +171,6 @@ export class BlackjackMatch {
         } else this.rehello = 0;
         if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) bjStore.setState({ banner: null }); }
         if (bjStore.getState().standWarn && performance.now() - this.standAt > 2600) bjStore.setState({ standWarn: false });
-    }
-
-    // ---------- the sim ----------
-    private publish(): void { if (this.T) this.link.publish(this.T.pub()); }
-
-    private simStep(): void {
-        const T = this.T!, now = this.clock();
-        let ch = T.tick(now);
-        if (this.driveBots(now)) ch = true;
-        if (T.ph === 'bet' && this.fillBots()) ch = true;
-        if (ch) this.publish();
-    }
-
-    /** someone sat down (or asked for the state again) */
-    private onHello(from: string, d: Msg): void {
-        const T = this.T;
-        this.gone.delete(from);   // back again
-        if (!T || T.seatOf(from) >= 0) return;
-        const w = isNum(d.w) ? Math.max(0, Math.min(MAX_CENTS, Math.round(d.w))) : 0;
-        const want = isNum(d.want) ? Math.round(d.want) : -1;
-        const nm = typeof d.nm === 'string' && d.nm.trim() ? d.nm.trim().slice(0, 24) : this.ctx.nameOf(from);
-        const i = pickSeat(T.seats.map((s) => !!s), T.seats.map((s) => !!s?.bot), want, (k) => seatTaken(this.town, GEO, k));
-        if (i < 0) return;   // the table is full: they watch until a seat is free (their hellos keep coming)
-        if (T.seats[i]) T.leave(i, this.clock());   // a bot makes way
-        T.sitDown(i, from, nm, w);
-        this.publish();
-    }
-
-    private onAct(from: string, a: Msg): void {
-        const T = this.T;
-        if (!T) return;
-        const i = T.seatOf(from);
-        if (i < 0) return;
-        const now = this.clock();
-        let ok = false;
-        if (a.k === 'bet' && isNum(a.c)) ok = T.placeBet(i, Math.round(a.c), now);
-        else if (a.k === 'tut' && isTutVote(a.v)) ok = T.tutVote(i, a.v, now);
-        else if (typeof a.k === 'string' && (MOVES as readonly string[]).includes(a.k)) ok = T.move(i, a.k as Move, now);
-        if (ok) this.publish();
-    }
-
-    /** I'm the sim now: carry on from the last public state */
-    private becomeSim(last: Pub | null): void {
-        const T = this.T = last ? Table.fromPub(last, this.rng) : new Table({ max: this.cfgMax, rng: this.rng });
-        const now = this.clock();
-        // whoever left (the old sim among them) loses their seat
-        for (const id of [...this.gone, this.pubFrom]) {
-            if (!id || id === this.ctx.me) continue;
-            const i = T.seatOf(id);
-            if (i >= 0) T.leave(i, now);
-        }
-        this.botWait.clear();
-        this.publish();
-        if (!this.ctx.watching && T.seatOf(this.ctx.me) < 0) this.onHello(this.ctx.me, this.helloD);
-    }
-
-    /** bots take empty chairs (from the far end) up to the host's number, between rounds */
-    private fillBots(): boolean {
-        const T = this.T!;
-        let n = T.seats.filter((s) => s?.bot).length, changed = false;
-        if (n >= this.cfgBots || !T.seats.some((s) => s && !s.bot)) return false;   // bots only keep people company
-        const used = new Set(T.seats.map((s) => s?.nm));
-        const names = BOT_NAMES.map(([nm]) => nm).filter((nm) => !used.has(nm));
-        for (let i = N_SEATS - 1; i >= 0 && n < this.cfgBots; i--) {
-            if (T.seats[i] || seatTaken(this.town, GEO, i)) continue;
-            const nm = names.splice(Math.floor(this.rng() * names.length), 1)[0] ?? `Bot ${i + 1}`;
-            T.sitDown(i, `bot-${T.ns}`, nm, BOT_STACK, true);
-            n++; changed = true;
-        }
-        return changed;
-    }
-
-    /** bots bet once someone has, and play basic strategy on their turn, after a moment's thought */
-    private driveBots(now: number): boolean {
-        const T = this.T!;
-        let ch = false;
-        const humanBet = T.seats.some((s) => s && !s.bot && s.bet > 0), cur = T.current();
-        for (let i = 0; i < N_SEATS; i++) {
-            const S = T.seats[i];
-            if (!S?.bot) { this.botWait.delete(i); continue; }
-            const betting = T.ph === 'bet' && S.bet === 0 && humanBet;
-            const key = betting ? `b${T.rd}` : cur && cur.i === i ? `t${T.rd}:${T.turn![1]}:${cur.h.c.length}` : '';
-            if (!key) { this.botWait.delete(i); continue; }
-            const w = this.botWait.get(i);
-            if (!w || w.key !== key) { this.botWait.set(i, { key, at: now + (betting ? 600 + this.rng() * 1800 : 900 + this.rng() * 1100) }); continue; }
-            if (now < w.at) continue;
-            this.botWait.delete(i);
-            if (betting) {
-                const amt = botBet(this.rng, S.stack, T.max);
-                if (amt > 0 && T.placeBet(i, amt, now)) ch = true;
-            } else if (cur) {
-                const m = basicMove(cur.h.c, T.dealer[0]!, T.can(i, 'double'), T.can(i, 'split'));
-                if (T.move(i, m, now) || T.move(i, 'stand', now)) ch = true;
-            }
-        }
-        return ch;
     }
 
     // ---------- my actions ----------
@@ -354,9 +229,8 @@ export class BlackjackMatch {
     }
 
     // ---------- drawing a public state ----------
-    private onPub(p: Pub, from: string): void {
+    private onPub(p: Pub): void {
         if (this.disposed) return;
-        this.pubFrom = from;
         const prev = this.P;
         this.P = p;
         // bots first: a bot leaving a chair frees it (Character.dispose), so it must go before I sit in it
@@ -366,7 +240,7 @@ export class BlackjackMatch {
         else if (this.mySeat >= 0) this.seat.unseat();
         this.mySeat = me;
         const S = me >= 0 ? p.s[me]! : null;
-        this.bank.see(S ? S.stack : null, S?.sit ?? 0);
+        if (!this.link.online) this.bank.see(S ? S.stack : null, S?.sit ?? 0);
         this.view.draw(p);
         this.events(prev, p);
         this.refresh();

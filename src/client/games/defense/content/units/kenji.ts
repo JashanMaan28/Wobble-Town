@@ -1,6 +1,9 @@
 import type { UnitDef } from '../../core/defs';
 
 // The starter pay-off: cheap, many copies, and hits hard on anything someone else has stopped.
+// Looks (art/blender/units/kenji/): a young ronin in a navy kimono holding his katana up. The blade grows with his
+// reach, glows pale at level 6 (the wind slash) and violet when awakened; a red headband from level 2, a cream
+// haori from level 4 (white with a moon crest when awakened). Each cut flashes a crescent in front of him.
 export default {
     id: 'kenji', name: 'Kenji', title: 'Wandering Blade',
     rarity: 'rare', school: 'phys', element: 'none', terrain: 'ground', cap: 5,
@@ -19,5 +22,5 @@ export default {
         payoffs: [{ kind: 'vsState', states: ['stunned', 'frozen', 'knocked'], bonus: 0.6 }],
         note: '+60% against stunned, frozen or knocked back',
     },
-    look: { col: '#3b4a6b', col2: '#d9d2c0', hair: '#1d1b22', weapon: 'katana' },
+    look: { col: '#3b4a6b', col2: '#d9d2c0', hair: '#1d1b22', weapon: 'katana', model: 'kenji.glb' },
 } satisfies UnitDef;

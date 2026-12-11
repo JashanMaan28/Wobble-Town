@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
 import { TABLE_DAY_CAP } from '../shared/casino/bank';
-import { api } from './testkit';
+import { api, freshUser } from './testkit';
 
-let n = 0;
 /** a new account holding `wobux` Wobux */
 async function player(wobux: number): Promise<{ tok: string; lu: string }> {
-    const u = 'cz' + Date.now().toString(36).slice(-6) + (n++);
+    const u = freshUser('cz');
     const s = await api('signup', { u, p: 'secret123' });
     if (!s.ok) throw new Error(s.e);
     const lu = u.toLowerCase();
@@ -65,7 +64,7 @@ describe('casino credits', () => {
         expect((await api('czplinko', { tok: p.tok, risk: 'nope' as 'mid', bet: 10, n: 1 })).ok).toBe(false);
     });
 
-    it('a table holds my credits and pays back what I stand up with, within the cap', async () => {
+    it('a table holds my credits; a stack a browser names is never paid (the server deals: tables.test.ts)', async () => {
         const p = await player(100);
         await api('czx', { tok: p.tok, dir: 'in', n: 100 });
         const s = await api('czsit', { tok: p.tok, g: 'blackjack' });
@@ -73,25 +72,23 @@ describe('casino credits', () => {
         // no machines while seated
         expect((await api('czslot', { tok: p.tok, m: 0, bet: 1 })).ok).toBe(false);
         // the wrong table changes nothing
-        const wrong = await api('czstand', { tok: p.tok, g: 'poker', stack: 99999 });
+        const wrong = await api('czstand', { tok: p.tok, g: 'poker', stack: 99999 } as never);
         expect(wrong.ok && wrong.back).toBe(0);
-        const up = await api('czstand', { tok: p.tok, g: 'blackjack', stack: 12345 });
-        expect(up.ok && up.back).toBe(12345);
-        expect(up.ok && up.v).toMatchObject({ credits: 12345, table: null, capLeft: TABLE_DAY_CAP - 2345 });
+        // a made-up stack sent along is ignored: never dealt in, I get back what I sat down with
+        const up = await api('czstand', { tok: p.tok, g: 'blackjack', stack: 1e12 } as never);
+        expect(up.ok && up.back).toBe(10000);
+        expect(up.ok && up.v).toMatchObject({ credits: 10000, table: null, capLeft: TABLE_DAY_CAP });
         // standing up twice pays once
-        const twice = await api('czstand', { tok: p.tok, g: 'blackjack', stack: 12345 });
+        const twice = await api('czstand', { tok: p.tok, g: 'blackjack' });
         expect(twice.ok && twice.back).toBe(0);
-        // a made-up stack is cut to the day's cap
-        await api('czsit', { tok: p.tok, g: 'roulette' });
-        const greedy = await api('czstand', { tok: p.tok, g: 'roulette', stack: 1e12 });
-        expect(greedy.ok && greedy.back).toBe(12345 + TABLE_DAY_CAP - 2345);
     });
 
-    it('a page closed at the table pays back the last stack it reported', async () => {
+    it('a page closed at a table the World lost pays back the last stack the World kept', async () => {
         const p = await player(10);
         await api('czx', { tok: p.tok, dir: 'in', n: 10 });
         await api('czsit', { tok: p.tok, g: 'poker' });
-        await api('cztick', { tok: p.tok, g: 'poker', stack: 640 });
+        // what the World writes every few seconds while dealing (keepStack)
+        await env.DB.prepare('UPDATE casino SET last = 640 WHERE lu = ?').bind(p.lu).run();
         expect(await view(p.tok)).toMatchObject({ credits: 0, table: 'poker' });
         const r = await api('cz', { tok: p.tok, settle: true });
         expect(r.ok && r.v).toMatchObject({ credits: 640, table: null });

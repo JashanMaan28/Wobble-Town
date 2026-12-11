@@ -1,6 +1,6 @@
 // The minigames, and the limits the server and the client both need to agree on.
 
-export const GAME_IDS = ['brawl', 'kart', 'strike', 'soccer', 'prop', 'camo', 'cards', 'smash', 'wings', 'beds', 'chess', 'gum', 'defense', 'blackjack', 'poker', 'roulette', 'tower'] as const;
+export const GAME_IDS = ['brawl', 'kart', 'strike', 'soccer', 'prop', 'camo', 'cards', 'smash', 'wings', 'beds', 'chess', 'gum', 'defense', 'blackjack', 'poker', 'roulette', 'tower', 'wilds'] as const;
 export type GameId = (typeof GAME_IDS)[number];
 
 export interface GameInfo {
@@ -42,6 +42,8 @@ export const GAMES: Record<GameId, GameInfo> = {
     roulette: { id: 'roulette', name: 'Wobble Roulette', maxPlayers: 6, single: true, dropIn: true },
     // the obby tower: climb to the top before everyone else; people can drop into a climb that's going
     tower: { id: 'tower', name: 'Wobble Tower', maxPlayers: 12, dropIn: true },
+    // the block island sandbox: dig, craft, build and get through the night; people can drop into a world that's going
+    wilds: { id: 'wilds', name: 'Wobble Wilds', maxPlayers: 8, dropIn: true },
 };
 
 /** a game people can play right now (not shelved) */

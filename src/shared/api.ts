@@ -45,6 +45,10 @@ export interface AccountView {
     wobux: number;
     /** the avatar shop items this account bought (src/shared/shop.ts). Older saved views have none: `acct.owned ?? []`. */
     owned: string[];
+    /** true while an admin hasn't checked the username yet (others see a Wobbler name until then) */
+    review?: boolean;
+    /** the display name an admin locked this account to: the game shows it whatever the player picks */
+    lock?: string;
 }
 
 // ---------- the community center: the suggestion box, the voting board and the ads board ----------
@@ -77,7 +81,7 @@ export type ApiResult<T> = ({ ok: true } & T) | ApiFail;
 
 export interface Api {
     config: { req: {}; res: { google: string } };
-    signup: { req: { u: string; p: string; em?: string; save?: Record<string, string> }; res: { tok: string; acct: AccountView } };
+    signup: { req: { u: string; p: string; em?: string; save?: Record<string, string>; /** agreed to the community rules (shared/rules.ts): the server refuses a sign-up without it */ agree?: boolean }; res: { tok: string; acct: AccountView } };
     login: { req: { u: string; p: string }; res: { tok: string; acct: AccountView } };
     me: { req: { tok: string }; res: { acct: AccountView } };
     logout: { req: { tok: string }; res: {} };
@@ -113,9 +117,7 @@ export interface Api {
     czplinko: { req: { tok: string; risk: Risk; bet: number; n: number }; res: { drops: { path: number[]; bin: number; pay: number }[]; v: CasinoView } };
     /** sit at a table: all my credits go on it */
     czsit: { req: { tok: string; g: string }; res: { v: CasinoView } };
-    /** my stack at the table now (the server keeps it, in case I never stand up) */
-    cztick: { req: { tok: string; g: string; stack: number }; res: {} };
-    /** stand up: my stack comes back as credits */
-    czstand: { req: { tok: string; g: string; stack: number }; res: { back: number; v: CasinoView } };
+    /** stand up: the stack the server dealt me comes back as credits */
+    czstand: { req: { tok: string; g: string }; res: { back: number; v: CasinoView } };
 }
 export type ApiName = keyof Api;

@@ -1,13 +1,13 @@
 // Unit and enemy models: blocky little figures in the Wobble style, built from boxes from their look data
-// (UnitDef.look, EnemyDef.look), or, for a unit whose look names a model, drawn from its file (see "modelled
-// units" below). Geometry is shared; materials come from the scene's MaterialLib.
+// (UnitDef.look, EnemyDef.look), or, for a unit or enemy whose look names a model, drawn from its file (see
+// "modelled units" and "modelled enemies" below). Geometry is shared; materials come from the scene's MaterialLib.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import type { MaterialLib } from '../../../engine';
 import type { EnemyDef, Rarity, UnitDef } from '../core/defs';
-import { Actor, clipsByActor, restPose, type ActorClips, type UnitClip, type UnitState } from './anim';
+import { Actor, clipsByActor, restPose, type ActorClips, type EnemyClip, type UnitClip, type UnitState } from './anim';
 
 export const RARITY_COL: Record<Rarity, string> = { rare: '#4dabf7', epic: '#b06cff', legendary: '#ffc23d', mythic: '#ff4f8b' };
 const SKIN = '#f3cba5';
@@ -81,27 +81,31 @@ let loader: GLTFLoader | null = null;
 const artLoads = new Map<string, Promise<void>>();
 const artFailed = new Set<string>();
 
-/** load a unit's modelled art (once, if its look names a model); resolves when it is in, or when it failed and
- *  the unit stays boxes */
-export function loadUnitArt(def: UnitDef): Promise<void> {
-    const id = def.id, file = def.look.model;
-    if (!file) return Promise.resolve();
-    let p = artLoads.get(id);
+/** load one model file into `art` under `key` (once); resolves when it is in, or when it failed (it stays boxes) */
+function loadArt(key: string, url: string, what: string): Promise<void> {
+    let p = artLoads.get(key);
     if (!p) {
         loader ??= new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(import.meta.env.BASE_URL + 'draco/'));
-        p = loader.loadAsync(`${import.meta.env.BASE_URL}defense/units/${file}`)
+        p = loader.loadAsync(url)
             .then((g) => {
                 restPose(g.scene);
                 const rest = (a: string): THREE.Vector3 | null => g.scene.getObjectByName(a)?.position.clone() ?? null;
-                art.set(id, { scene: g.scene, clips: clipsByActor(g.animations, rest) });
+                art.set(key, { scene: g.scene, clips: clipsByActor(g.animations, rest) });
             })
             .catch((err: unknown) => {   // it stays boxes
-                artFailed.add(id);
-                console.warn(`defense: could not load ${file} for ${id}; drawing it from boxes`, err);
+                artFailed.add(key);
+                console.warn(`defense: could not load ${url} for ${what}; drawing it from boxes`, err);
             });
-        artLoads.set(id, p);
+        artLoads.set(key, p);
     }
     return p;
+}
+
+/** load a unit's modelled art (once, if its look names a model); resolves when it is in, or when it failed and
+ *  the unit stays boxes */
+export function loadUnitArt(def: UnitDef): Promise<void> {
+    const file = def.look.model;
+    return file ? loadArt(def.id, `${import.meta.env.BASE_URL}defense/units/${file}`, def.id) : Promise.resolve();
 }
 
 /** load the art of every unit that has some */
@@ -114,7 +118,7 @@ export const unitArtLoaded = (id: string): boolean => art.has(id);
 
 /** a copy of a node of a unit's art, its materials swapped for the scene's shared ones */
 function artNode(lib: MaterialLib, id: string, name: string): THREE.Object3D | null {
-    const src = art.get(id)?.scene.getObjectByName(name);
+    const src = art.get(id)?.scene.getObjectByName(name);   // id: a unit's id, or ENEMY_KEY(an enemy's)
     if (!src) return null;
     const o = src.clone(true);
     o.traverse((x) => {
@@ -357,8 +361,8 @@ export function unitModel(lib: MaterialLib, def: UnitDef): UnitModel {
     part(lib, body, L.col2, 0.42, 0.9, 0.45, 0.25, 0.65, 0);
     part(lib, body, L.col, 1.15, 1.1, 0.7, 0, 1.65, 0);
     part(lib, body, L.col2, 1.2, 0.18, 0.75, 0, 1.2, 0);
-    part(lib, body, SKIN, 1.05, 1, 0.95, 0, 2.7, 0);
-    part(lib, body, L.hair, 1.15, 0.4, 1.05, 0, 3.25, -0.05);
+    part(lib, body, SKIN, 1.05, 1, 0.95, 0, 2.7, 0).name = 'head';   // portraits frame it
+    part(lib, body, L.hair, 1.15, 0.4, 1.05, 0, 3.25, -0.05).name = 'head_hair';
     part(lib, body, L.hair, 1.15, 0.75, 0.3, 0, 2.9, -0.45);
     part(lib, body, EYE, 0.16, 0.22, 0.05, -0.22, 2.72, 0.48);
     part(lib, body, EYE, 0.16, 0.22, 0.05, 0.22, 2.72, 0.48);
@@ -417,6 +421,7 @@ function weapon(lib: MaterialLib, arm: THREE.Group, kind: UnitDef['look']['weapo
 
 export interface EnemyModel {
     root: THREE.Group;
+    /** turned along the path */
     body: THREE.Group;
     hp: THREE.Group;
     fill: THREE.Mesh;
@@ -425,18 +430,77 @@ export interface EnemyModel {
     ice: THREE.Mesh;
     height: number;
     t: number;
+    /** modelled enemies: the animated character (walk, fly, roar; see anim.ts) */
+    actor: Actor | null;
 }
 
 const BAR_BG = new THREE.PlaneGeometry(1, 1);
 
-/** an enemy, built by body kind */
+// ---------- modelled enemies ----------
+// An enemy whose look names a model (EnemyLook.model) is drawn from that file in public/defense/enemies/ instead of
+// boxes; art/blender/enemies/ builds them (with the units' run.py and rig.py). The node named after the enemy is
+// the character, modelled at the size its boxes are drawn before the look's scale (which still applies), facing
+// +Z. Its clips: `walk` loops (paused while frozen or stunned), `fly` loops instead while a boss flies, and `roar`
+// plays when a boss's phase changes.
+
+const ENEMY_KEY = (id: string): string => `enemy:${id}`;
+
+/** load an enemy's modelled art (once, if its look names a model) */
+export function loadEnemyArt(def: EnemyDef): Promise<void> {
+    const file = def.look.model;
+    return file ? loadArt(ENEMY_KEY(def.id), `${import.meta.env.BASE_URL}defense/enemies/${file}`, def.id) : Promise.resolve();
+}
+
+/** load the art of every enemy that has some */
+export function loadAllEnemyArt(defs: Iterable<EnemyDef>): Promise<void> {
+    return Promise.all([...defs].map(loadEnemyArt)).then(() => undefined);
+}
+
+/** true when the enemy has art and it has loaded */
+export const enemyArtLoaded = (id: string): boolean => art.has(ENEMY_KEY(id));
+
+/** an enemy drawn from its file: the character, its actor walking, and its height (file units), or null */
+function artEnemy(lib: MaterialLib, def: EnemyDef, body: THREE.Group): { actor: Actor | null; h: number } | null {
+    const key = ENEMY_KEY(def.id);
+    const me = artNode(lib, key, def.id);
+    if (!me) return null;
+    const clips = art.get(key)!.clips.get(def.id);
+    const actor = clips ? new Actor(me, clips) : null;
+    actor?.setState('walk', 0);
+    body.add(standing(me));
+    const h = new THREE.Box3().setFromObject(me).max.y;
+    return { actor, h };
+}
+
+/** an enemy each frame: its walk plays (or, from boxes, it bobs), held still while frozen or stunned; a modelled
+ *  boss that flies loops `fly` if it has one */
+export function stepEnemy(m: EnemyModel, dt: number, held: boolean, flying: boolean): void {
+    if (!m.actor) {
+        m.body.position.y = held ? 0 : Math.abs(Math.sin(m.t * 8)) * 0.25;
+        return;
+    }
+    const want = flying && m.actor.has('fly') ? 'fly' : 'walk';
+    if (m.actor.looping !== want) m.actor.setState(want);
+    if (!held) m.actor.update(dt);
+}
+
+/** play a one-shot on a modelled enemy (a boss's roar); false if it has none */
+export function playEnemyClip(m: EnemyModel, clip: EnemyClip): boolean {
+    if (!m.actor?.has(clip)) return false;
+    m.actor.play(clip);
+    return true;
+}
+
+/** an enemy, built by body kind (or drawn from its model) */
 export function enemyModel(lib: MaterialLib, def: EnemyDef, boss: boolean): EnemyModel {
     const L = def.look, root = new THREE.Group(), body = new THREE.Group();
     root.add(body);
     const P = (c: string, w: number, h: number, d: number, x: number, y: number, z: number, e = false) => part(lib, body, c, w, h, d, x, y, z, e ? { emissive: c, ei: 0.7 } : undefined);
     const eyes = (y: number, z: number, gap = 0.22, col = '#ffffff') => { P(col, 0.18, 0.18, 0.05, -gap, y, z, true); P(col, 0.18, 0.18, 0.05, gap, y, z, true); };
     let h = 2.6;
-    switch (L.body) {
+    const modelled = enemyArtLoaded(def.id) ? artEnemy(lib, def, body) : null;
+    if (modelled) h = modelled.h;
+    else switch (L.body) {
         case 'grunt': P(L.col2, 0.9, 0.8, 0.6, 0, 0.4, 0); P(L.col, 1.2, 1.3, 0.9, 0, 1.45, 0); eyes(1.7, 0.46, 0.22, '#2b2b2b'); break;
         case 'runner': P(L.col2, 0.6, 0.9, 0.5, 0, 0.45, 0); P(L.col, 0.9, 1.1, 0.7, 0, 1.4, 0.1); P(L.col2, 0.3, 0.5, 0.3, 0, 2.1, -0.2); eyes(1.5, 0.46, 0.18, '#2b2b2b'); break;
         case 'brute': P(L.col2, 1.4, 1, 1.1, 0, 0.5, 0); P(L.col, 2, 1.9, 1.5, 0, 1.9, 0); P(L.col2, 0.6, 1.3, 0.6, -1.3, 1.6, 0); P(L.col2, 0.6, 1.3, 0.6, 1.3, 1.6, 0); eyes(2.3, 0.76, 0.4, '#ffd43b'); h = 3.2; break;
@@ -471,5 +535,5 @@ export function enemyModel(lib: MaterialLib, def: EnemyDef, boss: boolean): Enem
     const ice = new THREE.Mesh(BOX, lib.get('#a5d8ff', { emissive: '#a5d8ff', ei: 0.5, opacity: 0.45, noShadow: true }));
     ice.scale.set(h * 0.6, h * 0.9, h * 0.6); ice.position.y = h * 0.45; ice.visible = false; ice.castShadow = false;
     root.add(ice);
-    return { root, body, hp, fill, shield, ice, height: h, t: Math.random() * 6 };
+    return { root, body, hp, fill, shield, ice, height: h, t: Math.random() * 6, actor: modelled?.actor ?? null };
 }

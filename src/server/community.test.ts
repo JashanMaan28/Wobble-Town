@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
 import { MAX_ADS, MAX_PENDING_PER_ACCOUNT, MAX_SUGGESTION } from '../shared/api';
 import type { AdminBoard } from '../shared/protocol';
-import { Client, account, api, freshWorld } from './testkit';
+import { Client, account, api, approveName, freshUser, freshWorld } from './testkit';
 
 /** an admin connection to a world of its own */
 async function admin(): Promise<Client> {
@@ -20,7 +20,7 @@ async function act(adm: Client, a: string, args: Record<string, unknown> = {}): 
 
 describe('wobux', () => {
     it('every account starts with none, and the server says so', async () => {
-        const s = await api('signup', { u: 'wbx' + Date.now().toString(36).slice(-6), p: 'secret123' });
+        const s = await api('signup', { u: freshUser('wbx'), p: 'secret123' });
         if (!s.ok) throw new Error(s.e);
         expect(s.acct.wobux).toBe(0);
         // a balance the server holds is what the account shows
@@ -34,10 +34,11 @@ describe('wobux', () => {
     });
 
     it('has a leaderboard: richest first, a tie by name, and my rank', async () => {
-        const tag = Date.now().toString(36).slice(-6);
+        const tag = freshUser('').slice(0, 9);   // letters the name filter is fine with
         const mk = async (u: string, n: number): Promise<{ u: string; tok: string }> => {
             const s = await api('signup', { u, p: 'secret123' });
             if (!s.ok) throw new Error(s.e);
+            await approveName(u);   // a username waiting for an admin stays off the boards
             if (n) await env.DB.prepare('INSERT INTO wallet (lu, wobux) VALUES (?, ?)').bind(u.toLowerCase(), n).run();
             return { u, tok: s.tok };
         };

@@ -18,7 +18,7 @@ import { createState, step } from './core/sim';
 import { isCurve } from './core/curve';
 import type { MatchEvent, Placed, State } from './core/state';
 import { MAX_LEVEL, MAX_STARS, levelsOf, maxLevel } from './core/stats';
-import { CATALOG, UNITS, WORLDS, actOf, worldOf } from './content/index';
+import { CATALOG, ENEMIES, UNITS, WORLDS, actOf, worldOf } from './content/index';
 import { MASTERY } from './content/mastery';
 import { MODIFIERS } from './content/modifiers';
 import { applyMatch } from './meta/rewards';
@@ -29,12 +29,13 @@ import { summon } from './meta/summon';
 import { awaken, buyWithEchoes, choosePerk, goldToNext, loadoutOf, rerollTrait, setTeam, train } from './meta/units';
 import { addPlayer, applySnapshot, snapshot, takeOver } from './net/mirror';
 import { cleanTeam, isMsg, type Msg, type PlayerInfo, type Selection, type Snapshot } from './net/protocol';
+import { ReplyGate, cleanSay, cleanSel, newEndView, observeSnap, rateOk, settleEnd, type EndView } from './net/verify';
 import { SIM_DT } from './sim/autoplayer';
 import { defaultSel, defenseActions, defenseHud, initialHud, type CardView, type SlotView } from './store';
 import { AUTO_KEY, abilityDue, dpsOf, newFlags, pickUpgrade, readAuto, rowOf, skipDue, treeFull, upgradesWithin, type AutoSettings } from './manager';
 import { HILL_H, buildMap, type MapView } from './view/mapView';
 import { ChalkFx } from './view/chalk';
-import { setTree, setTreeLevel, setLevelParts, setZzz, enemyModel, setPips, unitModel, loadAllUnitArt, unitArtLoaded, playClip, setUnitState, type EnemyModel, type UnitModel } from './view/models';
+import { setTree, setTreeLevel, setLevelParts, setZzz, enemyModel, setPips, unitModel, loadAllUnitArt, loadAllEnemyArt, unitArtLoaded, playClip, playEnemyClip, setUnitState, stepEnemy, type EnemyModel, type UnitModel } from './view/models';
 import type { UnitClip } from './view/anim';
 
 /** how far from my character I may place or pick a unit */
@@ -86,6 +87,11 @@ export class DefenseMatch implements Scene {
     private unitsChanged = false;
     private evBuf: MatchEvent[] = [];
     private matchStart = 0;
+    /** what I (a guest) saw of the match, to check the sim's result against (see net/verify) */
+    private view: EndView | null = null;
+    /** the sim's "say" only answers a command I sent; a Mythic toast once a while per peer */
+    private replies = new ReplyGate();
+    private mythicAt = new Map<string, number>();
 
     private units = new Map<number, UnitModel & { level: number; fighterOut?: boolean; asleep?: boolean }>();
     /** clips the sim's events asked for, played when the unit is next drawn (a placed unit has no view yet) */
@@ -186,6 +192,7 @@ export class DefenseMatch implements Scene {
     // ---------- the Match ----------
     start(): void {
         void loadAllUnitArt(UNITS.values());   // units placed before it arrives are boxes until then
+        void loadAllEnemyArt(ENEMIES.values());   // so are enemies that come in before theirs
         this.hello();
     }
 
@@ -384,6 +391,7 @@ export class DefenseMatch implements Scene {
         this.clearViews();
         this.state = createState({ world: w, act, hard: sel.hard, seed, rules: resolveRules(this.modsOf(sel)), catalog: CATALOG, players: players.map((p) => ({ id: p.id, name: p.name, team: p.team })) });
         this.ended = false; this.acc = 0; this.snapT = 0; this.unitsChanged = true; this.evBuf = []; this.cheated = false;
+        this.view = newEndView(this.state.waves);
         this.matchStart = performance.now();
         this.picked = -1; this.cardUid = -1;
         this.flags = newFlags(); this.autoT = 0; this.skipWave = -1; this.peek = null;
@@ -423,7 +431,7 @@ export class DefenseMatch implements Scene {
             if (best >= 2) setTimeout(() => { if (!this.gone) snd.win(); }, 1200);
         }
         if (best >= 2 && this.me) this.fx?.confetti(this.me.x, 2, this.me.z, 80 + best * 40);
-        if (best >= 3) this.broadcast({ t: 'say', text: `${this.ctx.nameOf(this.ctx.me)} summoned a Mythic!` });
+        if (best >= 3) this.broadcast({ t: 'mythic' });
         this.saved(true);
         this.hello();
     }
@@ -437,6 +445,7 @@ export class DefenseMatch implements Scene {
             this.unitsChanged = true;
             if (cmd.c === 'place' && r.uid) { this.cardUid = -1; }
         } else {
+            this.replies.sent(performance.now());
             this.send({ t: 'cmd', cmd }, this.ctx.simId());
         }
     }
@@ -685,6 +694,8 @@ export class DefenseMatch implements Scene {
                     if (e.what === 'phase') {
                         const en = s?.enemies.find((x) => x.id === e.eid), ph = en?.def.phases?.[en.phase];
                         if (ph?.say) defenseHud.setState({ banner: { id: ++this.msgId, title: en!.def.name, sub: `"${ph.say}"` } });
+                        const ev = this.enemies.get(e.eid);
+                        if (ev) playEnemyClip(ev, 'roar');
                         this.rig.shake = Math.max(this.rig.shake, 0.8);
                     } else if (e.what === 'freeze') snd?.tone(1500, 0.12, 'sine', 0.03, 2200);
                     else if (e.what === 'detonate') snd?.noise(0.12, 0.06, 2500, 2);
@@ -944,8 +955,7 @@ export class DefenseMatch implements Scene {
             p.y = lerp(p.y, e.flying ? FLY_Y + Math.sin(v.t * 3) * 0.3 : 0, k * 0.5);
             const P = s.paths[e.path];
             if (P) v.body.rotation.y = P.heading(e.dist);
-            const held = e.st.frozenT > 0 || e.st.stunT > 0;
-            v.body.position.y = held ? 0 : Math.abs(Math.sin(v.t * 8)) * 0.25;
+            stepEnemy(v, dt, e.st.frozenT > 0 || e.st.stunT > 0, e.flying);
             v.ice.visible = e.st.frozenT > 0;
             v.shield.visible = e.shield > 0;
             v.fill.scale.x = Math.max(0.001, (e.hp / e.max) * (v.fill.parent!.children[0]!.scale.x - 0.08));
@@ -1177,12 +1187,16 @@ export class DefenseMatch implements Scene {
                 const team = cleanTeam(d.team, (id) => UNITS.has(id));
                 const info = { id: from, name: this.ctx.nameOf(from), team };
                 this.infos.set(from, info);
+                // a team is fixed once its player is in the match: a hello mid-match only counts for the next one
+                const inMatch = !!this.state && !this.ended && this.state.players.some((p) => p.id === from);
                 if (this.isSim) {
                     this.send({ t: 'sel', sel: this.sel }, from);
-                    // dropping into a running match
-                    if (this.state && !this.ended && team.length) {
-                        addPlayer(this.state, info);
-                        this.broadcast({ t: 'join', player: info });
+                    // dropping into a running match (or back into it: then with the team they started with)
+                    if (this.state && !this.ended && (team.length || inMatch)) {
+                        if (!inMatch) {
+                            addPlayer(this.state, info);
+                            this.broadcast({ t: 'join', player: info });
+                        }
                         this.send({ t: 'go', sel: this.sel, seed: 0, players: this.state.players.map((p) => ({ id: p.id, name: p.name, team: p.team })) }, from);
                         this.unitsChanged = true;
                     }
@@ -1197,28 +1211,46 @@ export class DefenseMatch implements Scene {
                     else this.send({ t: 'say', text: r.why }, from);
                 }
                 return;
-            case 'say': if (typeof d.text === 'string') this.say(d.text.slice(0, 120)); return;
-            case 'sel':
-                if (!fromSim || (this.state && !this.ended)) return;
-                this.sel = d.sel; this.loadWorld(d.sel.world); this.syncHub();
+            case 'say': {
+                // only the sim, only as the answer to a command I sent
+                const text = cleanSay(d.text);
+                if (fromSim && text && this.replies.take(performance.now())) this.say(text);
                 return;
-            case 'go':
-                if (!fromSim || !Array.isArray(d.players)) return;
-                this.beginMatch(d.sel, d.seed, d.players.map((p) => ({ id: String(p.id), name: String(p.name), team: cleanTeam(p.team, (id) => UNITS.has(id)) })));
+            }
+            case 'mythic':
+                if (this.ctx.roster.some((r) => r.id === from) && rateOk(this.mythicAt, from, performance.now(), 10_000)) this.say(`${this.ctx.nameOf(from)} summoned a Mythic!`);
                 return;
+            case 'sel': {
+                const sel = cleanSel(d.sel);
+                if (!fromSim || !sel || (this.state && !this.ended)) return;
+                this.sel = sel; this.loadWorld(sel.world); this.syncHub();
+                return;
+            }
+            case 'go': {
+                const sel = cleanSel(d.sel);
+                if (!fromSim || !sel || !Array.isArray(d.players)) return;
+                const seed = typeof d.seed === 'number' && isFinite(d.seed) ? d.seed | 0 : 0;
+                this.beginMatch(sel, seed, d.players.slice(0, 8).map((p) => ({ id: String(p.id), name: String(p.name).slice(0, 40), team: cleanTeam(p.team, (id) => UNITS.has(id)) })));
+                return;
+            }
             case 'join':
                 if (fromSim && this.state && d.player) addPlayer(this.state, { ...d.player, team: cleanTeam(d.player.team, (id) => UNITS.has(id)) });
                 return;
             case 'snap':
                 if (!fromSim || !this.state || this.ended || this.isSim) return;
                 applySnapshot(this.state, d as Snapshot);
+                if (this.view) observeSnap(this.view, d as Snapshot, this.state, this.ctx.me);
                 this.onEvents((d as Snapshot).ev ?? []);
                 return;
-            case 'end':
+            case 'end': {
                 if (!fromSim || !this.state || this.ended) return;
-                this.state.report = d.report; this.state.phase = d.report.won ? 'won' : 'lost';
-                this.finish(d.waves);
+                // pay myself from what I saw, never more than the sim claims
+                const team = this.state.players.find((p) => p.id === this.ctx.me)?.team.map((l) => l.unit) ?? [];
+                const r = settleEnd(d.report, d.waves, this.view ?? newEndView(this.state.waves), this.ctx.me, team);
+                this.state.report = r.report; this.state.phase = r.report.won ? 'won' : 'lost';
+                this.finish(r.waves);
                 return;
+            }
             case 'hub': return;
         }
     }

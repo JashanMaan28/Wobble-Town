@@ -63,26 +63,46 @@ export class Thumbnails {
 
     /** draw an avatar picture into a new 2D canvas */
     draw(cfg: AvatarConfig, mode: ThumbMode = 'head', size = 160): HTMLCanvasElement {
-        const r = this.renderer, S = size * 2;   // drawn at twice the size and scaled down: smooth edges without MSAA
+        const av = buildAvatar(cfg);
+        av.root.rotation.y = mode === 'back' ? Math.PI * 0.85 : -0.35;
+        aimCamera(this.cam, mode);
+        this.cam.fov = 30; this.cam.updateProjectionMatrix();
+        try { return this.shoot(av.root, size); } finally { disposeAvatar(av); }
+    }
+
+    /**
+     * A picture of any object (a game's model) into a new 2D canvas, seen from `eye` looking at `at`, with a field
+     * of view of `fov` degrees. The object is only borrowed: it's put back where it was, and the caller frees it.
+     */
+    object(obj: THREE.Object3D, eye: THREE.Vector3, at: THREE.Vector3, size = 160, fov = 30): HTMLCanvasElement {
+        this.cam.position.copy(eye); this.cam.lookAt(at);
+        this.cam.fov = fov; this.cam.updateProjectionMatrix();
+        const parent = obj.parent;
+        try { return this.shoot(obj, size); } finally { if (parent) parent.add(obj); }
+    }
+
+    /** render `obj` alone with the camera as aimed; drawn at twice the size and scaled down: smooth edges without MSAA */
+    private shoot(obj: THREE.Object3D, size: number): HTMLCanvasElement {
+        const r = this.renderer, S = size * 2;
         if (!this.rt || this.rt.width !== S) {
             this.rt?.dispose();
             this.rt = new THREE.WebGLRenderTarget(S, S, { depthBuffer: true });
             this.buf = new Uint8Array(S * S * 4);
         }
-        const av = buildAvatar(cfg);
-        av.root.rotation.y = mode === 'back' ? Math.PI * 0.85 : -0.35;
-        this.scene.add(av.root);
-        aimCamera(this.cam, mode);
+        this.scene.add(obj);
         const prevRT = r.getRenderTarget(), prevAlpha = r.getClearAlpha();
         r.getClearColor(this.tmp);
-        r.setRenderTarget(this.rt);
-        r.setClearColor(0x000000, 0);
-        r.clear();
-        r.render(this.scene, this.cam);
-        r.readRenderTargetPixels(this.rt, 0, 0, S, S, this.buf!);
-        r.setRenderTarget(prevRT);
-        r.setClearColor(this.tmp, prevAlpha);
-        disposeAvatar(av);
+        try {
+            r.setRenderTarget(this.rt);
+            r.setClearColor(0x000000, 0);
+            r.clear();
+            r.render(this.scene, this.cam);
+            r.readRenderTargetPixels(this.rt, 0, 0, S, S, this.buf!);
+        } finally {
+            r.setRenderTarget(prevRT);
+            r.setClearColor(this.tmp, prevAlpha);
+            this.scene.remove(obj);
+        }
         // flip, encode to sRGB, scale down
         const big = document.createElement('canvas'); big.width = big.height = S;
         const g = big.getContext('2d')!, img = g.createImageData(S, S), src = this.buf!, dst = img.data;

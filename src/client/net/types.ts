@@ -4,7 +4,7 @@
 // Nothing here knows about React or three.js.
 
 import type { GameId } from '../../shared/games';
-import type { AdminBoard, AdminFx, AdminState, AdminStats, Avatar, DeviceTier, IceServer, Json, PartyView, PlayerId, PublicPlayer, RoomSummary, RoomView, YouInfo, Zone } from '../../shared/protocol';
+import type { AdminBoard, AdminFx, AdminState, AdminStats, Avatar, NameWaiting, DeviceTier, IceServer, Json, PartyView, PlayerId, PublicPlayer, RoomSummary, RoomView, YouInfo, Zone } from '../../shared/protocol';
 import type { AccountView, Api, ApiName, ApiResult } from '../../shared/api';
 import type { DailyView, Payout } from '../../shared/challenges';
 
@@ -30,6 +30,8 @@ export interface NetEvents {
     clearChat: () => void;
     townEvent: (from: PlayerId, d: Json) => void;
     dm: (from: PlayerId, d: Json) => void;
+    /** a casino table's dealer (the server) said something: see the 'tbl' message in shared/protocol.ts */
+    table: (m: { g: GameId; e: number; k: 'pub' | 'priv' | 'bal'; s?: Json; d?: Json; c?: number }) => void;
     party: (p: PartyView | null) => void;
     partyInvite: (from: PlayerId, party: string, size: number) => void;
     partyDecline: (from: PlayerId) => void;
@@ -52,7 +54,7 @@ export interface NetEvents {
     teleport: (x: number, y: number, z: number, by: string) => void;
     /** an admin power acting on me (frozen, launched, the clock, a world event, fireworks...) */
     adminFx: (fx: AdminFx) => void;
-    admin: (m: { ok: boolean; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard }) => void;
+    admin: (m: { ok: boolean; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard; names?: NameWaiting[] }) => void;
     account: (acct: AccountView | null) => void;
     /** today's challenges moved (a stats report, or I asked); `got`: what finishing some just paid */
     daily: (d: DailyView, got: Payout | null) => void;
@@ -133,7 +135,7 @@ export interface Accounts {
     readonly current: AccountView | null;
     readonly token: string;
     call<K extends ApiName>(name: K, body: Api[K]['req']): Promise<ApiResult<Api[K]['res']>>;
-    signup(u: string, p: string, em?: string): Promise<string>;   // '' = ok, else the error text
+    signup(u: string, p: string, em?: string, agree?: boolean): Promise<string>;   // '' = ok, else the error text · agree: ticked the community rules
     login(u: string, p: string): Promise<string>;
     logout(): Promise<void>;
     /** saved progress: set a key (debounced upload); read with `current.save[key]` */
@@ -173,6 +175,8 @@ export interface NetClient extends Emitter<NetEvents> {
     setAfk(on: boolean): void;
     townEvent(d: Json): void;
     dm(to: PlayerId, d: Json): void;
+    /** to the casino table I'm at (the server deals) */
+    table(k: 'hi' | 'act', d: Json): void;
 
     readonly rooms: Rooms;
     readonly party: Party;

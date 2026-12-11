@@ -115,7 +115,8 @@ export function takeOver(s: State): void {
 
 /** someone drops into a running match: they start with the cash of the act's start and the waves so far */
 export function addPlayer(s: State, p: PlayerInfo): void {
-    if (s.players.some((q) => q.id === p.id)) { s.players.find((q) => q.id === p.id)!.team = p.team.slice(0, s.rules.slots); return; }
+    // a player already in the match keeps the team they started with (a new hello can't swap in another loadout)
+    if (s.players.some((q) => q.id === p.id)) return;
     let cash = s.o.world.cash.start;
     const c = s.o.world.cash.wave;
     for (let w = 1; w < s.wave; w++) cash += Math.round((c[0] + c[1] * (w - 1)) * s.rules.waveCash);

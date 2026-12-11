@@ -10,7 +10,7 @@
 // While it runs no chips go down and nobody can press Spin, the betting countdown stands still (what was left of it
 // comes back after), and chips already on the layout stay there (taking your own back is still fine).
 
-import type { PubBase } from '../casinokit/link';
+import type { PubBase } from '../casinokit/host';
 import { isTutPub, noTut, RESUME_MS, tutOn, tutTick, tutVote, type TutEv, type TutPub, type TutVote } from '../casinokit/tutorial';
 import { LESSON } from './lesson';
 import { checkAdd, DEFAULT_MAX, isBetKey, isNumber, isTableMax, merged, settle, totalOf, type BetError, type Bets } from './rules';

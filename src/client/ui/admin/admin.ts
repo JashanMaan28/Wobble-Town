@@ -3,7 +3,7 @@
 
 import { createStore } from 'zustand/vanilla';
 import type { NetClient, Off } from '../../net/types';
-import type { AdminBoard, AdminState, AdminStats } from '../../../shared/protocol';
+import type { AdminBoard, AdminState, AdminStats, NameWaiting } from '../../../shared/protocol';
 import { systemLine } from '../../state/session';
 import { toast } from '../../state/hud';
 import { uiStore } from '../store';
@@ -21,9 +21,11 @@ export interface Admin {
     stats: AdminStats | null;
     /** the community tab: the suggestion box, the ideas up for a vote and the ads, as last fetched */
     board: AdminBoard | null;
+    /** the names tab: new usernames waiting for an admin, as last fetched */
+    names: NameWaiting[] | null;
 }
 
-export const adminStore = createStore<Admin>(() => ({ on: false, state: null, msg: '', busy: false, note: '', stats: null, board: null }));
+export const adminStore = createStore<Admin>(() => ({ on: false, state: null, msg: '', busy: false, note: '', stats: null, board: null, names: null }));
 
 let pw: string | null = null;
 let trying: string | null = null;
@@ -53,6 +55,9 @@ export function loadStats(): void { net?.adminAct('stats'); }
 /** ask the server for the community boards (the suggestion box, the ideas up for a vote, the ads) */
 export function loadBoard(): void { net?.adminAct('board'); }
 
+/** ask the server for the usernames waiting for an admin */
+export function loadNames(): void { net?.adminAct('names'); }
+
 export function closeAdmin(): void { uiStore.setState({ admin: null }); }
 
 export function bindAdmin(n: NetClient): Off {
@@ -63,15 +68,16 @@ export function bindAdmin(n: NetClient): Off {
                 const first = !adminStore.getState().on;
                 if (trying) { pw = trying; trying = null; }
                 if (!powersStore.getState().on) powersStore.setState({ on: true });
-                adminStore.setState({ on: true, busy: false, msg: '', ...(m.state ? { state: m.state } : {}), ...(m.stats ? { stats: m.stats } : {}), ...(m.board ? { board: m.board } : {}) });
+                adminStore.setState({ on: true, busy: false, msg: '', ...(m.state ? { state: m.state } : {}), ...(m.stats ? { stats: m.stats } : {}), ...(m.board ? { board: m.board } : {}), ...(m.names ? { names: m.names } : {}) });
                 if (first && uiStore.getState().admin === 'login') { uiStore.setState({ admin: 'panel' }); toast('Logged in as admin', 2000); }
+                if (first) n.adminAct('names');   // so the Names tab shows how many usernames are waiting
                 if (m.note) { adminStore.setState({ note: m.note }); toast(m.note, 2200); }
                 return;
             }
             if (m.out) {
                 pw = null;
                 powersStore.setState({ ...NO_POWERS, on: false });
-                adminStore.setState({ on: false, state: null, stats: null, board: null });
+                adminStore.setState({ on: false, state: null, stats: null, board: null, names: null });
                 if (uiStore.getState().admin) closeAdmin();
                 toast('Logged out of admin');
                 return;

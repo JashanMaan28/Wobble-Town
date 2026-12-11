@@ -36,7 +36,7 @@ test('two players see each other walk, chat and change zone', async ({ browser }
 
     // with accounts, chat reaches the other player
     const name = 'e2e_' + Math.random().toString(36).slice(2, 8);
-    const err = await a.evaluate((u) => (window as any).__wt.net.accounts.signup(u, 'secret-pw-1'), name);
+    const err = await a.evaluate((u) => (window as any).__wt.net.accounts.signup(u, 'secret-pw-1', undefined, true), name);
     expect(err).toBe('');
     await a.waitForFunction((u) => (window as any).__wt.net.status === 'on' && (window as any).__wt.net.you?.acct === u, name, { timeout: 15_000 });
     const idA2 = await a.evaluate(() => (window as any).__wt.net.id as string);

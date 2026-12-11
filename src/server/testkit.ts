@@ -5,6 +5,8 @@ import { env, exports } from 'cloudflare:workers';
 import { PROTO, type C2S, type DeviceTier, type S2C } from '../shared/protocol';
 import { encodeMoveUp } from '../shared/frames';
 import type { Api, ApiName, ApiResult } from '../shared/api';
+import { nameDecide } from './names';
+import { nameIsBad } from '../shared/filter';
 
 type Of<T extends S2C['t']> = Extract<S2C, { t: T }>;
 
@@ -94,16 +96,36 @@ export class Client {
 
 /** POST /api/<name> through the real Worker */
 export async function api<N extends ApiName>(name: N, body: Api[N]['req'], ip = freshIp()): Promise<ApiResult<Api[N]['res']>> {
-    const r = await exports.default.fetch(new Request('http://wt/api/' + name, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', 'CF-Connecting-IP': ip } }));
+    // sign-ups agree to the community rules unless a test says otherwise
+    const send = name === 'signup' ? { agree: true, ...body } : body;
+    const r = await exports.default.fetch(new Request('http://wt/api/' + name, { method: 'POST', body: JSON.stringify(send), headers: { 'content-type': 'application/json', 'CF-Connecting-IP': ip } }));
     return r.json();
 }
 
 let userN = 0;
-export const freshUser = (base = 'u'): string => `${base}${Date.now().toString(36).slice(-5)}${++userN}`.slice(0, 16);
+/** a username no test has used (random letters can spell something the name filter blocks: those are skipped) */
+export function freshUser(base = 'u'): string {
+    for (;;) { const u = `${base}${Date.now().toString(36).slice(-5)}${++userN}`.slice(0, 16); if (!nameIsBad(u)) return u; }
+}
 
-/** a new account; returns its token */
-export async function account(u = freshUser()): Promise<{ u: string; tok: string }> {
+/** a new account whose username an admin already approved (pass review = true to leave it waiting); returns its token */
+export async function account(u = freshUser(), review = false): Promise<{ u: string; tok: string }> {
     const r = await api('signup', { u, p: 'secret123' });
     if (!r.ok) throw new Error(r.e);
+    if (!review) await approveName(u);
     return { u, tok: r.tok };
+}
+
+/** what an admin does in the Names tab, straight on D1 */
+export async function approveName(u: string): Promise<void> {
+    const r = await nameDecide(env.DB, u, true);
+    if ('e' in r) throw new Error(r.e);
+}
+
+/** the World saw `u` playing game `g` for `secs` seconds: their stat budgets grow by that (statcaps.ts) */
+export async function played(u: string, g: import('../shared/games').GameId, secs: number): Promise<void> {
+    const { ensureSchema } = await import('./accounts');
+    const { creditPlay } = await import('./statcaps');
+    await ensureSchema(env.DB);
+    await creditPlay(env.DB, u.toLowerCase(), g, secs);
 }

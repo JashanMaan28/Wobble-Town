@@ -10,12 +10,15 @@
 import { nameIsBad } from '../shared/filter';
 import type { AdminStats } from '../shared/protocol';
 import { LB_KEYS, LB_SIZE, MAX_SAVE, SAVE_KEY_RE, STAT_CAP, USER_RE, type AccountView, type Api, type ApiName } from '../shared/api';
-import { CASINO_SCHEMA, casinoBusy, casinoState, exchange, plinkoDrop, slotSpin, tableSit, tableStand, tableTick } from './casino';
+import { CASINO_SCHEMA, casinoBusy, casinoState, exchange, plinkoDrop, slotSpin, tableSit, tableStand } from './casino';
 import { CHALLENGE_SCHEMA, advance, dailyState } from './challenges';
 import { COMMUNITY_SCHEMA, board, suggest, vote, wobuxBoard, wobuxOf } from './community';
 import { SHOP_SCHEMA, buy, ownedOf } from './shop';
 import { REWARDS_SCHEMA, claimReward, rewardState } from './rewards';
 import { VISIT_SCHEMA } from './visits';
+import { STATCAP_SCHEMA, budgetOf, takeBudget } from './statcaps';
+import { LOCK_SCHEMA, NAME_SCHEMA, NAME_SHOWN, nameAdd, nameReserved, reviewOn } from './names';
+import { NAME_MSG } from '../shared/rules';
 import { hex, ipOf, isObj, json, randHex } from './util';
 
 const GMAIL_RE = /^[a-z0-9][a-z0-9.+_-]{0,63}@(gmail|googlemail)\.com$/;
@@ -62,8 +65,14 @@ const SCHEMA = [
     ...CHALLENGE_SCHEMA,
     // daily login rewards: rewards.ts
     ...REWARDS_SCHEMA,
+    // what each account's stats may still grow by, earned by playing: statcaps.ts
+    ...STATCAP_SCHEMA,
     // every player key ever seen, for the analytics' all-time numbers: visits.ts
     ...VISIT_SCHEMA,
+    // new usernames waiting for an admin: names.ts
+    ...NAME_SCHEMA,
+    // display names an admin locked: names.ts
+    ...LOCK_SCHEMA,
 ];
 let schemaReady: Promise<void> | null = null;
 export function ensureSchema(db: D1Database): Promise<void> {
@@ -98,7 +107,7 @@ export function normGmail(em: unknown): string {
     return local.split('+')[0]!.replace(/\./g, '') + '@gmail.com';
 }
 const pwBad = (p: unknown): string => typeof p !== 'string' || p.length < 6 ? 'Passwords need at least 6 characters' : p.length > 72 ? 'That password is too long' : '';
-const userBad = (u: string): string => !USER_RE.test(u) ? 'Usernames are 3-16 letters, numbers or _' : nameIsBad(u) || /^wobbler\d*$/i.test(u) ? 'That username isn\'t allowed' : '';
+export const userBad = (u: string): string => !USER_RE.test(u) ? 'Usernames are 3-16 letters, numbers or _' : nameIsBad(u) || /^wobbler\d*$/i.test(u) ? 'That username isn\'t allowed' : '';
 
 /** the Google sign-in token says which Gmail signed in (Google checks the password, we check the token) */
 async function googleEmail(env: Env, cred: unknown): Promise<string> {
@@ -119,10 +128,14 @@ interface Row {
     lu: string; u: string; pid: string; h: string; s: string; it: number;
     em: string; emv: number; emn: string | null; rev: number; save: string;
     created: number; last: number; fails: number; lock_t: number;
+    /** username review (names.ts): null for an account from before review started, which counts as approved */
+    nst: string | null;
+    /** the display name an admin locked this account to (names.ts), or null */
+    lockn: string | null;
 }
 
 const getAcct = (db: D1Database, u: unknown): Promise<Row | null> =>
-    typeof u === 'string' && USER_RE.test(u) ? db.prepare('SELECT * FROM accounts WHERE lu = ?').bind(u.toLowerCase()).first<Row>() : Promise.resolve(null);
+    typeof u === 'string' && USER_RE.test(u) ? db.prepare('SELECT a.*, n.st AS nst, l.name AS lockn FROM accounts a LEFT JOIN name_review n ON n.lu = a.lu LEFT JOIN name_lock l ON l.lu = a.lu WHERE a.lu = ?').bind(u.toLowerCase()).first<Row>() : Promise.resolve(null);
 
 async function newToken(db: D1Database, lu: string): Promise<string> {
     const tok = randHex(24);
@@ -135,9 +148,9 @@ export async function acctFromToken(db: D1Database, tok: unknown): Promise<Row |
     if (typeof tok !== 'string' || !TOKEN_RE.test(tok)) return null;
     await ensureSchema(db);
     const th = await sha(tok);
-    const r = await db.prepare('SELECT a.*, s.exp AS sexp FROM sessions s JOIN accounts a ON a.lu = s.lu WHERE s.th = ?').bind(th).first<Row & { sexp: number }>();
+    const r = await db.prepare('SELECT a.*, n.st AS nst, l.name AS lockn, s.exp AS sexp FROM sessions s JOIN accounts a ON a.lu = s.lu LEFT JOIN name_review n ON n.lu = a.lu LEFT JOIN name_lock l ON l.lu = a.lu WHERE s.th = ?').bind(th).first<Row & { sexp: number }>();
     const now = Date.now();
-    if (!r) return null;
+    if (!r || r.nst === 'no') return null;   // a rejected username is logged out
     if (r.sexp < now) { await db.prepare('DELETE FROM sessions WHERE th = ?').bind(th).run(); return null; }
     if (r.sexp - now < TOKEN_MS - DAY) await db.prepare('UPDATE sessions SET exp = ? WHERE th = ?').bind(now + TOKEN_MS, th).run();
     return r;
@@ -150,7 +163,7 @@ async function statsOf(db: D1Database, lu: string): Promise<Record<string, numbe
 function parseSave(s: string): Record<string, string> { try { const v: unknown = JSON.parse(s); return isObj(v) ? v as Record<string, string> : {}; } catch { return {}; } }
 async function view(db: D1Database, a: Row): Promise<AccountView> {
     const [stats, wobux, owned] = await Promise.all([statsOf(db, a.lu), wobuxOf(db, a.lu), ownedOf(db, a.lu)]);
-    return { u: a.u, pid: a.pid, em: a.em || '', emv: !!a.emv, rev: a.rev || 0, save: parseSave(a.save), stats, created: a.created, wobux, owned };
+    return { u: a.u, pid: a.pid, em: a.em || '', emv: !!a.emv, rev: a.rev || 0, save: parseSave(a.save), stats, created: a.created, wobux, owned, ...(a.nst === 'wait' ? { review: true } : {}), ...(a.lockn ? { lock: a.lockn } : {}) };
 }
 
 /** saved progress: only allowed keys with text values. null when it's too big. */
@@ -188,6 +201,13 @@ function burstHit(ip: string): boolean {
 /** what one report may add to each stat, and how often (wins: once per game every 20 s; minutes: every ~4 min) */
 const statGap = (k: string): number => k === 'wins' || k.startsWith('w_') ? 20_000 : k.startsWith('p_') ? 45_000 : k === 'mins' ? 230_000 : 3_000;
 
+/** ask the World something (RPC); `fail` when it can't be reached */
+async function world<T>(env: Env, f: (w: DurableObjectStub<import('./world').World>) => Promise<T>, fail: T): Promise<T> {
+    try { return await f(env.WORLD.get(env.WORLD.idFromName('world'))); } catch (e) { console.warn('world call failed', e); return fail; }
+}
+/** the World counts the play still going on for this account, so its stat budgets are up to date (statcaps.ts) */
+const flushPlay = (env: Env, lu: string): Promise<void> => world(env, (w) => w.flushPlay(lu), undefined);
+
 // ---------- the API ----------
 type Body = Record<string, unknown>;
 type Res<N extends ApiName> = { ok: true } & Api[N]['res'];
@@ -213,15 +233,19 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
         case 'signup': {
             const u = String(b.u ?? '').trim(), p = b.p;
             const bad = userBad(u) || pwBad(p); if (bad) return err(bad);
+            if (b.agree !== true) return err(NAME_MSG.mustAgree);
             if (await bump(db, 'signup:' + ip, 3600_000) > 8) return err('Too many new accounts from here · try again later');
-            if (await getAcct(db, u)) return err('That username is taken');
+            if (await getAcct(db, u) || await nameReserved(db, u.toLowerCase())) return err('That username is taken');
             let em = '';
             if (b.em) { em = String(b.em).trim().toLowerCase(); if (!normGmail(em)) return err('Only Gmail addresses (@gmail.com) work for recovery'); }
             const save = cleanSave(b.save); if (save === null) return err('Your saved data is too big');
             const pw = await pwMake(p as string), now = Date.now(), lu = u.toLowerCase();
             try {
-                await db.prepare('INSERT INTO accounts (lu, u, pid, h, s, it, em, emv, rev, save, created, last) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?)')
-                    .bind(lu, u, randHex(10), pw.h, pw.s, pw.it, em, JSON.stringify(save), now, now).run();
+                await db.batch([
+                    db.prepare('INSERT INTO accounts (lu, u, pid, h, s, it, em, emv, rev, save, created, last) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?)')
+                        .bind(lu, u, randHex(10), pw.h, pw.s, pw.it, em, JSON.stringify(save), now, now),
+                    nameAdd(db, lu, u, now, reviewOn(env)),   // waits for an admin, and remembers they agreed to the rules
+                ]);
             } catch { return err('That username is taken'); }
             const a = (await getAcct(db, u))!;
             return ok('signup', { tok: await newToken(db, lu), acct: await view(db, a) });
@@ -240,6 +264,7 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
                 await db.prepare('UPDATE accounts SET fails = ?, lock_t = ? WHERE lu = ?').bind(fails, lock, a.lu).run();
                 return err(lock ? 'Too many wrong passwords · this account is locked for 10 minutes' : 'Wrong username or password');
             }
+            if (a.nst === 'no') return err(NAME_MSG.rejectedLogin);
             await db.prepare('UPDATE accounts SET fails = 0, lock_t = 0, last = ? WHERE lu = ?').bind(now, a.lu).run();
             return ok('login', { tok: await newToken(db, a.lu), acct: await view(db, a) });
         }
@@ -261,27 +286,35 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
         }
         case 'stat': {
             const a = await auth(); if (!a) return err('Logged out');
-            const add = isObj(b.add) ? b.add : {}, now = Date.now(), q: D1PreparedStatement[] = [], adds: [string, number][] = [];
+            const add = isObj(b.add) ? b.add : {}, now = Date.now(), want: [string, number][] = [];
             for (const [k, v0] of Object.entries(add)) {
                 const cap = STAT_CAP[k]; if (!cap) continue;
                 const v = Math.floor(Number(v0)); if (!(v > 0)) continue;
-                // goes up only when the last report of this stat is at least the gap ago (no row comes back when it didn't)
-                q.push(db.prepare(`INSERT INTO stats (lu, k, v, t) VALUES (?1, ?2, ?3, ?4)
-                    ON CONFLICT (lu, k) DO UPDATE SET v = stats.v + excluded.v, t = excluded.t WHERE excluded.t - stats.t >= ?5 RETURNING k`)
-                    .bind(a.lu, k, Math.min(v, cap), now, statGap(k)));
-                adds.push([k, Math.min(v, cap)]);
+                want.push([k, Math.min(v, cap)]);
             }
+            if (!want.length) return ok('stat', { stats: await statsOf(db, a.lu) });
+            // a stat only grows as fast as the time the World saw this account playing (statcaps.ts): count the
+            // play still going on first, then take from the budget
+            await flushPlay(env, a.lu);
+            const left = await budgetOf(db, a.lu, want.map(([k]) => k));
+            const fit = (list: [string, number][]): [string, number, number][] =>
+                list.map(([k, v]): [string, number, number] => [k, Math.min(v, left[k] ?? 0), statGap(k)]).filter(([, v]) => v > 0);
+            // a win counts toward `wins` only alongside a win of a game in the same report
+            const accepted = await takeBudget(db, a.lu, fit(want.filter(([k]) => k !== 'wins')), now);
+            if (Object.keys(accepted).some((k) => k.startsWith('w_'))) Object.assign(accepted, await takeBudget(db, a.lu, fit(want.filter(([k]) => k === 'wins')), now));
+            const q = Object.entries(accepted).map(([k, v]) => db.prepare(`INSERT INTO stats (lu, k, v, t) VALUES (?1, ?2, ?3, ?4)
+                ON CONFLICT (lu, k) DO UPDATE SET v = stats.v + excluded.v, t = excluded.t`).bind(a.lu, k, v, now));
             if (!q.length) return ok('stat', { stats: await statsOf(db, a.lu) });
-            const rs = await db.batch(q);
+            await db.batch(q);
             // daily challenges move with what was accepted
-            const accepted = Object.fromEntries(adds.filter((_, i) => rs[i]!.results.length > 0));
             const r = await advance(db, a.lu, accepted, now);
             return ok('stat', { stats: await statsOf(db, a.lu), daily: r.d, ...(r.got ? { got: r.got, wobux: await wobuxOf(db, a.lu) } : {}) });
         }
         case 'lb': {
             const k = typeof b.k === 'string' && LB_KEYS.includes(b.k) ? b.k : 'wins';
             if (k === 'wobux') return ok('lb', { k, ...(await wobuxBoard(db, b.tok ? await auth() : null)) });
-            const { results } = await db.prepare('SELECT a.u AS u, s.v AS v FROM stats s JOIN accounts a ON a.lu = s.lu WHERE s.k = ? AND s.v > 0 ORDER BY s.v DESC, s.t ASC LIMIT ?')
+            // usernames still waiting for an admin (or rejected) stay off the boards
+            const { results } = await db.prepare(`SELECT a.u AS u, s.v AS v FROM stats s JOIN accounts a ON a.lu = s.lu LEFT JOIN name_review n ON n.lu = a.lu WHERE s.k = ? AND s.v > 0 AND ${NAME_SHOWN} ORDER BY s.v DESC, s.t ASC LIMIT ?`)
                 .bind(k, LB_SIZE).all<{ u: string; v: number }>();
             let mine: Api['lb']['res']['mine'] = null;
             const a = b.tok ? await auth() : null;
@@ -289,7 +322,7 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
                 const s = await db.prepare('SELECT v, t FROM stats WHERE lu = ? AND k = ?').bind(a.lu, k).first<{ v: number; t: number }>();
                 let rank = 0;
                 if (s && s.v > 0) {
-                    const r = await db.prepare('SELECT COUNT(*) AS n FROM stats WHERE k = ? AND (v > ? OR (v = ? AND t < ?))').bind(k, s.v, s.v, s.t).first<{ n: number }>();
+                    const r = await db.prepare(`SELECT COUNT(*) AS n FROM stats s LEFT JOIN name_review n ON n.lu = s.lu WHERE s.k = ? AND (s.v > ? OR (s.v = ? AND s.t < ?)) AND ${NAME_SHOWN}`).bind(k, s.v, s.v, s.t).first<{ n: number }>();
                     rank = (r?.n ?? 0) + 1;
                 }
                 mine = { u: a.u, v: s?.v ?? 0, rank };
@@ -343,6 +376,7 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
         }
         case 'suggest': {
             const a = await auth(); if (!a) return err('Make an account to use the suggestion box');
+            if (a.nst === 'wait') return err(NAME_MSG.noSuggest);
             const r = await suggest(db, a, b.text, () => bump(db, 'suggest:' + a.lu, DAY));
             return r.e ? err(r.e) : ok('suggest', { pending: r.pending });
         }
@@ -371,17 +405,18 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
             return ok('reward', { v: r.v, got: r.got, acct: r.got ? await view(db, a) : undefined });
         }
         // ---------- the casino (casino.ts) ----------
-        case 'cz': case 'czx': case 'czslot': case 'czplinko': case 'czsit': case 'cztick': case 'czstand': {
+        case 'cz': case 'czx': case 'czslot': case 'czplinko': case 'czsit': case 'czstand': {
             const a = await auth(); if (!a) return err('Make an account to play at the casino');
             if (casinoBusy(a.lu)) return err('Slow down a little');
             switch (name) {
-                case 'cz': return ok('cz', { v: await casinoState(db, a.lu, b.settle === true) });
+                // a new page pays back a table left behind, but never one the World is still dealing me in at
+                case 'cz': return ok('cz', { v: await casinoState(db, a.lu, b.settle === true && !(await world(env, (w) => w.tableHeld(a.lu), true))) });
                 case 'czx': { const r = await exchange(db, a.lu, b.dir, b.n); return 'e' in r ? err(r.e) : ok('czx', { v: r.v }); }
                 case 'czslot': { const r = await slotSpin(db, a.lu, b.m, b.bet); return 'e' in r ? err(r.e) : ok('czslot', { stops: r.stops, pay: r.pay, v: r.v }); }
                 case 'czplinko': { const r = await plinkoDrop(db, a.lu, b.risk, b.bet, b.n); return 'e' in r ? err(r.e) : ok('czplinko', { drops: r.drops, v: r.v }); }
-                case 'czsit': { const r = await tableSit(db, a.lu, b.g); return 'e' in r ? err(r.e) : ok('czsit', { v: r.v }); }
-                case 'cztick': { const r = await tableTick(db, a.lu, b.g, b.stack); return 'e' in r ? err(r.e) : ok('cztick', {}); }
-                default: { const r = await tableStand(db, a.lu, b.g, b.stack); return 'e' in r ? err(r.e) : ok('czstand', { back: r.back, v: r.v }); }
+                case 'czsit': { await world(env, (w) => w.tableRelease(a.lu), 0); const r = await tableSit(db, a.lu, b.g); return 'e' in r ? err(r.e) : ok('czsit', { v: r.v }); }
+                // the World pays out the stack it dealt me; then anything it no longer held pays back what it kept
+                default: { const paid = await world(env, (w) => w.tableRelease(a.lu), 0); const r = await tableStand(db, a.lu, b.g); return 'e' in r ? err(r.e) : ok('czstand', { back: paid + r.back, v: r.v }); }
             }
         }
     }

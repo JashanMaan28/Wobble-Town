@@ -58,6 +58,20 @@ admin approves it onto the vote board (`open`). Admins act through the World's a
 (`board`, `sok`, `sno`, `adpost`, `addel`), so the password check stays in one place. Wobux are a
 balance in the `wallet` table, shown in every account view; `save` can't change them.
 
+### Username review (a stopgap)
+
+New usernames wait for an admin (`src/server/names.ts`, table `name_review`). Signing up needs the community
+rules ticked (`src/shared/rules.ts` has their wording, shared by the form and the server). Until approved, the
+World shows the player as a Wobbler and a number, and the account stays off the leaderboards, the suggestion box
+and friend requests. Admins approve or reject in the panel's Names tab (`names`, `nok`, `nno`); a rejected
+account is logged out for good and can't log in, and "reject and ban" also bans the device it played on (`Ban.vk`).
+Accounts from before review started count as approved, unless the name filter catches their username: then they're
+queued when they join (or by the tab's "Scan all usernames"). An admin can also change any username (`urename`: every
+table keyed by `lu` moves, the old name stays taken) or rename a player from Manage; both lock the display name
+(`name_lock`), so the player can't change it back until an admin unlocks it (`unlock`). The name filter
+(`src/shared/filter.ts`, `nameIsBad`) checks names for roots in several spellings to see through dodges. Set the
+`NAME_REVIEW` variable to `off` to approve new usernames at once again.
+
 ### Daily challenges
 
 Players earn Wobux from three challenges a day (`src/shared/challenges.ts` has the rules, the same set for
@@ -74,11 +88,22 @@ The casino (`src/client/town/casino/`, the machine screens in `src/client/ui/cas
 never for Wobux directly. Penny the cashier swaps whole Wobux for credits and back (1 for 1); credits
 are kept in cents, so a bet can be 0.01. The server keeps them (`casino` table, `src/server/casino.ts`,
 reached over `/api/cz*`; the rules are in `src/shared/casino/`): it rolls every slot spin and Plinko
-ball itself. A table game runs in the players' browsers, so sitting down moves all your credits onto
-the table, the client reports your stack as it changes, and standing up (or the next page load, if you
-closed the page) pays it back, never more than you sat down with plus what's left of a daily cap on
-table winnings. Every change is one guarded UPDATE or a batch, so nothing is spent twice. You need an
+ball itself. The table games are dealt by the server too: each game's dealer (`casinokit/host.ts`)
+runs inside the World (`src/server/tables.ts`) with crypto randomness. Sitting down moves all your
+credits onto the table; the World seats you with exactly that (never what a browser says), moves it with
+every hand, keeps it in D1 every 15 s, and pays it back when you leave, never more than you sat down
+with plus what's left of a daily cap on table winnings. No browser deals, sees others' cards, or
+reports a stack. Every change is one guarded UPDATE or a batch, so nothing is spent twice. You need an
 account to play; Bluff plays for nothing, so anyone can.
+
+### Stats only grow as fast as real play
+
+Wins, knockouts, minutes and matches played are reported by the browser (`ctx.stats`), and they feed the
+leaderboards and the daily challenges that pay Wobux. So the server only believes them as fast as
+it saw you play: the World banks each logged-in player's time in a game (a running match, or a game
+played alone) into per-stat budgets (`stat_caps`, `src/server/statcaps.ts`, rates in
+`src/shared/playcap.ts`), and a `stat` report only takes what the budget allows. A report from
+someone who never played counts for nothing. A budget banks at most about an hour of play.
 
 ### Analytics
 
@@ -113,7 +138,8 @@ own cheats with `Match.cheats()` (see `games/README.md`).
 - **Matches:** peer-to-peer. The server relays connection setup (`sig`) and, only for pairs that
   can't connect directly, their game messages (`rel`).
 - **One Durable Object:** the free plan gives about 28 object-hours a day, so there is one object
-  that sleeps when nobody is sending.
+  that sleeps when nobody is sending. The casino dealers' clock (every 250 ms) only runs while
+  someone is seated at a table, and a seated player's credits are written to D1 at most every 15 s.
 
 ### Rooms
 

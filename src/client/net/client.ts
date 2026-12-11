@@ -270,6 +270,7 @@ export function createNet(options: NetOptions = {}): NetClientControl {
             case 'emote': ev.emit('emote', m.id, m.e); break;
             case 'tev': ev.emit('townEvent', m.f, m.d); break;
             case 'dm': ev.emit('dm', m.f, m.d); break;
+            case 'tbl': ev.emit('table', { g: m.g, e: m.e, k: m.k, s: m.s, d: m.d, c: m.c }); break;
             case 'sys': ev.emit('system', m.text); break;
             case 'announce': ev.emit('announce', m.text, m.secs); break;
             case 'clearchat': ev.emit('clearChat'); break;
@@ -292,7 +293,8 @@ export function createNet(options: NetOptions = {}): NetClientControl {
                 ev.emit('kicked', m.t === 'banned', m.reason, m.until);
                 break;
             case 'rename':
-                if (you) you = { ...you, name: m.name, user: m.user };
+                if (you) you = { ...you, name: m.name, user: m.user, ...(m.acct ? { acct: m.acct } : {}) };
+                if (m.acct || !m.filter) void accounts.refresh();   // an admin changed my username or locked my name: the account view says so
                 if (myAv) myAv = { ...myAv, name: m.name, user: m.user };
                 ev.emit('renamed', m.name, m.user, !!m.filter);
                 break;
@@ -387,6 +389,7 @@ export function createNet(options: NetOptions = {}): NetClientControl {
         setAfk(on) { send({ t: 'afk', on }); },
         townEvent(d) { send({ t: 'tev', d }); },
         dm(to, d) { send({ t: 'dm', to, d }); },
+        table(k, d) { send({ t: 'tbl', k, d }); },
         rooms,
         party: partyApi,
         accounts,

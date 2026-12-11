@@ -14,7 +14,7 @@ import type { Cheat, MatchContext } from '../types';
 import type { Json } from '../../../shared/protocol';
 import { CLIMB, ICE_GRIP, LOWG, TIER_NAMES } from './sections';
 import { LENGTHS, blinkOn, gustAt, layoutTower, planTower, slideK, progressOf, rot, sectionAt, type TowerLength } from './tower';
-import { POST, addFinish, climbOver, fmtClock, fmtTime, nextRound, phaseOf, placeOf, postOver, readRound, roundJson, timeLeft, type Phase, type Round } from './rules';
+import { POST, addFinish, climbOver, finishClaimOk, fmtClock, fmtTime, nextRound, phaseOf, placeOf, postOver, readRound, roundJson, timeLeft, type Phase, type Round } from './rules';
 import { ANIMS, decodeState, encodeState, newer } from './net';
 import { TowerLooks, buildTower, disposeTower, type BuiltTower, type Dyn, type SolidInfo, type Turn } from './build';
 import { initialHud, towerHud, type Climber } from './store';
@@ -167,8 +167,30 @@ export class TowerMatch implements Scene {
         if (!mine) return;
         // count the finishes the old sim may not have heard
         let changed = false;
-        for (const [id, [n, t]] of this.pending) if (n === this.round.n && addFinish(this.round, id, t)) changed = true;
+        for (const [id, [n, t]] of this.pending) if (this.claimOk(id, n, t) && addFinish(this.round, id, t)) changed = true;
         if (changed) this.broadcast();
+    }
+
+    /** someone who climbs in this match (not a watcher, not a stranger) */
+    private isPlayer(id: string): boolean {
+        return this.ctx.roster.some((e) => e.id === id && !e.bot) && !this.ctx.watchers().includes(id);
+    }
+
+    /** the sim counts a finish claim only if it holds up (rules.finishClaimOk); my own is counted as it is */
+    private claimOk(id: string, n: number, t: number): boolean {
+        if (id === this.ctx.me) return n === this.round.n;
+        const L = this.tower?.layout;
+        if (!L) return false;
+        const rm = this.remotes.get(id);
+        return finishClaimOk(this.round, { player: this.isPlayer(id), n, t, now: this.now(), sections: L.sections.length, top: L.top, y: rm ? rm.y : null });
+    }
+
+    /** the sim: a claim that didn't hold up yet (their position hadn't reached the roof) may now */
+    private recheckClaim(id: string): void {
+        const p = this.pending.get(id);
+        if (!p || !this.isSim() || placeOf(this.round, id) > 0 || !this.claimOk(id, p[0], p[1])) return;
+        const before = this.round.fin[0]?.[0] ?? null;
+        if (addFinish(this.round, id, p[1])) { this.broadcast(); this.announce(before); }
     }
 
     onWatcher(id: string): void { if (this.isSim()) this.ctx.mesh?.send({ r: roundJson(this.round) }, { to: id }); }
@@ -656,12 +678,10 @@ export class TowerMatch implements Scene {
         }
         if (m.hi !== undefined) { if (this.isSim()) this.ctx.mesh?.send({ r: roundJson(this.round) }, { to: from }); return; }
         if (num(m.f) && num(m.n)) {
+            // only players of this match, about this round; the sim counts it once it holds up
+            if (!this.isPlayer(from) || m.n !== this.round.n) return;
             this.pending.set(from, [m.n, m.f]);
-            const before = this.round.fin[0]?.[0] ?? null;
-            if (this.isSim() && m.n === this.round.n && addFinish(this.round, from, m.f)) {
-                this.broadcast();
-                this.announce(before);
-            }
+            this.recheckClaim(from);
         }
     }
 
@@ -683,6 +703,7 @@ export class TowerMatch implements Scene {
         const st = ANIMS[s.anim] ?? 'idle';
         r.ch.netState = (st === 'dead' ? 'idle' : st) as AnimState;
         r.ch.netSpeed = st === 'walk' ? Math.max(4, s.sp) : st === 'climb' ? 9 : 0;
+        this.recheckClaim(from);
     }
 
     dispose(): void {

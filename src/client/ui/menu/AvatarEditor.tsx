@@ -14,6 +14,7 @@ import {
     avatarKey, randomAvatar, type AvatarConfig,
 } from '../../engine';
 import { nameIsBad } from '../../../shared/filter';
+import { NAME_MSG } from '../../../shared/rules';
 import { SHOP, premiumIn, type ShopItem } from '../../../shared/shop';
 import { WobuxIcon, fmtWobux, useWobux } from '../common/Wobux';
 import { useApp } from '../app';
@@ -104,6 +105,17 @@ function NameTab({ A, setA }: { A: AvatarConfig; setA: (a: AvatarConfig) => void
     const [nameMsg, setNameMsg] = useState('');
     if (!acct) {
         return <Note icon="tag" tone="sun">Guests are <b>{A.name}</b>. Make a free account to pick your own name. <Button size="sm" tone="sun" onClick={() => ui.go('account')}>Make an account</Button></Note>;
+    }
+    if (acct.lock) {   // an admin set the name: it can't be changed here
+        return (
+            <div className="edname">
+                <div className="wk-label">Display name</div>
+                <p><Tag tone="sun">{acct.lock}</Tag></p>
+                <p className="wk-muted">{NAME_MSG.locked}</p>
+                <div className="wk-label">Username</div>
+                <p><Tag tone="sky">@{acct.u}</Tag></p>
+            </div>
+        );
     }
     return (
         <div className="edname">

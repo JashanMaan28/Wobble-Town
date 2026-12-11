@@ -10,7 +10,7 @@ import type { Card } from '../casinokit/cards';
 import { copyTut, noTut, tutOn, tutTick, tutVote, isTutVote, type TutEv, type TutPub } from '../casinokit/tutorial';
 import type { Rng } from '../../engine/math';
 import { botLine, botMove } from './bots';
-import { N_SEATS, TURN_SECS } from './geo';
+import { N_SEATS, TURN_SECS } from './consts';
 import { LESSON } from './lesson';
 import {
     act, award, callOff, leave, legal, live, newTable, nextStreet, pubSeat, ready, rebuy, seatFromPub, shownOf, sitDown, startHand,

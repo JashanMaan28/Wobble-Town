@@ -81,7 +81,7 @@ export function parseMsg(d: Json | Uint8Array): KartMsg | null {
         case 'fin': return num(m.i) && num(m.t) ? { k: 'fin', i: m.i | 0, t: m.t } : null;
         case 'over': return { k: 'over' };
         case 'snap': {
-            const arr = (v: Json | undefined): Json[] => (Array.isArray(v) ? v : []);
+            const arr = (v: Json | undefined): Json[] => (Array.isArray(v) ? v.slice(0, 256) : []);   // no snapshot needs more; the rest is ignored
             return {
                 k: 'snap',
                 fin: arr(m.fin).filter((f): f is [number, number] => Array.isArray(f) && num(f[0]) && num(f[1])).map((f) => [f[0] | 0, f[1]]),

@@ -55,6 +55,8 @@ export type Msg =
     | { t: 'end'; report: MatchReport; waves: number }
     | { t: 'hub' }
     | { t: 'say'; text: string }
+    /** I summoned a Mythic (everyone shows it with my name: no free text from players) */
+    | { t: 'mythic' }
     | { t: 'av'; p: [number, number, number, number, number] };
 
 export const isMsg = (d: unknown): d is Msg => !!d && typeof d === 'object' && typeof (d as { t?: unknown }).t === 'string';

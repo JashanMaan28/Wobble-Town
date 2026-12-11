@@ -3,9 +3,10 @@
 //
 // Everything that moves money is one guarded UPDATE (or a batch, which D1 runs as one transaction), so two requests
 // at once can't spend the same credits twice. The slots and Plinko are rolled here, with crypto randomness.
-// A table game runs in the players' browsers: sitting moves all my credits onto the table; standing up pays back the
-// stack I report, but never more than I sat down with plus what's left of the day's table cap. The newest stack I
-// reported is kept, so a closed page still pays back (the next `cz` with settle).
+// The table games are dealt by the server (tables.ts, in the World): sitting moves all my credits onto the table
+// (czsit); the World seats me with exactly that, keeps the stack it deals me (`last`, written every few seconds) and
+// pays it back when I leave, never more than I sat down with plus what's left of the day's table cap. A browser never
+// reports a stack. If the World lost the table (a restart), the next `cz` with settle pays back the `last` it kept.
 
 import { CENTS_PER_WOBUX, MAX_CREDITS, MAX_EXCHANGE, PLINKO_BATCH, TABLE_DAY_CAP, casinoDay, isTableGame, tablePayback, type CasinoView, type TableGame } from '../shared/casino/bank';
 import { drop, PLINKO_MAX, RISKS, type Risk } from '../shared/casino/plinko';
@@ -128,22 +129,33 @@ export async function tableSit(db: D1Database, lu: string, g: unknown): Promise<
     return { v: await casinoView(db, lu) };
 }
 
-/** my stack at table `g` now (capped like a stand-up would be) */
-export async function tableTick(db: D1Database, lu: string, g: unknown, stack: unknown): Promise<Out<{}>> {
-    if (!isTableGame(g) || typeof stack !== 'number' || !Number.isFinite(stack)) return { e: 'Bad request' };
-    const r = await rowOf(db, lu);
-    if (r.tbl !== g) return {};
-    await db.prepare('UPDATE casino SET last = ?2 WHERE lu = ?1 AND tbl = ?3 AND tat = ?4').bind(lu, tablePayback(stack, r.esc, capLeftOf(r)), g, r.tat).run();
-    return {};
-}
-
-/** stand up from table `g`: my stack comes back as credits */
-export async function tableStand(db: D1Database, lu: string, g: unknown, stack: unknown): Promise<Out<{ back: number; v: CasinoView }>> {
-    if (!isTableGame(g) || typeof stack !== 'number' || !Number.isFinite(stack)) return { e: 'Bad request' };
+/** stand up from table `g`: the World has already paid out what it dealt me (it's asked first, see accounts.ts); a
+ *  table it no longer holds pays back the last stack it kept */
+export async function tableStand(db: D1Database, lu: string, g: unknown): Promise<Out<{ back: number; v: CasinoView }>> {
+    if (!isTableGame(g)) return { e: 'Bad request' };
     const r = await rowOf(db, lu);
     if (r.tbl !== (g as TableGame)) return { back: 0, v: await casinoView(db, lu, r) };
-    const back = await settle(db, lu, r, stack);
+    const back = await settle(db, lu, r, r.last);
     return { back, v: await casinoView(db, lu) };
+}
+
+// ---------- for the World's tables (tables.ts) ----------
+/** the sitting an account has at a table: what's on it (the newest kept stack) and which sitting it is */
+export async function seatedAt(db: D1Database, lu: string): Promise<{ tbl: TableGame; tat: number; last: number } | null> {
+    const r = await db.prepare('SELECT tbl, tat, last FROM casino WHERE lu = ?').bind(lu).first<{ tbl: string | null; tat: number; last: number }>();
+    return r && isTableGame(r.tbl) ? { tbl: r.tbl, tat: r.tat, last: r.last } : null;
+}
+/** keep the stack the World dealt me, in case it loses the table before I stand up. false: that sitting is over (it was
+ *  paid back already), so the World must stop dealing me in on it */
+export async function keepStack(db: D1Database, lu: string, g: TableGame, tat: number, stack: number): Promise<boolean> {
+    const r = await db.prepare('UPDATE casino SET last = ?2 WHERE lu = ?1 AND tbl = ?3 AND tat = ?4').bind(lu, Math.max(0, Math.floor(stack)), g, tat).run();
+    return r.meta.changes > 0;
+}
+/** pay out the stack the World dealt me at that sitting (once: a sitting already paid pays nothing) */
+export async function payOut(db: D1Database, lu: string, g: TableGame, tat: number, stack: number): Promise<number> {
+    const r = await rowOf(db, lu);
+    if (r.tbl !== g || r.tat !== tat) return 0;
+    return settle(db, lu, r, stack);
 }
 
 // ---------- a per-account limit, so a script can't hammer the machines ----------
