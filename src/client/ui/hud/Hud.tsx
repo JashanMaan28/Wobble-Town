@@ -16,6 +16,7 @@ import { casinoStore } from '../../state/casino';
 import { creditStore } from '../../state/credits';
 import { PeopleBox } from './PeopleBox';
 import { VehicleHud } from './Vehicle';
+import { TrialHud } from './Trial';
 import { WobuxChip } from '../common/Wobux';
 import { PhoneHotbar, PhoneScreen } from '../phone/Phone';
 
@@ -73,6 +74,8 @@ export function TownHud({ under = false }: { under?: boolean }) {
             <Prompt />
             <Stamina />
             <VehicleHud />
+            {/* the Festival Dash (town/trial): only by its arch, while racing, or with a result up */}
+            {!atTable && !under && <TrialHud />}
             <Fps />
             <Banners />
         </div>

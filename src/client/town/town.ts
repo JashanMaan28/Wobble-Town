@@ -9,6 +9,7 @@
 //   town.freeMe()              out of any car, seat or plane, emote cleared (before a minigame takes you)
 //   town.spawnCar(color)       a car of your own in front of you; town.vehicles has the rest
 //   town.tv                    Wobble TV at the back of the Bluff Café (tv/)
+//   town.trial                 the Festival Dash, an optional footrace round the plaza from its arch (trial/)
 
 import { phoneStore } from '../state/phone';
 import * as THREE from 'three';
@@ -40,6 +41,7 @@ import { Footwork, turnAssist } from './move';
 import { Remotes, type LocalState, type RemoteHost } from './remotes';
 import { CAR_COLORS, Vehicles } from './vehicles';
 import { WobbleTv } from './tv';
+import { FestivalTrial } from './trial/trial';
 
 export type { Interactable, Seat, TownBuildContext };
 export { CAR_COLORS };
@@ -99,6 +101,8 @@ export class TownScene implements Scene {
     readonly vehicles: Vehicles;
     /** Wobble TV at the Jelly Bar */
     readonly tv: WobbleTv;
+    /** the Festival Dash: its arch, its guidance and the run you're on */
+    readonly trial: FestivalTrial;
     readonly lib = new MaterialLib();
     /** the player */
     me!: Character;
@@ -182,6 +186,15 @@ export class TownScene implements Scene {
         this.builders.push((c) => this.vehicles.buildTown(c));
         this.tv = new WobbleTv(this);
         this.builders.push((c) => this.tv.buildTown(c));
+        this.trial = new FestivalTrial({
+            me: () => this.me, rig: this.rig, camera: this.camera, engine: () => this.engine,
+            place: (x, y, z, yaw) => { this.moveMe(x, y, z, yaw); this.rig.yaw = yaw; this.me.yaw = this.me.prevYaw = this.rig.facing; this.rig.snap(); this.foot.reset(); this.stamina = 1; },
+            confetti: (x, y, z, n) => this.fx.confetti(x, y, z, n),
+            inVehicle: () => this.vehicles.active,
+            takenOver: () => !!this.takeover,
+            addInteractable: (i) => this.addInteractable(i),
+        });
+        this.builders.push((c) => this.trial.buildTown(c));
     }
 
     // ---------- seams ----------
@@ -200,6 +213,7 @@ export class TownScene implements Scene {
 
     /** let a minigame drive your character and camera inside the town; call the returned function to give it back */
     takeOver(t: TownTakeover): () => void {
+        this.trial.cancel('minigame');
         this.freeMe();
         this.takeover = t;
         return () => { if (this.takeover === t) { this.takeover = null; this.rig.snap(); } };
@@ -243,6 +257,7 @@ export class TownScene implements Scene {
     exit(): void {
         // a minigame scene takes over: leave whatever vehicle I'm in
         if (this.built) this.vehicles.leaveScene();
+        this.trial.release();
         for (const off of this.offs) off();
         this.offs = [];
         setHud({ prompt: null });
@@ -268,6 +283,7 @@ export class TownScene implements Scene {
     }
 
     resetCharacter(): void {
+        this.trial.cancel('reset');
         this.vehicles.freeMe(true);
         if (this.me.seat) this.me.standUp();
         this.me.die();
@@ -414,8 +430,13 @@ export class TownScene implements Scene {
     /** a new look for you */
     setAvatar(cfg: AvatarConfig): void { this.me.setAvatar(cfg); }
 
-    /** move you somewhere at once */
+    /** move you somewhere at once (a race you're in is called off) */
     teleport(x: number, y: number, z: number, yaw?: number): void {
+        this.trial.cancel('teleport');
+        this.moveMe(x, y, z, yaw);
+    }
+
+    private moveMe(x: number, y: number, z: number, yaw?: number): void {
         this.vehicles.freeMe(true);
         if (this.me.seat) this.me.standUp();
         this.me.place(x, y, z, yaw);
@@ -456,14 +477,18 @@ export class TownScene implements Scene {
         b.gravMul = mine ? P.grav * ps.event.grav : 1; b.jumpMul = mine ? P.jump * ps.event.jump : 1;
         me.god = mine && P.god; me.flying = b.fly;
         this.walked = false;
+        const ax = me.x, az = me.z;
         if (this.takeover?.step) { this.takeover.step(dt, input); this.foot.reset(); }
         else if (me.dead) { me.stepDead(dt); this.foot.reset(); }
         else if (this.vehicles.stepMe(dt, input, mv)) { this.foot.reset(); /* driving, riding along or flying */ }
         else if (me.seat) { if (!ps.frozen && (jump || mv.x || mv.y)) me.standUp(); this.foot.reset(); }
-        else if (ps.frozen) { me.walk(dt, 0, 0, false); this.foot.reset(); }
+        else if (ps.frozen || this.trial.holding) { me.walk(dt, 0, 0, false); this.foot.reset(); }
         else this.stepFoot(dt, input, mv);
         this.stepSquash(dt);
+        // the Festival Dash: the gates you crossed in this step, and its R / X keys
+        this.trial.fixed(dt, ax, az);
         if (!this.takeover) {
+            this.trial.input(input);
             if (input.pressed('use') && this.prompt) { this.prompt.act(); eng.sound.click(); }
             for (let i = 0; i < EMOTES.length; i++) if (input.pressed(EMOTE_KEYS[i]!)) this.playEmote(EMOTES[i]!);
         }
@@ -497,6 +522,7 @@ export class TownScene implements Scene {
             // a chained hop rings higher than the plain jump under it, so the rhythm can be heard
             if (l.took > 1) eng.sound.tone(l.took === 2 ? 400 : 520, l.took === 2 ? 0.12 : 0.18, 'sine', 0.035, l.took === 2 ? 800 : 1300);
             if (l.took === 3) { this.twirlT = 0; this.fx.confetti(me.x, me.y - 5.5, me.z, 12); }
+            this.trial.hop(l.took);
         }
         if (l.landed && l.impact > 0) { this.sqV += 2 + 7 * l.impact; this.rig.land(l.impact); }
         if (this.rig.shiftLock || this.rig.first) me.yaw = this.rig.facing;
@@ -585,6 +611,7 @@ export class TownScene implements Scene {
         this.sky.follow(this.camera);
         this.culler.update(this.camera, this.feet, dt);
         this.fx.update(dt);
+        this.trial.frame(dt);
         // the TV runs only while it's near and on screen
         this.tv.frame(dt);
         // the prompt
@@ -659,6 +686,7 @@ export class TownScene implements Scene {
         if (!this.built || this.me.dead) return;
         this.vehicles.freeMe(true);
         if (this.me.seat) this.me.standUp();
+        this.trial.assist();
         const b = this.me.body, a = Math.random() * Math.PI * 2;
         b.vy = 140 * power; b.vx = Math.sin(a) * 30 * power; b.vz = Math.cos(a) * 30 * power;
         b.grounded = false; b.jumped = true;
@@ -726,6 +754,7 @@ export class TownScene implements Scene {
         this.remotes.detach();
         this.vehicles.dispose();
         this.tv.dispose();
+        this.trial.dispose();
         this.me?.dispose();
         this.fx.dispose();
         this.sky.dispose();

@@ -1,0 +1,111 @@
+/* The Festival Dash HUD (Trial.tsx) in the seaside festival colours (styles/festival.css): cream paper with ink
+   outlines, tangerine for the thing to press and the gate to run for, seafoam when you're ahead of your best,
+   coral when you're behind. Everything sits under the clock, top centre, out of the way of the character. */
+
+.wt-trial { --tr-top: calc(var(--wk-safe-t) + 60px); color: var(--fx-ink); font-family: var(--wk-font); }
+
+/* ---------- the ticket: gates, the clock, your best ---------- */
+.wt-trial__ticket, .wt-trial__card, .wt-trial__result { position: fixed; left: 50%; top: var(--tr-top); translate: -50% 0; z-index: var(--wk-z-hud);
+    border: 3px solid var(--fx-ink); border-radius: 18px; background: linear-gradient(180deg, var(--fx-white), var(--fx-cream) 60%, var(--fx-cream-2));
+    box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.7), 0 5px 0 var(--fx-ink), 0 14px 22px var(--fx-shadow); pointer-events: none; }
+.wt-trial__ticket { display: flex; align-items: center; gap: 14px; min-height: 50px; padding: 4px 16px 6px 12px; white-space: nowrap; }
+.wt-trial__gates { display: inline-flex; align-items: center; gap: 4px; font: 700 15px/1 var(--wk-font); color: var(--fx-ink-2); }
+.wt-trial__gates b { font: 400 22px/1 var(--wk-font-d); color: var(--fx-ink); }
+.wt-trial__gates .wk-ico { width: 22px; height: 22px; }
+.wt-trial__clock { min-width: 4.2ch; padding: 2px 12px 4px; border-radius: 12px; text-align: center; font: 400 32px/1 var(--wk-font-d); letter-spacing: 0.5px; font-variant-numeric: tabular-nums;
+    color: var(--fx-white); background: linear-gradient(180deg, #1d5560, var(--fx-deep)); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25); }
+.wt-trial__best { font: 700 13px/1.1 var(--wk-font); letter-spacing: 0.04em; color: var(--fx-ink-2); }
+.wt-trial__best b { font: 400 17px/1 var(--wk-font-d); color: var(--fx-ink); font-variant-numeric: tabular-nums; }
+
+.wt-trial__next { position: fixed; left: 50%; top: calc(var(--tr-top) + 64px); translate: -50% 0; z-index: var(--wk-z-hud); pointer-events: none; white-space: nowrap;
+    padding: 3px 12px 5px; border-radius: 99px; font: 700 13px/1 var(--wk-font); color: var(--fx-white); background: rgba(11, 47, 54, 0.78); }
+.wt-trial__next b { color: var(--fx-tang-l); }
+.wt-trial__next em { font-style: normal; color: var(--fx-coral-l); }
+
+/* ---------- Retry / Quit (and Race again / Done on the result) ---------- */
+.wt-trial__btns { display: flex; justify-content: center; gap: 10px; }
+.wt-trial__btns--run { position: fixed; left: 50%; top: calc(var(--tr-top) + 94px); translate: -50% 0; z-index: var(--wk-z-bar); }
+.wt-trial__btn { display: inline-flex; white-space: nowrap; align-items: center; gap: 6px; min-height: 40px; padding: 4px 12px 6px 10px; border: 3px solid var(--fx-ink); border-radius: 99px; cursor: pointer;
+    pointer-events: auto; touch-action: manipulation; user-select: none; -webkit-user-select: none; font: 400 16px/1 var(--wk-font-d); letter-spacing: 0.3px; color: var(--fx-ink);
+    background: linear-gradient(180deg, var(--fx-white), var(--fx-cream-2)); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.7), 0 4px 0 var(--fx-ink); transition: translate 90ms ease-out, box-shadow 90ms ease-out; }
+.wt-trial__btn .wk-ico { width: 20px; height: 20px; }
+.wt-trial__btn .wk-key { min-width: 22px; height: 22px; font-size: 12px; }
+.wt-trial__btn.is-tang { color: var(--fx-white); background: linear-gradient(180deg, var(--fx-tang-l), var(--fx-tang) 55%, var(--fx-tang-d)); -webkit-text-stroke: 0.12em var(--fx-ink); paint-order: stroke fill; }
+.wt-trial__btn.is-tang .wk-key { -webkit-text-stroke: 0; }
+.wt-trial__btn:hover { translate: 0 -2px; }
+.wt-trial__btn:active { translate: 0 3px; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.7), 0 1px 0 var(--fx-ink); }
+
+/* ---------- the split at each gate: ahead in seafoam, behind in coral ---------- */
+.wt-trial__split { position: fixed; left: 50%; top: 30%; translate: -50% 0; z-index: var(--wk-z-hud); pointer-events: none; padding: 4px 18px 8px; border: 3px solid var(--fx-ink); border-radius: 16px;
+    font: 400 34px/1 var(--wk-font-d); font-variant-numeric: tabular-nums; color: var(--fx-white); -webkit-text-stroke: 0.12em var(--fx-ink); paint-order: stroke fill;
+    background: linear-gradient(180deg, var(--fx-sea-l), var(--fx-sea)); box-shadow: 0 5px 0 var(--fx-ink); animation: wt-trial-pop 1.8s ease-out both; }
+.wt-trial__split.is-ahead { background: linear-gradient(180deg, var(--fx-foam-l), var(--fx-foam) 60%, var(--fx-foam-d)); }
+.wt-trial__split.is-behind { background: linear-gradient(180deg, var(--fx-coral-l), var(--fx-coral) 60%, var(--fx-coral-d)); }
+
+/* ---------- 3, 2, 1, GO ---------- */
+.wt-trial__count { position: fixed; left: 50%; top: 34%; translate: -50% -50%; z-index: var(--wk-z-hud); pointer-events: none;
+    font: 400 120px/1 var(--wk-font-d); color: var(--fx-white); -webkit-text-stroke: 0.1em var(--fx-ink); paint-order: stroke fill; text-shadow: 0 8px 0 var(--fx-ink);
+    animation: wt-trial-beat 0.5s ease-out both; }
+.wt-trial__count.is-go { color: var(--fx-sun); animation: wt-trial-go 0.7s ease-out both; }
+
+/* ---------- the marker over the next gate, or the arrow at the edge pointing to it ---------- */
+.wt-trial-mark { position: fixed; z-index: var(--wk-z-hud); pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 2px; translate: -50% -100%; }
+.wt-trial-mark.is-edge { translate: -50% -50%; }
+.wt-trial-mark__pin { display: grid; place-items: center; width: 38px; height: 38px; border: 3px solid var(--fx-ink); border-radius: 50%; font: 400 22px/1 var(--wk-font-d); color: var(--fx-ink);
+    background: linear-gradient(180deg, var(--fx-tang-l), var(--fx-tang)); box-shadow: 0 3px 0 var(--fx-ink); }
+.wt-trial-mark.is-finish .wt-trial-mark__pin { background: linear-gradient(180deg, var(--fx-sun-l), var(--fx-sun)); }
+.wt-trial-mark__pin .wk-ico { width: 22px; height: 22px; }
+.wt-trial-mark__dist { padding: 1px 7px 2px; border-radius: 99px; font: 700 11px/1.2 var(--wk-font); color: var(--fx-white); background: rgba(11, 47, 54, 0.78); font-variant-numeric: tabular-nums; }
+.wt-trial-mark__dist::after { content: ' studs'; font-weight: 600; opacity: 0.8; }
+.wt-trial-mark__arrow { position: absolute; left: 50%; top: 19px; width: 0; height: 0; translate: -50% -50%; transform-origin: 50% 50%; }
+.wt-trial-mark__arrow::before { content: ''; position: absolute; left: -12px; top: -46px; border: 12px solid transparent; border-bottom: 16px solid var(--fx-tang); filter: drop-shadow(0 0 0 var(--fx-ink)) drop-shadow(0 -2px 0 var(--fx-ink)); }
+.wt-trial-mark.is-edge .wt-trial-mark__dist { position: absolute; top: 44px; }
+
+/* ---------- by the arch: the start card ---------- */
+.wt-trial__card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 18px 10px; text-align: center; white-space: nowrap; }
+.wt-trial__name { display: inline-flex; align-items: center; gap: 6px; font: 400 22px/1 var(--wk-font-d); letter-spacing: 0.4px; }
+.wt-trial__name .wk-ico { width: 24px; height: 24px; }
+.wt-trial__tip { font: 600 12px/1.25 var(--wk-font); color: var(--fx-ink-2); white-space: normal; max-width: 260px; }
+.wt-trial__how { font: 700 12px/1 var(--wk-font); color: var(--fx-ink-3); }
+.wt-trial__how .wk-key { min-width: 20px; height: 20px; font-size: 11px; }
+
+/* ---------- the result ---------- */
+.wt-trial__result { display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(340px, calc(100vw - 32px)); padding: 22px 16px 14px; pointer-events: auto; animation: wt-trial-in 0.35s var(--wk-pop, ease-out) both; }
+.wt-trial__ribbon { position: absolute; top: -16px; padding: 4px 18px 6px; border: 3px solid var(--fx-ink); border-radius: 10px; font: 400 18px/1 var(--wk-font-d); letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--fx-white); -webkit-text-stroke: 0.12em var(--fx-ink); paint-order: stroke fill; background: linear-gradient(180deg, var(--fx-sea-l), var(--fx-sea)); box-shadow: 0 3px 0 var(--fx-ink); }
+.wt-trial__result.is-best .wt-trial__ribbon { background: linear-gradient(180deg, var(--fx-sun-l), var(--fx-sun) 60%, var(--fx-sun-d)); }
+.wt-trial__time { font: 400 52px/1 var(--wk-font-d); font-variant-numeric: tabular-nums; letter-spacing: 0.5px; }
+.wt-trial__line { font: 700 14px/1.2 var(--wk-font); color: var(--fx-ink-2); text-align: center; }
+.wt-trial__result.is-best .wt-trial__line { color: var(--fx-foam-d); }
+.wt-trial__stats { display: flex; gap: 14px; font: 700 12px/1 var(--wk-font); color: var(--fx-ink-3); }
+.wt-trial__stats b { font: 400 15px/1 var(--wk-font-d); color: var(--fx-ink); font-variant-numeric: tabular-nums; }
+.wt-trial__result .wt-trial__btns { margin-top: 6px; }
+
+@keyframes wt-trial-pop { 0% { opacity: 0; scale: 0.7; } 12% { opacity: 1; scale: 1.08; } 22% { scale: 1; } 80% { opacity: 1; } 100% { opacity: 0; translate: -50% -10px; } }
+@keyframes wt-trial-beat { 0% { opacity: 0; scale: 1.6; } 30% { opacity: 1; scale: 1; } 100% { opacity: 0.85; scale: 0.92; } }
+@keyframes wt-trial-go { 0% { opacity: 0; scale: 0.6; } 25% { opacity: 1; scale: 1.15; } 70% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1.25; } }
+@keyframes wt-trial-in { 0% { opacity: 0; translate: -50% -14px; } 100% { opacity: 1; translate: -50% 0; } }
+
+/* ---------- small screens and touch: tighter, and below the second row (your Wobux, the zoom buttons) ---------- */
+@media (max-width: 560px) {
+    .wt-trial { --tr-top: calc(var(--wk-safe-t) + 136px); }
+    .wt-trial__ticket { gap: 10px; padding: 3px 12px 5px 10px; }
+    .wt-trial__clock { font-size: 26px; }
+    .wt-trial__best { display: none; }
+    .wt-trial__card .wt-trial__best, .wt-trial__result .wt-trial__best { display: inline; }
+    .wt-trial__count { font-size: 96px; }
+    .wt-trial__time { font-size: 44px; }
+}
+/* a short landscape phone: a smaller result, so the town stays in view */
+@media (max-height: 480px) {
+    .wt-trial__result { gap: 4px; padding: 18px 14px 10px; }
+    .wt-trial__time { font-size: 38px; }
+    .wt-trial__card { padding: 6px 14px 8px; }
+    .wt-trial__tip { display: none; }
+}
+#hud.touch .wt-trial__btn { min-height: 46px; padding: 6px 16px 8px 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+    .wt-trial__split, .wt-trial__count, .wt-trial__count.is-go, .wt-trial__result { animation: none; }
+    .wt-trial__btn { transition: none; }
+}
