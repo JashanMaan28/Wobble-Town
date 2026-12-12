@@ -5,6 +5,8 @@
 //   spawn.glb     the spawn pad: pad_stone, pad_gold, pad_glow, pad_pylon, pad_crystal
 //   festival.glb  the plaza's festival dressing (festival.ts): garland posts with lanterns, pennants, festoon bulbs,
 //                 barrel planters, lamp-post banners and the clipped hedge block
+//   storefronts.glb  the shop row's false fronts (storefronts.ts): shared trim (row_*), the upper-window kit (win_*) and
+//                 each shop's crown, awning and roof sign (<kind>_*), all in a shop's own frame
 // Every node is already in town units (studs) and stands on its own origin. Each mesh's material is named for what it
 // is; the town makes its own material for each name (townMaterial), so the files' colours don't matter.
 //
@@ -15,7 +17,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-const FILES = ['nature', 'street', 'fountain', 'spawn', 'festival'] as const;
+const FILES = ['nature', 'street', 'fountain', 'spawn', 'festival', 'storefronts'] as const;
 export type TownFile = typeof FILES[number];
 
 /** one modelled mesh: its geometry (node transform applied) and the name of its material */
@@ -29,6 +31,13 @@ let loaded = false;
 /** a modelled mesh by file and node name; null while loading (or if it failed) */
 export function townPiece(file: TownFile, node: string): TownPiece | null {
     return pieces.get(file + '/' + node) ?? null;
+}
+
+/** the names of a file's nodes that start with `prefix` (none while loading) */
+export function townNodes(file: TownFile, prefix = ''): string[] {
+    const head = file + '/' + prefix, out: string[] = [];
+    for (const k of pieces.keys()) if (k.startsWith(head)) out.push(k.slice(file.length + 1));
+    return out;
 }
 
 /** some nodes of a file in one geometry (they must share their attributes); null if any is missing */
@@ -117,6 +126,10 @@ export function townMaterial(name: string, own: <T extends { dispose(): void }>(
         case 'banner': return std({ color: '#ffffff', roughness: 0.75, side: THREE.DoubleSide });
         case 'rope': return std({ color: '#d8b98c', roughness: 0.95 });
         case 'soil': return std({ color: '#4a3020', roughness: 1 });
+        // the storefronts' own: sunflower (cheese, sprinkles), biscuit (cone, crust) and cherry red
+        case 'sunflower': return std({ color: '#ffd23f', roughness: 0.45 });
+        case 'biscuit': return std({ color: '#e0a35c', roughness: 0.7, flatShading: true });
+        case 'cherry': return std({ color: '#e8453c', roughness: 0.3 });
         case 'glow': return lamp;
         // the rest are tinted per instance over the vertex colours baked in Sculta (light on top, shade underneath)
         default: return std({ color: '#ffffff', vertexColors: true, roughness: name === 'rock' || name === 'mountain' ? 0.95 : 0.8 });

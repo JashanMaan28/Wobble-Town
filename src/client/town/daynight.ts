@@ -160,7 +160,7 @@ export class DayNight {
         this.exposure = 0.97 + 0.31 * (1 - k.day) + 0.05 * k.gold;
 
         // festival lights: they come on through the golden hour
-        L.windows.emissiveIntensity = k.lamps * 1.5; L.lamps.emissiveIntensity = 0.2 + k.lamps * 3;
+        L.windows.emissiveIntensity = k.lamps * 0.85; L.lamps.emissiveIntensity = 0.2 + k.lamps * 3;
         for (const s of L.signs) s.emissiveIntensity = 0.15 + k.lamps * 0.75;
     }
 

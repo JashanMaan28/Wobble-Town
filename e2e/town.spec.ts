@@ -82,6 +82,9 @@ test('the town loads, renders, and you can walk and jump', async ({ page }) => {
     await page.keyboard.press('KeyE');
     await page.waitForTimeout(200);
     expect(await page.evaluate(() => (window as any).__wt.spots)).toEqual(['kart']);
+    await expect(page.locator('#lbSolo')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.lobby')).toBeHidden();
     // reset: fall apart, come back at the spawn
     await page.evaluate(() => (window as any).__wt.engine.commands.resetCharacter());
     await page.waitForTimeout(300);
@@ -105,7 +108,7 @@ test('the town loads, renders, and you can walk and jump', async ({ page }) => {
     }
 
     // night
-    await page.evaluate(() => { const w = (window as any).__wt; w.town.teleport(0, 0.5, 8); w.town.rig.yaw = Math.PI; w.town.rig.pitch = 0.2; w.town.day.clockMin = 23 * 60; });
+    await page.evaluate(() => { const w = (window as any).__wt; w.town.teleport(75, 0.5, 25); w.town.rig.yaw = 0; w.town.rig.pitch = -0.14; w.town.rig.snap(); w.town.day.clockMin = 23 * 60; });
     await page.waitForTimeout(800);
     await shot(page, 'night');
     const clock = await page.locator('.wt-clock b').textContent();

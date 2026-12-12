@@ -17,6 +17,7 @@ import { Kit } from './kit';
 import { BUNTING, Festival } from './festival';
 import { VehicleParts } from './vehicles/models';
 import { townMaterial, townPiece, townSet, whenTownModels, type TownFile } from './models';
+import { Storefronts, storefrontWindows } from './storefronts';
 
 export type Seat = SeatLike;
 
@@ -349,35 +350,8 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
             c.addSeat(cx + dx, 2.2, cz + dz, yaw, 'Chair');
         }
     };
-    // a big 3D sign on the roof of each shop, as in the picture: what the shop sells
-    const roofIcon = (kind: string, xc: number) => {
-        const y = 30.5, z = ZF - 6, mesh = (g: THREE.BufferGeometry, col: string, x: number, yy: number, zz: number, rx = 0, ry = 0, rz = 0) => {
-            const m = c.addMesh(new THREE.Mesh(lib.own(g), cmat(col))); m.position.set(x, yy, zz); m.rotation.set(rx, ry, rz); m.castShadow = true; return m;
-        };
-        if (kind === 'icecream') {
-            mesh(new THREE.ConeGeometry(2.4, 6, 12), '#e0a35c', xc, y + 3.2, z, Math.PI);
-            mesh(new THREE.SphereGeometry(2.6, 16, 12), '#ff9ec7', xc, y + 7, z); mesh(new THREE.SphereGeometry(2.1, 16, 12), '#fff3d6', xc, y + 9.8, z);
-            mesh(new THREE.SphereGeometry(0.6, 10, 8), '#e53935', xc, y + 12, z);
-        } else if (kind === 'salon') {
-            for (const s of [-1, 1]) {
-                mesh(new THREE.BoxGeometry(0.8, 8, 0.6), '#d9dde3', xc + s * 0.4, y + 6, z, 0, 0, s * 0.45);
-                mesh(new THREE.TorusGeometry(1.5, 0.45, 8, 16), '#ff5fa2', xc + s * 2.4, y + 2, z);
-            }
-        } else if (kind === 'cafe') {
-            mesh(new THREE.CylinderGeometry(3, 2.4, 4.6, 16), '#ffffff', xc, y + 2.6, z);
-            mesh(new THREE.CylinderGeometry(2.7, 2.7, 0.2, 16), '#6f4e37', xc, y + 4.85, z);
-            mesh(new THREE.TorusGeometry(1.3, 0.4, 8, 16), '#ffffff', xc + 3.1, y + 2.8, z);
-            mesh(new THREE.CylinderGeometry(4, 4, 0.4, 16), '#f3e3d0', xc, y + 0.4, z);
-        } else if (kind === 'pizza') {
-            const s = new THREE.Shape(); s.moveTo(-4, 0); s.lineTo(4, 0); s.lineTo(0, 7); s.closePath();
-            mesh(new THREE.ExtrudeGeometry(s, { depth: 0.8, bevelEnabled: false }), '#f7c548', xc, y + 1, z);
-            mesh(new THREE.BoxGeometry(8.4, 1.2, 1), '#c8803a', xc, y + 0.8, z + 0.4);
-            for (const [dx, dy] of [[-1.4, 2.4], [1.3, 2.6], [0, 4.6]] as const) mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.3, 12), '#d63a2f', xc + dx, y + dy, z + 0.95, Math.PI / 2);
-        } else if (kind === 'books') {
-            for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(4, 0.6, s < 0 ? 5.5 : 5.62), s < 0 ? '#2e7d32' : '#1e88e5', xc + s * 1.9, y + 2.4, z, 0, 0, s * -0.35);
-            for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(3.6, 0.3, 5.1), '#fffbe8', xc + s * 1.8, y + 2.85, z, 0, 0, s * -0.35);
-        }
-    };
+    // the storefronts (storefronts.ts): each shop's false front, awning, trim, window kit and roof sign, over its boxes
+    const fronts = new Storefronts(c, M.lamp, M.window);
     STORES.forEach((st) => {
         const k = st.slot, xs = X0 + k * UW, xc = xs + UW / 2;
         const wallM = cmat(st.wall, { map: c.tex.plaster, tile: 8 }), acc = cmat(st.accent);
@@ -401,18 +375,14 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         }
         solid(xc - 5, 0.5, F0, xc - 3, 14, ZF, acc); solid(xc + 3, 0.5, F0, xc + 5, 14, ZF, acc);
         solid(xc - 3, 9.5, F0, xc + 3, 14, ZF, wallM);
-        // a striped awning with a scalloped valance
-        for (let i = 0; i < 9; i++) {
-            const m = i % 2 ? M.white : acc, x0 = xc - 9 + i * 2;
-            deco(x0, 10 + 0.0, ZF, x0 + 2, 10.5, ZF + 1.5, m); deco(x0, 9.6, ZF + 1.5, x0 + 2, 10.1, ZF + 3, m); deco(x0, 9.2, ZF + 3, x0 + 2, 9.7, ZF + 4.6, m);
-            deco(x0, 8.2 + (i % 2) * 0.4, ZF + 4.5, x0 + 2, 9.2, ZF + 4.7, m);
-        }
-        roofIcon(st.kind, xc);
+        // its awning, crown, trim and roof sign come from the storefronts (over the name board, which stays a sign)
+        fronts.add(st.kind, xc, ZF, st.accent);
         c.addSign(xc, 12.4, ZF + 0.05, 17, 3.2, signTex(st.name, st.sub, st.accent));
         // upper floors, windows, roof, parapet
         solid(xs, 14, ZB + 1, xs + UW, 15, ZF, M.concrete);
         solid(xs, 15, F0, xs + UW, 28, ZF, wallM);
-        for (let wx = xs + 3; wx < xs + UW - 4; wx += 9) { deco(wx, 17, ZF - 0.02, wx + 6, 25, ZF + 0.12, M.window); deco(wx - 0.4, 16.6, ZF, wx + 6.4, 17, ZF + 0.4, M.white); }
+        // the glowing panes (6 x 8); the storefronts frame them (and give Book Nook its bay window in the middle)
+        for (const wx of storefrontWindows(st.kind)) deco(xc + wx - 3, 17, ZF - 0.02, xc + wx + 3, 25, ZF + 0.12, M.window);
         solid(xs, 28, ZB + 1, xs + UW, 29, ZF, M.roof);
         solid(xs, 29, F0, xs + UW, 30.5, ZF, wallM); solid(xs, 29, ZB, xs + UW, 30.5, ZB + 1, wallM);
         // interior
@@ -445,12 +415,18 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
             deco(xc - 3.4, 0.5, ZB + 4.6, xc + 3.4, 0.56, ZB + 10, cmat('#ff4b2b', { emissive: '#ff4b2b', ei: 0.5, noShadow: true }));
             c.addSign(xc, 6.5, ZB + 4.66, 6.8, 1.4, signTex('HIGH SCORES', 'INSERT COIN', '#ff4b2b'));
             c.addSign(xc, 12.6, ZB + 4.75, 9, 1.6, signTex('PIXEL ARCADE', '', '#15151c', '#ff4b2b'));
-            // a big gamepad on the roof, as in the picture
-            const pad = cmat('#f4f1ff'), btn = (col: string) => cmat(col, { emissive: col, ei: 0.6 });
-            solid(xc - 8, 30.5, ZF - 6, xc + 8, 36, ZF - 3, pad);
-            solid(xc - 11, 30.5, ZF - 6, xc - 6, 34, ZF - 3, pad); solid(xc + 6, 30.5, ZF - 6, xc + 11, 34, ZF - 3, pad);
-            deco(xc - 7.5, 32.6, ZF - 3.05, xc - 3.5, 33.6, ZF - 2.9, cmat('#3a3550')); deco(xc - 6, 31.1, ZF - 3.05, xc - 5, 35.1, ZF - 2.9, cmat('#3a3550'));
-            for (const [dx, dy, col] of [[4.5, 34, '#ff4fd8'], [6.3, 32.8, '#33e1ff'], [4.5, 31.6, '#7cff6b'], [2.7, 32.8, '#ffd23f']] as const) deco(xc + dx - 0.6, dy - 0.6, ZF - 3.05, xc + dx + 0.6, dy + 0.6, ZF - 2.85, btn(col));
+            // the big gamepad on the roof: you can still stand on it (the storefronts model it over these boxes)
+            const placeholder = c.addMesh(new THREE.Group());
+            const platform = (left: number, right: number, top: number) => {
+                solid(xc + left, 30.5, ZF - 6, xc + right, top, ZF - 3, null);
+                const block = new THREE.Mesh(lib.own(new THREE.BoxGeometry(right - left, top - 30.5, 3)), acc);
+                block.position.set(xc + (left + right) / 2, (30.5 + top) / 2, ZF - 4.5);
+                placeholder.add(block);
+            };
+            platform(-8, 8, 36);
+            platform(-11, -6, 34);
+            platform(6, 11, 34);
+            whenTownModels(() => { if (townPiece('storefronts', 'arcade_sign_body')) placeholder.removeFromParent(); });
         } else if (st.kind === 'pizza') {
             solid(xs + 9, 0.5, IZ, xs + 21, 9, IZ + 5, M.brick);
             deco(xs + 12, 2.5, IZ + 5, xs + 18, 6, IZ + 5.05, cmat('#140800', { emissive: '#ff6a00', ei: 0.9 }));
@@ -980,6 +956,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     });
     kit.flush();
     fest.flush();
+    fronts.flush();
     void root;
     return layout;
 }
