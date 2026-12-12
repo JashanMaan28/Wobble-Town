@@ -11,6 +11,7 @@ import { useStore } from 'zustand';
 import { AURA, TIERS, tierRank, type Aura } from '../../../shared/rng/auras';
 import { SHOP } from '../../../shared/shop';
 import { useApp } from '../app';
+import type { Sound } from '../../engine/sound';
 import { cx } from '../kit/cx';
 import { hudStore } from '../../state/hud';
 import { rngStore, skipCut, type RngUi } from '../../state/rng';
@@ -41,11 +42,13 @@ const GLITCH = ['…', 'hm.', 'something is wrong', 'the odds don\'t go this low
 
 /** the moment on screen now, if there is one */
 export function RngCut() {
+    const app = useApp();
+    const touch = useStore(hudStore, (s) => s.touch);
     const cut = useStore(rngStore, (s) => s.cut);
     const a = cut ? AURA.get(cut.r.a) : undefined;
     const plan = a ? cutPlan(a.tier) : null;
     if (!cut || !a || !plan) return null;
-    return <Moment key={cut.t0} cut={cut} a={a} plan={plan} />;
+    return <RollMoment key={cut.t0} cut={cut} a={a} plan={plan} sound={app.engine.sound} touch={touch} onSkip={skipCut} />;
 }
 
 /** the screen shattering from the middle (Impossible): jagged cracks out to the edges with a few side branches, and
@@ -81,9 +84,9 @@ function cracks(w: number, h: number): string[] {
     return out;
 }
 
-function Moment({ cut, a, plan }: { cut: Cut; a: Aura; plan: CutPlan }) {
-    const app = useApp();
-    const touch = useStore(hudStore, (s) => s.touch);
+export function RollMoment({ cut, a, plan, sound, touch, onSkip }: {
+    cut: Cut; a: Aura; plan: CutPlan; sound: Sound; touch: boolean; onSkip: () => void;
+}) {
     const [phase, setPhase] = useState<Phase>('charge');
     const [step, setStep] = useState(-1);
     const [glitch, setGlitch] = useState(0);
@@ -94,7 +97,7 @@ function Moment({ cut, a, plan }: { cut: Cut; a: Aura; plan: CutPlan }) {
     const drop = cut.r.drop ? SHOP.get(cut.r.drop) : null;
 
     useEffect(() => {
-        const el = root.current!, fx = new CutFx(cv.current!), S = app.engine.sound;
+        const el = root.current!, fx = new CutFx(cv.current!), S = sound;
         const cols = [a.col, a.col2], tierCol = TIERS[a.tier].col;
         let raf = 0, last = performance.now(), ph: Phase = 'charge', st = -1, gl = 0;
         const calm = still();
@@ -167,7 +170,7 @@ function Moment({ cut, a, plan }: { cut: Cut; a: Aura; plan: CutPlan }) {
         };
         raf = requestAnimationFrame(loop);
         return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize); };
-    }, [app, a, cut, plan, rank, imp]);
+    }, [sound, a, cut, plan, rank, imp]);
 
     const stepTier = step >= 0 ? plan.steps[step]!.tier : 'common';
     const orbCol = stepTier === 'impossible' ? '#ffffff' : TIERS[stepTier].col;
@@ -176,7 +179,7 @@ function Moment({ cut, a, plan }: { cut: Cut; a: Aura; plan: CutPlan }) {
     const style = { ...auraVars(a), '--dark': plan.dark, '--oc': orbCol, '--ms': `${plan.ms}ms` } as CSSProperties;
     return (
         <div ref={root} className={cx('rng-cut', `rng-cut--${a.tier}`, `is-${phase}`, plan.orbit && 'is-orbit')} style={style} aria-live="polite"
-            onPointerDown={() => { if (Date.now() - cut.t0 > 400) skipCut(); }}>
+            onPointerDown={() => { if (Date.now() - cut.t0 > 400) onSkip(); }}>
             <div className="rng-cut__dim" />
             <div className="rng-cut__theme" aria-hidden="true" />
             <canvas ref={cv} className="rng-cut__fx" aria-hidden="true" />
