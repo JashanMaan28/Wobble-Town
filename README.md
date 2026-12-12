@@ -13,6 +13,10 @@ the players' browsers.
 - [`src/client/engine/README.md`](src/client/engine/README.md): the engine's API.
 - [`src/client/styles/kit.css`](src/client/styles/kit.css): the look every screen and HUD is built from.
 
+## Festival Dash
+
+Walk to the arch on the northeast edge of the plaza. Press `E` or tap **Race** to start a ten-gate footrace. Follow the orange hoops and tap jump as you land while running to chain longer hops. Press `R` to retry or `X` to quit. Your best time and splits are saved in this browser, not on your account.
+
 ## Run it
 
 You need Node.js 20 or newer.

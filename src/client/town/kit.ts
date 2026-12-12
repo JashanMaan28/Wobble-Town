@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import type { TownBuildContext } from './build';
 import { townMaterial, townMerged, townModelsLoaded, townPiece, whenTownModels, type TownFile } from './models';
+import { foliageMaterial } from './foliage';
+import { festivalHedge } from './festival';
 
 interface Prop { kind: 'tree' | 'pine' | 'lamp' | 'bench' | 'bush' | 'rock'; x: number; y: number; z: number; s: number; yaw: number; base: THREE.Color | null; spin: number[] }
 
@@ -19,6 +21,95 @@ const FAR: Record<string, number> = { 'm:bush': 260, 'm:rock': 260, rock: 260, '
 const farFor = (key: string) => FAR[key] ?? (key.startsWith('umb') ? 220 : Infinity);
 
 const flatMat = (color: string, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true, ...o });
+
+// ---------- the street furniture's shapes, for whoever builds the boxes and seats round them ----------
+
+/** a box to bump into (world coordinates, x0 < x1 and so on); `cam: false` lets the camera through */
+export interface PropBox { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; cam?: boolean }
+
+/**
+ * The park bench in its own frame: you sit facing +z, its back is toward -z. These match street.sculta's bench as it
+ * comes out of street.glb (the seat slats' tops at 1.63, the backrest leaning from z -0.98 at the bottom to -1.42 at
+ * the top, the iron ends' back uprights up to 3.85), and the six-part avatar's sit pose (engine/avatar): the hips drop
+ * to the seat point with the thighs straight out, half a leg (0.5) thick either side of it, and the torso 1 deep.
+ */
+export const BENCH = {
+    /** half its length, end to end */
+    halfLen: 3.1,
+    /** how far the seat and legs reach in front of its centre, and the backrest and back legs behind it */
+    front: 1.05, back: 1.45,
+    /** the seat slats' tops */
+    seatTop: 1.63,
+    /** the backrest strip: from this far behind the centre back to `back`, from the ground up to `backTop` */
+    backFront: 0.95, backTop: 3.9,
+    /** the seat point is half a leg above the slats (so the thighs rest on them instead of through them)... */
+    thigh: 0.5,
+    /** ...and this far back from the centre, so the torso's back (0.5 behind the hips) meets the backrest */
+    sitBack: 0.45,
+    /** the model's turn against its frame (street.glb's bench already has its back toward -z) */
+    modelTurn: 0,
+} as const;
+
+/** turn a bench-frame offset (lx along its length, lz toward the way you face) by yaw about (x, z) */
+function benchAt(x: number, z: number, yaw: number, lx: number, lz: number): [number, number] {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    return [x + lx * c + lz * s, z - lx * s + lz * c];
+}
+
+/**
+ * The boxes round one rectangle of a prop's frame (lx0..lx1 along, lz0..lz1 across), turned by yaw about (x, z).
+ * On the quarter turns that's the one box; at any other angle the rectangle is cut into strips no wider than `cell`
+ * each way, each in its own box, so the boxes hug a slanted bench instead of filling the square round it.
+ */
+function turnedBoxes(x: number, z: number, yaw: number, lx0: number, lx1: number, lz0: number, lz1: number, y0: number, y1: number, cam: boolean | undefined, cell = 0.8): PropBox[] {
+    const quarter = Math.abs(Math.sin(2 * yaw)) < 1e-6;
+    const nx = quarter ? 1 : Math.max(1, Math.ceil((lx1 - lx0) / cell)), nz = quarter ? 1 : Math.max(1, Math.ceil((lz1 - lz0) / cell));
+    const out: PropBox[] = [];
+    for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
+        const ax = lx0 + (lx1 - lx0) * i / nx, bx = lx0 + (lx1 - lx0) * (i + 1) / nx;
+        const az = lz0 + (lz1 - lz0) * k / nz, bz = lz0 + (lz1 - lz0) * (k + 1) / nz;
+        let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+        for (const [lx, lz] of [[ax, az], [bx, az], [ax, bz], [bx, bz]] as const) {
+            const [wx, wz] = benchAt(x, z, yaw, lx, lz);
+            x0 = Math.min(x0, wx); x1 = Math.max(x1, wx); z0 = Math.min(z0, wz); z1 = Math.max(z1, wz);
+        }
+        // (rounded, so a quarter turn's box comes out exact instead of a hair off)
+        const r = (v: number) => Math.round(v * 1e6) / 1e6;
+        out.push({ x0: r(x0), y0, z0: r(z0), x1: r(x1), y1, z1: r(z1), ...(cam === undefined ? {} : { cam }) });
+    }
+    return out;
+}
+
+/** where you sit on a bench and the boxes you bump into */
+export interface BenchLayout { seat: { x: number; y: number; z: number; yaw: number }; boxes: PropBox[] }
+
+/**
+ * A bench at (x, y, z) that you face `yaw` on (0 = +z): the seat point, the seat block (as high as the slats, so you
+ * jump up onto it rather than step) and the backrest strip behind it, as tall as the iron ends (the camera sees
+ * through the slats). Any yaw: off the quarter turns the boxes follow the slant.
+ */
+export function benchLayout(x: number, z: number, yaw: number, y = 0): BenchLayout {
+    const B = BENCH, [sx, sz] = benchAt(x, z, yaw, 0, -B.sitBack);
+    return {
+        seat: { x: sx, y: y + B.seatTop + B.thigh, z: sz, yaw },
+        boxes: [
+            ...turnedBoxes(x, z, yaw, -B.halfLen, B.halfLen, -B.backFront, B.front, y, y + B.seatTop, undefined),
+            ...turnedBoxes(x, z, yaw, -B.halfLen, B.halfLen, -B.back, -B.backFront, y, y + B.backTop, false),
+        ],
+    };
+}
+
+/** the lamp post (street.glb): a flared base 0.8 across at the foot up to 1.5, then a thin post to the lantern at 9.4 */
+export const LAMP = { base: 0.72, baseTop: 1.5, post: 0.35, top: 9.4 } as const;
+
+/** the boxes round a lamp post at (x, y, z): its base (too tall to step onto), then the post up to the lantern */
+export function lampBoxes(x: number, z: number, y = 0): PropBox[] {
+    const L = LAMP;
+    return [
+        { x0: x - L.base, y0: y, z0: z - L.base, x1: x + L.base, y1: y + L.baseTop, z1: z + L.base },
+        { x0: x - L.post, y0: y + L.baseTop, z0: z - L.post, x1: x + L.post, y1: y + L.top, z1: z + L.post },
+    ];
+}
 
 /** a cone canopy in alternating stripes (vertex colours), apex up */
 function stripedCanopy(r: number, h: number, n: number, a: string, b: string): THREE.BufferGeometry {
@@ -79,16 +170,22 @@ export class Kit {
         if (have) return have;
         const geo = townMerged(file, nodes);
         if (!geo) return null;
-        const mat = townMaterial(townPiece(file, nodes[0]!)!.mat, (x) => x, this.lamp);
-        const p: Part = { geo: this.c.lib.own(geo), mat: mat === this.lamp ? mat : this.c.lib.own(mat), shadow, m: [], col: null };
+        const name = townPiece(file, nodes[0]!)!.mat;
+        // leaves and needles share the foliage look (foliage.ts): softer baked shade, normals leaning to the sky
+        const mat = name === 'leaf' || name === 'needle' ? this.foliage() : townMaterial(name, (x) => x, this.lamp);
+        const p: Part = { geo: this.c.lib.own(geo), mat: mat === this.lamp || mat === this.leafMat ? mat : this.c.lib.own(mat), shadow, m: [], col: null };
         this.parts.set('m:' + key, p);
         return p;
     }
 
+    private leafMat: THREE.Material | null = null;
+    /** the one foliage material every leafy part of this kit shares */
+    private foliage(): THREE.Material { return this.leafMat ??= this.c.lib.own(foliageMaterial()); }
+
     /** a round tree (green, or pink for a cherry) */
     tree(x: number, z: number, s: number, rnd: () => number, cherry = false, y = 0): void {
         const yaw = rnd() * 6.28;
-        const base = new THREE.Color().setHSL(cherry ? 0.94 + rnd() * 0.02 : 0.22 + rnd() * 0.08, cherry ? 0.72 : 0.68, cherry ? 0.72 : 0.33 + rnd() * 0.07);
+        const base = new THREE.Color().setHSL(cherry ? 0.94 + rnd() * 0.02 : 0.23 + rnd() * 0.07, cherry ? 0.72 : 0.64, cherry ? 0.73 : 0.35 + rnd() * 0.07);
         const spin = [rnd(), rnd(), rnd(), rnd()];
         this.prop({ kind: 'tree', x, y, z, s, yaw, base, spin });
     }
@@ -96,7 +193,7 @@ export class Kit {
     /** a pine */
     pine(x: number, z: number, s: number, rnd: () => number, y = 0): void {
         const yaw = rnd() * 6.28;
-        const base = new THREE.Color().setHSL(0.37 + rnd() * 0.04, 0.5, 0.24 + rnd() * 0.05);
+        const base = new THREE.Color().setHSL(0.37 + rnd() * 0.04, 0.48, 0.29 + rnd() * 0.05);
         this.prop({ kind: 'pine', x, y, z, s, yaw, base, spin: [] });
     }
 
@@ -105,14 +202,14 @@ export class Kit {
         this.prop({ kind: 'lamp', x, y, z, s: 1, yaw: 0, base: null, spin: [] });
     }
 
-    /** a park bench: wooden slats on cast-iron legs; you face `yaw` when you sit on it */
+    /** a park bench: wooden slats on cast-iron legs; you face `yaw` when you sit on it, its back behind you (looks only: benchLayout() gives its seat and boxes) */
     bench(x: number, z: number, yaw: number, y = 0): void {
         this.prop({ kind: 'bench', x, y, z, s: 1, yaw, base: null, spin: [] });
     }
 
     /** a round bush with a few blossoms on it */
     bush(x: number, z: number, s: number, flower: string | null, rnd: () => number, y = 0): void {
-        const yaw = rnd() * 6, base = new THREE.Color().setHSL(0.27, 0.6, 0.3 + rnd() * 0.06);
+        const yaw = rnd() * 6, base = new THREE.Color().setHSL(0.27, 0.58, 0.32 + rnd() * 0.06);
         this.prop({ kind: 'bush', x, y, z, s, yaw, base, spin: [] });
         if (!flower) return;
         const p = this.part('blossom', () => [new THREE.IcosahedronGeometry(1, 0), flatMat('#ffffff'), false]);
@@ -157,8 +254,9 @@ export class Kit {
             this.put(this.part('lampCap', () => [new THREE.ConeGeometry(1.05, 0.9, 6), black()]), x, y + 11.05, z, 0, 1, 1, 1);
         } else if (p.kind === 'bench') {
             const wood = this.part('benchSlat', () => [new THREE.BoxGeometry(6, 0.3, 0.55), flatMat('#a0683a')]);
-            for (const lz of [-0.65, 0, 0.65]) { const [px, pz] = this.at(x, z, yaw, 0, lz); this.put(wood, px, y + 1.6, pz, yaw, 1, 1, 1); }
-            for (const ly of [2.4, 3.2]) { const [px, pz] = this.at(x, z, yaw, 0, -1.05); this.put(wood, px, y + ly, pz, yaw, 1, 1, 0.7); }
+            // (the same shape as the model: slats topped at BENCH.seatTop, the backrest just behind the sitter's back)
+            for (const lz of [-0.65, 0, 0.65]) { const [px, pz] = this.at(x, z, yaw, 0, lz); this.put(wood, px, y + BENCH.seatTop - 0.15, pz, yaw, 1, 1, 1); }
+            for (const ly of [2.4, 3.2]) { const [px, pz] = this.at(x, z, yaw, 0, -1.15); this.put(wood, px, y + ly, pz, yaw, 1, 1, 0.7); }
             const leg = this.part('benchLeg', () => [new THREE.BoxGeometry(0.3, 1, 2.2), flatMat('#26272b')]);
             for (const lx of [-2.5, 2.5]) { const [px, pz] = this.at(x, z, yaw, lx, -0.1); this.put(leg, px, y + 0.75, pz, yaw, 1, 1.5, 1); }
         } else if (p.kind === 'bush') {
@@ -191,8 +289,8 @@ export class Kit {
         } else if (p.kind === 'bench') {
             const wood = this.modelP('benchWood', 'street', ['bench_wood']), iron = this.modelP('benchIron', 'street', ['bench_iron']);
             if (!wood || !iron) return false;
-            // (the model's back is toward its +z)
-            this.put(wood, x, y, z, yaw + Math.PI, 1, 1, 1); this.put(iron, x, y, z, yaw + Math.PI, 1, 1, 1);
+            // (street.glb's bench already has its back toward -z, behind someone facing yaw 0: see BENCH)
+            this.put(wood, x, y, z, yaw + BENCH.modelTurn, 1, 1, 1); this.put(iron, x, y, z, yaw + BENCH.modelTurn, 1, 1, 1);
         } else if (p.kind === 'bush') {
             const bush = this.modelP('bush', 'nature', ['bush']);
             if (!bush) return false;
@@ -218,9 +316,22 @@ export class Kit {
         this.flush();
     }
 
-    /** a trimmed hedge block, centred at (x, z), length along its yaw */
+    /**
+     * A clipped hedge piece, centred at (x, z), length along its yaw. A plain box until the models load, then the
+     * lumpy hedge block from festival.glb in the foliage look; each piece a slightly different green.
+     */
     hedge(x: number, z: number, len: number, yaw: number, h = 1.6, y = 0): void {
-        this.put(this.part('hedge', () => [new THREE.BoxGeometry(1, 1, 1), flatMat('#3f8f36')]), x, y + h / 2, z, yaw, len, h, 1.6);
+        const k = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453, v = k - Math.floor(k);   // a steady per-piece wobble (no seed used)
+        this.put(this.part('hedge', () => [new THREE.BoxGeometry(1, 1, 1), flatMat('#ffffff')]), x, y + h / 2, z, yaw, len, h, 1.6, this.tmp.setHSL(0.3 + v * 0.03, 0.62, 0.22 + v * 0.05));
+    }
+    private hedges: THREE.InstancedMesh | null = null;
+    /** swap the hedge boxes for the modelled block */
+    private upgradeHedges(): void {
+        const im = this.hedges, geo = im && festivalHedge();
+        if (!im || !geo) return;
+        im.geometry = this.c.lib.own(geo);
+        im.material = this.foliage();
+        this.hedges = null;
     }
 
     /** a red-and-white café umbrella over a round table */
@@ -256,6 +367,7 @@ export class Kit {
             this.c.addMesh(im);
             this.c.cull?.(im, farFor(key));
             if (!this.upgraded && SIMPLE.has(key)) this.simple.push(im);
+            if (key === 'hedge') { this.hedges = im; whenTownModels(() => this.upgradeHedges()); }
             p.m = []; p.col = null;
         }
         if (!this.upgraded && !this.waiting) { this.waiting = true; whenTownModels(() => this.upgrade()); }

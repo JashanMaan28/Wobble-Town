@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { CameraRig } from '../../engine/camera';
 import { World } from '../../engine/world';
+import { Body } from '../../engine/body';
 import type { Character } from '../../engine/character';
 import { TOWN_RENDER_DELAY_MS, TOWN_SAMPLE_MS, TOWN_SEND_MS } from '../../../shared/games';
 import type { MoveSample } from '../../../shared/townMove';
@@ -12,8 +13,11 @@ import type { Remote, Remotes } from '../remotes';
 import { Vehicles } from './index';
 import { parkEvent } from './vehicleNet';
 
-function fakeChar(name: string) {
-    const body = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true, set(x: number, y: number, z: number) { this.x = x; this.y = y; this.z = z; } };
+function fakeChar(name: string, world?: World) {
+    const body = world ? new Body(world) : {
+        x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true, support: null,
+        set(x: number, y: number, z: number) { this.x = x; this.y = y; this.z = z; }, depenetrate() { return false; },
+    };
     return {
         name, body, yaw: 0, netState: null as string | null, netSpeed: 0, emote: null, dead: false, seat: null, cfg: { user: name },
         av: { root: new THREE.Group(), body: new THREE.Group() }, data: {} as Record<string, unknown>,
@@ -23,11 +27,12 @@ function fakeChar(name: string) {
     };
 }
 
-function setup() {
+function setup(realBody = false) {
     const list = new Map<string, Remote>();
-    const me = fakeChar('Me');
+    const world = new World();
+    const me = fakeChar('Me', realBody ? world : undefined);
     const v = new Vehicles({
-        root: new THREE.Group(), world: new World(), rig: new CameraRig(),
+        root: new THREE.Group(), world, rig: new CameraRig(),
         remotes: { list, resend() {} } as unknown as Remotes,
         me: () => me as unknown as Character, engine: () => null, dayK: () => 1, confetti() {},
     });
@@ -37,7 +42,7 @@ function setup() {
         list.set(id, r);
         return r;
     };
-    return { v, me, list, remote };
+    return { v, me, list, remote, world };
 }
 
 /** a driver going along +x at 20 studs a second from (100, 39), in car `veh` */
@@ -152,5 +157,79 @@ describe('cars online', () => {
         expect(v.remoteHook.place(r, { ...pose, st: 'walk', veh: -1 }, true, 0.016)).toBe(false);
         expect(v.planes.flyingRemote('ab12cd34')).toBe(false);
         expect(r.ch.av.root.rotation.z).toBe(0);
+    });
+});
+
+describe('cars and people on foot', () => {
+    const DT = 1 / 60;
+    const inside = (world: World, b: Body) => world.oriented.some((o) => o.on && b.y < o.y1 - 0.05 && b.y + 5.3 > o.y0 + 0.05 && (() => {
+        const dx = b.x - o.x, dz = b.z - o.z, c = Math.cos(o.yaw), s = Math.sin(o.yaw), lx = c * dx - s * dz, lz = s * dx + c * dz;
+        return Math.abs(lx) < o.hx + 0.9 && Math.abs(lz) < o.hz + 0.9 && Math.hypot(Math.max(0, Math.abs(lx) - o.hx), Math.max(0, Math.abs(lz) - o.hz)) < 0.9;
+    })());
+
+    it('gives every town car colliders that follow it, and takes them away with the car', () => {
+        const { v, world } = setup(true);
+        expect(world.oriented.length).toBe(v.townCars.length * 2);
+        const car = v.townCars[0]!;
+        car.place({ x: 10, y: 0, z: 20, yaw: 0.5, speed: 0, steer: 0 });
+        v.fixedUpdate(DT);
+        expect(car.cc!.parts[0]!.x).toBeCloseTo(10, 5);
+        expect(car.cc!.parts[0]!.yaw).toBe(0.5);
+        expect(v.spawnCar('#43a047')).not.toBeNull();
+        expect(world.oriented.length).toBe((v.townCars.length + 1) * 2);
+        v.dispose();
+        expect(world.oriented.length).toBe(0);
+    });
+
+    it('pushes me out of a car that is put down on top of me (a park event, a newcomer\'s car list)', () => {
+        const { v, me, world } = setup(true);
+        me.place(40, 0, 40);
+        v.townCars[1]!.place({ x: 40.5, y: 0, z: 39, yaw: 0.3, speed: 0, steer: 0 });
+        v.fixedUpdate(DT);
+        expect(inside(world, me.body as Body)).toBe(false);
+        expect(me.y).toBe(0);
+    });
+
+    it('carries me on the roof of a car someone else drives, and I stay on it', () => {
+        const { v, me, remote } = setup(true);
+        const r = remote('ab12cd34', 1, 'Rita'), car = v.townCars[0]!, b = me.body as Body;
+        const bs = driveBatches(0, 30);
+        const t0 = 10_000;
+        let k = 0, onAt = -1;
+        for (let t = t0; t < t0 + 30 * TOWN_SEND_MS; t += 1000 / 60) {
+            while (k < bs.length && t0 + k * TOWN_SEND_MS <= t) r.buf.push(bs[k++]!, t);
+            b.step(DT, 0, 0, false);
+            v.fixedUpdate(DT);
+            // hop up once its colliders have caught up with where it's drawn
+            if (onAt < 0 && car.netDriver === r) { onAt = car.body.x; me.place(car.body.x, 5.4, car.body.z); }
+            v.frame(t, DT, 1);
+        }
+        expect(onAt).toBeGreaterThan(0);
+        expect(car.body.x - onAt).toBeGreaterThan(20);
+        expect(me.y).toBeCloseTo(5.4, 3);
+        expect(Math.abs(me.x - car.body.x)).toBeLessThan(2);
+    });
+
+    it('steps me out of the other door, or onto the roof, when the car is boxed in', () => {
+        const { v, me, world } = setup(true);
+        const car = v.townCars[0]!;
+        car.place({ x: 0, y: 0, z: 0, yaw: 0, speed: 0, steer: 0 });
+        v.fixedUpdate(DT);
+        world.solid(3.6, 0, -30, 8, 10, 30, null);   // a wall along the driver's side
+        car.drivePrompt.act();
+        expect(v.myCar).toBe(car);
+        v.freeMe();
+        expect(me.x).toBeCloseTo(-5, 5);
+        expect(inside(world, me.body as Body)).toBe(false);
+        // walls on both sides, and in front and behind: on the roof, standing on it
+        world.solid(-8, 0, -30, -3.6, 10, 30, null); world.solid(-8, 0, 7, 8, 10, 12, null); world.solid(-8, 0, -12, 8, 10, -7, null);
+        car.drivePrompt.act();
+        v.freeMe();
+        expect(me.y).toBeCloseTo(5.4, 5);
+        for (let i = 0; i < 20; i++) { (me.body as Body).step(DT, 0, 0, false); v.fixedUpdate(DT); }
+        expect(me.y).toBeCloseTo(5.4, 5);
+        expect((me.body as Body).support).toBe(car.cc!.parts[1]);
+        // and the Drive prompt still reaches me up there
+        expect(v.nearPrompt(me as unknown as Character, 1e9)?.p.text).toBe('Drive');
     });
 });

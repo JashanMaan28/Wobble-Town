@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { Body } from './body';
 import { HGT, WALK } from './constants';
 import { angLerp, lerp } from './math';
-import { animateAvatar, type AnimState, type Emote } from './avatar/animate';
+import { animateAvatar, STRIDE_RATE, type AnimState, type Emote } from './avatar/animate';
 import { poseHeld } from './avatar/held';
 import { buildAvatar, disposeAvatar, type AvatarMesh } from './avatar/build';
 import { TALL_HATS, type AvatarConfig } from './avatar/items';
@@ -263,7 +263,7 @@ export class Character {
         }
         this.state = st;
         if (st === 'walk' || st === 'swim' || st === 'climb') {
-            this.phase += hs * dt * 0.62;
+            this.phase += hs * dt * STRIDE_RATE;
             const s = Math.floor(this.phase / Math.PI);
             if (s !== this.lastStep) { this.lastStep = s; this.hooks.step?.(this); }
         }

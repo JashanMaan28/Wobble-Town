@@ -22,10 +22,11 @@ export function PeopleBox() {
     const status = useStore(sessionStore, (s) => s.status);
     const av = useStore(profileStore, (s) => s.avatar);
     const social = useStore(socialStore, (s) => s);
-    if (!show || touch || status !== 'on') return null;
+    // with nobody else online it stays out of the way: the online pill already says it's just you
+    if (!show || touch || status !== 'on' || !players.length) return null;
     const inParty = (id: string) => !!party && party.members.length > 1 && party.members.includes(id);
     const sorted = [...players].sort((a, b) => Number(inParty(b.id)) - Number(inParty(a.id)) || Number(isFriendUser(social, b.user)) - Number(isFriendUser(social, a.user)) || a.name.localeCompare(b.name));
-    const shown = sorted.slice(0, 7);
+    const shown = sorted.slice(0, 6);
     const lead = (id: string | null) => !!id && party?.leader === id && party.members.length > 1;
     return (
         <button type="button" id="players" className="wt-people" onClick={() => ui.openMenu('people')} title="People (Tab hides this)">
@@ -47,10 +48,7 @@ export function PeopleBox() {
                     </span>
                 );
             })}
-            <span className="wt-players__foot">
-                <span className="wk-tag wk-tag--leaf">{players.length + 1} online</span>
-                {sorted.length > shown.length && <span className="wt-players__more">+{sorted.length - shown.length} more</span>}
-            </span>
+            {sorted.length > shown.length && <span className="wt-players__foot"><span className="wt-players__more">+{sorted.length - shown.length} more · see everyone</span></span>}
         </button>
     );
 }

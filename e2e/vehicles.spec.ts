@@ -30,6 +30,7 @@ async function open(browser: Browser, opts: BrowserContextOptions = {}, online =
     page.on('console', (m) => { if (m.type() === 'error' && !/WebGL|GPU|favicon/i.test(m.text())) errors.push('console: ' + m.text()); });
     (page as unknown as { errors: string[] }).errors = errors;
     await page.addInitScript(COUNT_SENDS);
+    if (!online) await page.routeWebSocket('**/ws', socket => socket.close());
     await page.goto('/?autoplay');
     await page.waitForFunction((online) => { const w = (window as any).__wt; return !!w && w.engine.frames > 10 && (!online || w.net.status === 'on'); }, online, { timeout: 30_000 });
     await page.waitForLoadState('networkidle');
@@ -53,16 +54,15 @@ test('drive a parked car, honk, get out; spawn a car; fly the plane', async ({ b
     const page = await open(browser, {}, false);
     await page.evaluate(() => { const w = (window as any).__wt; w.honks = 0; const s = w.engine.sound, h = s.horn.bind(s); s.horn = () => { w.honks++; h(); }; });
 
-    // the parking lot: the three parked cars, where the old game had them
     const cars = await page.evaluate(() => (window as any).__wt.town.vehicles.townCars.map((c: any) => [c.color, c.body.x, c.body.z]));
-    expect(cars).toEqual([['#e53935', 100, 39], ['#1e88e5', 140, 93], ['#fdd835', 160, 39]]);
+    expect(cars).toEqual([['#e53935', 127, 35], ['#1e88e5', -63, 225], ['#fdd835', 127, 225]]);
     await page.evaluate(() => (window as any).__wt.town.teleport(130, 0.5, 66, 0));
     await look(page, Math.PI * 0.82, 0.42, 60);
     await page.waitForTimeout(900);
     await shot(page, 'parked-cars');
 
     // walk up to the red car: the prompt says Drive; E gets in
-    await page.evaluate(() => (window as any).__wt.town.teleport(100, 0.5, 32, 0));
+    await page.evaluate(() => (window as any).__wt.town.teleport(132, 0.5, 35, 0));
     await expect.poll(() => prompt(page)).toEqual(['Drive', 'Car']);
     await page.keyboard.press('KeyE');
     await expect.poll(() => kind(page)).toBe('car');
@@ -77,7 +77,14 @@ test('drive a parked car, honk, get out; spawn a car; fly the plane', async ({ b
     expect(Math.abs(c1.speed)).toBeGreaterThan(10);
     const m1 = await me(page);
     expect(Math.hypot(m1.x - c1.x, m1.z - c1.z)).toBeLessThan(3);   // I'm in it
-    await hold(page, ['KeyW', 'KeyD'], 900);
+    await page.keyboard.down('KeyW');
+    await page.keyboard.down('KeyD');
+    await page.waitForFunction(start => {
+        const car = (window as any).__wt.town.vehicles.townCars[0].body;
+        return car.yaw < start.yaw - 0.3 && car.x > start.x + 2;
+    }, c1, { timeout: 5000 });
+    await page.keyboard.up('KeyD');
+    await page.keyboard.up('KeyW');
     const c2 = await carAt(page, 0);
     expect(c2.yaw - c1.yaw).toBeLessThan(-0.3);
     expect(c2.x).toBeGreaterThan(c1.x + 2);
@@ -120,7 +127,7 @@ test('drive a parked car, honk, get out; spawn a car; fly the plane', async ({ b
     expect(await page.evaluate(() => (window as any).__wt.town.vehicles.cars.length)).toBe(4);
 
     // the plane: walk up to it at the airfield, E to fly
-    await page.evaluate(() => (window as any).__wt.town.teleport(-205, 0.5, -132, Math.PI));
+    await page.evaluate(() => (window as any).__wt.town.teleport(244, 0.5, 246, Math.PI));
     await expect.poll(() => prompt(page)).toEqual(['Fly', 'Plane']);
     await look(page, -0.6, 0.3, 30);
     await page.waitForTimeout(500);
@@ -133,7 +140,7 @@ test('drive a parked car, honk, get out; spawn a car; fly the plane', async ({ b
     await page.keyboard.press('KeyE');
     await expect.poll(() => kind(page)).toBe(null);
     // fly: full throttle down the runway, Space to lift off, then up and away
-    await page.evaluate(() => (window as any).__wt.town.teleport(-205, 0.5, -132, Math.PI));
+    await page.evaluate(() => (window as any).__wt.town.teleport(244, 0.5, 246, Math.PI));
     await expect.poll(() => prompt(page)).toEqual(['Fly', 'Plane']);
     await page.keyboard.press('KeyE');
     await expect.poll(() => kind(page)).toBe('plane');

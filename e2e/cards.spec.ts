@@ -10,6 +10,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { newPage, TEN_MINUTES, type PageOpts } from './harness/clock';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { CSY, SEATS } from '../src/client/games/cards/consts';
 
 const SHOTS = process.env.CARDS_SHOTS ?? '';
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
@@ -55,7 +56,8 @@ test('town: the Bluff chairs open Wobble Bluff and seat you in the chair you pic
     test.setTimeout(90_000);
     const a = await open(browser);
     // walk up to the teal chair (east side)
-    await a.evaluate(() => (window as any).__wt.town.teleport(163.5, 0.5, -35, -Math.PI / 2));
+    const teal = SEATS[1]!;
+    await a.evaluate(({ seat, floor }) => (window as any).__wt.town.teleport(seat.x + 2.9, floor, seat.z + 2, seat.yaw), { seat: teal, floor: CSY });
     await a.waitForTimeout(600);
     await expect(a.locator('.wt-prompt .obj')).toHaveText('Wobble Bluff');
     await expect(a.locator('.wt-prompt')).toContainText('Sit & play');
@@ -65,7 +67,7 @@ test('town: the Bluff chairs open Wobble Bluff and seat you in the chair you pic
     await a.locator('#lbSolo').click();
     await expect.poll(() => phase(a), { timeout: 20_000 }).toBe('playing');
     expect(await mySeat(a)).toBe(1);
-    expect(await a.evaluate(() => { const w = (window as any).__wt; return !!w.town.me.seat && Math.abs(w.town.me.x - 160.6) < 0.1 && Math.abs(w.town.me.z + 37) < 0.1; })).toBe(true);
+    expect(await a.evaluate((seat) => { const { me } = (window as any).__wt.town; return !!me.seat && Math.abs(me.x - seat.x) < 0.1 && Math.abs(me.z - seat.z) < 0.1; }, teal)).toBe(true);
     await expect(a.locator('.cards-dock')).toBeVisible();
     await expect.poll(() => tablePh(a), { timeout: 10_000 }).toBe('turn');
     await a.waitForTimeout(1500);

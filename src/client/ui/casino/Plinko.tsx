@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { useApp } from '../app';
 import { Button } from '../kit/Button';
+import { Icon } from '../../icons/Icon';
 import { Seg } from '../kit/Choice';
 import { closeCasino } from '../../state/casino';
 import { addWin, fmtC, plinkoDrop, creditStore } from '../../state/credits';
@@ -20,7 +21,8 @@ const MAX_BALLS = 40;
 
 interface Ball { d: Drop; bet: number; t: number; paid: boolean; hue: number }
 
-const binCol = (m: number): string => (m >= 10 ? '#ff3b5c' : m >= 2 ? '#ff9a3c' : m >= 1 ? '#ffd24a' : '#5fd0ff');
+/** a bin's colour (the Afterglow palette): watermelon pays big, periwinkle pays well, mint pays it back, dim pays less */
+const binCol = (m: number): string => (m >= 10 ? '#ff6485' : m >= 2 ? '#978aff' : m >= 1 ? '#75f6c3' : '#323a6c');
 
 /** where a ball is, `t` rows in (it hits peg row r at t = r, and the bins at t = ROWS + 1) */
 function ballAt(path: number[], t: number): [number, number] {
@@ -65,7 +67,7 @@ export function Plinko({ i }: { i: number }) {
         const r = await plinkoDrop(risk, b, n);
         asking.current = false;
         if (typeof r === 'string') { want.current = 0; toast(r, 2200); return; }
-        for (const d of r) balls.current.push({ d: { ...d, mult: BINS[risk][d.bin]! }, bet: b, t: -1, paid: false, hue: Math.random() * 60 + 290 });
+        for (const d of r) balls.current.push({ d: { ...d, mult: BINS[risk][d.bin]! }, bet: b, t: -1, paid: false, hue: [158, 248, 348][Math.floor(Math.random() * 3)]! });
         casinoSound(S, 'chip');
         setFlying(balls.current.length);
         void send();
@@ -89,7 +91,7 @@ export function Plinko({ i }: { i: number }) {
             const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
             g.clearRect(0, 0, W, H);
             // pegs
-            g.fillStyle = '#fff6e0';
+            g.fillStyle = 'rgba(214, 210, 255, 0.85)';
             for (let r = 0; r < ROWS; r++) for (let j = 0; j <= r + 2; j++) {
                 g.beginPath(); g.arc(W / 2 + (j - (r + 2) / 2) * GAP, TOP + r * DY, 4.2, 0, Math.PI * 2); g.fill();
             }
@@ -104,7 +106,7 @@ export function Plinko({ i }: { i: number }) {
                 const bw = GAP - 4, by = BIN_Y + 4 - k * 6;
                 g.beginPath(); g.roundRect(x - bw / 2, by, bw, 30, 6); g.fill();
                 g.restore();
-                g.fillStyle = '#1d2350'; g.font = `${m >= 100 ? 11 : 13}px "Lilita One", "Segoe UI", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+                g.fillStyle = m >= 1 ? '#10142e' : '#c6c9ef'; g.font = `${m >= 100 ? 11 : 13}px "Lilita One", "Segoe UI", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
                 g.fillText(`${m}×`, x, BIN_Y + 19 - k * 6);
             });
             // balls
@@ -123,7 +125,7 @@ export function Plinko({ i }: { i: number }) {
                 if (b.t < ROWS + 1.6) keep.push(b);
                 const [x, y] = ballAt(b.d.path, b.t);
                 g.save(); g.globalAlpha = b.t > ROWS + 1 ? Math.max(0, 1 - (b.t - ROWS - 1) / 0.6) : 1;
-                g.fillStyle = `hsl(${b.hue} 100% 66%)`; g.shadowColor = g.fillStyle; g.shadowBlur = 14;
+                g.fillStyle = `hsl(${b.hue} 100% 74%)`; g.shadowColor = g.fillStyle; g.shadowBlur = 14;
                 g.beginPath(); g.arc(x, y, 7.5, 0, Math.PI * 2); g.fill();
                 g.restore();
             }
@@ -147,11 +149,11 @@ export function Plinko({ i }: { i: number }) {
     const max = Math.max(1, Math.min(PLINKO_MAX, cents));
     return (
         <div className="wk wk-dialog czm-back" onPointerDown={(e) => { if (e.target === e.currentTarget) closeCasino(); }}>
-            <div className="czm czm--plinko" role="dialog" aria-modal="true" aria-label="Wobble Plinko" style={{ '--czm-c': '#ff4fd8' } as React.CSSProperties}>
+            <div className="czm czm--plinko" role="dialog" aria-modal="true" aria-label="Wobble Plinko" style={{ '--czm-c': '#978aff' } as React.CSSProperties}>
                 <header className="czm__head">
-                    <h2 className="czm__title">PLINKO</h2>
+                    <h2 className="czm__title">Plinko</h2>
                     <Wallet className="czm__wallet" />
-                    <Button size="sm" square tone="paper" onClick={closeCasino} aria-label="Close" title="Close (Esc)" className="czm__x">✕</Button>
+                    <Button size="sm" square tone="paper" onClick={closeCasino} aria-label="Close" title="Close (Esc)" className="czm__x"><Icon name="close" /></Button>
                 </header>
                 <div className="czm-plinko">
                     <canvas ref={canvas} className="czm-plinko__board" style={{ aspectRatio: `${W} / ${H}` }} aria-label="The Plinko board" />
@@ -167,7 +169,7 @@ export function Plinko({ i }: { i: number }) {
                         {flying > 0 && <span className="czm__hint">Risk changes once the balls land</span>}
                     </div>
                     <BetBox value={bet} onChange={setBet} max={max} chips={[1, 10, 100, 500, 2500, 10000]} compact />
-                    <Button tone="berry" size="xl" wide disabled={bet <= 0 || bet > cents || flying >= MAX_BALLS} onClick={() => dropOne()} keyHint="Space">DROP {fmtC(bet)}</Button>
+                    <Button tone="leaf" size="xl" wide disabled={bet <= 0 || bet > cents || flying >= MAX_BALLS} onClick={() => dropOne()} keyHint="Space">Drop {fmtC(bet)}</Button>
                 </div>
             </div>
         </div>

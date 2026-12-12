@@ -6,6 +6,7 @@ import { lerp, angLerp } from '../../engine/math';
 import type { Solid, World } from '../../engine/world';
 import type { Remote } from '../remotes';
 import { CAR, carSettled, stepCar, type CarBody } from './carPhysics';
+import { boundsShape, placeColliders, TOWN_CAR_SHAPE, type CarBox, type CarColliders } from './carCollision';
 import { kartSeat, type CarMesh, type VehicleParts } from './models';
 import { PASSENGER_SEATS, seatWorld, SIT_DROP, type SeatClaim } from './seats';
 import type { CarPose } from './vehicleNet';
@@ -22,6 +23,8 @@ export class Car {
     private spin = 0;
     /** parked and still: no physics until something moves it */
     settled = false;
+    /** what makes it solid to people on foot (the Vehicles hub makes and moves them) */
+    cc: CarColliders | null = null;
 
     /** another player who drives it right now: it goes where their movement says */
     netDriver: Remote | null = null;
@@ -74,6 +77,8 @@ export class Car {
         b.x = p.x; b.y = p.y; b.z = p.z; b.yaw = p.yaw; b.speed = p.speed; b.steer = p.steer; b.gy = undefined;
         this.settled = false;
         this.snap();
+        // a jump, not a drive: its colliders go straight there (nobody standing on it is carried)
+        if (this.cc) placeColliders(this.cc, b);
     }
 
     pose(out: CarPose): CarPose {
@@ -104,12 +109,24 @@ export class Car {
         return n;
     }
 
-    /** one fixed step: th/st are the driver's stick (0 when nobody drives here); true = a hard hit */
-    step(dt: number, th: number, st: number, world: World, scratch: Solid[]): boolean {
+    /** its collision boxes: the town car's, or a kart model's size once it has loaded */
+    shape(): readonly CarBox[] {
+        const id = this.mesh.model;
+        if (!id) return TOWN_CAR_SHAPE;
+        const r = this.mesh.root, p = r.position.clone(), q = r.quaternion.clone();
+        r.position.set(0, 0, 0); r.quaternion.identity(); r.updateMatrixWorld(true);
+        const b = new THREE.Box3().setFromObject(r);
+        r.position.copy(p); r.quaternion.copy(q); r.updateMatrixWorld(true);
+        if (b.isEmpty()) return TOWN_CAR_SHAPE;
+        return boundsShape(b.min.x, b.max.x, b.min.z, b.max.z, b.max.y, kartSeat(id).y);
+    }
+
+    /** one fixed step: th/st are the driver's stick (0 when nobody drives here); true = a hard hit. hitCars: bump into the other cars (for the car I drive) */
+    step(dt: number, th: number, st: number, world: World, scratch: Solid[], hitCars = false): boolean {
         const b = this.body;
         this.prevX = b.x; this.prevY = b.y; this.prevZ = b.z; this.prevYaw = b.yaw;
         if (this.settled && !th && !st) return false;
-        const hard = stepCar(b, dt, th, st, world, scratch);
+        const hard = stepCar(b, dt, th, st, world, scratch, hitCars ? this : undefined);
         this.settled = !th && !st && carSettled(b);
         return hard;
     }

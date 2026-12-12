@@ -1,0 +1,46 @@
+# The plaza's seaside festival: garland posts with a hanging paper lantern, bunting pennants and festoon bulbs for the
+# strings between them, barrel planters, lamp-post banners and a clipped hedge block. Exports to public/town/festival.glb
+# (src/client/town/festival.ts loads it). Z up, studs. Every node stands on its own origin:
+#   post_*       origin at the foot of the pole; the lantern arm reaches out along +x
+#   pennant      origin at the middle of its top edge (where it hangs on the string); it hangs down, flat in x-z
+#   bulb_*       origin where the bulb hangs on the string
+#   planter_*    origin at the middle of the barrel's foot
+#   banner_*     origin on the lamp post's axis at the ground; the banner hangs out along +x
+#   hedge        a 4 x 1.6 x 1.1 block, centred (the town scales it to each hedge piece)
+# Material names are looked up by the town (festival.ts): inkteal, cream, tangerine, gold, ink and glow share the
+# fountain's glazes; lantern, pennant, banner, rope, soil and leaf are the festival's own.
+units("m")
+
+# ---------- the garland post ----------
+post_base = revolve([(0,0),(0.58,0),(0.58,0.22),(0.46,0.32),(0.4,0.82),(0.3,0.95),(0.3,1.05),(0,1.05)], segs=12) | flat() | mat("inkteal", color=(0.07,0.35,0.42), roughness=0.3)
+post_pole = cyl(0.17, 7.0, segs=10) | align_z0(1.0) | smooth(50) | mat("cream", color=(0.96,0.89,0.78), roughness=0.55)
+post_stripe = tube([(0.175*cos(i*1.05), 0.175*sin(i*1.05), 1.25 + i*0.25) for i in range(24)], r=0.07) | smooth(60) | mat("tangerine", color=(1,0.54,0.17), roughness=0.4)
+post_rope = union([torus(0.21, 0.055, segs=8, rings=4) | move(0,0,1.12+0.11*k) for k in range(3)]) | smooth(60) | mat("rope", color=(0.85,0.72,0.52), roughness=0.9)
+post_gold = union([torus(0.2, 0.06, segs=8, rings=4) | move(0,0,7.98), sphere(0.27, segs=10, rings=6) | move(0,0,8.28), cone(0.11, 0.0, 0.45, segs=8) | align_z0(8.48), torus(0.22, 0.05, segs=8, rings=4) | move(0,0,7.45)]) | smooth(50) | mat("gold", color=(0.95,0.75,0.32), metallic=0.9, roughness=0.3)
+post_arm = union([tube([(0.1,0,7.05),(0.75,0,7.05),(1.12,0,6.92)], r=0.06), tube([(0.12,0,6.35),(0.45,0,6.7),(0.75,0,7.02)], r=0.045), tube([(1.12,0,6.95),(1.12,0,6.5)], r=0.03)]) | smooth(50) | mat("ink", color=(0.09,0.11,0.14), roughness=0.3)
+
+# ---------- the paper lantern on the post's arm ----------
+lantern_paper = revolve([(0,5.3),(0.3,5.33),(0.48,5.52),(0.56,5.85),(0.48,6.18),(0.3,6.37),(0,6.4)], segs=10) | flat() | move(1.12,0,0) | mat("lantern", color=(1,0.7,0.42), emissive=(1,0.55,0.2))
+lantern_ink = union([cyl(0.3, 0.14, segs=10) | align_z0(6.36), cyl(0.3, 0.12, segs=10) | align_z0(5.2), cone(0.09, 0.02, 0.5, segs=6) | align_z0(4.72)]) | move(1.12,0,0) | flat() | mat("ink")
+
+# ---------- bunting and festoon bulbs (the strings themselves are drawn by the town) ----------
+pennant = union([extrude2d([(-0.62,0),(0.62,0),(0.08,-1.32),(0,-1.42),(-0.08,-1.32)], -0.03, 0.03) | rot(90,0,0), cyl(0.06, 1.3, segs=6, axis=x)]) | flat() | mat("pennant", color=(1,1,1), roughness=0.7, double_sided=true)
+bulb_glass = revolve([(0,-0.46),(0.11,-0.44),(0.19,-0.34),(0.18,-0.24),(0.1,-0.15),(0,-0.14)], segs=8) | smooth(60) | mat("glow", color=(1,0.93,0.75), emissive=(1,0.85,0.5))
+bulb_socket = cyl(0.075, 0.16, segs=8) | align_z0(-0.16) | flat() | mat("ink")
+
+# ---------- a barrel planter: painted staves, two tangerine hoops, a rope rim, soil for the flowers ----------
+planter_body = revolve([(0,0),(1.02,0),(1.17,0.35),(1.24,0.72),(1.18,1.08),(1.06,1.42),(0.94,1.42),(0.94,1.18),(0,1.18)], segs=14) | flat() | mat("inkteal")
+planter_band = union([torus(1.2, 0.075, segs=14, rings=4) | move(0,0,0.36), torus(1.2, 0.075, segs=14, rings=4) | move(0,0,1.06)]) | flat() | mat("tangerine")
+planter_rim = torus(1.0, 0.1, segs=16, rings=5) | move(0,0,1.44) | smooth(60) | mat("rope")
+planter_soil = cyl(0.96, 0.12, segs=14) | align_z0(1.16) | flat() | mat("soil", color=(0.3,0.2,0.13), roughness=1)
+
+# ---------- a lamp-post banner: two gold arms and a swallowtail flag with a cream sun and a wave stripe ----------
+banner_arm = union([tube([(0.1,0,8.15),(1.95,0,8.15)], r=0.055), tube([(0.1,0,5.25),(1.95,0,5.25)], r=0.045), sphere(0.11, segs=8, rings=6) | move(2.0,0,8.15), sphere(0.09, segs=8, rings=6) | move(2.0,0,5.25)]) | smooth(50) | mat("gold")
+banner_cloth = extrude2d([(0.32,8.05),(1.82,8.05),(1.82,5.0),(1.07,5.55),(0.32,5.0)], -0.035, 0.035) | rot(90,0,0) | flat() | mat("banner", color=(1,1,1), roughness=0.75, double_sided=true)
+banner_emblem = union([cyl(0.36, 0.1, segs=14, axis=y) | move(1.07,0,7.15), box(1.5, 0.1, 0.17) | move(1.07,0,6.25), box(1.5, 0.1, 0.09) | move(1.07,0,5.98)]) | flat() | mat("cream")
+
+# ---------- a clipped hedge block: lumpy top, flat ends so the pieces butt together ----------
+_hcore = box(4.0, 1.5, 0.8) | move(0,0,-0.12)
+_hl = [sphere(0.52, segs=10, rings=7) | move(-1.65+0.66*i, 0.34*(1-2*(i%2)), 0.2) for i in range(6)]
+_hr = [sphere(0.48, segs=10, rings=7) | move(-1.32+0.66*i, -0.34*(1-2*(i%2)), 0.24) for i in range(5)]
+hedge = union([_hcore, union(_hl), union(_hr)]) | remesh(0.14) | intersect(box(4.0, 1.7, 1.6)) | decimate(0.11) | smooth(70) | vcolor(low=(0.62,0.62,0.62), high=(1,1,1), axis=z, ao=0.4) | mat("leaf", color=(1,1,1), roughness=0.85)

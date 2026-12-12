@@ -12,6 +12,8 @@ import { SubScreen } from './SubScreen';
 const KEYS: [string, ReactNode][] = [
     ['Move', <><Key>W</Key><Key>A</Key><Key>S</Key><Key>D</Key></>],
     ['Jump', <><Key>Space</Key> hold to keep jumping</>],
+    ['Skip chain', 'Tap jump as you land while running. The third hop goes farthest.'],
+    ['Festival Dash', <><Key>R</Key> retry · <Key>X</Key> quit</>],
     ['Sprint', <>hold <Key>Shift</Key></>],
     ['Turn camera', <>right-drag · <Key>←</Key><Key>→</Key></>],
     ['Zoom', <>wheel · <Key>I</Key><Key>O</Key></>],
@@ -30,14 +32,16 @@ const TOUCH: [string, string][] = [
     ['Move', 'Drag your left thumb on the left side'],
     ['Look around', 'Drag anywhere else · pinch to zoom'],
     ['Jump', 'The big arrow button'],
+    ['Skip chain', 'Tap the arrow again on each landing while running'],
     ['Use, sit, play', 'The hand button, or tap the prompt'],
     ['Sprint', 'The run button'],
     ['Chat', 'The chat button at the top'],
     ['Pause', 'The menu button at the top'],
-    ['Games and Locker', 'The big buttons at the side'],
+    ['Games and Locker', 'Open the pause menu'],
 ];
 
 const PLACES: [IconName, 'sun' | 'sky' | 'leaf' | 'berry' | 'grape' | 'tang', string][] = [
+    ['flag', 'tang', 'Festival Dash: find the arch on the northeast edge of the plaza. Choose Race and follow the orange gates to beat your best time.'],
     ['store', 'berry', 'The shops on the pink promenade (walk in through the doors)'], ['joystick', 'grape', 'The Pixel Arcade, and the Soccer Arcade by the courts'], ['flag', 'sky', 'The race track'],
     ['tree', 'leaf', 'The plaza, the fountain and the gardens'], ['house', 'sky', 'The Community Center, the domed hall in the middle of the shops: vote on ideas, read the news'], ['fire', 'tang', 'The obby, west of the plaza'], ['plane', 'sun', 'The airfield, east of the plaza'],
 ];

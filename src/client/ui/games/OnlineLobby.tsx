@@ -13,10 +13,11 @@ import type { MinigameDef, OptionDef } from '../../games/types';
 import { useApp } from '../app';
 import { socialStore, isFriendUser } from '../social/friends';
 import { leaveLobby, myCfg, saveChoice } from '../flow';
-import { Button, Head, Icon, Panel, Tag, cx } from '../kit';
+import { Button, Head, Icon, Tag, cx } from '../kit';
 import { Controls, useEnter } from './bits';
-import { LobbyFrame, Options } from './LobbyFrame';
-import { gameShort, gameTone } from './meta';
+import { LobbyFrame, Options, Section } from './LobbyFrame';
+import { Ticket } from './Ticket';
+import { plural } from '../common/text';
 import { Chat } from '../chat/Chat';
 
 /** everyone ready for this long, then the host's game starts the match */
@@ -42,7 +43,7 @@ function Link({ id, state }: { id: PlayerId; state: LinkState | undefined }) {
     const text = state === 'connecting' ? 'connecting' : `${state === 'relay' ? 'relay' : 'direct'}${ping ? ` · ${Math.round(ping)} ms` : ''}`;
     return (
         <span className={cx('link', q)} title={state === 'relay' ? 'Your games talk through the server (a bit slower)' : state === 'direct' ? 'Connected directly' : 'Connecting…'}>
-            <Icon name={q === 'good' ? 'signal' : q === 'meh' ? 'signalMid' : 'signalLow'} tone={q === 'good' ? 'leaf' : q === 'meh' ? 'sun' : 'tang'} />{text}
+            <Icon name={q === 'good' ? 'signal' : q === 'meh' ? 'signalMid' : 'signalLow'} />{text}
         </span>
     );
 }
@@ -64,7 +65,7 @@ function Member({ id, r, def, wait }: { id: PlayerId; r: RoomView; def: Minigame
             <Head av={net.avatarOf(id)} size={96} className="mpchip__head" />
             <span className="mpn">
                 <span className="mpchip__name">
-                    {id === r.host && <span className="crown" title="Host" aria-label="Host"><Icon name="crown" tone="sun" /></span>}
+                    {id === r.host && <span className="crown" title="Host" aria-label="Host"><Icon name="crown" /></span>}
                     <b>{name}{me ? ' (you)' : ''}</b>
                 </span>
                 <span className="mpchip__marks">
@@ -147,43 +148,45 @@ export function OnlineLobby({ def }: { def: MinigameDef }) {
 
     const max = def.info.maxPlayers;
     const empty = Math.max(0, max - r.members.length - r.waiting.length);
-    const status = watching ? <><Icon name="watch" tone="sky" /> You're watching this room.</>
-        : waiting ? <><Icon name="hourglass" tone="sun" /> A match is on right now. You'll be in the next one.</>
-        : !lobby ? <><Icon name="games" tone="berry" /> The match is on.</>
-        : isHost ? <><Icon name="crown" tone="sun" /> You're the host: pick the settings, then start. Bots fill the empty seats.</>
+    const status = watching ? <><Icon name="watch" /> You're watching this room.</>
+        : waiting ? <><Icon name="hourglass" /> A match is on right now. You'll be in the next one.</>
+        : !lobby ? <><Icon name="games" /> The match is on.</>
+        : isHost ? <><Icon name="crown" /> You're the host: pick the settings, then start. Bots fill the empty seats.</>
         : <>Waiting for <b>{hostName}</b> to start · the settings are theirs</>;
     const foot = member && lobby ? (
         <div id="xRdy" className={cx(allReady && 'go')}>
             <span className="xrdy__say">{r.members.length < 2 ? 'Waiting for more players · the host can start any time'
                 : allReady ? <>Everyone's ready · starting in <b>{secs}</b></>
                 : <><b>{readyIds.length}/{r.members.length}</b> ready · it starts by itself when everyone is</>}</span>
-            <Button id="xRdyB" tone={amReady ? 'paper' : 'leaf'} size="xl" icon={amReady ? <Icon name="check" tone="leaf" /> : undefined} keyHint="R" on={amReady} onClick={toggleReady} aria-pressed={amReady}>{amReady ? 'Ready!' : 'Ready'}</Button>
-            {isHost && <Button id="lbStart" tone="sun" size="xl" icon="play" keyHint="Enter" onClick={start}>Start</Button>}
+            <Button id="xRdyB" tone={amReady ? 'paper' : 'leaf'} size="xl" icon={amReady ? <Icon name="check" /> : undefined} keyHint="R" on={amReady} onClick={toggleReady} aria-pressed={amReady}>{amReady ? 'Ready!' : 'Ready'}</Button>
+            {isHost && <Ticket id="lbStart" className="lb-go" label="Start" icon="play" stub={['Begin', 'the match']} keyHint="Enter" onClick={start} aria-label="Start the match" />}
         </div>
     ) : <span className="lobby__say">{status}</span>;
+    const seats = def.solo === false ? `${plural(empty, 'open seat')}` : `${plural(empty, 'seat')} left · bots fill them`;
     return (
         <LobbyFrame g={g} back={() => leaveLobby(app)} backId="lbLeave" backLabel="Leave" foot={foot}
             right={<span className="wk-row"><Tag tone="leaf"><Icon name="globe" />Online</Tag>{r.watchers.length > 0 && <Tag><Icon name="watch" />{r.watchers.length}</Tag>}{!lobby && <Tag tone="berry"><i className="wt-livedot" aria-hidden="true" />Live</Tag>}</span>}>
-            <div className="lobby__grid">
-                <div className="lobby__main">
-                    <Panel className="mpPanel" sash="Lobby" tone={gameTone(g)}>
-                        <div className="mpPanel__head"><span className="wk-label">{gameShort(g, def.info.name)} · players</span><span className="wk-tag">{r.members.length}/{max}</span></div>
+            <div className="lb lb--online">
+                <div className="lb-col">
+                    <Section className="mpPanel" title="Players" icon="friends"
+                        right={<span className="ag-count mpPanel__count" aria-label={`${r.members.length} of ${max} players`}>{r.members.length}/{max}</span>}>
+                        {lobby && empty > 0 && <p className="mpPanel__seats">{seats}</p>}
                         <div className="mpl">
                             {r.members.map((id) => <Member key={id} id={id} r={r} def={def} />)}
                             {r.waiting.map((id) => <Member key={id} id={id} r={r} def={def} wait />)}
                             {Array.from({ length: Math.min(empty, 3) }, (_, i) => (
-                                <div key={'e' + i} className="mpslot"><span className="mpslot__icon" aria-hidden="true"><Icon name={def.solo === false ? 'chair' : 'robot'} tone="ink" /></span>{def.solo === false ? 'Open seat' : 'A bot fills in'}</div>
+                                <div key={'e' + i} className="mpslot"><span className="mpslot__icon" aria-hidden="true"><Icon name={def.solo === false ? 'chair' : 'robot'} /></span>{def.solo === false ? 'Open seat' : 'A bot fills in'}</div>
                             ))}
                             {empty > 3 && <div className="mpslot mpslot--more">+{empty - 3} more seats</div>}
                         </div>
                         {member && lobby && <p className="mpn lobby__status">{status}</p>}
-                    </Panel>
+                    </Section>
                     {(member || waiting) && <Options title="You" icon="user" tone="sun" opts={def.picks} values={values} value={myPickNow} onChange={setP} />}
                 </div>
-                <div className="lobby__side">
+                <div className="lb-col">
                     <Options title="Settings" icon="settings" tone="sky" opts={def.settings} values={values} value={cfg} readOnly={!isHost || !lobby} onChange={setC}
-                        note={!isHost ? <span className="wk-tag"><Icon name="crown" />host picks</span> : undefined} />
-                    <Panel className="lobby__chat" ribbon="Chat" icon="chat" tone="grape"><Chat docked /></Panel>
+                        note={!isHost ? <span className="ag-count"><Icon name="crown" />Host picks</span> : undefined} />
+                    <Section className="lobby__chat" title="Chat" icon="chat"><Chat docked /></Section>
                     <Controls def={def} />
                 </div>
             </div>

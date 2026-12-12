@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useStore } from 'zustand';
 import { useApp } from '../app';
 import { Button } from '../kit/Button';
+import { Icon } from '../../icons/Icon';
 import { ui } from '../store';
 import { closeCasino } from '../../state/casino';
 import { exchange, fmtC, creditStore } from '../../state/credits';
@@ -20,10 +21,10 @@ const QUICK = [10, 100, 1000];
 function Shell({ title, label, children }: { title: string; label: string; children: React.ReactNode }) {
     return (
         <div className="wk wk-dialog czm-back" onPointerDown={(e) => { if (e.target === e.currentTarget) closeCasino(); }}>
-            <div className="czm czm--cashier" role="dialog" aria-modal="true" aria-label={label} style={{ '--czm-c': '#ffd24a' } as React.CSSProperties}>
+            <div className="czm czm--cashier" role="dialog" aria-modal="true" aria-label={label} style={{ '--czm-c': '#75f6c3' } as React.CSSProperties}>
                 <header className="czm__head">
                     <h2 className="czm__title">{title}</h2>
-                    <Button size="sm" square tone="paper" onClick={closeCasino} aria-label="Close" title="Close (Esc)" className="czm__x">✕</Button>
+                    <Button size="sm" square tone="paper" onClick={closeCasino} aria-label="Close" title="Close (Esc)" className="czm__x"><Icon name="close" /></Button>
                 </header>
                 {children}
             </div>
@@ -57,11 +58,11 @@ function Swap({ dir, max, onDone }: { dir: 'in' | 'out'; max: number; onDone: ()
                         aria-label={inn ? 'Wobux to swap for credits' : 'Credits to swap for Wobux'}
                         onChange={(e) => setText(e.target.value.replace(/[^\d,]/g, '').slice(0, 9))}
                         onKeyDown={(e) => { if (e.key === 'Enter' && ok) void go(n); }} />
-                    {QUICK.filter((q) => q <= max).map((q) => <Button key={q} size="sm" tone="plate" disabled={busy} onClick={() => setText(String(q))}>{fmtWobux(q)}</Button>)}
-                    <Button size="sm" tone="plate" disabled={busy || max < 1} onClick={() => setText(String(Math.min(max, MAX_EXCHANGE)))}>All</Button>
+                    {QUICK.filter((q) => q <= max).map((q) => <Button key={q} size="sm" tone="paper" disabled={busy} onClick={() => setText(String(q))}>{fmtWobux(q)}</Button>)}
+                    <Button size="sm" tone="paper" disabled={busy || max < 1} onClick={() => setText(String(Math.min(max, MAX_EXCHANGE)))}>All</Button>
                 </div>
             </div>
-            <Button tone={inn ? 'leaf' : 'sun'} size="lg" disabled={busy || !ok} onClick={() => void go(n)}>
+            <Button tone={inn ? 'leaf' : 'sky'} size="lg" disabled={busy || !ok} onClick={() => void go(n)}>
                 {inn ? `Get ${ok ? fmtC(n * CENTS_PER_WOBUX) : 'credits'}` : `Get ${ok ? fmtWobux(n) + ' ' : ''}Wobux`}
             </Button>
         </div>
@@ -75,7 +76,7 @@ export function Cashier() {
     const wobux = useWobux();
     const done = () => casinoSound(S, 'coin');
     return (
-        <Shell title="CASHIER" label="Cashier">
+        <Shell title="Cashier" label="Cashier">
             <p className="czm__hello">“Welcome to the Wobble Casino, sugar. Swap your Wobux for chips here, and cash them back any time.”</p>
             <div className="czm-cash__bal">
                 <div className="czm-cash__wbx"><WobuxIcon /><b>{fmtWobux(wobux)}</b><span>Wobux</span></div>
@@ -99,9 +100,9 @@ export function Cashier() {
 /** a guest at a machine or a table */
 export function SignupNeeded() {
     return (
-        <Shell title="MEMBERS ONLY" label="Make an account to play">
+        <Shell title="Members only" label="Make an account to play">
             <p className="czm__hello">“Sorry, sugar: the casino plays for Wobux, and Wobux live on an account. Make one (it's free) and come right back.”</p>
-            <Button tone="sun" size="lg" wide onClick={() => { closeCasino(); ui.openMenu('account'); }}>Make an account or log in</Button>
+            <Button tone="leaf" size="lg" wide onClick={() => { closeCasino(); ui.openMenu('account'); }}>Make an account or log in</Button>
             <p className="czm-cash__how">Wobble Bluff in the back corner plays for fun, so anyone can join that one.</p>
         </Shell>
     );

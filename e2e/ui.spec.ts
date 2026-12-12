@@ -7,7 +7,8 @@ import path from 'node:path';
 
 const SHOT_DIR = process.env.SHOT_DIR ?? 'test-results/ui-shots';
 fs.mkdirSync(SHOT_DIR, { recursive: true });
-const shot = (page: Page, name: string) => page.screenshot({ path: path.join(SHOT_DIR, name + '.png') });
+const shot = (page: Page, name: string) => page.screenshot({ path: path.join(SHOT_DIR, name + '.png'), animations: 'disabled' });
+const soundScene = (page: Page) => page.evaluate(() => (window as any).__wt.engine.sound.scene);
 
 // games other people are still writing (a def.ts with no index.ts yet) would stop the page from loading: leave them out
 const UNFINISHED = fs.readdirSync('src/client/games', { withFileTypes: true })
@@ -83,15 +84,20 @@ async function playFromGames(page: Page, g: string): Promise<void> {
 test('main menu, playing as a guest, the tour, guest chat, the pause screen and its screens, settings', async ({ browser }) => {
     const page = await open(browser, '/');
     await expect(page.locator('#title')).toBeVisible();
+    expect(await soundScene(page)).toBe('title');
     expect(await page.evaluate(() => (window as any).__wt.engine.input.enabled)).toBe(false);
-    await expect(page.locator('#tAuth')).toContainText('Guests are Wobbler and a number');
+    await expect(page.locator('#tAuth')).toHaveCount(0);
     await shot(page, 'title');
+    await page.locator('#tAccount').click();
+    await expect(page.locator('#tAuth')).toContainText('Guests are Wobbler and a number');
+    await shot(page, 'title-login');
     await page.locator('#tGuest').click();
     await expect(page.locator('#tAuth')).toHaveCount(0);
     await shot(page, 'title-menu');
     // the Locker from the main menu: Back returns to it
     await page.locator('#tAvatar').click();
     await expect(page.locator('#menu .pane-avatar')).toBeVisible();
+    expect(await soundScene(page)).toBe('menu');
     await page.locator('#menuBack').click();
     await expect(page.locator('#menu')).toHaveCount(0);
     await expect(page.locator('#tPlay')).toBeVisible();
@@ -100,14 +106,16 @@ test('main menu, playing as a guest, the tour, guest chat, the pause screen and 
     await expect(page.locator('#tAuth')).toBeVisible();
     await page.locator('#tAuth .wt-close').click();
     await expect(page.locator('#tAuth')).toHaveCount(0);
-    await page.locator('#tPlay').click({ force: true });   // (it gently breathes forever, so it is never 'stable')
+    await page.locator('#tPlay').click();
     await expect(page.locator('#title')).toHaveCount(0);
     // the tour for a first-time player; Esc skips it and it's remembered
     await expect(page.locator('#tourBox')).toBeVisible();
+    await expect(page.locator('#tourBox .tourbar i')).toHaveCount(4);
     await page.locator('#tourNext').click();
     await expect(page.locator('#tourBox h3')).toContainText('Getting around');
     await page.keyboard.press('Escape');
     await expect(page.locator('#tourBox')).toHaveCount(0);
+    expect(await soundScene(page)).toBe('town');
     expect(await page.evaluate(() => localStorage.getItem('wobbleTown.tour.v1'))).toBe('done');
     expect(await page.evaluate(() => (window as any).__wt.engine.input.enabled)).toBe(true);
     await expect(page.locator('.wt-clock b')).toHaveText(/AM|PM/);
@@ -131,11 +139,13 @@ test('main menu, playing as a guest, the tour, guest chat, the pause screen and 
     // Esc opens the pause screen (the town HUD hides under it); Resume closes it
     await page.keyboard.press('Escape');
     await expect(page.locator('#menu .pane-pause')).toBeVisible();
+    expect(await page.evaluate(() => (window as any).__wt.town.ambienceDuck)).toBeLessThan(1);
     await expect(page.locator('#menu .mhead')).toContainText('Guest');
     await expect(page.locator('#hud')).toHaveCount(0);
     expect(await page.evaluate(() => (window as any).__wt.engine.input.enabled)).toBe(false);
     await shot(page, 'pause-town');
     await page.locator('#btnResume').click();
+    expect(await page.evaluate(() => (window as any).__wt.town.ambienceDuck)).toBe(1);
     await expect(page.locator('#menu')).toHaveCount(0);
     await expect(page.locator('#hud #menuBtn')).toBeVisible();
     // every screen opens from it; Esc (or Back) goes back to it
@@ -170,6 +180,17 @@ test('main menu, playing as a guest, the tour, guest chat, the pause screen and 
     await expect(fps).toHaveAttribute('aria-checked', 'false');
     await fps.click();
     await expect(fps).toHaveAttribute('aria-checked', 'true');
+    const music = page.getByRole('slider', { name: 'Music' });
+    await expect(music).toHaveValue('0.3');
+    await music.press('Home');
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('wobbleTown.settings.v1') ?? '{}').musicVolume)).toBe(0);
+    const ambience = page.getByRole('slider', { name: 'Town ambience' });
+    await expect(ambience).toHaveValue('0.65');
+    await ambience.press('Home');
+    await expect.poll(() => page.evaluate(() => (window as any).__wt.engine.sound.ambienceVolume)).toBe(0);
+    await expect(page.getByRole('slider', { name: 'Volume', exact: true })).toHaveValue('0.7');
+    await ambience.press('End');
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('wobbleTown.settings.v1') ?? '{}').ambienceVolume)).toBe(1);
     await closeMenu(page);
     await expect(page.locator('.wt-fps')).toContainText('FPS');
     expect((page as any).errors).toEqual([]);
@@ -246,6 +267,7 @@ test('accounts: chat between two browsers, the avatar editor, friends and partie
     await expect(a.locator('#admPw')).toBeVisible();
     await a.locator('#admPw').fill('test-admin-pw');
     await a.keyboard.press('Enter');
+    await a.getByRole('radio', { name: 'Manage', exact: true }).click({ timeout: 10_000 });
     await expect(a.locator('#admPlayers')).toBeVisible({ timeout: 10_000 });
     await expect(a.locator('#admPlayers .admrow', { hasText: ub })).toBeVisible();
     await a.locator('#admAnn').fill('Pizza party at noon');
@@ -269,6 +291,7 @@ test('games: the Games menu, an online lobby with the test game, ready up, pause
     await expect(a.locator('#menu .pane-games')).toBeVisible();
     await playFromGames(a, 'smash');
     await expect(a.locator('.panel.lobby')).toBeVisible();
+    expect(await soundScene(a)).toBe('menu');
     await a.locator('#lbOnline').click();
     await expect(a.locator('#lbStart')).toBeVisible();
     // B finds A's room in the Games menu and joins it
@@ -295,6 +318,7 @@ test('games: the Games menu, an online lobby with the test game, ready up, pause
     await expect.poll(() => phase(a), { timeout: 15_000 }).toBe('playing');
     await expect.poll(() => phase(b), { timeout: 15_000 }).toBe('playing');
     await expect(a.locator('.panel.lobby')).toHaveCount(0);
+    expect(await soundScene(a)).toBe('smash');
     // Esc: the pause screen; Settings opens over it and Back returns; Leave match goes back to town
     await a.keyboard.press('Escape');
     await expect(a.locator('#pLeave')).toBeVisible();
@@ -310,6 +334,7 @@ test('games: the Games menu, an online lobby with the test game, ready up, pause
     // the server's answer to leaving the room arrives a moment later
     await expect.poll(() => a.evaluate(() => { const w = (window as any).__wt; return w.engine.scene === w.town && w.net.rooms.current === null; })).toBe(true);
     await expect(a.locator('#menuBtn')).toBeVisible();
+    expect(await soundScene(a)).toBe('town');
     await b.evaluate(() => (window as any).__wt.games.leave());
 
     // solo from the lobby

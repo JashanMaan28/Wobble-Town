@@ -1,6 +1,7 @@
 // How a town car drives, ported number for number from the old game (Car.update): throttle and brakes, coasting,
-// steering that needs speed, three circles along the car pushed out of tall boxes, riding up curbs, and pushing
-// people out of the way. No three.js here, so it runs in the unit tests.
+// steering that needs speed, three circles along the car pushed out of tall boxes (and, for the car you drive, out of
+// the other cars), riding up curbs. People are kept out of cars by the cars' colliders (carCollision.ts).
+// No three.js here, so it runs in the unit tests.
 
 import { clamp, lerp } from '../../engine/math';
 import type { Solid, World } from '../../engine/world';
@@ -30,8 +31,6 @@ export const CAR = {
     circles: [-3.8, 0, 3.8] as const, radius: 3.1,
     /** boxes lower than this are driven over (curbs), the ground follows them */
     curb: 1.2,
-    /** people closer than this to a circle are pushed away */
-    personR: 4,
     /** a hit faster than this rattles the camera */
     hardHit: 18,
     /** the wheel radius (for spinning them) */
@@ -43,9 +42,11 @@ export function carSettled(c: CarBody): boolean { return c.speed === 0 && c.stee
 
 /**
  * One fixed step. `th` is the throttle (-1..1, forward), `st` the steering (-1..1, positive = left).
- * Returns true when it hit something hard (faster than CAR.hardHit).
+ * Returns true when it hit something hard (faster than CAR.hardHit). `self`, given only for the car someone drives
+ * here, makes it bump into the other cars too (world.oriented, all but its own); cars left rolling ignore each other,
+ * so they roll on the same way on every computer.
  */
-export function stepCar(c: CarBody, dt: number, th: number, st: number, world: World, scratch: Solid[]): boolean {
+export function stepCar(c: CarBody, dt: number, th: number, st: number, world: World, scratch: Solid[], self?: unknown): boolean {
     if (th) { const braking = th * c.speed < 0; c.speed += th * (braking ? CAR.brake : CAR.accel) * dt; }
     else c.speed = Math.abs(c.speed) < 0.5 ? 0 : c.speed - Math.sign(c.speed) * CAR.coast * dt;
     c.speed = clamp(c.speed * (1 - CAR.drag * dt), -CAR.maxReverse, CAR.maxSpeed);
@@ -70,6 +71,21 @@ export function stepCar(c: CarBody, dt: number, th: number, st: number, world: W
                 c.speed *= -0.25;
             }
         }
+        if (self !== undefined) for (const o of world.oriented) {
+            if (!o.on || o.owner === self || o.y1 < CAR.curb || o.y0 - c.y > 4) continue;
+            const ox = c.x + fx * off, oz = c.z + fz * off;
+            const dx = ox - o.x, dz = oz - o.z, k = Math.cos(o.yaw), s = Math.sin(o.yaw), lx = k * dx - s * dz, lz = s * dx + k * dz;
+            const px = clamp(lx, -o.hx, o.hx), pz = clamp(lz, -o.hz, o.hz), ex = lx - px, ez = lz - pz, d = Math.hypot(ex, ez);
+            if (d >= r) continue;
+            // out along the nearest side when the centre is inside it, else straight away from the closest point
+            let nlx: number, nlz: number, push: number;
+            if (d > 1e-4) { nlx = ex / d; nlz = ez / d; push = r - d; }
+            else if (o.hx - Math.abs(lx) < o.hz - Math.abs(lz)) { nlx = Math.sign(lx) || 1; nlz = 0; push = o.hx - Math.abs(lx) + r; }
+            else { nlx = 0; nlz = Math.sign(lz) || 1; push = o.hz - Math.abs(lz) + r; }
+            c.x += (k * nlx + s * nlz) * push; c.z += (-s * nlx + k * nlz) * push;
+            if (Math.abs(c.speed) > CAR.hardHit) hard = true;
+            c.speed *= -0.25;
+        }
     }
     // ride up curbs smoothly
     const gy = curbUnder(world, c.x, c.z, scratch);
@@ -92,19 +108,4 @@ export function stepOutHeight(world: World, x: number, z: number, scratch: Solid
     let top = 0;
     for (const s of scratch) if (x > s.x0 - 1 && x < s.x1 + 1 && z > s.z0 - 1 && z < s.z1 + 1 && s.y1 < 3) top = Math.max(top, s.y1);
     return top;
-}
-
-/** something a car pushes out of its way */
-export interface Pushable { x: number; y: number; z: number }
-
-/** push a person (a body with x, y, z) out of the car's three circles; true when it moved them */
-export function pushPerson(c: CarBody, p: Pushable): boolean {
-    if (p.y >= 4) return false;
-    const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
-    let moved = false;
-    for (const off of CAR.circles) {
-        const cx = c.x + fx * off, cz = c.z + fz * off, dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
-        if (d < CAR.personR) { p.x += dx / (d || 1) * (CAR.personR - d); p.z += dz / (d || 1) * (CAR.personR - d); moved = true; }
-    }
-    return moved;
 }

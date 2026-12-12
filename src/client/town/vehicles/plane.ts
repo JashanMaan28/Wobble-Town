@@ -9,7 +9,7 @@ import type { Remote } from '../remotes';
 import type { Pose } from '../move';
 import type { PlaneMesh, VehicleParts } from './models';
 import { RUNWAY } from '../layout';
-import { AIRFIELD, PL_WHEEL, parkedPlane, planeColor, stepPlane, type PlaneBody, type PlaneEvent, type PlaneInput } from './planePhysics';
+import { AIRFIELD, PL_WHEEL, PLANE_TAG, parkedPlane, planeColor, stepPlane, type PlaneBody, type PlaneEvent, type PlaneInput } from './planePhysics';
 
 /** turn an object the way a plane points: yaw, then pitch (nose up = +), then roll */
 export function orientPlane(o: THREE.Object3D, yaw: number, pitch: number, roll: number): void {
@@ -24,6 +24,28 @@ export function levelOut(o: THREE.Object3D): void {
 }
 
 interface RemotePlane { mesh: PlaneMesh; pitch: number; roll: number; on: boolean }
+
+/**
+ * The parked plane's solid parts in its own frame (x across, z toward the nose: lx0, lz0, lx1, lz1, then the bottom and
+ * top above the ground), from the mesh in models.ts: the fuselage from the tail to the propeller (nobody fits under
+ * it), the wings you can hop up onto, the tailplane and the fin.
+ */
+export const PARKED_PLANE_BOXES: readonly (readonly [number, number, number, number, number, number])[] = [
+    [-1.75, -8.1, 1.75, 8.9, 0, 3.8],
+    [1.75, 1.2, 9, 4.8, 2.0, 2.4], [-9, 1.2, -1.75, 4.8, 2.0, 2.4],
+    [-3.5, -8.7, 3.5, -6.5, 3.25, 3.55],
+    [-0.3, -9, 0.3, -6.6, 3.8, 6.6],
+];
+
+/** the parked plane's boxes carry this tag (the plane you fly out of its spot doesn't crash into them) */
+export { PLANE_TAG } from './planePhysics';
+
+/** a box in the frame of something at (x, z) turned yaw (a quarter turn at a time) in world x0, z0, x1, z1 */
+export function quarterTurnBox(x: number, z: number, yaw: number, lx0: number, lz0: number, lx1: number, lz1: number): [number, number, number, number] {
+    const q = Math.round(yaw / (Math.PI / 2)) * (Math.PI / 2), c = Math.round(Math.cos(q)), s = Math.round(Math.sin(q));
+    const ax = x + c * lx0 + s * lz0, az = z - s * lx0 + c * lz0, bx = x + c * lx1 + s * lz1, bz = z - s * lx1 + c * lz1;
+    return [Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz)];
+}
 
 export class Planes {
     /** my plane while I fly it */
@@ -65,7 +87,10 @@ export class Planes {
         const park = this.park = this.parts.plane('#e63946');
         park.root.position.set(parkX, PL_WHEEL, parkZ); park.root.rotation.y = yaw;
         this.parent.add(park.root);
-        solid(parkX - 2, 0, parkZ - 9, parkX + 2, 3.2, parkZ + 4, null);
+        for (const b of PARKED_PLANE_BOXES) {
+            const [x0, z0, x1, z1] = quarterTurnBox(parkX, parkZ, yaw, b[0], b[1], b[2], b[3]);
+            solid(x0, b[4], z0, x1, b[5], z1, null, { tag: PLANE_TAG });
+        }
         c.addInteractable({ x: parkX - 6, y: 0, z: parkZ, r: 9, h: 6, text: 'Fly', obj: 'Plane', act: board, enabled: () => !this.on });
     }
 

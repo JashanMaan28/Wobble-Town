@@ -10,7 +10,7 @@ import { makePieceSet, type PieceSet } from './pieces3d';
 
 const LIGHT = new THREE.Color('#fbe6b8'), DARK = new THREE.Color('#5fae6e');
 const SEL = new THREE.Color('#ffd23f'), LAST = new THREE.Color('#ffe066'), CHECK = new THREE.Color('#ff5a5a');
-const MOVE_S = 0.32;
+export const MOVE_S = 0.32;
 
 export const squareX = (sq: number): number => (sq & 7) - 3.5;
 export const squareZ = (sq: number): number => 3.5 - (sq >> 3);

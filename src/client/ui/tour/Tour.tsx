@@ -1,7 +1,7 @@
 // The town tour: the first time you play, the camera flies round the town while a card explains each place.
 // Skip it any time (Esc or the button); it's remembered, and Pause → Help plays it again.
 
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import type { App } from '../../app';
 import { hudStore, toast } from '../../state/hud';
@@ -10,7 +10,8 @@ import { CASINO_TABLES, GAMES, type GameId } from '../../../shared/games';
 import { gameList } from '../../games/registry';
 import { useApp } from '../app';
 import { uiStore, type TourHi } from '../store';
-import { gameSpot, markTourDone } from '../flow';
+import { gameSpot, markTourDone, tourDone } from '../flow';
+import { FESTIVAL_DASH } from '../../town/trial/course';
 import { useEnter } from '../games/bits';
 import { gameIcon } from '../games/meta';
 import { Button, Icon, Key, cx } from '../kit';
@@ -20,23 +21,27 @@ interface Step { at: () => V | null; orbit?: boolean; hi?: TourHi; h: string; p:
 
 const K = ({ k }: { k: string }) => <Key>{k}</Key>;
 
-function steps(app: App, touch: boolean, guest: boolean): Step[] {
+function steps(app: App, touch: boolean, guest: boolean, short: boolean): Step[] {
     const me = (): V => ({ x: app.town.me.x, y: app.town.me.y, z: app.town.me.z });
     const spot = (g: GameId) => () => gameSpot(app, g);
     const cp = app.town.layout?.checkpoints.obby;
     const shown = new Set<GameId>(['soccer', 'kart', ...CASINO_TABLES]);
     const list: Step[] = [
-        { at: me, orbit: true, h: 'Welcome to Wobble Town!', p: 'This is a quick tour of the town. It takes about a minute, and you can skip it any time.' },
+        { at: me, orbit: true, h: 'Welcome to Wobble Town!', p: short ? 'Explore on foot or jump straight into a game. Here are three things to try first.' : 'Take a look around the island. Skip ahead whenever you’re ready to play.' },
         {
             at: me, orbit: true, h: 'Getting around', p: touch
-                ? 'Drag your left thumb to walk and the big arrow to jump. Drag anywhere else to look around. Walk up to things and tap the hand (or the prompt) to use them.'
-                : <><K k="W" /><K k="A" /><K k="S" /><K k="D" /> to walk, <K k="Space" /> to jump, hold <K k="Shift" /> to sprint. Right-drag (or the arrow keys) turns the camera, and <K k="Ctrl" /> locks it behind you. Walk up to things and press <K k="E" />.</>,
+                ? 'Move with your left thumb and drag on the right to look around. Tap jump each time you land to build up to a spinning third hop.'
+                : <><K k="WASD" /> to move, right-drag to look around. Tap <K k="Space" /> each time you land to build up to a spinning third hop.</>,
         },
-        { at: me, orbit: true, hi: 'games', h: 'Your phone', p: <>Take out your <b>phone</b> from the slot at the bottom{touch ? '' : <> (or <K k="P" />)</>}. Its apps do everything: <b>Games</b>{touch ? '' : <> (<K k="G" />)</>} lists every minigame, and there's the <b>Map</b>{touch ? '' : <> (<K k="M" />)</>}, cars, emotes and a daily reward.</> },
+        { at: me, orbit: true, hi: 'games', h: 'Your phone', p: <>Open your <b>phone</b> at the bottom{touch ? '' : <> or press <K k="P" /></>}. Pick <b>Games</b>{touch ? '' : <> (<K k="G" />)</>} to jump into a match, or <b>Map</b>{touch ? '' : <> (<K k="M" />)</>} to find your way around.</> },
+        { at: () => ({ ...FESTIVAL_DASH.gates[0]!, y: me().y }), h: 'Festival Dash', p: <>Find the arch on the northeast side of the plaza. {touch ? 'Tap Race' : <>Press <K k="E" /></>} to start, then chase the orange gates. Your best time stays on this device.</> },
+    ];
+    if (short) return list;
+    list.push(
         { at: spot('soccer'), h: 'The Soccer Arcade', p: <><b>Wobbly Soccer</b> has its own arcade by the sports courts: charge your jump and head the ball in.</> },
         { at: spot('blackjack'), h: 'The Wobble Casino', p: <>Blackjack, Hold'em, roulette, slots and Plinko under one roof. Swap Wobux for credits with the cashier (you need an account).</> },
         { at: spot('kart'), h: 'The race track', p: <>Walk through the start arch for <b>Wobble Kart</b>: drift through the corners to charge up boosts.</> },
-    ];
+    );
     for (const def of gameList()) {
         const g = def.info.id;
         if (shown.has(g)) continue;
@@ -59,13 +64,14 @@ export function Tour() {
     const i = useStore(uiStore, (s) => s.tour) ?? 0;
     const touch = useStore(hudStore, (s) => s.touch);
     const guest = useStore(accountStore, (s) => s.guest);
-    const list = useMemo(() => steps(app, touch, guest), [app, touch, guest]);
+    const [short] = useState(() => !tourDone(app));
+    const list = useMemo(() => steps(app, touch, guest, short), [app, touch, guest, short]);
     const S = list[Math.min(i, list.length - 1)]!;
     const cur = useRef(S);
     cur.current = S;
     const t = useRef(0);
 
-    useEffect(() => { t.current = 0; uiStore.setState({ tourHi: S.hi ?? null }); app.engine.sound.pop(); }, [S, app]);
+    useEffect(() => { t.current = 0; uiStore.setState({ tourHi: S.hi ?? null }); }, [S]);
 
     // the camera glides to each place, then drifts slowly around it
     useEffect(() => {

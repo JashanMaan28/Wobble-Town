@@ -4,7 +4,8 @@ import { useEffect } from 'react';
 import { useStore } from 'zustand';
 import { hudStore } from '../../state/hud';
 import type { MinigameDef } from '../../games/types';
-import { Icon, Key, Panel } from '../kit';
+import { Icon, Key } from '../kit';
+import { Section } from './LobbyFrame';
 
 /** "W/S" as two key caps; anything longer ("Hold right mouse") as one wide cap */
 const keyCaps = (k: string) => (k.length <= 16 && k.includes('/') ? k.split('/').map((x) => x.trim()).filter(Boolean).map((x) => <Key key={x} wide={x.length > 5}>{x}</Key>) : <Key wide>{k}</Key>);
@@ -14,16 +15,16 @@ export function Controls({ def }: { def: MinigameDef }) {
     const touch = useStore(hudStore, (s) => s.touch);
     if (!def.controls.length) return null;
     return (
-        <Panel className="controls" ribbon="How to play" icon="joystick" tone="tang">
+        <Section className="controls" title="How to play" icon="joystick">
             <div className="ctlgrid">
                 {def.controls.map(([what, keys, tap]) => {
                     const k = touch ? tap : keys;
                     return k
                         ? <div key={what} className="ctlrow"><span>{what}</span><span className="ctlrow__keys">{keyCaps(k)}</span></div>
-                        : <div key={what} className="ctlrow ctlrow--tip"><Icon name="bulb" tone="sun" /><span>{what}</span></div>;
+                        : <div key={what} className="ctlrow ctlrow--tip"><Icon name="bulb" /><span>{what}</span></div>;
                 })}
             </div>
-        </Panel>
+        </Section>
     );
 }
 

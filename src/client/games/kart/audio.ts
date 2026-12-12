@@ -1,7 +1,7 @@
 // Kart sounds on the engine's synth: boosts, item boxes, bumps, screeches, the countdown beeps, the
 // race music (a 64-step chiptune loop that speeds up on the final lap) and the wind that rises with speed.
 
-import type { Sound } from '../../engine/sound';
+import type { Sound, SoundLoop } from '../../engine/sound';
 
 export class KartAudio {
     private timer: ReturnType<typeof setInterval> | 0 = 0;
@@ -9,7 +9,7 @@ export class KartAudio {
     private step = 0;
     /** the final lap: the music goes faster */
     fast = false;
-    private wind: { s: AudioBufferSourceNode; f: BiquadFilterNode; g: GainNode } | null = null;
+    private wind: SoundLoop | null = null;
 
     constructor(readonly s: Sound) {}
 
@@ -56,27 +56,20 @@ export class KartAudio {
     }
 
     // ---------- wind ----------
-    // A looping filtered noise that follows the speed. The engine's synth has no looping sound, so this reaches
-    // its audio context directly (it's private there; if that ever changes the wind is just silent).
+    // A looping filtered noise that follows the speed, on the synth's public loop(): nothing until audio has
+    // started (it tries again next frame), and muting or hiding the tab silences it with everything else.
     windSet(level: number): void {
-        const inner = this.s as unknown as { ac?: AudioContext | null; out?: GainNode | null };
-        const ac = inner.ac, out = inner.out;
-        if (!ac || !out) return;
-        if (!this.wind && level > 0) {
-            try {
-                const n = ac.sampleRate, buf = ac.createBuffer(1, n, n), d = buf.getChannelData(0);
-                for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
-                const s = ac.createBufferSource(); s.buffer = buf; s.loop = true;
-                const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.6; const g = ac.createGain(); g.gain.value = 0;
-                s.connect(f); f.connect(g); g.connect(out); s.start(); this.wind = { s, f, g };
-            } catch { return; }
+        if (!this.wind) {
+            if (!(level > 0)) return;
+            this.wind = this.s.loop({ type: 'noise', filter: { type: 'bandpass', freq: 400 + level * 1600, q: 0.6 }, gain: level * 0.09 });
+            return;
         }
-        if (this.wind) { const t = ac.currentTime; this.wind.g.gain.setTargetAtTime(level * 0.09, t, 0.15); this.wind.f.frequency.setTargetAtTime(400 + level * 1600, t, 0.15); }
+        this.wind.set({ gain: Math.max(0, level) * 0.09, filterFreq: 400 + Math.max(0, level) * 1600 });
     }
 
     dispose(): void {
         this.stopMusic();
-        if (this.wind) { try { this.wind.s.stop(); this.wind.g.disconnect(); } catch { /* already gone */ } this.wind = null; }
+        this.wind?.stop(); this.wind = null;
         this.s.engine(false, 0);
     }
 }

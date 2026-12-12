@@ -9,6 +9,7 @@ import { Input, type Off } from './input';
 import { FixedStep } from './loop';
 import { PerfGovernor, QUALITY, guessDevice, isTouchDevice, pixelRatioFor, readDeviceInfo, type DeviceGuess, type QualitySpec, type QualityTier } from './quality';
 import { Sound } from './sound';
+import { TownMusic } from './town-music';
 import { Thumbnails } from './avatar/thumbnails';
 import { settingsStore, updateSettings, type CameraMode, type Settings } from '../state/settings';
 import { setHud, toast } from '../state/hud';
@@ -107,6 +108,8 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
     input.touch.onShow = (on) => setHud({ touch: on });
     if (isTouchDevice()) input.touch.show(true);
     const sound = new Sound(settings().volume);
+    const music = new TownMusic();
+    sound.ambienceVolume = settings().ambienceVolume;
     const thumbnails = new Thumbnails(renderer);
     const loop = new FixedStep(STEP_DT, MAX_STEPS);
     const governor = new PerfGovernor(settings().autoRes ? settings().perfPR : 99);
@@ -132,8 +135,13 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
         applyPixelRatio();
         if (active) { active.camera.aspect = w / h; active.camera.updateProjectionMatrix(); }
     };
+    /** a tier's settings, with the shadow map no bigger than this GPU's textures can be */
+    const specOf = (q: QualityTier): QualitySpec => {
+        const spec = QUALITY[q], max = renderer.capabilities.maxTextureSize || 4096;
+        return spec.shadowSize <= max ? spec : { ...spec, shadowSize: max };
+    };
     const applyQuality = (q: QualityTier) => {
-        const spec = QUALITY[q], changedShadows = renderer.shadowMap.enabled !== spec.shadows;
+        const spec = specOf(q), changedShadows = renderer.shadowMap.enabled !== spec.shadows;
         quality = q;
         renderer.shadowMap.enabled = spec.shadows;
         bloom.setSamples(spec.bloomSamples);
@@ -163,6 +171,7 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
         for (const fn of frameFns) fn(dt);
         // performance: the far plane stops at the fog's end, and the resolution or quality steps down on slow frames
         const s = settings();
+        music.update(sound, s.musicVolume);
         gov.quality = quality; gov.manual = s.qualityMode === 'manual'; gov.autoRes = s.autoRes; gov.dpr = window.devicePixelRatio || 1; gov.pr = renderer.getPixelRatio();
         const act = governor.frame(raw, now, gov);
         if (act) {
@@ -214,6 +223,7 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
     const unsub = settingsStore.subscribe((s) => {
         if (s.quality !== quality) applyQuality(s.quality);
         if (s.volume !== prev.volume) sound.setVolume(s.volume);
+        sound.ambienceVolume = s.ambienceVolume;
         if (s.autoRes !== prev.autoRes) { governor.resetRes(); applyPixelRatio(); }
         if (s.camMode !== prev.camMode || s.shiftLock !== prev.shiftLock || s.dayCycle !== prev.dayCycle) active?.onSettings?.(s);
         prev = s;
@@ -253,7 +263,7 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
             if (s) {
                 s.enter(engine);
                 s.camera.aspect = w / h; s.camera.updateProjectionMatrix();
-                s.onQuality?.(quality, QUALITY[quality]);
+                s.onQuality?.(quality, specOf(quality));
             }
             loop.reset();
         },
@@ -269,7 +279,7 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
             window.removeEventListener('keydown', unlock, true);
             window.removeEventListener('resize', resize);
             document.removeEventListener('pointerlockchange', onLock);
-            freecam.dispose(); input.dispose(); sound.dispose(); thumbnails.dispose(); bloom.dispose();
+            music.dispose(); freecam.dispose(); input.dispose(); sound.dispose(); thumbnails.dispose(); bloom.dispose();
             renderer.dispose();
         },
     };

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { useApp } from '../app';
 import { Button } from '../kit/Button';
+import { Icon } from '../../icons/Icon';
 import { casinoStore, closeCasino } from '../../state/casino';
 import { addWin, fmtC, slotSpin, creditStore } from '../../state/credits';
 import { toast } from '../../state/hud';
@@ -151,7 +152,7 @@ export function Slots({ i }: { i: number }) {
                 <header className="czm__head">
                     <h2 className="czm__title">{th.name}</h2>
                     <Wallet className="czm__wallet" />
-                    <Button size="sm" square tone="paper" onClick={closeCasino} aria-label="Close" title="Close (Esc)" className="czm__x">✕</Button>
+                    <Button size="sm" square tone="paper" onClick={closeCasino} aria-label="Close" title="Close (Esc)" className="czm__x"><Icon name="close" /></Button>
                 </header>
                 <div className={'czm-reels' + (won ? ' is-won' : '')}>
                     {[0, 1, 2].map((r) => (
@@ -173,11 +174,11 @@ export function Slots({ i }: { i: number }) {
                 <div className="czm__controls">
                     <BetBox value={bet} onChange={setBet} max={max} disabled={busy || auto > 0} chips={[1, 10, 100, 500, 2500, 10000]} compact />
                     <div className="czm__go">
-                        <Button tone="berry" size="xl" wide disabled={busy || bet <= 0 || bet > cents} onClick={() => void go()} keyHint="Space">SPIN {fmtC(bet)}</Button>
+                        <Button tone="leaf" size="xl" wide disabled={busy || bet <= 0 || bet > cents} onClick={() => void go()} keyHint="Space">Spin {fmtC(bet)}</Button>
                         <div className="czm__auto">
                             {auto > 0
-                                ? <Button tone="sun" size="sm" wide onClick={() => setAuto(0)}>Stop auto ({auto} left)</Button>
-                                : AUTO.map((n) => <Button key={n} tone="plate" size="sm" disabled={bet <= 0 || bet > cents} onClick={() => setAuto(n)}>Auto ×{n}</Button>)}
+                                ? <Button tone="berry" size="sm" wide onClick={() => setAuto(0)}>Stop auto ({auto} left)</Button>
+                                : AUTO.map((n) => <Button key={n} tone="paper" size="sm" disabled={bet <= 0 || bet > cents} onClick={() => setAuto(n)}>Auto ×{n}</Button>)}
                         </div>
                         <Button tone="paper" size="sm" onClick={() => setTable((v) => !v)}>{table ? 'Hide pays' : 'Pay table'}</Button>
                     </div>

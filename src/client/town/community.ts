@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { makeCanvas } from '../engine';
 import { SPOTS } from './layout';
-import { Kit } from './kit';
+import { Kit, benchLayout } from './kit';
 import type { TownBuildContext } from './build';
 import type { TownScene } from './town';
 
@@ -35,7 +35,16 @@ export interface CommunityHooks {
 export const COMMUNITY_HALL = {
     x: SPOTS.community.x, z: SPOTS.community.z,
     half: 30.5, back: SPOTS.community.z - 19, front: SPOTS.community.z + 19,
+    /** the top of the hall's floor and its portico, three steps up from the promenade (0.5) */
+    floor: 1.7,
 } as const;
+
+/**
+ * Where a hop to the Community Center should land: just inside the doors, on the floor, facing the idea board. The
+ * floor is a solid box from the ground up, and a body put down inside a box never climbs out of it (it walks about
+ * waist-deep in the floor), so anything that teleports here must use this height, not the promenade's.
+ */
+export const COMMUNITY_ARRIVAL = { x: COMMUNITY_HALL.x, y: COMMUNITY_HALL.floor, z: COMMUNITY_HALL.front - 5, yaw: Math.PI } as const;
 
 const added = new WeakSet<TownScene>();
 
@@ -143,7 +152,7 @@ function crestTex(): THREE.CanvasTexture {
 export function buildCommunityCenter(c: TownBuildContext, hooks: CommunityHooks): void {
     const W = c.world, L = COMMUNITY_HALL, cx = L.x, cz = L.z, x0 = cx - L.half, x1 = cx + L.half, zb = L.back, zf = L.front;
     // the promenade's top; the hall's floor; its ceiling inside; the top of its walls
-    const G = 0.5, P = 1.7, CEIL = P + 20, H = 34;
+    const G = 0.5, P = L.floor, CEIL = P + 20, H = 34;
     const t = 0.8, ix0 = x0 + t, ix1 = x1 - t, izb = zb + t, izf = zf - t;   // the inside faces of the walls
     const DOOR = 4, DH = P + 11;                                             // half the front door, and its top
     // neutral stone: limestone walls, white columns and trim, grey stone at the foot, slate roofs, a pale dome
@@ -279,13 +288,19 @@ export function buildCommunityCenter(c: TownBuildContext, hooks: CommunityHooks)
         W.deco(lx - 1.3, CEIL - 6.1, lz - 1.3, lx + 1.3, CEIL - 5.6, lz + 1.3, c.M.lamp);
     }
     // benches in two blocks facing the idea board, and potted plants in the corners
+    function placeBench(left: number, depth: number, floor: number) {
+        const { boxes, seat } = benchLayout(left, depth, Math.PI, floor);
+        for (const box of boxes) W.solid(box.x0, box.y0, box.z0, box.x1, box.y1, box.z1, null, box.cam === false ? { cam: false } : undefined);
+        kit.bench(left, depth, seat.yaw, floor);
+        c.addSeat(seat.x, seat.y, seat.z, seat.yaw, 'Bench');
+    }
     for (const u of [-7.5, 7.5]) for (const lz of [cz - 6, cz - 1, cz + 4]) {
-        kit.bench(cx + u, lz, Math.PI, P);
-        W.solid(cx + u - 3, P, lz - 1.1, cx + u + 3, P + 1.6, lz + 1.1, null);
-        c.addSeat(cx + u, P + 1.6, lz, Math.PI, 'Bench');
+        placeBench(cx + u, lz, P);
     }
     for (const [px, pz] of [[ix0 + 1.4, izb + 1.4], [ix1 - 1.4, izb + 1.4], [ix0 + 1.4, izf - 1.4], [ix1 - 1.4, izf - 1.4]] as const) {
         W.solid(px - 0.8, P, pz - 0.8, px + 0.8, P + 1.2, pz + 0.8, stoneD);
+        // the bush over it is solid too, or the pot (one step high) would be a step up into the leaves
+        W.solid(px - 0.8, P + 1.2, pz - 0.8, px + 0.8, P + 3.2, pz + 0.8, null);
         kit.bush(px, pz, 1.1, null, rnd, P + 0.9);
     }
 
@@ -361,9 +376,7 @@ export function buildCommunityCenter(c: TownBuildContext, hooks: CommunityHooks)
     // ---------- the forecourt on the promenade: benches and planters either side of the steps (the row's lamps stand by them) ----------
     for (const sx of [-1, 1]) {
         const bx = cx + sx * 14;
-        W.solid(bx - 3, G, 5 - 1.1, bx + 3, G + 1.6, 5 + 1.1, null);
-        kit.bench(bx, 5, Math.PI, G);
-        c.addSeat(bx, G + 1.6, 5, Math.PI, 'Bench');
+        placeBench(bx, 5, G);
         const px = cx + sx * 26;
         W.solid(px - 2.5, G, 6, px + 2.5, G + 1.5, 11, stone);
         kit.bush(px, 8.5, 1.4, null, rnd, G + 1.2);

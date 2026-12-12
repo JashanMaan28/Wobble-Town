@@ -11,6 +11,7 @@ export interface QualitySpec {
     /** most pixels per CSS pixel (the screen's own ratio is the other cap) */
     pixelRatio: number;
     shadows: boolean;
+    /** the sun's shadow map, in texels a side (the engine caps it at what the GPU can hold) */
     shadowSize: number;
     bloom: boolean;
     /** multisampling of the bloom target */
@@ -24,8 +25,8 @@ export interface QualitySpec {
 
 export const QUALITY: Record<QualityTier, QualitySpec> = {
     low: { pixelRatio: 1, shadows: false, shadowSize: 1024, bloom: false, bloomSamples: 0, fogNear: 140, fogFar: 480, antialias: false },
-    medium: { pixelRatio: 1.25, shadows: true, shadowSize: 1024, bloom: true, bloomSamples: 2, fogNear: 180, fogFar: 700, antialias: true },
-    high: { pixelRatio: 2, shadows: true, shadowSize: 2048, bloom: true, bloomSamples: 4, fogNear: 180, fogFar: 700, antialias: true },
+    medium: { pixelRatio: 1.25, shadows: true, shadowSize: 2048, bloom: true, bloomSamples: 2, fogNear: 180, fogFar: 700, antialias: true },
+    high: { pixelRatio: 2, shadows: true, shadowSize: 4096, bloom: true, bloomSamples: 4, fogNear: 180, fogFar: 700, antialias: true },
 };
 
 /** never render fewer than this many pixels per CSS pixel */

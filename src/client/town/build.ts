@@ -12,10 +12,14 @@ import { pick, type Rng } from '../engine/math';
 import { canvasTex, makeTownTextures, signTex, type TownTextures } from '../engine/textures';
 import type { SeatLike } from '../engine/character';
 import type { World } from '../engine/world';
-import { COAST, ISLAND_BOX, PLAZA, RING, SPAWN_AT, SPOTS } from './layout';
-import { Kit } from './kit';
+import { ISLAND_BOX, PLAZA, RING, SPAWN_AT, SPOTS } from './layout';
+import { EDGE, bandReach, edgeWall, islandCoast } from './coast';
+import { Kit, benchLayout, lampBoxes } from './kit';
+import { BUNTING, Festival } from './festival';
 import { VehicleParts } from './vehicles/models';
+import { addParkedCarSolids } from './vehicles/carCollision';
 import { townMaterial, townPiece, townSet, whenTownModels, type TownFile } from './models';
+import { Storefronts, storefrontWindows } from './storefronts';
 
 export type Seat = SeatLike;
 
@@ -157,19 +161,6 @@ const HALL_SLOTS: readonly number[] = [3, 4];
 
 export const SPAWN = new THREE.Vector3(SPAWN_AT.x, SPAWN_AT.y, SPAWN_AT.z);
 
-/** the coast as a closed, evenly spaced line of points (with the outward normal at each) */
-function coastLine(n: number): { x: number; z: number; nx: number; nz: number }[] {
-    const curve = new THREE.CatmullRomCurve3(COAST.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
-    const P = curve.getSpacedPoints(n).slice(0, n);
-    return P.map((p, i) => {
-        const a = P[(i + n - 1) % n]!, b = P[(i + 1) % n]!;
-        let nx = b.z - a.z, nz = -(b.x - a.x);
-        const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
-        if (nx * (p.x - ISLAND_BOX.cx) + nz * (p.z - ISLAND_BOX.cz) < 0) { nx = -nx; nz = -nz; }
-        return { x: p.x, z: p.z, nx, nz };
-    });
-}
-
 function inside(poly: readonly { x: number; z: number }[], x: number, z: number): boolean {
     let r = false;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -277,23 +268,27 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     });
 
     // ---------- the island, its cliffs and the sea ----------
-    // The grass sits a little below y = 0 (where you walk) and everything flat on it is layered well clear of the
-    // next thing down, so nothing flickers through anything else from far away.
-    const GRASS_Y = -0.15, SEA_Y = -6;
-    const coast = coastLine(480);
+    // The grass is at the height you stand at (a hair under y = 0, so shoes meet it). Rather than sitting lower, it
+    // is pushed back in the depth test, so every path, kerb and paving layer on it wins wherever they overlap, near
+    // or far, at any camera angle.
+    const GRASS_Y = -0.02, SEA_Y = -6;
+    const coast = islandCoast();
     const kit = new Kit(c, M.lamp);
     {
         const shape = new THREE.Shape(coast.map((p) => new THREE.Vector2(p.x, -p.z)));
         const gTex = lib.own(c.tex.grass.clone()); gTex.needsUpdate = true; gTex.wrapS = gTex.wrapT = THREE.RepeatWrapping; gTex.repeat.set(1 / 80, 1 / 80);
-        flat(new THREE.ShapeGeometry(shape, 1), lib.own(new THREE.MeshStandardMaterial({ map: gTex, color: '#c0d99c', roughness: 0.95 })), GRASS_Y);
-        // the cliffs: rows of jagged rock bands going down to the sea, in layers of brown
-        const n = coast.length, rows = [[0, 0.3], [-2.6, 1.0], [-5.4, 1.8], [SEA_Y - 3 - GRASS_Y, 2.6]] as const;
+        const grassM = lib.own(new THREE.MeshStandardMaterial({ map: gTex, color: '#c0d99c', roughness: 0.95 }));
+        flat(new THREE.ShapeGeometry(shape, 1), grassM, GRASS_Y);
+        grassM.polygonOffset = true; grassM.polygonOffsetFactor = 1; grassM.polygonOffsetUnits = 6;
+        // the cliffs: rows of jagged rock bands going down to the sea, in layers of brown. The top row is the grass's
+        // own edge (no jag), so there's no crack between the grass and the cliff to see the sea through.
+        const n = coast.length, rows = [[0, 0], [-2.6, 1.0], [-5.4, 1.8], [SEA_Y - 3 - GRASS_Y, 2.6]] as const;
         const jag = coast.map(() => rows.map(() => (rnd() - 0.5) * 1.6));
         const bands = ['#6a9b3f', '#c69d6e', '#a97f58', '#8a6447'].map((h) => new THREE.Color(h));
         const pos: number[] = [], col: number[] = [];
         for (let i = 0; i < n; i++) {
             const j = (i + 1) % n, a = coast[i]!, b = coast[j]!;
-            const v = (p: typeof a, k: number, r: number) => { const [dy, out] = rows[r]!; const o = out + Math.max(0, jag[k]![r]!); return [p.x + p.nx * o, GRASS_Y + dy + (r ? jag[k]![r]! * 0.4 : 0), p.z + p.nz * o]; };
+            const v = (p: typeof a, k: number, r: number) => { const [dy, out] = rows[r]!; const o = r ? out + Math.max(0, jag[k]![r]!) : 0; return [p.x + p.nx * o, GRASS_Y + dy + (r ? jag[k]![r]! * 0.4 : 0), p.z + p.nz * o]; };
             for (let r = 0; r < rows.length - 1; r++) {
                 const A = v(a, i, r), B = v(b, j, r), C = v(a, i, r + 1), D = v(b, j, r + 1);
                 pos.push(...A, ...C, ...B, ...B, ...C, ...D);
@@ -313,28 +308,37 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         ripples.repeat.set(90, 90); ripples.anisotropy = 8;
         const sea = flat(new THREE.PlaneGeometry(6000, 6000), plainMat('#1385c9', { roughness: 0.16, metalness: 0, normalMap: ripples, normalScale: new THREE.Vector2(0.22, 0.22) }), SEA_Y, false);
         sea.onBeforeRender = () => { const k = performance.now() / 1000; ripples.offset.set(k * 0.011 % 1, k * 0.007 % 1); };
-        // a band round the coast from o0 to o1 out, fading from alpha a0 at its inner edge to a1 at its outer one
+        // a band round the coast from o0 to at most o1 out (less where the coast bends in, so it never folds over
+        // itself), fading from alpha a0 at its inner edge to a1 at its outer one
         const ring = (o0: number, o1: number, a0 = 1, a1 = 1) => {
-            const p2: number[] = [], col: number[] = [];
+            const p2: number[] = [], col: number[] = [], reach = bandReach(coast, o1);
             for (let i = 0; i < n; i++) {
-                const a = coast[i]!, b = coast[(i + 1) % n]!;
-                const A = [a.x + a.nx * o0, 0, a.z + a.nz * o0], B = [b.x + b.nx * o0, 0, b.z + b.nz * o0], C = [a.x + a.nx * o1, 0, a.z + a.nz * o1], D = [b.x + b.nx * o1, 0, b.z + b.nz * o1];
+                const j = (i + 1) % n, a = coast[i]!, b = coast[j]!, ra = reach[i]!, rb = reach[j]!;
+                const A = [a.x + a.nx * o0, 0, a.z + a.nz * o0], B = [b.x + b.nx * o0, 0, b.z + b.nz * o0], C = [a.x + a.nx * ra, 0, a.z + a.nz * ra], D = [b.x + b.nx * rb, 0, b.z + b.nz * rb];
                 p2.push(...A, ...B, ...C, ...C, ...B, ...D);
                 for (const k of [a0, a0, a1, a1, a0, a1]) col.push(1, 1, 1, k);
             }
             const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p2, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.computeVertexNormals();
             return lib.own(g);
         };
-        const shallow = c.addMesh(new THREE.Mesh(ring(2, 42, 0.85, 0), plainMat('#58d6e8', { transparent: true, vertexColors: true, roughness: 0.2, side: THREE.DoubleSide, depthWrite: false })));
-        shallow.position.y = SEA_Y + 0.05;
-        const foam = c.addMesh(new THREE.Mesh(ring(1.5, 7, 0.9, 0), plainMat('#ffffff', { transparent: true, vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, depthWrite: false })));
-        foam.position.y = SEA_Y + 0.1;
+        // The shallows and the foam lie just over the sea. A few cm apart was too close for the depth buffer seen from
+        // high up (jagged stripes of sea through the shallows), so each is lifted clear and also biased a set number of
+        // depth steps toward the camera: that margin is the same at any distance, so they never fight the sea.
+        const wash = (color: string, rough: number, lift: number, units: number, order: number, g: THREE.BufferGeometry) => {
+            const m = c.addMesh(new THREE.Mesh(g, plainMat(color, { transparent: true, vertexColors: true, roughness: rough, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetUnits: units })));
+            m.position.y = SEA_Y + lift; m.renderOrder = order; m.receiveShadow = false;
+            m.matrixAutoUpdate = false; m.updateMatrix();
+            return m;
+        };
+        wash('#58d6e8', 0.2, 0.15, -8, 1, ring(2, 42, 0.85, 0));
+        wash('#ffffff', 0.6, 0.3, -12, 2, ring(1.5, 7, 0.9, 0));
         for (let i = 0; i < 90; i++) {
             const p = coast[(i * 53 + ((rnd() * 7) | 0)) % n]!, out = 4 + rnd() * 18, s = 2 + rnd() * 5;
             kit.rock(p.x + p.nx * out, SEA_Y + s * 0.2, p.z + p.nz * out, s, rnd);
         }
-        // you can't walk off the island: a ring of invisible boxes just past the edge (the plane flies over them)
-        for (const p of coast) { const x = p.x + p.nx * 3.6, z = p.z + p.nz * 3.6; solid(x - 3.6, 0, z - 3.6, x + 3.6, 30, z + 3.6, null, { cam: false, tag: 'edge' }); }
+        // you can't walk off the island: an unbroken wall of invisible boxes hugging the coast, from under the sea to
+        // well over your head (fliers go over it; the plane ignores the 'edge' tag). See edgeWall in coast.ts.
+        for (const b of edgeWall(coast)) solid(b.x0, EDGE.y0, b.z0, b.x1, EDGE.y1, b.z1, null, { cam: false, tag: 'edge' });
     }
 
     // ---------- the shop row (north) ----------
@@ -348,35 +352,8 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
             c.addSeat(cx + dx, 2.2, cz + dz, yaw, 'Chair');
         }
     };
-    // a big 3D sign on the roof of each shop, as in the picture: what the shop sells
-    const roofIcon = (kind: string, xc: number) => {
-        const y = 30.5, z = ZF - 6, mesh = (g: THREE.BufferGeometry, col: string, x: number, yy: number, zz: number, rx = 0, ry = 0, rz = 0) => {
-            const m = c.addMesh(new THREE.Mesh(lib.own(g), cmat(col))); m.position.set(x, yy, zz); m.rotation.set(rx, ry, rz); m.castShadow = true; return m;
-        };
-        if (kind === 'icecream') {
-            mesh(new THREE.ConeGeometry(2.4, 6, 12), '#e0a35c', xc, y + 3.2, z, Math.PI);
-            mesh(new THREE.SphereGeometry(2.6, 16, 12), '#ff9ec7', xc, y + 7, z); mesh(new THREE.SphereGeometry(2.1, 16, 12), '#fff3d6', xc, y + 9.8, z);
-            mesh(new THREE.SphereGeometry(0.6, 10, 8), '#e53935', xc, y + 12, z);
-        } else if (kind === 'salon') {
-            for (const s of [-1, 1]) {
-                mesh(new THREE.BoxGeometry(0.8, 8, 0.6), '#d9dde3', xc + s * 0.4, y + 6, z, 0, 0, s * 0.45);
-                mesh(new THREE.TorusGeometry(1.5, 0.45, 8, 16), '#ff5fa2', xc + s * 2.4, y + 2, z);
-            }
-        } else if (kind === 'cafe') {
-            mesh(new THREE.CylinderGeometry(3, 2.4, 4.6, 16), '#ffffff', xc, y + 2.6, z);
-            mesh(new THREE.CylinderGeometry(2.7, 2.7, 0.2, 16), '#6f4e37', xc, y + 4.85, z);
-            mesh(new THREE.TorusGeometry(1.3, 0.4, 8, 16), '#ffffff', xc + 3.1, y + 2.8, z);
-            mesh(new THREE.CylinderGeometry(4, 4, 0.4, 16), '#f3e3d0', xc, y + 0.4, z);
-        } else if (kind === 'pizza') {
-            const s = new THREE.Shape(); s.moveTo(-4, 0); s.lineTo(4, 0); s.lineTo(0, 7); s.closePath();
-            mesh(new THREE.ExtrudeGeometry(s, { depth: 0.8, bevelEnabled: false }), '#f7c548', xc, y + 1, z);
-            mesh(new THREE.BoxGeometry(8.4, 1.2, 1), '#c8803a', xc, y + 0.8, z + 0.4);
-            for (const [dx, dy] of [[-1.4, 2.4], [1.3, 2.6], [0, 4.6]] as const) mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.3, 12), '#d63a2f', xc + dx, y + dy, z + 0.95, Math.PI / 2);
-        } else if (kind === 'books') {
-            for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(4, 0.6, s < 0 ? 5.5 : 5.62), s < 0 ? '#2e7d32' : '#1e88e5', xc + s * 1.9, y + 2.4, z, 0, 0, s * -0.35);
-            for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(3.6, 0.3, 5.1), '#fffbe8', xc + s * 1.8, y + 2.85, z, 0, 0, s * -0.35);
-        }
-    };
+    // the storefronts (storefronts.ts): each shop's false front, awning, trim, window kit and roof sign, over its boxes
+    const fronts = new Storefronts(c, M.lamp, M.window);
     STORES.forEach((st) => {
         const k = st.slot, xs = X0 + k * UW, xc = xs + UW / 2;
         const wallM = cmat(st.wall, { map: c.tex.plaster, tile: 8 }), acc = cmat(st.accent);
@@ -400,18 +377,14 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         }
         solid(xc - 5, 0.5, F0, xc - 3, 14, ZF, acc); solid(xc + 3, 0.5, F0, xc + 5, 14, ZF, acc);
         solid(xc - 3, 9.5, F0, xc + 3, 14, ZF, wallM);
-        // a striped awning with a scalloped valance
-        for (let i = 0; i < 9; i++) {
-            const m = i % 2 ? M.white : acc, x0 = xc - 9 + i * 2;
-            deco(x0, 10 + 0.0, ZF, x0 + 2, 10.5, ZF + 1.5, m); deco(x0, 9.6, ZF + 1.5, x0 + 2, 10.1, ZF + 3, m); deco(x0, 9.2, ZF + 3, x0 + 2, 9.7, ZF + 4.6, m);
-            deco(x0, 8.2 + (i % 2) * 0.4, ZF + 4.5, x0 + 2, 9.2, ZF + 4.7, m);
-        }
-        roofIcon(st.kind, xc);
+        // its awning, crown, trim and roof sign come from the storefronts (over the name board, which stays a sign)
+        fronts.add(st.kind, xc, ZF, st.accent);
         c.addSign(xc, 12.4, ZF + 0.05, 17, 3.2, signTex(st.name, st.sub, st.accent));
         // upper floors, windows, roof, parapet
         solid(xs, 14, ZB + 1, xs + UW, 15, ZF, M.concrete);
         solid(xs, 15, F0, xs + UW, 28, ZF, wallM);
-        for (let wx = xs + 3; wx < xs + UW - 4; wx += 9) { deco(wx, 17, ZF - 0.02, wx + 6, 25, ZF + 0.12, M.window); deco(wx - 0.4, 16.6, ZF, wx + 6.4, 17, ZF + 0.4, M.white); }
+        // the glowing panes (6 x 8); the storefronts frame them (and give Book Nook its bay window in the middle)
+        for (const wx of storefrontWindows(st.kind)) deco(xc + wx - 3, 17, ZF - 0.02, xc + wx + 3, 25, ZF + 0.12, M.window);
         solid(xs, 28, ZB + 1, xs + UW, 29, ZF, M.roof);
         solid(xs, 29, F0, xs + UW, 30.5, ZF, wallM); solid(xs, 29, ZB, xs + UW, 30.5, ZB + 1, wallM);
         // interior
@@ -444,12 +417,18 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
             deco(xc - 3.4, 0.5, ZB + 4.6, xc + 3.4, 0.56, ZB + 10, cmat('#ff4b2b', { emissive: '#ff4b2b', ei: 0.5, noShadow: true }));
             c.addSign(xc, 6.5, ZB + 4.66, 6.8, 1.4, signTex('HIGH SCORES', 'INSERT COIN', '#ff4b2b'));
             c.addSign(xc, 12.6, ZB + 4.75, 9, 1.6, signTex('PIXEL ARCADE', '', '#15151c', '#ff4b2b'));
-            // a big gamepad on the roof, as in the picture
-            const pad = cmat('#f4f1ff'), btn = (col: string) => cmat(col, { emissive: col, ei: 0.6 });
-            solid(xc - 8, 30.5, ZF - 6, xc + 8, 36, ZF - 3, pad);
-            solid(xc - 11, 30.5, ZF - 6, xc - 6, 34, ZF - 3, pad); solid(xc + 6, 30.5, ZF - 6, xc + 11, 34, ZF - 3, pad);
-            deco(xc - 7.5, 32.6, ZF - 3.05, xc - 3.5, 33.6, ZF - 2.9, cmat('#3a3550')); deco(xc - 6, 31.1, ZF - 3.05, xc - 5, 35.1, ZF - 2.9, cmat('#3a3550'));
-            for (const [dx, dy, col] of [[4.5, 34, '#ff4fd8'], [6.3, 32.8, '#33e1ff'], [4.5, 31.6, '#7cff6b'], [2.7, 32.8, '#ffd23f']] as const) deco(xc + dx - 0.6, dy - 0.6, ZF - 3.05, xc + dx + 0.6, dy + 0.6, ZF - 2.85, btn(col));
+            // the big gamepad on the roof: you can still stand on it (the storefronts model it over these boxes)
+            const placeholder = c.addMesh(new THREE.Group());
+            const platform = (left: number, right: number, top: number) => {
+                solid(xc + left, 30.5, ZF - 6, xc + right, top, ZF - 3, null);
+                const block = new THREE.Mesh(lib.own(new THREE.BoxGeometry(right - left, top - 30.5, 3)), acc);
+                block.position.set(xc + (left + right) / 2, (30.5 + top) / 2, ZF - 4.5);
+                placeholder.add(block);
+            };
+            platform(-8, 8, 36);
+            platform(-11, -6, 34);
+            platform(6, 11, 34);
+            whenTownModels(() => { if (townPiece('storefronts', 'arcade_sign_body')) placeholder.removeFromParent(); });
         } else if (st.kind === 'pizza') {
             solid(xs + 9, 0.5, IZ, xs + 21, 9, IZ + 5, M.brick);
             deco(xs + 12, 2.5, IZ + 5, xs + 18, 6, IZ + 5.05, cmat('#140800', { emissive: '#ff6a00', ei: 0.9 }));
@@ -482,13 +461,16 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     solid(236, 0, -24, 262, 0.5, -20, pink);   // on past the casino's corner to the paint pavilion
     deco(-127.9, 0, 13.6, 235.9, 0.62, 14.2, M.curb);
     const bench = (x: number, z: number, yaw: number, y = 0) => {
-        // yaw = which way you face when sitting (0 = +z)
-        const ax = Math.abs(Math.cos(yaw)) > 0.5, hw = ax ? 3 : 1.1, hd = ax ? 1.1 : 3;
-        solid(x - hw, y, z - hd, x + hw, y + 1.6, z + hd, null);
+        // yaw = which way you face when sitting (0 = +z); the back is behind you. The seat point sits you back against
+        // the backrest with your thighs on the slats, and the boxes (the seat, and the backrest strip as tall as the
+        // iron ends) follow the bench at any angle: see benchLayout in kit.ts
+        const b = benchLayout(x, z, yaw, y);
+        for (const k of b.boxes) solid(k.x0, k.y0, k.z0, k.x1, k.y1, k.z1, null, k.cam === false ? { cam: false } : undefined);
         kit.bench(x, z, yaw, y);
-        c.addSeat(x, y + 1.6, z, yaw, 'Bench');
+        c.addSeat(b.seat.x, b.seat.y, b.seat.z, yaw, 'Bench');
     };
-    const lamp = (x: number, z: number, y = 0) => { solid(x - 0.4, y, z - 0.4, x + 0.4, y + 9, z + 0.4, null); kit.lampPost(x, z, y); };
+    // (the flared base is a box you can't step onto, then the thin post up to the lantern)
+    const lamp = (x: number, z: number, y = 0) => { for (const k of lampBoxes(x, z, y)) solid(k.x0, k.y0, k.z0, k.x1, k.y1, k.z1, null); kit.lampPost(x, z, y); };
     const umbrella = (x: number, z: number, y = 0, col = '#e53935') => { solid(x - 1.6, y, z - 1.6, x + 1.6, y + 3, z + 1.6, null); kit.umbrella(x, z, y, col); };
     const tree = (x: number, z: number, s: number, kind: 'round' | 'pine' | 'cherry' = 'round', y = 0) => {
         solid(x - 0.6 * s, y, z - 0.6 * s, x + 0.6 * s, y + 7 * s, z + 0.6 * s, null);
@@ -574,6 +556,79 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         lamp(CX + Math.cos(a) * (RING.plaza + 1), CZ + Math.sin(a) * (RING.plaza + 1));
         lamp(CX + Math.cos(a) * (RING.walk - 3), CZ + Math.sin(a) * (RING.walk - 3));
     }
+    const fest = new Festival(c, M.lamp);
+    // ---------- the seaside festival on the plaza (festival.ts, festival.glb) ----------
+    // Garland posts stand just inside the lawn along both edges of all four paths, with bunting and festoon bulbs
+    // slung between them, so from the spawn pad two strings of flags run either side of you down to the fountain.
+    // Every string hangs over the lawn, never the paving. Then: a stone kerb on each lawn edge with a strip of
+    // flowers behind it, barrel planters where each path meets the bench ring and on the diagonals, a band of
+    // festival tiles round the fountain, and swallowtail banners on the plaza's lamps. Its randomness has its own
+    // seed, so the rest of the town comes out as it always did.
+    {
+        let seed = 0x5eaf00d;
+        const frnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+        const at = (t: number, r: number) => [CX + Math.cos(t) * r, CZ - Math.sin(t) * r] as const;
+        const EDGE = 0.2, POST_IN = 1.3, POSTS = [37.5, 50, 62.5, 74.5];
+        const kerb: THREE.Matrix4[] = [], d = new THREE.Object3D();
+        let colour = 0;
+        for (let q = 0; q < 4; q++) for (const s of [-1, 1]) {
+            const A = q * Math.PI / 2, te = A + s * EDGE;
+            // the kerb along the lawn's edge, between the inner and outer hedges
+            const [kx, kz] = at(te, 55.4);
+            d.position.set(kx, 0.2, kz); d.rotation.set(0, te, 0); d.scale.set(38.6, 0.44, 0.7); d.updateMatrix();
+            kerb.push(d.matrix.clone());
+            // the posts, their lantern arms reaching toward the path, and the strings between them
+            const yaw = Math.atan2(-s * Math.cos(A), s * Math.sin(A));
+            const tops: [number, number][] = [];
+            for (const r of POSTS) {
+                const [x, z] = at(A + s * (EDGE + POST_IN / r), r);
+                solid(x - 0.45, 0, z - 0.45, x + 0.45, 8.6, z + 0.45, null);
+                fest.post(x, z, yaw, 0.25);
+                tops.push([x, z]);
+            }
+            for (let i = 0; i + 1 < tops.length; i++) {
+                const [ax, az] = tops[i]!, [bx, bz] = tops[i + 1]!, y = 0.25 + Festival.TIE_Y;
+                fest.string(ax, y, az, bx, y, bz, 1.05, colour); colour += 2;
+            }
+            // flowers behind the kerb, between the posts
+            for (let r = 39.5; r < 73; r += 2.6 + frnd() * 0.8) {
+                if (POSTS.some((p) => Math.abs(p - r) < 1.6)) continue;
+                const [x, z] = at(A + s * (EDGE + 2.5 / r), r);
+                kit.bush(x, z, 0.5 + frnd() * 0.15, frnd() < 0.85 ? BUNTING[Math.floor(frnd() * 5)]! : null, frnd, 0.25);
+            }
+        }
+        {
+            const im = c.addMesh(new THREE.InstancedMesh(lib.own(new THREE.BoxGeometry(1, 1, 1)), plainMat('#efe2cc', { roughness: 0.8 }), kerb.length));
+            kerb.forEach((m, i) => im.setMatrixAt(i, m));
+            im.castShadow = false; im.receiveShadow = true; im.computeBoundingSphere();
+        }
+        // barrel planters full of flowers: a pair where each path meets the bench ring, one on each diagonal
+        const planter = (x: number, z: number, s: number) => {
+            solid(x - 1.1 * s, 0, z - 1.1 * s, x + 1.1 * s, 1.45 * s, z + 1.1 * s, null);
+            fest.planter(x, z, frnd() * 6.28, s);
+            const top = 1.22 * s;
+            kit.bush(x, z, 0.72 * s, BUNTING[Math.floor(frnd() * 5)]!, frnd, top);
+            for (let k = 0; k < 2; k++) { const a = frnd() * 6.28; kit.bush(x + Math.cos(a) * 0.45 * s, z + Math.sin(a) * 0.45 * s, 0.45 * s, BUNTING[Math.floor(frnd() * 5)]!, frnd, top); }
+        };
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) for (const s of [-1, 1]) planter(CX + dx * 30.5 + dz * s * 9.2, CZ + dz * 30.5 + dx * s * 9.2, 1);
+        for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + k * Math.PI / 2; planter(CX + Math.cos(a) * 27, CZ + Math.sin(a) * 27, 1.25); }
+        // a band of festival tiles round the fountain, edged in ink
+        {
+            const g = new THREE.RingGeometry(17.4, 18.8, 120, 1).toNonIndexed();
+            const tiles = ['#ff8a2b', '#f5e4c8', '#2f8fa0', '#f5e4c8', '#5fd3b0', '#f5e4c8', '#ffd23f', '#f5e4c8'].map((h) => new THREE.Color(h));
+            const n = g.getAttribute('position').count, col = new Float32Array(n * 3);
+            for (let v = 0; v < n; v++) { const k = tiles[Math.floor(v / 6) % tiles.length]!; col.set([k.r, k.g, k.b], v * 3); }
+            g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+            flat(g, plainMat('#ffffff', { vertexColors: true, roughness: 0.6 }), 0.09, true, CX, CZ);
+            for (const r of [17.4, 18.8]) flat(new THREE.RingGeometry(r - 0.14, r + 0.14, 120, 1), plainMat('#13586a', { roughness: 0.5 }), 0.1, true, CX, CZ);
+        }
+        // swallowtail banners on the plaza's lamps, flying round the ring so you see their faces from the fountain
+        const flags = ['#ff8a2b', '#13586a', '#ff5a6e', '#2f8fa0'];
+        for (let i = 0; i < 12; i++) {
+            const a = (i / 12 + 1 / 48) * Math.PI * 2;
+            fest.banner(CX + Math.cos(a) * (RING.plaza + 1), CZ + Math.sin(a) * (RING.plaza + 1), Math.atan2(-Math.cos(a), -Math.sin(a)), flags[i % flags.length]!);
+        }
+    }
     // the fountain: a carved basin, two scalloped bowls with gold trim and water falling from each (fountain.glb);
     // simple cylinders stand in until the model has loaded
     {
@@ -585,7 +640,12 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         cyl(10.2, 10.8, 1.8, stone, 0.9); cyl(9.4, 9.4, 1.3, water, 1.0, 32); cyl(11.4, 11.4, 0.3, cmat('#c9b6a6'), 0.15, 32);
         cyl(1.2, 1.6, 6, stone, 3.8); cyl(4.4, 1.6, 1.2, stone, 6.6); cyl(3.8, 3.8, 0.5, water, 7.0);
         cyl(0.7, 0.9, 3, stone, 8.6); cyl(2.4, 0.9, 0.8, stone, 10.2); cyl(1.9, 1.9, 0.3, water, 10.6);
-        solid(CX - 9, 0, CZ - 9, CX + 9, 2.1, CZ + 9, null);
+        const rimRadius = 11.35;
+        for (let band = 0; band < 9; band++) {
+            const halfWidth = rimRadius * Math.cos((band + 0.25) * Math.PI / 18);
+            const halfDepth = rimRadius * Math.sin((band + 0.75) * Math.PI / 18);
+            solid(CX - halfWidth, 0, CZ - halfDepth, CX + halfWidth, 2.1, CZ + halfDepth, null);
+        }
         solid(CX - 1.6, 0, CZ - 1.6, CX + 1.6, 12, CZ + 1.6, null);
         hero('fountain', CX, 0, CZ, 0, simple);
         // falling water: open curtains from each bowl's lip and a jet from the crown, the streaks running down
@@ -631,7 +691,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
             car.root.position.set(x, 0, bz); car.root.rotation.y = sz < 0 ? Math.PI : 0;
             for (const m of car.casters) m.castShadow = true;
             c.addMesh(car.root);
-            solid(x - 3.1, 0, bz - 6.3, x + 3.1, 4, bz + 6.3, null);
+            addParkedCarSolids(solid, x, 0, bz, car.root.rotation.y);
         }
     }
 
@@ -676,7 +736,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     for (let z = 84; z < 236; z += 7) {
         const h = 9 + rnd() * 10, x0 = -206 + rnd() * 3;
         solid(x0, 0, z, -188, h, z + 7.4, M.rock);
-        deco(x0 - 0.3, h, z - 0.2, -187.7, h + 0.8, z + 7.6, grassTop);
+        solid(x0 - 0.3, h, z - 0.2, -187.7, h + 0.8, z + 7.6, grassTop);
         if (rnd() < 0.5) tree(x0 + 6, z + 3.7, 0.7, 'cherry', h + 0.8);
     }
 
@@ -693,7 +753,8 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2 + rnd() * 0.3; kit.rock(px + Math.cos(a) * 17.5, 0.5, pz + Math.sin(a) * 17.5, 1.2 + rnd() * 1.4, rnd); }
         solid(-206, 0, 40, -186, 22, 80, M.rock);
         solid(-200, 22, 46, -188, 26, 74, M.rock);
-        deco(-206.3, 22, 39.7, -185.7, 22.8, 80.3, grassTop); deco(-200.3, 26, 45.7, -187.7, 26.8, 74.3, grassTop);
+        solid(-206.3, 22, 39.7, -185.7, 22.8, 80.3, grassTop);
+        solid(-200.3, 26, 45.7, -187.7, 26.8, 74.3, grassTop);
         deco(-186.4, 0.2, 54, -185.6, 22, 66, cmat('#bfe8ff', { opacity: 0.85, rough: 0.1, emissive: '#7fd4ff', ei: 0.2, noShadow: true }));
         deco(-187, 0.12, 52, -180, 0.6, 68, cmat('#ffffff', { noShadow: true }));
         tree(-196, 34, 0.9, 'cherry'); tree(-178, 84, 0.8, 'cherry');
@@ -710,6 +771,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         const { x: ax, z: az } = SPOTS.kart;
         deco(ax - 1.6, 0, az - 6.5, ax + 1.6, 0.16, az + 6.5, M.checker);
         for (const dz of [-10, 10]) solid(ax - 1, 0, az + dz - 1, ax + 1, 13, az + dz + 1, cmat('#ff4b2b'));
+        solid(ax - 1.3, 13, az - 11, ax + 1.3, 15.6, az + 11, null);
         for (let k = 0; k < 10; k++) deco(ax - 1.3, 13, az - 11 + k * 2.2, ax + 1.3, 15.6, az - 8.8 + k * 2.2, k % 2 ? M.white : M.black);
         const t = signTex('WOBBLE KART', 'PRESS E TO RACE', '#ff4b2b');
         c.addSign(ax - 1.35, 14.3, az, 18, 2, t, -Math.PI / 2); c.addSign(ax + 1.35, 14.3, az, 18, 2, t, Math.PI / 2);
@@ -727,8 +789,8 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         deco(gx - 7, 10, gz + 8.9, gx + 7, 13, gz + 9, cmat('#e53935'));
         for (const [i, col] of [[-1, '#ff4b2b'], [0, '#3d8bff'], [1, '#ffd23f']] as const) {
             const kx = gx + i * 8;
-            deco(kx - 1.6, 0.6, gz - 3, kx + 1.6, 1.6, gz + 2, cmat(col));
-            deco(kx - 0.8, 1.6, gz - 1.2, kx + 0.8, 2.4, gz + 0.6, cmat('#222326'));
+            solid(kx - 1.6, 0.6, gz - 3, kx + 1.6, 1.6, gz + 2, cmat(col));
+            solid(kx - 0.8, 1.6, gz - 1.2, kx + 0.8, 2.4, gz + 0.6, cmat('#222326'));
             for (const [wx, wz] of [[-1.9, -2.2], [1.9, -2.2], [-1.9, 1.2], [1.9, 1.2]] as const) deco(kx + wx - 0.4, 0, gz + wz - 0.6, kx + wx + 0.4, 1.2, gz + wz + 0.6, M.black);
         }
         for (const [x, z, col] of [[-56, 262, '#ff4b2b'], [-222, 300, '#ffd23f'], [-205, 362, '#3d8bff'], [-78, 330, '#ff4b2b'], [-130, 300, '#7cff6b'], [-170, 262, '#ffd23f']] as const) kit.flag(x, z, col);
@@ -788,8 +850,8 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         for (const [a, b, cc, d] of [[fx0, fz0, fx1, fz0 + 0.4], [fx0, fz1 - 0.4, fx1, fz1], [fx0, fz0 + 0.4, fx0 + 0.4, fz1 - 0.4], [fx1 - 0.4, fz0 + 0.4, fx1, fz1 - 0.4], [fcx - 0.2, fz0 + 0.4, fcx + 0.2, fz1 - 0.4]] as const) deco(a, 0.06, b, cc, 0.1, d, M.white);
         for (const [gx, s] of [[fx0, -1], [fx1, 1]] as const) {
             for (const dz of [-5, 5]) solid(gx - 0.25, 0, fcz + dz - 0.25, gx + 0.25, 4.5, fcz + dz + 0.25, M.white);
-            deco(gx - 0.25, 4.3, fcz - 4.75, gx + 0.25, 4.8, fcz + 4.75, M.white);
-            deco(gx + s * 2.2 - 0.1, 0.06, fcz - 5, gx + s * 2.2 + 0.1, 4.3, fcz + 5, cmat('#e8eef5', { opacity: 0.5 }));
+            solid(gx - 0.25, 4.3, fcz - 4.75, gx + 0.25, 4.8, fcz + 4.75, M.white);
+            solid(gx + s * 2.2 - 0.1, 0.06, fcz - 5, gx + s * 2.2 + 0.1, 4.3, fcz + 5, cmat('#e8eef5', { opacity: 0.5 }), { cam: false });
         }
         const fb = c.addMesh(new THREE.Mesh(ballG, cmat('#ffffff'))); fb.scale.setScalar(0.28); fb.position.set(fcx + 6, 1.2, fcz - 3); fb.castShadow = true;
         // benches, lamps, bushes round the park
@@ -819,8 +881,9 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         for (const z of [tz - 4, tz + 1]) deco(tx - 19.05, 3, z, tx - 19, 6, z + 3, M.window);
         // a fuel truck, crates and cones
         deco(214, 0.8, 70, 220, 4.4, 82, cmat('#ffd23f')); deco(214.5, 0.8, 82, 219.5, 5.4, 87, cmat('#ffd23f')); deco(214.6, 3, 87, 219.4, 4.8, 87.1, M.window);
-        for (const [x, z] of [[214, 66], [214, 89], [220, 66], [220, 89]] as const) deco(x - 0.6, 0, z - 0.8, x + 0.6, 1.4, z + 0.8, M.black);
-        solid(213.5, 0, 66, 220.5, 5.4, 87, null);
+        for (const [x, z] of [[214, 72], [214.5, 85], [220, 72], [219.5, 85]] as const) solid(x - 0.6, 0, z - 0.8, x + 0.6, 1.4, z + 0.8, M.black);
+        solid(214, 0, 70, 220, 4.4, 82, null);
+        solid(214.5, 0, 82, 219.5, 5.4, 87, null);
         for (const [x, z, h] of [[174, 205, 0], [177.5, 205, 0], [174, 205, 3], [174, 209, 0]] as const) solid(x - 1.5, h, z - 1.5, x + 1.5, h + 3, z + 1.5, M.wood);
         const cone = c.lib.own(new THREE.ConeGeometry(0.6, 1.6, 10));
         for (let z = 20; z < 270; z += 25) { const m = c.addMesh(new THREE.Mesh(cone, cmat('#ff7a00'))); m.position.set(226.5, 0.8, z); }
@@ -900,6 +963,8 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         }
     });
     kit.flush();
+    fest.flush();
+    fronts.flush();
     void root;
     return layout;
 }
