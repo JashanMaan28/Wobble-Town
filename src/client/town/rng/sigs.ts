@@ -62,8 +62,8 @@ attribute vec4 seed; varying vec3 vC; varying float vA; const float TAU = 6.2831
 void main(){ vec3 p = vec3(0.0); float sz = 1.0; vA = 1.0; vC = mix(uCol, uCol2, seed.y);
 ${body}
 if (uRain > 0.5) vC = hue(fract(seed.y + uT * 0.12)) * uBright;
-vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; float d = -mv.z; vA *= smoothstep(0.8, 3.0, d);
-gl_PointSize = min(uSize * sz * uPx / max(0.5, d), 0.12 * uPx); }`,
+vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; float camD = -mv.z; vA *= smoothstep(0.8, 3.0, camD);
+gl_PointSize = min(uSize * sz * uPx / max(0.5, camD), 0.12 * uPx); }`,
             fragmentShader: 'uniform sampler2D uTex; uniform float uAlpha; varying vec3 vC; varying float vA; void main(){ vec4 t = texture2D(uTex, gl_PointCoord); float a = t.a * vA * uAlpha; if (a < 0.004) discard; gl_FragColor = vec4(vC * t.rgb, a); }',
             transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
         });

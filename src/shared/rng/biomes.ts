@@ -1,8 +1,8 @@
 // The weather over the Lucky Shrine. The World picks one for each BIOME_MS slot of the clock (with crypto
 // randomness, when the slot is first needed: server/rng.ts), so nobody can work out far ahead when a rare one
-// comes. It picks the next slot's at the same time, so the town gets a five-minute warning of a rare one. A biome
-// lifts everyone's luck a little and lets its own auras be rolled (auras.ts `biome`); a Rift lets every biome's
-// auras through at once.
+// comes. It picks the next slot's at the same time, so the town gets a five-minute warning of a rare one. Each
+// weather (a "biome" in the code) lifts everyone's luck a little and lets its own auras be rolled (auras.ts `biome`);
+// The Big Wobble (id `rift`) lets every weather's auras through at once.
 
 import type { BiomeId } from './auras';
 
@@ -31,9 +31,9 @@ export const BIOMES: Record<BiomeId, Biome> = {
     shower: { id: 'shower', name: 'Rain Shower', luck: 1.15, w: 12, col: '#74c0fc', fx: 'rain', line: 'Puddles everywhere. Puddle Jumper and Monsoon can be rolled.' },
     snowfall: { id: 'snowfall', name: 'Snowfall', luck: 1.2, w: 7, col: '#e7f5ff', fx: 'snow', line: 'Snow on the beach! Snow Globe and Frost Sovereign can be rolled.' },
     heatwave: { id: 'heatwave', name: 'Heatwave', luck: 1.2, w: 7, col: '#ffc078', fx: 'heat', line: 'The air shimmers. Mirage and Sunburst can be rolled.' },
-    starfall: { id: 'starfall', name: 'Starfall', luck: 1.5, w: 4, col: '#91a7ff', fx: 'stars', line: 'Stars are falling on the shrine. Shooting Wish and Constellation can be rolled.' },
+    starfall: { id: 'starfall', name: 'Meteor Night', luck: 1.5, w: 4, col: '#91a7ff', fx: 'stars', line: 'Meteors streak over the shrine. Shooting Wish and Constellation can be rolled.' },
     crimson: { id: 'crimson', name: 'Crimson Moon', luck: 1.4, w: 3, col: '#ff6b6b', fx: 'moon', line: 'A red moon rises. Moon Fang and Crimson Tide can be rolled.' },
-    rift: { id: 'rift', name: 'Rift', luck: 2, w: 1, col: '#00ffd5', fx: 'glitch', line: 'The town is glitching. Every biome aura can be rolled, and Rift Walker and Paradox too.' },
+    rift: { id: 'rift', name: 'The Big Wobble', luck: 2, w: 1, col: '#00ffd5', fx: 'glitch', line: 'The whole town is wobbling. Every weather aura can be rolled, and Rift Walker and Paradox too.' },
 };
 
 export const BIOME_IDS = Object.keys(BIOMES) as BiomeId[];

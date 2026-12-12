@@ -9,7 +9,7 @@ import { gameStore, openLobby } from '../state/game';
 import { sessionStore, systemLine } from '../state/session';
 import { toast } from '../state/hud';
 import { casinoStore, closeCasino } from '../state/casino';
-import { closeRngPanel, rngStore } from '../state/rng';
+import { closeRngPanel, rngStore, skipCut } from '../state/rng';
 import { GAMES } from '../../shared/games';
 import { gameDef } from '../games/registry';
 import { uiStore, uiBlocks, ui } from './store';
@@ -49,6 +49,7 @@ export function escape(app: App): void {
     if (u.admin) { closeAdmin(); return; }
     if (u.inspect) { ui.inspect(null); return; }
     if (casinoStore.getState().panel && !u.menu && !u.title) { closeCasino(); return; }
+    if (rngStore.getState().cut && !u.menu && !u.title) { skipCut(); return; }
     if (rngStore.getState().panel && !u.menu && !u.title) { closeRngPanel(); return; }
     if (u.tour !== null) { skipTour(app); return; }
     if (u.menu) { ui.back(); return; }

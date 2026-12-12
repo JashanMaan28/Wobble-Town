@@ -82,15 +82,23 @@ describe('Wobble RNG: rolling', () => {
         me.send({ t: 'rng', k: 'eq', id: got });
         expect((await me.next('rng', (m) => !!m.v)).v!.s.eq).toBe(got);
         expect(await other.next('paura')).toEqual({ t: 'paura', id: me.id, a: got });
-        // putting it on is written at once
+        // the one already on again: nothing happens (no write, nothing for the town); spamming another is refused
+        me.send({ t: 'rng', k: 'eq', id: got });
+        expect((await me.next('rng', (m) => !!m.v)).e).toBeUndefined();
+        me.send({ t: 'rng', k: 'eq', id: '' });
+        expect((await me.next('rng', (m) => !!m.e)).e).toMatch(/One at a time/);
+        // putting it on isn't a write of its own: it's written with the rest when I leave
         await sleep(200);
-        expect(JSON.parse((await rowOf(u.toLowerCase()))!.st).eq).toBe(got);
+        expect(JSON.parse((await rowOf(u.toLowerCase()))?.st ?? '{}').eq ?? '').toBe('');
         // reconnecting: the others hear which aura I wear
         me.close();
         await other.next('leave');
+        await sleep(300);
+        expect(JSON.parse((await rowOf(u.toLowerCase()))!.st).eq).toBe(got);
         const [again] = await Client.join(w, { tok });
         expect(await other.next('paura', (m) => m.id === again.id)).toMatchObject({ a: got });
         // taking it off
+        await sleep(600);
         again.send({ t: 'rng', k: 'eq', id: '' });
         expect(await other.next('paura', (m) => m.id === again.id)).toMatchObject({ a: '' });
         again.close(); other.close();
@@ -229,7 +237,7 @@ describe('Wobble RNG: drops and the biome', () => {
         adm.send({ t: 'alogin', pw: 'test-admin-pw' });
         await adm.next('admin');
         adm.send({ t: 'a', a: 'biome', b: 'rift' });
-        expect((await adm.next('admin', (m) => !!m.note)).note).toMatch(/Rift/);
+        expect((await adm.next('admin', (m) => !!m.note)).note).toMatch(/The Big Wobble/);
         expect(await g.next('biome')).toMatchObject({ b: 'rift' });
         expect((await hi(g)).v!.biome).toBe('rift');
         adm.send({ t: 'a', a: 'biome', b: 'lava' });

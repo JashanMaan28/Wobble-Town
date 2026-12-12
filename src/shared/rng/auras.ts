@@ -5,7 +5,7 @@
 // everyone online) and where the aura shows: inside the shrine's grounds every aura shows; out in the rest of the
 // town only rare ones and up (TOWN_TIER).
 //
-// Biome auras can only be rolled while their biome is on (biomes.ts), except in a Rift, which lets them all through.
+// Biome auras can only be rolled while their biome is on (biomes.ts), except during The Big Wobble (id `rift`), which lets them all through.
 
 export type Tier = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic' | 'celestial' | 'divine' | 'impossible';
 
@@ -76,7 +76,7 @@ export interface Aura {
     spark: Spark;
     /** cycles through every colour */
     rainbow?: boolean;
-    /** only while this biome is on (or a Rift) */
+    /** only while this weather is on (or The Big Wobble) */
     biome?: BiomeId;
     /** its centrepiece */
     sig?: Sig;
@@ -118,7 +118,7 @@ const ROWS: Row[] = [
     // ---- epic ----
     ['finale', 'Grand Finale', 12_500, '#ff4d6d', '#ffd60a', 'burst', 'star', 'The fireworks saved the best for you.', { sig: 'fireworks' }],
     ['aurora', 'Aurora Veil', 20_000, '#2bff88', '#8a5cff', 'swirl', 'dot', 'The northern lights came south.', { sig: 'ribbon' }],
-    ['glacier', 'Glacier Heart', 32_768, '#74c0fc', '#e3fafc', 'orbit', 'flake', 'Cold on the outside.', { sig: 'shards' }],
+    ['glacier', 'Polar Lullaby', 32_768, '#74c0fc', '#e3fafc', 'orbit', 'flake', 'Hums the icebergs to sleep.', { sig: 'shards' }],
     ['voltage', 'High Voltage', 50_000, '#4dd4ff', '#fff35c', 'burst', 'spark', 'Do not touch.'],
     ['petalstorm', 'Petal Storm', 77_777, '#ffafcc', '#ffffff', 'spiral', 'petal', 'Spring, all at once.'],
     // ---- legendary ----
@@ -152,10 +152,10 @@ const ROWS: Row[] = [
     ['sunburst', 'Sunburst', 66_666, '#ffd43b', '#ff6b6b', 'burst', 'ring', 'Too bright to look at.', { biome: 'heatwave', sig: 'sun' }],
     ['frostcrown', 'Frost Sovereign', 150_000, '#d0ebff', '#4dabf7', 'orbit', 'flake', 'Rules the Snowfall.', { biome: 'snowfall', sig: 'crown' }],
     ['riftwalker', 'Rift Walker', 404_040, '#00ffa3', '#ff00e5', 'pulse', 'square', 'Stepped through a crack in the town.', { biome: 'rift', sig: 'cube' }],
-    ['constellation', 'Constellation', 1_000_000, '#dbe4ff', '#ffe066', 'orbit', 'star', 'Joined the dots across the Starfall.', { biome: 'starfall', sig: 'nebula' }],
+    ['constellation', 'Constellation', 1_000_000, '#dbe4ff', '#ffe066', 'orbit', 'star', 'Joined the dots on a Meteor Night.', { biome: 'starfall', sig: 'nebula' }],
     ['bloodtide', 'Crimson Tide', 3_000_000, '#8b0000', '#ff4d4d', 'spiral', 'spark', 'The sea turned red under the moon.', { biome: 'crimson', sig: 'moon' }],
     ['paradox', 'Paradox', 30_000_000, '#00ffd5', '#ff00e5', 'burst', 'square', 'It was always going to be you.', { biome: 'rift', rainbow: true, sig: 'eye' }],
-    ['tear', 'The Tear', 12_000_000_000, '#00ffd5', '#ff00e5', 'burst', 'square', 'The Rift opened all the way. Just for you.', { biome: 'rift', rainbow: true, sig: 'tear' }],
+    ['tear', 'The Tear', 12_000_000_000, '#00ffd5', '#ff00e5', 'burst', 'square', 'The Big Wobble shook it loose. Just for you.', { biome: 'rift', rainbow: true, sig: 'tear' }],
 ];
 
 export const AURAS: readonly Aura[] = ROWS.map(([id, name, n, col, col2, motion, spark, line, extra]) => ({

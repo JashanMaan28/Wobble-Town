@@ -211,7 +211,7 @@ export class TownScene implements Scene {
             addInteractable: (i) => this.addInteractable(i),
         });
         this.builders.push((c) => this.trial.buildTown(c));
-        this.rng = new RngTown({ root: this.scene, camera: this.camera, me: () => this.me, remotes: this.remotes, engine: () => this.engine });
+        this.rng = new RngTown({ root: this.scene, camera: this.camera, me: () => this.me, remotes: this.remotes, engine: () => this.engine, rig: this.rig, busy: () => !!this.takeover });
         this.builders.push((c) => this.rng.buildTown(c));
     }
 

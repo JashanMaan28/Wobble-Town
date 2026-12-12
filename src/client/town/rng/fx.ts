@@ -414,7 +414,8 @@ export class AuraFx {
         this.group.removeFromParent();
         this.group.traverse((o) => {
             const m = o as THREE.Mesh;
-            if (m.geometry && m.geometry !== sparkGeo) m.geometry.dispose();
+            // (a sprite's geometry is three's own, shared by every sprite)
+            if (m.geometry && m.geometry !== sparkGeo && !(o as THREE.Sprite).isSprite) m.geometry.dispose();
             const mats = m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : [];
             for (const mat of mats) mat.dispose();
         });

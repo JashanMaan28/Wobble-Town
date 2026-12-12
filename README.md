@@ -24,8 +24,10 @@ with **Roll** or `R` (or turn on **Auto**). Every roll is made on the server. Th
 Impossible ones (1 in a billion and up). Inside the shrine's grounds everyone's aura shows; elsewhere in town only Rare
 and rarer ones do. The shrine's weather changes every five minutes, and some auras only come in their weather. Potions
 cost Wobux, and charms are made from auras. Very rarely a roll drops a cosmetic: one of seven that are never sold, or now
-and then a cheaper shop item. Guests roll for fun and keep nothing. `/auras.html` (dev server only) shows every aura's
-effect: `?tier=impossible`, `?ids=zeropoint,halcyon`, `&day=1`, `&view=back`.
+and then a cheaper shop item. Guests roll for fun and keep nothing. Rare and rarer rolls get a cutscene that grows
+with the tier (`src/client/ui/rng/RngCut.tsx`, timing in `src/client/state/rngcut.ts`), and every roll gets a silly
+line (`src/client/ui/rng/quips.ts`). `/auras.html` (dev server only) shows every aura's effect: `?tier=impossible`,
+`?ids=zeropoint,halcyon`, `&day=1`, `&view=back`. Ideas for more drops to model in Sculta are in `ideas.md`.
 
 ## Run it
 
@@ -124,8 +126,8 @@ day). The design keeps those rare:
 - The client is served as static assets, which are free.
 - In town a player sends about 4 batched movement messages a second, and only while moving.
 - Matches don't go through the server at all, unless two players' networks can't connect directly.
-- Wobble RNG asks for up to three rolls per message, and saves an account's rolls to D1 at most every 90 s (a drop or
-  a purchase is saved at once).
+- Wobble RNG's auto-roll asks for three rolls per message, and the server saves an account's rolls to D1 at most every
+  five minutes (a drop, a purchase or an Epic-or-rarer roll is saved at once; putting an aura on isn't a write of its own).
 
 If the daily limit is ever reached, the server refuses messages until 00:00 UTC and the game shows
 "reconnecting".

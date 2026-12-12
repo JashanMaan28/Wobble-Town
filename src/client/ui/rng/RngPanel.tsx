@@ -13,7 +13,7 @@ import { Dialog } from '../kit';
 import { cx } from '../kit/cx';
 import { accountStore } from '../../state/account';
 import { buyPotion, closeRngPanel, craftCharm, drinkPotion, rngStore, serverNow, wearAura, type RngPanel as Tab } from '../../state/rng';
-import { AuraName, auraVars, fmtLeft, fmtLuck } from './RngHud';
+import { AuraName, auraVars, fmtLeft, fmtLuck } from './names';
 import './rng.css';
 
 const TABS: { id: Tab; name: string }[] = [{ id: 'auras', name: 'My auras' }, { id: 'potions', name: 'Potions' }, { id: 'charms', name: 'Charms' }, { id: 'index', name: 'Index' }];
@@ -58,7 +58,7 @@ function Potions() {
     const fxLeft = (id: PotionId): number => (id === 'starburst' ? 0 : Math.max(0, (s.fx[id] ?? 0) - now));
     return (
         <>
-            <p className="rng-note">{guest ? 'Log in to buy potions with Wobux.' : <>You have <b>{wobux.toLocaleString('en-US')} Wobux</b>. Timed potions stack up to an hour. Every 500th roll gives a free Lucky Potion.</>}</p>
+            <p className="rng-note">{guest ? 'Log in to buy potions with Wobux.' : <>You have <b>{wobux.toLocaleString('en-US')} Wobux</b>. Timed potions stack up to an hour. Every 500th roll gives a free Clover Tonic.</>}</p>
             <div className="rng-buyn">Buy <Button size="sm" tone={n === 1 ? 'sun' : 'plate'} onClick={() => setN(1)}>1</Button><Button size="sm" tone={n === 5 ? 'sun' : 'plate'} onClick={() => setN(5)}>5</Button><Button size="sm" tone={n === MAX_BUY ? 'sun' : 'plate'} onClick={() => setN(MAX_BUY)}>{MAX_BUY}</Button> at a time</div>
             <div className="rng-list">
                 {POTION_IDS.map((id) => {
@@ -128,7 +128,7 @@ function Index() {
     const n = AURAS.filter((a) => found(a)).length;
     return (
         <>
-            <p className="rng-note">Found <b>{n}</b> of {AURAS.length}. Biome auras only come in their weather (or a Rift).</p>
+            <p className="rng-note">Found <b>{n}</b> of {AURAS.length}. Weather auras only come in their weather (or during The Big Wobble).</p>
             <div className="rng-index">
                 {[...AURAS].sort((a, b) => a.n - b.n).map((a) => (
                     <div key={a.id} className={cx('rng-ix', !found(a) && 'is-locked')} style={auraVars(a)} title={found(a) ? a.line : 'Not found yet'}>
@@ -147,6 +147,7 @@ export function RngPanel() {
     const tab = useStore(rngStore, (x) => x.panel);
     const view = useStore(rngStore, (x) => x.view);
     const biome = useStore(rngStore, (x) => x.biome);
+    const autoWear = useStore(rngStore, (x) => x.autoWear);
     const [, tick] = useState(0);
     useEffect(() => { const t = setInterval(() => tick((k) => k + 1), 1000); return () => clearInterval(t); }, []);
     if (!tab) return null;
@@ -172,7 +173,7 @@ export function RngPanel() {
                 {tab === 'charms' && <Charms />}
                 {tab === 'index' && <Index />}
             </div>
-            <label className="rng-opt"><input type="checkbox" checked={useStore(rngStore, (x) => x.autoWear)} onChange={(e) => rngStore.setState({ autoWear: e.target.checked })} /> Put on each new best aura when I roll it</label>
+            <label className="rng-opt"><input type="checkbox" checked={autoWear} onChange={(e) => rngStore.setState({ autoWear: e.target.checked })} /> Put on each new best aura when I roll it</label>
         </Dialog>
     );
 }

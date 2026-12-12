@@ -70,7 +70,7 @@ export interface RollResult {
     luck: number;
     /** which roll this was, counting from 1 */
     k: number;
-    /** it was a bonus roll (every 10th) */
+    /** it was a bonus roll (every 7th) */
     bonus?: true;
     /** a Starburst Potion was on it */
     star?: true;

@@ -214,10 +214,18 @@ export function buildAvatar(cfg: AvatarConfig, opts: BuildAvatarOptions = {}): A
         };
         if (modelsLoaded()) attach(); else whenModelsLoaded(attach);
     };
-    /** an accessory: a Wobble RNG drop is drawn in code (procedural.ts), anything else is a model */
+    /**
+     * an accessory. A Wobble RNG drop modelled in Sculta (`<id>__<group>` in public/avatar/plus) is worn like any
+     * model; one that isn't modelled yet is drawn in code (procedural.ts), so modelling one replaces it with no other change.
+     */
     const dropMat = (key: string, make: () => THREE.Material): THREE.Material => { const k = own + key; keys.push(k); return use(k, make); };
     const item = (cat: ModelCat, id: string, parent: THREE.Object3D, color: string, lift = 0) => {
-        if (isDrop(id)) buildDrop(id, parent, add, dropMat, lift); else model(cat, id, parent, color, lift);
+        if (!isDrop(id)) { model(cat, id, parent, color, lift); return; }
+        const wear = () => {
+            if (state.disposed) return;
+            if (modelParts(cat, id)) model(cat, id, parent, color, lift); else buildDrop(id, parent, add, dropMat, lift);
+        };
+        if (modelsLoaded()) wear(); else whenModelsLoaded(wear);
     };
     // the merged torso geometry has groups 0 (sides), 4 (front), 5 (back)
     const torso = add(body, new THREE.Mesh(G.torso, [shirtSide, shirtSide, shirtSide, shirtSide, front, backM])); torso.position.y = 3;

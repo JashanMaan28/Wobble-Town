@@ -27,9 +27,9 @@ export interface Potion {
 const MIN = 60_000;
 
 export const POTIONS: Record<PotionId, Potion> = {
-    lucky: { id: 'lucky', name: 'Lucky Potion', price: 40, luck: 0.5, ms: 10 * MIN, col: '#51cf66', line: '+50% luck for 10 minutes' },
-    fortune: { id: 'fortune', name: 'Fortune Potion', price: 120, luck: 1.5, ms: 15 * MIN, col: '#ffd43b', line: '+150% luck for 15 minutes' },
-    haste: { id: 'haste', name: 'Haste Potion', price: 60, speed: 0.3, ms: 10 * MIN, col: '#4dabf7', line: 'Roll 30% faster for 10 minutes' },
+    lucky: { id: 'lucky', name: 'Clover Tonic', price: 40, luck: 0.5, ms: 10 * MIN, col: '#51cf66', line: '+50% luck for 10 minutes' },
+    fortune: { id: 'fortune', name: 'Jackpot Brew', price: 120, luck: 1.5, ms: 15 * MIN, col: '#ffd43b', line: '+150% luck for 15 minutes' },
+    haste: { id: 'haste', name: 'Zoom Fizz', price: 60, speed: 0.3, ms: 10 * MIN, col: '#4dabf7', line: 'Roll 30% faster for 10 minutes' },
     starburst: { id: 'starburst', name: 'Starburst Potion', price: 600, once: 1000, col: '#ff5fa2', line: 'Your next roll has ×1,000 luck' },
 };
 export const POTION_IDS = Object.keys(POTIONS) as PotionId[];
@@ -91,12 +91,12 @@ export function boostsOf(fx: Effects, charms: readonly string[], now: number): B
 /** how long one roll takes at this speed */
 export const rollMs = (speed: number): number => Math.max(MIN_ROLL_MS, Math.round(BASE_ROLL_MS / Math.max(1, speed)));
 
-/** every GIFT_EVERY-th roll puts a free Lucky Potion in your bag (so Wobux aren't the only way to get one) */
+/** every GIFT_EVERY-th roll puts a free Clover Tonic in your bag (so Wobux aren't the only way to get one) */
 export const GIFT_EVERY = 500;
 /** auto-roll keeps going this long after you're marked away (3 minutes without input), then waits for you */
 export const AWAY_ROLL_MS = 15 * MIN;
 
-/** every BONUS_EVERY-th roll has BONUS_LUCK times the luck */
-export const BONUS_EVERY = 10, BONUS_LUCK = 2;
+/** every BONUS_EVERY-th roll (lucky number seven) has BONUS_LUCK times the luck */
+export const BONUS_EVERY = 7, BONUS_LUCK = 1.7;
 /** is roll number `k` (counting from 1) a bonus roll? */
 export const isBonusRoll = (k: number): boolean => k > 0 && k % BONUS_EVERY === 0;

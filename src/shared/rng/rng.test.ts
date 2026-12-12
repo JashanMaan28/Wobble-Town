@@ -73,7 +73,7 @@ describe('picking an aura', () => {
         expect(pickAura(1e13, 'rift', rng).id).toBe('tear');
         expect(pickAura(1e13, 'starfall', rng).id).toBe('wobbleverse');
     });
-    it('only rolls biome auras in their biome, and all of them in a Rift', () => {
+    it('only rolls biome auras in their biome, and all of them in The Big Wobble', () => {
         const rng = seeded(3), seen = new Set<string>();
         for (let i = 0; i < 200_000; i++) { const a = pickAura(50, 'shower', rng); if (a.biome) seen.add(a.biome); }
         expect([...seen]).toEqual(['shower']);
@@ -84,16 +84,16 @@ describe('picking an aura', () => {
 });
 
 describe('a roll', () => {
-    it('counts the aura, makes every 10th a bonus roll and remembers the best', () => {
+    it('counts the aura, makes every 7th a bonus roll and remembers the best', () => {
         const s = newState(), rng = seeded(5);
-        for (let i = 0; i < 9; i++) expect(rollOnce(s, 'calm', 0, rng, null).bonus).toBeUndefined();
+        for (let i = 0; i < 6; i++) expect(rollOnce(s, 'calm', 0, rng, null).bonus).toBeUndefined();
         const r = rollOnce(s, 'calm', 0, rng, null);
-        expect(r).toMatchObject({ k: 10, bonus: true, luck: 2 });
-        expect(s.rolls).toBe(10);
-        expect(Object.values(s.a).reduce((x, y) => x + y, 0)).toBe(10);
+        expect(r).toMatchObject({ k: 7, bonus: true, luck: 1.7 });
+        expect(s.rolls).toBe(7);
+        expect(Object.values(s.a).reduce((x, y) => x + y, 0)).toBe(7);
         expect(AURA.has(s.best)).toBe(true);
-        expect(isBonusRoll(20)).toBe(true);
-        expect(isBonusRoll(21)).toBe(false);
+        expect(isBonusRoll(14)).toBe(true);
+        expect(isBonusRoll(15)).toBe(false);
     });
     it('marks the first of an aura, and multiplies luck by the biome and a Starburst once', () => {
         const s = newState(), rng = () => 0.999999;
@@ -122,7 +122,7 @@ describe('a roll', () => {
         expect(r2.luck).toBe(POTIONS.starburst.once! * BIOMES.starfall.luck);
         expect(asked).toBe(BIOMES.starfall.luck);
     });
-    it('gives a free Lucky Potion every 500th roll', () => {
+    it('gives a free Clover Tonic every 500th roll', () => {
         const s = newState(), rng = seeded(3);
         s.rolls = 498;
         expect(rollOnce(s, 'calm', 0, rng, null).gift).toBeUndefined();

@@ -19,7 +19,7 @@ export async function ownedOf(db: D1Database, lu: string): Promise<string[]> {
 /** buy shop item `itemIn` for its price in Wobux */
 export async function buy(db: D1Database, lu: string, itemIn: unknown): Promise<{ e: string } | { owned: string[] }> {
     const item = typeof itemIn === 'string' ? SHOP.get(itemIn) : undefined;
-    // Wobble RNG drops are never sold: they only come from a roll (server/rng.ts grantDrop)
+    // Wobble RNG drops are never sold: they only come from a roll (server/rng.ts writes them with the roll's state)
     if (!item || item.drop) return { e: 'That item isn\'t for sale' };
     const now = Date.now();
     // Both statements test the same thing: enough Wobux, and not owned yet. The insert runs first, so the wallet
@@ -40,11 +40,4 @@ export async function buy(db: D1Database, lu: string, itemIn: unknown): Promise<
         return { e: has ? 'You already own that' : 'Not enough Wobux' };
     }
     return { owned: await ownedOf(db, lu) };
-}
-
-/** give an item for nothing (a Wobble RNG drop). true if it was added, false if the account already had it */
-export async function grantItem(db: D1Database, lu: string, item: string): Promise<boolean> {
-    if (!SHOP.has(item)) return false;
-    const r = await db.prepare('INSERT OR IGNORE INTO owned (lu, item, at) VALUES (?, ?, ?)').bind(lu, item, Date.now()).run();
-    return r.meta.changes > 0;
 }

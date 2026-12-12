@@ -7,7 +7,7 @@
 // about a roll's time, so auto-roll paces itself by the reel.
 
 import { createStore } from 'zustand/vanilla';
-import { AURA, BANNER_TIER, ANNOUNCE_TIER, TIERS, oddsText, tierRank, type BiomeId } from '../../shared/rng/auras';
+import { AURA, BANNER_TIER, ANNOUNCE_TIER, oddsText, tierRank, type BiomeId } from '../../shared/rng/auras';
 import { BIOMES, RARE_BIOMES } from '../../shared/rng/biomes';
 import { boostsOf, rollMs, BONUS_EVERY } from '../../shared/rng/boosts';
 import { ROLL_BANK, type RngView } from '../../shared/rng/view';
@@ -15,6 +15,7 @@ import type { RollResult } from '../../shared/rng/roll';
 import { SHOP } from '../../shared/shop';
 import type { NetClient, Off } from '../net/types';
 import { gameStore } from './game';
+import { cutPlan } from './rngcut';
 import { toast } from './hud';
 import { systemLine } from './session';
 
@@ -79,8 +80,6 @@ export function myRollMs(): number {
     return v ? rollMs(boostsOf(v.s.fx, v.s.ch, serverNow()).speed) : rollMs(0);
 }
 
-/** how many seconds a rare roll's moment lasts, by its tier's cut (shared/rng/auras.ts TierInfo.cut) */
-const CUT_MS = [0, 1400, 2600, 3800, 5200, 8000];
 
 /** rolls until the next bonus roll (1 = the next one) */
 export const bonusIn = (rolls: number): number => BONUS_EVERY - (rolls % BONUS_EVERY);
@@ -116,7 +115,11 @@ export function rollNow(): void {
     ask('roll', undefined, 1);
 }
 
-export const setAuto = (on: boolean): void => rngStore.setState({ auto: on });
+export const setAuto = (on: boolean): void => { autoKick = on; rngStore.setState({ auto: on }); };
+/** auto-roll's first ask goes straight away; after that it waits until three rolls are banked (one message for three) */
+let autoKick = false;
+/** end a rare roll's moment now (a click, a tap or Esc) */
+export const skipCut = (): void => { if (rngStore.getState().cut) rngStore.setState({ cut: null }); };
 
 function addFeed(l: Omit<FeedLine, 'id' | 'at'>): FeedLine {
     const line = { ...l, id: ++feedId, at: Date.now() };
@@ -134,16 +137,16 @@ function rareText(name: string, a: string, drop?: string): string {
 function land(r: RollResult): void {
     const s = rngStore.getState(), a = AURA.get(r.a);
     if (!a) return;
-    const rank = tierRank(a.tier), cut = TIERS[a.tier].cut;
+    const rank = tierRank(a.tier), plan = cutPlan(a.tier);
     const patch: Partial<RngUi> = { last: r, reel: null };
-    if (cut > 0) patch.cut = { r, t0: Date.now(), ms: CUT_MS[cut]! };
+    if (plan) patch.cut = { r, t0: Date.now(), ms: plan.ms };
     if (rank >= tierRank(ANNOUNCE_TIER) || r.drop) {
         const line = addFeed({ name: 'You', a: r.a, luck: r.luck, ...(r.star ? { star: true } : {}), ...(r.drop ? { drop: r.drop } : {}), me: true });
         if (rank >= tierRank(BANNER_TIER)) patch.banner = line;
     }
     rngStore.setState(patch);
     if (r.drop) toast(`You found ${SHOP.get(r.drop)?.name ?? 'a cosmetic'}! It's in your Locker`, 4000);
-    if (r.gift) toast('A free Lucky Potion! (every 500 rolls)', 2600);
+    if (r.gift) toast('A free Clover Tonic! (every 500 rolls)', 2600);
     // the new best goes on (if I want it to)
     const eq = AURA.get(s.view?.s.eq ?? '');
     if (s.autoWear && (!eq || a.n > eq.n) && (s.view?.s.a[r.a] ?? 0) > 0) wearAura(r.a);
@@ -169,13 +172,15 @@ function tick(): void {
         patch.reel = { r: r!, t0: now, dur: fast ? 160 : Math.min(2000, ms * 0.85) };
         patch.queue = rest;
     }
-    // auto-roll: when the reel is nearly through what it has, ask for as many as are banked (at most 3)
+    // auto-roll: when the reel is nearly through what it has, ask for three at once (each message costs, on the free
+    // plan: one for every roll would be three times the bill)
     const tok = patch.tok ?? s.tok;
     if (s.auto && !s.pending && !(patch.queue ?? s.queue).length && gameStore.getState().phase === 'town') {
         const reel = patch.reel ?? s.reel;
         const left = reel ? reel.t0 + reel.dur - now : 0;
-        if (left < 400 && tok + 0.15 >= 1) {
+        if (left < 400 && tok + 0.15 >= (autoKick ? 1 : Math.min(3, ROLL_BANK))) {
             patch.pending = true;
+            autoKick = false;
             ask('roll', undefined, Math.max(1, Math.min(3, Math.floor(tok + 0.15))));
         }
     }
@@ -188,6 +193,7 @@ export function bindRng(n: NetClient, opts: { wobuxChanged(): void; ownedChanged
     net = n;
     wobuxChanged = opts.wobuxChanged;
     const timer = setInterval(tick, 100);
+    const waits = new Set<ReturnType<typeof setTimeout>>();
     const offs: Off[] = [
         n.on('welcome', () => {
             rngStore.setState({ view: null, pending: false, auto: false, queue: [], reel: null, tok: 1 });
@@ -217,10 +223,16 @@ export function bindRng(n: NetClient, opts: { wobuxChanged(): void; ownedChanged
         n.on('rngFx', (m) => {
             const a = AURA.get(m.a);
             if (!a) return;
-            const line = addFeed({ name: m.name, a: m.a, luck: m.luck, ...(m.star ? { star: true } : {}), ...(m.drop ? { drop: m.drop } : {}) });
-            systemLine(rareText(m.name, m.a, m.drop));
-            // a banner across the screen for the rarest, but never over a match
-            if (tierRank(a.tier) >= tierRank(BANNER_TIER) && gameStore.getState().phase === 'town') rngStore.setState({ banner: line });
+            // told once the roller's own reel has landed and their moment has burst, so nobody near them hears of
+            // it before they see it
+            const t = setTimeout(() => {
+                waits.delete(t);
+                const line = addFeed({ name: m.name, a: m.a, luck: m.luck, ...(m.star ? { star: true } : {}), ...(m.drop ? { drop: m.drop } : {}) });
+                systemLine(rareText(m.name, m.a, m.drop));
+                // a banner across the screen for the rarest, but never over a match
+                if (tierRank(a.tier) >= tierRank(BANNER_TIER) && gameStore.getState().phase === 'town') rngStore.setState({ banner: line });
+            }, 1800 + (cutPlan(a.tier)?.burst ?? 0));
+            waits.add(t);
         }),
         n.on('biome', (m) => {
             const was = rngStore.getState().biome;
@@ -230,5 +242,5 @@ export function bindRng(n: NetClient, opts: { wobuxChanged(): void; ownedChanged
         }),
         n.on('status', (st) => { if (st !== 'on') rngStore.setState({ pending: false, auto: false }); }),
     ];
-    return () => { clearInterval(timer); for (const o of offs) o(); net = null; };
+    return () => { clearInterval(timer); for (const t of waits) clearTimeout(t); for (const o of offs) o(); net = null; };
 }

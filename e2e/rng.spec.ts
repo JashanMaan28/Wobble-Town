@@ -91,7 +91,7 @@ test('an account keeps its rolls, pays for potions, and the server holds the lin
     expect(after).toBeGreaterThanOrEqual(1);
     expect(after).toBeLessThanOrEqual(2);
 
-    // a Lucky Potion costs 40 Wobux, lands in the bag, and drinking it starts its clock
+    // a Clover Tonic costs 40 Wobux, lands in the bag, and drinking it starts its clock
     await expect.poll(() => wobux(a), { timeout: 10_000 }).toBe(500);
     await a.evaluate(() => (window as any).__rngm.buyPotion('lucky', 1));
     await expect.poll(async () => (await rng(a)).p?.lucky ?? 0, { timeout: 10_000 }).toBe(1);

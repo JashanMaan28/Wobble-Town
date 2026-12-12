@@ -116,6 +116,11 @@ charms, drops and the roll itself), but only the World rolls (`src/server/rng.ts
 - A potion is paid for with one guarded batch (the Wobux UPDATE only goes through if the balance covers it), so two
   buys at once can't spend the same Wobux.
 - Guests roll in memory only: nothing is kept and nothing drops.
+- Putting an aura on does nothing if it's already on, and at most twice a second; it's saved with the next write.
+- Other players hear of a big roll a little late (`rngFx` waits for the roller's reel and cutscene to reach the reveal).
+- The cutscene is all client: `state/rngcut.ts` plans it by tier (the orb's climb, the Celestial/Divine sputter, the
+  Impossible blackout and cracks), `ui/rng/RngCut.tsx` draws it (DOM layers plus a canvas of particles, `cutfx.ts`),
+  and `town/rng/rngtown.ts` puts the aura on you at the reveal and, from Mythic up, swings the camera round you.
 
 ### Stats only grow as fast as real play
 

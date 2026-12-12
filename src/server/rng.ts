@@ -1,13 +1,15 @@
 // Wobble RNG on the server: every roll, potion, charm and drop is decided here, inside the World, with crypto
 // randomness. The rules are in shared/rng/; this file keeps the state, the clock and the money.
 //
-//   rolls      earned by time on the server's clock: one per roll time (faster with Haste or the Tide Charm), banked
+//   rolls      earned by time on the server's clock: one per roll time (faster with Zoom Fizz or the Tide Charm), banked
 //              up to ROLL_BANK. Banked per account, not per connection, so a second tab doesn't roll any faster.
 //              Auto-roll asks for several at once, so it sends one message every few rolls. Only in the town, and
 //              only for AWAY_ROLL_MS after the World marks a player away (so nobody rolls all day unattended).
 //   state      one JSON row per account in D1 (`rng`). While a player rolls, their state lives here in memory and is
 //              written back at most every FLUSH_MS, and at once for anything that matters (an epic roll or rarer, a
-//              drop, a potion drunk, a charm made, an aura put on) and when they leave. A pending write keeps a
+//              drop, a potion drunk, a charm made) and when they leave. Putting an aura on only marks it changed (and
+//              does nothing for the aura already on, and at most twice a second), so clicking round the storage costs
+//              no writes. A pending write keeps a
 //              timer running, and the World can't hibernate with a timer pending, so nothing is lost to that.
 //   guests     roll for fun: their state rides on their connection (the World keeps it in the socket's attachment)
 //              and is gone when they leave. No potions (no Wobux), no drops.
@@ -38,8 +40,11 @@ export const RNG_SCHEMA = [
     `CREATE TABLE IF NOT EXISTS rng (lu TEXT PRIMARY KEY, rolls INTEGER NOT NULL DEFAULT 0, st TEXT NOT NULL DEFAULT '{}', t INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID`,
 ];
 
-/** a changed state is written back to D1 at most this often: the free plan allows 100,000 row writes a day */
-export const FLUSH_MS = 90_000;
+/** a changed state is written back to D1 at most this often: the free plan allows 100,000 row writes a day (at
+ * five minutes that's 12 an hour for each player rolling) */
+export const FLUSH_MS = 5 * 60_000;
+/** an account can put an aura on at most this often */
+const EQ_MS = 500;
 /** a state nobody has used for this long is let go (it's on D1) */
 const IDLE_MS = 10 * 60_000;
 /** what a drop check thinks I own is read again this often (the shop can sell me something meanwhile) */
@@ -125,6 +130,8 @@ export class RngServer {
     private biome: Biome | null = null;
     private biomeLoad: Promise<void> | null = null;
     private timer: ReturnType<typeof setTimeout> | null = null;
+    /** when each account (or guest) last put an aura on */
+    private eqAt = new Map<string, number>();
     /** where the randomness comes from (the tests swap it) */
     rand: () => number = cryptoRng;
 
@@ -217,6 +224,8 @@ export class RngServer {
             if (this.cache.get(lu) !== e) return false;
             // a purchase that no longer fits the bag (another one filled it while this waited its turn) isn't made
             const buy = buyIn && (e.s.p[buyIn.id] ?? 0) + buyIn.n <= MAX_POTIONS ? buyIn : undefined;
+            // nothing to write any more (an earlier write in the chain took it)
+            if (!e.dirty && !e.pd.length && !buy) return false;
             e.dirty = false;
             const now = Date.now();
             tidy(e.s, now);
@@ -227,7 +236,15 @@ export class RngServer {
             stmts.push(buy ? db.prepare(UPSERT_IF_PAID).bind(lu, s.rolls, json, now, buy.price) : db.prepare(UPSERT).bind(lu, s.rolls, json, now));
             if (buy) stmts.push(db.prepare('UPDATE wallet SET wobux = wobux - ?2 WHERE lu = ?1 AND wobux >= ?2').bind(lu, buy.price));
             let rs: D1Result[];
-            try { rs = await db.batch(stmts); } catch (err) { e.dirty = true; this.later(); throw err; }
+            try { rs = await db.batch(stmts); } catch (err) {
+                // the state is written again later; the drops in it are not: a drop nobody could write is no drop
+                // (it's never been announced), rather than one that turns up in the Locker later or never
+                e.dirty = true;
+                e.pd = e.pd.filter((id) => !pd.includes(id));
+                for (const id of pd) { e.owned.delete(id); e.fate.set(id, false); }
+                this.later();
+                throw err;
+            }
             pd.forEach((id, i) => e.fate.set(id, !!rs[i]!.meta.changes));
             e.pd = e.pd.filter((id) => !pd.includes(id));
             if (!buy) return false;
@@ -266,7 +283,7 @@ export class RngServer {
                 else if (now - e.used > IDLE_MS) this.cache.delete(lu);
             }
             this.prune(now);
-            if ([...this.cache.values()].some((e) => e.dirty || e.pd.length)) this.later();
+            // (a failed write sets the timer again; anything changed meanwhile already has)
         }, FLUSH_MS);
     }
 
@@ -367,7 +384,7 @@ export class RngServer {
             for (const r of drops) {
                 const mine = e.fate.get(r.drop!);
                 e.fate.delete(r.drop!);
-                if (mine === false) delete r.drop;
+                if (mine !== true) delete r.drop;
             }
         } else if (e) this.touch(e, who.lu, big);
         else this.w.keepGuest(who.id);
@@ -381,9 +398,15 @@ export class RngServer {
     private async wearAura(who: RngWho, idIn: unknown, now: number): Promise<void> {
         const [{ s, e }, b] = await Promise.all([this.stateOf(who, now), this.biomeNow(now)]);
         const id = typeof idIn === 'string' && (idIn === '' || isAura(idIn)) ? idIn : null;
+        // the one already on: nothing to do (and nothing to write or tell the town)
+        if (id !== null && id === s.eq) { this.w.send(who.id, { t: 'rng', v: this.view(who, s, b, now) }); return; }
+        const key = who.lu || 'g:' + who.id, last = this.eqAt.get(key) ?? 0;
+        if (now - last < EQ_MS) { this.w.send(who.id, { t: 'rng', e: 'One at a time!', v: this.view(who, s, b, now) }); return; }
         const err = id === null ? 'There\'s no such aura' : equip(s, id);
         if (err) { this.w.send(who.id, { t: 'rng', e: err }); return; }
-        if (e) this.touch(e, who.lu, true); else this.w.keepGuest(who.id);
+        this.eqAt.set(key, now);
+        if (this.eqAt.size > 1000) for (const [k, t] of this.eqAt) if (now - t > EQ_MS) this.eqAt.delete(k);
+        if (e) this.touch(e, who.lu, false); else this.w.keepGuest(who.id);
         this.w.wear(who, s.eq);
         this.w.send(who.id, { t: 'rng', v: this.view(who, s, b, now) });
     }

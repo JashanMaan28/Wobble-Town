@@ -2,44 +2,37 @@
 // aura storage, potions, charms and the index), a rare roll's moment across the screen, and a banner when anyone in
 // town rolls something legendary or rarer. The rolling itself is in state/rng.ts; the server decides every roll.
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand';
-import { AURA, AURAS, TIERS, oddsText, shortOdds, tierRank, type Aura } from '../../../shared/rng/auras';
+import { AURA, AURAS, oddsText, shortOdds, tierRank, type Aura } from '../../../shared/rng/auras';
 import { BIOMES } from '../../../shared/rng/biomes';
 import { boostsOf } from '../../../shared/rng/boosts';
-import { luckNow } from '../../../shared/rng/roll';
+import { luckNow, type RollResult } from '../../../shared/rng/roll';
 import { SHOP } from '../../../shared/shop';
 import { useApp } from '../app';
 import { Button } from '../kit/Button';
 import { cx } from '../kit/cx';
 import { bonusIn, closeRng, myRollMs, openRng, rngStore, rollNow, serverNow, setAuto, type Reel } from '../../state/rng';
 import { trialStore } from '../../town/trial/store';
+import { AuraName, auraVars, fmtLeft, fmtLuck } from './names';
+import { quipOf } from './quips';
+import { RngCut } from './RngCut';
 import './rng.css';
 
-/** an aura's name in its colours (rainbow ones cycle) */
-export function AuraName({ a, big, className }: { a: Aura; big?: boolean; className?: string }) {
-    return <span className={cx('rng-name', big && 'rng-name--big', a.rainbow && 'is-rainbow', className)} style={auraVars(a)}>{a.name}</span>;
-}
-
-/** the CSS colours for an aura: the brighter of its two for text on the dark HUD */
-export function auraVars(a: Aura): CSSProperties {
-    const lum = (h: string) => { const n = parseInt(h.slice(1), 16); return 0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255); };
-    const c = lum(a.col) >= 70 ? a.col : a.col2;
-    return { '--c': c, '--c2': a.col2, '--t': TIERS[a.tier].col } as CSSProperties;
-}
-
-export const fmtLuck = (l: number): string => `×${l >= 100 ? Math.round(l).toLocaleString('en-US') : (Math.round(l * 100) / 100).toString()}`;
-export const fmtLeft = (ms: number): string => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-
-/** a cheap weighted pick for the reel: mostly common names, now and then a rare one to tease */
-function teaser(seed: number): Aura {
-    const x = Math.abs(Math.sin(seed * 12.9898) * 43758.5453) % 1;
-    const pool = x < 0.82 ? AURAS.filter((a) => a.n < 300) : x < 0.97 ? AURAS.filter((a) => a.n >= 300 && a.n < 50_000) : AURAS.filter((a) => a.n >= 50_000);
+const hash = (seed: number): number => Math.abs(Math.sin(seed * 12.9898) * 43758.5453) % 1;
+const COMMONS = AURAS.filter((a) => a.n < 300);
+/** a cheap weighted pick for the reel: mostly common names, now and then a rarer one to tease (only ones you've found:
+ * the Index keeps the rest a secret, so the reel does too) */
+function teaser(seed: number, found: Record<string, number | undefined>): Aura {
+    const x = hash(seed);
+    const rarer = x < 0.82 ? null : AURAS.filter((a) => a.n >= 300 && (x < 0.97 ? a.n < 50_000 : true) && found[a.id] !== undefined);
+    const pool = rarer?.length ? rarer : COMMONS;
     return pool[Math.floor((x * 997) % pool.length)]!;
 }
 
-/** the reel: names flicking past, slowing, then landing (with a near miss just before a common one sometimes) */
-function ReelView({ reel, last }: { reel: Reel | null; last: Aura | null }) {
+/** the reel: names flicking past, slowing, then landing (now and then a near miss: something big flashes past just
+ * before it settles on a common one) */
+function ReelView({ reel, last, found }: { reel: Reel | null; last: RollResult | null; found: Record<string, number | undefined> }) {
     const [, force] = useState(0);
     useEffect(() => {
         if (!reel) return;
@@ -48,11 +41,15 @@ function ReelView({ reel, last }: { reel: Reel | null; last: Aura | null }) {
         raf = requestAnimationFrame(go);
         return () => cancelAnimationFrame(raf);
     }, [reel]);
+    const la = last ? AURA.get(last.a) : undefined;
     if (!reel) {
         return (
-            <div className="rng-reel">
-                {last ? <><AuraName a={last} /><span className="rng-reel__odds">{oddsText(last.n)}</span></> : <span className="rng-reel__idle">Press Roll</span>}
-            </div>
+            <>
+                <div className={cx('rng-reel', la && `is-${la.tier}`)} key={'i' + (last?.k ?? 0)}>
+                    {la ? <><AuraName a={la} /><span className="rng-reel__odds">{oddsText(la.n)}</span></> : <span className="rng-reel__idle">Press Roll</span>}
+                </div>
+                {last && la && <div className="rng-dock__quip" key={last.k}>{quipOf(last, la.tier).line}</div>}
+            </>
         );
     }
     const a = AURA.get(reel.r.a)!;
@@ -60,13 +57,18 @@ function ReelView({ reel, last }: { reel: Reel | null; last: Aura | null }) {
     // flicks slow down as it goes: the step index grows like sqrt of time
     const step = Math.floor(Math.sqrt(p) * 16);
     const landed = p >= 0.92 || reel.dur < 300;
-    const nearMiss = !landed && step === 14 && tierRank(a.tier) < tierRank('rare');
-    const shown = landed ? a : nearMiss ? AURAS.find((x) => x.id === 'stardust')! : teaser(reel.t0 + step);
+    // a near miss on about one common roll in five
+    const nearMiss = !landed && step === 14 && tierRank(a.tier) < tierRank('rare') && hash(reel.t0 * 0.37) < 0.2;
+    const tease = nearMiss ? AURAS.filter((x) => x.n >= 1000 && found[x.id] !== undefined) : [];
+    const shown = landed ? a : nearMiss && tease.length ? tease[Math.floor(hash(reel.t0) * tease.length)]! : teaser(reel.t0 + step, found);
     return (
-        <div className={cx('rng-reel', 'is-spinning', landed && 'is-landed')} key={landed ? 'l' : step}>
-            <AuraName a={shown} />
-            <span className="rng-reel__odds">{landed ? oddsText(a.n) : shortOdds(shown.n)}</span>
-        </div>
+        <>
+            <div className={cx('rng-reel', 'is-spinning', landed && 'is-landed', landed && `is-${a.tier}`)} key={landed ? 'l' : step}>
+                {nearMiss && !tease.length ? <span className="rng-name rng-name--secret">???</span> : <AuraName a={shown} />}
+                <span className="rng-reel__odds">{landed ? oddsText(a.n) : nearMiss && !tease.length ? '1 in ?' : shortOdds(shown.n)}</span>
+            </div>
+            <div className="rng-dock__quip is-wait" aria-hidden="true">…</div>
+        </>
     );
 }
 
@@ -101,7 +103,6 @@ export function RngDock() {
     const frac = Math.min(1, tok % 1 || (tok >= 1 ? 1 : 0));
     const bonus = s ? bonusIn(s.rolls) : 10;
     const B = biome ? BIOMES[biome.b] : null;
-    const lastA = last ? AURA.get(last.a) ?? null : null;
     const star = (s?.fx.star ?? 0) > 0;
     return (
         <div className="wk rng-dock" role="region" aria-label="Wobble RNG">
@@ -109,10 +110,10 @@ export function RngDock() {
                 {B && <span className="rng-chip" style={{ '--c': B.col } as CSSProperties} title={B.line}>{B.name}{biome!.b !== 'calm' && <small>{fmtLeft(biome!.until - now)}</small>}</span>}
                 <span className="rng-chip" title="Your luck now (potions, charms and the weather)">Luck {fmtLuck(luck)}{star && <b className="rng-star" title="A Starburst is waiting on your next roll">★</b>}</span>
                 {speed > 1.001 && <span className="rng-chip" title="Your roll speed">Speed ×{Math.round(speed * 100) / 100}</span>}
-                <span className={cx('rng-chip', bonus === 1 && 'is-hot')} title="Every 10th roll has double luck">{bonus === 1 ? 'Bonus roll!' : `Bonus in ${bonus}`}</span>
+                <span className={cx('rng-chip', bonus === 1 && 'is-hot')} title="Every 7th roll has ×1.7 luck">{bonus === 1 ? 'Bonus roll!' : `Bonus in ${bonus}`}</span>
                 <Button size="sm" square tone="plate" aria-label="Close Wobble RNG" title="Close" onClick={closeRng} className="rng-dock__x">×</Button>
             </div>
-            <ReelView reel={reel} last={lastA} />
+            <ReelView reel={reel} last={last} found={s?.a ?? {}} />
             <div className="rng-dock__row">
                 <button type="button" className={cx('rng-roll', ready && 'is-ready')} style={{ '--p': frac } as CSSProperties} onClick={rollNow} disabled={!ready} aria-label="Roll (R)">
                     <span className="rng-roll__ring" aria-hidden="true" />
@@ -131,39 +132,6 @@ export function RngDock() {
                 <Button size="sm" tone="paper" onClick={() => openRng('index')}>Index</Button>
             </div>
             <div className="rng-dock__foot">{s ? `${s.rolls.toLocaleString('en-US')} rolls · ${(myRollMs() / 1000).toFixed(1)} s each` : 'Connecting…'}{view?.guest && ' · guest: rolls aren\'t kept'}</div>
-        </div>
-    );
-}
-
-/** a rare roll's moment: bigger the rarer it is */
-export function RngCut() {
-    const app = useApp();
-    const cut = useStore(rngStore, (s) => s.cut);
-    const played = useRef(0);
-    useEffect(() => {
-        if (!cut || played.current === cut.t0) return;
-        played.current = cut.t0;
-        const a = AURA.get(cut.r.a)!, level = TIERS[a.tier].cut, S = app.engine.sound;
-        // a little fanfare, rising with the tier
-        const notes = [523, 659, 784, 1047, 1319, 1568].slice(0, 2 + level);
-        notes.forEach((f, i) => setTimeout(() => S.tone(f, 0.18 + level * 0.03, 'triangle', 0.05 + level * 0.01), i * (120 + level * 30)));
-    }, [cut, app]);
-    if (!cut) return null;
-    const a = AURA.get(cut.r.a)!, t = TIERS[a.tier], level = t.cut;
-    const drop = cut.r.drop ? SHOP.get(cut.r.drop) : null;
-    return (
-        // (keyed by the roll, so a moment right after another starts from the beginning)
-        <div key={cut.t0} className={cx('rng-cut', `rng-cut--${level}`, a.tier === 'impossible' && 'rng-cut--impossible')} style={{ ...auraVars(a), '--ms': `${cut.ms}ms` } as CSSProperties} aria-live="polite">
-            {level >= 3 && <div className="rng-cut__rays" aria-hidden="true" />}
-            {level >= 4 && <div className="rng-cut__stars" aria-hidden="true">{Array.from({ length: 24 }, (_, i) => <i key={i} style={{ '--i': i } as CSSProperties} />)}</div>}
-            <div className="rng-cut__card">
-                {level >= 2 && <div className="rng-cut__tier">{a.tier === 'impossible' ? 'IMPOSSIBLE' : t.name}{cut.r.first && <span className="rng-cut__new">NEW</span>}</div>}
-                <AuraName a={a} big />
-                <div className="rng-cut__odds">{oddsText(a.n)}</div>
-                {level >= 3 && <div className="rng-cut__line">“{a.line}”</div>}
-                <div className="rng-cut__luck">Luck {fmtLuck(cut.r.luck)}{cut.r.bonus && ' · bonus roll'}{cut.r.star && ' · Starburst'}</div>
-                {drop && <div className="rng-cut__drop">…and you found <b>{drop.name}</b>!</div>}
-            </div>
         </div>
     );
 }
