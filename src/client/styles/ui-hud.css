@@ -63,7 +63,7 @@
 #chatIn { flex: 1; min-width: 0; min-height: 46px; padding: 6px 16px; font: 600 15px/1.2 var(--wk-font); text-overflow: ellipsis; color: var(--wk-ink); user-select: text; -webkit-user-select: text; outline: none;
     background: var(--wk-white); border: 3px solid var(--wk-ink); border-radius: var(--wk-r-pill); box-shadow: inset 0 3px 0 rgba(29, 35, 80, 0.1); transition: box-shadow var(--wk-quick); }
 #chatIn::placeholder { color: var(--wk-ink-3); }
-#chatIn.guest::placeholder { color: var(--wk-tang-d); }
+#chatIn.guest::placeholder { color: var(--wk-ink-2); }
 #chat.open #chatIn { box-shadow: inset 0 3px 0 rgba(29, 35, 80, 0.1), 0 0 0 4px var(--wk-sky-l); }
 #chat.party #chatIn { border-color: var(--wk-grape-d); }
 #chatChan { min-height: 40px; margin: 0; flex: none; }

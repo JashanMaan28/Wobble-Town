@@ -112,7 +112,7 @@ export function Chat({ docked = false }: { docked?: boolean }) {
     };
 
     const placeholder = chan === 'party' ? 'Message your party · Tab: everyone'
-        : guest ? GUEST_CHAT
+        : guest ? 'Log in to chat'
         : partyOn ? 'Chat · Tab: party chat'
         : touch ? 'Say something' : 'Press / to chat';
     const showInput = open || !touch || docked;
@@ -132,6 +132,7 @@ export function Chat({ docked = false }: { docked?: boolean }) {
                             title={chan === 'party' ? 'Talking to your party · Tab: everyone' : 'Talking to everyone · Tab: your party'}>{chan === 'party' ? <><Icon name="party" />Party</> : 'All'}</button>
                     )}
                     <input id="chatIn" ref={input} maxLength={MAX_CHAT} placeholder={placeholder} aria-label="Chat message" autoComplete="off" enterKeyHint="send"
+                        title={guest && chan !== 'party' ? GUEST_CHAT : undefined}
                         className={cx(guest && 'guest')} onKeyDown={onKey} onFocus={() => { if (!uiStore.getState().chatOpen) ui.openChat(); }}
                         onBlur={() => { if (uiStore.getState().chatOpen) ui.closeChat(); }} />
                     {(open || !touch || docked) && (

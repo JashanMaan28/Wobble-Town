@@ -22,7 +22,7 @@
     --fx-shadow: rgba(6, 36, 42, 0.32);
 }
 
-#title, #hud, #menu, #socNotes, #tourBox, .wt-toasts, .wt-banners {
+#title, #hud, #menu, #socNotes, #tourBox, .wt-toasts, .wt-banners, body:has(#hud.touch) .wt-touch {
     --wk-ink: var(--fx-ink); --wk-ink-2: var(--fx-ink-2); --wk-ink-3: var(--fx-ink-3);
     --wk-paper: var(--fx-cream); --wk-paper-2: var(--fx-cream-2); --wk-paper-3: var(--fx-cream-3); --wk-white: var(--fx-white);
     --wk-sun: var(--fx-sun);     --wk-sun-d: var(--fx-sun-d);     --wk-sun-l: var(--fx-sun-l);
@@ -37,6 +37,9 @@
     --wk-drop-lg: 0 9px 0 var(--fx-ink);
     --wk-drop-soft: 0 16px 28px var(--fx-shadow);
     --wk-shine: inset 0 3px 0 rgba(255, 250, 235, 0.55), inset 0 -5px 0 rgba(70, 25, 0, 0.16);
+}
+body:has(#hud.touch) .wt-main .wt-btn:not(.big, .lit, [data-action="use"]) {
+    --c: var(--fx-sea); --c-d: var(--fx-sea-d); --c-l: var(--fx-sea-l);
 }
 /* the few kit colours written by hand */
 :is(#title, #hud, #menu, #socNotes, #tourBox) .wk-bar { background: #0f4048; }

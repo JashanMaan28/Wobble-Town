@@ -5,7 +5,7 @@
     background: var(--wk-plate-2); border-radius: 22px; pointer-events: auto; }
 .ph-slot { position: relative; width: 78px; height: 78px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 4px 8px;
     color: var(--wk-white); font: 400 13px/1 var(--wk-font-d); letter-spacing: 0.5px; text-transform: uppercase; cursor: pointer;
-    background: linear-gradient(180deg, #4b5394, #2a2f66); border: var(--wk-line) solid var(--wk-ink); border-radius: 18px; box-shadow: var(--wk-shine), 0 5px 0 var(--wk-ink);
+    background: linear-gradient(180deg, var(--fx-sea-d), var(--fx-deep)); border: var(--wk-line) solid var(--wk-ink); border-radius: 18px; box-shadow: var(--wk-shine), 0 5px 0 var(--wk-ink);
     transition: transform var(--wk-quick), box-shadow var(--wk-quick); }
 .ph-slot .wk-ico { width: 40px; height: 40px; }
 .ph-slot:hover { transform: translateY(-2px); }
