@@ -68,7 +68,6 @@
 
 /* ---------- you, waving, between the poster and your pass ---------- */
 .mm-hero { grid-area: hero; position: relative; align-self: end; justify-self: center; width: min(100%, 440px); height: min(66vh, 560px); margin-bottom: calc(var(--pad-b) * -1); pointer-events: auto; }
-.mm-hero canvas { mask-image: linear-gradient(to bottom, #000 74%, transparent 77%), radial-gradient(47% 9% at 50% 77%, #000 53%, transparent 100%); }
 
 /* ---------- the right column: your pass, Wobux and who's online, the news ---------- */
 .fx-title__side { grid-area: side; position: relative; z-index: 1; display: flex; flex-direction: column; align-items: stretch; gap: 12px; min-height: 0; }

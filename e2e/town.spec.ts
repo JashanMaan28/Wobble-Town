@@ -43,6 +43,9 @@ test('the town loads, renders, and you can walk and jump', async ({ page }) => {
     await page.waitForTimeout(800);
     await shot(page, 'spawn');
 
+    await page.keyboard.press('Digit1');
+    await expect.poll(() => page.evaluate(() => (window as any).__wt.me.emote)).toBe('wave');
+
     // hold W: you walk away from the camera
     const a = await myPos(page);
     await page.mouse.move(640, 360);
@@ -51,6 +54,7 @@ test('the town loads, renders, and you can walk and jump', async ({ page }) => {
     await page.keyboard.up('KeyW');
     const b = await myPos(page);
     expect(Math.hypot(b.x - a.x, b.z - a.z)).toBeGreaterThan(5);
+    expect(await page.evaluate(() => (window as any).__wt.me.emote)).toBeNull();
 
     // jump
     await page.waitForTimeout(300);
