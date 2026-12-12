@@ -7,7 +7,8 @@ import { sessionStore } from '../../state/session';
 import { fmtC, creditStore } from '../../state/credits';
 import { uiStore, ui } from '../store';
 import { useApp } from '../app';
-import { Bar, Icon, Sparks, cx } from '../kit';
+import type { CSSProperties } from 'react';
+import { Icon, cx } from '../kit';
 
 const isNight = (time: string): boolean => {
     const h = Number(time.slice(0, 2)) % 12;
@@ -27,7 +28,7 @@ export function CreditsPill() {
     }, [flash]);
     return (
         <div className="wt-wobux wt-pill" aria-label={`${fmtC(cents)} casino credits`} title="Casino credits: swap Wobux for them at the cashier">
-            <span className="wt-wobux__coin" aria-hidden="true"><Icon name="coins" /></span>
+            <span className="wt-wobux__coin" aria-hidden="true"><Icon name="coins" tone="flat" /></span>
             <b>{fmtC(cents, { short: true })}</b>
             {shown && <span key={shown.n} className={cx('wt-wobux__d', shown.d > 0 ? 'is-pos' : 'is-neg')}>{fmtC(shown.d, { sign: true, short: true })}</span>}
         </div>
@@ -41,7 +42,7 @@ export function Clock() {
     return (
         <div className={cx('wt-clock', night && 'night')} aria-label={`${clock.time}, ${clock.day}`}>
             <div className="wt-clock__pill wt-pill">
-                <Icon name={night ? 'moon' : 'sun'} tone={night ? 'sky' : 'sun'} className="wt-clock__icon" />
+                <Icon name={night ? 'moon' : 'sun'} tone="flat" className="wt-clock__icon" />
                 <b>{clock.time}</b>
                 <span className="wt-clock__day">{clock.day}</span>
             </div>
@@ -59,10 +60,8 @@ export function Prompt() {
             onPointerDown={(e) => { e.stopPropagation(); e.preventDefault(); town.usePrompt(); }}>
             <span className="obj">{p.obj}</span>
             <span className="wt-prompt__row">
-                <Sparks side="l" />
-                <span className={cx('key wk-key wk-key--lg', !p.key && 'tap')}>{p.key || <Icon name="tap" tone="ink" />}</span>
+                <span className={cx('key', !p.key && 'tap')}>{p.key || <Icon name="tap" tone="flat" />}</span>
                 <span className="act">{p.text}</span>
-                <Sparks side="r" />
             </span>
         </button>
     );
@@ -80,8 +79,8 @@ export function Stamina() {
     const low = stamina < 0.25;
     return (
         <div className={cx('wt-stam', low && 'low')} aria-hidden="true">
-            <Icon name="bolt" tone="sun" className="wt-stam__icon" />
-            <Bar value={stamina} tone={low ? 'tang' : 'sky'} />
+            <Icon name="bolt" tone="flat" className="wt-stam__icon" />
+            <span className="wt-stam__bar" style={{ '--v': stamina } as CSSProperties} />
         </div>
     );
 }
@@ -104,7 +103,7 @@ export function NetChip() {
     // on a narrow screen only the number shows (the word hides in CSS), so it stays out of the clock's way
     return (
         <button type="button" id="netChip" className={cx('wt-pill wt-pill--btn', 'net-' + status)} onClick={() => ui.openMenu('people')} aria-label={`${text}, open People`} title={status === 'on' && ping ? `People online · ${ping} ms` : 'People online'}>
-            {status === 'on' ? <Icon name="friends" tone="leaf" /> : <Icon name={status === 'off' ? 'wifiOff' : 'wifi'} tone={status === 'off' ? 'berry' : 'sun'} />}
+            {status === 'on' ? <i className="wt-net__dot" aria-hidden="true" /> : <Icon name={status === 'off' ? 'wifiOff' : 'wifi'} tone="flat" className="wt-net__icon" />}
             <span className="wt-pill__text">{status === 'on' ? <>{n + 1}<span className="wt-pill__unit"> online</span></> : text}</span>
             {status === 'on' && ping >= SLOW_PING ? <small className="wt-ping">{ping} ms</small> : null}
         </button>
@@ -128,7 +127,7 @@ export function Banners() {
     return (
         <div className="wt-banners">
             <button type="button" id="xAnn" className={cx('wk-banner', show.tone)} key={show.key} onClick={() => { if (ann) setHidden(ann.text + ann.until); uiStore.setState({ banner: null }); }} title="Tap to hide">
-                <small className="wk-banner__head"><Icon name={show.icon} />{show.head}</small>{show.text}
+                <small className="wk-banner__head"><Icon name={show.icon} tone="flat" />{show.head}</small>{show.text}
             </button>
         </div>
     );

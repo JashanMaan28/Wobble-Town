@@ -28,7 +28,9 @@ off the object `createEngine()` returns, so a minigame can bring its own scene, 
 | `sky.ts` | sky dome with stars, sun and moon |
 | `bloom.ts` | the glow pass |
 | `fx.ts` | `Effects` (confetti, pooled) |
-| `sound.ts` | `Sound`: the WebAudio synth (`step`, `jump`, `land`, `click`, `pop`, `die`, `spawn`, `win`, `horn`, `door`, `engine`) |
+| `sound.ts` | `Sound`: Web Audio playback, voice limits, mute, spatial panning and room transitions. `ui/wiring.ts` selects a sound scene for the title, menus, town or active game. |
+| `audio-scenes.ts`, `audio-kit.ts` | Scene-specific instruments, cues and acoustic spaces. Give new game IDs their own profile; unknown IDs fall back to town. |
+| `../town/audio/` | Local ambience and surface-dependent movement. `ambienceVolume` scales the environment independently of master volume. |
 | `emitter.ts`, `math.ts`, `constants.ts` | small helpers and the hand-tuned numbers |
 
 Town (`../town`): `town.ts` (the `TownScene`), `build.ts` (every building, prop, sign and seat),
@@ -155,7 +157,7 @@ ch.dispose();
 ## For UI authors
 
 - **Stores** (zustand vanilla, read with `useStore`):
-  - `settingsStore` (`../state/settings`): `sens camMode shiftLock quality volume fps dayCycle leftDrag autoRes qualityMode`.
+  - `settingsStore` (`../state/settings`): `sens camMode shiftLock quality volume ambienceVolume fps dayCycle leftDrag autoRes qualityMode`.
     Change with `updateSettings(patch)` or `engine.commands.applySettings(patch)`; the engine reacts.
   - `hudStore` (`../state/hud`): `prompt {text, obj, x, y, key} | null`, `clock {time, day}`, `pointerLocked`, `touch`,
     `shiftLock`, `stamina`, `fps`, `res`, `toasts`. `toast(text, ms)` shows one.

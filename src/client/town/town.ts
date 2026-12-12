@@ -42,6 +42,8 @@ import { Remotes, type LocalState, type RemoteHost } from './remotes';
 import { CAR_COLORS, Vehicles } from './vehicles';
 import { WobbleTv } from './tv';
 import { FestivalTrial } from './trial/trial';
+import { TownAudio } from './audio/soundscape';
+import { deviceMix } from '../engine/audio-mix';
 
 export type { Interactable, Seat, TownBuildContext };
 export { CAR_COLORS };
@@ -117,6 +119,13 @@ export class TownScene implements Scene {
     sprinting = false;
     /** an admin stopped the clock (for everyone, or just for themselves) */
     clockFrozen = false;
+    /** the town's sounds: the soundscape round you, your footsteps by surface, the sound of using things (audio/) */
+    readonly audio = new TownAudio(() => this.engine?.sound ?? null, { lowEnd: deviceMix().lowEnd });
+    /**
+     * Turns the town's environment sounds down, 0..1 (1 = as set). The town keeps running behind menus: a screen
+     * that wants it quieter (the pause screen) can set this; the title backdrop and a minigame in town hush it anyway.
+     */
+    ambienceDuck = 1;
 
     private built = false;
     private boxes: THREE.LineSegments | null = null;
@@ -160,6 +169,8 @@ export class TownScene implements Scene {
     private twirlT = 9;
     /** the feet height the camera rides from while you hop (the last ground you stood on) */
     private camRef = 0;
+    private earDir = new THREE.Vector3();
+    private ear = { x: 0, y: 0, z: 0, rx: 1, rz: 0, dayK: 1, dawn: 0 };
 
     constructor(opts: TownOptions = {}) {
         this.opts = opts;
@@ -258,6 +269,7 @@ export class TownScene implements Scene {
         // a minigame scene takes over: leave whatever vehicle I'm in
         if (this.built) this.vehicles.leaveScene();
         this.trial.release();
+        this.audio.stop();
         for (const off of this.offs) off();
         this.offs = [];
         setHud({ prompt: null });
@@ -337,9 +349,9 @@ export class TownScene implements Scene {
         this.me = new Character({
             parent: this.scene, world: this.world, avatar: this.opts.avatar ?? randomAvatar('Wobbler'),
             hooks: {
-                jump: () => this.engine?.sound.jump(),
-                land: () => this.engine?.sound.land(),
-                step: () => this.engine?.sound.step(),
+                jump: (ch) => { this.engine?.sound.jump(); this.audio.push(ch.x, ch.y, ch.z); },
+                land: (ch, speed) => this.audio.land(ch.x, ch.y, ch.z, speed),
+                step: (ch) => this.audio.step(ch.x, ch.y, ch.z, this.sprinting),
                 die: () => this.engine?.sound.die(),
                 respawn: (ch) => { this.engine?.sound.spawn(); this.faceSpawn(ch); this.rig.snap(); this.foot.reset(); this.remotes.resend(); },
                 touch: (_ch, s) => this.touched(s),
@@ -489,7 +501,7 @@ export class TownScene implements Scene {
         this.trial.fixed(dt, ax, az);
         if (!this.takeover) {
             this.trial.input(input);
-            if (input.pressed('use') && this.prompt) { this.prompt.act(); eng.sound.click(); }
+            if (input.pressed('use') && this.prompt) this.usePrompt();
             for (let i = 0; i < EMOTES.length; i++) if (input.pressed(EMOTE_KEYS[i]!)) this.playEmote(EMOTES[i]!);
         }
         if (me.emote !== this.lastEmote) this.lastEmote = me.emote;
@@ -560,7 +572,7 @@ export class TownScene implements Scene {
         // vehicles first: the cars others drive are placed before the people in them
         this.vehicles.planeMouse(input);
         this.vehicles.frame(now, dt, alpha);
-        this.remotes.update(now, dt, t);
+        this.remotes.update(now, dt, t, this.titleBackdrop);
         // on my own feet in the town (not in a car, on a seat, in pieces or in a minigame): the walking feel applies
         const foot = !this.takeover && !this.vehicles.active && !me.seat && !me.dead;
         me.hidden = this.titleBackdrop || (!this.vehicles.active && (this.rig.first || !!this.takeover?.hideMe || (foot && this.rig.tooClose)));
@@ -614,6 +626,7 @@ export class TownScene implements Scene {
         this.trial.frame(dt);
         // the TV runs only while it's near and on screen
         this.tv.frame(dt);
+        this.hear(dt);
         // the prompt
         this.prompt = this.takeover?.prompt ? this.takeover.prompt() : this.takeover ? null : this.findPrompt();
         input.touch.showBuiltIn('use', !!this.prompt && !this.vehicles.active);
@@ -633,6 +646,18 @@ export class TownScene implements Scene {
         if (time !== this.clockShown) { this.clockShown = time; setHud({ clock: { time, day: this.day.day } }); }
         const st = Math.round(this.stamina * 100) / 100;
         if (st !== hudStore.getState().stamina) hudStore.setState({ stamina: st });
+    }
+
+    /** the soundscape follows your feet and turns with the camera; it's hushed behind the title and under a minigame */
+    private hear(dt: number): void {
+        const e = this.ear, f = this.feet, d = this.camera.getWorldDirection(this.earDir);
+        const l = Math.hypot(d.x, d.z);
+        e.x = f.x; e.y = f.y; e.z = f.z;
+        // the camera's right on the ground: forward (fx, fz) turned a quarter clockwise seen from above
+        if (l > 1e-4) { e.rx = -d.z / l; e.rz = d.x / l; }
+        e.dayK = this.day.dayK; e.dawn = this.day.clockMin < 720 ? this.day.goldK : 0;
+        const hush = (this.titleBackdrop ? 0.6 : 1) * (this.takeover ? 0.5 : 1) * Math.max(0, Math.min(1, this.ambienceDuck));
+        this.audio.frame(dt, e, hush);
     }
 
     /** the closest thing you can use: a minigame spot, a free seat */
@@ -746,7 +771,12 @@ export class TownScene implements Scene {
     }
 
     /** use the current prompt (the HUD calls this when it's tapped) */
-    usePrompt(): void { if (this.prompt) { this.prompt.act(); this.engine?.sound.click(); } }
+    usePrompt(): void {
+        const p = this.prompt;
+        if (!p) return;
+        p.act();
+        this.audio.use(p.text, p.obj);
+    }
 
     dispose(): void {
         this.showBoxes(false);
@@ -755,6 +785,7 @@ export class TownScene implements Scene {
         this.vehicles.dispose();
         this.tv.dispose();
         this.trial.dispose();
+        this.audio.stop();
         this.me?.dispose();
         this.fx.dispose();
         this.sky.dispose();

@@ -4,7 +4,7 @@
 //   racing           the clock and gates passed in a cream ticket under the clock, your split at each gate, a
 //                    marker over the next gate (or an arrow at the screen's edge pointing to it), Retry and Quit
 //   finished         your time, a new best or how far off it you were, Race again and Done
-// Nothing here is a modal: the town stays live and you can walk away at any time. Colours: styles/festival.css.
+// Nothing here is a modal: the town stays live and you can walk away at any time. Look: trial.css (Afterglow: dark glass, mint for the run).
 
 import { useStore } from 'zustand';
 import { hudStore } from '../../state/hud';
@@ -20,7 +20,7 @@ function HudBtn({ id, tone, icon, label, keyCap, onPress }: { id: string; tone: 
         <button type="button" id={id} className={cx('wt-trial__btn', 'is-' + tone)} tabIndex={-1} data-sfx="off" aria-label={`${label} (${keyCap})`}
             onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); onPress(); }}
             onClick={(e) => { if (e.detail === 0) onPress(); }}>
-            <Icon name={icon} tone={tone === 'tang' ? undefined : 'ink'} />
+            <Icon name={icon} tone="flat" />
             <span>{label}</span>
             {!touch && <kbd className="wk-key">{keyCap}</kbd>}
         </button>
@@ -32,7 +32,7 @@ function Marker({ m }: { m: GateMarker }) {
         <div className={cx('wt-trial-mark', m.on ? 'is-on' : 'is-edge', m.finish && 'is-finish')} style={{ left: m.x, top: m.y }} aria-hidden="true">
             {!m.on && <span className="wt-trial-mark__arrow" style={{ rotate: `${m.ang}rad` }} />}
             {/* on screen the gate shows its own number: the chip only adds how far it is */}
-            {!m.on && <span className="wt-trial-mark__pin">{m.finish ? <Icon name="flag" tone="ink" /> : m.n}</span>}
+            {!m.on && <span className="wt-trial-mark__pin">{m.finish ? <Icon name="flag" tone="flat" /> : m.n}</span>}
             <span className="wt-trial-mark__dist">{m.dist}</span>
         </div>
     );
@@ -47,7 +47,7 @@ export function TrialHud() {
         return (
             <div className="wt-trial wt-trial--near" role="status">
                 <div className="wt-trial__card">
-                    <b className="wt-trial__name"><Icon name="flag" tone="tang" />{s.name}</b>
+                    <b className="wt-trial__name"><Icon name="flag" tone="flat" />{s.name}</b>
                     <span className="wt-trial__best">{s.best !== null ? <>Best <b>{fmtTime(s.best)}</b></> : 'No best yet'}</span>
                     <small className="wt-trial__tip">Tap jump just as you land to chain bigger hops</small>
                     <small className="wt-trial__how">{touch ? 'Tap Race to start' : <>Press <kbd className="wk-key">E</kbd> at the arch to start</>}</small>
@@ -86,7 +86,7 @@ export function TrialHud() {
     return (
         <div className="wt-trial wt-trial--run">
             <div className="wt-trial__ticket" role="timer" aria-label={`${s.name}: ${fmtTime(s.t)}, gate ${Math.min(s.passed + 1, s.total)} of ${s.total}`}>
-                <span className="wt-trial__gates"><Icon name="flag" tone="ink" /><b>{s.passed}</b>/{s.total}</span>
+                <span className="wt-trial__gates"><Icon name="flag" tone="flat" /><b>{s.passed}</b>/{s.total}</span>
                 <b className="wt-trial__clock" data-trial-clock>{fmtTime(s.t)}</b>
                 <span className="wt-trial__best">{s.best !== null ? <>Best <b>{fmtTime(s.best)}</b></> : 'No best'}</span>
             </div>

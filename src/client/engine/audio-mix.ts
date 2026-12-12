@@ -125,3 +125,104 @@ export const FESTIVAL: readonly number[] = (() => {
     for (let oct = 0; oct < 4; oct++) for (const s of steps) out.push(196 * Math.pow(2, oct + s / 12));
     return out;
 })();
+
+/**
+ * A space for a scene's one-shots to sound in. Every scene has its own (or none): a carpeted card room swallows its
+ * sounds, a gym rings and flutters between its walls, the sky has no walls at all, a stone keep answers late.
+ */
+export interface RoomSpec {
+    /** a cache key: scenes in the same room share one */
+    name: string;
+    /** seconds for the tail to fall 60 dB */
+    rt60: number;
+    /** discrete reflections before the tail: [seconds, level] */
+    early?: readonly (readonly [number, number])[];
+    /** silence before the tail starts (a big or open space) */
+    pre?: number;
+    /** how fast the highs die, 0 (stay bright) .. 1 (go dark at once, like carpet or leaves) */
+    damp: number;
+    /** how bright the first moment of the tail is, 0..1 */
+    bright?: number;
+    /** how different the two ears hear it, 0 (mono) .. 1 (fully apart) */
+    width?: number;
+    /** a flutter echo between parallel walls: a tap every `gap` seconds */
+    flutter?: { gap: number; n: number; gain: number };
+}
+
+/** a room's impulse response, two channels: early taps, then a tail that darkens as it decays */
+export function roomImpulse(rate: number, spec: RoomSpec, rand: () => number = Math.random): [Float32Array, Float32Array] {
+    const pre = spec.pre ?? 0, len = Math.min(3, pre + spec.rt60 * 1.05 + 0.02);
+    const n = Math.max(2, Math.floor(rate * len)), ch: [Float32Array, Float32Array] = [new Float32Array(n), new Float32Array(n)];
+    const width = spec.width ?? 0.8, bright = spec.bright ?? 0.8, start = Math.floor(pre * rate), ramp = rate * 0.006;
+    let shared = 0;
+    const lp = [0, 0];
+    for (let i = start; i < n; i++) {
+        const t = (i - start) / rate, x = t / Math.max(0.05, len - pre);
+        const env = Math.pow(10, -3 * t / spec.rt60) * Math.min(1, (i - start) / ramp);
+        const k = Math.max(0.04, bright * (1 - spec.damp * Math.min(1, x * 2.2)));
+        shared = rand() * 2 - 1;
+        for (let c = 0; c < 2; c++) {
+            const own = rand() * 2 - 1, v = own * width + shared * (1 - width);
+            lp[c]! += (v - lp[c]!) * k;
+            ch[c]![i] = lp[c]! * env * 0.55;
+        }
+    }
+    const tap = (sec: number, g: number, c: number) => {
+        const i = Math.floor(sec * rate);
+        if (i < 1 || i + 2 >= n) return;
+        const s = rand() < 0.5 ? -1 : 1;
+        ch[c]![i]! += g * 0.5 * s; ch[c]![i + 1]! += g * s; ch[c]![i + 2]! += g * 0.5 * s;
+    };
+    for (const [sec, g] of spec.early ?? []) { tap(sec, g, 0); tap(sec + 0.0007 * (rand() < 0.5 ? 1 : -1) + 0.0004, g * (0.8 + rand() * 0.2), 1); }
+    if (spec.flutter) for (let k = 1; k <= spec.flutter.n; k++) { const g = spec.flutter.gain * Math.pow(0.78, k - 1); tap(spec.flutter.gap * k, g, 0); tap(spec.flutter.gap * k + 0.0005, g, 1); }
+    let peak = 0;
+    for (const d of ch) for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(d[i]!));
+    if (peak > 0.95) for (const d of ch) for (let i = 0; i < n; i++) d[i]! *= 0.95 / peak;
+    ch[0][0] = 0; ch[1][0] = 0;
+    return ch;
+}
+
+/** a noise colour, as a buffer of samples in -1..1 */
+export function noiseTable(color: 'white' | 'pink' | 'brown' | 'crackle' | 'grit', n: number, rand: () => number = Math.random, rate = n): Float32Array {
+    const d = new Float32Array(n);
+    if (color === 'white') { for (let i = 0; i < n; i++) d[i] = rand() * 2 - 1; return d; }
+    if (color === 'pink') {
+        // Paul Kellet's economy filter: -3 dB an octave, the colour of wind and breath
+        let b0 = 0, b1 = 0, b2 = 0;
+        for (let i = 0; i < n; i++) { const w = rand() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099046; b1 = 0.963 * b1 + w * 0.2965164; b2 = 0.57 * b2 + w * 1.0526913; d[i] = b0 + b1 + b2 + w * 0.1848; }
+    } else if (color === 'brown') {
+        let last = 0;
+        for (let i = 0; i < n; i++) { last = (last + 0.02 * (rand() * 2 - 1)) / 1.02; d[i] = last; }
+    } else if (color === 'crackle') {
+        // sparse grains, each a tiny decaying spark: sand, crumbs, leaves, a fire
+        let y = 0;
+        for (let i = 0; i < n; i++) { const x = rand() < 0.006 ? (0.35 + rand() * 0.65) * (rand() < 0.5 ? -1 : 1) : 0; y = y * 0.62 + x; d[i] = y; }
+        let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(d[i]!));
+        if (peak > 0) for (let i = 0; i < n; i++) d[i]! /= peak;
+        return d;
+    } else {
+        // held for three samples and coarsely quantised: crunchy, like an old console's noise channel
+        let v = 0;
+        for (let i = 0; i < n; i++) { if (i % 3 === 0) v = Math.round((rand() * 2 - 1) * 7) / 7; d[i] = v; }
+        return d;
+    }
+    // pink and brown pile their energy up below 80 Hz, where it's felt as a boom rather than heard: cut it
+    const k = Math.exp(-2 * Math.PI * (color === 'brown' ? 90 : 50) / rate);
+    let px = 0, py = 0;
+    for (let i = 0; i < n; i++) { const x = d[i]!; py = k * (py + x - px); px = x; d[i] = py; }
+    // level the coloured noises to white's loudness (RMS 0.5), clamping the rare peak
+    let e = 0; for (let i = 0; i < n; i++) e += d[i]! * d[i]!;
+    const g = 0.5 / Math.max(1e-9, Math.sqrt(e / n));
+    for (let i = 0; i < n; i++) d[i] = Math.max(-1, Math.min(1, d[i]! * g));
+    return d;
+}
+
+/**
+ * A narrow (25%) pulse as a Fourier series [real, imag] for createPeriodicWave: the hollow, nasal square of an old
+ * game console, kept to 40 harmonics so it never fizzes.
+ */
+export function pulseWave(duty = 0.25, n = 40): [Float32Array, Float32Array] {
+    const real = new Float32Array(n), imag = new Float32Array(n);
+    for (let h = 1; h < n; h++) real[h] = (2 / (h * Math.PI)) * Math.sin(h * Math.PI * duty);
+    return [real, imag];
+}

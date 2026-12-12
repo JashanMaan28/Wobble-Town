@@ -2,7 +2,7 @@
 // the online pill (top left) and your Wobux under them, a slim clock (top centre), the people box (top right, only when
 // someone else is online), the hotbar with the phone (bottom middle; the phone's apps are Games, Locker, Cars, Emotes,
 // the Map and the rest, see ui/phone), the chat (bottom left), the use prompt, stamina, the vehicle HUD and the notices.
-// Hidden while a match draws its own. Colours: styles/festival.css; layout: styles/ui-hud.css.
+// Hidden while a match draws its own. The look (dark glass, white type, mint for the thing to do): styles/ui-hud.css.
 
 import { useEffect } from 'react';
 import { useStore } from 'zustand';
@@ -32,12 +32,12 @@ function TopBar() {
     };
     return (
         <div id="topbar">
-            <Button id="menuBtn" round tone="paper" className={cx('wt-roundbtn', hi === 'menu' && 'tourHi')} onClick={() => ui.openMenu('pause')} aria-label="Menu" title="Menu (Esc)">
-                <Icon name="menu" tone="ink" />
+            <Button id="menuBtn" square tone="plate" className={cx('wt-roundbtn', hi === 'menu' && 'tourHi')} onClick={() => ui.openMenu('pause')} aria-label="Menu" title="Menu (Esc)">
+                <Icon name="menu" tone="flat" />
             </Button>
-            <Button id="chatBtn" round tone={shown ? 'sky' : 'paper'} className="wt-roundbtn" onClick={toggleChat} aria-label={shown ? 'Hide chat' : 'Chat'} title="Chat (/)" aria-pressed={shown}
+            <Button id="chatBtn" square tone="plate" className={cx('wt-roundbtn', shown && 'is-on')} onClick={toggleChat} aria-label={shown ? 'Hide chat' : 'Chat'} title="Chat (/)" aria-pressed={shown}
                 badge={unread > 0 && !shown ? (unread > 9 ? '9+' : unread) : null}>
-                <Icon name="chat" tone={shown ? undefined : 'ink'} />
+                <Icon name="chat" tone="flat" />
             </Button>
             <NetChip />
         </div>

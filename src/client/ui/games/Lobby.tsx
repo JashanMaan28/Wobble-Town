@@ -14,10 +14,10 @@ import { gameDef } from '../../games/registry';
 import type { MinigameDef } from '../../games/types';
 import { useApp } from '../app';
 import { leaveLobby, myCfg, myPick, saveChoice } from '../flow';
-import { Button, Icon, Note, Panel, Tag } from '../kit';
+import { Button, Icon, Tag } from '../kit';
 import { Fact, PartyNote, RoomRow, SOON, useIsFriend, useParty } from './GameList';
 import { Controls, useEnter } from './bits';
-import { LobbyFrame, Options } from './LobbyFrame';
+import { LobbyFrame, Options, Section } from './LobbyFrame';
 import { OnlineLobby } from './OnlineLobby';
 import { visibleOptions } from './OptionField';
 import { countText, gameFacts, roomsOf, sortRooms } from './facts';
@@ -59,13 +59,13 @@ function Setup({ def }: { def: MinigameDef }) {
         <>
             <span className="lobby__say">{say}</span>
             {online && (solo
-                ? <Button id="lbOnline" tone="sky" size="lg" icon="globe" disabled={!!joining} onClick={goOnline}>{joining ? 'Opening…' : 'New online lobby'}</Button>
-                : <Ticket id="lbOnline" className="lb-go" label={joining ? 'Opening…' : 'Open lobby'} icon="globe" stub={['Invite', 'Friends']} keyHint="Enter" disabled={!!joining} onClick={goOnline} />)}
-            {solo && <Ticket id="lbSolo" className="lb-go" label="Play solo" icon="play" stub={['vs', 'Bots']} keyHint="Enter" onClick={goSolo} aria-label="Play solo against bots" />}
+                ? <Button id="lbOnline" tone="paper" size="lg" icon="globe" disabled={!!joining} onClick={goOnline}>{joining ? 'Opening…' : 'New online lobby'}</Button>
+                : <Ticket id="lbOnline" className="lb-go" label={joining ? 'Opening…' : 'Open lobby'} icon="globe" stub={['Invite', 'friends']} keyHint="Enter" disabled={!!joining} onClick={goOnline} />)}
+            {solo && <Ticket id="lbSolo" className="lb-go" label="Play solo" icon="play" stub={['Against', 'bots']} keyHint="Enter" onClick={goSolo} aria-label="Play solo against bots" />}
         </>
     );
     return (
-        <LobbyFrame g={g} back={() => leaveLobby(app)} backLabel="Back" foot={foot} right={<Tag><Icon name="friends" />{countText(facts)} players</Tag>}>
+        <LobbyFrame g={g} back={() => leaveLobby(app)} backLabel="Back" foot={foot} right={<Tag className="lb-count"><Icon name="friends" />{countText(facts)} players</Tag>}>
             <div className="lb lb--setup">
                 <div className="lb-col">
                     <section className="lb-hero" aria-label={def.info.name}>
@@ -75,24 +75,24 @@ function Setup({ def }: { def: MinigameDef }) {
                                 <Fact icon="friends">{countText(facts)} players</Fact>
                                 {facts.bots ? <Fact icon="robot" tone="leaf">Bots fill seats</Fact> : <Fact icon="people" tone="tang">Needs {facts.min}+ people</Fact>}
                                 {facts.dropIn && <Fact icon="run">Drop in any time</Fact>}
-                                {facts.inTown && <Fact icon="house">In town</Fact>}
+                                {facts.inTown && <Fact icon="house">Played in town</Fact>}
                             </ul>
                             <p className="lobby__blurb">{def.blurb}</p>
                             {online && <PartyNote />}
                         </div>
                     </section>
                     {online && open.length > 0 && (
-                        <Panel className="lb-rooms" ribbon="On right now" icon="globe" tone="sky" right={<span className="wk-tag">{open.length}</span>}>
+                        <Section className="lb-rooms" title="On right now" icon="globe" right={<span className="ag-count">{open.length}</span>}>
                             <div className="xrlist">{open.map((r) => <RoomRow key={r.id} g={g} r={r} now={now} />)}</div>
-                        </Panel>
+                        </Section>
                     )}
                     <Controls def={def} />
                 </div>
                 <div className="lb-col">
-                    <Options title="You" icon="user" tone="sun" opts={def.picks} values={values} value={pick} onChange={setP} />
-                    <Options title="Settings" icon="settings" tone="sky" opts={def.settings} values={values} value={cfg} onChange={setC} />
+                    <Options title="You" icon="user" opts={def.picks} values={values} value={pick} onChange={setP} />
+                    <Options title="Settings" icon="settings" opts={def.settings} values={values} value={cfg} onChange={setC} />
                     {nothingToSet && (
-                        <p className="lb-nothing"><Icon name="check" tone="leaf" /><span><b>Nothing to set up.</b> {solo ? 'Press Play solo, or Enter, and you\'re in.' : 'Open a lobby and you\'re ready.'}</span></p>
+                        <p className="lb-nothing"><Icon name="check" /><span><b>Nothing to set up.</b> {solo ? 'Press Play solo, or Enter, and you\'re in.' : 'Open a lobby and you\'re ready.'}</span></p>
                     )}
                 </div>
             </div>
@@ -108,7 +108,7 @@ export function Lobby() {
     if (!def) {
         return (
             <LobbyFrame g={g} back={() => leaveLobby(app)} backLabel="Back">
-                <Note icon="lock" tone="sun">{GAMES[g].name} isn't in this version of Wobble Town yet · coming soon! {SOON[g] ?? ''}</Note>
+                <p className="gp-soon lb-soon"><Icon name="lock" /><span><b>{GAMES[g].name} isn't in this version of Wobble Town yet.</b> {SOON[g] ? `${SOON[g]}. ` : ''}Coming soon.</span></p>
             </LobbyFrame>
         );
     }

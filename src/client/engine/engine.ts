@@ -107,6 +107,7 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
     input.touch.onShow = (on) => setHud({ touch: on });
     if (isTouchDevice()) input.touch.show(true);
     const sound = new Sound(settings().volume);
+    sound.ambienceVolume = settings().ambienceVolume;
     const thumbnails = new Thumbnails(renderer);
     const loop = new FixedStep(STEP_DT, MAX_STEPS);
     const governor = new PerfGovernor(settings().autoRes ? settings().perfPR : 99);
@@ -214,6 +215,7 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
     const unsub = settingsStore.subscribe((s) => {
         if (s.quality !== quality) applyQuality(s.quality);
         if (s.volume !== prev.volume) sound.setVolume(s.volume);
+        sound.ambienceVolume = s.ambienceVolume;
         if (s.autoRes !== prev.autoRes) { governor.resetRes(); applyPixelRatio(); }
         if (s.camMode !== prev.camMode || s.shiftLock !== prev.shiftLock || s.dayCycle !== prev.dayCycle) active?.onSettings?.(s);
         prev = s;

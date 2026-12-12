@@ -1,4 +1,4 @@
-// The chat: lines as little bubbles with coloured names, and the input (/ or Enter opens it, Esc closes it,
+// The chat: lines as little glass bubbles with coloured names, and the input (/ or Enter opens it, Esc closes it,
 // Tab switches everyone / party). Over the town in the HUD, or docked in the online lobby.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
@@ -16,20 +16,20 @@ import { Icon, cx } from '../kit';
 const time = (t: number) => { const d = new Date(t); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const history: string[] = [];
 
-/** a strong colour per name, so you can tell people apart at a glance (dark enough to read on the cream bubbles) */
-const NAME_COLORS = ['#e8264f', '#d81f9a', '#1f9e2b', '#1272e0', '#7a3be0', '#d95a00', '#0f9488', '#b8860b'];
+/** one of eight name colours per name, so you can tell people apart at a glance. The colours themselves are in
+ *  styles/ui-hud.css (.nc0 … .nc7): light ones on the town's dark glass, deeper ones in a lobby's light chat. */
 function nameColor(name: string): string {
     let h = 0;
     for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0;
-    return NAME_COLORS[Math.abs(h) % NAME_COLORS.length]!;
+    return 'nc' + (Math.abs(h) % 8);
 }
 
 function Line({ l, mine, mention }: { l: ChatLine; mine: boolean; mention: boolean }) {
-    if (l.kind === 'system') return <p className="sys"><Icon name="info" tone="sky" className="sys__icon" /><span className="sys__text">{l.text}</span><time>{time(l.at)}</time></p>;
+    if (l.kind === 'system') return <p className="sys"><Icon name="info" tone="flat" className="sys__icon" /><span className="sys__text">{l.text}</span><time>{time(l.at)}</time></p>;
     return (
         <p className={cx(l.kind === 'party' && 'pchat', mention && 'mention', mine && 'mine')}>
-            {l.kind === 'party' && <span className="wk-tag wk-tag--grape chat-party"><Icon name="party" />Party</span>}
-            <b style={{ color: nameColor(l.name) }}>{l.name}:</b> {l.text}
+            {l.kind === 'party' && <span className="chat-party"><Icon name="party" tone="flat" />Party</span>}
+            <b className={nameColor(l.name)}>{l.name}:</b> <span className="chat-text">{l.text}</span>
             <time>{time(l.at)}</time>
         </p>
     );
@@ -123,13 +123,13 @@ export function Chat({ docked = false }: { docked?: boolean }) {
                 onScroll={(e) => { const el = e.currentTarget; const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 24; setStuck(atEnd); if (atEnd) setFresh(false); }}>
                 {lines.map((l) => <Line key={l.id} l={l} mine={l.from === myId} mention={mentions(l)} />)}
             </div>
-            {fresh && !stuck && <button type="button" id="chatNew" className="wk-btn wk-btn--sky wk-btn--sm" onClick={() => { const el = log.current; if (el) el.scrollTop = el.scrollHeight; setStuck(true); setFresh(false); }}><Icon name="down" />New messages</button>}
+            {fresh && !stuck && <button type="button" id="chatNew" className="wk-btn wk-btn--sky wk-btn--sm" onClick={() => { const el = log.current; if (el) el.scrollTop = el.scrollHeight; setStuck(true); setFresh(false); }}><Icon name="down" tone="flat" />New messages</button>}
             {showInput && (
                 <div className="chatrow">
                     {partyOn && (
                         <button type="button" id="chatChan" className={cx('wk-chip', chan === 'party' && 'party')} onPointerDown={(e) => e.preventDefault()}
                             onClick={() => { setChan(chan === 'party' ? 'all' : 'party'); input.current?.focus(); }}
-                            title={chan === 'party' ? 'Talking to your party · Tab: everyone' : 'Talking to everyone · Tab: your party'}>{chan === 'party' ? <><Icon name="party" />Party</> : 'All'}</button>
+                            title={chan === 'party' ? 'Talking to your party · Tab: everyone' : 'Talking to everyone · Tab: your party'}>{chan === 'party' ? <><Icon name="party" tone="flat" />Party</> : 'All'}</button>
                     )}
                     <input id="chatIn" ref={input} maxLength={MAX_CHAT} placeholder={placeholder} aria-label="Chat message" autoComplete="off" enterKeyHint="send"
                         title={guest && chan !== 'party' ? GUEST_CHAT : undefined}
@@ -138,7 +138,7 @@ export function Chat({ docked = false }: { docked?: boolean }) {
                     {(open || !touch || docked) && (
                         <button type="button" className="chatsend wk-btn wk-btn--sky wk-btn--sm wk-btn--icon wk-btn--round" aria-label="Send" title="Send (Enter)" onPointerDown={(e) => e.preventDefault()}
                             onClick={() => { const el = input.current; if (!el) return; const t = el.value; el.value = ''; if (t.trim()) { sendChat(app, t); ui.closeChat(); } else el.focus(); }}>
-                            <Icon name="send" />
+                            <Icon name="send" tone="flat" />
                         </button>
                     )}
                 </div>

@@ -1,7 +1,6 @@
 /* The game's UI, built on the Wobble kit (kit.css): the town HUD, the main menu, the pause screen and its screens,
    the game select, lobbies and match screens. Loaded with the UI chunk.
    Colours, outlines, shadows and timing come from the --wk-* variables only. */
-@import './festival.css';
 @import './ui-title.css';
 @import './ui-hud.css';
 @import './ui-menus.css';
@@ -10,7 +9,7 @@
 
 #root button, #root input, #root select, #root textarea, #root a, #root label, #root [tabindex] { pointer-events: auto; }
 #root :focus { outline: none; }
-#root :focus-visible { outline: 3px solid var(--wk-sky-d); outline-offset: 3px; }
+#root :focus-visible { outline: 3px solid var(--wk-violet); outline-offset: 3px; }
 #root [tabindex="-1"]:focus-visible { outline: none; }
 small { font-size: 0.82em; }
 .wk-panel p + p { margin-top: 8px; }
@@ -23,8 +22,8 @@ small { font-size: 0.82em; }
 #gameHud .obtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 6px 18px 9px; margin: 0 0 5px; pointer-events: auto;
     font: 400 var(--wk-fs-lg)/1 var(--wk-font-d); text-transform: uppercase; color: var(--wk-ink); background: linear-gradient(180deg, #ffffff, var(--wk-paper)); border: var(--wk-line) solid var(--wk-ink); border-radius: var(--wk-r-sm);
     box-shadow: var(--wk-shine), var(--wk-drop); transition: transform var(--wk-quick), box-shadow var(--wk-quick); }
-#gameHud .obtn:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--wk-ink); }
-#gameHud .obtn.solid { --stroke: 5px; color: var(--wk-white); -webkit-text-stroke: 5px var(--wk-ink); paint-order: stroke fill; background: linear-gradient(180deg, var(--wk-sun-l), var(--wk-sun) 50%, var(--wk-sun-d)); }
+#gameHud .obtn:active { transform: translateY(1px); box-shadow: none; }
+#gameHud .obtn.solid { background: var(--wk-mint); }
 #gameHud .edfoot { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
 
 /* ---------- pieces several screens share ---------- */
@@ -113,8 +112,8 @@ small { font-size: 0.82em; }
 .wt-stage { position: relative; width: 100%; height: 100%; min-height: 180px; }
 .wt-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; pointer-events: auto; }
 .wt-stage canvas:active { cursor: grabbing; }
-.wt-stage__hint { position: absolute; left: 50%; bottom: 10px; translate: -50% 0; display: flex; align-items: center; gap: 6px; padding: 4px 12px 5px; font: 400 13px/1.2 var(--wk-font-d);
-    letter-spacing: 0.5px; text-transform: uppercase; color: var(--wk-ink); white-space: nowrap; background: var(--wk-paper); border: 3px solid var(--wk-ink); border-radius: var(--wk-r-pill); pointer-events: none; }
+.wt-stage__hint { position: absolute; left: 50%; bottom: 10px; translate: -50% 0; display: flex; align-items: center; gap: 6px; padding: 6px 12px; font: 600 13px/1.2 var(--wk-font);
+    color: white; white-space: nowrap; background: #151935e6; border: 1px solid rgb(255 255 255 / 18%); border-radius: 10px; pointer-events: none; }
 .wt-stage__hint .wk-ico { width: 18px; height: 18px; }
 
 /* the line under a form that says how it went */
@@ -130,13 +129,19 @@ small { font-size: 0.82em; }
 .wt-field__label small { font: 600 13px var(--wk-font); color: var(--wk-ink-2); }
 
 /* sliders with their value, colour swatches */
-.wt-slider { display: flex; align-items: center; gap: 10px; min-width: 200px; width: 100%; }
+.wt-slider { display: flex; align-items: center; gap: 10px; min-width: min(200px, 100%); width: 100%; }
+.wt-slider .wk-range { min-width: 0; }
 .wt-slider__v { min-width: 54px; justify-content: center; font-size: 14px; }
 .wt-swatches { display: flex; flex-wrap: wrap; gap: 10px; padding: 4px 2px 8px; }
 
 /* the tour points at a button */
-.tourHi { z-index: calc(var(--wk-z-tour) + 1) !important; box-shadow: 0 0 0 5px var(--wk-sun), 0 0 34px 10px var(--wk-sun) !important; animation: wt-hi 0.9s ease-in-out infinite alternate; outline: 4px solid var(--wk-white); outline-offset: 3px; }
+.tourHi { z-index: calc(var(--wk-z-tour) + 1) !important; box-shadow: 0 0 0 3px var(--wk-mint), 0 0 20px 4px rgb(117 246 195 / 40%) !important; animation: wt-hi 0.9s ease-in-out infinite alternate; outline: 2px solid var(--wk-white); outline-offset: 3px; }
 @keyframes wt-hi { to { outline-offset: 10px; outline-color: rgba(255, 255, 255, 0); } }
+
+@media (min-width: 800px) {
+    .wk-screen ~ .wt-toasts { top: calc(var(--wk-safe-t) + 6px); }
+    .wk-screen ~ .wt-toasts .wt-toast { max-width: min(38vw, 460px); }
+}
 
 @media (prefers-reduced-motion: reduce) {
     .wt-livedot, .tourHi, .wt-pick__tick { animation: none; }

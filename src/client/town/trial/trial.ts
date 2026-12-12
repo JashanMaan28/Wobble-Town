@@ -25,6 +25,7 @@ import { loadBest, saveBest } from './best';
 import { BEAT_S, TrialRun, endText, type BestRecord, type EndReason, type RunEvent } from './run';
 import { setTrial, trialControls, trialStore, type GateMarker } from './store';
 import { BADGE_FINISH_Y, TrialView, badgeY } from './view';
+import { gateChime, play } from '../audio/cues';
 
 /** what the trial needs from the town */
 export interface TrialHost {
@@ -157,7 +158,8 @@ export class FestivalTrial {
                 const g = gates[e.index % gates.length]!;
                 const ahead = e.delta !== null && e.delta < 0;
                 if (run.phase !== 'finished') {
-                    snd?.tone(ahead ? 880 : 660, 0.12, 'sine', 0.06, ahead ? 1320 : 990);
+                    // each gate a step higher than the last, so the run climbs (bright ahead of your best, softer behind)
+                    if (snd) play(snd, [gateChime(e.index, gates.length, ahead)]);
                     this.host.confetti(g.x, 3, g.z, 14);
                     this.view.show(run.target, this.deckOf(run.next), e.index % gates.length);
                     setTrial({ passed: e.index, label: gates[run.target]!.label });

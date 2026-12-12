@@ -1,9 +1,9 @@
-// Game Select (G): the festival's games booth. Quick filters over a grid of illustrated game cards (picture, name
-// band, who can play, LIVE when a match is on, a star when friends are playing) and, beside it, the booth for the
-// picked game: its picture and facts, the rooms that are on (friends and my party first), the PLAY ticket (its lobby,
-// with settings and picks), Solo now (straight into a match against bots), New lobby and a hop to it in town.
-// Games that aren't in this version yet show greyed out with a lock. On a phone the booth is a sheet along the bottom.
-// Pick a card to see it in the booth; pick it again (or press PLAY) to open its lobby.
+// Game Select (G), in the Afterglow look (styles/ui-games.css). Quick filters over a shelf of game tiles (the
+// picture, the name and who can play under it, LIVE when a match is on, a star when friends are playing) and,
+// beside it, the spotlight for the picked game: its picture, what it is, PLAY (its lobby, with settings and picks),
+// Solo now (straight into a match against bots), New lobby, the rooms that are on (friends and my party first) and a
+// hop to it in town. Games that aren't in this version yet show dimmed with a lock. On a phone the spotlight is a
+// short sheet along the bottom. Pick a tile to see it in the spotlight; pick it again (or press PLAY) to open its lobby.
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
@@ -18,14 +18,13 @@ import { socialStore, isFriendUser } from '../social/friends';
 import { gameSpot, hopTo, joinRoom, myCfg, myPick, openLobby, watchRoom } from '../flow';
 import { ui } from '../store';
 import { plural } from '../common/text';
-import { Button, GameCard, Icon, Note, Panel, Tag, cx, type Hue } from '../kit';
+import { Button, Icon, Note, Tag, cx, type Hue } from '../kit';
 import { SubScreen } from '../menu/SubScreen';
 import { gameArt, gameIcon, gameShort, gameTone } from './meta';
 import { cardLabel, countText, gameFacts, isFull, passes, roomsOf, sortRooms, type Filter, type GameFacts } from './facts';
 import { Ticket } from './Ticket';
 import { DOORS, CASINO } from '../../town/casino/layout';
 import chipIcon from '@phosphor-icons/core/fill/poker-chip-fill.svg?raw';
-import './games.css';
 
 /** what the old game said about the games that aren't in this version yet */
 export const SOON: Partial<Record<GameId, string>> = {
@@ -35,10 +34,10 @@ export const SOON: Partial<Record<GameId, string>> = {
     beds: 'Bridge to their island, break their bed, guard yours', tower: 'Race everyone up a huge obby tower',
 };
 
-/** a card in the grid: one game, or the Wobble Casino (its three tables on one card) */
+/** a tile on the shelf: one game, or the Wobble Casino (its three tables on one tile) */
 type Pick = GameId | 'casino';
 const isTable = (g: GameId): boolean => (CASINO_TABLES as readonly GameId[]).includes(g);
-/** the cards, in menu order: shelved games left out, the casino's tables folded into one card where the first one was */
+/** the tiles, in menu order: shelved games left out, the casino's tables folded into one tile where the first one was */
 function cards(): Pick[] {
     const out: Pick[] = [];
     for (const g of GAME_IDS) {
@@ -84,9 +83,9 @@ export function RoomRow({ g, r, now }: { g: GameId; r: RoomSummary; now: number 
     const playing = r.state === 'playing', n = r.members.length, full = isFull(r, max);
     return (
         <div className={cx('xrrow', playing && 'on', (friends > 0 || party) && 'known', mine && 'mine')}>
-            <span className={cx('xri', playing ? 'wk-tone--berry' : 'wk-tone--sky')} aria-hidden="true"><Icon name={playing ? 'games' : 'hourglass'} /></span>
+            <span className="xri" aria-hidden="true"><Icon name={playing ? 'games' : 'hourglass'} /></span>
             <div className="xrn">
-                <b>{playing ? 'Playing' : 'Lobby'} · {n}/{max} players{playing ? ` · ${age(r.at, now)}` : ''}</b>
+                <b><span className="xrn__state">{playing ? 'Playing' : 'Lobby'}</span> {n}/{max} players{playing ? <span className="xrn__age"> · {age(r.at, now)}</span> : null}</b>
                 <span className="xrn__who">
                     {party && <Tag tone="grape" className="xrn__tag"><Icon name="party" />Party</Tag>}
                     {friends > 0 && <Tag tone="leaf" className="xrn__tag"><Icon name="star" />{friends > 1 ? `${friends} friends` : 'Friend'}</Tag>}
@@ -94,28 +93,34 @@ export function RoomRow({ g, r, now }: { g: GameId; r: RoomSummary; now: number 
                 </span>
             </div>
             <div className="xrb">
-                {mine ? <Button size="sm" tone="sun" onClick={() => { ui.closeMenu(); openLobby(g); }}>Open</Button> : <>
+                {mine ? <Button size="sm" tone="leaf" onClick={() => { ui.closeMenu(); openLobby(g); }}>Open</Button> : <>
                     {playing && <Button size="sm" tone="paper" icon="watch" onClick={() => watchRoom(app, g, r.id)}>Watch</Button>}
-                    <Button size="sm" tone={playing ? 'paper' : 'sun'} disabled={full} onClick={() => joinRoom(app, g, r.id)}>{full ? 'Full' : playing ? 'Join next' : 'Join'}</Button>
+                    <Button size="sm" tone={playing ? 'paper' : 'leaf'} disabled={full} onClick={() => joinRoom(app, g, r.id)}>{full ? 'Full' : playing ? 'Join next' : 'Join'}</Button>
                 </>}
             </div>
         </div>
     );
 }
 
-/** one fact about a game, as a chip */
+/** one fact about a game: a small icon and a few words */
 export function Fact({ icon, tone, children }: { icon: IconName; tone?: Hue; children: ReactNode }) {
     return <li className={cx('gp-fact', tone && `gp-fact--${tone}`)}><Icon name={icon} />{children}</li>;
 }
 
-/** the booth's top: the game's picture with its icon and name over it, and a hop to it in town in the corner */
+/** the spotlight's top: the game's picture, its icon and name over the foot of it, a hop to it in town in the corner */
 function BoothArt({ art, icon, tone, name, hop, busy }: { art: string; icon: string; tone: Hue; name: string; hop?: (() => void) | null; busy?: boolean }) {
     return (
-        <div className="gp-booth__art" style={{ backgroundImage: `url(${art})` }}>
-            <span className={cx('gp-booth__icon', `wk-tone--${tone}`)} aria-hidden="true"><Icon raw={icon} /></span>
-            <h3 className="gp-booth__name">{name}</h3>
-            {hop && <Button size="sm" tone="paper" icon={<Icon name="pin" tone="berry" />} className="gp-hop" disabled={busy} onClick={hop}
-                aria-label={`Go to ${name} in town`} title="Walk there in town">In town</Button>}
+        <div className={cx('gp-booth__art', `ag-hue--${tone}`)}>
+            <span className="gp-booth__pic" style={{ backgroundImage: `url(${art})` }} aria-hidden="true" />
+            <div className="gp-booth__title">
+                <span className="gp-booth__icon" aria-hidden="true"><Icon raw={icon} /></span>
+                <h3 className="gp-booth__name">{name}</h3>
+            </div>
+            {hop && (
+                <button type="button" className="gp-hop" disabled={busy} onClick={hop} aria-label={`Go to ${name} in town`} title="Walk there in town">
+                    <Icon name="pin" /><span>In town</span>
+                </button>
+            )}
         </div>
     );
 }
@@ -126,7 +131,7 @@ function Rooms({ g, list, now }: { g: GameId; list: RoomSummary[]; now: number }
         <section className="gp-rooms" aria-label="Rooms on right now">
             <div className="gp-rooms__head"><span className="gp-label">On right now</span>{list.length > 0 && <span className="gp-count">{list.length}</span>}</div>
             {list.length ? <div className="xrlist">{list.map((r) => <RoomRow key={r.id} g={g} r={r} now={now} />)}</div>
-                : <p className="gp-empty"><Icon name="megaphone" /><span><b>No rooms open yet.</b> Open a lobby and it shows up here for everyone in town.</span></p>}
+                : <p className="gp-empty">No rooms open yet. A lobby you open shows up here for everyone in town.</p>}
         </section>
     );
 }
@@ -144,7 +149,7 @@ export function PartyNote() {
     );
 }
 
-/** the booth beside the grid: the picked game */
+/** the spotlight beside the shelf: the picked game */
 function GamePanel({ g, now, facts }: { g: GameId; now: number; facts: GameFacts }) {
     const app = useApp();
     const rooms = useStore(sessionStore, (s) => s.rooms);
@@ -163,36 +168,38 @@ function GamePanel({ g, now, facts }: { g: GameId; now: number; facts: GameFacts
     const lobby = () => { ui.closeMenu(); openLobby(g); };
     const quick = () => { ui.closeMenu(); void app.games.playSolo(g, myCfg(g), myPick(g)); };
     return (
-        <Panel id="gmSide" className="gp-booth" data-game={g} key={g} role="region" aria-label={info.name}>
+        <div id="gmSide" className="gp-booth" data-game={g} key={g} role="region" aria-label={info.name}>
             <BoothArt art={gameArt(g)} icon={gameIcon(g)} tone={gameTone(g)} name={info.name} busy={busy}
                 hop={spot && (() => hopTo(app, spot.x, spot.y, spot.z + 4, info.name))} />
-            <ul className="gp-facts" aria-label="Who can play">
-                <Fact icon="friends">{countText(facts)} players</Fact>
-                {def && (facts.bots ? <Fact icon="robot" tone="leaf">Bots fill seats</Fact> : <Fact icon="people" tone="tang">Needs {facts.min}+ people</Fact>)}
-                {def && facts.dropIn && <Fact icon="run">Drop in any time</Fact>}
-                {def && facts.inTown && <Fact icon="house">In town</Fact>}
-                {!def && <Fact icon="lock" tone="tang">Coming soon</Fact>}
-            </ul>
-            <p className="gp-booth__blurb">{def?.blurb ?? SOON[g] ?? ''}</p>
-            {def && online && <PartyNote />}
-            {def && online && <Rooms g={g} list={list} now={now} />}
-            {def ? (
-                <div className="gp-go">
-                    <Ticket className="gs-play" label="Play" stub={['Admit', 'One']} disabled={busy} onClick={lobby}
-                        aria-label={`Play ${info.name}`} title="Pick your settings and see how to play, then start" />
-                    <div className="gp-go__row">
-                        {solo && <Button tone="leaf" size="lg" icon="robot" className="gp-act" disabled={busy} onClick={quick} title="Start now against bots, with your last settings">
-                            <span className="gp-act__t"><b>Solo now</b><small>vs bots</small></span></Button>}
-                        {online && <Button tone="sky" size="lg" icon="globe" className="gp-act" disabled={busy} onClick={() => joinRoom(app, g, 'new')} title="Open a lobby anyone can join">
-                            <span className="gp-act__t"><b>New lobby</b><small>{lead ? 'party follows' : 'friends can join'}</small></span></Button>}
+            <div className="gp-booth__body">
+                <ul className="gp-facts" aria-label="Who can play">
+                    <Fact icon="friends">{countText(facts)} players</Fact>
+                    {def && (facts.bots ? <Fact icon="robot" tone="leaf">Bots fill seats</Fact> : <Fact icon="people" tone="tang">Needs {facts.min}+ people</Fact>)}
+                    {def && facts.dropIn && <Fact icon="run">Drop in any time</Fact>}
+                    {def && facts.inTown && <Fact icon="house">Played in town</Fact>}
+                    {!def && <Fact icon="lock" tone="tang">Coming soon</Fact>}
+                </ul>
+                <p className="gp-booth__blurb">{def?.blurb ?? SOON[g] ?? ''}</p>
+                {def && online && <PartyNote />}
+                {def ? (
+                    <div className="gp-go">
+                        <Ticket className="gs-play" label="Play" stub={['Lobby', 'and settings']} disabled={busy} onClick={lobby}
+                            aria-label={`Play ${info.name}`} title="Pick your settings and see how to play, then start" />
+                        <div className="gp-go__row">
+                            {solo && <Button tone="paper" icon="robot" className="gp-act" disabled={busy} onClick={quick} title="Start now against bots, with your last settings">
+                                <span className="gp-act__t"><b>Solo now</b><small>vs bots</small></span></Button>}
+                            {online && <Button tone="paper" icon="globe" className="gp-act" disabled={busy} onClick={() => joinRoom(app, g, 'new')} title="Open a lobby anyone can join">
+                                <span className="gp-act__t"><b>New lobby</b><small>{lead ? 'party follows' : 'friends can join'}</small></span></Button>}
+                        </div>
                     </div>
-                </div>
-            ) : <Note icon="lock" tone="sun">{info.name} isn't in this version of Wobble Town yet · coming soon!</Note>}
-        </Panel>
+                ) : <p className="gp-soon"><Icon name="lock" /><span>{info.name} isn't in this version of Wobble Town yet. Coming soon.</span></p>}
+                {def && online && <Rooms g={g} list={list} now={now} />}
+            </div>
+        </div>
     );
 }
 
-/** the Wobble Casino's booth: each table with its seats and players, a way in, and a hop to the doors */
+/** the Wobble Casino's spotlight: each table with its seats and players, a way in, and a hop to the doors */
 function CasinoPanel({ now }: { now: number }) {
     const app = useApp();
     const rooms = useStore(sessionStore, (s) => s.rooms);
@@ -204,43 +211,47 @@ function CasinoPanel({ now }: { now: number }) {
     const busy = phase !== 'town';
     const doorZ = CASINO.z1 - 6;
     return (
-        <Panel id="gmSide" className="gp-booth" data-game="casino" key="casino" role="region" aria-label="Wobble Casino">
+        <div id="gmSide" className="gp-booth" data-game="casino" key="casino" role="region" aria-label="Wobble Casino">
             <BoothArt art={gameArt('roulette')} icon={chipIcon} tone="berry" name="Wobble Casino" />
-            <ul className="gp-facts" aria-label="What's inside">
-                <Fact icon="cards">3 tables</Fact>
-                <Fact icon="star">Slots & Plinko</Fact>
-                <Fact icon="run">Sit down any time</Fact>
-                <Fact icon="account" tone="tang">Account needed</Fact>
-            </ul>
-            <p className="gp-booth__blurb">Blackjack, Hold'em and roulette tables, slot machines and Plinko, all in one grand hall. Swap Wobux for credits with the cashier.</p>
-            <div className="gp-tables">
-                {CASINO_TABLES.map((g) => {
-                    const def = gameDef(g), info = GAMES[g], spot = def ? gameSpot(app, g) : null;
-                    const list = sortRooms(roomsOf(rooms, g), { max: info.maxPlayers, mine: myRoom, isFriend, party: others });
-                    const seated = list.reduce((n, r) => n + r.members.length, 0);
-                    return (
-                        <div key={g} className="gp-table" data-table={g}>
-                            <div className="gp-table__head">
-                                <span className={cx('gp-table__icon', `wk-tone--${gameTone(g)}`)} aria-hidden="true"><Icon raw={gameIcon(g)} /></span>
-                                <span className="gp-table__name"><b>{info.name.replace(/^Wobble\s+/, '')}</b>
-                                    <small>{status === 'on' && seated > 0 ? `${seated}/${info.maxPlayers} seated` : `${info.maxPlayers} seats`}</small></span>
-                                <Button tone="sun" size="sm" disabled={busy || !def} onClick={() => { ui.closeMenu(); openLobby(g); }}>Open table</Button>
-                                {spot && <Button size="sm" square tone="paper" disabled={busy} aria-label={`Go to the ${info.name} table`} title="Go there in town"
-                                    onClick={() => hopTo(app, spot.x, spot.y, spot.z + 3, info.name)}><Icon name="pin" tone="berry" /></Button>}
+            <div className="gp-booth__body">
+                <ul className="gp-facts" aria-label="What's inside">
+                    <Fact icon="cards">3 tables</Fact>
+                    <Fact icon="star">Slots and Plinko</Fact>
+                    <Fact icon="run">Sit down any time</Fact>
+                    <Fact icon="account" tone="tang">Account needed</Fact>
+                </ul>
+                <p className="gp-booth__blurb">Blackjack, Hold'em and roulette tables, slot machines and Plinko, all in one grand hall. Swap Wobux for credits with the cashier.</p>
+                <div className="gp-go">
+                    <Ticket className="gs-play gp-casino-go" label="Go there" icon="pin" stub={['Walk to', 'the doors']} disabled={busy}
+                        onClick={() => hopTo(app, DOORS.x, CASINO.floor, doorZ, 'Wobble Casino')} aria-label="Go to the casino" />
+                </div>
+                <div className="gp-tables">
+                    <span className="gp-label">Tables</span>
+                    {CASINO_TABLES.map((g) => {
+                        const def = gameDef(g), info = GAMES[g], spot = def ? gameSpot(app, g) : null;
+                        const list = sortRooms(roomsOf(rooms, g), { max: info.maxPlayers, mine: myRoom, isFriend, party: others });
+                        const seated = list.reduce((n, r) => n + r.members.length, 0);
+                        return (
+                            <div key={g} className="gp-table" data-table={g}>
+                                <div className="gp-table__head">
+                                    <span className={cx('gp-table__icon', `ag-hue--${gameTone(g)}`)} aria-hidden="true"><Icon raw={gameIcon(g)} /></span>
+                                    <span className="gp-table__name"><b>{info.name.replace(/^Wobble\s+/, '')}</b>
+                                        <small>{status === 'on' && seated > 0 ? `${seated}/${info.maxPlayers} seated` : `${info.maxPlayers} seats`}</small></span>
+                                    <Button tone="paper" size="sm" disabled={busy || !def} onClick={() => { ui.closeMenu(); openLobby(g); }}>Open table</Button>
+                                    {spot && <Button size="sm" square tone="paper" disabled={busy} aria-label={`Go to the ${info.name} table`} title="Go there in town"
+                                        onClick={() => hopTo(app, spot.x, spot.y, spot.z + 3, info.name)}><Icon name="pin" /></Button>}
+                                </div>
+                                {status === 'on' && list.length > 0 && <div className="xrlist">{list.map((r) => <RoomRow key={r.id} g={g} r={r} now={now} />)}</div>}
                             </div>
-                            {status === 'on' && list.length > 0 && <div className="xrlist">{list.map((r) => <RoomRow key={r.id} g={g} r={r} now={now} />)}</div>}
-                        </div>
-                    );
-                })}
+                        );
+                    })}
+                </div>
             </div>
-            <div className="gp-go">
-                <Button tone="berry" size="lg" wide icon="pin" disabled={busy} onClick={() => hopTo(app, DOORS.x, CASINO.floor, doorZ, 'Wobble Casino')}>Go to the casino</Button>
-            </div>
-        </Panel>
+        </div>
     );
 }
 
-/** the facts for a card: a game's own, or the casino's tables added together */
+/** the facts for a tile: a game's own, or the casino's tables added together */
 function pickFacts(p: Pick, rooms: readonly RoomSummary[], isFriend: (id: PlayerId) => boolean): GameFacts {
     if (p !== 'casino') return gameFacts(GAMES[p], gameDef(p), rooms, isFriend);
     const all = CASINO_TABLES.map((t) => gameFacts(GAMES[t], gameDef(t), rooms, isFriend));
@@ -260,7 +271,7 @@ const EMPTY: Record<Exclude<Filter, 'all'>, { icon: IconName; title: string; tex
     party: { icon: 'party', title: 'No game fits your party', text: 'Every game is too small for a party this size.' },
 };
 
-/** the card picked, and the filter used, last time the screen was open */
+/** the tile picked, and the filter used, last time the screen was open */
 let lastPick: Pick | null = null;
 let lastFilter: Filter = 'all';
 
@@ -274,7 +285,7 @@ export function GamesScreen() {
     const online = status === 'on';
     const [now, setNow] = useState(Date.now());
     useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-    // games you can play first (a game with no def yet shows greyed out at the end)
+    // games you can play first (a game with no def yet shows dimmed at the end)
     const has = (p: Pick) => p === 'casino' || !!gameDef(p);
     const ids = cards().sort((a, b) => Number(has(b)) - Number(has(a)));
     const facts = new Map(ids.map((p) => [p, pickFacts(p, online ? rooms : [], isFriend)]));
@@ -290,10 +301,10 @@ export function GamesScreen() {
     const live = rooms.filter((r) => r.state === 'playing' && r.members.length).length;
     const open = (g: GameId) => { ui.closeMenu(); openLobby(g); };
     return (
-        <SubScreen tab="games" title="Game Select" sparks right={online && live > 0 ? <Tag tone="berry"><i className="wt-livedot" aria-hidden="true" />{plural(live, 'match', 'matches')} on</Tag> : undefined}>
+        <SubScreen tab="games" title="Game Select" right={online && live > 0 ? <Tag tone="berry" className="gp-livetag"><i className="wt-livedot" aria-hidden="true" />{plural(live, 'match', 'matches')} on</Tag> : undefined}>
             {phase !== 'town' ? <Note icon="warning" tone="sun" className="gs-note">You're in a game right now: leave it first (Esc, then Leave) to start another.</Note>
                 : !online ? <Note icon="wifiOff" className="gs-note">You're offline: every game here still plays solo against bots.</Note> : null}
-            <div className="gp">
+            <div className="gp ag">
                 <div className="gp-browse">
                     {filters.length > 1 && (
                         <div className="gp-filters" role="group" aria-label="Show games">
@@ -301,7 +312,7 @@ export function GamesScreen() {
                                 const n = f.id === 'all' ? ids.length : count(f.id);
                                 return (
                                     <button key={f.id} type="button" className={cx('gp-filter', filter === f.id && 'on')} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
-                                        <Icon name={f.icon} />{f.label(partySize)}<span className="gp-filter__n">{n}</span>
+                                        {f.label(partySize)}<span className="gp-filter__n">{n}</span>
                                     </button>
                                 );
                             })}
@@ -317,20 +328,29 @@ export function GamesScreen() {
                                 const name = isCasino ? 'Wobble Casino' : GAMES[p].name;
                                 const tone = isCasino ? 'berry' : gameTone(p);
                                 const marks = online && !locked && (f.friends > 0 || (f.open > 0 && !f.live));
+                                const liveNow = online && f.live > 0;
+                                const duo = !locked && !f.bots;
                                 return (
                                     <div key={p} className={cx('gmcard', locked && 'soon')} data-game={p}>
-                                        <GameCard name={isCasino ? 'Casino' : gameShort(p, GAMES[p].name)} art={isCasino ? gameArt('roulette') : gameArt(p)} tone={tone}
-                                            count={countText(f)} live={online && f.live > 0} on={p === pick} off={locked} aria-label={cardLabel(name, f, { online, locked })}
+                                        <button type="button" className={cx('ag-tile', `ag-hue--${tone}`, p === pick && 'is-on', locked && 'is-off')} aria-pressed={p === pick}
+                                            aria-label={cardLabel(name, f, { online, locked })}
                                             onClick={() => { if (!isCasino && p === pick && def && phase === 'town') open(p); else setPick(p); }}>
-                                            {locked && <span className="gmcard__lock" aria-hidden="true"><Icon name="lock" size="lg" /></span>}
-                                            {!locked && !f.bots && <span className="gp-mark gp-mark--duo" aria-hidden="true"><Icon name="people" />{f.min}+</span>}
-                                            {marks && (
-                                                <span className={cx('gp-marks', f.live > 0 && 'gp-marks--low')} aria-hidden="true">
-                                                    {f.friends > 0 && <span className="gp-mark gp-mark--friend"><Icon name="star" />{f.friends}</span>}
-                                                    {f.open > 0 && !f.live && <span className="gp-mark gp-mark--open"><Icon name="hourglass" />{f.open === 1 ? 'Lobby' : `${f.open} lobbies`}</span>}
-                                                </span>
-                                            )}
-                                        </GameCard>
+                                            <span className="ag-tile__art" style={{ backgroundImage: `url(${isCasino ? gameArt('roulette') : gameArt(p)})` }}>
+                                                {locked && <span className="gmcard__lock" aria-hidden="true"><Icon name="lock" /></span>}
+                                                {(liveNow || marks || duo) && (
+                                                    <span className="gp-marks" aria-hidden="true">
+                                                        {liveNow && <span className="gp-mark gp-mark--live"><i className="wt-livedot" />Live</span>}
+                                                        {marks && f.friends > 0 && <span className="gp-mark gp-mark--friend"><Icon name="star" />{f.friends}</span>}
+                                                        {marks && f.open > 0 && !f.live && <span className="gp-mark gp-mark--open">{f.open === 1 ? 'Lobby open' : `${f.open} lobbies`}</span>}
+                                                        {duo && <span className="gp-mark gp-mark--duo"><Icon name="people" />{f.min}+</span>}
+                                                    </span>
+                                                )}
+                                            </span>
+                                            <span className="ag-tile__foot">
+                                                <span className="ag-tile__name">{isCasino ? 'Casino' : gameShort(p, GAMES[p].name)}</span>
+                                                <span className="ag-tile__count">{locked ? 'Soon' : <><Icon name="friends" />{countText(f)}</>}</span>
+                                            </span>
+                                        </button>
                                     </div>
                                 );
                             })}
@@ -340,7 +360,7 @@ export function GamesScreen() {
                             <span className="gp-none__icon" aria-hidden="true"><Icon name={EMPTY[filter].icon} /></span>
                             <b>{EMPTY[filter].title}</b>
                             <p>{EMPTY[filter].text}</p>
-                            <Button tone="paper" size="md" onClick={() => setFilter('all')}>Show all games</Button>
+                            <Button tone="paper" size="sm" onClick={() => setFilter('all')}>Show all games</Button>
                         </div>
                     )}
                 </div>

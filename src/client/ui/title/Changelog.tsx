@@ -31,15 +31,18 @@ export function Changelog({ id, className, bare }: { id?: string; className?: st
     );
 }
 
-/** the latest update's date and name, torn off like a ticket stub; pressing it opens the whole list */
+/** the latest update in one line (its date, its name); pressing it opens the whole list */
 export function NewsStub({ id, onOpen }: { id?: string; onOpen: () => void }) {
     const e = CHANGELOG[0];
     if (!e) return null;
     return (
-        <button type="button" id={id} className="fx-news" onClick={onOpen} aria-label={`What's new: ${e.title}. Read every update`}>
-            <span className="fx-news__tag">New · {fmtDay(e.date)}</span>
-            <b className="fx-news__title">{e.title}</b>
-            <span className="fx-news__more" aria-hidden="true">Read<Icon name="caretRight" tone="flat" /></span>
+        <button type="button" id={id} className="aa-news" onClick={onOpen} aria-label={`What's new: ${e.title}. Read every update`}>
+            <span className="aa-news__tag">New</span>
+            <span className="aa-news__text">
+                <small className="aa-news__date">{fmtDay(e.date)}</small>
+                <b className="aa-news__title">{e.title}</b>
+            </span>
+            <Icon name="caretRight" tone="flat" className="aa-news__go" />
         </button>
     );
 }

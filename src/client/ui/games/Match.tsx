@@ -1,5 +1,5 @@
-// While a match loads or runs: the loading screen (the game's picture large, its name, a tip), the game's own HUD
-// over the canvas, the pause screen (Esc), and why a match couldn't start.
+// While a match loads or runs, in the Afterglow look (styles/ui-games.css): the loading screen (the game's picture
+// large, its name, a tip), the game's own HUD over the canvas, the pause screen (Esc), and why a match couldn't start.
 
 import { useMemo } from 'react';
 import { useStore } from 'zustand';
@@ -9,9 +9,9 @@ import { GAMES } from '../../../shared/games';
 import { gameDef } from '../../games/registry';
 import { useApp } from '../app';
 import { uiStore, ui } from '../store';
-import { Button, Icon, Note, Screen, Sparks, Spinner, Title, cx } from '../kit';
+import { Button, Icon, Screen, cx } from '../kit';
 import { Controls } from './bits';
-import { gameArt, gameIcon, gameShort, gameTone } from './meta';
+import { gameArt, gameIcon, gameTone } from './meta';
 
 const TIPS = [
     'Press Esc any time to pause, change settings or leave.',
@@ -36,17 +36,19 @@ export function Loading() {
     }, [def, touch]);
     const tone = g ? gameTone(g) : 'sky';
     return (
-        <div className={cx('wk loading', `gm--${tone}`)} role="status" aria-live="polite">
+        <div className={cx('wk loading ag', `gm--${tone}`, `ag-hue--${tone}`)} role="status" aria-live="polite">
+            {g && <div className="ld-glow" style={{ backgroundImage: `url(${gameArt(g)})` }} aria-hidden="true" />}
             <div className="ldbox">
-                {g && (
-                    <div className={cx('ld-art', `wk-gamecard--${tone}`)} style={{ backgroundImage: `url(${gameArt(g)})` }}>
-                        <span className="wk-gamecard__name">{gameShort(g, GAMES[g].name)}</span>
-                    </div>
-                )}
+                {g && <div className="ld-art" style={{ backgroundImage: `url(${gameArt(g)})` }} aria-hidden="true" />}
                 <div className="ldbox__side">
-                    {g && <div className="ldbox__name"><Sparks side="l" /><Title accent={tone === 'sun' ? 'sky' : 'sun'}>{GAMES[g].name}</Title><Sparks side="r" /></div>}
-                    <div className="ldbox__wait"><Spinner /><b>Loading…</b></div>
-                    <Note icon="bulb" tone="sun" className="ldbox__tip"><b>Tip:</b> {tip}</Note>
+                    {g && (
+                        <div className="ldbox__name">
+                            <span className="ldbox__icon" aria-hidden="true"><Icon raw={gameIcon(g)} /></span>
+                            <h2 className="ldbox__title">{GAMES[g].name}</h2>
+                        </div>
+                    )}
+                    <div className="ldbox__wait"><span className="ld-bar" aria-hidden="true"><i /></span><b>Loading</b></div>
+                    <p className="ldbox__tip"><span className="ldbox__tipk">Tip</span>{tip}</p>
                 </div>
             </div>
         </div>
@@ -67,19 +69,24 @@ export function Pause() {
     const online = useStore(gameStore, (s) => s.online);
     const def = g ? gameDef(g) : null;
     const close = () => uiStore.setState({ pause: false });
+    const tone = g ? gameTone(g) : 'sky';
     return (
-        <Screen className={cx('mpause', g && `gm--${gameTone(g)}`)} label="Paused" title={watching ? 'Watching' : 'Paused'} sparks
-            icon={g ? <span className={cx('lobby__icon', `wk-tone--${gameTone(g)}`)}><Icon raw={gameIcon(g)} /></span> : 'pause'}>
-            <div className="ps ps--match">
+        <Screen className={cx('mpause ag', `gm--${tone}`)} label="Paused" title={watching ? 'Watching' : 'Paused'}
+            icon={g ? <span className={cx('lobby__icon', `ag-hue--${tone}`)}><Icon raw={gameIcon(g)} /></span> : 'pause'}>
+            <div className={cx('ps ps--match', !(def && !watching) && 'ps--solo')}>
                 <div className="ps-main">
-                    {g && <div className={cx('mpause__art', `wk-gamecard--${gameTone(g)}`)} style={{ backgroundImage: `url(${gameArt(g)})` }}><span className="wk-gamecard__name">{gameShort(g, GAMES[g].name)}</span></div>}
+                    {g && (
+                        <div className="mpause__art" style={{ backgroundImage: `url(${gameArt(g)})` }}>
+                            <span className="mpause__name">{GAMES[g].name}</span>
+                        </div>
+                    )}
                     <p className="mpause__say">
-                        <Icon name={watching ? 'watch' : online ? 'globe' : 'pause'} tone={watching ? 'sky' : online ? 'leaf' : 'sun'} />
+                        <Icon name={watching ? 'watch' : online ? 'globe' : 'pause'} />
                         {watching ? 'You\'re watching this match.' : online ? 'Online matches keep going while you\'re here.' : 'The game is paused.'}
                     </p>
-                    <Button id="pResume" tone="sun" size="xl" wide icon="play" keyHint="Esc" onClick={close} autoFocus>Resume</Button>
+                    <Button id="pResume" tone="leaf" size="xl" wide icon="play" keyHint="Esc" onClick={close} autoFocus>Resume</Button>
                     <div className="mpause__row">
-                        <Button id="pSettings" tone="grape" size="lg" wide icon="settings" onClick={() => ui.openMenu('settings')}>Settings</Button>
+                        <Button id="pSettings" tone="paper" size="lg" wide icon="settings" onClick={() => ui.openMenu('settings')}>Settings</Button>
                         <Button id="pLeave" tone="berry" size="lg" wide icon="leave" onClick={() => { uiStore.setState({ pause: false }); app.games.leave(); }}>{watching ? 'Stop watching' : 'Leave match'}</Button>
                     </div>
                 </div>
@@ -94,10 +101,10 @@ export function MatchError() {
     if (!err) return null;
     // not in the way: a card at the bottom, the game stays playable
     return (
-        <div className="wk mterr wk-panel" role="alert">
-            <span className="mterr__icon wk-tone--berry" aria-hidden="true"><Icon name="warning" /></span>
-            <span className="mterr__text"><b>Oops!</b> {err}</span>
-            <Button tone="sun" onClick={() => gameStore.setState({ error: '' })} aria-label="Dismiss">OK</Button>
+        <div className="wk mterr ag" role="alert">
+            <span className="mterr__icon" aria-hidden="true"><Icon name="warning" /></span>
+            <span className="mterr__text"><b>That didn't work</b>{err}</span>
+            <Button tone="leaf" size="sm" onClick={() => gameStore.setState({ error: '' })} aria-label="Dismiss">OK</Button>
         </div>
     );
 }

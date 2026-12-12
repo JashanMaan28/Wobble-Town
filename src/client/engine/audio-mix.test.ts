@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FESTIVAL, VoiceGate, boardwalkImpulse, cents, deviceMix, jitter, loudnessComp, placeKey, softWave } from './audio-mix';
+import { FESTIVAL, VoiceGate, boardwalkImpulse, cents, deviceMix, jitter, loudnessComp, noiseTable, placeKey, pulseWave, roomImpulse, softWave } from './audio-mix';
 
 const cfg = { maxVoices: 10, softVoices: 4, lowEnd: false };
 
@@ -105,9 +105,51 @@ describe('the palette', () => {
         expect(deviceMix({ hardwareConcurrency: 4 }).lowEnd).toBe(true);
         expect(deviceMix({ hardwareConcurrency: 8, deviceMemory: 2 }).lowEnd).toBe(true);
         expect(deviceMix({ hardwareConcurrency: 6, userAgent: 'iPhone' }).lowEnd).toBe(true);
-        expect(deviceMix(undefined).maxVoices).toBe(48);
+        expect(deviceMix({}).maxVoices).toBe(48);
         const lo = deviceMix({ hardwareConcurrency: 2 });
         expect(lo.maxVoices).toBeLessThan(48);
+    });
+});
+
+describe('noise colours, the pulse and rooms', () => {
+    const seeded = (s = 1) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    /** how much of a signal's energy changes from one sample to the next: high for white, low for brown */
+    const roughness = (d: Float32Array) => { let a = 0, b = 0; for (let i = 1; i < d.length; i++) { a += (d[i]! - d[i - 1]!) ** 2; b += d[i]! ** 2; } return a / b; };
+
+    it('each colour stays in range and sounds its colour', () => {
+        const n = 8000, t = Object.fromEntries((['white', 'pink', 'brown', 'crackle', 'grit'] as const).map((c) => [c, noiseTable(c, n, seeded())]));
+        for (const [c, d] of Object.entries(t)) { expect(d.length).toBe(n); expect(Math.max(...d.map(Math.abs)), c).toBeLessThanOrEqual(1); }
+        expect(roughness(t.white!)).toBeGreaterThan(roughness(t.pink!));
+        expect(roughness(t.pink!)).toBeGreaterThan(roughness(t.brown!));
+        // crackle is sparse: most of it is near silence between grains
+        expect(t.crackle!.filter((v) => Math.abs(v) < 0.05).length).toBeGreaterThan(n * 0.6);
+        // grit holds each value for three samples
+        expect(t.grit![0]).toBe(t.grit![1]); expect(t.grit![1]).toBe(t.grit![2]);
+        // pink and brown carry no DC
+        for (const c of ['pink', 'brown']) expect(Math.abs(t[c]!.reduce((s, v) => s + v, 0) / n), c).toBeLessThan(0.05);
+    });
+
+    it('the pulse is a narrow square: even partials present, falling off', () => {
+        const [re, im] = pulseWave();
+        expect(im.every((v) => v === 0)).toBe(true);
+        expect(re[2]).not.toBe(0); expect(re[4]).toBeCloseTo(0, 6);
+        expect(Math.abs(re[1]!)).toBeGreaterThan(Math.abs(re[3]!));
+    });
+
+    it('a room: its early reflections, a tail that dies away, a flutter if it has one', () => {
+        const rate = 8000, rand = seeded(3);
+        const [l, r] = roomImpulse(rate, { name: 't', rt60: 0.5, early: [[0.05, 0.6]], damp: 0.5, flutter: { gap: 0.03, n: 4, gain: 0.4 } }, rand);
+        expect(l[0]).toBe(0);
+        expect(l.length).toBeGreaterThan(rate * 0.5);
+        expect(Math.max(...l.map(Math.abs), ...r.map(Math.abs))).toBeLessThanOrEqual(0.95);
+        // the reflection stands out above the tail around it
+        const at = Math.floor(0.05 * rate), near = (i: number) => Math.max(Math.abs(l[i]!), Math.abs(l[i + 1]!), Math.abs(l[i + 2]!));
+        expect(near(at)).toBeGreaterThan(Math.abs(l[at + 40]!) * 1.5);
+        const e = (a: number, b: number) => { let s = 0; for (let i = a; i < b; i++) s += l[i]! ** 2; return s; };
+        expect(e(0, l.length / 4)).toBeGreaterThan(e(l.length * 3 / 4, l.length) * 10);
+        // a big open space waits before it answers
+        const [sky] = roomImpulse(rate, { name: 'sky', rt60: 1, pre: 0.05, damp: 0.9 }, rand);
+        expect(sky.slice(0, Math.floor(0.05 * rate)).every((v) => v === 0)).toBe(true);
     });
 });
 

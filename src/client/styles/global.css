@@ -4,13 +4,13 @@
    Everything else is in ui.css, loaded with the UI. */
 :root {
     /* older names some minigame HUDs still use while they move to the --wk-* kit; new code uses the kit */
-    --panel: rgba(20, 27, 52, 0.9); --card: #2b3354; --card2: #39436b; --line: rgba(255, 255, 255, 0.75);
-    --txt: #ffffff; --sub: #c5cdea; --gold: #ffcf33; --blue: #3db8ff; --party: #c9a8ff; --friend: #57db6b;
-    --ok: #57db6b; --err: #ff5d7d; --warn: #d42b55;
+    --panel: var(--wk-plate); --card: #272b50; --card2: #373c66; --line: rgba(255, 255, 255, 0.42);
+    --txt: #ffffff; --sub: var(--wk-on-plate-2); --gold: var(--wk-sun); --blue: var(--wk-sky); --party: #bbafff; --friend: var(--wk-mint);
+    --ok: var(--wk-mint); --err: var(--wk-berry); --warn: var(--wk-berry-d);
     --font: var(--wk-font);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-html, body { height: 100%; overflow: hidden; background: #7fd4ff; color: var(--txt); user-select: none; -webkit-user-select: none; overscroll-behavior: none;
+html, body { height: 100%; overflow: hidden; background: var(--wk-ink); color: var(--txt); user-select: none; -webkit-user-select: none; overscroll-behavior: none;
     font-family: var(--wk-font); font-weight: 500; -webkit-font-smoothing: antialiased; }
 #root { position: fixed; inset: 0; pointer-events: none; z-index: 13; }
 canvas.wt-view { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; outline: none; }

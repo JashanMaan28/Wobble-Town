@@ -1,5 +1,5 @@
 // Sound against a fake AudioContext: what it builds, what it skips, and how it behaves when muted or hidden.
-// (How it actually sounds is checked by rendering in a browser; this is the bookkeeping.)
+// (How it actually sounds is checked by rendering every scene offline in audio-scenes.test.ts; this is the bookkeeping.)
 
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -26,7 +26,7 @@ class Node {
     outs: unknown[] = [];
     constructor(public ctx: FakeAC, public kind: string) { ctx.nodes.push(this); }
     connect<T>(n: T): T { this.outs.push(n); return n; }
-    disconnect() { this.outs = []; }
+    disconnect(destination?: Node) { this.outs = destination ? this.outs.filter(target => target !== destination) : []; }
 }
 class Osc extends Node {
     type = 'sine'; frequency = new Param(440); detune = new Param(0); wave: unknown = null; started = 0; stopped = 0;
@@ -141,26 +141,36 @@ describe('Sound', () => {
         }
     });
 
-    it('square and sawtooth tones play as the soft festival waves', () => {
+    it('each scene picks its own instrument for a wave: a reed on the boardwalk, a chiptune pulse at the track', () => {
         const { s, ac } = started();
-        s.tone(1500, 0.05, 'square', 0.03); s.tone(90, 0.3, 'sawtooth', 0.1, 40); s.tone(440, 0.1, 'triangle', 0.05);
-        const oscs = ac.nodes.filter((n): n is Osc => n.kind === 'osc');
-        expect(oscs.filter((o) => o.wave).length).toBe(2);
-        expect(oscs.some((o) => o.type === 'triangle')).toBe(true);
+        const waveOf = (play: () => void) => { const n0 = ac.nodes.length; play(); return ac.nodes.slice(n0).filter((n): n is Osc => n.kind === 'osc'); };
+        // the town: a square is a soft reed (odd sine partials only)
+        const reed = waveOf(() => s.tone(440, 0.1, 'square', 0.05)).find((o) => o.wave) as Osc & { wave: { re: Float32Array; im: Float32Array } };
+        expect(reed.wave.im[1]).toBeGreaterThan(0); expect(reed.wave.im[2]).toBe(0);
+        // kart: a narrow pulse (cosine partials, the second one present)
+        s.setScene('kart'); ac.currentTime += 1;
+        const pulse = waveOf(() => s.tone(440, 0.1, 'square', 0.05)).find((o) => o.wave) as Osc & { wave: { re: Float32Array; im: Float32Array } };
+        expect(pulse.wave.re[2]).not.toBe(0);
+        // chess: a sawtooth plays as felt-softened horn, not a raw saw
+        s.setScene('chess'); ac.currentTime += 1;
+        expect(waveOf(() => s.tone(220, 0.2, 'sawtooth', 0.05)).some((o) => o.type === 'sawtooth')).toBe(false);
+        // smash: a sawtooth is a plucked synth with a filter that closes as it rings
+        s.setScene('smash'); ac.currentTime += 1;
+        const n0 = ac.nodes.length; s.tone(220, 0.2, 'sawtooth', 0.05);
+        const f = ac.nodes.slice(n0).find((n) => n.kind === 'filter') as Node & { frequency: Param };
+        expect(f.frequency.calls).toContain('exp');
     });
 
     it('drops an identical sound fired twice at once, keeps a chord', () => {
         const { s, ac } = started();
-        const n0 = ac.starts;
-        s.tone(660, 0.1, 'square', 0.05); s.tone(660, 0.1, 'square', 0.05);
-        expect(ac.starts - n0).toBe(1);
-        s.tone(880, 0.1, 'square', 0.05);
-        expect(ac.starts - n0).toBe(2);
-        s.noise(0.05, 0.05, 2400, 1.5); s.noise(0.05, 0.05, 2400, 1.5);
-        expect(ac.starts - n0).toBe(3);
+        const plays = (f: () => void) => { const n0 = ac.starts; f(); return ac.starts - n0; };
+        expect(plays(() => s.tone(660, 0.1, 'square', 0.05))).toBeGreaterThan(0);
+        expect(plays(() => s.tone(660, 0.1, 'square', 0.05))).toBe(0);
+        expect(plays(() => s.tone(880, 0.1, 'square', 0.05))).toBeGreaterThan(0);
+        expect(plays(() => s.noise(0.05, 0.05, 2400, 1.5))).toBeGreaterThan(0);
+        expect(plays(() => s.noise(0.05, 0.05, 2400, 1.5))).toBe(0);
         // the same recipe at another time (an arpeggio, a scheduled beat) still plays
-        s.tone(660, 0.1, 'square', 0.05, null, 0.12);
-        expect(ac.starts - n0).toBe(4);
+        expect(plays(() => s.tone(660, 0.1, 'square', 0.05, null, 0.12))).toBeGreaterThan(0);
     });
 
     it('rate-limits footsteps and button clicks', () => {
@@ -175,7 +185,8 @@ describe('Sound', () => {
     it('caps the voices: a burst of hundreds of sounds stays bounded', () => {
         const { s, ac } = started();
         for (let i = 0; i < 300; i++) s.tone(200 + i * 7, 0.5, 'triangle', 0.06);
-        expect(ac.starts).toBeLessThanOrEqual(72 + 1);
+        // every layer counts as a voice: the cap stops new sounds within one sound's layers of 72
+        expect(ac.starts).toBeLessThanOrEqual(72 + 8);
         expect(ac.starts).toBeGreaterThan(40);
     });
 
@@ -231,23 +242,23 @@ describe('Sound', () => {
         expect(new Set(offs).size).toBeGreaterThan(3);
     });
 
-    it('a placed sound is panned, and the same sound from two places plays twice', () => {
+    it('a placed sound is panned (one panner for all its layers), and the same sound from two places plays twice', () => {
         const { s, ac } = started();
-        const n0 = ac.starts;
         s.tone(660, 0.1, 'square', 0.05, null, 0, -0.8); s.tone(660, 0.1, 'square', 0.05, null, 0, 0.8);
-        expect(ac.starts - n0).toBe(2);
         expect(panners(ac).sort()).toEqual([-0.8, 0.8]);
         // the same sound from the same place at once is still a duplicate
+        const n0 = ac.starts;
         s.tone(660, 0.1, 'square', 0.05, null, 0, 0.8);
-        expect(ac.starts - n0).toBe(2);
+        expect(ac.starts).toBe(n0); expect(panners(ac).length).toBe(2);
         // from the same side but much farther away: a different sound
         s.tone(660, 0.1, 'square', 0.012, null, 0, 0.8);
-        expect(ac.starts - n0).toBe(3);
+        expect(panners(ac).length).toBe(3);
         s.noise(0.1, 0.05, 900, 2, 0, -0.5); s.noise(0.1, 0.05, 900, 2, 0, 0.5);
-        expect(ac.starts - n0).toBe(5);
-        // and an unplaced sound's duplicates work as before
-        s.tone(440, 0.1); s.tone(440, 0.1);
-        expect(ac.starts - n0).toBe(6);
+        expect(panners(ac).length).toBe(5);
+        // and an unplaced sound's duplicates work as before, with no panner
+        const n1 = ac.starts;
+        s.tone(440, 0.1); const one = ac.starts - n1; s.tone(440, 0.1);
+        expect(one).toBeGreaterThan(0); expect(ac.starts - n1).toBe(one); expect(panners(ac).length).toBe(5);
     });
 
     it('a placed sound keeps its level on a quick repeat (its loudness is its distance)', () => {
@@ -272,18 +283,17 @@ describe('Sound', () => {
         expect(ac.starts).toBe(n0);
         s.setVolume(0.7);
         for (let i = 0; i < 400; i++) P.shot(new THREE.Vector3(i - 200, 0, -10), new THREE.Vector3(200 - i, 0, -10), 1 + (i & 1));
-        expect(ac.starts - n0).toBeLessThanOrEqual(72 + 1);
+        expect(ac.starts - n0).toBeLessThanOrEqual(72 + 8);
     });
 
     it("Prop Hunt keeps direction, distance and rhythm: two taunts at once, one each side", () => {
         const { s, ac } = started();
         const cam = new THREE.PerspectiveCamera(); cam.updateMatrixWorld();
         const P = new PropSound(s, cam);
-        const n0 = ac.starts;
         P.taunt(4, new THREE.Vector3(-20, 0, 0)); P.taunt(4, new THREE.Vector3(20, 0, 0));
-        // six beeps each, none merged
-        expect(ac.starts - n0).toBe(12);
+        // six beeps each, none merged (one panner per beep)
         const pans = panners(ac);
+        expect(pans.length).toBe(12);
         expect(pans.filter((p) => p < -0.5).length).toBe(6); expect(pans.filter((p) => p > 0.5).length).toBe(6);
         // a far taunt plays quieter than a near one on the same side
         ac.currentTime += 2;
@@ -356,10 +366,95 @@ describe('Sound', () => {
         expect(ac.state).toBe('running');
     });
 
+    it('setScene moves the one-shots into the scene\'s room, fading the last one out (the menus have none)', () => {
+        const { s, ac } = started();
+        const convs = () => ac.nodes.filter((n) => n.kind === 'conv');
+        // a room's send is the gain feeding its lowpass, which feeds its convolver
+        const sendOf = (conv: Node) => ac.nodes.find((n) => n.kind === 'gain' && n.outs.some((f) => (f as Node).outs.includes(conv))) as Node & { gain: Param };
+        expect(s.scene).toBe('town'); expect(convs().length).toBe(1);
+        const boardwalk = convs()[0]!;
+        expect(sendOf(boardwalk).gain.value).toBeGreaterThan(0);
+        s.setScene('menu');
+        expect(s.scene).toBe('menu'); expect(convs().length).toBe(1); expect(sendOf(boardwalk).gain.value).toBe(0);
+        s.setScene('kart');
+        expect(convs().length).toBe(2);
+        const track = convs()[1]!;
+        expect(sendOf(track).gain.value).toBeGreaterThan(0); expect(sendOf(boardwalk).gain.value).toBe(0);
+        // back to town: the boardwalk is still built, so it's reused
+        s.setScene('town');
+        expect(convs().length).toBe(2); expect(sendOf(boardwalk).gain.value).toBeGreaterThan(0); expect(sendOf(track).gain.value).toBe(0);
+        // the same scene again changes nothing
+        const n = ac.nodes.length; s.setScene('town'); expect(ac.nodes.length).toBe(n);
+    });
+
+    it('only a few rooms stay built however many scenes are visited', () => {
+        const { s, ac } = started();
+        for (const id of ['kart', 'chess', 'smash', 'poker', 'gum', 'strike', 'wilds', 'defense', 'kart', 'roulette']) s.setScene(id);
+        const live = ac.nodes.filter((n) => n.kind === 'conv' && n.outs.length > 0);
+        expect(live.length).toBeLessThanOrEqual(3);
+        const source = ac.nodes.find(node => node.kind === 'filter' && (node as unknown as { type: string }).type === 'highshelf' && node.outs.length > 1);
+        expect(source?.outs).toHaveLength(live.length + 1);
+        expect(ac.nodes.filter((n) => n.kind === 'conv').length).toBeGreaterThan(3);
+    });
+
+    it('the scene colours the one-shots, not the loops or the engine', () => {
+        const { s, ac } = started();
+        const shelf = (type: string) => ac.nodes.find((n) => n.kind === 'filter' && (n as unknown as { type: string }).type === type && (n as unknown as { frequency: Param }).frequency.value === (type === 'lowshelf' ? 180 : 4000)) as unknown as { gain: Param };
+        s.setScene('poker');
+        expect(shelf('lowshelf').gain.value).toBeGreaterThan(0); expect(shelf('highshelf').gain.value).toBeLessThan(0);
+        s.setScene('smash');
+        expect(shelf('highshelf').gain.value).toBeGreaterThan(0);
+        // a loop still goes straight to the volume, whatever the scene
+        const l = s.loop({ type: 'noise', gain: 0.05 })!;
+        const src = ac.nodes.filter((n): n is Src => n.kind === 'src' && (n as Src).loop).at(-1)!;
+        expect((src.outs[0] as Node).outs[0]).toBe(s.output);
+        l.stop();
+    });
+
+    it('a scene chosen before the first click is the one that plays; an unknown one plays as the town', () => {
+        const s = new Sound(0.7, { mix: desktop });
+        s.setScene('chess');
+        expect(s.scene).toBe('chess');
+        s.unlock();
+        const ac = FakeAC.last!;
+        expect(ac.count('conv')).toBe(1);
+        s.setScene('somewhere-new');
+        expect(s.scene).toBe('town');
+        expect(() => { s.click(); s.pop(); s.win(); }).not.toThrow();
+    });
+
+    it("the shared cues follow the scene: the menu's click is a soft button, the kart's a plastic switch", () => {
+        const { s, ac } = started();
+        const pitches = (play: () => void) => { const n0 = ac.nodes.length; play(); return oscs({ nodes: ac.nodes.slice(n0) } as FakeAC).map((o) => o.frequency.value); };
+        s.setScene('menu');
+        const soft = pitches(() => s.click());
+        // a dull body under a muffled press: nothing pitched up high
+        expect(soft.length).toBeGreaterThan(0); expect(Math.max(...soft)).toBeLessThan(400);
+        s.setScene('kart'); ac.currentTime += 1;
+        const dash = pitches(() => s.click());
+        expect(Math.max(...dash)).toBeGreaterThan(1000);
+        // and every scene's cues all play
+        for (const id of ['title', 'menu', 'town', 'kart', 'strike', 'soccer', 'prop', 'camo', 'cards', 'smash', 'wings', 'beds', 'chess', 'gum', 'defense', 'blackjack', 'poker', 'roulette', 'tower', 'wilds', 'brawl']) {
+            s.setScene(id);
+            for (const p of ['step', 'jump', 'land', 'click', 'pop', 'die', 'spawn', 'win', 'horn', 'door'] as const) {
+                ac.currentTime += 1;
+                const before = ac.starts;
+                expect(() => s[p](), `${id} ${p}`).not.toThrow();
+                expect(ac.starts, `${id} ${p}`).toBeGreaterThan(before);
+            }
+        }
+    });
+
+    it('a low-end device never builds a room in any scene', () => {
+        const { s, ac } = started(0.7, { maxVoices: 24, softVoices: 8, lowEnd: true });
+        for (const id of ['kart', 'chess', 'smash', 'menu', 'town']) s.setScene(id);
+        expect(ac.count('conv')).toBe(0);
+    });
+
     it('dispose closes the context and goes quiet', () => {
         const { s, ac } = started();
         s.dispose();
         expect(ac.state).toBe('closed'); expect(s.ready).toBe(false);
-        expect(() => { s.pop(); s.tone(440, 0.1); }).not.toThrow();
+        expect(() => { s.pop(); s.tone(440, 0.1); s.setScene('kart'); s.click(); }).not.toThrow();
     });
 });
