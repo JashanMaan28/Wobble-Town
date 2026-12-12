@@ -96,6 +96,27 @@ with plus what's left of a daily cap on table winnings. No browser deals, sees o
 reports a stack. Every change is one guarded UPDATE or a batch, so nothing is spent twice. You need an
 account to play; Bluff plays for nothing, so anyone can.
 
+### Wobble RNG
+
+Wobble RNG is a town feature, not a minigame: the Lucky Shrine (`src/client/town/rng/shrine.ts`) in the plaza garden,
+everyone's auras (`layer.ts`, effects in `fx.ts` and `sigs.ts`), the roll bar and panel (`src/client/ui/rng/`, state
+in `src/client/state/rng.ts`). The rules are shared (`src/shared/rng/`: the auras and their odds, the weather, potions,
+charms, drops and the roll itself), but only the World rolls (`src/server/rng.ts`), over the World WebSocket
+(`{t:'rng'}`), with 53-bit crypto randomness:
+
+- Rolls are earned by time on the server's clock, banked per account (not per connection) up to six. A request with
+  nothing banked gets nothing.
+- An aura is worn only if the server says you have it. The World relays it with the player (`aura`), and a client
+  shows it in town only if it's Rare or rarer, or the wearer is in the shrine's grounds.
+- The weather is picked by the World every five minutes (and the next one, for the forecast) and kept in its storage.
+- A roll's drop is written to `owned` in the same D1 batch as the rolls; a drop that didn't save isn't shown. The seven
+  RNG-only items (`drop: true` in `src/shared/shop.ts`) are never sold (`server/shop.ts` refuses them) and are drawn
+  in code (`src/client/engine/avatar/procedural.ts`). Like every shop item, the World strips them from anyone who
+  doesn't own them.
+- A potion is paid for with one guarded batch (the Wobux UPDATE only goes through if the balance covers it), so two
+  buys at once can't spend the same Wobux.
+- Guests roll in memory only: nothing is kept and nothing drops.
+
 ### Stats only grow as fast as real play
 
 Wins, knockouts, minutes and matches played are reported by the browser (`ctx.stats`), and they feed the

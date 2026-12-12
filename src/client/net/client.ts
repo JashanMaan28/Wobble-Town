@@ -271,6 +271,15 @@ export function createNet(options: NetOptions = {}): NetClientControl {
             case 'tev': ev.emit('townEvent', m.f, m.d); break;
             case 'dm': ev.emit('dm', m.f, m.d); break;
             case 'tbl': ev.emit('table', { g: m.g, e: m.e, k: m.k, s: m.s, d: m.d, c: m.c }); break;
+            case 'rng': ev.emit('rng', m); break;
+            case 'rngfx': ev.emit('rngFx', m); break;
+            case 'paura': {
+                const p = players.get(m.id);
+                if (p) { if (m.a) p.aura = m.a; else delete p.aura; if (m.id !== id) ev.emit('player', p); }
+                ev.emit('aura', m.id, m.a);
+                break;
+            }
+            case 'biome': ev.emit('biome', m); break;
             case 'sys': ev.emit('system', m.text); break;
             case 'announce': ev.emit('announce', m.text, m.secs); break;
             case 'clearchat': ev.emit('clearChat'); break;
@@ -390,6 +399,7 @@ export function createNet(options: NetOptions = {}): NetClientControl {
         townEvent(d) { send({ t: 'tev', d }); },
         dm(to, d) { send({ t: 'dm', to, d }); },
         table(k, d) { send({ t: 'tbl', k, d }); },
+        rng(k, id, n) { send({ t: 'rng', k, ...(id !== undefined ? { id } : {}), ...(n !== undefined ? { n } : {}) }); },
         rooms,
         party: partyApi,
         accounts,

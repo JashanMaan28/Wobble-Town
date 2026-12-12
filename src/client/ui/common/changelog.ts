@@ -14,6 +14,18 @@ export interface ChangeEntry {
 
 export const CHANGELOG: readonly ChangeEntry[] = [
     {
+        date: '2026-12-12', title: 'Wobble RNG at the Lucky Shrine',
+        items: [
+            'A new shrine in the plaza garden: roll for auras, from Fizz (1 in 2) to the Impossible ones (1 in a billion and up). 59 auras in all',
+            'Wear your best one. Everyone sees it in the shrine\'s grounds, and Rare and rarer auras show all over town',
+            'The weather at the shrine changes every five minutes. Some auras only come in their weather, and a Rift lets anything through',
+            'Every 10th roll has double luck. Potions (bought with Wobux) add luck or speed, and charms made from your auras last for good',
+            'Turn on Auto to keep rolling. A big roll gets its own moment, and the whole town hears about the rarest ones',
+            'Very rarely a roll drops a cosmetic you can wear anywhere: seven exist nowhere else, and now and then it\'s a shop item for free',
+            'Guests can roll for fun. Make an account to keep your auras, potions and finds',
+        ],
+    },
+    {
         date: '2026-12-10', title: 'A quick check on new usernames',
         items: [
             "We're sorry for the extra step: some people have been picking hurtful or inappropriate usernames, so for now a real person checks every new one",

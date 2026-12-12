@@ -1,7 +1,8 @@
 // The town HUD, kept to the corners so the town and your character have the middle: the round menu and chat buttons with
 // the online pill (top left) and your Wobux under them, a slim clock (top centre), the people box (top right, only when
 // someone else is online), the hotbar with the phone (bottom middle; the phone's apps are Games, Locker, Cars, Emotes,
-// the Map and the rest, see ui/phone), the chat (bottom left), the use prompt, stamina, the vehicle HUD and the notices.
+// the Map and the rest, see ui/phone), the chat (bottom left), the use prompt, stamina, the vehicle HUD, the Wobble RNG
+// roll bar (bottom right, see ui/rng) and the notices.
 // Hidden while a match draws its own. The look (dark glass, white type, mint for the thing to do): styles/ui-hud.css.
 
 import { useEffect } from 'react';
@@ -17,6 +18,7 @@ import { creditStore } from '../../state/credits';
 import { PeopleBox } from './PeopleBox';
 import { VehicleHud } from './Vehicle';
 import { TrialHud } from './Trial';
+import { RngHud } from '../rng/RngHud';
 import { WobuxChip } from '../common/Wobux';
 import { PhoneHotbar, PhoneScreen } from '../phone/Phone';
 
@@ -76,6 +78,8 @@ export function TownHud({ under = false }: { under?: boolean }) {
             <VehicleHud />
             {/* the Festival Dash (town/trial): only by its arch, while racing, or with a result up */}
             {!atTable && !under && <TrialHud />}
+            {/* Wobble RNG (town/rng): the roll bar once you've used the Lucky Shrine, a rare roll's moment, big rolls in town */}
+            {!atTable && !under && <RngHud />}
             <Fps />
             <Banners />
         </div>

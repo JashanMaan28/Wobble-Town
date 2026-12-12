@@ -9,6 +9,9 @@
 
 import type { AdView, SuggestionView } from './api';
 import type { GameId } from './games';
+import type { BiomeId } from './rng/biomes';
+import type { RollResult } from './rng/roll';
+import type { RngView } from './rng/view';
 
 export const PROTO = 2;
 
@@ -37,6 +40,8 @@ export interface PublicPlayer {
     hid?: boolean;
     /** an admin showing the admin badge on their name tag (left out when false) */
     adm?: boolean;
+    /** the Wobble RNG aura they wear (shared/rng/auras.ts), checked by the server (left out when none) */
+    aura?: string;
 }
 
 /** what an admin's powers do to players (S2C 'afx'): to one player, or to everyone */
@@ -98,6 +103,11 @@ export type C2S =
     | { t: 'dm'; to: PlayerId; d: Json }
     /** a casino table (the server deals: server/tables.ts): sit down or ask again ('hi'), or play ('act') */
     | { t: 'tbl'; k: 'hi' | 'act'; d: Json }
+    /**
+     * Wobble RNG (the server rolls: server/rng.ts): my state ('hi'), up to n rolls ('roll'), wear an aura ('eq', id ''
+     * takes it off), buy n potions with Wobux ('buy'), drink one ('drink'), make a charm ('craft')
+     */
+    | { t: 'rng'; k: 'hi' | 'roll' | 'eq' | 'buy' | 'drink' | 'craft'; id?: string; n?: number }
     // parties
     | { t: 'pinv'; to: PlayerId }
     | { t: 'pjoin'; party: string }
@@ -137,6 +147,14 @@ export type S2C =
     | { t: 'dm'; f: PlayerId; d: Json }
     /** a casino table's dealer: the public state ('pub', s), something only I may see ('priv', d), or the credits it holds for me ('bal', c). e: the table's run (a new one starts its versions again) */
     | { t: 'tbl'; g: GameId; e: number; k: 'pub' | 'priv' | 'bal'; s?: Json; d?: Json; c?: number }
+    /** Wobble RNG: my rolling (v), the rolls I asked for (r), my Wobux after buying (w), or what went wrong (e) */
+    | { t: 'rng'; v?: RngView; r?: RollResult[]; w?: number; e?: string }
+    /** someone rolled a rare aura (a) or got a cosmetic drop (drop): everyone online hears about it */
+    | { t: 'rngfx'; id: PlayerId; name: string; a: string; luck: number; star?: true; drop?: string }
+    /** the aura someone wears now ('' = none) */
+    | { t: 'paura'; id: PlayerId; a: string }
+    /** the weather over the Lucky Shrine changed */
+    | { t: 'biome'; b: BiomeId; until: number; nx: BiomeId }
     | { t: 'sys'; text: string }
     | { t: 'announce'; text: string; secs: number }
     | { t: 'clearchat' }

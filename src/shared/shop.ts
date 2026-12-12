@@ -21,9 +21,16 @@ export interface ShopItem {
     price: number;
     /** shows a "Rare" / "Legendary" ribbon in the Locker */
     tier: 'common' | 'rare' | 'epic' | 'legendary';
+    /**
+     * never sold: it only drops from a Wobble RNG roll (shared/rng/drops.ts). Its price is 0. It's drawn in code
+     * (engine/avatar/procedural.ts), not modelled, and owned and stripped like every other shop item.
+     */
+    drop?: true;
 }
 
 const T = (slot: ShopSlot | PassSlot, tier: ShopItem['tier'], list: [string, string, number][]): ShopItem[] => list.map(([id, name, price]) => ({ id, slot, name, price, tier }));
+/** an item that only drops from Wobble RNG */
+const D = (id: string, slot: ShopSlot, tier: ShopItem['tier'], name: string): ShopItem => ({ id, slot, name, price: 0, tier, drop: true });
 
 export const SHOP_ITEMS: readonly ShopItem[] = [
     // ---- hats ----
@@ -66,6 +73,14 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
     ...T('gumpass', 'legendary', [
         ['gum_fast', 'Fast Summon', 1000], ['gum_x10', 'Summon 10x', 1000], ['gum_luck', 'Extra Luck', 1000], ['gum_trash', 'Auto Pet Delete', 1000], ['gum_auto', 'Auto Summon', 1000],
     ]),
+    // ---- Wobble RNG drops: never sold (the odds are in shared/rng/drops.ts) ----
+    D('rng_pendant', 'neck', 'epic', 'Clover Pendant'),
+    D('rng_halo', 'hat', 'epic', 'Lucky Halo'),
+    D('rng_visor', 'faceAcc', 'epic', 'Odds Visor'),
+    D('rng_wisp', 'shoulder', 'legendary', 'Fortune Wisp'),
+    D('rng_wings', 'back', 'legendary', 'Starlight Wings'),
+    D('rng_crown', 'hat', 'legendary', 'Crown of Odds'),
+    D('rng_rift', 'back', 'legendary', 'Rift Ring'),
 ];
 
 export const SHOP: ReadonlyMap<string, ShopItem> = new Map(SHOP_ITEMS.map((i) => [i.id, i]));
@@ -73,8 +88,11 @@ export const SHOP: ReadonlyMap<string, ShopItem> = new Map(SHOP_ITEMS.map((i) =>
 /** the ids sold in one slot, in shop order */
 export const shopIds = (slot: ShopSlot): string[] => SHOP_ITEMS.filter((i) => i.slot === slot).map((i) => i.id);
 
-/** true for an item you have to buy */
+/** true for an item you have to own (bought, or dropped from Wobble RNG) */
 export const isPremium = (id: unknown): boolean => typeof id === 'string' && SHOP.has(id);
+
+/** true for an item that only drops from Wobble RNG (never sold) */
+export const isDrop = (id: unknown): boolean => typeof id === 'string' && !!SHOP.get(id)?.drop;
 
 /**
  * The look with every shop item its wearer doesn't own taken off ('none'). Works on any avatar-shaped object (one
