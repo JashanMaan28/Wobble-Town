@@ -1,7 +1,8 @@
-// The town HUD: the round menu and chat buttons with the online pill (top left) and your Wobux under them, the clock (top centre), the people
-// box (top right), the hotbar with the phone (bottom middle; the phone's apps are Games, Locker, Cars, Emotes, the Map and
-// the rest, see ui/phone), the chat (bottom left), the use prompt, stamina, the vehicle HUD and the notices. Hidden while
-// a match draws its own.
+// The town HUD, kept to the corners so the town and your character have the middle: the round menu and chat buttons with
+// the online pill (top left) and your Wobux under them, a slim clock (top centre), the people box (top right, only when
+// someone else is online), the hotbar with the phone (bottom middle; the phone's apps are Games, Locker, Cars, Emotes,
+// the Map and the rest, see ui/phone), the chat (bottom left), the use prompt, stamina, the vehicle HUD and the notices.
+// Hidden while a match draws its own. Colours: styles/festival.css; layout: styles/ui-hud.css.
 
 import { useEffect } from 'react';
 import { useStore } from 'zustand';

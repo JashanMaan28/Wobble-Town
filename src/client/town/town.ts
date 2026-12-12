@@ -35,6 +35,8 @@ import { hudStore, setHud, toast } from '../state/hud';
 import type { MoveState } from '../../shared/townMove';
 import { buildTown, makeTownMaterials, makeTownTextures, type Interactable, type Seat, type TownBuildContext, type TownLayout, type TownMaterials } from './build';
 import { DayNight } from './daynight';
+import { PLAZA } from './layout';
+import { Footwork, turnAssist } from './move';
 import { Remotes, type LocalState, type RemoteHost } from './remotes';
 import { CAR_COLORS, Vehicles } from './vehicles';
 import { WobbleTv } from './tv';
@@ -43,6 +45,8 @@ export type { Interactable, Seat, TownBuildContext };
 export { CAR_COLORS };
 
 const EMOTE_KEYS = EMOTES.map((_, i) => 'emote' + (i + 1));
+/** how long the third hop's twirl takes (s); shorter than the hop, so it always finishes in the air */
+const TWIRL_S = 0.45;
 
 /** what's on the prompt right now (the closest thing you can use) */
 export interface Prompt { text: string; obj: string; act: () => void; x: number; y: number; z: number }
@@ -123,6 +127,7 @@ export class TownScene implements Scene {
     private fog: THREE.Fog;
     private fx: Effects;
     private signMats: THREE.MeshStandardMaterial[] = [];
+    titleBackdrop = false;
     private takeover: TownTakeover | null = null;
     private checkpoint = 'spawn';
     private wonObby = false;
@@ -137,6 +142,20 @@ export class TownScene implements Scene {
     private seatPrompts = new Map<Seat, Prompt>();
     private itPrompts = new WeakMap<Interactable, Prompt>();
     private lastEmote: Emote | null = null;
+    // ---------- how walking feels (see move.ts Footwork) ----------
+    private foot = new Footwork();
+    private turnOut = { x: 0, z: 0 };
+    /** walked on foot in the last fixed step (follow mode swings the camera only then), and the stick's forward */
+    private walked = false;
+    private fwd = 0;
+    /** squash and stretch: + flattens (a landing), - stretches (a take-off). A bouncy spring, run in the fixed step */
+    private sq = 0;
+    private sqV = 0;
+    private sqPrev = 0;
+    /** the third hop's twirl: seconds into it (>= TWIRL_S = none) */
+    private twirlT = 9;
+    /** the feet height the camera rides from while you hop (the last ground you stood on) */
+    private camRef = 0;
 
     constructor(opts: TownOptions = {}) {
         this.opts = opts;
@@ -306,7 +325,7 @@ export class TownScene implements Scene {
                 land: () => this.engine?.sound.land(),
                 step: () => this.engine?.sound.step(),
                 die: () => this.engine?.sound.die(),
-                respawn: () => { this.engine?.sound.spawn(); this.rig.yaw = Math.PI; this.rig.snap(); this.remotes.resend(); },
+                respawn: (ch) => { this.engine?.sound.spawn(); this.faceSpawn(ch); this.rig.snap(); this.foot.reset(); this.remotes.resend(); },
                 touch: (_ch, s) => this.touched(s),
             },
             spawn: (_ch, out) => {
@@ -315,11 +334,24 @@ export class TownScene implements Scene {
                 else out.set(this.layout.spawn.x + (Math.random() - 0.5) * 6, this.layout.spawn.y, this.layout.spawn.z + (Math.random() - 0.5) * 6);
             },
         });
+        this.rig.soft = true;
         this.me.respawn();
         this.me.ff = 0;
         this.vehicles.build();
         this.built = true;
         this.day.apply(this.me.focus(this.focusV));
+    }
+
+    /**
+     * Where you look when you come back. On the spawn pad: at the fountain, the plaza's landmark (the camera looks
+     * along (-sin yaw, -cos yaw), so yaw = atan2(dx, dz) from the fountain to you), with the camera behind your back.
+     * At an obby checkpoint: up the course, which climbs toward -z.
+     */
+    private faceSpawn(ch: Character): void {
+        const rig = this.rig;
+        if (this.checkpoint.startsWith('obby')) rig.yaw = 0;
+        else { rig.yaw = Math.atan2(ch.x - PLAZA.x, ch.z - PLAZA.z); rig.pitch = 0.35; }
+        ch.yaw = ch.prevYaw = rig.facing;
     }
 
     private signGeos = new Map<string, THREE.PlaneGeometry>();
@@ -423,21 +455,14 @@ export class TownScene implements Scene {
         b.fly = mine && P.fly; b.noclip = mine && P.noclip;
         b.gravMul = mine ? P.grav * ps.event.grav : 1; b.jumpMul = mine ? P.jump * ps.event.jump : 1;
         me.god = mine && P.god; me.flying = b.fly;
-        if (this.takeover?.step) this.takeover.step(dt, input);
-        else if (me.dead) me.stepDead(dt);
-        else if (this.vehicles.stepMe(dt, input, mv)) { /* driving, riding along or flying */ }
-        else if (me.seat) { if (!ps.frozen && (jump || mv.x || mv.y)) me.standUp(); }
-        else if (ps.frozen) { me.walk(dt, 0, 0, false); }
-        else {
-            const wish = this.rig.wish(mv.x, mv.y, this.tmpWish);
-            const up = b.fly ? (input.held('jump') ? 1 : 0) - (input.held('flyDown') ? 1 : 0) : 0;
-            if (P.airJump && !b.fly && !me.grounded && input.pressed('jump')) { b.vy = JUMP * b.jumpMul; b.jumped = true; eng.sound.jump(); }
-            const spd = this.sprintSpeed(dt, input, wish.x * wish.x + wish.z * wish.z) * P.speed * ps.event.speed * (b.fly ? 1.5 : 1);
-            me.walk(dt, wish.x, wish.z, jump && !b.fly, spd, up);
-            if (this.rig.shiftLock || this.rig.first) me.yaw = this.rig.facing;
-            else me.faceMove(dt, wish.x, wish.z);
-            this.rig.follow(dt, me.yaw, me.speed, mv.y);
-        }
+        this.walked = false;
+        if (this.takeover?.step) { this.takeover.step(dt, input); this.foot.reset(); }
+        else if (me.dead) { me.stepDead(dt); this.foot.reset(); }
+        else if (this.vehicles.stepMe(dt, input, mv)) { this.foot.reset(); /* driving, riding along or flying */ }
+        else if (me.seat) { if (!ps.frozen && (jump || mv.x || mv.y)) me.standUp(); this.foot.reset(); }
+        else if (ps.frozen) { me.walk(dt, 0, 0, false); this.foot.reset(); }
+        else this.stepFoot(dt, input, mv);
+        this.stepSquash(dt);
         if (!this.takeover) {
             if (input.pressed('use') && this.prompt) { this.prompt.act(); eng.sound.click(); }
             for (let i = 0; i < EMOTES.length; i++) if (input.pressed(EMOTE_KEYS[i]!)) this.playEmote(EMOTES[i]!);
@@ -447,6 +472,44 @@ export class TownScene implements Scene {
         this.vehicles.fixedUpdate(dt);
         const lava = this.M.lava.map;
         if (lava) { lava.offset.x += dt * 0.02; lava.offset.y += dt * 0.012; }
+    }
+
+    /**
+     * One step on foot. Jumps go through Footwork: a tap just before landing or just after running off a ledge
+     * still jumps, and taps in rhythm with your landings build the skip chain (each hop higher and farther, the
+     * third one twirls). Turning round gets extra grip on dry ground; starts and stops keep their weight.
+     */
+    private stepFoot(dt: number, input: Input, mv: { x: number; y: number }): void {
+        const eng = this.engine!, me = this.me, b = me.body, P = activePowers(), ps = powersStore.getState();
+        const wish = this.rig.wish(mv.x, mv.y, this.tmpWish);
+        const up = b.fly ? (input.held('jump') ? 1 : 0) - (input.held('flyDown') ? 1 : 0) : 0;
+        const fw = this.foot.decide({ dt, pressed: input.pressed('jump'), held: input.held('jump'), grounded: b.grounded, rising: b.jumped, vy: b.vy, speed: me.speed, fly: b.fly });
+        if (!fw.jump && P.airJump && !b.fly && !me.grounded && input.pressed('jump')) { b.vy = JUMP * b.jumpMul; b.jumped = true; eng.sound.jump(); }
+        if (b.grounded && !b.fly && b.grip >= 0.99) { const v = turnAssist(b.vx, b.vz, wish.x, wish.z, dt, this.turnOut); b.vx = v.x; b.vz = v.z; }
+        const spd = this.sprintSpeed(dt, input, wish.x * wish.x + wish.z * wish.z) * P.speed * ps.event.speed * (b.fly ? 1.5 : 1) * fw.airMul;
+        const jumpMul = b.jumpMul, vy0 = b.vy;
+        if (fw.jump) { b.jumpMul *= fw.vyMul; if (fw.coyote) b.grounded = true; }
+        me.walk(dt, wish.x, wish.z, fw.jump, spd, up);
+        b.jumpMul = jumpMul;
+        const l = this.foot.after(b.ev.jumped, b.grounded, Math.max(b.ev.landed, -vy0));
+        if (l.took) {
+            this.sqV -= 2.2 + 1.2 * (l.took - 1);
+            // a chained hop rings higher than the plain jump under it, so the rhythm can be heard
+            if (l.took > 1) eng.sound.tone(l.took === 2 ? 400 : 520, l.took === 2 ? 0.12 : 0.18, 'sine', 0.035, l.took === 2 ? 800 : 1300);
+            if (l.took === 3) { this.twirlT = 0; this.fx.confetti(me.x, me.y - 5.5, me.z, 12); }
+        }
+        if (l.landed && l.impact > 0) { this.sqV += 2 + 7 * l.impact; this.rig.land(l.impact); }
+        if (this.rig.shiftLock || this.rig.first) me.yaw = this.rig.facing;
+        else me.faceMove(dt, wish.x, wish.z);
+        this.walked = true; this.fwd = mv.y;
+    }
+
+    /** the squash spring: about 4.5 wobbles a second, half damped (a fixed step, so it's the same at any frame rate) */
+    private stepSquash(dt: number): void {
+        this.sqPrev = this.sq;
+        const k = 800, c = 26;
+        this.sqV += (-k * this.sq - c * this.sqV) * dt;
+        this.sq = Math.max(-0.22, Math.min(0.28, this.sq + this.sqV * dt));
     }
 
     /** hold Shift (or the run button) to sprint: stamina lasts about 5 s and refills */
@@ -472,22 +535,49 @@ export class TownScene implements Scene {
         this.vehicles.planeMouse(input);
         this.vehicles.frame(now, dt, alpha);
         this.remotes.update(now, dt, t);
-        me.hidden = !this.vehicles.active && (this.rig.first || !!this.takeover?.hideMe);
+        // on my own feet in the town (not in a car, on a seat, in pieces or in a minigame): the walking feel applies
+        const foot = !this.takeover && !this.vehicles.active && !me.seat && !me.dead;
+        me.hidden = this.titleBackdrop || (!this.vehicles.active && (this.rig.first || !!this.takeover?.hideMe || (foot && this.rig.tooClose)));
         // the phone in my hand while it's out (others see it through my movement frames)
         me.held = phoneStore.getState().out && !this.takeover && !this.vehicles.active ? 1 : 0;
         me.animate(dt, t, alpha);
-        // admin size (only drawn on this screen)
+        if (me.tag) me.tag.visible = !!this.takeover;
+        // admin size (only drawn on this screen), with the squash and stretch of hops and landings on top
         const size = this.takeover || this.vehicles.active ? 1 : activePowers().size;
-        if (me.av.root.scale.x !== size) me.av.root.scale.setScalar(size);
+        const sq = foot ? this.sqPrev + (this.sq - this.sqPrev) * alpha : 0;
+        const sc = me.av.root.scale, sy = size * (1 - sq), sxz = size * (1 + sq * 0.5);
+        if (sc.x !== sxz || sc.y !== sy) sc.set(sxz, sy, sxz);
         this.vehicles.afterMe();
+        if (!foot) { this.twirlT = TWIRL_S; this.camRef = me.av.root.position.y; }
         // camera
         if (this.takeover?.camera) this.takeover.camera(dt, alpha, this.camera);
         else if (this.vehicles.camera(dt, this.camera, input, this.focusV)) { /* the car or plane camera */ }
         else {
+            // follow mode swings in behind the drawn yaw every frame (smooth at any refresh rate)
+            if (this.walked && foot) this.rig.follow(dt, me.av.root.rotation.y, me.speed, this.fwd);
             this.rig.applyInput(input);
             this.feet.copy(me.av.root.position);
             if (!(me.dead && me.debrisFocus(this.focusV))) me.focus(this.focusV, 4.6 * size);
+            // the camera rides only half of a hop (at most 3.5 studs short), so a skip chain doesn't bounce the view;
+            // zoomed in close it rides more of it (so the hop stays in frame), and falling below where you took off
+            // it follows all the way
+            if (foot && !me.body.fly && !me.grounded) {
+                const rise = this.feet.y - this.camRef, k = 0.5 * Math.max(0, Math.min(1, (this.rig.dist - 4) / 8));
+                if (rise > 0) this.focusV.y -= Math.min(3.5, rise * k);
+            } else this.camRef = this.feet.y;
             this.rig.update(dt, this.camera, this.feet, this.focusV, this.world);
+        }
+        if (foot) {
+            // shift lock and first person: face where the camera looks as it turns this frame, not at the last fixed
+            // step (a fast mouse on a 144 Hz screen would otherwise make the body judder against the view)
+            const r = me.av.root.rotation;
+            if (this.walked && (this.rig.shiftLock || this.rig.first)) r.y = this.rig.facing;
+            // the third hop's twirl: one turn, quick then settling (a function of time, so the same at any frame rate)
+            if (this.twirlT < TWIRL_S) {
+                this.twirlT += dt;
+                const u = Math.min(1, this.twirlT / TWIRL_S);
+                r.y += Math.PI * 2 * (1 - Math.pow(1 - u, 3));
+            }
         }
         input.wantLock = this.takeover ? !!this.takeover.wantLock : this.vehicles.active ? this.vehicles.wantLock && !input.touch.visible : this.rig.wantsLock;
         // sky, sun, glow

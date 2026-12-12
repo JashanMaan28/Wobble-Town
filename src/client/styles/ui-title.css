@@ -1,0 +1,219 @@
+/* The main menu: a festival poster over the live town at golden hour.
+   Left: the poster (a kicker line, WOBBLE, TOWN on a marquee sign, a sunburst behind) and the PLAY ticket with
+   Locker / Friends / Settings / Log in under it. Middle: you, waving. Right: your pass (portrait, name, level),
+   your Wobux and who's online, and the latest news as a small stub. A guest's log-in panel takes the right column
+   instead (PLAY stays live beside it); on a phone held upright it is a sheet from the bottom. Colours: festival.css. */
+
+#title { position: fixed; inset: 0; z-index: var(--wk-z-title); pointer-events: auto; overflow: hidden;
+    --pad-t: max(22px, env(safe-area-inset-top)); --pad-b: max(22px, env(safe-area-inset-bottom));
+    --pad-l: max(36px, env(safe-area-inset-left)); --pad-r: max(28px, env(safe-area-inset-right));
+    display: grid; gap: 0 clamp(12px, 2vw, 28px); padding: var(--pad-t) var(--pad-r) var(--pad-b) var(--pad-l);
+    grid-template-columns: minmax(0, min(500px, 40vw)) minmax(0, 1fr) minmax(0, min(360px, 29vw));
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "logo hero side" ".    hero side" "act  hero side";
+    animation: wk-fade-in 300ms ease-out both; }
+/* golden hour over the town: a warm low sun at the top left, the dusk sea rising from the bottom, shade behind the poster */
+.fx-title__grade { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(80% 65% at 0% 0%, rgba(255, 170, 92, 0.5), rgba(255, 170, 92, 0) 60%),
+        linear-gradient(90deg, rgba(11, 47, 54, 0.42) 0%, rgba(11, 47, 54, 0.14) 36%, rgba(11, 47, 54, 0) 52%),
+        linear-gradient(0deg, rgba(11, 47, 54, 0.58) 0%, rgba(11, 47, 54, 0) 30%); }
+/* the warm light itself: a soft-light grade that keeps the town's own colours readable */
+.fx-title__grade::after { content: ''; position: absolute; inset: 0; mix-blend-mode: soft-light; opacity: 0.42;
+    background: linear-gradient(180deg, #ff8a3a 0%, #ffc27a 40%, rgba(255, 194, 122, 0) 62%, #1f7f86 100%); }
+
+/* ---------- the poster ---------- */
+.fx-title__logo { grid-area: logo; position: relative; z-index: 1; justify-self: start; pointer-events: none; }
+.fx-title__logo .fx-rays { width: 820px; left: 50%; top: 52%; translate: -50% -50%; z-index: -1; }
+.fx-logo { --s: clamp(64px, 8.6vw, 124px); display: flex; flex-direction: column; align-items: flex-start; margin: 0; font-size: var(--s); line-height: 0.86; rotate: -4deg; transform-origin: left center; }
+/* a strip of tape above the name: what Wobble Town is, in a word */
+.fx-logo__kicker { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 0.12em 0.08em; padding: 6px 14px 7px; rotate: 2deg;
+    font: 700 clamp(12px, 1.15vw, 16px)/1 var(--wk-font); letter-spacing: 0.16em; text-transform: uppercase; color: var(--fx-ink);
+    background: var(--fx-cream); border: 3px solid var(--fx-ink); border-radius: 6px; box-shadow: 0 4px 0 var(--fx-ink); }
+.fx-logo__kicker i { width: 8px; height: 8px; border-radius: 50%; background: var(--fx-tang); box-shadow: 0 0 0 2px var(--fx-ink); }
+/* WOBBLE: cream letters, each a little off true, with a tangerine misprint under the ink */
+.fx-logo__wobble { display: flex; font-family: var(--wk-font-d); font-weight: 400; letter-spacing: 0.01em; color: var(--fx-cream);
+    -webkit-text-stroke: 0.13em var(--fx-ink); paint-order: stroke fill; text-shadow: 0.05em 0.07em 0 var(--fx-tang), 0.075em 0.1em 0 var(--fx-ink); }
+.fx-logo__wobble > span { display: inline-block; rotate: var(--rz, 0deg); translate: 0 var(--dy, 0); }
+.fx-logo__wobble > span:nth-child(1) { --rz: -5deg; --dy: 0.02em; } .fx-logo__wobble > span:nth-child(2) { --rz: 4deg; --dy: -0.04em; }
+.fx-logo__wobble > span:nth-child(3) { --rz: -3deg; --dy: 0.03em; } .fx-logo__wobble > span:nth-child(4) { --rz: 5deg; --dy: -0.02em; }
+.fx-logo__wobble > span:nth-child(5) { --rz: -4deg; --dy: 0.04em; } .fx-logo__wobble > span:nth-child(6) { --rz: 3deg; --dy: -0.03em; }
+/* TOWN on a marquee sign: marigold bulbs round a dusk-teal board */
+.fx-logo__town { position: relative; margin: 0.08em 0 0 0.3em; padding: 11px; border: 4px solid var(--fx-ink); border-radius: 22px; rotate: 3deg;
+    background: radial-gradient(circle, var(--fx-sun-l) 0 3px, var(--fx-sun-d) 3.6px, transparent 4.4px) 1px 1px / 15px 15px, var(--fx-deep);
+    box-shadow: 0 7px 0 var(--fx-ink), 0 14px 22px var(--fx-shadow); }
+.fx-logo__town > span { display: block; padding: 0.04em 0.22em 0.1em; border-radius: 12px; background: linear-gradient(180deg, #145560, var(--fx-deep)); box-shadow: 0 0 0 3px var(--fx-ink);
+    font: 400 0.8em/0.95 var(--wk-font-d); letter-spacing: 0.08em; color: var(--fx-sun); -webkit-text-stroke: 0.12em var(--fx-ink); paint-order: stroke fill; text-shadow: 0 0.06em 0 var(--fx-ink); }
+@media (prefers-reduced-motion: no-preference) {
+    .fx-logo__kicker { animation: wk-drop-in 520ms 80ms var(--wk-pop) both; }
+    .fx-logo__wobble > span { animation: fx-letter 620ms var(--wk-pop) both; animation-delay: calc(var(--i) * 55ms + 120ms); }
+    .fx-logo__town { animation: fx-sign 640ms 480ms var(--wk-pop) both; }
+}
+@keyframes fx-letter { from { opacity: 0; transform: translateY(-0.5em) scale(0.6); } to { opacity: 1; transform: none; } }
+@keyframes fx-sign { from { opacity: 0; transform: translateY(0.3em) scale(0.85) rotate(-6deg); } to { opacity: 1; transform: none; } }
+
+/* ---------- PLAY and the buttons under it ---------- */
+.fx-title__act { grid-area: act; position: relative; z-index: 1; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mm-play { font-size: clamp(64px, 7.6vw, 108px); }
+.mm-play .fx-ticket__main { min-height: clamp(108px, 18vh, 150px); }
+@media (prefers-reduced-motion: no-preference) { .fx-title__act { animation: wk-rise-in 460ms 200ms var(--wk-pop) both; } }
+/* the smaller buttons: cream, each with its colour in a round badge, so PLAY is the only loud thing */
+.mm-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+/* a guest's four (with Log in) go two by two */
+.mm-row:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mm-row .wk-btn { min-width: 0; min-height: 58px; margin: 0 0 6px; padding: 5px 14px 8px 8px; justify-content: flex-start; gap: 10px; font-size: clamp(17px, 1.5vw, 21px); border-radius: 18px; }
+.mm-row .wk-btn__icon { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 50%; border: 3px solid var(--fx-ink); background: var(--c-badge, var(--fx-sea));
+    box-shadow: inset 0 3px 0 rgba(255, 250, 235, 0.45), inset 0 -3px 0 rgba(0, 0, 0, 0.12); }
+.mm-row .wk-btn__icon .wk-ico { width: 24px; height: 24px; filter: none; stroke-width: 22px; }
+#tAvatar { --c-badge: var(--fx-foam); } #tFriends { --c-badge: var(--fx-coral); } #tSettings { --c-badge: var(--fx-plum); } .mm-row #tAccount { --c-badge: var(--fx-sea); }
+
+/* ---------- you, waving, between the poster and your pass ---------- */
+.mm-hero { grid-area: hero; position: relative; align-self: end; justify-self: center; width: min(100%, 440px); height: min(66vh, 560px); margin-bottom: calc(var(--pad-b) * -1); pointer-events: auto; }
+.mm-hero canvas { mask-image: linear-gradient(to bottom, #000 74%, transparent 77%), radial-gradient(47% 9% at 50% 77%, #000 53%, transparent 100%); }
+
+/* ---------- the right column: your pass, Wobux and who's online, the news ---------- */
+.fx-title__side { grid-area: side; position: relative; z-index: 1; display: flex; flex-direction: column; align-items: stretch; gap: 12px; min-height: 0; }
+.mm-corner__row { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
+.mm-corner__row .wk-btn, .mm-corner__row .wt-pill { margin: 0; }
+/* the pass: a cream card with a punched slot, your portrait in a seafoam frame, your name and level */
+.mm-card { position: relative; pointer-events: auto; cursor: pointer; display: flex; align-items: center; gap: 14px; width: 100%; padding: 22px 18px 14px 14px; text-align: left; font: inherit; color: var(--fx-ink);
+    background: linear-gradient(180deg, var(--fx-white), var(--fx-cream)); border: 4px solid var(--fx-ink); border-radius: 22px;
+    box-shadow: inset 0 0 0 3px rgba(255, 250, 235, 0.9), 0 7px 0 var(--fx-ink), 0 14px 22px var(--fx-shadow); rotate: 1.2deg; transition: transform 140ms var(--wk-pop); }
+.mm-card::before { content: ''; position: absolute; top: 8px; left: 50%; width: 46px; height: 8px; translate: -50% 0; border-radius: 99px; background: var(--fx-cream-3); box-shadow: inset 0 2px 0 rgba(13, 59, 66, 0.35); }
+.mm-card:hover { transform: translateY(-3px) rotate(-1deg); }
+.mm-card:active { transform: translateY(4px); }
+.mm-card__head.wk-head { width: 84px; height: 84px; border-radius: 20px; }
+.mm-card__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.mm-card__name { font: 400 clamp(22px, 2.2vw, 30px)/1 var(--wk-font-d); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 3px; }
+.mm-card__lv { display: flex; align-items: center; gap: 10px; }
+.mm-card__lvn { --size: 24px; flex: none; }
+.mm-card__lv .wk-bar { flex: 1; height: 20px; }
+.mm-card__guest { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.mm-card__guest small { font: 600 14px/1.2 var(--wk-font); color: var(--fx-ink-2); }
+.mm-net { min-height: 46px; padding: 4px 16px 6px 12px; font-size: 18px; }
+.mm-net .wk-ico { width: 26px; height: 26px; }
+.mm-out .wk-ico { width: 20px; height: 20px; }
+/* the latest news as a stub torn off a notice: the date, the update's name, "Read" */
+.fx-news { margin-top: auto; pointer-events: auto; cursor: pointer; display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 6px 12px; width: 100%; padding: 12px 16px 14px; text-align: left; font: inherit; color: var(--fx-ink);
+    background: linear-gradient(var(--fx-ink) 55%, transparent 0) 0 0 / 14px 3px repeat-x, var(--fx-cream); border: 4px solid var(--fx-ink); border-top-width: 0; border-radius: 0 0 18px 18px;
+    box-shadow: 0 6px 0 var(--fx-ink), 0 12px 18px var(--fx-shadow); rotate: -1deg; transition: transform 140ms var(--wk-pop); }
+.fx-news:hover { transform: translateY(-3px) rotate(0.6deg); }
+.fx-news:active { transform: translateY(4px); }
+.fx-news__tag { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 3px 10px 4px; border-radius: 99px; background: var(--fx-coral); border: 3px solid var(--fx-ink);
+    font: 400 13px/1 var(--wk-font-d); letter-spacing: 0.08em; text-transform: uppercase; color: var(--fx-white); -webkit-text-stroke: 3px var(--fx-ink); paint-order: stroke fill; }
+.fx-news__title { font: 400 19px/1.1 var(--wk-font-d); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.fx-news__more { display: inline-flex; align-items: center; gap: 2px; font: 700 14px/1 var(--wk-font); color: var(--fx-sea-d); text-decoration: underline; text-underline-offset: 3px; }
+.fx-news__more .wk-ico { width: 16px; height: 16px; }
+.mm-newsdlg { width: min(560px, 100%); }
+@media (prefers-reduced-motion: no-preference) { .fx-title__side { animation: wk-rise-in 460ms 280ms var(--wk-pop) both; } }
+
+/* ---------- the guest's log-in panel, docked on the right (PLAY still works beside it) ---------- */
+/* it needs a little more room than the pass: you get less of the middle meanwhile */
+#title:has(> .mm-auth) { grid-template-columns: minmax(0, min(500px, 40vw)) minmax(0, 1fr) minmax(0, min(420px, 36vw)); }
+.mm-auth { grid-area: side; position: relative; z-index: 2; align-self: center; width: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; pointer-events: auto;
+    padding: 16px 18px 14px; rotate: 0.6deg; box-shadow: inset 0 0 0 3px rgba(255, 250, 235, 0.9), 0 8px 0 var(--fx-ink), 0 18px 30px var(--fx-shadow); }
+.mm-auth .wk-ribbon { margin: -16px -18px 14px; --c: var(--fx-tang); --c-d: var(--fx-tang-d); --c-l: var(--fx-tang-l); }
+.mm-auth .wk-ribbon .wk-btn { margin: 0; }
+.mm-auth #tGuest { white-space: normal; }
+@media (prefers-reduced-motion: no-preference) { .mm-auth { animation: fx-slide-in 420ms 140ms var(--wk-pop) both; } }
+@keyframes fx-slide-in { from { opacity: 0; transform: translateX(40px) rotate(4deg); } to { opacity: 1; transform: none; } }
+.mm-or { display: flex; align-items: center; gap: 12px; margin: 14px 0 10px; font: 400 15px var(--wk-font-d); text-transform: uppercase; color: var(--fx-ink-2); }
+.mm-or::before, .mm-or::after { content: ''; flex: 1; height: 3px; border-radius: 3px; background: var(--fx-ink); opacity: 0.3; }
+.mm-rules { margin-top: 8px; font-size: 13px; color: var(--fx-ink-2); text-align: center; }
+.mm-link { display: inline-flex; align-items: center; gap: 4px; pointer-events: auto; cursor: pointer; padding: 2px 0; font: 700 14px var(--wk-font); color: var(--fx-sea-d); text-decoration: underline; text-underline-offset: 3px; }
+.mm-link .wk-ico { width: 16px; height: 16px; }
+
+/* ---------- What's New (the dialog's list): each update a date tag, its name and what changed ---------- */
+.cl { display: flex; flex-direction: column; min-height: 0; padding: 14px 14px 10px; }
+.cl .wk-ribbon { min-height: 52px; padding: 7px 16px 11px; font-size: 23px; margin-bottom: 0; }
+.cl-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -14px; padding: 12px 14px 4px; scrollbar-width: thin; scrollbar-color: var(--wk-ink-3) transparent; }
+.cl--bare { max-height: min(60vh, 520px); overflow-y: auto; padding: 0 4px 0 0; }
+.cl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.cl-entry { padding: 10px 2px 12px; }
+.cl-entry + .cl-entry { border-top: 3px dashed color-mix(in srgb, var(--wk-ink) 22%, transparent); }
+.cl-entry:first-child { padding-top: 2px; }
+.cl-entry__head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 6px; }
+.cl-entry__date { flex: none; }
+.cl-entry__title { font: 400 20px/1.1 var(--wk-font-d); letter-spacing: 0.3px; color: var(--wk-ink); }
+.cl-entry.is-latest .cl-entry__title { color: var(--wk-berry-d); }
+.cl-entry__items { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 3px; font: 600 14px/1.35 var(--wk-font); color: var(--wk-ink-2); }
+.cl-entry__items li::marker { color: var(--wk-sky-d); }
+
+/* ---------- a Chromebook or a short laptop ---------- */
+@media (max-height: 700px) {
+    .fx-logo { --s: clamp(56px, 7.4vw, 100px); }
+    .mm-play .fx-ticket__main { min-height: 100px; }
+    .mm-play { font-size: clamp(58px, 6.8vw, 92px); }
+    .mm-card { padding: 18px 14px 10px 10px; } .mm-card__head.wk-head { width: 68px; height: 68px; border-radius: 16px; }
+    .fx-title__act { gap: 10px; }
+    .mm-row .wk-btn { min-height: 52px; }
+    .mm-auth .wk-ribbon { min-height: 48px; font-size: 21px; }
+    .mm-auth #tGuest { min-height: 56px; font-size: 22px; }
+    .mm-auth .wk-tab { min-height: 46px; font-size: 16px; }
+}
+/* narrow (a small tablet, a split screen): the poster and buttons over you, your pass top right */
+@media (max-width: 860px) and (min-height: 521px) {
+    #title { grid-template-columns: minmax(0, 1fr) minmax(0, min(320px, 42vw)); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "logo side" "hero hero" "act act"; }
+    .mm-hero { height: 100%; margin-bottom: 0; }
+    .fx-news { display: none; }
+    .fx-title__act { max-width: 560px; justify-self: center; width: 100%; }
+}
+/* a phone on its side, or a very short window: everything smaller, the news hides */
+@media (max-height: 520px) {
+    #title { --pad-t: max(12px, env(safe-area-inset-top)); --pad-b: max(12px, env(safe-area-inset-bottom)); --pad-l: max(18px, env(safe-area-inset-left)); --pad-r: max(16px, env(safe-area-inset-right));
+        grid-template-columns: minmax(0, min(400px, 44vw)) minmax(0, 1fr) minmax(0, min(290px, 32vw)); }
+    .fx-logo { --s: clamp(40px, 6.4vw, 62px); }
+    .fx-logo__kicker { padding: 4px 10px 5px; font-size: 10px; border-width: 2px; box-shadow: 0 3px 0 var(--fx-ink); }
+    .fx-logo__town { padding: 7px; border-width: 3px; border-radius: 16px; background-size: 11px 11px, auto; }
+    .fx-title__logo .fx-rays { width: 520px; }
+    .mm-play { font-size: clamp(42px, 6vw, 60px); --n: 12px; }
+    .mm-play .fx-ticket__main { min-height: 72px; }
+    .fx-ticket__stub { width: 64px; font-size: 12px; } .fx-ticket__stub b { font-size: 1.3em; }
+    .fx-title__act { gap: 6px; }
+    .mm-row, .mm-row:has(> :nth-child(4)) { gap: 6px 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mm-row .wk-btn { min-height: 44px; padding: 3px 10px 6px 5px; gap: 6px; font-size: 15px; border-radius: 14px; margin-bottom: 4px; }
+    .mm-row .wk-btn__icon { width: 30px; height: 30px; border-width: 2px; } .mm-row .wk-btn__icon .wk-ico { width: 18px; height: 18px; }
+    .mm-card { gap: 10px; padding: 14px 12px 8px 8px; border-radius: 18px; }
+    .mm-card::before { top: 5px; height: 6px; }
+    .mm-card__head.wk-head { width: 50px; height: 50px; border-radius: 14px; border-width: 3px; }
+    .mm-card__name { font-size: 20px; } .mm-card__lvn { --size: 18px; } .mm-card__lv .wk-bar { height: 16px; min-width: 60px; }
+    .mm-card__guest small { display: none; }
+    .mm-corner__row { gap: 6px; }
+    .mm-net { min-height: 36px; padding: 2px 12px 4px 8px; font-size: 14px; } .mm-net .wk-ico { width: 20px; height: 20px; }
+    .fx-title__side .wbx-chip { min-height: 36px; font-size: 17px; } .fx-title__side .wbx-chip .wbx-ico { width: 30px; height: 30px; }
+    .fx-news { display: none; }
+    .mm-hero { height: 96vh; }
+    .mm-auth { align-self: stretch; padding: 12px 14px 10px; }
+    .mm-auth .wk-ribbon { margin: -12px -14px 10px; min-height: 46px; font-size: 20px; }
+}
+/* a phone held upright: your pass along the top, the poster, you in the middle, PLAY and the buttons at the bottom;
+   the log-in panel is a sheet from the bottom */
+@media (max-width: 640px) and (orientation: portrait) {
+    #title { --pad-l: max(16px, env(safe-area-inset-left)); --pad-r: max(16px, env(safe-area-inset-right)); --pad-t: max(14px, env(safe-area-inset-top));
+        grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "side" "logo" "hero" "act"; gap: 10px; }
+    .fx-title__grade { background: radial-gradient(110% 60% at 50% 0%, rgba(255, 179, 107, 0.62), rgba(255, 179, 107, 0) 70%), linear-gradient(0deg, rgba(11, 47, 54, 0.7) 0%, rgba(11, 47, 54, 0) 42%); }
+    .fx-title__logo { justify-self: center; }
+    .fx-title__logo .fx-rays { width: 560px; }
+    .fx-logo { --s: clamp(52px, 17vw, 76px); align-items: center; rotate: -3deg; transform-origin: center; }
+    .fx-logo__town { margin-left: 0; }
+    .fx-title__side { flex-direction: row; align-items: center; gap: 8px; }
+    .mm-card { flex: 1; min-width: 0; padding: 14px 10px 8px 8px; gap: 10px; border-radius: 18px; rotate: 0deg; }
+    .mm-card::before { top: 5px; height: 6px; }
+    .mm-card__head.wk-head { width: 46px; height: 46px; border-radius: 12px; border-width: 3px; }
+    .mm-card__name { font-size: 19px; } .mm-card__lvn { --size: 18px; } .mm-card__lv .wk-bar { height: 14px; }
+    .mm-card__guest small { display: none; }
+    .mm-corner__row { flex-direction: column; align-items: flex-end; flex-wrap: nowrap; gap: 6px; }
+    .mm-net { min-height: 34px; padding: 2px 10px 4px 6px; font-size: 13px; } .mm-net .wk-ico { width: 20px; height: 20px; }
+    .fx-title__side .wbx-chip { min-height: 34px; font-size: 16px; padding: 2px 12px 4px 6px; } .fx-title__side .wbx-chip .wbx-ico { width: 28px; height: 28px; }
+    .mm-out { display: none; }
+    .fx-news { display: none; }
+    .mm-hero { width: 100%; height: 100%; min-height: 0; margin-bottom: 0; }
+    .mm-play { font-size: clamp(56px, 18vw, 80px); }
+    .mm-play .fx-ticket__main { min-height: 104px; }
+    .mm-row, .mm-row:has(> :nth-child(4)) { grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+    .mm-row .wk-btn { min-height: 54px; font-size: 18px; }
+    .mm-auth { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; max-height: 78dvh; width: auto; rotate: 0deg; padding: 14px 16px max(16px, env(safe-area-inset-bottom));
+        border-width: 4px 0 0; border-radius: 26px 26px 0 0; }
+    .mm-auth .wk-ribbon { margin: -14px -16px 12px; border-radius: 22px 22px 0 0; }
+}
+@media (max-width: 640px) and (orientation: portrait) and (prefers-reduced-motion: no-preference) { .mm-auth { animation: fx-sheet-in 420ms 100ms var(--wk-pop) both; } }
+@keyframes fx-sheet-in { from { transform: translateY(60%); opacity: 0; } to { transform: none; opacity: 1; } }

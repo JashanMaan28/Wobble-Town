@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import type { TownBuildContext } from './build';
 import { townMaterial, townMerged, townModelsLoaded, townPiece, whenTownModels, type TownFile } from './models';
+import { foliageMaterial } from './foliage';
+import { festivalHedge } from './festival';
 
 interface Prop { kind: 'tree' | 'pine' | 'lamp' | 'bench' | 'bush' | 'rock'; x: number; y: number; z: number; s: number; yaw: number; base: THREE.Color | null; spin: number[] }
 
@@ -79,16 +81,22 @@ export class Kit {
         if (have) return have;
         const geo = townMerged(file, nodes);
         if (!geo) return null;
-        const mat = townMaterial(townPiece(file, nodes[0]!)!.mat, (x) => x, this.lamp);
-        const p: Part = { geo: this.c.lib.own(geo), mat: mat === this.lamp ? mat : this.c.lib.own(mat), shadow, m: [], col: null };
+        const name = townPiece(file, nodes[0]!)!.mat;
+        // leaves and needles share the foliage look (foliage.ts): softer baked shade, normals leaning to the sky
+        const mat = name === 'leaf' || name === 'needle' ? this.foliage() : townMaterial(name, (x) => x, this.lamp);
+        const p: Part = { geo: this.c.lib.own(geo), mat: mat === this.lamp || mat === this.leafMat ? mat : this.c.lib.own(mat), shadow, m: [], col: null };
         this.parts.set('m:' + key, p);
         return p;
     }
 
+    private leafMat: THREE.Material | null = null;
+    /** the one foliage material every leafy part of this kit shares */
+    private foliage(): THREE.Material { return this.leafMat ??= this.c.lib.own(foliageMaterial()); }
+
     /** a round tree (green, or pink for a cherry) */
     tree(x: number, z: number, s: number, rnd: () => number, cherry = false, y = 0): void {
         const yaw = rnd() * 6.28;
-        const base = new THREE.Color().setHSL(cherry ? 0.94 + rnd() * 0.02 : 0.22 + rnd() * 0.08, cherry ? 0.72 : 0.68, cherry ? 0.72 : 0.33 + rnd() * 0.07);
+        const base = new THREE.Color().setHSL(cherry ? 0.94 + rnd() * 0.02 : 0.23 + rnd() * 0.07, cherry ? 0.72 : 0.64, cherry ? 0.73 : 0.35 + rnd() * 0.07);
         const spin = [rnd(), rnd(), rnd(), rnd()];
         this.prop({ kind: 'tree', x, y, z, s, yaw, base, spin });
     }
@@ -96,7 +104,7 @@ export class Kit {
     /** a pine */
     pine(x: number, z: number, s: number, rnd: () => number, y = 0): void {
         const yaw = rnd() * 6.28;
-        const base = new THREE.Color().setHSL(0.37 + rnd() * 0.04, 0.5, 0.24 + rnd() * 0.05);
+        const base = new THREE.Color().setHSL(0.37 + rnd() * 0.04, 0.48, 0.29 + rnd() * 0.05);
         this.prop({ kind: 'pine', x, y, z, s, yaw, base, spin: [] });
     }
 
@@ -112,7 +120,7 @@ export class Kit {
 
     /** a round bush with a few blossoms on it */
     bush(x: number, z: number, s: number, flower: string | null, rnd: () => number, y = 0): void {
-        const yaw = rnd() * 6, base = new THREE.Color().setHSL(0.27, 0.6, 0.3 + rnd() * 0.06);
+        const yaw = rnd() * 6, base = new THREE.Color().setHSL(0.27, 0.58, 0.32 + rnd() * 0.06);
         this.prop({ kind: 'bush', x, y, z, s, yaw, base, spin: [] });
         if (!flower) return;
         const p = this.part('blossom', () => [new THREE.IcosahedronGeometry(1, 0), flatMat('#ffffff'), false]);
@@ -218,9 +226,22 @@ export class Kit {
         this.flush();
     }
 
-    /** a trimmed hedge block, centred at (x, z), length along its yaw */
+    /**
+     * A clipped hedge piece, centred at (x, z), length along its yaw. A plain box until the models load, then the
+     * lumpy hedge block from festival.glb in the foliage look; each piece a slightly different green.
+     */
     hedge(x: number, z: number, len: number, yaw: number, h = 1.6, y = 0): void {
-        this.put(this.part('hedge', () => [new THREE.BoxGeometry(1, 1, 1), flatMat('#3f8f36')]), x, y + h / 2, z, yaw, len, h, 1.6);
+        const k = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453, v = k - Math.floor(k);   // a steady per-piece wobble (no seed used)
+        this.put(this.part('hedge', () => [new THREE.BoxGeometry(1, 1, 1), flatMat('#ffffff')]), x, y + h / 2, z, yaw, len, h, 1.6, this.tmp.setHSL(0.3 + v * 0.03, 0.62, 0.22 + v * 0.05));
+    }
+    private hedges: THREE.InstancedMesh | null = null;
+    /** swap the hedge boxes for the modelled block */
+    private upgradeHedges(): void {
+        const im = this.hedges, geo = im && festivalHedge();
+        if (!im || !geo) return;
+        im.geometry = this.c.lib.own(geo);
+        im.material = this.foliage();
+        this.hedges = null;
     }
 
     /** a red-and-white café umbrella over a round table */
@@ -256,6 +277,7 @@ export class Kit {
             this.c.addMesh(im);
             this.c.cull?.(im, farFor(key));
             if (!this.upgraded && SIMPLE.has(key)) this.simple.push(im);
+            if (key === 'hedge') { this.hedges = im; whenTownModels(() => this.upgradeHedges()); }
             p.m = []; p.col = null;
         }
         if (!this.upgraded && !this.waiting) { this.waiting = true; whenTownModels(() => this.upgrade()); }

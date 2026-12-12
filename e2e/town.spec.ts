@@ -4,6 +4,7 @@
 import { test, expect, type Page, type ConsoleMessage } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { PLAZA, SPAWN_AT, SPOTS } from '../src/client/town/layout';
 
 const SHOT_DIR = process.env.SHOT_DIR ?? 'test-results/town-shots';
 fs.mkdirSync(SHOT_DIR, { recursive: true });
@@ -61,7 +62,7 @@ test('the town loads, renders, and you can walk and jump', async ({ page }) => {
     expect(y1).toBeGreaterThan(y0 + 2);
 
     // sit on a bench with E, get up with Space
-    await page.evaluate(() => { const w = (window as any).__wt; w.town.teleport(-80, 0.5, 66, 0); w.spots = []; w.town.events.on('gameSpot', (id: string) => w.spots.push(id)); });
+    await page.evaluate((plaza) => { const w = (window as any).__wt; w.town.teleport(plaza.x + 22, 0.5, plaza.z + 11, 0); w.spots = []; w.town.events.on('gameSpot', (id: string) => w.spots.push(id)); }, PLAZA);
     await page.waitForTimeout(300);
     await expect(page.locator('.wt-prompt .act')).toHaveText('Sit');
     await page.keyboard.press('KeyE');
@@ -71,7 +72,7 @@ test('the town loads, renders, and you can walk and jump', async ({ page }) => {
     await page.waitForTimeout(200);
     expect(await page.evaluate(() => (window as any).__wt.me.seat)).toBeNull();
     // a minigame spot in town (the kart arch) calls back with its game
-    await page.evaluate(() => (window as any).__wt.town.teleport(130, 0.5, 108, 0));
+    await page.evaluate((kart) => (window as any).__wt.town.teleport(kart.x, 0.5, kart.z, 0), SPOTS.kart);
     await page.waitForTimeout(300);
     await expect(page.locator('.wt-prompt .obj')).toHaveText('Wobble Kart');
     await page.keyboard.press('KeyE');
@@ -84,7 +85,7 @@ test('the town loads, renders, and you can walk and jump', async ({ page }) => {
     await page.waitForTimeout(3200);
     const back = await page.evaluate(() => { const me = (window as any).__wt.me; return { dead: me.dead, x: me.x, z: me.z }; });
     expect(back.dead).toBe(false);
-    expect(Math.hypot(back.x + 44, back.z - 62)).toBeLessThan(6);
+    expect(Math.hypot(back.x - SPAWN_AT.x, back.z - SPAWN_AT.z)).toBeLessThan(6);
 
     // a few other spots
     const spots: [string, number, number, number, number, number][] = [

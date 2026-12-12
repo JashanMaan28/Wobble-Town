@@ -34,18 +34,17 @@ export function CreditsPill() {
     );
 }
 
+/** the town's time of day in a slim pill at the top (the day too, where there's room) */
 export function Clock() {
     const clock = useStore(hudStore, (s) => s.clock);
     const night = isNight(clock.time);
     return (
         <div className={cx('wt-clock', night && 'night')} aria-label={`${clock.time}, ${clock.day}`}>
-            <Sparks side="l" className="wt-clock__spark" />
             <div className="wt-clock__pill wt-pill">
                 <Icon name={night ? 'moon' : 'sun'} tone={night ? 'sky' : 'sun'} className="wt-clock__icon" />
                 <b>{clock.time}</b>
                 <span className="wt-clock__day">{clock.day}</span>
             </div>
-            <Sparks side="r" className="wt-clock__spark" />
         </div>
     );
 }
@@ -93,17 +92,21 @@ export function Fps() {
     return fps > 0 ? <div className="wt-fps wt-pill">{fps} FPS{res < 0.99 ? ` · ${Math.round(res * 100)}% res` : ''}</div> : null;
 }
 
-/** online count and ping, or offline / reconnecting; a tap opens People */
+/** the ping is only worth showing when it's slow (it's always in the tooltip) */
+const SLOW_PING = 200;
+
+/** online count (and the ping when it's slow), or offline / reconnecting; a tap opens People */
 export function NetChip() {
     const status = useStore(sessionStore, (s) => s.status);
     const n = useStore(sessionStore, (s) => s.players.length);
     const ping = useStore(sessionStore, (s) => s.ping);
     const text = status === 'on' ? `${n + 1} online` : status === 'connecting' ? 'Connecting…' : status === 'retry' ? 'Reconnecting…' : 'Offline';
+    // on a narrow screen only the number shows (the word hides in CSS), so it stays out of the clock's way
     return (
-        <button type="button" id="netChip" className={cx('wt-pill wt-pill--btn', 'net-' + status)} onClick={() => ui.openMenu('people')} title="People online">
+        <button type="button" id="netChip" className={cx('wt-pill wt-pill--btn', 'net-' + status)} onClick={() => ui.openMenu('people')} aria-label={`${text}, open People`} title={status === 'on' && ping ? `People online · ${ping} ms` : 'People online'}>
             {status === 'on' ? <Icon name="friends" tone="leaf" /> : <Icon name={status === 'off' ? 'wifiOff' : 'wifi'} tone={status === 'off' ? 'berry' : 'sun'} />}
-            <span className="wt-pill__text">{text}</span>
-            {status === 'on' && ping ? <small className="wt-ping">{ping} ms</small> : null}
+            <span className="wt-pill__text">{status === 'on' ? <>{n + 1}<span className="wt-pill__unit"> online</span></> : text}</span>
+            {status === 'on' && ping >= SLOW_PING ? <small className="wt-ping">{ping} ms</small> : null}
         </button>
     );
 }

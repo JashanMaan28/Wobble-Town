@@ -1,5 +1,5 @@
-// The pause screen (Esc in town): RESUME, then big tiles for every other screen, Reset and Leave,
-// and you on the right with your level and stats (or, for a guest, why an account is worth it).
+// The pause screen (Esc in town): the RESUME ticket, then cream tiles for every other screen, Reset and Leave,
+// and your pass on the right with your level and stats (or, for a guest, why an account is worth it).
 
 import { useStore } from 'zustand';
 import { accountStore } from '../../state/account';
@@ -93,10 +93,17 @@ export function PauseScreen() {
         <Screen id="menu" className="scr scr-pause" title="Paused" label="Paused" icon="pause" sparks bodyClass="pane pane-pause">
             <div className="ps">
                 <div className="ps-main">
-                    <Button id="btnResume" tone="sun" size="xl" wide icon="play" keyHint="Esc" onClick={close} autoFocus>Resume</Button>
+                    {/* the ticket back into town (festival.css): the one loud thing here */}
+                    <button type="button" id="btnResume" className="fx-ticket ps-resume" onClick={close} autoFocus aria-label="Resume" aria-keyshortcuts="Escape">
+                        <span className="fx-ticket__body">
+                            <span className="fx-ticket__main"><Icon name="play" className="ps-resume__icon" /><span className="fx-ticket__label">Resume</span></span>
+                            <span className="fx-ticket__stub" aria-hidden="true"><small>Keep</small><b>Going</b><kbd className="wk-key wk-key--sm wt-keyhint">Esc</kbd></span>
+                        </span>
+                    </button>
+                    {/* cream tiles, each screen's colour in its round badge */}
                     <div className="ps-grid">
                         {TILES.map((t) => (
-                            <Button key={t} tone={SCREENS[t].tone} tile icon={SCREENS[t].icon} data-screen={t} className="ps-tile" badge={badge(t)} onClick={() => ui.openFromPause(t)}>
+                            <Button key={t} tone="paper" tile icon={SCREENS[t].icon} data-screen={t} className={`ps-tile ps-tile--${SCREENS[t].tone}`} badge={badge(t)} onClick={() => ui.openFromPause(t)}>
                                 <span className="ps-tile__label">{SCREENS[t].name}</span>
                             </Button>
                         ))}

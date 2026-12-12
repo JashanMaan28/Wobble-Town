@@ -1,6 +1,8 @@
 /* The game's UI, built on the Wobble kit (kit.css): the town HUD, the main menu, the pause screen and its screens,
    the game select, lobbies and match screens. Loaded with the UI chunk.
    Colours, outlines, shadows and timing come from the --wk-* variables only. */
+@import './festival.css';
+@import './ui-title.css';
 @import './ui-hud.css';
 @import './ui-menus.css';
 @import './ui-games.css';

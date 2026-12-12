@@ -1,6 +1,7 @@
 // Town movement over the network, the parts with no three.js in them:
 //   MoveBuffer  another player's samples on our clock, and where to draw them TOWN_RENDER_DELAY_MS in the past
 //   MoveSender  my own samples every TOWN_SAMPLE_MS, sent in batches every TOWN_SEND_MS only while something changes
+//   Footwork    my own jumps: the skip chain, a buffered tap, coyote time; turnAssist for snappy reversals
 // See shared/townMove.ts for the payload.
 
 import { TOWN_RENDER_DELAY_MS, TOWN_SAMPLE_MS, TOWN_SEND_MS } from '../../shared/games';
@@ -165,4 +166,136 @@ export class MoveSender {
 
 function differs(a: MoveSample, b: MoveSample): boolean {
     return Math.abs(a.x - b.x) > 0.02 || Math.abs(a.y - b.y) > 0.02 || Math.abs(a.z - b.z) > 0.02 || Math.abs(Math.atan2(Math.sin(a.yaw - b.yaw), Math.cos(a.yaw - b.yaw))) > 0.02 || a.st !== b.st || (a.held ?? 0) !== (b.held ?? 0);
+}
+
+// ---------- footwork: how my own jumps feel (no network in it) ----------
+//
+// The town's traversal rhythm is the skip: land and tap jump again in time and the next hop goes a little higher
+// and farther, up to a third hop that twirls (town.ts draws that); then it starts over. Holding jump still hops on
+// its own, but only fresh taps in rhythm build the chain. Around it, the forgiveness every jump wants: a tap just
+// before landing still jumps (buffer), and a tap just after running off a ledge still jumps (coyote time).
+
+/** a tap this long before landing still jumps when you land */
+export const JUMP_BUFFER_S = 0.14;
+/** after running off a ledge, a jump still works for this long */
+export const COYOTE_S = 0.1;
+/** land, then tap within this long to chain the next, bigger hop */
+export const HOP_WINDOW_S = 0.2;
+/** the chain needs a run going (studs a second over the ground); hopping on the spot stays plain */
+export const HOP_MIN_SPEED = 8;
+/** take-off speed and air speed for the first, second and third hop of a chain */
+export const HOP_VY = [1, 1.1, 1.22] as const;
+export const HOP_AIR = [1, 1.06, 1.12] as const;
+
+export interface FootIn {
+    dt: number;
+    /** jump pressed since the last step, and held now */
+    pressed: boolean; held: boolean;
+    /** the body before this step: on the ground, rising from a jump of its own, vertical speed, ground speed */
+    grounded: boolean; rising: boolean; vy: number; speed: number;
+    /** flying (admin): jump climbs instead */
+    fly?: boolean;
+}
+
+export interface FootOut {
+    /** jump this step */
+    jump: boolean;
+    /** the jump is from coyote time: count the body as on the ground for it */
+    coyote: boolean;
+    /** which hop of the chain this jump is (1..3), 0 = no jump */
+    tier: number;
+    /** scale the take-off speed by this */
+    vyMul: number;
+    /** scale the top speed by this (in the air after a chained hop) */
+    airMul: number;
+}
+
+export interface FootLanding {
+    /** landed this step (from the air onto something) */
+    landed: boolean;
+    /** how hard, 0..1 (a plain hop lands about 0.3; a long fall 1) */
+    impact: number;
+    /** the hop that just took off this step (0 = none) */
+    took: number;
+}
+
+export class Footwork {
+    private buf = 0;
+    private coyote = 0;
+    /** since the last landing (s) */
+    private sinceLand = 1e9;
+    /** the hop the last landing came from (0 = walked off something, or it's been too long) */
+    private lastTier = 0;
+    /** the hop I'm in the air from (0 = not from a jump) */
+    airTier = 0;
+    private wasGrounded = true;
+    private pending = 0;
+    private readonly o: FootOut = { jump: false, coyote: false, tier: 0, vyMul: 1, airMul: 1 };
+    private readonly l: FootLanding = { landed: false, impact: 0, took: 0 };
+
+    /** before the body steps: whether to jump, and how */
+    decide(i: FootIn): FootOut {
+        const o = this.o;
+        o.jump = false; o.coyote = false; o.tier = 0; o.vyMul = 1; o.airMul = 1;
+        this.pending = 0;
+        if (i.fly) { this.reset(); return o; }
+        if (i.pressed) this.buf = JUMP_BUFFER_S;
+        if (i.grounded) this.coyote = COYOTE_S;
+        if (i.grounded && this.sinceLand > HOP_WINDOW_S) this.lastTier = 0;
+        const canCoyote = !i.grounded && this.coyote > 0 && !i.rising && i.vy <= 0;
+        if ((this.buf > 0 || i.held) && (i.grounded || canCoyote)) {
+            const chain = this.buf > 0 && this.lastTier > 0 && this.sinceLand <= HOP_WINDOW_S && i.speed >= HOP_MIN_SPEED;
+            const tier = chain ? (this.lastTier % 3) + 1 : 1;
+            o.jump = true; o.coyote = canCoyote; o.tier = tier;
+            o.vyMul = HOP_VY[tier - 1]!; o.airMul = HOP_AIR[tier - 1]!;
+            this.pending = tier;
+        } else if (!i.grounded && this.airTier > 0) o.airMul = HOP_AIR[this.airTier - 1]!;
+        this.buf = Math.max(0, this.buf - i.dt);
+        if (!i.grounded) this.coyote = Math.max(0, this.coyote - i.dt);
+        this.sinceLand += i.dt;
+        return o;
+    }
+
+    /**
+     * After the body stepped: `jumped` (it took off this step), `grounded` now, and `fall` the downward speed it hit
+     * the ground with (positive). Returns what happened, for the landing squash and the camera.
+     */
+    after(jumped: boolean, grounded: boolean, fall: number): FootLanding {
+        const l = this.l;
+        l.landed = false; l.impact = 0; l.took = 0;
+        if (jumped && this.pending) {
+            l.took = this.airTier = this.pending;
+            this.buf = 0; this.coyote = 0; this.sinceLand = 1e9;
+        } else if (grounded && !this.wasGrounded) {
+            l.landed = true;
+            l.impact = Math.max(0, Math.min(1, (fall - 20) / 100));
+            this.lastTier = this.airTier;
+            this.airTier = 0;
+            this.sinceLand = 0;
+        }
+        this.wasGrounded = grounded;
+        return l;
+    }
+
+    /** forget the chain and any buffered tap (seated, in a car, a minigame took over, respawned) */
+    reset(): void { this.buf = 0; this.coyote = 0; this.sinceLand = 1e9; this.lastTier = 0; this.airTier = 0; this.wasGrounded = true; this.pending = 0; }
+}
+
+/**
+ * Extra grip for turning round: brakes the part of (vx, vz) that points away from the wish direction, by up to
+ * `brake` studs/s² (the sideways part by half that), so a reversal snaps without making starts and stops any less
+ * weighty. Ground only, and not on ice: the caller decides. Writes into `out`.
+ */
+export function turnAssist(vx: number, vz: number, wx: number, wz: number, dt: number, out: { x: number; z: number }, brake = 140): { x: number; z: number } {
+    out.x = vx; out.z = vz;
+    const wl = Math.hypot(wx, wz);
+    if (wl < 0.05) return out;
+    const ux = wx / wl, uz = wz / wl;
+    let along = vx * ux + vz * uz;
+    let px = vx - along * ux, pz = vz - along * uz;
+    if (along < 0) along = Math.min(0, along + brake * dt);
+    const pl = Math.hypot(px, pz), cut = brake * 0.5 * dt;
+    if (pl > 1e-6) { const k = Math.max(0, pl - cut) / pl; px *= k; pz *= k; }
+    out.x = along * ux + px; out.z = along * uz + pz;
+    return out;
 }

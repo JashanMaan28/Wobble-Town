@@ -93,9 +93,12 @@ export function wire(app: App, opts: { autoplay: boolean }): Off {
     offs.push(() => { document.removeEventListener('focusin', focus); });
 
     // the touch controls hide behind the title screen
-    const touchTitle = () => { if (uiStore.getState().title && engine.input.touch.visible) engine.input.touch.show(false); };
-    offs.push(uiStore.subscribe(touchTitle));
-    touchTitle();
+    const syncTitle = () => {
+        app.town.titleBackdrop = uiStore.getState().title;
+        if (app.town.titleBackdrop && engine.input.touch.visible) engine.input.touch.show(false);
+    };
+    offs.push(uiStore.subscribe(syncTitle));
+    syncTitle();
 
     // ---------- keys ----------
     const key = (e: KeyboardEvent) => {

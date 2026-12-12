@@ -1,0 +1,84 @@
+/* The seaside festival look: a fair on the waterfront at golden hour. Deep ink teal for every outline and word,
+   warm cream paper, tangerine for the one thing to press, seafoam and sea for the rest, marigold sunbursts.
+
+   The --fx-* colours are global so any screen can use them. The kit's own --wk-* variables are only retuned inside
+   the surfaces that have moved to this look (the main menu, the town HUD, the menus, the notices), so the kit pieces
+   inside them follow without the minigame HUDs changing. To move another surface over, add its selector to the list.
+
+   Contrast (WCAG): ink on cream 11.1:1, ink-2 on cream 6.8:1, ink-3 on cream 4.9:1, ink on tangerine 4.7:1,
+   ink on marigold 7.6:1, ink on seafoam 6.9:1. White lettering on a colour always carries the ink outline. */
+
+:root {
+    --fx-ink: #0d3b42;   --fx-ink-2: #2f5c63;   --fx-ink-3: #4a7176;
+    --fx-cream: #fff3dc; --fx-cream-2: #ffe5b8; --fx-cream-3: #f2c98a; --fx-white: #fffaf0;
+    --fx-tang: #ff7b2e;  --fx-tang-d: #d4500f;  --fx-tang-l: #ffb06b;    /* the one thing to press: Play, Resume */
+    --fx-sun: #ffc23d;   --fx-sun-d: #e98a10;   --fx-sun-l: #ffe49a;    /* sunbursts, marquee bulbs, gold */
+    --fx-foam: #4fd8b4;  --fx-foam-d: #1c9e84;  --fx-foam-l: #b3f2e0;    /* online, yes, the Locker */
+    --fx-sea: #26b0bf;   --fx-sea-d: #117986;   --fx-sea-l: #9ce3e6;    /* ordinary buttons, info */
+    --fx-coral: #ff5d6a; --fx-coral-d: #d6304a; --fx-coral-l: #ffa3a6;  /* friends, no, leave */
+    --fx-plum: #a768d9;  --fx-plum-d: #7140b0;  --fx-plum-l: #d9b5f5;   /* settings, party */
+    --fx-deep: #0b2f36;  /* the sea at dusk */
+    --fx-glow: #ffb36b;  /* the low sun */
+    --fx-shadow: rgba(6, 36, 42, 0.32);
+}
+
+#title, #hud, #menu, #socNotes, #tourBox, .wt-toasts, .wt-banners {
+    --wk-ink: var(--fx-ink); --wk-ink-2: var(--fx-ink-2); --wk-ink-3: var(--fx-ink-3);
+    --wk-paper: var(--fx-cream); --wk-paper-2: var(--fx-cream-2); --wk-paper-3: var(--fx-cream-3); --wk-white: var(--fx-white);
+    --wk-sun: var(--fx-sun);     --wk-sun-d: var(--fx-sun-d);     --wk-sun-l: var(--fx-sun-l);
+    --wk-tang: var(--fx-tang);   --wk-tang-d: var(--fx-tang-d);   --wk-tang-l: var(--fx-tang-l);
+    --wk-sky: var(--fx-sea);     --wk-sky-d: var(--fx-sea-d);     --wk-sky-l: var(--fx-sea-l);
+    --wk-leaf: var(--fx-foam);   --wk-leaf-d: var(--fx-foam-d);   --wk-leaf-l: var(--fx-foam-l);
+    --wk-berry: var(--fx-coral); --wk-berry-d: var(--fx-coral-d); --wk-berry-l: var(--fx-coral-l);
+    --wk-grape: var(--fx-plum);  --wk-grape-d: var(--fx-plum-d);  --wk-grape-l: var(--fx-plum-l);
+    --wk-plate: rgba(11, 47, 54, 0.86); --wk-plate-2: rgba(11, 47, 54, 0.6); --wk-on-plate: var(--fx-white); --wk-on-plate-2: #bfe3df;
+    /* these read --wk-ink where they're declared, so they are declared again here to pick up the teal */
+    --wk-drop: 0 6px 0 var(--fx-ink);
+    --wk-drop-lg: 0 9px 0 var(--fx-ink);
+    --wk-drop-soft: 0 16px 28px var(--fx-shadow);
+    --wk-shine: inset 0 3px 0 rgba(255, 250, 235, 0.55), inset 0 -5px 0 rgba(70, 25, 0, 0.16);
+}
+/* the few kit colours written by hand */
+:is(#title, #hud, #menu, #socNotes, #tourBox) .wk-bar { background: #0f4048; }
+:is(#title, #hud, #menu, #socNotes, #tourBox) .wk-head { background: linear-gradient(180deg, var(--fx-foam-l), var(--fx-sea) 85%); }
+:is(#title, #menu) .wk-dialog { background: rgba(8, 38, 44, 0.66); }
+:is(#title, #hud, #menu) :focus-visible { outline-color: var(--fx-ink); }
+:is(#title, #hud, #menu) .wk-btn:focus-visible { outline: 4px solid var(--fx-white); outline-offset: 3px; box-shadow: var(--wk-shine), var(--wk-drop), 0 0 0 11px var(--fx-ink); }
+
+/* ---------- a sunburst: cream rays from a point, fading out, turning very slowly ---------- */
+.fx-rays { position: absolute; pointer-events: none; aspect-ratio: 1; border-radius: 50%;
+    background: repeating-conic-gradient(from 0deg, rgba(255, 236, 196, 0.34) 0deg 7deg, transparent 7deg 15deg);
+    -webkit-mask-image: radial-gradient(closest-side, #000 18%, rgba(0, 0, 0, 0.6) 48%, transparent 100%); mask-image: radial-gradient(closest-side, #000 18%, rgba(0, 0, 0, 0.6) 48%, transparent 100%); }
+@media (prefers-reduced-motion: no-preference) { .fx-rays { animation: fx-turn 160s linear infinite; } }
+@keyframes fx-turn { to { rotate: 1turn; } }
+
+/* ---------- the ticket: the one big thing to press. A tangerine ticket with notched ends and a marigold stub ----------
+   <button class="fx-ticket"><span class="fx-ticket__body"><span class="fx-ticket__main">…</span><span class="fx-ticket__stub">…</span></span></button>
+   The outline and the lip are drop shadows of the notched shape, so they follow the notches. */
+.fx-ticket { --n: 15px; --r: 24px; position: relative; display: flex; width: 100%; margin: 0 0 12px; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto;
+    color: var(--fx-white); font: 400 1em/1 var(--wk-font-d); text-transform: uppercase; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+    filter: drop-shadow(3px 0 0 var(--fx-ink)) drop-shadow(-3px 0 0 var(--fx-ink)) drop-shadow(0 3px 0 var(--fx-ink)) drop-shadow(0 -3px 0 var(--fx-ink))
+        drop-shadow(0 9px 0 var(--fx-ink)) drop-shadow(0 14px 14px var(--fx-shadow));
+    transition: transform 140ms var(--wk-pop), filter 140ms ease-out; will-change: transform; }
+.fx-ticket__body { position: relative; flex: 1; display: flex; min-width: 0; border-radius: var(--r);
+    -webkit-mask: radial-gradient(circle var(--n) at 0 50%, #0000 97%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle var(--n) at 100% 50%, #0000 97%, #000) 100% 0 / 51% 100% no-repeat;
+    mask: radial-gradient(circle var(--n) at 0 50%, #0000 97%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle var(--n) at 100% 50%, #0000 97%, #000) 100% 0 / 51% 100% no-repeat; }
+.fx-ticket__main { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 0.2em; padding: 0.1em 0.5em 0.16em calc(var(--n) + 0.3em);
+    background: radial-gradient(120% 90% at 30% 0%, rgba(255, 236, 200, 0.55), transparent 55%), linear-gradient(180deg, var(--fx-tang-l) 0%, var(--fx-tang) 42%, var(--fx-tang) 64%, var(--fx-tang-d) 100%); }
+/* the shine along the top */
+.fx-ticket__main::before { content: ''; position: absolute; left: calc(var(--n) + 14px); right: 24%; top: 9px; height: 10px; border-radius: 99px; background: rgba(255, 250, 235, 0.5); }
+.fx-ticket__label { position: relative; letter-spacing: 0.04em; color: var(--fx-white); -webkit-text-stroke: 0.15em var(--fx-ink); paint-order: stroke fill;
+    text-shadow: 0.045em 0.07em 0 var(--fx-ink); }
+.fx-ticket__stub { position: relative; flex: none; width: clamp(66px, 20%, 108px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+    padding: 8px calc(var(--n) + 4px) 10px 12px; color: var(--fx-ink); font-size: 15px; letter-spacing: 0.12em;
+    background: linear-gradient(var(--fx-ink) 55%, transparent 0) 0 0 / 3px 13px repeat-y, linear-gradient(180deg, var(--fx-sun-l), var(--fx-sun) 50%, var(--fx-sun-d)); }
+.fx-ticket__stub small { font: 700 11px/1 var(--wk-font); letter-spacing: 0.18em; }
+.fx-ticket__stub b { font: 400 1.5em/0.9 var(--wk-font-d); letter-spacing: 0.06em; }
+.fx-ticket__stub .wk-key { margin-top: 3px; font-size: 11px; letter-spacing: 0.04em; text-transform: none; }
+.fx-ticket:hover { transform: translateY(-3px) rotate(-0.8deg); }
+.fx-ticket:active { transform: translateY(6px); filter: drop-shadow(3px 0 0 var(--fx-ink)) drop-shadow(-3px 0 0 var(--fx-ink)) drop-shadow(0 3px 0 var(--fx-ink)) drop-shadow(0 -3px 0 var(--fx-ink))
+    drop-shadow(0 2px 0 var(--fx-ink)) drop-shadow(0 4px 6px var(--fx-shadow)); }
+#root .fx-ticket:focus-visible { outline: none; }
+.fx-ticket:focus-visible .fx-ticket__body::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    box-shadow: inset 0 0 0 5px var(--fx-white), inset 0 0 0 9px var(--fx-ink); }
+@media (prefers-reduced-motion: reduce) { .fx-ticket, .fx-ticket:hover { transition: none; transform: none; } }

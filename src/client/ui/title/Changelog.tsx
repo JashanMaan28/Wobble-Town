@@ -1,7 +1,7 @@
-// What's New: every update, newest first (common/changelog.ts). On the main menu it's a panel down the right
-// side; `bare` draws only the list (inside the narrow screens' What's New dialog).
+// What's New: every update, newest first (common/changelog.ts). The main menu shows only the latest as a small stub
+// (NewsStub) that opens the whole list in a dialog; `bare` draws only the list (inside that dialog).
 
-import { Panel, Tag, cx } from '../kit';
+import { Icon, Panel, Tag, cx } from '../kit';
 import { CHANGELOG, fmtDay } from '../common/changelog';
 
 function List() {
@@ -28,5 +28,18 @@ export function Changelog({ id, className, bare }: { id?: string; className?: st
                 <List />
             </div>
         </Panel>
+    );
+}
+
+/** the latest update's date and name, torn off like a ticket stub; pressing it opens the whole list */
+export function NewsStub({ id, onOpen }: { id?: string; onOpen: () => void }) {
+    const e = CHANGELOG[0];
+    if (!e) return null;
+    return (
+        <button type="button" id={id} className="fx-news" onClick={onOpen} aria-label={`What's new: ${e.title}. Read every update`}>
+            <span className="fx-news__tag">New · {fmtDay(e.date)}</span>
+            <b className="fx-news__title">{e.title}</b>
+            <span className="fx-news__more" aria-hidden="true">Read<Icon name="caretRight" tone="flat" /></span>
+        </button>
     );
 }

@@ -14,6 +14,7 @@ import type { SeatLike } from '../engine/character';
 import type { World } from '../engine/world';
 import { COAST, ISLAND_BOX, PLAZA, RING, SPAWN_AT, SPOTS } from './layout';
 import { Kit } from './kit';
+import { BUNTING, Festival } from './festival';
 import { VehicleParts } from './vehicles/models';
 import { townMaterial, townPiece, townSet, whenTownModels, type TownFile } from './models';
 
@@ -574,6 +575,79 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         lamp(CX + Math.cos(a) * (RING.plaza + 1), CZ + Math.sin(a) * (RING.plaza + 1));
         lamp(CX + Math.cos(a) * (RING.walk - 3), CZ + Math.sin(a) * (RING.walk - 3));
     }
+    const fest = new Festival(c, M.lamp);
+    // ---------- the seaside festival on the plaza (festival.ts, festival.glb) ----------
+    // Garland posts stand just inside the lawn along both edges of all four paths, with bunting and festoon bulbs
+    // slung between them, so from the spawn pad two strings of flags run either side of you down to the fountain.
+    // Every string hangs over the lawn, never the paving. Then: a stone kerb on each lawn edge with a strip of
+    // flowers behind it, barrel planters where each path meets the bench ring and on the diagonals, a band of
+    // festival tiles round the fountain, and swallowtail banners on the plaza's lamps. Its randomness has its own
+    // seed, so the rest of the town comes out as it always did.
+    {
+        let seed = 0x5eaf00d;
+        const frnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+        const at = (t: number, r: number) => [CX + Math.cos(t) * r, CZ - Math.sin(t) * r] as const;
+        const EDGE = 0.2, POST_IN = 1.3, POSTS = [37.5, 50, 62.5, 74.5];
+        const kerb: THREE.Matrix4[] = [], d = new THREE.Object3D();
+        let colour = 0;
+        for (let q = 0; q < 4; q++) for (const s of [-1, 1]) {
+            const A = q * Math.PI / 2, te = A + s * EDGE;
+            // the kerb along the lawn's edge, between the inner and outer hedges
+            const [kx, kz] = at(te, 55.4);
+            d.position.set(kx, 0.2, kz); d.rotation.set(0, te, 0); d.scale.set(38.6, 0.44, 0.7); d.updateMatrix();
+            kerb.push(d.matrix.clone());
+            // the posts, their lantern arms reaching toward the path, and the strings between them
+            const yaw = Math.atan2(-s * Math.cos(A), s * Math.sin(A));
+            const tops: [number, number][] = [];
+            for (const r of POSTS) {
+                const [x, z] = at(A + s * (EDGE + POST_IN / r), r);
+                solid(x - 0.45, 0, z - 0.45, x + 0.45, 8.6, z + 0.45, null);
+                fest.post(x, z, yaw, 0.25);
+                tops.push([x, z]);
+            }
+            for (let i = 0; i + 1 < tops.length; i++) {
+                const [ax, az] = tops[i]!, [bx, bz] = tops[i + 1]!, y = 0.25 + Festival.TIE_Y;
+                fest.string(ax, y, az, bx, y, bz, 1.05, colour); colour += 2;
+            }
+            // flowers behind the kerb, between the posts
+            for (let r = 39.5; r < 73; r += 2.6 + frnd() * 0.8) {
+                if (POSTS.some((p) => Math.abs(p - r) < 1.6)) continue;
+                const [x, z] = at(A + s * (EDGE + 2.5 / r), r);
+                kit.bush(x, z, 0.5 + frnd() * 0.15, frnd() < 0.85 ? BUNTING[Math.floor(frnd() * 5)]! : null, frnd, 0.25);
+            }
+        }
+        {
+            const im = c.addMesh(new THREE.InstancedMesh(lib.own(new THREE.BoxGeometry(1, 1, 1)), plainMat('#efe2cc', { roughness: 0.8 }), kerb.length));
+            kerb.forEach((m, i) => im.setMatrixAt(i, m));
+            im.castShadow = false; im.receiveShadow = true; im.computeBoundingSphere();
+        }
+        // barrel planters full of flowers: a pair where each path meets the bench ring, one on each diagonal
+        const planter = (x: number, z: number, s: number) => {
+            solid(x - 1.1 * s, 0, z - 1.1 * s, x + 1.1 * s, 1.45 * s, z + 1.1 * s, null);
+            fest.planter(x, z, frnd() * 6.28, s);
+            const top = 1.22 * s;
+            kit.bush(x, z, 0.72 * s, BUNTING[Math.floor(frnd() * 5)]!, frnd, top);
+            for (let k = 0; k < 2; k++) { const a = frnd() * 6.28; kit.bush(x + Math.cos(a) * 0.45 * s, z + Math.sin(a) * 0.45 * s, 0.45 * s, BUNTING[Math.floor(frnd() * 5)]!, frnd, top); }
+        };
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) for (const s of [-1, 1]) planter(CX + dx * 30.5 + dz * s * 9.2, CZ + dz * 30.5 + dx * s * 9.2, 1);
+        for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + k * Math.PI / 2; planter(CX + Math.cos(a) * 27, CZ + Math.sin(a) * 27, 1.25); }
+        // a band of festival tiles round the fountain, edged in ink
+        {
+            const g = new THREE.RingGeometry(17.4, 18.8, 120, 1).toNonIndexed();
+            const tiles = ['#ff8a2b', '#f5e4c8', '#2f8fa0', '#f5e4c8', '#5fd3b0', '#f5e4c8', '#ffd23f', '#f5e4c8'].map((h) => new THREE.Color(h));
+            const n = g.getAttribute('position').count, col = new Float32Array(n * 3);
+            for (let v = 0; v < n; v++) { const k = tiles[Math.floor(v / 6) % tiles.length]!; col.set([k.r, k.g, k.b], v * 3); }
+            g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+            flat(g, plainMat('#ffffff', { vertexColors: true, roughness: 0.6 }), 0.09, true, CX, CZ);
+            for (const r of [17.4, 18.8]) flat(new THREE.RingGeometry(r - 0.14, r + 0.14, 120, 1), plainMat('#13586a', { roughness: 0.5 }), 0.1, true, CX, CZ);
+        }
+        // swallowtail banners on the plaza's lamps, flying round the ring so you see their faces from the fountain
+        const flags = ['#ff8a2b', '#13586a', '#ff5a6e', '#2f8fa0'];
+        for (let i = 0; i < 12; i++) {
+            const a = (i / 12 + 1 / 48) * Math.PI * 2;
+            fest.banner(CX + Math.cos(a) * (RING.plaza + 1), CZ + Math.sin(a) * (RING.plaza + 1), Math.atan2(-Math.cos(a), -Math.sin(a)), flags[i % flags.length]!);
+        }
+    }
     // the fountain: a carved basin, two scalloped bowls with gold trim and water falling from each (fountain.glb);
     // simple cylinders stand in until the model has loaded
     {
@@ -585,7 +659,12 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         cyl(10.2, 10.8, 1.8, stone, 0.9); cyl(9.4, 9.4, 1.3, water, 1.0, 32); cyl(11.4, 11.4, 0.3, cmat('#c9b6a6'), 0.15, 32);
         cyl(1.2, 1.6, 6, stone, 3.8); cyl(4.4, 1.6, 1.2, stone, 6.6); cyl(3.8, 3.8, 0.5, water, 7.0);
         cyl(0.7, 0.9, 3, stone, 8.6); cyl(2.4, 0.9, 0.8, stone, 10.2); cyl(1.9, 1.9, 0.3, water, 10.6);
-        solid(CX - 9, 0, CZ - 9, CX + 9, 2.1, CZ + 9, null);
+        const rimRadius = 11.35;
+        for (let band = 0; band < 9; band++) {
+            const halfWidth = rimRadius * Math.cos((band + 0.25) * Math.PI / 18);
+            const halfDepth = rimRadius * Math.sin((band + 0.75) * Math.PI / 18);
+            solid(CX - halfWidth, 0, CZ - halfDepth, CX + halfWidth, 2.1, CZ + halfDepth, null);
+        }
         solid(CX - 1.6, 0, CZ - 1.6, CX + 1.6, 12, CZ + 1.6, null);
         hero('fountain', CX, 0, CZ, 0, simple);
         // falling water: open curtains from each bowl's lip and a jet from the crown, the streaks running down
@@ -900,6 +979,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         }
     });
     kit.flush();
+    fest.flush();
     void root;
     return layout;
 }
