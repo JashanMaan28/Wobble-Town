@@ -13,6 +13,7 @@ import { bindDaily } from './state/daily';
 import { openLobby } from './state/game';
 import { AVATAR_KEY, parseAvatar, profileStore, setProfileAvatar } from './state/profile';
 import { bindCredits, reloadCredits } from './state/credits';
+import { bindRng } from './state/rng';
 import { addCasino } from './town/casino';
 import { stripUnowned } from '../shared/shop';
 
@@ -50,6 +51,9 @@ export function createApp(canvas: HTMLCanvasElement, opts: { touchRoot?: HTMLEle
         signedIn: () => !!net.accounts.current && !!net.accounts.token,
         wobuxChanged: () => { const a = net.accounts as { refresh?: () => Promise<void> }; void a.refresh?.(); },
     });
+    // Wobble RNG: the server rolls; potions cost Wobux, and a drop is a new shop item (both are on the account)
+    const refreshAccount = () => { const a = net.accounts as { refresh?: () => Promise<void> }; void a.refresh?.(); };
+    bindRng(net, { wobuxChanged: refreshAccount, ownedChanged: refreshAccount });
 
     // shop items I own: the account's list (guests own none). The server strips the rest from what others see too.
     const owned = (): readonly string[] => (net.accounts.token ? net.accounts.current?.owned ?? [] : []);

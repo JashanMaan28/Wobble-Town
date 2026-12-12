@@ -104,13 +104,13 @@ export const DEFAULT_AVATAR: AvatarConfig = {
     faceAcc: 'none', neck: 'none', shoulder: 'none', accColor: '#e74c3c', pkg: 'none',
 };
 
-/** hats that stick up high (the name tag goes a little higher) */
 /** hats that cover the whole head (hoods, full helmets): the hair is hidden under them instead of lifting them */
 export const HOOD_HATS: ReadonlySet<string> = new Set(['dreadcowl', 'frostcowl', 'embercowl', 'voidcowl', 'goldcowl',
     'valorhelm', 'stormhelm', 'sunhelm', 'nighthelm', 'greathelm', 'kabuto', 'spacehelm', 'sharkhat']);
+/** hats that stick up high (the name tag goes a little higher) */
 export const TALL_HATS: readonly Hat[] = ['tophat', 'witch', 'halo', 'bunny', 'horns', 'sprout', 'crown',
     'dreadcowl', 'frostcowl', 'embercowl', 'voidcowl', 'goldcowl', 'valorhelm', 'stormhelm', 'sunhelm', 'nighthelm', 'emperor', 'starcrown', 'icecrown', 'flamecrown',
-    'cone', 'chef', 'party', 'wizard', 'antlers', 'sharkhat', 'viking', 'kabuto', 'propeller'];
+    'cone', 'chef', 'party', 'wizard', 'antlers', 'sharkhat', 'viking', 'kabuto', 'propeller', 'rng_halo', 'rng_crown'];
 
 /** how far a hat is lifted to sit on top of a big hairdo (measured from the models: how far each sticks up past the usual) */
 export const HAIR_LIFT: Partial<Record<Hair, number>> = { afro: 0.5, spiky: 0.3, buns: 0.22, messybun: 0.22, fluffy: 0.2, curly: 0.1, sidepart: 0.05, swoop: 0.05 };

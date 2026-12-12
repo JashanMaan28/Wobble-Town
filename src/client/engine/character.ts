@@ -48,8 +48,8 @@ export class Character {
     cfg: AvatarConfig;
     av: AvatarMesh;
     tag: THREE.Sprite | null = null;
-    /** the tag's height over the feet when standing; it drops with the body when sitting or driving */
-    private tagY = 7.2;
+    /** the tag's height over the feet when standing (higher under a tall hat); it drops with the body when sitting or driving */
+    tagY = 7.2;
     bubble: THREE.Sprite | null = null;
     bubbleT = 0;
     name: string;

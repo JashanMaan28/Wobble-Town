@@ -10,6 +10,7 @@
 //   town.spawnCar(color)       a car of your own in front of you; town.vehicles has the rest
 //   town.tv                    Wobble TV at the back of the Bluff Café (tv/)
 //   town.trial                 the Festival Dash, an optional footrace round the plaza from its arch (trial/)
+//   town.rng                   Wobble RNG: the Lucky Shrine and everyone's auras (rng/)
 
 import { phoneStore } from '../state/phone';
 import * as THREE from 'three';
@@ -44,6 +45,7 @@ import { Remotes, type LocalState, type RemoteHost } from './remotes';
 import { CAR_COLORS, Vehicles } from './vehicles';
 import { WobbleTv } from './tv';
 import { FestivalTrial } from './trial/trial';
+import { RngTown } from './rng/rngtown';
 import { TownAudio } from './audio/soundscape';
 import { deviceMix } from '../engine/audio-mix';
 
@@ -107,6 +109,7 @@ export class TownScene implements Scene {
     readonly tv: WobbleTv;
     /** the Festival Dash: its arch, its guidance and the run you're on */
     readonly trial: FestivalTrial;
+    readonly rng: RngTown;
     readonly lib = new MaterialLib();
     /** the player */
     me!: Character;
@@ -208,6 +211,8 @@ export class TownScene implements Scene {
             addInteractable: (i) => this.addInteractable(i),
         });
         this.builders.push((c) => this.trial.buildTown(c));
+        this.rng = new RngTown({ root: this.scene, camera: this.camera, me: () => this.me, remotes: this.remotes, engine: () => this.engine, rig: this.rig, busy: () => !!this.takeover });
+        this.builders.push((c) => this.rng.buildTown(c));
     }
 
     // ---------- seams ----------
@@ -233,8 +238,8 @@ export class TownScene implements Scene {
     }
 
     attachNet(net: NetClient): Off {
-        const a = this.remotes.attach(net), b = this.vehicles.attach(net);
-        return () => { b(); a(); };
+        const a = this.remotes.attach(net), b = this.vehicles.attach(net), c = this.rng.attach(net);
+        return () => { c(); b(); a(); };
     }
 
     /** out of any car or plane, off any seat, emote cleared: call before a minigame takes you out of the town */
@@ -639,6 +644,7 @@ export class TownScene implements Scene {
         this.culler.update(this.camera, this.feet, dt);
         this.fx.update(dt);
         this.trial.frame(dt);
+        this.rng.frame(t, dt);
         // the TV runs only while it's near and on screen
         this.tv.frame(dt);
         this.hear(dt);
@@ -801,6 +807,7 @@ export class TownScene implements Scene {
         this.vehicles.dispose();
         this.tv.dispose();
         this.trial.dispose();
+        this.rng.dispose();
         this.audio.stop();
         this.me?.dispose();
         this.fx.dispose();

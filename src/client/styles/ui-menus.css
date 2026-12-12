@@ -562,6 +562,8 @@
 .item__tick .wk-ico { width: 15px; height: 15px; fill: currentColor; }
 .item__price { display: inline-flex; align-items: center; gap: 3px; font: 700 12px/1 var(--wk-font); color: var(--ag-gold-l); }
 .item__price .wbx-ico { width: 15px; height: 15px; }
+/* a Wobble RNG drop: never sold, so it says where it comes from instead (in the RNG's rainbow) */
+.item__price--rng { color: transparent; background: linear-gradient(90deg, #ff6b6b, #ffd93d, #6bff95, #4dd8ff, #b77cff); -webkit-background-clip: text; background-clip: text; }
 .item__owned { font: 700 11px/1 var(--wk-font); letter-spacing: 0.2px; color: var(--ag-mint); }
 .item__lock { position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; background: rgba(10, 12, 34, 0.78); border-radius: 50%; }
 .item__lock .wk-ico { width: 12px; height: 12px; color: #fff; fill: currentColor; }
@@ -574,6 +576,7 @@
     background: rgba(15, 18, 41, 0.9); border: 1px solid var(--ag-line); border-radius: 16px; box-shadow: 0 16px 30px -16px rgba(0, 0, 0, 0.8); }
 .edbuy__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; }
 .edbuy__name { flex: 1 1 auto; min-width: 8em; font: 500 14px/1.25 var(--wk-font); }
+.edbuy__rng { font: 600 13px/1.25 var(--wk-font); opacity: 0.85; }
 .edbuy__gem { width: 16px; height: 16px; margin-right: 4px; vertical-align: -3px; }
 .edbuy__err { margin: 0; font-size: 13px; color: var(--ag-melon-l); }
 .edbuy__ok { margin: 0; font: 700 14px/1.2 var(--wk-font); color: var(--ag-mint); }
