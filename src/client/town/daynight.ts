@@ -70,6 +70,25 @@ export function keyDir(min: number, out: THREE.Vector3): THREE.Vector3 {
     return out.set(hx / hl * Math.cos(e), Math.sin(e), hz / hl * Math.cos(e));
 }
 
+/**
+ * Where to centre the sun's shadow so the shadow map's texels stay put on the ground: `focus` moved (across the
+ * light, not along it) onto the nearest whole texel of the shadow camera's grid. Centred on the player as is, the
+ * grid slid with every step and the stair-stepped edge of every shadow crawled as you walked.
+ */
+export function snapToTexels(focus: THREE.Vector3, kd: THREE.Vector3, shadow: THREE.LightShadow, out: THREE.Vector3, ax = new THREE.Vector3(), ay = new THREE.Vector3()): THREE.Vector3 {
+    const cam = shadow.camera as THREE.OrthographicCamera, size = shadow.mapSize.x;
+    out.copy(focus);
+    if (!(size > 0) || !(cam.right > cam.left)) return out;
+    const texel = (cam.right - cam.left) / size;
+    // the shadow camera's own axes: it looks from the sun at its target with +y up (Matrix4.lookAt: x = up × z, y = z × x)
+    ax.set(0, 1, 0).cross(kd);
+    if (ax.lengthSq() < 1e-8) return out;
+    ax.normalize();
+    ay.copy(kd).cross(ax).normalize();
+    const u = focus.dot(ax), v = focus.dot(ay);
+    return out.addScaledVector(ax, Math.round(u / texel) * texel - u).addScaledVector(ay, Math.round(v / texel) * texel - v);
+}
+
 export interface DayLights {
     sky: Sky;
     fog: THREE.Fog;
@@ -99,6 +118,9 @@ export class DayNight {
     private bot = new THREE.Color();
     private sd = new THREE.Vector3();
     private kd = new THREE.Vector3();
+    private snapped = new THREE.Vector3();
+    private ax = new THREE.Vector3();
+    private ay = new THREE.Vector3();
 
     constructor(private L: DayLights) { L.sky.sun.material.color.copy(DISC.day).multiplyScalar(2.2); }
 
@@ -144,8 +166,9 @@ export class DayNight {
 
         // the key light: cream sun, tangerine at golden hour, coral at sunset, then seafoam moonlight
         const kd = keyDir(this.clockMin, this.kd);
-        L.sun.position.set(focus.x + kd.x * 150, focus.y + kd.y * 150, focus.z + kd.z * 150);
-        L.sun.target.position.copy(focus);
+        const at = snapToTexels(focus, kd, L.sun.shadow, this.snapped, this.ax, this.ay);
+        L.sun.position.set(at.x + kd.x * 150, at.y + kd.y * 150, at.z + kd.z * 150);
+        L.sun.target.position.copy(at);
         L.sun.intensity = 2.85 * k.sun * (1 - 0.1 * k.gold) + 0.85 * k.moon;
         if (el > -0.08) L.sun.color.copy(KEY.day).lerp(KEY.gold, k.gold).lerp(KEY.set, k.set * 0.8);
         else L.sun.color.copy(KEY.moon);

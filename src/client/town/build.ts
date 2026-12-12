@@ -12,10 +12,12 @@ import { pick, type Rng } from '../engine/math';
 import { canvasTex, makeTownTextures, signTex, type TownTextures } from '../engine/textures';
 import type { SeatLike } from '../engine/character';
 import type { World } from '../engine/world';
-import { COAST, ISLAND_BOX, PLAZA, RING, SPAWN_AT, SPOTS } from './layout';
-import { Kit } from './kit';
+import { ISLAND_BOX, PLAZA, RING, SPAWN_AT, SPOTS } from './layout';
+import { EDGE, bandReach, edgeWall, islandCoast } from './coast';
+import { Kit, benchLayout, lampBoxes } from './kit';
 import { BUNTING, Festival } from './festival';
 import { VehicleParts } from './vehicles/models';
+import { addParkedCarSolids } from './vehicles/carCollision';
 import { townMaterial, townPiece, townSet, whenTownModels, type TownFile } from './models';
 import { Storefronts, storefrontWindows } from './storefronts';
 
@@ -159,19 +161,6 @@ const HALL_SLOTS: readonly number[] = [3, 4];
 
 export const SPAWN = new THREE.Vector3(SPAWN_AT.x, SPAWN_AT.y, SPAWN_AT.z);
 
-/** the coast as a closed, evenly spaced line of points (with the outward normal at each) */
-function coastLine(n: number): { x: number; z: number; nx: number; nz: number }[] {
-    const curve = new THREE.CatmullRomCurve3(COAST.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
-    const P = curve.getSpacedPoints(n).slice(0, n);
-    return P.map((p, i) => {
-        const a = P[(i + n - 1) % n]!, b = P[(i + 1) % n]!;
-        let nx = b.z - a.z, nz = -(b.x - a.x);
-        const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
-        if (nx * (p.x - ISLAND_BOX.cx) + nz * (p.z - ISLAND_BOX.cz) < 0) { nx = -nx; nz = -nz; }
-        return { x: p.x, z: p.z, nx, nz };
-    });
-}
-
 function inside(poly: readonly { x: number; z: number }[], x: number, z: number): boolean {
     let r = false;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -279,23 +268,27 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     });
 
     // ---------- the island, its cliffs and the sea ----------
-    // The grass sits a little below y = 0 (where you walk) and everything flat on it is layered well clear of the
-    // next thing down, so nothing flickers through anything else from far away.
-    const GRASS_Y = -0.15, SEA_Y = -6;
-    const coast = coastLine(480);
+    // The grass is at the height you stand at (a hair under y = 0, so shoes meet it). Rather than sitting lower, it
+    // is pushed back in the depth test, so every path, kerb and paving layer on it wins wherever they overlap, near
+    // or far, at any camera angle.
+    const GRASS_Y = -0.02, SEA_Y = -6;
+    const coast = islandCoast();
     const kit = new Kit(c, M.lamp);
     {
         const shape = new THREE.Shape(coast.map((p) => new THREE.Vector2(p.x, -p.z)));
         const gTex = lib.own(c.tex.grass.clone()); gTex.needsUpdate = true; gTex.wrapS = gTex.wrapT = THREE.RepeatWrapping; gTex.repeat.set(1 / 80, 1 / 80);
-        flat(new THREE.ShapeGeometry(shape, 1), lib.own(new THREE.MeshStandardMaterial({ map: gTex, color: '#c0d99c', roughness: 0.95 })), GRASS_Y);
-        // the cliffs: rows of jagged rock bands going down to the sea, in layers of brown
-        const n = coast.length, rows = [[0, 0.3], [-2.6, 1.0], [-5.4, 1.8], [SEA_Y - 3 - GRASS_Y, 2.6]] as const;
+        const grassM = lib.own(new THREE.MeshStandardMaterial({ map: gTex, color: '#c0d99c', roughness: 0.95 }));
+        flat(new THREE.ShapeGeometry(shape, 1), grassM, GRASS_Y);
+        grassM.polygonOffset = true; grassM.polygonOffsetFactor = 1; grassM.polygonOffsetUnits = 6;
+        // the cliffs: rows of jagged rock bands going down to the sea, in layers of brown. The top row is the grass's
+        // own edge (no jag), so there's no crack between the grass and the cliff to see the sea through.
+        const n = coast.length, rows = [[0, 0], [-2.6, 1.0], [-5.4, 1.8], [SEA_Y - 3 - GRASS_Y, 2.6]] as const;
         const jag = coast.map(() => rows.map(() => (rnd() - 0.5) * 1.6));
         const bands = ['#6a9b3f', '#c69d6e', '#a97f58', '#8a6447'].map((h) => new THREE.Color(h));
         const pos: number[] = [], col: number[] = [];
         for (let i = 0; i < n; i++) {
             const j = (i + 1) % n, a = coast[i]!, b = coast[j]!;
-            const v = (p: typeof a, k: number, r: number) => { const [dy, out] = rows[r]!; const o = out + Math.max(0, jag[k]![r]!); return [p.x + p.nx * o, GRASS_Y + dy + (r ? jag[k]![r]! * 0.4 : 0), p.z + p.nz * o]; };
+            const v = (p: typeof a, k: number, r: number) => { const [dy, out] = rows[r]!; const o = r ? out + Math.max(0, jag[k]![r]!) : 0; return [p.x + p.nx * o, GRASS_Y + dy + (r ? jag[k]![r]! * 0.4 : 0), p.z + p.nz * o]; };
             for (let r = 0; r < rows.length - 1; r++) {
                 const A = v(a, i, r), B = v(b, j, r), C = v(a, i, r + 1), D = v(b, j, r + 1);
                 pos.push(...A, ...C, ...B, ...B, ...C, ...D);
@@ -315,28 +308,37 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         ripples.repeat.set(90, 90); ripples.anisotropy = 8;
         const sea = flat(new THREE.PlaneGeometry(6000, 6000), plainMat('#1385c9', { roughness: 0.16, metalness: 0, normalMap: ripples, normalScale: new THREE.Vector2(0.22, 0.22) }), SEA_Y, false);
         sea.onBeforeRender = () => { const k = performance.now() / 1000; ripples.offset.set(k * 0.011 % 1, k * 0.007 % 1); };
-        // a band round the coast from o0 to o1 out, fading from alpha a0 at its inner edge to a1 at its outer one
+        // a band round the coast from o0 to at most o1 out (less where the coast bends in, so it never folds over
+        // itself), fading from alpha a0 at its inner edge to a1 at its outer one
         const ring = (o0: number, o1: number, a0 = 1, a1 = 1) => {
-            const p2: number[] = [], col: number[] = [];
+            const p2: number[] = [], col: number[] = [], reach = bandReach(coast, o1);
             for (let i = 0; i < n; i++) {
-                const a = coast[i]!, b = coast[(i + 1) % n]!;
-                const A = [a.x + a.nx * o0, 0, a.z + a.nz * o0], B = [b.x + b.nx * o0, 0, b.z + b.nz * o0], C = [a.x + a.nx * o1, 0, a.z + a.nz * o1], D = [b.x + b.nx * o1, 0, b.z + b.nz * o1];
+                const j = (i + 1) % n, a = coast[i]!, b = coast[j]!, ra = reach[i]!, rb = reach[j]!;
+                const A = [a.x + a.nx * o0, 0, a.z + a.nz * o0], B = [b.x + b.nx * o0, 0, b.z + b.nz * o0], C = [a.x + a.nx * ra, 0, a.z + a.nz * ra], D = [b.x + b.nx * rb, 0, b.z + b.nz * rb];
                 p2.push(...A, ...B, ...C, ...C, ...B, ...D);
                 for (const k of [a0, a0, a1, a1, a0, a1]) col.push(1, 1, 1, k);
             }
             const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p2, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.computeVertexNormals();
             return lib.own(g);
         };
-        const shallow = c.addMesh(new THREE.Mesh(ring(2, 42, 0.85, 0), plainMat('#58d6e8', { transparent: true, vertexColors: true, roughness: 0.2, side: THREE.DoubleSide, depthWrite: false })));
-        shallow.position.y = SEA_Y + 0.05;
-        const foam = c.addMesh(new THREE.Mesh(ring(1.5, 7, 0.9, 0), plainMat('#ffffff', { transparent: true, vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, depthWrite: false })));
-        foam.position.y = SEA_Y + 0.1;
+        // The shallows and the foam lie just over the sea. A few cm apart was too close for the depth buffer seen from
+        // high up (jagged stripes of sea through the shallows), so each is lifted clear and also biased a set number of
+        // depth steps toward the camera: that margin is the same at any distance, so they never fight the sea.
+        const wash = (color: string, rough: number, lift: number, units: number, order: number, g: THREE.BufferGeometry) => {
+            const m = c.addMesh(new THREE.Mesh(g, plainMat(color, { transparent: true, vertexColors: true, roughness: rough, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetUnits: units })));
+            m.position.y = SEA_Y + lift; m.renderOrder = order; m.receiveShadow = false;
+            m.matrixAutoUpdate = false; m.updateMatrix();
+            return m;
+        };
+        wash('#58d6e8', 0.2, 0.15, -8, 1, ring(2, 42, 0.85, 0));
+        wash('#ffffff', 0.6, 0.3, -12, 2, ring(1.5, 7, 0.9, 0));
         for (let i = 0; i < 90; i++) {
             const p = coast[(i * 53 + ((rnd() * 7) | 0)) % n]!, out = 4 + rnd() * 18, s = 2 + rnd() * 5;
             kit.rock(p.x + p.nx * out, SEA_Y + s * 0.2, p.z + p.nz * out, s, rnd);
         }
-        // you can't walk off the island: a ring of invisible boxes just past the edge (the plane flies over them)
-        for (const p of coast) { const x = p.x + p.nx * 3.6, z = p.z + p.nz * 3.6; solid(x - 3.6, 0, z - 3.6, x + 3.6, 30, z + 3.6, null, { cam: false, tag: 'edge' }); }
+        // you can't walk off the island: an unbroken wall of invisible boxes hugging the coast, from under the sea to
+        // well over your head (fliers go over it; the plane ignores the 'edge' tag). See edgeWall in coast.ts.
+        for (const b of edgeWall(coast)) solid(b.x0, EDGE.y0, b.z0, b.x1, EDGE.y1, b.z1, null, { cam: false, tag: 'edge' });
     }
 
     // ---------- the shop row (north) ----------
@@ -459,13 +461,16 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     solid(236, 0, -24, 262, 0.5, -20, pink);   // on past the casino's corner to the paint pavilion
     deco(-127.9, 0, 13.6, 235.9, 0.62, 14.2, M.curb);
     const bench = (x: number, z: number, yaw: number, y = 0) => {
-        // yaw = which way you face when sitting (0 = +z)
-        const ax = Math.abs(Math.cos(yaw)) > 0.5, hw = ax ? 3 : 1.1, hd = ax ? 1.1 : 3;
-        solid(x - hw, y, z - hd, x + hw, y + 1.6, z + hd, null);
+        // yaw = which way you face when sitting (0 = +z); the back is behind you. The seat point sits you back against
+        // the backrest with your thighs on the slats, and the boxes (the seat, and the backrest strip as tall as the
+        // iron ends) follow the bench at any angle: see benchLayout in kit.ts
+        const b = benchLayout(x, z, yaw, y);
+        for (const k of b.boxes) solid(k.x0, k.y0, k.z0, k.x1, k.y1, k.z1, null, k.cam === false ? { cam: false } : undefined);
         kit.bench(x, z, yaw, y);
-        c.addSeat(x, y + 1.6, z, yaw, 'Bench');
+        c.addSeat(b.seat.x, b.seat.y, b.seat.z, yaw, 'Bench');
     };
-    const lamp = (x: number, z: number, y = 0) => { solid(x - 0.4, y, z - 0.4, x + 0.4, y + 9, z + 0.4, null); kit.lampPost(x, z, y); };
+    // (the flared base is a box you can't step onto, then the thin post up to the lantern)
+    const lamp = (x: number, z: number, y = 0) => { for (const k of lampBoxes(x, z, y)) solid(k.x0, k.y0, k.z0, k.x1, k.y1, k.z1, null); kit.lampPost(x, z, y); };
     const umbrella = (x: number, z: number, y = 0, col = '#e53935') => { solid(x - 1.6, y, z - 1.6, x + 1.6, y + 3, z + 1.6, null); kit.umbrella(x, z, y, col); };
     const tree = (x: number, z: number, s: number, kind: 'round' | 'pine' | 'cherry' = 'round', y = 0) => {
         solid(x - 0.6 * s, y, z - 0.6 * s, x + 0.6 * s, y + 7 * s, z + 0.6 * s, null);
@@ -686,7 +691,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
             car.root.position.set(x, 0, bz); car.root.rotation.y = sz < 0 ? Math.PI : 0;
             for (const m of car.casters) m.castShadow = true;
             c.addMesh(car.root);
-            solid(x - 3.1, 0, bz - 6.3, x + 3.1, 4, bz + 6.3, null);
+            addParkedCarSolids(solid, x, 0, bz, car.root.rotation.y);
         }
     }
 
@@ -731,7 +736,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
     for (let z = 84; z < 236; z += 7) {
         const h = 9 + rnd() * 10, x0 = -206 + rnd() * 3;
         solid(x0, 0, z, -188, h, z + 7.4, M.rock);
-        deco(x0 - 0.3, h, z - 0.2, -187.7, h + 0.8, z + 7.6, grassTop);
+        solid(x0 - 0.3, h, z - 0.2, -187.7, h + 0.8, z + 7.6, grassTop);
         if (rnd() < 0.5) tree(x0 + 6, z + 3.7, 0.7, 'cherry', h + 0.8);
     }
 
@@ -748,7 +753,8 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2 + rnd() * 0.3; kit.rock(px + Math.cos(a) * 17.5, 0.5, pz + Math.sin(a) * 17.5, 1.2 + rnd() * 1.4, rnd); }
         solid(-206, 0, 40, -186, 22, 80, M.rock);
         solid(-200, 22, 46, -188, 26, 74, M.rock);
-        deco(-206.3, 22, 39.7, -185.7, 22.8, 80.3, grassTop); deco(-200.3, 26, 45.7, -187.7, 26.8, 74.3, grassTop);
+        solid(-206.3, 22, 39.7, -185.7, 22.8, 80.3, grassTop);
+        solid(-200.3, 26, 45.7, -187.7, 26.8, 74.3, grassTop);
         deco(-186.4, 0.2, 54, -185.6, 22, 66, cmat('#bfe8ff', { opacity: 0.85, rough: 0.1, emissive: '#7fd4ff', ei: 0.2, noShadow: true }));
         deco(-187, 0.12, 52, -180, 0.6, 68, cmat('#ffffff', { noShadow: true }));
         tree(-196, 34, 0.9, 'cherry'); tree(-178, 84, 0.8, 'cherry');
@@ -765,6 +771,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         const { x: ax, z: az } = SPOTS.kart;
         deco(ax - 1.6, 0, az - 6.5, ax + 1.6, 0.16, az + 6.5, M.checker);
         for (const dz of [-10, 10]) solid(ax - 1, 0, az + dz - 1, ax + 1, 13, az + dz + 1, cmat('#ff4b2b'));
+        solid(ax - 1.3, 13, az - 11, ax + 1.3, 15.6, az + 11, null);
         for (let k = 0; k < 10; k++) deco(ax - 1.3, 13, az - 11 + k * 2.2, ax + 1.3, 15.6, az - 8.8 + k * 2.2, k % 2 ? M.white : M.black);
         const t = signTex('WOBBLE KART', 'PRESS E TO RACE', '#ff4b2b');
         c.addSign(ax - 1.35, 14.3, az, 18, 2, t, -Math.PI / 2); c.addSign(ax + 1.35, 14.3, az, 18, 2, t, Math.PI / 2);
@@ -782,8 +789,8 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         deco(gx - 7, 10, gz + 8.9, gx + 7, 13, gz + 9, cmat('#e53935'));
         for (const [i, col] of [[-1, '#ff4b2b'], [0, '#3d8bff'], [1, '#ffd23f']] as const) {
             const kx = gx + i * 8;
-            deco(kx - 1.6, 0.6, gz - 3, kx + 1.6, 1.6, gz + 2, cmat(col));
-            deco(kx - 0.8, 1.6, gz - 1.2, kx + 0.8, 2.4, gz + 0.6, cmat('#222326'));
+            solid(kx - 1.6, 0.6, gz - 3, kx + 1.6, 1.6, gz + 2, cmat(col));
+            solid(kx - 0.8, 1.6, gz - 1.2, kx + 0.8, 2.4, gz + 0.6, cmat('#222326'));
             for (const [wx, wz] of [[-1.9, -2.2], [1.9, -2.2], [-1.9, 1.2], [1.9, 1.2]] as const) deco(kx + wx - 0.4, 0, gz + wz - 0.6, kx + wx + 0.4, 1.2, gz + wz + 0.6, M.black);
         }
         for (const [x, z, col] of [[-56, 262, '#ff4b2b'], [-222, 300, '#ffd23f'], [-205, 362, '#3d8bff'], [-78, 330, '#ff4b2b'], [-130, 300, '#7cff6b'], [-170, 262, '#ffd23f']] as const) kit.flag(x, z, col);
@@ -843,8 +850,8 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         for (const [a, b, cc, d] of [[fx0, fz0, fx1, fz0 + 0.4], [fx0, fz1 - 0.4, fx1, fz1], [fx0, fz0 + 0.4, fx0 + 0.4, fz1 - 0.4], [fx1 - 0.4, fz0 + 0.4, fx1, fz1 - 0.4], [fcx - 0.2, fz0 + 0.4, fcx + 0.2, fz1 - 0.4]] as const) deco(a, 0.06, b, cc, 0.1, d, M.white);
         for (const [gx, s] of [[fx0, -1], [fx1, 1]] as const) {
             for (const dz of [-5, 5]) solid(gx - 0.25, 0, fcz + dz - 0.25, gx + 0.25, 4.5, fcz + dz + 0.25, M.white);
-            deco(gx - 0.25, 4.3, fcz - 4.75, gx + 0.25, 4.8, fcz + 4.75, M.white);
-            deco(gx + s * 2.2 - 0.1, 0.06, fcz - 5, gx + s * 2.2 + 0.1, 4.3, fcz + 5, cmat('#e8eef5', { opacity: 0.5 }));
+            solid(gx - 0.25, 4.3, fcz - 4.75, gx + 0.25, 4.8, fcz + 4.75, M.white);
+            solid(gx + s * 2.2 - 0.1, 0.06, fcz - 5, gx + s * 2.2 + 0.1, 4.3, fcz + 5, cmat('#e8eef5', { opacity: 0.5 }), { cam: false });
         }
         const fb = c.addMesh(new THREE.Mesh(ballG, cmat('#ffffff'))); fb.scale.setScalar(0.28); fb.position.set(fcx + 6, 1.2, fcz - 3); fb.castShadow = true;
         // benches, lamps, bushes round the park
@@ -874,8 +881,9 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         for (const z of [tz - 4, tz + 1]) deco(tx - 19.05, 3, z, tx - 19, 6, z + 3, M.window);
         // a fuel truck, crates and cones
         deco(214, 0.8, 70, 220, 4.4, 82, cmat('#ffd23f')); deco(214.5, 0.8, 82, 219.5, 5.4, 87, cmat('#ffd23f')); deco(214.6, 3, 87, 219.4, 4.8, 87.1, M.window);
-        for (const [x, z] of [[214, 66], [214, 89], [220, 66], [220, 89]] as const) deco(x - 0.6, 0, z - 0.8, x + 0.6, 1.4, z + 0.8, M.black);
-        solid(213.5, 0, 66, 220.5, 5.4, 87, null);
+        for (const [x, z] of [[214, 72], [214.5, 85], [220, 72], [219.5, 85]] as const) solid(x - 0.6, 0, z - 0.8, x + 0.6, 1.4, z + 0.8, M.black);
+        solid(214, 0, 70, 220, 4.4, 82, null);
+        solid(214.5, 0, 82, 219.5, 5.4, 87, null);
         for (const [x, z, h] of [[174, 205, 0], [177.5, 205, 0], [174, 205, 3], [174, 209, 0]] as const) solid(x - 1.5, h, z - 1.5, x + 1.5, h + 3, z + 1.5, M.wood);
         const cone = c.lib.own(new THREE.ConeGeometry(0.6, 1.6, 10));
         for (let z = 20; z < 270; z += 25) { const m = c.addMesh(new THREE.Mesh(cone, cmat('#ff7a00'))); m.position.set(226.5, 0.8, z); }

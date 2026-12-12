@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { KartAudio } from '../games/kart/audio';
 import { PropSound } from '../games/prop/sound';
-import { Sound } from './sound';
+import { TownMusic } from './town-music';
+import { Sound, VOLUME_HEADROOM, volumeGain } from './sound';
 
 class Param {
     value: number; calls: string[] = [];
@@ -90,6 +91,33 @@ const oscs = (ac: FakeAC) => ac.nodes.filter((n): n is Osc => n.kind === 'osc');
 const peak = (o: Osc) => (o.outs[0] as Node & { gain: Param }).gain.peak;
 
 describe('Sound', () => {
+    it('fades town music out for matches and respects the independent music slider', () => {
+        const { s: sound, ac: clock } = started();
+        const music = new TownMusic();
+        sound.setScene('title');
+        music.update(sound, 0);
+        const baseline = oscs(clock).length;
+        music.update(sound, 0.3);
+        const chord = oscs(clock).slice(baseline);
+        expect(chord).toHaveLength(4);
+        expect(chord.every(voice => reaches(voice, sound.output) && voice.stopped === 1)).toBe(true);
+        sound.setScene('kart');
+        music.update(sound, 0.3);
+        clock.currentTime = 1;
+        music.update(sound, 0.3);
+        expect(chord.some(voice => reaches(voice, sound.output))).toBe(false);
+        expect(oscs(clock)).toHaveLength(baseline + chord.length);
+        sound.setScene('town');
+        music.update(sound, 0.3);
+        const resumed = oscs(clock).at(-1)!;
+        expect(reaches(resumed, sound.output)).toBe(true);
+        music.update(sound, 0);
+        clock.currentTime = 2;
+        music.update(sound, 0);
+        expect(reaches(resumed, sound.output)).toBe(false);
+        expect(reaches(sound.output, clock.destination)).toBe(true);
+    });
+
     it('is silent and harmless before the first click', () => {
         const s = new Sound(0.7, { mix: desktop });
         expect(s.ready).toBe(false); expect(s.context).toBeNull(); expect(s.output).toBeNull(); expect(s.now()).toBe(0);
@@ -104,7 +132,46 @@ describe('Sound', () => {
         expect(ac.count('comp')).toBe(1); expect(ac.count('conv')).toBe(1);
         s.unlock();
         expect(FakeAC.last).toBe(ac); expect(ac.count('comp')).toBe(1);
-        expect((s.output as unknown as { gain: Param }).gain.value).toBeCloseTo(0.7);
+        // the saved 0.7 plays through the volume curve: 6 dB under the old straight 0.7
+        expect((s.output as unknown as { gain: Param }).gain.value).toBeCloseTo(volumeGain(0.7));
+        expect(20 * Math.log10(volumeGain(0.7) / 0.7)).toBeLessThan(-5.5);
+    });
+
+    it('the volume slider is a gentle power curve: subtler everywhere, silent at 0, still in order', () => {
+        expect(volumeGain(0)).toBe(0);
+        expect(volumeGain(-1)).toBe(0); expect(volumeGain(Number.NaN)).toBe(0);
+        expect(volumeGain(1)).toBeCloseTo(VOLUME_HEADROOM);
+        expect(volumeGain(2)).toBeCloseTo(VOLUME_HEADROOM);
+        let prev = 0;
+        for (let v = 0.05; v <= 1.0001; v += 0.05) { const g = volumeGain(v); expect(g).toBeGreaterThan(prev); expect(g).toBeLessThan(v); prev = g; }
+        // the top of the slider is at least 4 dB under full scale; halving the slider is about 9 dB, not 6
+        expect(20 * Math.log10(volumeGain(1))).toBeLessThan(-4);
+        expect(20 * Math.log10(volumeGain(0.5) / volumeGain(1))).toBeLessThan(-8.5);
+        // a change of setting moves the master gain along the same curve
+        const { s } = started();
+        s.setVolume(0.4);
+        expect((s.output as unknown as { gain: Param }).gain.value).toBeCloseTo(volumeGain(0.4));
+    });
+
+    it('raw layers play as described, dry when asked, and obey mute and the duplicate check', () => {
+        const { s, ac } = started();
+        const ls = [{ noise: 'pink' as const, dur: 0.05, vol: 0.01, filter: { type: 'lowpass' as const, f: 800 } }];
+        const n0 = ac.starts;
+        s.layers(ls, { key: 'feet', dry: true, pan: 0.1 });
+        expect(ac.starts - n0).toBe(1);
+        // no oscillator: a noise recipe isn't turned into the scene's mallet
+        expect(oscs(ac).length).toBe(0);
+        // the same key at once is a duplicate
+        s.layers(ls, { key: 'feet', dry: true });
+        expect(ac.starts - n0).toBe(1);
+        ac.currentTime += 1;
+        s.layers(ls, { key: 'feet' });
+        expect(ac.starts - n0).toBe(2);
+        s.setVolume(0);
+        ac.currentTime += 1;
+        s.layers(ls, { key: 'feet' });
+        expect(ac.starts - n0).toBe(2);
+        expect(() => s.layers([])).not.toThrow();
     });
 
     it("Kart's wind runs on the public loop, not the synth's insides", () => {
@@ -397,6 +464,46 @@ describe('Sound', () => {
         expect(ac.nodes.filter((n) => n.kind === 'conv').length).toBeGreaterThan(3);
     });
 
+    it('music only (the title screen): the music plays, everything else is shut off until it ends', () => {
+        const { s, ac } = started();
+        s.setScene('title');
+        const l = s.loop({ type: 'noise', gain: 0.05 })!;
+        const src = ac.nodes.filter((n): n is Src => n.kind === 'src' && (n as Src).loop).at(-1)!;
+        const world = (src.outs[0] as Node).outs[0] as Node & { gain: Param };
+        expect(world.gain.value).toBe(1);
+        s.musicOnly = true;
+        expect(s.musicOnly).toBe(true);
+        // the loops (ambience, engines) are cut at the gate; one-shots (feet, other players, buttons) aren't even made
+        expect(world.gain.value).toBe(0);
+        const n = ac.nodes.length;
+        s.tone(440, 0.1); s.noise(0.1); s.click(); s.pop(); s.spawn();
+        s.layers([{ wave: 'sine', f: 500, dur: 0.1, vol: 0.05 }], { dry: true });
+        expect(ac.nodes.length).toBe(n);
+        // the music still plays, and doesn't go through the gate
+        const music = new TownMusic();
+        music.update(s, 0.3);
+        const voices = oscs(ac).filter((o) => ac.nodes.indexOf(o) >= n);
+        expect(voices.length).toBeGreaterThan(0);
+        expect(voices.every((v) => reaches(v, s.output) && !reaches(v, world))).toBe(true);
+        // off the title: everything's back
+        s.musicOnly = false;
+        expect(world.gain.value).toBe(1);
+        const m = ac.nodes.length;
+        s.tone(440, 0.1);
+        expect(ac.nodes.length).toBeGreaterThan(m);
+        expect(oscs(ac).at(-1) && reaches(oscs(ac).at(-1), world)).toBe(true);
+        l.stop(); music.dispose();
+    });
+
+    it('music only, set before the first click, holds once audio starts', () => {
+        const s = new Sound(0.7, { mix: desktop });
+        s.musicOnly = true;
+        s.unlock();
+        const n = FakeAC.last!.nodes.length;
+        s.click();
+        expect(FakeAC.last!.nodes.length).toBe(n);
+    });
+
     it('the scene colours the one-shots, not the loops or the engine', () => {
         const { s, ac } = started();
         const shelf = (type: string) => ac.nodes.find((n) => n.kind === 'filter' && (n as unknown as { type: string }).type === type && (n as unknown as { frequency: Param }).frequency.value === (type === 'lowshelf' ? 180 : 4000)) as unknown as { gain: Param };
@@ -404,10 +511,10 @@ describe('Sound', () => {
         expect(shelf('lowshelf').gain.value).toBeGreaterThan(0); expect(shelf('highshelf').gain.value).toBeLessThan(0);
         s.setScene('smash');
         expect(shelf('highshelf').gain.value).toBeGreaterThan(0);
-        // a loop still goes straight to the volume, whatever the scene
+        // a loop still goes straight to the volume (through the world gate), whatever the scene
         const l = s.loop({ type: 'noise', gain: 0.05 })!;
         const src = ac.nodes.filter((n): n is Src => n.kind === 'src' && (n as Src).loop).at(-1)!;
-        expect((src.outs[0] as Node).outs[0]).toBe(s.output);
+        expect(((src.outs[0] as Node).outs[0] as Node).outs[0]).toBe(s.output);
         l.stop();
     });
 

@@ -175,7 +175,8 @@ export function buildMachines(c: TownBuildContext, _town: TownScene, k: MachineK
         solid(x - bw / 2 - 0.5, F, z - 1.2, x + bw / 2 + 0.5, F + 3, z + 1.4, lacquer);
         solid(x - bw / 2 - 0.5, F + 3, z - 1.2, x + bw / 2 + 0.5, y1 + 1, z + 0.2, null);
         deco(x - bw / 2 - 0.5, F + 3, z - 1.2, x + bw / 2 + 0.5, y1 + 1, z - 0.1, cmat('#101a4a', { rough: 0.6, noShadow: true }));
-        for (const sx of [-1, 1]) deco(x + sx * (bw / 2 + 0.25) - 0.25, F, z - 1.2, x + sx * (bw / 2 + 0.25) + 0.25, y1 + 1.2, z + 0.45, k.gold);
+        // the gold posts stand a little proud of the cabinet's sides and back, so their faces aren't on its faces
+        for (const sx of [-1, 1]) deco(x + sx * (bw / 2 + 0.3) - 0.3, F, z - 1.3, x + sx * (bw / 2 + 0.3) + 0.3, y1 + 1.2, z + 0.45, k.gold);
         deco(x - bw / 2 - 0.5, y1 + 1, z - 1.2, x + bw / 2 + 0.5, y1 + 1.4, z + 0.45, k.gold);
         // pegs: a triangle, ROWS rows
         const pts: THREE.Vector3[] = [], dx = bw / (ROWS + 2), dy = (y1 - y0 - 2.4) / ROWS;

@@ -15,6 +15,7 @@ export interface Settings {
     shiftLock: boolean;
     quality: QualityTier;
     volume: number;
+    musicVolume: number;
     ambienceVolume: number;
     fps: boolean;
     dayCycle: boolean;
@@ -34,6 +35,7 @@ export interface Settings {
 export const SETTINGS_KEY = 'wobbleTown.settings.v1';
 
 export const DEFAULT_SETTINGS: Settings = {
+    musicVolume: 0.3,
     ambienceVolume: 0.65,
     sens: 1, camMode: 'classic', shiftLock: true, quality: 'high', volume: 0.7, fps: false, dayCycle: true, leftDrag: true,
     autoRes: true, qualityMode: 'auto', qualityUser: false, qualityAuto: false, perfPR: 99,
@@ -44,7 +46,8 @@ export function cleanSettings(raw: unknown): Settings {
     const s: Settings = { ...DEFAULT_SETTINGS };
     if (!raw || typeof raw !== 'object') return s;
     const r = raw as Record<string, unknown>;
-    const num = (k: 'sens' | 'volume' | 'ambienceVolume' | 'perfPR', lo: number, hi: number) => { const v = r[k]; if (typeof v === 'number' && Number.isFinite(v)) s[k] = Math.max(lo, Math.min(hi, v)); };
+    const num = (k: 'sens' | 'volume' | 'musicVolume' | 'ambienceVolume' | 'perfPR', lo: number, hi: number) => { const v = r[k]; if (typeof v === 'number' && Number.isFinite(v)) s[k] = Math.max(lo, Math.min(hi, v)); };
+    num('musicVolume', 0, 1);
     num('ambienceVolume', 0, 1);
     const bool = (k: 'shiftLock' | 'fps' | 'dayCycle' | 'leftDrag' | 'autoRes' | 'qualityUser' | 'qualityAuto') => { if (typeof r[k] === 'boolean') s[k] = r[k] as boolean; };
     num('sens', 0.01, 10); num('volume', 0, 1); num('perfPR', 0.1, 99);

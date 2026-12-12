@@ -66,6 +66,9 @@ export function SettingsScreen() {
                     <Row title="Volume">
                         {(id) => <Slider labelledBy={id} min={0} max={1} step={0.05} value={s.volume} onChange={(v) => set({ volume: v })} show={(v) => `${Math.round(v * 100)}%`} />}
                     </Row>
+                    <Row title="Music" hint="Soft keys in town and menus">
+                        {(id) => <Slider labelledBy={id} min={0} max={1} step={0.05} value={s.musicVolume} onChange={(value) => set({ musicVolume: value })} show={(value) => `${Math.round(value * 100)}%`} />}
+                    </Row>
                     <Row title="Town ambience" hint="Background sounds while exploring">
                         {(id) => <Slider labelledBy={id} min={0} max={1} step={0.05} value={s.ambienceVolume} onChange={(value) => set({ ambienceVolume: value })} show={(value) => `${Math.round(value * 100)}%`} />}
                     </Row>

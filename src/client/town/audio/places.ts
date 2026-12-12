@@ -45,6 +45,10 @@ const PATHS: readonly (readonly [number, number, number, number])[] = [
 const TRACK: readonly (readonly [number, number])[] = [[-66, 280], [-110, 272], [-160, 274], [-200, 288], [-212, 318], [-195, 345], [-165, 348], [-145, 328], [-120, 322], [-100, 342], [-110, 366], [-80, 375], [-62, 352], [-60, 318]];
 /** the four parking bays at the plaza's corners */
 const BAYS: readonly (readonly [number, number])[] = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+/** the kart pit garage's concrete floor beside the track (build.ts: gx -200, gz 252, ± 15 by ± 8) */
+const PIT = { x0: -215, x1: -185, z0: 244, z1: 260 } as const;
+/** the five-a-side pitch's turf in the sports park's corner (build.ts: 58..128 by 314..350, plus its 2-stud margin) */
+const PITCH = { x0: 56, x1: 130, z0: 312, z1: 352 } as const;
 
 const inRect = (x: number, z: number, x0: number, z0: number, x1: number, z1: number): boolean => x > Math.min(x0, x1) && x < Math.max(x0, x1) && z > Math.min(z0, z1) && z < Math.max(z0, z1);
 
@@ -78,8 +82,10 @@ export function surfaceAt(x: number, y: number, z: number): Surface {
     }
     if (inRect(x, z, CASINO.x0, CASINO.z0, CASINO.x1, CASINO.z1)) return y > CASINO.ceil - 4 ? 'stone' : 'carpet';
     if (inRect(x, z, SOCCER.x0, SOCCER.z0, SOCCER.x1, SOCCER.z1)) return y > 12 ? 'metal' : 'carpet';
-    // the pink tiled promenade, with wooden planters and benches on it
-    if (inRect(x, z, -128, -30, 262, 14)) return y > 1.3 ? 'wood' : 'tile';
+    // the pink tiled promenade, with wooden planters and benches on it, and its strip on past the casino's corner
+    if (inRect(x, z, -128, -20, 236, 14) || inRect(x, z, 230, -30, 236, -20) || inRect(x, z, 236, -24, 262, -20)) return y > 1.3 ? 'wood' : 'tile';
+    // the paint pavilion at its east end (games/camo/def.ts: 236..262 by -50..-24), a painted hard floor
+    if (inRect(x, z, 236, -50, 262, -24)) return y > 14 ? 'stone' : 'tile';
     // the pond, its stone rim, and the waterfall's rocks
     const pd = Math.hypot(x - POND.x, z - POND.z);
     if (pd < POND.r && y < 1) return 'water';
@@ -99,16 +105,22 @@ export function surfaceAt(x: number, y: number, z: number): Surface {
     for (const [sx, sz] of BAYS) {
         const bx = PLAZA.x + sx * 95, bz = PLAZA.z + sz * 95;
         if (Math.abs(x - bx) < 16 && Math.abs(z - bz) < 10) return y > 1.5 ? 'metal' : 'asphalt';
+        // and the lane from the bay in to the ring road
+        if (inRect(x, z, bx - sx * 12, bz - sz * 5, bx - sx * 26, bz - sz * 19)) return 'asphalt';
     }
     for (const [x0, z0, x1, z1] of PATHS) if (inRect(x, z, x0, z0, x1, z1)) return 'sand';
-    // the race track
+    // the race track (13 studs of tarmac and its red-and-white kerbs, 8.2 either side of the middle), and the pit
+    // garage's concrete beside it
     if (inRect(x, z, -222, 262, -50, 386)) {
         for (let i = 0; i < TRACK.length; i++) {
             const a = TRACK[i]!, b = TRACK[(i + 1) % TRACK.length]!;
-            if (segDist2(x, z, a[0], a[1], b[0], b[1]) < 7.5 * 7.5) return 'asphalt';
+            if (segDist2(x, z, a[0], a[1], b[0], b[1]) < 8.2 * 8.2) return 'asphalt';
         }
     }
-    // the sports park's blue tiles; the airfield's concrete apron, its tower, and the grass runway
+    if (inRect(x, z, PIT.x0, PIT.z0, PIT.x1, PIT.z1)) return y > 8 ? 'metal' : 'stone';
+    // the sports park's blue tiles (its little pitch is turf); the airfield's concrete apron, its tower, and the
+    // grass runway
+    if (inRect(x, z, PITCH.x0, PITCH.z0, PITCH.x1, PITCH.z1)) return y > 1.3 ? 'metal' : 'grass';
     if (inRect(x, z, -45, 256, 135, 356)) return 'tile';
     if (Math.abs(x - TOWER.x) < 7.5 && Math.abs(z - TOWER.z) < 7.5) return y > 18 ? 'metal' : 'stone';
     if (inRect(x, z, 165, -5, 226, 275)) return 'stone';
@@ -174,6 +186,48 @@ export function coastNear(x: number, z: number, out: CoastNear = { d: 0, x: 0, z
     }
     out.d = Math.sqrt(best); out.x = bx; out.z = bz;
     return out;
+}
+
+/** the solid buildings along the north shore, and how tall they are: the shop row, the casino, the paint pavilion */
+const SEA_WALLS: readonly { x0: number; x1: number; z0: number; z1: number; h: number }[] = [
+    { x0: X0, x1: X0 + SLOTS.length * UW, z0: ZB, z1: ZF, h: 26 },
+    { x0: CASINO.x0, x1: CASINO.x1, z0: CASINO.z0, z1: CASINO.z1, h: CASINO.ceil },
+    { x0: 236, x1: 262, z0: -50, z1: -24, h: 14 },
+];
+
+/** whether the segment (ax, az)-(bx, bz) passes through the box (a slab test) */
+function crossesBox(ax: number, az: number, bx: number, bz: number, w: { x0: number; x1: number; z0: number; z1: number }): boolean {
+    let t0 = 0, t1 = 1;
+    for (const [a, d, lo, hi] of [[ax, bx - ax, w.x0, w.x1], [az, bz - az, w.z0, w.z1]] as const) {
+        if (Math.abs(d) < 1e-9) { if (a <= lo || a >= hi) return false; continue; }
+        let u = (lo - a) / d, v = (hi - a) / d;
+        if (u > v) [u, v] = [v, u];
+        t0 = Math.max(t0, u); t1 = Math.min(t1, v);
+        if (t0 > t1) return false;
+    }
+    return true;
+}
+
+/** how far either side of the straight line to the sea the shelter test looks, so a building's end fades the surf in */
+const SHELTER_FAN = [-20, -10, 0, 10, 20] as const;
+
+/**
+ * How much the buildings between you and the nearest sea block the surf, 0..1: 1 on the promenade in front of the
+ * shops (and inside them), 0 out in the open or on the shore behind them. A few lines fanned out toward the coast,
+ * the share of them a building stops, so walking past a row's end brings the waves back gradually. Up on a roof,
+ * nothing's in the way.
+ */
+export function seaShelter(x: number, y: number, z: number, c: CoastNear): number {
+    const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz);
+    if (d < 1) return 0;
+    // sideways to the line to the sea
+    const sx = -dz / d, sz = dx / d;
+    let blocked = 0;
+    for (const o of SHELTER_FAN) {
+        const bx = c.x + sx * o, bz = c.z + sz * o;
+        if (SEA_WALLS.some((w) => y < w.h && crossesBox(x, z, bx, bz, w))) blocked++;
+    }
+    return blocked / SHELTER_FAN.length;
 }
 
 /**

@@ -77,11 +77,42 @@ const ROOM_CACHE = 3;
 /** some promises (old browsers, test fakes) aren't promises: swallow a rejection without caring */
 const quiet = (p: unknown): void => { if (p && typeof (p as Promise<void>).catch === 'function') (p as Promise<void>).catch(() => { /* not allowed yet */ }); };
 
+/** how far below full scale the loudest volume setting sits (-4.4 dB): the game should sit under other apps, not over them */
+export const VOLUME_HEADROOM = 0.6;
+
+/**
+ * The volume slider (0..1, as saved in Settings) as a gain. Ears hear level logarithmically, so the slider follows a
+ * power curve: the default 0.7 plays 6 dB quieter than it used to (a gain of 0.35 rather than 0.7), and the bottom
+ * half of the slider is usable for quiet listening instead of jumping from silent to loud. Saved settings keep their
+ * value; they simply sound subtler. 0 is silence.
+ */
+export function volumeGain(v: number): number {
+    const x = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
+    return VOLUME_HEADROOM * Math.pow(x, 1.5);
+}
+
+/** how raw layers (Sound.layers) are played */
+export interface LayerOpts {
+    /** -1 left .. 1 right; undefined = straight ahead */
+    pan?: number;
+    /** the duplicate check's key (the same key twice within `window` seconds plays once); default: one per call */
+    key?: string;
+    window?: number;
+    /** skip the scene's room (and colour): a close, dry sound such as your own feet on grass */
+    dry?: boolean;
+}
+
 export class Sound {
     ambienceVolume = 0.65;
     private ac: AudioContext | null = null;
     /** the player's volume: everything ends up here (games connect their own nodes to it via `output`) */
     private out: GainNode | null = null;
+    /**
+     * Everything but the music passes through here on its way to `out`: the one-shots, their rooms, the loops and the
+     * engine. Shut while only the music should play (the title screen); the music connects to `out` itself.
+     */
+    private world: GainNode | null = null;
+    private onlyMusic = false;
     /** the one-shot sounds' bus: through the scene's colour, into `out` dry and into the scene's room */
     private sfx: GainNode | null = null;
     /** the scene's colour on the one-shots: a low shelf and a high shelf */
@@ -95,6 +126,8 @@ export class Sound {
      * beat ahead) die with it instead of playing when the sound comes back.
      */
     private bus: GainNode | null = null;
+    /** the same, for dry raw layers: straight into `out`, past the scene's colour and room (retired with `bus`) */
+    private dryBus: GainNode | null = null;
     /** retired buses, fading out until audio is wanted again, when they're cut off for good */
     private retired: GainNode[] = [];
     /** a resume() or suspend() still settling, and whether it was asked to run */
@@ -127,9 +160,23 @@ export class Sound {
                 this.build(this.ac);
             }
             this.out!.gain.cancelScheduledValues(this.ac.currentTime);
-            this.out!.gain.value = this.vol;
+            this.out!.gain.value = volumeGain(this.vol);
             this.syncRunning();
-        } catch { this.ac = null; this.out = null; this.sfx = null; this.bus = null; this.tilt = null; this.wetFrom = null; this.rooms.clear(); }
+        } catch { this.ac = null; this.out = null; this.world = null; this.sfx = null; this.bus = null; this.dryBus = null; this.tilt = null; this.wetFrom = null; this.rooms.clear(); }
+    }
+
+    /**
+     * Only the music: everything else (the town's ambience, feet, engines, other players, the buttons) is shut off
+     * and new sounds are dropped, until this is turned off again. The title screen.
+     */
+    get musicOnly(): boolean { return this.onlyMusic; }
+    set musicOnly(on: boolean) {
+        if (on === this.onlyMusic) return;
+        this.onlyMusic = on;
+        if (on) this.gate.reset();
+        const w = this.world, ac = this.ac;
+        if (!w || !ac) return;
+        try { w.gain.cancelScheduledValues(ac.currentTime); w.gain.setTargetAtTime(on ? 0 : 1, ac.currentTime, 0.02); } catch { w.gain.value = on ? 0 : 1; }
     }
 
     /**
@@ -148,12 +195,15 @@ export class Sound {
     get scene(): string { return this.prof.id; }
 
     /**
-     * The mix: one-shots → sfx → scene colour → (dry + the scene's room) → out (the volume) → rumble cut → soft top →
-     * limiter → speakers. Loops, the engine and games' own nodes connect to out directly, so they stay dry.
+     * The mix: one-shots → sfx → scene colour → (dry + the scene's room) → world → out (the volume) → rumble cut →
+     * soft top → limiter → speakers. Loops and the engine join at world, so they stay dry; the music and games' own
+     * nodes connect to out (`output`), past the world gate that musicOnly shuts.
      */
     private build(ac: AudioContext): void {
-        const out = ac.createGain(), sfx = ac.createGain();
-        out.gain.value = this.vol;
+        const out = ac.createGain(), sfx = ac.createGain(), world = ac.createGain();
+        out.gain.value = volumeGain(this.vol);
+        world.gain.value = this.onlyMusic ? 0 : 1;
+        world.connect(out);
         let tail: AudioNode = out;
         try {
             const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 28; hp.Q.value = 0.6;
@@ -175,11 +225,12 @@ export class Sound {
         try {
             const lo = ac.createBiquadFilter(); lo.type = 'lowshelf'; lo.frequency.value = 180; lo.gain.value = 0;
             const hi = ac.createBiquadFilter(); hi.type = 'highshelf'; hi.frequency.value = 4000; hi.gain.value = 0;
-            sfx.connect(lo); lo.connect(hi); hi.connect(out);
+            sfx.connect(lo); lo.connect(hi); hi.connect(world);
             this.tilt = [lo, hi]; wet = hi;
-        } catch { sfx.connect(out); }
-        this.out = out; this.sfx = sfx; this.wetFrom = wet;
+        } catch { sfx.connect(world); }
+        this.out = out; this.world = world; this.sfx = sfx; this.wetFrom = wet;
         this.bus = ac.createGain(); this.bus.connect(sfx);
+        this.dryBus = ac.createGain(); this.dryBus.connect(world);
         this.applyScene(ac, true);
     }
 
@@ -209,7 +260,7 @@ export class Sound {
     }
 
     private makeRoom(ac: AudioContext, spec: RoomSpec): Room | null {
-        if (!this.wetFrom || !this.out) return null;
+        if (!this.wetFrom || !this.world) return null;
         try {
             const [l, r] = roomImpulse(ac.sampleRate, spec);
             const buf = ac.createBuffer(2, l.length, ac.sampleRate);
@@ -217,7 +268,7 @@ export class Sound {
             const conv = ac.createConvolver(); conv.buffer = buf;
             const send = ac.createGain(); send.gain.value = 0;
             const tone = ac.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 2800 + (spec.bright ?? 0.8) * 5000;
-            this.wetFrom.connect(send); send.connect(tone); tone.connect(conv); conv.connect(this.out);
+            this.wetFrom.connect(send); send.connect(tone); tone.connect(conv); conv.connect(this.world);
             return { send, nodes: [send, tone, conv], idleSince: -1 };
         } catch { return null; /* no echo: fine */ }
     }
@@ -261,13 +312,18 @@ export class Sound {
      * left alone.)
      */
     private flushPending(): void {
-        const ac = this.ac, old = this.bus, sfx = this.sfx; if (!ac || !old || !sfx) return;
+        const ac = this.ac, old = this.bus, oldDry = this.dryBus, sfx = this.sfx, out = this.world; if (!ac || !old || !sfx) return;
         const t = ac.currentTime;
-        try { const bus = ac.createGain(); bus.connect(sfx); this.bus = bus; } catch { return; /* closed: nothing will play anyway */ }
         try {
-            old.gain.cancelScheduledValues(t); old.gain.setTargetAtTime(0, t, 0.008); old.gain.setValueAtTime(0, t + 0.05);
-            this.retired.push(old);
-        } catch { try { old.disconnect(); } catch { /* gone */ } }
+            const bus = ac.createGain(); bus.connect(sfx); this.bus = bus;
+            if (oldDry && out) { const dry = ac.createGain(); dry.connect(out); this.dryBus = dry; }
+        } catch { return; /* closed: nothing will play anyway */ }
+        for (const g of oldDry ? [old, oldDry] : [old]) {
+            try {
+                g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.008); g.gain.setValueAtTime(0, t + 0.05);
+                this.retired.push(g);
+            } catch { try { g.disconnect(); } catch { /* gone */ } }
+        }
         // the dropped sounds no longer count against the mix
         this.gate.reset();
     }
@@ -282,7 +338,7 @@ export class Sound {
 
     /** the audio graph, for games that build their own sounds (null until the first click or key press) */
     get context(): AudioContext | null { return this.ac; }
-    /** connect your nodes here: it carries the player's volume setting */
+    /** connect your nodes here: it carries the player's volume setting (and isn't shut by musicOnly: the music's here) */
     get output(): GainNode | null { return this.out; }
     /** the audio clock in seconds (0 before audio starts): schedule music against this, not performance.now() */
     now(): number { return this.ac?.currentTime ?? 0; }
@@ -293,7 +349,7 @@ export class Sound {
      * Loops stay dry and the same in every scene: they're the world's steady sounds, not a scene's instruments.
      */
     loop(o: LoopOptions): SoundLoop | null {
-        const ac = this.ac, out = this.out; if (!ac || !out) return null;
+        const ac = this.ac, out = this.world; if (!ac || !out) return null;
         const g = ac.createGain(); g.gain.value = 0;
         let src: AudioScheduledSourceNode, osc: OscillatorNode | null = null;
         if (o.type === 'noise') { const s = ac.createBufferSource(); s.buffer = this.noiseBuffer(ac, 'white'); s.loop = true; src = s; }
@@ -343,7 +399,8 @@ export class Sound {
     setVolume(v: number): void {
         const was = this.wanted;
         this.vol = v;
-        if (this.out && this.ac) { try { this.out.gain.setTargetAtTime(v, this.ac.currentTime, 0.02); } catch { this.out.gain.value = v; } }
+        const g = volumeGain(v);
+        if (this.out && this.ac) { try { this.out.gain.setTargetAtTime(g, this.ac.currentTime, 0.02); } catch { this.out.gain.value = g; } }
         if (was && !this.wanted) this.flushPending();
         this.syncRunning();
     }
@@ -359,9 +416,9 @@ export class Sound {
         this.syncRunning();
     }
 
-    /** the context, if a one-shot may play right now (started, visible, not muted) */
+    /** the context, if a one-shot may play right now (started, visible, not muted, not music only) */
     private live(): AudioContext | null {
-        return this.ac && this.bus && this.wanted ? this.ac : null;
+        return this.ac && this.bus && this.wanted && !this.onlyMusic ? this.ac : null;
     }
 
     /** a sound's turn: null when it's a duplicate of one that just played or the mix is full */
@@ -371,21 +428,20 @@ export class Sound {
         return a ? { ac, ...a } : null;
     }
 
-    private panner(ac: AudioContext, pan: number): AudioNode {
-        const bus = this.bus!;
+    private panner(ac: AudioContext, pan: number, bus: AudioNode): AudioNode {
         if (!pan || !Number.isFinite(pan) || !ac.createStereoPanner) return bus;
         const p = ac.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); p.connect(bus);
         return p;
     }
 
     /** play a sound's layers: one panner per place it comes from (most sounds: none) */
-    private play(ac: AudioContext, ls: Layer[], gain: number, pan?: number): void {
+    private play(ac: AudioContext, ls: readonly Layer[], gain: number, pan?: number, bus: AudioNode = this.bus!): void {
         const pans = new Map<number, AudioNode>(), base = pan !== undefined && Number.isFinite(pan) ? pan : 0;
         const dest = (off: number | undefined): AudioNode => {
             const k = Math.round(Math.max(-1, Math.min(1, base + (off ?? 0))) * 100) / 100;
-            if (!k) return this.bus!;
+            if (!k) return bus;
             let n = pans.get(k);
-            if (!n) { n = this.panner(ac, k); pans.set(k, n); }
+            if (!n) { n = this.panner(ac, k, bus); pans.set(k, n); }
             return n;
         };
         for (const l of ls) {
@@ -490,6 +546,24 @@ export class Sound {
         this.play(a.ac, this.prof.noise({ dur, vol: v, freq, q, delay }, this.rand), 1, pan);
     }
 
+    /**
+     * Raw layers (audio-kit.ts), played exactly as described: no scene instrument re-voices them, so a recipe made of
+     * filtered noise stays filtered noise (footsteps, rustles, splashes) instead of turning into the scene's mallet
+     * or kalimba. They still go through the duplicate check, the voice cap, mute and the master chain; `dry` keeps
+     * them out of the scene's room.
+     */
+    layers(ls: readonly Layer[], o: LayerOpts = {}): void {
+        if (!ls.length) return;
+        let top = 0, end = 0;
+        for (const l of ls) { if (l.vol > top) top = l.vol; end = Math.max(end, (l.delay ?? 0) + l.dur); }
+        if (!(top > 0) || !(end > 0)) return;
+        const key = o.key ?? `L${ls.length}:${Math.round(top * 1e5)}:${Math.round(end * 100)}${placeKey(o.pan, top)}`;
+        const a = this.admit(key, o.window ?? 0.03, top);
+        if (!a) return;
+        const bus = o.dry && this.dryBus ? this.dryBus : this.bus!;
+        this.play(a.ac, ls, a.gain, o.pan, bus);
+    }
+
     // ---------- the shared sounds (each scene makes its own) ----------
 
     private cue(name: CueName, window: number, vol: number): void {
@@ -528,11 +602,11 @@ export class Sound {
      * Without `throttle` the load is guessed from how fast the speed is climbing.
      */
     engine(on: boolean, speed: number, opts: EngineOpts = {}): void {
-        const ac = this.ac; if (!ac || !this.out) return;
+        const ac = this.ac; if (!ac || !this.world) return;
         const kind = opts.kind ?? 'car';
         if (this.eng && (!on || this.eng.kind !== kind)) this.stopEngine(on ? 0.05 : 0.15);
         if (!on) return;
-        if (!this.eng) this.eng = this.buildEngine(ac, this.out, kind);
+        if (!this.eng) this.eng = this.buildEngine(ac, this.world, kind);
         const E = this.eng, t = ac.currentTime, dt = Math.min(0.1, Math.max(0.001, t - E.lastT));
         const sp = Math.abs(speed);
         const guess = Math.max(0, Math.min(1, (sp - E.lastSpeed) / dt / 14));
@@ -627,7 +701,7 @@ export class Sound {
 
     dispose(): void {
         try { if (this.ac) quiet(this.ac.close()); } catch { /* already closed */ }
-        this.ac = null; this.out = null; this.sfx = null; this.bus = null; this.eng = null; this.waves = {}; this.nbufs = {}; this.gate.reset();
+        this.ac = null; this.out = null; this.world = null; this.sfx = null; this.bus = null; this.dryBus = null; this.eng = null; this.waves = {}; this.nbufs = {}; this.gate.reset();
         this.tilt = null; this.wetFrom = null; this.rooms.clear();
         this.retired = []; this.pending = null;
     }

@@ -1,12 +1,12 @@
 // The town's sounds as recipes: lists of tones and noise bursts for Sound.tone() and Sound.noise(), made fresh each
-// time from a random source, so no two footsteps, birdsongs or clinks come out the same. Plain data, so tests can
-// look at them without an AudioContext.
+// time from a random source, so no two birdsongs or clinks come out the same. Plain data, so tests can look at them
+// without an AudioContext. (Your feet are in feet.ts: raw noise layers, so the scene's mallets never voice them.)
 //
-// Levels follow the engine's: a footstep is about 0.02, a nearby clink 0.01, a bird across the garden 0.005. All the
-// background sounds stay under 0.05, which is what Sound's mixer drops first when gameplay fills the mix.
+// Levels: a nearby clink is about 0.01, a bird across the garden 0.005. All the background sounds stay under 0.05,
+// which is what Sound's mixer drops first when gameplay fills the mix.
 
 import { FESTIVAL } from '../../engine/audio-mix';
-import type { Surface, Venue } from './places';
+import type { Venue } from './places';
 
 export interface ToneHit { k: 't'; f: number; f2?: number; dur: number; type?: OscillatorType; vol: number; delay?: number }
 export interface NoiseHit { k: 'n'; freq: number; q: number; dur: number; vol: number; delay?: number }
@@ -34,99 +34,6 @@ const rr = (rand: Rand, a: number, b: number): number => a + (b - a) * rand();
 const ri = (rand: Rand, a: number, b: number): number => Math.floor(rr(rand, a, b + 1 - 1e-9));
 const T = (f: number, dur: number, vol: number, f2?: number, delay = 0, type: OscillatorType = 'sine'): ToneHit => ({ k: 't', f, f2, dur, vol, delay, type });
 const Nz = (freq: number, q: number, dur: number, vol: number, delay = 0): NoiseHit => ({ k: 'n', freq, q, dur, vol, delay });
-
-// ---------- feet ----------
-
-/** one surface's sound: a body (tones: f, f2, dur, vol, type?) and its grit (noise: freq, q, dur, vol, delay?) */
-interface Recipe {
-    tones: readonly (readonly [number, number, number, number, OscillatorType?])[];
-    grit: readonly (readonly [number, number, number, number, number?])[];
-}
-
-/**
- * A footstep on each surface. Paving is a crisp tap; the promenade's tiles a hard heel click; wood a hollow tok;
- * carpet a muffled pat; grass a swish with no knock at all; sand a crunch of grains; asphalt a gritty scuff; water a
- * splash with a bloop; metal a clank; the obby's blocks a plasticky bonk; rock a gritty knock.
- */
-const STEP: Record<Surface, Recipe> = {
-    stone: { tones: [[235, 165, 0.03, 0.007]], grit: [[2600, 1.4, 0.028, 0.016]] },
-    tile: { tones: [[540, 430, 0.022, 0.005, 'triangle']], grit: [[4200, 2.2, 0.02, 0.012], [1500, 1, 0.025, 0.006]] },
-    wood: { tones: [[165, 105, 0.06, 0.013]], grit: [[650, 1, 0.045, 0.015]] },
-    carpet: { tones: [[112, 82, 0.05, 0.009]], grit: [[380, 0.7, 0.04, 0.011]] },
-    grass: { tones: [], grit: [[1900, 0.6, 0.075, 0.012], [4300, 0.9, 0.045, 0.005, 0.012]] },
-    sand: { tones: [], grit: [[1150, 1.1, 0.035, 0.012], [2700, 1.3, 0.03, 0.009, 0.014], [850, 0.8, 0.05, 0.006, 0.03]] },
-    asphalt: { tones: [[125, 95, 0.035, 0.006]], grit: [[1000, 0.8, 0.038, 0.014], [3000, 1.2, 0.02, 0.004, 0.01]] },
-    water: { tones: [[380, 720, 0.05, 0.006]], grit: [[1300, 0.5, 0.09, 0.016], [3600, 0.7, 0.06, 0.006, 0.03]] },
-    metal: { tones: [[690, 670, 0.09, 0.005, 'triangle'], [1620, 1600, 0.05, 0.0025]], grit: [[3200, 2, 0.02, 0.01]] },
-    plastic: { tones: [[310, 265, 0.05, 0.01, 'triangle']], grit: [[1700, 2, 0.02, 0.008]] },
-    rock: { tones: [[180, 130, 0.03, 0.007]], grit: [[1700, 1.2, 0.03, 0.014], [3200, 1.5, 0.015, 0.005, 0.02]] },
-};
-
-/** landing on each surface: the same materials, hit hard */
-const LAND: Record<Surface, Recipe> = {
-    stone: { tones: [[150, 70, 0.1, 0.026]], grit: [[900, 0.8, 0.08, 0.03], [2600, 1, 0.04, 0.012]] },
-    tile: { tones: [[165, 80, 0.08, 0.022]], grit: [[3500, 1.6, 0.03, 0.016], [900, 0.8, 0.06, 0.02]] },
-    wood: { tones: [[122, 58, 0.14, 0.03], [250, 215, 0.12, 0.004, 'triangle']], grit: [[500, 0.9, 0.1, 0.028]] },
-    carpet: { tones: [[100, 60, 0.1, 0.024]], grit: [[300, 0.7, 0.07, 0.02]] },
-    grass: { tones: [[120, 70, 0.08, 0.018]], grit: [[500, 0.7, 0.09, 0.028], [2400, 0.7, 0.08, 0.01, 0.01]] },
-    sand: { tones: [[110, 60, 0.08, 0.018]], grit: [[300, 0.8, 0.1, 0.034], [2200, 1, 0.12, 0.012, 0.015], [4200, 1, 0.08, 0.004, 0.04]] },
-    asphalt: { tones: [[140, 70, 0.09, 0.024]], grit: [[800, 0.8, 0.07, 0.03], [2600, 1.2, 0.03, 0.006, 0.01]] },
-    water: { tones: [[300, 900, 0.07, 0.01], [520, 1100, 0.05, 0.007]], grit: [[900, 0.5, 0.22, 0.04], [2800, 0.6, 0.25, 0.02, 0.03]] },
-    metal: { tones: [[420, 410, 0.3, 0.018, 'triangle'], [1130, 1120, 0.2, 0.007], [110, 70, 0.08, 0.02]], grit: [[2500, 1.5, 0.05, 0.02]] },
-    plastic: { tones: [[220, 150, 0.12, 0.028, 'triangle']], grit: [[1200, 1.5, 0.04, 0.015]] },
-    rock: { tones: [[150, 70, 0.09, 0.024]], grit: [[900, 0.8, 0.07, 0.028], [1800, 1.2, 0.03, 0.01, 0.03]] },
-};
-
-/** the water landing's second tone falls a beat after the first: droplets coming back down */
-const LAND_DELAY: Partial<Record<Surface, readonly number[]>> = { water: [0.05, 0.13] };
-
-function build(r: Recipe, rand: Rand, pitch: number, level: number, durMul: number, delays?: readonly number[]): Hit[] {
-    const out: Hit[] = [];
-    r.tones.forEach(([f, f2, dur, vol, type], i) => {
-        const p = pitch * (1 + (rand() - 0.5) * 0.04);
-        out.push(T(f * p, dur * durMul, vol * level, f2 * p, delays?.[i] ?? 0, type ?? 'sine'));
-    });
-    for (const [freq, q, dur, vol, delay] of r.grit) {
-        out.push(Nz(freq * pitch * (1 + (rand() - 0.5) * 0.18), q, dur * durMul * (0.85 + rand() * 0.3), vol * level * (0.8 + rand() * 0.4), (delay ?? 0) * (0.7 + rand() * 0.6)));
-    }
-    return out;
-}
-
-/**
- * Each footstep's level, matched by ear in the browser to the engine's own step (about -44 dB peak at the default
- * volume): the bright, short ones (tile, sand, metal) need more level to read as loud as the deep ones.
- */
-const STEP_TRIM: Record<Surface, number> = { stone: 1.4, tile: 2, wood: 1.25, carpet: 1.4, grass: 1.4, sand: 2.3, asphalt: 1.4, water: 1.15, metal: 1.9, plastic: 1.4, rock: 1.4 };
-
-/** a footstep: `foot` 0 or 1 (the right sits a touch higher than the left), `run` when sprinting (brisker, louder) */
-export function footstep(s: Surface, rand: Rand, foot: number, run: boolean): Hit[] {
-    const pitch = (1 + (rand() - 0.5) * 0.14) * (foot ? 1.04 : 1) * (run ? 1.06 : 1);
-    const level = (0.85 + rand() * 0.3) * (run ? 1.3 : 1) * STEP_TRIM[s];
-    return build(STEP[s], rand, pitch, level, run ? 0.9 : 1);
-}
-
-/** how hard a landing was, 0..1, from the speed you hit the ground at (a plain jump lands at about 50) */
-export function impactOf(speed: number): number {
-    return Math.max(0, Math.min(1, (speed - 40) / 110));
-}
-
-/** a landing, `impact` 0..1: harder is louder and lower */
-export function landing(s: Surface, rand: Rand, impact: number): Hit[] {
-    const k = Math.max(0, Math.min(1, impact));
-    return build(LAND[s], rand, (1 - 0.12 * k) * (1 + (rand() - 0.5) * 0.1), 0.55 + 0.75 * k, 0.9 + 0.3 * k, LAND_DELAY[s]);
-}
-
-/** pushing off for a jump: only the soft and wet grounds say anything (sand spray, a splash, a rustle, a creak) */
-export function pushOff(s: Surface, rand: Rand): Hit[] {
-    const j = 1 + (rand() - 0.5) * 0.16;
-    switch (s) {
-        case 'sand': return [Nz(2400 * j, 1, 0.07, 0.008), Nz(4400 * j, 1, 0.05, 0.004, 0.02)];
-        case 'water': return [Nz(1500 * j, 0.5, 0.12, 0.014), T(450 * j, 820 * j, 0.04, 0.005, 0.03)];
-        case 'grass': return [Nz(2200 * j, 0.6, 0.08, 0.007)];
-        case 'wood': return [T(240 * j, 205 * j, 0.1, 0.004, 0, 'triangle')];
-        default: return [];
-    }
-}
 
 // ---------- wildlife and water ----------
 

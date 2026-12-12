@@ -82,6 +82,8 @@ export function wire(app: App, opts: { autoplay: boolean }): Off {
         const overlay = layer.menu || layer.admin || layer.boot || layer.inspect || layer.wobux || casinoStore.getState().panel || game.lobby;
         const scene = game.phase !== 'town' && game.g ? game.g : overlay ? 'menu' : layer.title ? 'title' : 'town';
         if (scene !== engine.sound.scene) engine.sound.setScene(scene);
+        // on the title screen (and anything opened over it, like the settings) you hear the music and nothing else
+        engine.sound.musicOnly = layer.title && !(game.phase !== 'town' && game.g);
         app.town.ambienceDuck = overlay || layer.pause ? 0.2 : 1;
         const on = !blocked();
         if (on === was) return;

@@ -180,7 +180,12 @@ test('main menu, playing as a guest, the tour, guest chat, the pause screen and 
     await expect(fps).toHaveAttribute('aria-checked', 'false');
     await fps.click();
     await expect(fps).toHaveAttribute('aria-checked', 'true');
+    const music = page.getByRole('slider', { name: 'Music' });
+    await expect(music).toHaveValue('0.3');
+    await music.press('Home');
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('wobbleTown.settings.v1') ?? '{}').musicVolume)).toBe(0);
     const ambience = page.getByRole('slider', { name: 'Town ambience' });
+    await expect(ambience).toHaveValue('0.65');
     await ambience.press('Home');
     await expect.poll(() => page.evaluate(() => (window as any).__wt.engine.sound.ambienceVolume)).toBe(0);
     await expect(page.getByRole('slider', { name: 'Volume', exact: true })).toHaveValue('0.7');

@@ -28,6 +28,8 @@ import { QUALITY, type QualitySpec, type QualityTier } from '../engine/quality';
 import { Sky, skyEnvironment } from '../engine/sky';
 import { signTex } from '../engine/textures';
 import { World } from '../engine/world';
+import { clearArrival } from './arrival';
+import { islandGround, shoreSpot } from './coast';
 import { EMOTES, isEmote, type Emote } from '../engine/avatar/animate';
 import { randomAvatar, type AvatarConfig } from '../engine/avatar/items';
 import type { NetClient, Off } from '../net/types';
@@ -290,6 +292,8 @@ export class TownScene implements Scene {
         if (this.sun.shadow.mapSize.x !== sz) { this.sun.shadow.mapSize.set(sz, sz); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
         // no streaks of self-shadow (acne) on walls the sun grazes: push the lookup out by about a shadow-map texel
         this.sun.shadow.normalBias = Math.max(0.05, 140 / sz * 0.9);
+        // a soft edge about a tenth of a stud wide, whatever the map's size, so what's left of the texel stairs blends away
+        this.sun.shadow.radius = Math.max(1, 0.1 / (140 / sz));
         if (this.day) { this.day.fogNear = spec.fogNear; this.day.fogFar = spec.fogFar; }
         this.vehicles.onQuality(spec);
     }
@@ -349,7 +353,7 @@ export class TownScene implements Scene {
         this.me = new Character({
             parent: this.scene, world: this.world, avatar: this.opts.avatar ?? randomAvatar('Wobbler'),
             hooks: {
-                jump: (ch) => { this.engine?.sound.jump(); this.audio.push(ch.x, ch.y, ch.z); },
+                jump: (ch) => this.audio.jump(ch.x, ch.y, ch.z),
                 land: (ch, speed) => this.audio.land(ch.x, ch.y, ch.z, speed),
                 step: (ch) => this.audio.step(ch.x, ch.y, ch.z, this.sprinting),
                 die: () => this.engine?.sound.die(),
@@ -494,8 +498,19 @@ export class TownScene implements Scene {
         else if (me.dead) { me.stepDead(dt); this.foot.reset(); }
         else if (this.vehicles.stepMe(dt, input, mv)) { this.foot.reset(); /* driving, riding along or flying */ }
         else if (me.seat) { if (!ps.frozen && (jump || mv.x || mv.y)) me.standUp(); this.foot.reset(); }
-        else if (ps.frozen || this.trial.holding) { me.walk(dt, 0, 0, false); this.foot.reset(); }
-        else this.stepFoot(dt, input, mv);
+        else {
+            const ground = islandGround(ax, az);
+            this.world.groundY = ground;
+            if (ps.frozen || this.trial.holding) { me.walk(dt, 0, 0, false); this.foot.reset(); }
+            else this.stepFoot(dt, input, mv);
+            this.world.groundY = 0;
+            if (ground === null && me.y <= -6 && !b.fly && !b.noclip && !me.dead) {
+                const shore = shoreSpot(me.x, me.z);
+                const safe = clearArrival(this.world, shore.x, 0.5, shore.z) ?? this.layout.spawn;
+                this.teleport(safe.x, safe.y, safe.z, shore.yaw);
+                this.foot.reset();
+            }
+        }
         this.stepSquash(dt);
         // the Festival Dash: the gates you crossed in this step, and its R / X keys
         this.trial.fixed(dt, ax, az);
@@ -521,7 +536,7 @@ export class TownScene implements Scene {
         const wish = this.rig.wish(mv.x, mv.y, this.tmpWish);
         const up = b.fly ? (input.held('jump') ? 1 : 0) - (input.held('flyDown') ? 1 : 0) : 0;
         const fw = this.foot.decide({ dt, pressed: input.pressed('jump'), held: input.held('jump'), grounded: b.grounded, rising: b.jumped, vy: b.vy, speed: me.speed, fly: b.fly });
-        if (!fw.jump && P.airJump && !b.fly && !me.grounded && input.pressed('jump')) { b.vy = JUMP * b.jumpMul; b.jumped = true; eng.sound.jump(); }
+        if (!fw.jump && P.airJump && !b.fly && !me.grounded && input.pressed('jump')) { b.vy = JUMP * b.jumpMul; b.jumped = true; this.audio.jump(me.x, me.y, me.z, false); }
         if (b.grounded && !b.fly && b.grip >= 0.99) { const v = turnAssist(b.vx, b.vz, wish.x, wish.z, dt, this.turnOut); b.vx = v.x; b.vz = v.z; }
         const spd = this.sprintSpeed(dt, input, wish.x * wish.x + wish.z * wish.z) * P.speed * ps.event.speed * (b.fly ? 1.5 : 1) * fw.airMul;
         const jumpMul = b.jumpMul, vy0 = b.vy;
@@ -656,7 +671,8 @@ export class TownScene implements Scene {
         // the camera's right on the ground: forward (fx, fz) turned a quarter clockwise seen from above
         if (l > 1e-4) { e.rx = -d.z / l; e.rz = d.x / l; }
         e.dayK = this.day.dayK; e.dawn = this.day.clockMin < 720 ? this.day.goldK : 0;
-        const hush = (this.titleBackdrop ? 0.6 : 1) * (this.takeover ? 0.5 : 1) * Math.max(0, Math.min(1, this.ambienceDuck));
+        // behind the title screen the town is silent (only the music plays there), so its beds stop altogether
+        const hush = (this.titleBackdrop ? 0 : 1) * (this.takeover ? 0.5 : 1) * Math.max(0, Math.min(1, this.ambienceDuck));
         this.audio.frame(dt, e, hush);
     }
 
@@ -715,7 +731,7 @@ export class TownScene implements Scene {
         const b = this.me.body, a = Math.random() * Math.PI * 2;
         b.vy = 140 * power; b.vx = Math.sin(a) * 30 * power; b.vz = Math.cos(a) * 30 * power;
         b.grounded = false; b.jumped = true;
-        this.engine?.sound.jump();
+        this.audio.jump(b.x, b.y, b.z, false);
     }
 
     /** the point in the world under a spot on the screen (-1..1 both ways, like three.js NDC), or null */

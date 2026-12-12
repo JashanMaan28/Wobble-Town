@@ -145,6 +145,43 @@ test('the town loads, renders, and you can walk and jump', async ({ page }) => {
     expect(errs).toEqual([]);
 });
 
+test('map arrival clears the hall floor and a fall into the sea returns to land', async ({ page }) => {
+    await boot(page);
+    await page.keyboard.press('KeyM');
+    await page.getByRole('button', { name: 'Go to Community Center', exact: true }).click();
+    await expect.poll(async () => {
+        const position = await myPos(page);
+        return Math.abs(position.x) < 2 && Math.abs(position.z - (SPOTS.community.z + 14)) < 2 && Math.abs(position.y - 1.7) < 0.02;
+    }).toBe(true);
+    await page.evaluate(() => (window as any).__wt.town.teleport(350, 1, 150));
+    await expect.poll(async () => (await myPos(page)).x).toBeLessThan(302);
+    await expect.poll(() => page.evaluate(() => {
+        const { me } = (window as any).__wt;
+        return me.grounded && me.y >= 0 && !me.dead;
+    })).toBe(true);
+});
+
+test('town props support the player at their visible heights', async ({ page }) => {
+    await boot(page);
+    const surfaces = [
+        [111, 35, 8, 5.4], [111, 30, 8, 3.2],
+        [-208, 252, 3, 2.4], [-200, 252, 3, 2.4], [-192, 252, 3, 2.4],
+        [-195, 60, 30, 26.8], [-203, 60, 30, 22.8],
+        [217, 76, 8, 4.4], [217, 85, 8, 5.4], [217, 66, 8, 0],
+        [58, 332, 8, 4.8], [55.8, 332, 8, 4.3],
+    ] as const;
+    const heights = await page.evaluate(points => {
+        const { me, town } = (window as any).__wt;
+        return points.map(([x, z, y]) => {
+            const body = new me.body.constructor(town.world);
+            Object.assign(body, { x, y, z, grounded: false });
+            for (let tick = 0; tick < 60; tick++) body.step(1 / 60, 0, 0, false);
+            return body.y;
+        });
+    }, surfaces);
+    expect(heights).toEqual(surfaces.map(point => point[3]));
+});
+
 test('other players from a NetClient appear, move and talk; my movement is sent', async ({ page }) => {
     const errs = watchErrors(page);
     await boot(page);

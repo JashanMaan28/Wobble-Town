@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { World, type Solid } from '../../engine/world';
-import { CAR, carSettled, curbUnder, pushPerson, stepCar, stepOutHeight, type CarBody } from './carPhysics';
+import { CAR, carSettled, curbUnder, stepCar, stepOutHeight, type CarBody } from './carPhysics';
 
 const DT = 1 / 60;
 const car = (x = 0, z = 0, yaw = 0): CarBody => ({ x, y: 0, z, yaw, speed: 0, steer: 0 });
@@ -69,13 +69,7 @@ describe('car physics', () => {
         expect(curbUnder(w, 0, 20, [])).toBe(0.5);
     });
 
-    it('pushes people out of its way, and steps you out on top of a curb', () => {
-        const c = car();
-        const p = { x: 1, y: 0, z: 3.8 };
-        expect(pushPerson(c, p)).toBe(true);
-        expect(Math.hypot(p.x, p.z - 3.8)).toBeGreaterThanOrEqual(CAR.personR - 1e-6);
-        const up = { x: 0, y: 6, z: 0 };
-        expect(pushPerson(c, up)).toBe(false);   // up on a roof: not in the way
+    it('steps you out on top of a curb (people are kept out of cars by carCollision.ts)', () => {
         const w = new World();
         w.solid(4, 0, -2, 8, 0.5, 2, null);
         expect(stepOutHeight(w, 5, 0, [])).toBe(0.5);

@@ -1,7 +1,7 @@
 // What Wobble Town sounds like around you: the sea breathing on the shore, the fountain and the waterfall, a breeze
 // up high and out on the airfield, songbirds in the gardens by day and crickets by night, gulls and a buoy bell along
 // the coast, the lava pit blubbing, the tower's radio, and each shop's own little noises. Plus your feet: every surface
-// has its own footstep and landing (cues.ts), and using things makes the sound of the thing.
+// has its own footstep and landing (feet.ts), and using things makes the sound of the thing.
 //
 // The steady beds (surf, water, wind) are three Sound.loop()s whose level and tone follow you; everything else is a
 // one-shot fired now and then from a random wait, made fresh each time and spaced out more the longer you stay
@@ -12,16 +12,20 @@
 // ambience is turned down to nothing. Muting or hiding the tab suspends the audio context (Sound does that), which
 // pauses the loops for free; leaving the town (exit) fades them out.
 
-import type { LoopOptions, SoundLoop } from '../../engine/sound';
+import type { Layer } from '../../engine/audio-kit';
+import type { LayerOpts, LoopOptions, SoundLoop } from '../../engine/sound';
 import { PLAZA } from '../layout';
-import { birdsong, buoyBell, cricket, foamFizz, footstep, gullCall, impactOf, landing, lavaBlub, play, plink, pushOff, towerRadio, useSound, venueSound, VENUE_GAP, type BirdKind, type HitOut, type Rand } from './cues';
-import { coastNear, FRONT_R, lavaDist, leafiness, surfaceAt, TOWER, venueAt, WATERFALL, type CoastNear, type Venue, type VenueAt } from './places';
+import { birdsong, buoyBell, cricket, foamFizz, gullCall, lavaBlub, play, plink, towerRadio, useSound, venueSound, VENUE_GAP, type BirdKind, type HitOut, type Rand } from './cues';
+import { DRY, footstep, impactOf, jumpAir, landing, pushOff } from './feet';
+import { coastNear, FRONT_R, lavaDist, leafiness, seaShelter, surfaceAt, TOWER, venueAt, WATERFALL, type CoastNear, type Surface, type Venue, type VenueAt } from './places';
 
 /** the part of the engine's Sound the town's audio uses */
 export interface TownSound extends HitOut {
     readonly ready: boolean;
     loop(o: LoopOptions): SoundLoop | null;
     click(): void;
+    /** raw layers, played as described (your feet: never re-voiced as the scene's mallets) */
+    layers(ls: readonly Layer[], o?: LayerOpts): void;
     /** the player's ambience level, 0..1 (Settings); the environment's sounds are scaled by it live */
     ambienceVolume?: number;
 }
@@ -39,6 +43,8 @@ export interface Ear {
 
 /** how often the soundscape thinks (s) */
 const TICK = 0.1;
+/** the beds' top levels: the surf on the shore at a breaking wave, and the wind fully exposed in a gust */
+const SURF = 0.13, WIND = 0.05;
 const DEFAULT_AMBIENCE = 0.65;
 
 const clamp01 = (v: number): number => (v > 0 ? (v < 1 ? v : 1) : 0);
@@ -174,8 +180,13 @@ export class Soundscape {
         const beds = this.ensureBeds(s);
         const crest = this.swell.step(step), sw = this.swell.level;
         const shore = nearness(c.d, 150, 20);
+        // the shop row and the casino stand between the promenade and the sea: in front of them (or inside) the
+        // waves are blocked, and they come back as you walk round the row's end or out onto the shore behind it
+        const open = 1 - seaShelter(ear.x, ear.y, ear.z, c);
         if (beds) {
-            this.send(beds.surf, 'surfG', 0.2 * shore ** 1.5 * (0.35 + 0.65 * sw) * alt * muffle * lvl);
+            // (the surf was the loudest thing in town, a steady -35 dB A-weighted on the shore: it now sits under the
+            // birds and gulls rather than over everything, about -45 at the default volume)
+            this.send(beds.surf, 'surfG', SURF * shore ** 1.5 * (0.35 + 0.65 * sw) * alt * muffle * open * lvl);
             this.send(beds.surf, 'surfF', inside ? 320 : 380 + 1000 * sw * (0.4 + 0.6 * shore));
             const fk = nearness(Math.hypot(ear.x - PLAZA.x, ear.z - PLAZA.z), 70, 10) ** 2 * 0.05;
             const wk = nearness(Math.hypot(ear.x - WATERFALL.x, ear.z - WATERFALL.z), 90, 12) ** 2 * 0.08;
@@ -186,7 +197,7 @@ export class Soundscape {
                 const g = this.gust.step(step);
                 const airfield = ear.x > 160 && ear.z > -36 && ear.z < 282 ? 0.35 : 0;
                 const exposure = inside ? 0 : Math.max(1 - nearness(ear.y, 45, 8), nearness(c.d, 60, 10) * 0.4, airfield);
-                this.send(beds.wind, 'windG', 0.07 * exposure * g * (0.7 + 0.3 * day) * lvl);
+                this.send(beds.wind, 'windG', WIND * exposure * g * (0.7 + 0.3 * day) * lvl);
                 this.send(beds.wind, 'windF', 280 + 520 * g);
             }
         }
@@ -259,6 +270,11 @@ export class Soundscape {
 
 const BIRD_KINDS: readonly BirdKind[] = ['warble', 'whistle', 'trill'];
 
+/** play your feet's layers: dry on the soft grounds, one of each kind at a time (a doubled step event plays once) */
+function feet(s: TownSound, ls: readonly Layer[], g: Surface, kind: string, pan?: number): void {
+    if (ls.length) s.layers(ls, { pan, dry: DRY[g], key: `feet:${kind}`, window: kind === 'step' ? 0.05 : 0.08 });
+}
+
 /**
  * The town's audio in one place: the soundscape, your footsteps and landings by surface, the push-off of a jump, and
  * the sound of using things. town.ts calls these from the character's hooks and its own frame.
@@ -277,19 +293,32 @@ export class TownAudio {
     step(x: number, y: number, z: number, run: boolean): void {
         const s = this.sound(); if (!s) return;
         this.foot ^= 1;
-        play(s, footstep(surfaceAt(x, y, z), this.rand, this.foot, run), 1, this.foot ? 0.1 : -0.1);
+        const g = surfaceAt(x, y, z);
+        feet(s, footstep(g, this.rand, this.foot, run), g, 'step', this.foot ? 0.08 : -0.08);
     }
 
     /** you hit the ground at `speed` (studs a second down) */
     land(x: number, y: number, z: number, speed: number): void {
         const s = this.sound(); if (!s) return;
-        play(s, landing(surfaceAt(x, y, z), this.rand, impactOf(speed)));
+        const g = surfaceAt(x, y, z);
+        feet(s, landing(g, this.rand, impactOf(speed)), g, 'land');
     }
 
-    /** the ground's part of a jump (sand spraying, a splash), on top of the jump sound itself */
+    /** the ground's part of a jump (sand spraying, a splash, a scuff), on top of the jump sound itself */
     push(x: number, y: number, z: number): void {
         const s = this.sound(); if (!s) return;
-        play(s, pushOff(surfaceAt(x, y, z), this.rand));
+        const g = surfaceAt(x, y, z);
+        feet(s, pushOff(g, this.rand), g, 'push');
+    }
+
+    /**
+     * The whole jump, ground and body: the push-off from what you're standing on (none in mid-air) and a soft rush
+     * of air. For town.ts to call instead of the scene's own jump cue, which is a hollow plank whatever the ground.
+     */
+    jump(x: number, y: number, z: number, grounded = true): void {
+        const s = this.sound(); if (!s) return;
+        const g = surfaceAt(x, y, z);
+        feet(s, grounded ? [...pushOff(g, this.rand), ...jumpAir(this.rand)] : jumpAir(this.rand), g, 'jump');
     }
 
     /** used something with this prompt */

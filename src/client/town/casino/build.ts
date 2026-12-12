@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import type { TownBuildContext } from '../build';
 import type { TownScene } from '../town';
 import { bigChipTex, bigSignTex, carpetTex, ceilingTex, damaskTex, marbleTex, marqueeTex, neonTex, runnerTex } from './art';
-import { CASINO, DOORS, ZONES } from './layout';
+import { CASINO, CASINO_SIGN, DOORS, ROPES, ZONES } from './layout';
 import { buildMachines, type MachinesLive } from './machines';
 
 /** a lit-up colour: brighter than white so it glows */
@@ -102,12 +102,18 @@ export function buildCasino(c: TownBuildContext, town: TownScene): CasinoLive {
     // the roof, and a parapet round it
     solid(x0 - 0.5, H, z0 - 0.5, x1 + 0.5, H + 1, z1 + 0.5, cream);
     for (const [a, b, cc, d] of [[x0 - 0.5, z0 - 0.5, x1 + 0.5, z0 + 0.5], [x0 - 0.5, z1 - 0.5, x1 + 0.5, z1 + 0.5], [x0 - 0.5, z0, x0 + 0.5, z1], [x1 - 0.5, z0, x1 + 0.5, z1]] as const) solid(a, H + 1, b, cc, H + 3, d, marble);
-    deco(x0 - 0.7, H - 0.6, z0 - 0.7, x1 + 0.7, H + 0.2, z1 + 0.7, gold);
+    // the gold cornice round the top of the walls: four strips, each tucked half into its wall (one slab across the
+    // whole roof put its underside on the ceiling's plane, and the two flickered through each other)
+    deco(x0 - 0.7, H - 0.6, z1 - 0.5, x1 + 0.7, H + 0.2, z1 + 0.7, gold);
+    deco(x0 - 0.7, H - 0.6, z0 - 0.7, x1 + 0.7, H + 0.2, z0 + 0.5, gold);
+    deco(x0 - 0.7, H - 0.6, z0 + 0.5, x0 + 0.5, H + 0.2, z1 - 0.5, gold);
+    deco(x1 - 0.5, H - 0.6, z0 + 0.5, x1 + 0.7, H + 0.2, z1 - 0.5, gold);
 
     // ---------- outside ----------
     // pilasters with gold capitals along the front and the sides, and gold bands
     const pil = (x: number, z: number, nx: number, nz: number) => {
-        deco(x - 0.9 + (nx ? 0 : 0), F, z - 0.9, x + 0.9, H - 1, z + 0.9, marble);
+        // the shaft's ends stop inside its base and capital, so its top isn't on the capital's top
+        deco(x - 0.9, F + 0.6, z - 0.9, x + 0.9, H - 1.6, z + 0.9, marble);
         deco(x - 1.15, H - 3, z - 1.15, x + 1.15, H - 1, z + 1.15, gold);
         deco(x - 1.15, F, z - 1.15, x + 1.15, F + 1.2, z + 1.15, gold);
         void nx; void nz;
@@ -121,16 +127,20 @@ export function buildCasino(c: TownBuildContext, town: TownScene): CasinoLive {
         deco(x1 - 0.2, y, z0 - 0.35, x1 + 0.35, y + 0.5, z1 + 0.35, gold);
         deco(x0 - 0.35, y, z0 - 0.35, x1 + 0.35, y + 0.5, z0 + 0.2, gold);
     }
-    // the doorway: a gold frame, a glowing transom, glass doors folded open
-    deco(DOORS.x - DOORS.half - 1, F, z1 - 1.2, DOORS.x - DOORS.half, DOORS.h + 1, z1 + 0.4, gold);
-    deco(DOORS.x + DOORS.half, F, z1 - 1.2, DOORS.x + DOORS.half + 1, DOORS.h + 1, z1 + 0.4, gold);
-    deco(DOORS.x - DOORS.half - 1, DOORS.h, z1 - 1.2, DOORS.x + DOORS.half + 1, DOORS.h + 1, z1 + 0.4, gold);
+    // the doorway: a gold frame, a glowing transom, glass doors folded open. The frame stands a little proud of the
+    // opening and deeper than the wall's linings, so its faces aren't on the wall's, the linings' or the bands' ends
+    const JAMB = 0.15, jz0 = z1 - 1.45;
+    deco(DOORS.x - DOORS.half - 1, F, jz0, DOORS.x - DOORS.half + JAMB, DOORS.h + 1, z1 + 0.4, gold);
+    deco(DOORS.x + DOORS.half - JAMB, F, jz0, DOORS.x + DOORS.half + 1, DOORS.h + 1, z1 + 0.4, gold);
+    deco(DOORS.x - DOORS.half - 1, DOORS.h - JAMB, jz0, DOORS.x + DOORS.half + 1, DOORS.h + 1, z1 + 0.4, gold);
     const transom = mesh(new THREE.PlaneGeometry(DOORS.half * 2, 1.6), basic(glow('#ffd88a', 1.4)), DOORS.x, DOORS.h - 0.9, z1 + 0.05);
     void transom;
     const glass = own(new THREE.MeshStandardMaterial({ color: '#bfe3ff', transparent: true, opacity: 0.25, roughness: 0.05, metalness: 0.3, depthWrite: false, side: THREE.DoubleSide }));
     for (const s of [-1, 1]) {
-        const d = mesh(new THREE.PlaneGeometry(4, DOORS.h - 2.4), glass, DOORS.x + s * (DOORS.half - 0.4), F + (DOORS.h - 2.4) / 2, z1 - 3);
+        const dx = DOORS.x + s * (DOORS.half - 0.4);
+        const d = mesh(new THREE.PlaneGeometry(4, DOORS.h - 2.4), glass, dx, F + (DOORS.h - 2.4) / 2, z1 - 3);
         d.rotation.y = Math.PI / 2;
+        solid(dx - 0.1, F, z1 - 5, dx + 0.1, F + DOORS.h - 2.4, z1 - 1, null, { cam: false });   // glass: walk round it, see through it
     }
 
     // the portico: four great columns holding up a canopy lined with bulbs, the marquee round its front
@@ -153,13 +163,15 @@ export function buildCasino(c: TownBuildContext, town: TownScene): CasinoLive {
         bulbs(under, '#fff4d0', 1.1, 4);
         bulbs([...line(new THREE.Vector3(PX0, F + 17.3, PZ - 0.35), new THREE.Vector3(PX1, F + 17.3, PZ - 0.35), 1.2), ...line(new THREE.Vector3(PX0, F + 19.4, PZ - 0.35), new THREE.Vector3(PX1, F + 19.4, PZ - 0.35), 1.2)], '#ffd24a', 1, 3);
     }
-    // the red carpet out to the promenade, with gold posts and velvet ropes
+    // the red carpet out to the promenade, with gold posts and velvet ropes along its edges (clear of the portico's
+    // columns); each line of posts and rope is solid, so you walk in along the carpet or round the ends, not through
     deco(DOORS.x - 4.5, 0.5, z1, DOORS.x + 4.5, 0.56, -3, runner);
     const postM = gold, ropeM = shell('#b0102e', { rough: 0.5 });
     for (const s of [-1, 1]) {
-        let prev: THREE.Vector3 | null = null;
-        for (let z = z1 + 1.5; z <= -4; z += 3.6) {
-            const x = DOORS.x + s * 5.6;
+        let prev: THREE.Vector3 | null = null, last = ROPES.z0;
+        for (let z = ROPES.z0; z <= ROPES.z1; z += ROPES.gap) {
+            const x = DOORS.x + s * ROPES.dx;
+            last = z;
             mesh(new THREE.CylinderGeometry(0.16, 0.16, 2.6, 8), postM, x, 0.5 + 1.3, z);
             mesh(new THREE.SphereGeometry(0.3, 10, 8), postM, x, 0.5 + 2.7, z);
             mesh(new THREE.CylinderGeometry(0.45, 0.5, 0.25, 12), postM, x, 0.62, z);
@@ -173,18 +185,22 @@ export function buildCasino(c: TownBuildContext, town: TownScene): CasinoLive {
             }
             prev = p;
         }
+        const x = DOORS.x + s * ROPES.dx;
+        solid(x - 0.3, 0.5, ROPES.z0 - 0.3, x + 0.3, 0.5 + 3, last + 0.3, null, { cam: false });
     }
     // topiary in gold pots either side of the portico
     for (const x of [PX0 - 3, PX1 + 3]) for (const z of [-20, -14]) {
         solid(x - 1.2, 0.5, z - 1.2, x + 1.2, 2.6, z + 1.2, gold);
+        solid(x - 1.7, 2.6, z - 1.7, x + 1.7, 7.4, z + 1.7, null, { cam: false });   // the clipped bush over the pot
         mesh(new THREE.SphereGeometry(1.7, 14, 10), shell('#2f8a3a', { rough: 0.9 }), x, 4.1, z, true);
         mesh(new THREE.SphereGeometry(1.1, 12, 8), shell('#37a046', { rough: 0.9 }), x, 6.3, z, true);
     }
 
-    // the WOBBLE CASINO sign over the portico, in a frame of bulbs
+    // the WOBBLE CASINO sign over the portico, in a frame of bulbs, on a gold box standing out in front of the
+    // pilasters (flat on the wall, the two pilasters behind it cut through the name)
     {
-        const sx = DOORS.x, sy = F + 25.5, sw = 46, sh = 9.6, sz = z1 + 0.25;
-        deco(sx - sw / 2 - 0.8, sy - sh / 2 - 0.8, z1 - 0.2, sx + sw / 2 + 0.8, sy + sh / 2 + 0.8, z1 + 0.2, gold);
+        const { x: sx, y: sy, w: sw, h: sh, z: sz } = CASINO_SIGN;
+        deco(sx - sw / 2 - 0.8, sy - sh / 2 - 0.8, z1 - 0.2, sx + sw / 2 + 0.8, sy + sh / 2 + 0.8, sz - 0.03, gold);
         mesh(new THREE.PlaneGeometry(sw, sh), basic(new THREE.Color('#ffffff').multiplyScalar(1.35), { map: own(bigSignTex()) }), sx, sy, sz);
         bulbs(rect(sx - sw / 2 - 0.4, sy - sh / 2 - 0.4, sx + sw / 2 + 0.4, sy + sh / 2 + 0.4, sz + 0.2, 1.05), '#fff1c4', 1.05, 3);
     }
@@ -237,12 +253,16 @@ export function buildCasino(c: TownBuildContext, town: TownScene): CasinoLive {
     };
     lineWall(ix0, iz0, ix0 + 0.06, iz1); lineWall(ix1 - 0.06, iz0, ix1, iz1); lineWall(ix0, iz0, ix1, iz0 + 0.06);
     lineWall(ix0, iz1 - 0.06, DOORS.x - DOORS.half, iz1); lineWall(DOORS.x + DOORS.half, iz1 - 0.06, ix1, iz1);
+    // and over the doorway, from the top of its frame up (so the paper and the upper rail run across, not stop on
+    // the frame's edges)
+    deco(DOORS.x - DOORS.half, DOORS.h + 1, iz1 - 0.06, DOORS.x + DOORS.half, H - 0.5, iz1, damask);
     const panel = (a: number, b: number, cc: number, d: number) => { deco(a, F, b, cc, F + 4, d, wood); };
     panel(ix0, iz0, ix0 + 0.25, iz1); panel(ix1 - 0.25, iz0, ix1, iz1); panel(ix0, iz0, ix1, iz0 + 0.25);
     panel(ix0, iz1 - 0.25, DOORS.x - DOORS.half, iz1); panel(DOORS.x + DOORS.half, iz1 - 0.25, ix1, iz1);
     for (const y of [F + 4, H - 4]) {
         deco(ix0, y, iz0, ix0 + 0.32, y + 0.35, iz1, gold); deco(ix1 - 0.32, y, iz0, ix1, y + 0.35, iz1, gold); deco(ix0, y, iz0, ix1, y + 0.35, iz0 + 0.32, gold);
-        deco(ix0, y, iz1 - 0.32, DOORS.x - DOORS.half, y + 0.35, iz1, gold); deco(DOORS.x + DOORS.half, y, iz1 - 0.32, ix1, y + 0.35, iz1, gold);
+        if (y > DOORS.h + 1) deco(ix0, y, iz1 - 0.32, ix1, y + 0.35, iz1, gold);
+        else { deco(ix0, y, iz1 - 0.32, DOORS.x - DOORS.half, y + 0.35, iz1, gold); deco(DOORS.x + DOORS.half, y, iz1 - 0.32, ix1, y + 0.35, iz1, gold); }
     }
     // wall sconces
     const sconce = (x: number, z: number, nx: number, nz: number) => {
@@ -328,9 +348,10 @@ export function buildCasino(c: TownBuildContext, town: TownScene): CasinoLive {
         add(bars);
         solid(Z.x0, F + 3.7, front - 0.9, Z.x1, F + 9.7, front - 0.7, null);
         deco(Z.x0 - 0.3, F + 9.7, front - 1.2, Z.x1 + 0.3, F + 11, front - 0.3, gold);
-        // the sides of the cage, to the back wall
-        solid(Z.x0 - 0.5, F, cz0 - 0.2, Z.x0, F + 11, front, wood);
-        solid(Z.x1, F, cz0 - 0.2, Z.x1 + 0.5, F + 11, front, wood);
+        // the sides of the cage, to the back wall (a little taller than the gold rail over the bars, so their tops
+        // aren't on its top)
+        solid(Z.x0 - 0.5, F, cz0 - 0.2, Z.x0, F + 11.3, front, wood);
+        solid(Z.x1, F, cz0 - 0.2, Z.x1 + 0.5, F + 11.3, front, wood);
         // stacks of gold bars and chips on the shelves behind
         for (let k = 0; k < 6; k++) deco(Z.x0 + 2 + k * 3, F, cz0 - 0.2, Z.x0 + 3.4 + k * 3, F + 1 + (k % 3) * 0.5, cz0 + 1.2, gold);
     }
