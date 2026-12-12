@@ -5,7 +5,6 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { KartAudio } from '../games/kart/audio';
 import { PropSound } from '../games/prop/sound';
-import { TownMusic } from './town-music';
 import { Sound, VOLUME_HEADROOM, volumeGain } from './sound';
 
 class Param {
@@ -91,31 +90,103 @@ const oscs = (ac: FakeAC) => ac.nodes.filter((n): n is Osc => n.kind === 'osc');
 const peak = (o: Osc) => (o.outs[0] as Node & { gain: Param }).gain.peak;
 
 describe('Sound', () => {
-    it('fades town music out for matches and respects the independent music slider', () => {
+    it('fades town music out on the starting grid and respects the independent music slider', () => {
         const { s: sound, ac: clock } = started();
-        const music = new TownMusic();
+        const music = sound.music;
         sound.setScene('title');
-        music.update(sound, 0);
+        music.update(0);
         const baseline = oscs(clock).length;
-        music.update(sound, 0.3);
+        music.update(0.3);
         const chord = oscs(clock).slice(baseline);
         expect(chord).toHaveLength(4);
         expect(chord.every(voice => reaches(voice, sound.output) && voice.stopped === 1)).toBe(true);
         sound.setScene('kart');
-        music.update(sound, 0.3);
+        music.update(0.3);
         clock.currentTime = 1;
-        music.update(sound, 0.3);
+        music.update(0.3);
         expect(chord.some(voice => reaches(voice, sound.output))).toBe(false);
         expect(oscs(clock)).toHaveLength(baseline + chord.length);
         sound.setScene('town');
-        music.update(sound, 0.3);
+        music.update(0.3);
         const resumed = oscs(clock).at(-1)!;
         expect(reaches(resumed, sound.output)).toBe(true);
-        music.update(sound, 0);
+        music.update(0);
         clock.currentTime = 2;
-        music.update(sound, 0);
+        music.update(0);
         expect(reaches(resumed, sound.output)).toBe(false);
         expect(reaches(sound.output, clock.destination)).toBe(true);
+    });
+
+    it('crossfades match scores, ducks for wins and leaves effect voices available', () => {
+        const { s: sound, ac: clock } = started(0.7, { maxVoices: 1, softVoices: 1, lowEnd: true });
+        sound.setScene('soccer');
+        sound.music.update(0.5);
+        const first = oscs(clock)[0];
+        const bus = (first.outs[0] as Node).outs[0] as Node & { gain: Param };
+        expect(bus.gain.value).toBe(0.5);
+        const before = clock.starts;
+        sound.win();
+        expect(clock.starts).toBeGreaterThan(before);
+        sound.music.update(0.5);
+        expect(bus.gain.value).toBeLessThan(0.2);
+        clock.currentTime = 1.6;
+        sound.music.update(0.5);
+        expect(bus.gain.value).toBe(0.5);
+        sound.setScene('chess');
+        sound.music.update(0.5);
+        expect(bus.gain.value).toBe(0);
+        const current = oscs(clock).at(-1)!;
+        expect(reaches(current, sound.output)).toBe(true);
+        expect(reaches(current, bus)).toBe(false);
+        clock.currentTime += 0.6;
+        sound.music.update(0.5);
+        expect(reaches(first, sound.output)).toBe(false);
+        sound.music.dispose();
+        expect(reaches(current, sound.output)).toBe(false);
+    });
+
+    it('starts Kart after a late unlock, follows the music slider and stops at results', () => {
+        const sound = new Sound(), kart = new KartAudio(sound);
+        sound.setScene('kart');
+        kart.startMusic();
+        sound.music.update(1);
+        expect(sound.ready).toBe(false);
+        sound.unlock();
+        const clock = FakeAC.last!;
+        sound.music.update(0);
+        expect(clock.starts).toBe(0);
+        sound.music.update(0.4);
+        expect(clock.starts).toBeGreaterThan(0);
+        const score = oscs(clock);
+        expect(sound.music.raceTempo).toBe(142);
+        kart.finalLap();
+        expect(sound.music.raceTempo).toBe(156);
+        sound.suspend(true);
+        const count = clock.starts;
+        clock.currentTime += 20;
+        sound.music.update(0.4);
+        expect(clock.starts).toBe(count);
+        sound.suspend(false);
+        sound.music.update(0.4);
+        expect(clock.starts - count).toBeGreaterThan(0);
+        expect(clock.starts - count).toBeLessThan(12);
+        kart.stopMusic();
+        const end = clock.starts;
+        sound.music.update(0.4);
+        clock.currentTime += 1;
+        sound.music.update(0.4);
+        expect(clock.starts).toBe(end);
+        expect(score.some(voice => reaches(voice, sound.output))).toBe(false);
+    });
+
+    it('lets a long noise envelope finish even when it starts near the buffer end', () => {
+        const sound = new Sound(0.7, { rand: () => 0.95 });
+        sound.unlock();
+        sound.layers([{ noise: 'pink', dur: 1.4, vol: 0.04 }]);
+        const burst = FakeAC.last!.nodes.find(node => node.kind === 'src') as Src;
+        expect(burst.offset).toBeGreaterThan(0.8);
+        expect(burst.loop).toBe(true);
+        expect(burst.stopped).toBe(1);
     });
 
     it('is silent and harmless before the first click', () => {
@@ -480,8 +551,8 @@ describe('Sound', () => {
         s.layers([{ wave: 'sine', f: 500, dur: 0.1, vol: 0.05 }], { dry: true });
         expect(ac.nodes.length).toBe(n);
         // the music still plays, and doesn't go through the gate
-        const music = new TownMusic();
-        music.update(s, 0.3);
+        const music = s.music;
+        music.update(0.3);
         const voices = oscs(ac).filter((o) => ac.nodes.indexOf(o) >= n);
         expect(voices.length).toBeGreaterThan(0);
         expect(voices.every((v) => reaches(v, s.output) && !reaches(v, world))).toBe(true);

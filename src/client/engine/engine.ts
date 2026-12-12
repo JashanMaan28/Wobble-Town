@@ -9,7 +9,6 @@ import { Input, type Off } from './input';
 import { FixedStep } from './loop';
 import { PerfGovernor, QUALITY, guessDevice, isTouchDevice, pixelRatioFor, readDeviceInfo, type DeviceGuess, type QualitySpec, type QualityTier } from './quality';
 import { Sound } from './sound';
-import { TownMusic } from './town-music';
 import { Thumbnails } from './avatar/thumbnails';
 import { settingsStore, updateSettings, type CameraMode, type Settings } from '../state/settings';
 import { setHud, toast } from '../state/hud';
@@ -108,7 +107,6 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
     input.touch.onShow = (on) => setHud({ touch: on });
     if (isTouchDevice()) input.touch.show(true);
     const sound = new Sound(settings().volume);
-    const music = new TownMusic();
     sound.ambienceVolume = settings().ambienceVolume;
     const thumbnails = new Thumbnails(renderer);
     const loop = new FixedStep(STEP_DT, MAX_STEPS);
@@ -171,7 +169,7 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
         for (const fn of frameFns) fn(dt);
         // performance: the far plane stops at the fog's end, and the resolution or quality steps down on slow frames
         const s = settings();
-        music.update(sound, s.musicVolume);
+        sound.music.update(s.musicVolume);
         gov.quality = quality; gov.manual = s.qualityMode === 'manual'; gov.autoRes = s.autoRes; gov.dpr = window.devicePixelRatio || 1; gov.pr = renderer.getPixelRatio();
         const act = governor.frame(raw, now, gov);
         if (act) {
@@ -279,7 +277,7 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
             window.removeEventListener('keydown', unlock, true);
             window.removeEventListener('resize', resize);
             document.removeEventListener('pointerlockchange', onLock);
-            music.dispose(); freecam.dispose(); input.dispose(); sound.dispose(); thumbnails.dispose(); bloom.dispose();
+            freecam.dispose(); input.dispose(); sound.dispose(); thumbnails.dispose(); bloom.dispose();
             renderer.dispose();
         },
     };

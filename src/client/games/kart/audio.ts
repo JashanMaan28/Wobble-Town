@@ -4,11 +4,6 @@
 import type { Sound, SoundLoop } from '../../engine/sound';
 
 export class KartAudio {
-    private timer: ReturnType<typeof setInterval> | 0 = 0;
-    private next = 0;
-    private step = 0;
-    /** the final lap: the music goes faster */
-    fast = false;
     private wind: SoundLoop | null = null;
 
     constructor(readonly s: Sound) {}
@@ -24,36 +19,13 @@ export class KartAudio {
     drop(): void { this.s.tone(200, 0.2, 'sine', 0.06, 90); }
     pop(): void { this.s.tone(1500, 0.15, 'sine', 0.06, 400); }
     tier(t: number): void { this.s.tone(500 + t * 280, 0.09, 'square', 0.045); }
-    finalLap(): void { this.s.tone(880, 0.15, 'square', 0.06); this.s.tone(1175, 0.3, 'square', 0.06, null, 0.15); }
-
-    // ---------- music ----------
-    // The old game scheduled notes on the audio clock. The engine's synth only takes "play this in d seconds",
-    // so the same scheduling runs on performance.now(), which keeps pace with the audio clock.
-    startMusic(): void {
-        if (this.timer || !this.s.ready) return;
-        this.next = performance.now() / 1000 + 0.1; this.step = 0;
-        this.timer = setInterval(() => this.pump(), 40);
+    finalLap(): void {
+        if (this.s.music.raceTempo) this.s.music.raceTempo = 156;
+        this.s.tone(880, 0.15, 'square', 0.06);
+        this.s.tone(1175, 0.3, 'square', 0.06, null, 0.15);
     }
-    stopMusic(): void { if (this.timer) clearInterval(this.timer); this.timer = 0; this.fast = false; }
-    get playing(): boolean { return !!this.timer; }
-
-    private pump(): void {
-        if (!this.s.ready) return;
-        const now = performance.now() / 1000, spb = 60 / (this.fast ? 156 : 142) / 4;
-        if (this.next < now) this.next = now + 0.02;
-        while (this.next < now + 0.12) { this.note(this.step, this.next - now); this.step = (this.step + 1) % 64; this.next += spb; }
-    }
-
-    private note(st: number, d: number): void {
-        const S = this.s, i = st & 15, bar = (st >> 4) & 3, r = [110, 87.31, 130.81, 98][bar], third = bar === 0 ? 1.1892 : 1.2599;
-        if (i % 4 === 0) S.tone(140, 0.12, 'sine', 0.12, 45, d);
-        if (i === 4 || i === 12) S.noise(0.12, 0.05, 1800, 0.8, d);
-        if (i % 2 === 1) S.noise(0.03, 0.018, 8000, 1, d);
-        if ([0, 3, 6, 8, 10, 11, 14].includes(i)) S.tone(r, 0.14, 'square', 0.032, null, d);
-        const arp = [1, 1.4983, 2, 2 * third, 3, 2 * third, 2, 1.4983];
-        if (i % 2 === 0) S.tone(r * 2 * arp[(i >> 1) & 7], 0.11, 'triangle', 0.022, null, d);
-        if (i === 0 || i === 8) S.tone(r * 4 * (i === 8 ? third : 1), 0.45, 'sawtooth', 0.01, null, d);
-    }
+    startMusic(): void { this.s.music.raceTempo = 142; }
+    stopMusic(): void { this.s.music.raceTempo = 0; }
 
     // ---------- wind ----------
     // A looping filtered noise that follows the speed, on the synth's public loop(): nothing until audio has

@@ -29,6 +29,7 @@ import { BITE, hitMob, lootOf, mobStep, newMob, spawnStep, tooFar, type Mob } fr
 import { animMob, disposeLook, heldMesh, mobLook, type MobLook } from './looks';
 import { makeIcons, type IconSheet } from './icons';
 import { ViewModel } from './viewmodel';
+import { MovementAudio, contact } from './audio';
 import { decodeM, decodeP, encodeM, encodeP, encodeW, isW, type PState } from './net';
 import { Buckets, EDIT_BURST, EDIT_RATE, HIT_BURST, HIT_RATE, HIT_REACH, HI_GAP, MAX_HIT, MoveGuard, STATE_BURST, STATE_RATE, editOk } from './guard';
 import { clearActions, patchHud, resetWildsHud, wildsActions, wildsLive, wildsStore, type RecipeView, type SlotView } from './store';
@@ -127,6 +128,7 @@ export class WildsMatch implements Scene {
     private sneakT = false;
     private dig: { i: number; j: number; k: number; t: number } | null = null;
     private useCd = 0; private hitCd = 0; private breakCd = 0;
+    private movementAudio = new MovementAudio();
     private look: RayHit | null = null;
     private lockAsked = -1; private lockFailed = false;
     private swinging = 0;
@@ -217,6 +219,7 @@ export class WildsMatch implements Scene {
     }
 
     private place(x: number, y: number, z: number): void {
+        this.movementAudio = new MovementAudio();
         const b = this.me; b.pos.x = x; b.pos.y = y; b.pos.z = z; b.vel.x = b.vel.y = b.vel.z = 0; b.fallTop = y;
         // never inside a block
         while (b.pos.y < H - 2 && !boxFree(this.grid, x - PW, b.pos.y, z - PW, x + PW, b.pos.y + PH, z + PW)) b.pos.y = Math.floor(b.pos.y) + 1;
@@ -505,6 +508,7 @@ export class WildsMatch implements Scene {
             wx: f.x * mv.y + rx * mv.x, wz: f.z * mv.y + rz * mv.x, jump: !busy && inp.held('jump'), sneak, sprint: sprint && mv.y > 0, fly: this.flying,
             down: this.flying && (inp.held('wSneak') || this.sneakT),
         });
+        this.movementAudio.update(this.engine!.sound, this.grid, me, dt, this.flying, sneak);
         if (this.flying && me.grounded && !inp.held('jump')) this.flying = false;
         if (me.pos.y < -20) { this.place(me.pos.x, H - 2, me.pos.z); }
         if (!this.creative && !this.god) this.survive(dt, fell, sprint && Math.hypot(me.vel.x, me.vel.z) > 1);
@@ -543,7 +547,7 @@ export class WildsMatch implements Scene {
         if (this.food >= 14 && this.hp < 20) { this.regenT += dt; if (this.regenT > 3) { this.regenT = 0; this.hp = Math.min(20, this.hp + 1); this.tired += 0.5; } }
         else this.regenT = 0;
         if (this.food <= 0 && this.hp > 1) { this.starveT += dt; if (this.starveT > 4) { this.starveT = 0; this.hurt(1, 'Too hungry: eat something!'); } }
-        if (fell > 0) { const dmg = Math.floor(fell - 3); if (dmg > 0) { this.hurt(dmg, 'You fell from too high up'); this.engine?.sound.land(); } }
+        if (fell > 0) { const dmg = Math.floor(fell - 3); if (dmg > 0) this.hurt(dmg, 'You fell from too high up'); }
         if (touchesPrickly(this.grid, me)) { this.pricklyT -= dt; if (this.pricklyT <= 0) { this.pricklyT = 0.6; this.hurt(1, 'A cactus got you'); } }
         // gloomy bites
         if (this.hurtCd <= 0) for (const m of this.mobs) {
@@ -590,8 +594,8 @@ export class WildsMatch implements Scene {
         const need = breakTime(L.id, this.heldId());
         if (!Number.isFinite(need)) { if (Math.floor(d.t * 3) !== Math.floor((d.t + dt) * 3)) this.toast(`${BLOCKS[L.id]?.n ?? 'That'} can't be broken`); d.t += dt; return; }
         d.t += dt;
-        if (Math.floor((d.t - dt) * 4) !== Math.floor(d.t * 4)) { this.swing(); this.engine?.sound.noise(0.05, 0.05, 500 + Math.random() * 300, 2); }
         if (d.t >= need) this.breakBlock(L);
+        else if (Math.floor((d.t - dt) * 4) !== Math.floor(d.t * 4)) { this.swing(); this.engine?.sound.layers(contact(L.id, 'dig')); }
     }
 
     private breakBlock(L: RayHit): void {
@@ -603,7 +607,7 @@ export class WildsMatch implements Scene {
         if (BLOCKS[up]?.shape === 'plant') { this.setBlock(L.i, L.j + 1, L.k, B.AIR); if (!this.creative) for (const [a, n] of dropsOf(up, held, Math.random())) this.give(a, n); }
         this.dig = null;
         this.bitsAt(L.i, L.j, L.k, id);
-        this.engine?.sound.noise(0.12, 0.09, 380, 1.2);
+        this.engine?.sound.layers(contact(id, 'break'));
         if (this.creative) return;
         for (const [a, n] of dropsOf(id, held, Math.random())) this.give(a, n);
         if (toolOf(held) && b.hard > 0 && this.inv.wear(this.sel)) { this.toast('Your tool broke!'); this.engine?.sound.tone(300, 0.2, 'sawtooth', 0.05, 120); }
@@ -668,7 +672,7 @@ export class WildsMatch implements Scene {
         if (!this.creative) this.inv.useOne(this.sel);
         if (this.vm) this.vm.useT = 0.2;
         this.swinging = 0.15;
-        this.engine?.sound.noise(0.06, 0.06, 900, 1.5);
+        this.engine?.sound.layers(contact(nb.id, 'place'));
     }
 
     /** nobody (me, the others, a creature) is in this cell */

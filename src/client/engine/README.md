@@ -31,7 +31,7 @@ off the object `createEngine()` returns, so a minigame can bring its own scene, 
 | `sound.ts` | `Sound`: Web Audio playback, voice limits, mute, spatial panning and room transitions. `ui/wiring.ts` selects a sound scene for the title, menus, town or active game. |
 | `audio-scenes.ts`, `audio-kit.ts` | Scene-specific instruments, cues and acoustic spaces. Give new game IDs their own profile; unknown IDs fall back to town. |
 | `../town/audio/` | Local ambience and surface-dependent movement. `ambienceVolume` scales the environment independently of master volume. |
-| `town-music.ts` | Quiet keys and chords for the title, menus and town. Scheduled on the audio clock after unlock, faded out for matches, controlled by `musicVolume` and master volume. |
+| `music.ts`, `score.ts` | Stereo town keys and scene-specific match scores. The audio clock drives the beat, including Kart's final lap. Music fades between games, ducks under important cues and uses `musicVolume` and master volume without consuming effect voices. |
 | `emitter.ts`, `math.ts`, `constants.ts` | small helpers and the hand-tuned numbers |
 
 Town (`../town`): `town.ts` (the `TownScene`), `build.ts` (every building, prop, sign and seat),

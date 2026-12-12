@@ -9,6 +9,7 @@
 // limiter keeps it all from clipping. Nothing hums in the background: every sound here is something happening.
 
 import type { Layer, NoiseColor, Wave } from './audio-kit';
+import { Soundtrack } from './music';
 import { VoiceGate, deviceMix, jitter, loudnessComp, noiseTable, placeKey, pulseWave, roomImpulse, softWave, type MixConfig, type RoomSpec } from './audio-mix';
 import { DEFAULT_SCENE, cueCtx, sceneProfile, type CueName, type SceneProfile } from './audio-scenes';
 
@@ -104,6 +105,7 @@ export interface LayerOpts {
 
 export class Sound {
     ambienceVolume = 0.65;
+    readonly music = new Soundtrack(this, (context, layers, bus) => this.play(context, layers, 1, 0, bus, false));
     private ac: AudioContext | null = null;
     /** the player's volume: everything ends up here (games connect their own nodes to it via `output`) */
     private out: GainNode | null = null;
@@ -274,7 +276,7 @@ export class Sound {
     }
 
     /** whether audio should be running: visible and not muted */
-    private get wanted(): boolean { return !this.hidden && this.vol > 0.001; }
+    get wanted(): boolean { return !this.hidden && this.vol > 0.001; }
 
     /**
      * Running when visible and not muted; suspended otherwise (a muted or hidden tab costs no audio work).
@@ -435,7 +437,7 @@ export class Sound {
     }
 
     /** play a sound's layers: one panner per place it comes from (most sounds: none) */
-    private play(ac: AudioContext, ls: readonly Layer[], gain: number, pan?: number, bus: AudioNode = this.bus!): void {
+    private play(ac: AudioContext, ls: readonly Layer[], gain: number, pan?: number, bus: AudioNode = this.bus!, countVoices = true): void {
         const pans = new Map<number, AudioNode>(), base = pan !== undefined && Number.isFinite(pan) ? pan : 0;
         const dest = (off: number | undefined): AudioNode => {
             const k = Math.round(Math.max(-1, Math.min(1, base + (off ?? 0))) * 100) / 100;
@@ -446,12 +448,12 @@ export class Sound {
         };
         for (const l of ls) {
             if (l.detail && this.mix.lowEnd) continue;
-            try { this.layer(ac, l, l.vol * gain, dest(l.pan)); } catch { /* a closed context or a bad value: skip it */ }
+            try { this.layer(ac, l, l.vol * gain, dest(l.pan), countVoices); } catch { /* a closed context or a bad value: skip it */ }
         }
     }
 
     /** one layer: [modulators] → source → envelope → [flutter] → [filter] → its place on the bus */
-    private layer(ac: AudioContext, l: Layer, vol: number, out: AudioNode): void {
+    private layer(ac: AudioContext, l: Layer, vol: number, out: AudioNode, countVoice: boolean): void {
         const nyq = ac.sampleRate / 2;
         if (!(vol > 0) || !(l.dur > 0)) return;
         if (!l.noise && !(l.f! > 0 && l.f! < nyq * 0.95)) return;
@@ -465,6 +467,7 @@ export class Sound {
             const s = ac.createBufferSource(); s.buffer = this.noiseBuffer(ac, l.noise); src = s;
             // start somewhere random in the second of noise, so no two bursts are the same grain
             offset = this.rand() * 0.9;
+            s.loop = offset + l.dur > 1;
         } else {
             const f = l.f!, f2 = l.f2 && l.f2 > 0 ? Math.min(l.f2, nyq * 0.95) : 0, gl = t + Math.min(l.dur, l.glide ?? l.dur);
             // modulators are made before the oscillator they bend
@@ -509,7 +512,7 @@ export class Sound {
         tail.connect(out);
         if (l.noise) (src as AudioBufferSourceNode).start(t, offset); else src.start(t);
         src.stop(stopAt);
-        this.gate.add(end);
+        if (countVoice) this.gate.add(end);
     }
 
     // ---------- the raw recipes every game uses ----------
@@ -568,6 +571,7 @@ export class Sound {
 
     private cue(name: CueName, window: number, vol: number): void {
         const a = this.admit(name, window, vol); if (!a) return;
+        if (name === 'win' || name === 'die' || name === 'horn') this.music.duck(a.ac.currentTime, name === 'win' ? 1.4 : 0.55);
         const foot = name === 'step' ? (this.foot = this.foot ? 0 : 1) : 0;
         const p = this.prof;
         this.play(a.ac, p.cues[name](cueCtx(p, this.rand, a.repeat, foot)), a.gain);
@@ -700,6 +704,7 @@ export class Sound {
 
 
     dispose(): void {
+        this.music.dispose();
         try { if (this.ac) quiet(this.ac.close()); } catch { /* already closed */ }
         this.ac = null; this.out = null; this.world = null; this.sfx = null; this.bus = null; this.dryBus = null; this.eng = null; this.waves = {}; this.nbufs = {}; this.gate.reset();
         this.tilt = null; this.wetFrom = null; this.rooms.clear();
