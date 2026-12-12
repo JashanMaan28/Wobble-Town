@@ -35,7 +35,7 @@ for (const cat of CATS) {
     const glbs = [];
     for (const f of files) {
         const id = f.replace(/\.sculta$/, ''), glb = join(tmp, id + '.glb');
-        const want = !only.size || only.has(cat) || only.has(id);
+        const want = !only.size || only.has(cat) || only.has(id) || !existsSync(glb);
         if (want) {
             const cmd = ['eval', '--scene', '--no-strict', '--out', glb];
             if (preview) cmd.push('--render', join(TMP, `${cat}_${id}.png`), '--view', 'quad', '--size', '480');
@@ -52,6 +52,6 @@ for (const cat of CATS) {
         }
         if (existsSync(glb)) glbs.push(glb);
     }
-    if (glbs.length) execFileSync(process.execPath, [join(HERE, 'merge.mjs'), join(OUT, cat + '.glb'), ...glbs], { stdio: 'inherit' });
+    if (glbs.length && glbs.length === files.length) execFileSync(process.execPath, [join(HERE, 'merge.mjs'), join(OUT, cat + '.glb'), ...glbs], { stdio: 'inherit' });
 }
 if (failed) { console.error(`${failed} item(s) failed`); process.exit(1); }

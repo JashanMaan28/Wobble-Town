@@ -7,12 +7,13 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { AVATAR_ITEMS, DEFAULT_AVATAR, type AvatarConfig } from '../engine/avatar/items';
 import { buildAvatar } from '../engine/avatar/build';
 import { loadAvatarModels } from '../engine/avatar/models';
-import { isPremium } from '../../shared/shop';
+import { isDrop, isPremium } from '../../shared/shop';
 
 const q = new URLSearchParams(location.search);
 const cat = (q.get('cat') ?? 'hat') as keyof typeof AVATAR_ITEMS;
 let ids = (q.get('ids')?.split(',') ?? [...AVATAR_ITEMS[cat]]).filter((i) => i !== 'none');
 if (q.get('plus')) ids = ids.filter(isPremium);
+if (q.get('rng')) ids = ids.filter(isDrop);
 const view = q.get('view') ?? 'front';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -27,7 +28,7 @@ scene.add(new THREE.HemisphereLight('#ffffff', '#88a070', 1.4));
 const sun = new THREE.DirectionalLight('#fff3df', 2.4); sun.position.set(4, 10, 7); scene.add(sun);
 
 const headOnly = cat === 'hat' || cat === 'hair' || cat === 'faceAcc';
-const cols = Math.ceil(Math.sqrt(ids.length * 1.6)), gap = headOnly ? 3.4 : 4.2, rowH = headOnly ? 3.6 : cat === 'pkg' || cat === 'back' ? 7.5 : 6.4;
+const cols = Math.ceil(Math.sqrt(ids.length * 1.6)), gap = headOnly ? 3.4 : cat === 'back' ? 8.6 : 4.2, rowH = headOnly ? 3.6 : cat === 'pkg' || cat === 'back' ? 7.5 : 6.4;
 const rows = Math.ceil(ids.length / cols);
 ids.forEach((id, n) => {
     const c: AvatarConfig = JSON.parse(JSON.stringify(DEFAULT_AVATAR));

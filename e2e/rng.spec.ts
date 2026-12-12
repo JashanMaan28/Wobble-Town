@@ -69,6 +69,10 @@ test('a guest rolls at the Lucky Shrine for fun', async ({ browser }) => {
     await expect(a.locator('.rng-panel')).toBeVisible();
     await expect(a.locator('.rng-index .rng-ix')).toHaveCount(59);
     await shot(a, 'guest-index');
+    await a.getByRole('tab', { name: 'Drops' }).click();
+    await expect(a.locator('.rng-drop img')).toHaveCount(32, { timeout: 20_000 });
+    await expect(a.locator('.rng-drop .rng-ix__biome')).toHaveCount(5);
+    await shot(a, 'guest-drops');
     await a.keyboard.press('Escape');
     await expect(a.locator('.rng-panel')).toHaveCount(0);
     expect(errorsOf(a)).toEqual([]);

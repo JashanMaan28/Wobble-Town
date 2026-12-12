@@ -21,10 +21,6 @@ export interface ShopItem {
     price: number;
     /** shows a "Rare" / "Legendary" ribbon in the Locker */
     tier: 'common' | 'rare' | 'epic' | 'legendary';
-    /**
-     * never sold: it only drops from a Wobble RNG roll (shared/rng/drops.ts). Its price is 0. It's drawn in code
-     * (engine/avatar/procedural.ts), not modelled, and owned and stripped like every other shop item.
-     */
     drop?: true;
 }
 
@@ -81,6 +77,31 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
     D('rng_wings', 'back', 'legendary', 'Starlight Wings'),
     D('rng_crown', 'hat', 'legendary', 'Crown of Odds'),
     D('rng_rift', 'back', 'legendary', 'Rift Ring'),
+    D('rng_jackpot', 'hat', 'legendary', 'Jackpot Topper'),
+    D('rng_cloverbeanie', 'hat', 'epic', 'Four-Leaf Beanie'),
+    D('rng_dicehalo', 'hat', 'legendary', 'Dicey Halo'),
+    D('rng_oddsmaker', 'hat', 'legendary', 'Oddsmaker\'s Hat'),
+    D('rng_comet', 'hat', 'epic', 'Comet Crest'),
+    D('rng_monocle', 'faceAcc', 'epic', 'Monocle of Fortune'),
+    D('rng_sevens', 'faceAcc', 'epic', 'Lucky Sevens'),
+    D('rng_starmask', 'faceAcc', 'legendary', 'Starlit Mask'),
+    D('rng_horseshoe', 'neck', 'epic', 'Horseshoe Torc'),
+    D('rng_raffle', 'neck', 'rare', 'Raffle Scarf'),
+    D('rng_coinchain', 'neck', 'epic', 'Coin Chain'),
+    D('rng_fortunekitty', 'shoulder', 'epic', 'Fortune Kitty'),
+    D('rng_pocketmoon', 'shoulder', 'legendary', 'Pocket Moon'),
+    D('rng_dicedrone', 'shoulder', 'epic', 'Dice Drone'),
+    D('rng_cardwings', 'back', 'legendary', 'Card Wings'),
+    D('rng_hourglass', 'back', 'legendary', 'Hourglass Pack'),
+    D('rng_auroracape', 'back', 'legendary', 'Aurora Cape'),
+    D('rng_prizewheel', 'back', 'legendary', 'Prize Wheel'),
+    D('rng_golden', 'pkg', 'legendary', 'Golden Wobbler'),
+    D('rng_starchild', 'pkg', 'legendary', 'Starchild'),
+    D('rng_frostantlers', 'hat', 'epic', 'Frost Antlers'),
+    D('rng_raincloud', 'shoulder', 'epic', 'Rain Cloud Buddy'),
+    D('rng_meteorshard', 'neck', 'legendary', 'Meteor Shard'),
+    D('rng_crimsonhorns', 'hat', 'legendary', 'Moonlit Horns'),
+    D('rng_glitchvisor', 'faceAcc', 'legendary', 'Glitch Visor'),
 ];
 
 export const SHOP: ReadonlyMap<string, ShopItem> = new Map(SHOP_ITEMS.map((i) => [i.id, i]));

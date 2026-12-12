@@ -1,0 +1,47 @@
+# Oddsmaker's Hat (Wobble RNG drop, legendary): a tall wizard hat in midnight violet that flops over to its right
+# (+X), patched with gold-thread stars and teal percent signs that follow the cloth, a broad brim with a gold band, and
+# a glowing die hanging off the tip on a little gold cord.
+# The cord and die are their own parts so code can swing them: rng_oddsmaker__metal9 (cord),
+# rng_oddsmaker__glow9 (die body), rng_oddsmaker__fixed9 (pips); pivot = the tip, (0.62, 0.12, 2.43) here.
+# Head space (Z up, the face looks down -Y): the head is a 1.3 rounded cube centred at (0, 0, 0.68).
+units("m")
+ref = box(1.3,1.3,1.3) | bevel(all, 0.3) | move(0,0,0.68) | mat("ref", color=(0.96,0.8,0.62))
+
+# ---- the hat: a tapered cone swept up a curve that flops to the right, and a broad brim ----
+def ring(r=0.66, n=28) = [(r*cos(i*2*pi/n), r*sin(i*2*pi/n)) for i in range(n)]
+_path = bezier([(0,0,1.16),(0,0,2.0),(0.12,0.08,2.62),(0.62,0.12,2.46)], segs=22)
+_cone = sweep(ring(0.66), _path, scale_end=0.05)
+_brim = revolve([(0.6,1.12),(1.12,1.1),(1.24,1.06),(1.28,1.08),(1.22,1.13),(1.08,1.16),(0.6,1.19)], segs=40)
+rng_oddsmaker__fixed = _cone | smooth(55) | vcolor(low=(0.42,0.38,0.5), high=(1,1,1), ao=0.4) | mat("velvet", color=(0.24,0.12,0.46), roughness=0.75)
+rng_oddsmaker__fixed3 = _brim | smooth(55) | vcolor(low=(0.42,0.38,0.5), high=(1,1,1), ao=0.4) | mat("velvet", color=(0.24,0.12,0.46), roughness=0.75)
+rng_oddsmaker__metal = pipe(0.672, 0.6, 0.16, segs=48) | align_z0(1.16) | add(box(0.17, 0.05, 0.17) | bevel(vertical, 0.03) | move(0, -0.672, 1.24)) | cut(box(0.09, 0.2, 0.09) | move(0, -0.69, 1.24))
+  | smooth(40) | vcolor(low=(0.62,0.48,0.32), high=(1,1,1), ao=0.3) | mat("gold", color=(1,0.78,0.3), metallic=1, roughness=0.22)
+
+# ---- the patches: each shape is pushed out through a slightly fatter copy of the cone, so it follows the cloth ----
+_skin = sweep(ring(0.682), _path, scale_end=0.05)
+def star(r=0.18) = [((r - 0.56*r*(i%2))*cos(pi/2 + i*pi/5), (r - 0.56*r*(i%2))*sin(pi/2 + i*pi/5)) for i in range(10)]
+def circ(r, cx, cy, n=12) = [(cx + r*cos(i*2*pi/n), cy + r*sin(i*2*pi/n)) for i in range(n)]
+def ray(m, a, z) = m | rot(90,0,0) | move(0,0,z) | rot(0,0,a)
+_pct = [extrude2d(circ(0.05, -0.075, 0.085, 10), 0, 1.0), extrude2d(circ(0.05, 0.075, -0.085, 10), 0, 1.0), extrude2d([(0.085,0.16),(0.135,0.16),(-0.085,-0.16),(-0.135,-0.16)], 0, 1.0)]
+_st = extrude2d(star(), 0, 1.0)
+rng_oddsmaker__metal2 = _skin | intersect(union([ray(_st, 0, 1.52), ray(extrude2d(star(0.14), 0, 1.0), 118, 1.62), ray(extrude2d(star(0.13), 0, 1.0), -128, 1.58), ray(extrude2d(star(0.1), 0, 1.0), 44, 1.98), ray(extrude2d(star(0.09), 0, 1.0), -70, 2.02)]))
+  | smooth(40) | mat("goldthread", color=(1,0.8,0.32), metallic=0.85, roughness=0.3)
+rng_oddsmaker__fixed2 = _skin | intersect(union([ray(_pct, -58, 1.5), ray(_pct, 178, 1.5), ray(_pct | scale(0.85,0.85,1), 62, 1.46), ray(_pct | scale(0.7,0.7,1), -6, 1.86)]))
+  | smooth(40) | mat("tealpatch", color=(0.1,0.7,0.68), roughness=0.7)
+
+# ---- the cord and the glowing die hanging off the tip ----
+_tip = (0.62, 0.12, 2.43)
+rng_oddsmaker__metal9 = tube([(0.62,0.12,2.445),(0.62,0.12,2.25)], r=0.011) | add(sphere(0.022, segs=8, rings=4) | move(0.62,0.12,2.27)) | smooth(50) | mat("gold", color=(1,0.78,0.3), metallic=1, roughness=0.22)
+_dz = 2.165
+def dpose(m) = m | rot(0,0,25) | rot(12,8,0) | move(0.62, 0.12, _dz)
+rng_oddsmaker__glow9 = dpose(box(0.2,0.2,0.2) | bevel(all, 0.038, segs=2)) | smooth(40) | mat("dieglow", color=(1,0.95,0.78), emissive=(0.55,0.46,0.25), roughness=0.3)
+_pz = 0.098
+_d = 0.05
+rng_oddsmaker__fixed9 = dpose(union([
+  cyl(0.026, 0.012, segs=10, at=[(0,0,_pz)]),
+  cyl(0.018, 0.012, segs=8, at=[(-_d,-_d,_pz),(_d,-_d,_pz),(-_d,_d,_pz),(_d,_d,_pz),(0,0,_pz)]) | rot(90,0,0),
+  cyl(0.018, 0.012, segs=8, at=[(-_d,-_d,_pz),(0,0,_pz),(_d,_d,_pz)]) | rot(0,90,0),
+  cyl(0.018, 0.012, segs=8, at=[(-_d,-_d,_pz),(_d,-_d,_pz),(-_d,_d,_pz),(_d,_d,_pz)]) | rot(0,-90,0),
+  cyl(0.018, 0.012, segs=8, at=[(-_d,-_d,_pz),(_d,_d,_pz)]) | rot(-90,0,0),
+  cyl(0.018, 0.012, segs=8, at=[(-_d,-_d,_pz),(-_d,0,_pz),(-_d,_d,_pz),(_d,-_d,_pz),(_d,0,_pz),(_d,_d,_pz)]) | rot(180,0,0)]))
+  | flat() | mat("pipplum", color=(0.22,0.06,0.3), roughness=0.4)

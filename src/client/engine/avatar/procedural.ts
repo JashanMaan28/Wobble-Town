@@ -1,7 +1,3 @@
-// The Wobble RNG drops (shared/shop.ts, `drop: true`), drawn in code instead of modelled: a clover pendant, a halo, a
-// visor, a wisp on the shoulder, starlight wings, a crown and a rift ring on the back. Nobody can buy them; they only
-// drop from a roll (shared/rng/drops.ts), and the server strips them from anyone who doesn't own one.
-//
 // Each comes as meshes in the space of the joint it's worn on (the head pivot for head items, the body for the rest:
 // the torso is 2 wide, 2 tall and 1 deep with its middle at y 3, the head a 1.3 cube with its middle at y 0.68 of the
 // head pivot, facing +z). The meshes hang off a wrapper group that moves them (a bob, a flap, a spin), so when a
@@ -22,7 +18,8 @@ const geo = (k: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry 
     return g;
 };
 
-const now = (): number => performance.now() / 1000;
+const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)');
+const now = (): number => reduced && reduced.matches ? 0 : performance.now() / 1000;
 const std = (color: string, o: { emissive?: string; ei?: number; metal?: number; rough?: number; opacity?: number; double?: boolean } = {}) => () => new THREE.MeshStandardMaterial({
     color, emissive: o.emissive ?? '#000000', emissiveIntensity: o.ei ?? 1, metalness: o.metal ?? 0, roughness: o.rough ?? 0.5,
     transparent: o.opacity !== undefined, opacity: o.opacity ?? 1, depthWrite: o.opacity === undefined, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
@@ -37,11 +34,19 @@ void main() {
     float r = length(p); if (r > 1.0) discard;
     float a = atan(p.y, p.x);
     float sw = sin(a * 3.0 + r * 9.0 - uT * 2.4) * 0.5 + 0.5;
-    vec3 c = mix(vec3(0.35, 0.05, 0.75), vec3(0.1, 0.95, 1.0), sw * smoothstep(1.0, 0.2, r));
-    c = mix(c, vec3(1.6, 1.3, 2.0), smoothstep(0.25, 0.0, r));
-    gl_FragColor = vec4(c, 0.92 * smoothstep(1.0, 0.85, r));
+    vec3 c = mix(vec3(0.35, 0.05, 0.75), vec3(0.1, 0.95, 1.0), sw * (1.0 - smoothstep(0.2, 1.0, r)));
+    c = mix(c, vec3(1.6, 1.3, 2.0), 1.0 - smoothstep(0.0, 0.25, r));
+    gl_FragColor = vec4(c, 0.92 * (1.0 - smoothstep(0.85, 1.0, r)));
 }`;
 const UV_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+
+export function addRiftSwirl(parent: THREE.Group, add: DropAdd, mat: DropMat): void {
+    const swirl = add(parent, new THREE.Mesh(geo('rift-swirl', () => new THREE.CircleGeometry(1.22, 48)), mat('drop|rift-swirl', () => new THREE.ShaderMaterial({
+        uniforms: { uT: { value: 0 } }, vertexShader: UV_VS, fragmentShader: RIFT_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+    }))));
+    swirl.castShadow = false;
+    swirl.onBeforeRender = () => { (swirl.material as THREE.ShaderMaterial).uniforms.uT!.value = now(); };
+}
 
 /** a wrapper whose motion is driven by its first mesh being drawn (only while the mesh is still on the wrapper) */
 function wrapper(parent: THREE.Object3D, move?: (g: THREE.Group, t: number) => void): THREE.Group {
@@ -199,10 +204,7 @@ export function buildDrop(id: string, parent: THREE.Object3D, add: DropAdd, mat:
             g.position.set(0, 3.5, -1.0);
             const ring = part(g, 'rift-ring', () => new THREE.TorusGeometry(1.3, 0.11, 10, 56), 'rift-ring', std('#c9a8ff', { emissive: '#9d4edd', ei: 2.2, metal: 0.5, rough: 0.3 }), false);
             drive(ring, g);
-            const swirl = part(g, 'rift-swirl', () => new THREE.CircleGeometry(1.24, 48), 'rift-swirl', () => new THREE.ShaderMaterial({
-                uniforms: { uT: { value: 0 } }, vertexShader: UV_VS, fragmentShader: RIFT_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
-            }), false);
-            swirl.onBeforeRender = (_r, _s, _c, _g, m) => { (m as THREE.ShaderMaterial).uniforms.uT!.value = now(); };
+            addRiftSwirl(g, add, mat);
             for (let i = 0; i < 6; i++) {
                 const a = i * Math.PI / 3;
                 const s = part(g, 'rift-shard', () => new THREE.TetrahedronGeometry(0.12, 0), 'rift-shard', std('#7afcff', { emissive: '#3cf2e0', ei: 2.4 }), false);

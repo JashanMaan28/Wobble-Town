@@ -10,19 +10,43 @@
 // Luck helps, but only by its square root, so potions can't turn drops into something you buy.
 
 import { SHOP_ITEMS, type ShopItem } from '../shop';
+import type { BiomeId } from './biomes';
 
 /** the exclusive items and their odds, rarest first */
-export const DROPS: readonly { id: string; n: number }[] = [
+export const DROPS: readonly { id: string; n: number; biome?: BiomeId }[] = [
+    { id: 'rng_starchild', n: 250_000_000 },
+    { id: 'rng_golden', n: 100_000_000 },
     { id: 'rng_rift', n: 50_000_000 },
+    { id: 'rng_prizewheel', n: 20_000_000 },
+    { id: 'rng_hourglass', n: 12_000_000 },
     { id: 'rng_crown', n: 10_000_000 },
+    { id: 'rng_oddsmaker', n: 8_000_000 },
+    { id: 'rng_auroracape', n: 8_000_000 },
+    { id: 'rng_cardwings', n: 6_000_000 },
+    { id: 'rng_jackpot', n: 5_000_000 },
+    { id: 'rng_starmask', n: 4_000_000 },
+    { id: 'rng_dicehalo', n: 3_000_000 },
     { id: 'rng_wings', n: 2_500_000 },
+    { id: 'rng_pocketmoon', n: 2_000_000 },
     { id: 'rng_wisp', n: 1_000_000 },
+    { id: 'rng_glitchvisor', n: 1_000_000, biome: 'rift' },
+    { id: 'rng_crimsonhorns', n: 900_000, biome: 'crimson' },
+    { id: 'rng_dicedrone', n: 900_000 },
+    { id: 'rng_meteorshard', n: 750_000, biome: 'starfall' },
+    { id: 'rng_comet', n: 700_000 },
     { id: 'rng_visor', n: 600_000 },
+    { id: 'rng_coinchain', n: 600_000 },
+    { id: 'rng_sevens', n: 500_000 },
+    { id: 'rng_frostantlers', n: 500_000, biome: 'snowfall' },
+    { id: 'rng_fortunekitty', n: 450_000 },
     { id: 'rng_halo', n: 400_000 },
+    { id: 'rng_monocle', n: 350_000 },
+    { id: 'rng_cloverbeanie', n: 300_000 },
+    { id: 'rng_raincloud', n: 300_000, biome: 'shower' },
     { id: 'rng_pendant', n: 250_000 },
+    { id: 'rng_horseshoe', n: 250_000 },
+    { id: 'rng_raffle', n: 200_000 },
 ];
-/** one roll in this many (before luck) gives a Lucky Find. All together, about one roll in 68,000 drops something:
- *  at the base roll speed and luck, one drop for every 40 hours or so of rolling */
 export const LUCKY_FIND_N = 200_000;
 /** a Lucky Find is never worth more than this many Wobux, so rolling can't stand in for the shop */
 export const FIND_MAX_PRICE = 2500;
@@ -37,9 +61,12 @@ export const dropLuck = (luck: number): number => Math.sqrt(Math.max(1, luck));
  * Does this roll drop a cosmetic? `owned` says what the account has already. Returns the item's id, or null.
  * Exclusives come first (rarest first); an exclusive you already own can't drop again.
  */
-export function rollDrop(luck: number, owned: (id: string) => boolean, rng: () => number): string | null {
+export function rollDrop(luck: number, owned: (id: string) => boolean, rng: () => number, biome: BiomeId = 'calm'): string | null {
     const k = dropLuck(luck);
-    for (const d of DROPS) if (rng() < k / d.n && !owned(d.id)) return d.id;
+    for (const drop of DROPS) {
+        if (drop.biome && drop.biome !== biome) continue;
+        if (rng() < k / drop.n && !owned(drop.id)) return drop.id;
+    }
     if (rng() < k / LUCKY_FIND_N) {
         const left = FINDABLE.filter((i) => !owned(i.id));
         if (!left.length) return null;
@@ -51,6 +78,3 @@ export function rollDrop(luck: number, owned: (id: string) => boolean, rng: () =
     }
     return null;
 }
-
-/** the "1 in n" a drop shows in the Locker (exclusives only) */
-export const dropOdds = (id: string): number | null => DROPS.find((d) => d.id === id)?.n ?? null;

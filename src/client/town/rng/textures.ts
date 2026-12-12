@@ -94,22 +94,54 @@ export const glowTexture = (): THREE.Texture => tex('glow', 128, (g, s) => {
     g.fillStyle = r; g.fillRect(0, 0, s, s);
 });
 
-/** one wing of light: a fan of long feathers, brightest at the root (the root is at the left edge, halfway down) */
-export const wingTexture = (): THREE.Texture => tex('wing', 256, (g, s) => {
-    const h = s / 2;
-    for (let i = 0; i < 9; i++) {
-        const a = -0.95 + i * 0.2, len = s * (0.95 - Math.abs(i - 3) * 0.06);
-        const gr = g.createLinearGradient(0, h, Math.cos(a) * len, h + Math.sin(a) * len);
-        gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.7, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-        g.fillStyle = gr;
-        g.save(); g.translate(4, h); g.rotate(a);
-        g.beginPath(); g.ellipse(len / 2, 0, len / 2, 9 + i * 0.6, 0, 0, Math.PI * 2); g.fill();
+/**
+ * one wing of light (256 x 128): a bright leading edge rising from the root (low on the left) to the tip (top right),
+ * long feathers hanging from it, longest towards the tip, and a row of short ones over them. The root itself is
+ * clear and the light grows along the wing, so it never paints over the shoulders it grows from.
+ */
+export const wingTexture = (): THREE.Texture => tex('wing3', 256, (g) => {
+    const edge = (u: number): [number, number] => {
+        const v = 1 - u;
+        return [v * v * 4 + 2 * v * u * 90 + u * u * 180, v * v * 82 + 2 * v * u * 4 + u * u * 14];
+    };
+    const feather = (u: number, len: number, w: number, k: number) => {
+        const [x, y] = edge(u), th = (100 - 45 * u) * Math.PI / 180, dx = Math.cos(th), dy = Math.sin(th);
+        const gr = g.createLinearGradient(x, y, x + dx * len, y + dy * len);
+        gr.addColorStop(0, `rgba(255,255,255,${0.9 * k})`); gr.addColorStop(0.65, `rgba(255,255,255,${0.5 * k})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        g.save(); g.translate(x + dx * len / 2, y + dy * len / 2); g.rotate(th);
+        g.globalAlpha = Math.min(1, u * 4);
+        g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, len / 2, w / 2, 0, 0, Math.PI * 2); g.fill();
+        // a soft line round each feather, so they read apart
+        g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 0.3; g.lineWidth = 1.2; g.stroke();
         g.restore();
+    };
+    // the long feathers, then the short ones over their roots
+    for (let u = 0.04; u <= 1.001; u += 0.065) feather(u, 28 + 70 * Math.pow(u, 0.8), 10 + 4 * u, 1);
+    for (let u = 0.06; u <= 0.97; u += 0.05) feather(u, (28 + 70 * Math.pow(u, 0.8)) * 0.42, 9 + 3 * u, 0.8);
+    // the bright leading edge
+    const lg = g.createLinearGradient(0, 0, 256, 0);
+    lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.25, 'rgba(255,255,255,0.95)'); lg.addColorStop(0.75, 'rgba(255,255,255,0.2)'); lg.addColorStop(0.8, 'rgba(255,255,255,0)');
+    g.strokeStyle = lg; g.lineWidth = 3.5; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(4, 82); g.quadraticCurveTo(90, 4, 180, 14); g.stroke();
+    // nothing may touch the picture's edges (a plane shows a hard edge there)
+    g.globalCompositeOperation = 'destination-out';
+    for (const [x0, y0, x1, y1, x, y, w, h] of [[256, 0, 240, 0, 240, 0, 16, 128], [0, 128, 0, 116, 0, 116, 256, 12], [0, 0, 0, 6, 0, 0, 256, 6]] as const) {
+        const e = g.createLinearGradient(x0, y0, x1, y1); e.addColorStop(0, 'rgba(0,0,0,1)'); e.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = e; g.fillRect(x, y, w, h);
     }
+    g.globalCompositeOperation = 'source-over';
 }, 128);
 
-/** emblems drawn flat for some centrepieces: a crescent moon, an eye, a snowflake, a sun's rays */
-export const emblemTexture = (kind: 'moon' | 'eye' | 'flake' | 'rays' | 'nebula'): THREE.Texture => tex('emblem:' + kind, 256, (g, s) => {
+/** every kind of spark on one picture, 3 x 3 in the order of SPARK_CELLS (for the aura that is all of them at once) */
+export const SPARK_CELLS: readonly Spark[] = ['dot', 'spark', 'star', 'square', 'heart', 'flake', 'bubble', 'petal', 'ring'];
+export const sparkAtlas = (): THREE.Texture => tex('spark:atlas', 192, (g) => {
+    SPARK_CELLS.forEach((k, i) => g.drawImage(sparkTexture(k).image as CanvasImageSource, (i % 3) * 64, Math.floor(i / 3) * 64, 64, 64));
+});
+
+export type Emblem = 'moon' | 'eye' | 'flake' | 'rays' | 'burst' | 'nebula' | 'gear' | 'heart';
+
+/** emblems drawn flat for some centrepieces: a crescent moon, an eye, a snowflake, a sun's rays, a cloud, a gear, a heart */
+export const emblemTexture = (kind: Emblem): THREE.Texture => tex('emblem:' + kind, 256, (g, s) => {
     const c = s / 2;
     g.fillStyle = '#fff'; g.strokeStyle = '#fff';
     if (kind === 'moon') {
@@ -143,6 +175,33 @@ export const emblemTexture = (kind: 'moon' | 'eye' | 'flake' | 'rays' | 'nebula'
             g.fillStyle = gr;
             g.beginPath(); g.moveTo(c, c); g.lineTo(c + Math.cos(a - 0.07) * c, c + Math.sin(a - 0.07) * c); g.lineTo(c + Math.cos(a + 0.07) * c, c + Math.sin(a + 0.07) * c); g.fill();
         }
+    } else if (kind === 'burst') {
+        // rays that start well out from the middle, long and short by turns: a sunburst to stand in front of
+        for (let i = 0; i < 24; i++) {
+            const a = i / 24 * Math.PI * 2, r0 = c * 0.3, r1 = c * (i % 2 ? 0.72 : 0.98), w = i % 2 ? 0.05 : 0.075;
+            const gr = g.createLinearGradient(c + Math.cos(a) * r0, c + Math.sin(a) * r0, c + Math.cos(a) * r1, c + Math.sin(a) * r1);
+            gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.2, 'rgba(255,255,255,0.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+            g.fillStyle = gr;
+            for (const [ww, al] of [[1.6, 0.25], [1, 0.45], [0.4, 1]] as const) {
+                const v = w * ww;
+                g.globalAlpha = al;
+                g.beginPath(); g.moveTo(c + Math.cos(a - v * 0.2) * r0, c + Math.sin(a - v * 0.2) * r0); g.lineTo(c + Math.cos(a - v) * r1, c + Math.sin(a - v) * r1);
+                g.lineTo(c + Math.cos(a + v) * r1, c + Math.sin(a + v) * r1); g.lineTo(c + Math.cos(a + v * 0.2) * r0, c + Math.sin(a + v * 0.2) * r0); g.fill();
+            }
+            g.globalAlpha = 1;
+        }
+        g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 3; g.beginPath(); g.arc(c, c, c * 0.3, 0, Math.PI * 2); g.stroke();
+    } else if (kind === 'gear') {
+        haze(g, s, 0.3);
+        g.beginPath();
+        for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2, r = i % 4 < 2 ? 100 : 80; g.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r); }
+        g.closePath(); g.fill();
+        g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(c, c, 38, 0, Math.PI * 2); g.fill(); g.globalCompositeOperation = 'source-over';
+    } else if (kind === 'heart') {
+        haze(g, s, 0.3);
+        g.beginPath(); g.moveTo(c, c + 82);
+        g.bezierCurveTo(c - 130, c - 4, c - 62, c - 112, c, c - 42);
+        g.bezierCurveTo(c + 62, c - 112, c + 130, c - 4, c, c + 82); g.fill();
     } else {
         // a cloud of glowing puffs
         let seed = 7;

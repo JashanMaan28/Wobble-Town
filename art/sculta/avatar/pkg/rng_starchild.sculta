@@ -1,0 +1,57 @@
+# Starchild (Wobble RNG drop, package): a body made of night sky. Deep indigo blocks scattered with tiny stars and a
+# few big sparkles, every edge traced in a glowing cyan outline, big shining eyes, and a little comet circling the head.
+# Nodes are "<id>__<part>__<group>"; body space (Z up, the front looks down -Y): torso 2 x 1 x 2 centred at z 3; head
+# 1.3 centred at z 4.68; arms 1 x 1 x 2 at x +-1.5 hanging from z 4 (arml is +x); legs 1 x 1 x 2 at x +-0.5 from z 2.
+# Animate by name: the comet is rng_starchild__hat__glow (its head and sparkle) plus rng_starchild__hat__glow2 (its
+# tail). Spin both together about the vertical axis through the head's centre, (0, 0, 4.68) in body space, which is
+# (0, 0, 0.68) from the head joint. The tail trails a counter-clockwise orbit seen from above (+Z; in three.js that is
+# rotation.y increasing).
+units("m")
+R2 = 0.7071
+R3 = 0.5774
+# a rounded box's twelve edges as glowing tubes, each running corner to corner along the middle of its bevel
+def oedge(cx=0, cy=0, cz=0, sx=1, sy=1, sz=1, b=0.1, r=0.03) = [tube([(cx - (sx/2 - b + b*R3), cy + (2*(i % 2)-1)*(sy/2 - b + b*R3), cz + (2*floor(i/2)-1)*(sz/2 - b + b*R3)), (cx - (sx/2 - b), cy + (2*(i % 2)-1)*(sy/2 - b + b*R2), cz + (2*floor(i/2)-1)*(sz/2 - b + b*R2)), (cx + (sx/2 - b), cy + (2*(i % 2)-1)*(sy/2 - b + b*R2), cz + (2*floor(i/2)-1)*(sz/2 - b + b*R2)), (cx + (sx/2 - b + b*R3), cy + (2*(i % 2)-1)*(sy/2 - b + b*R3), cz + (2*floor(i/2)-1)*(sz/2 - b + b*R3))], r=r) for i in range(4)] | add([tube([(cx + (2*(i % 2)-1)*(sx/2 - b + b*R3), cy - (sy/2 - b + b*R3), cz + (2*floor(i/2)-1)*(sz/2 - b + b*R3)), (cx + (2*(i % 2)-1)*(sx/2 - b + b*R2), cy - (sy/2 - b), cz + (2*floor(i/2)-1)*(sz/2 - b + b*R2)), (cx + (2*(i % 2)-1)*(sx/2 - b + b*R2), cy + (sy/2 - b), cz + (2*floor(i/2)-1)*(sz/2 - b + b*R2)), (cx + (2*(i % 2)-1)*(sx/2 - b + b*R3), cy + (sy/2 - b + b*R3), cz + (2*floor(i/2)-1)*(sz/2 - b + b*R3))], r=r) for i in range(4)]) | add([tube([(cx + (2*(i % 2)-1)*(sx/2 - b + b*R3), cy + (2*floor(i/2)-1)*(sy/2 - b + b*R3), cz - (sz/2 - b + b*R3)), (cx + (2*(i % 2)-1)*(sx/2 - b + b*R2), cy + (2*floor(i/2)-1)*(sy/2 - b + b*R2), cz - (sz/2 - b)), (cx + (2*(i % 2)-1)*(sx/2 - b + b*R2), cy + (2*floor(i/2)-1)*(sy/2 - b + b*R2), cz + (sz/2 - b)), (cx + (2*(i % 2)-1)*(sx/2 - b + b*R3), cy + (2*floor(i/2)-1)*(sy/2 - b + b*R3), cz + (sz/2 - b + b*R3))], r=r) for i in range(4)])
+# star speckles: little octahedra scattered over a box's faces (front/back, sides, top)
+def sy_(cx=0, y=0, cz=0, sx=1, sz=1, n=10, sd=1) = [sphere(0.028 + 0.034*rand(i, sd), segs=4, rings=2) | scale(1,0.3,1) | rot(0, 45*rand(i, sd + 7), 0) | move(cx + (rand(i, sd + 1) - 0.5)*sx, y, cz + (rand(i, sd + 2) - 0.5)*sz) for i in range(n)]
+def sx_(x=0, cy=0, cz=0, sy=1, sz=1, n=10, sd=1) = [sphere(0.028 + 0.034*rand(i, sd), segs=4, rings=2) | scale(0.3,1,1) | rot(45*rand(i, sd + 7), 0, 0) | move(x, cy + (rand(i, sd + 1) - 0.5)*sy, cz + (rand(i, sd + 2) - 0.5)*sz) for i in range(n)]
+def sz_(cx=0, cy=0, z=0, sx=1, sy=1, n=10, sd=1) = [sphere(0.028 + 0.034*rand(i, sd), segs=4, rings=2) | scale(1,1,0.3) | rot(0, 0, 45*rand(i, sd + 7)) | move(cx + (rand(i, sd + 1) - 0.5)*sx, cy + (rand(i, sd + 2) - 0.5)*sy, z) for i in range(n)]
+def specks(cx=0, cy=0, cz=0, sx=1, sy=1, sz=1, n=10, sd=1) = sy_(cx, cy - sy/2, cz, sx*0.84, sz*0.84, n, sd) | add(sy_(cx, cy + sy/2, cz, sx*0.84, sz*0.84, n, sd + 20)) | add(sx_(cx - sx/2, cy, cz, sy*0.8, sz*0.84, floor(n*sy/sx + 2), sd + 40)) | add(sx_(cx + sx/2, cy, cz, sy*0.8, sz*0.84, floor(n*sy/sx + 2), sd + 60))
+# a four-point sparkle facing -Y
+def sparkle(x=0, y=0, z=0, r=0.1) = extrude2d([(r*(1-0.72*(i % 2))*cos(pi/2 + i*pi/4), r*(1-0.72*(i % 2))*sin(pi/2 + i*pi/4)) for i in range(8)], -0.012, 0.012) | rot(90,0,0) | move(x, y, z)
+
+# ---- head: a rounded cube of night sky, big shining eyes, a small gold smile, a little comet orbiting (hat part) ----
+rng_starchild__head__fixed = box(1.32,1.32,1.32) | bevel(all,0.26,segs=3) | move(0,0,4.68) | smooth(40) | vcolor(low=(0.2,0.12,0.42), high=(0.07,0.09,0.3), axis=z) | mat("nightsky", color=(1,1,1), roughness=0.35, emissive=(0.02,0.03,0.1))
+rng_starchild__head__glow = oedge(0,0,4.68,1.32,1.32,1.32,0.26,0.03) | decimate(0.3) | mat("starline", color=(0.55,0.88,1), emissive=(0.3,0.72,1))
+rng_starchild__head__glow2 = sz_(0,0,5.34,0.9,0.9,9,301) | add(sx_(-0.66,0,4.75,0.8,0.8,6,311)) | add(sx_(0.66,0,4.75,0.8,0.8,6,321)) | add(sy_(0,0.66,4.68,0.8,0.8,9,331)) | add([sphere(0.02,segs=4,rings=2) | move(-0.45 + 0.9*(k % 2), -0.66, 5.15 - 0.85*floor(k/2)) for k in range(4)]) | add(sparkle(0.4,-0.66,5.14,0.07)) | decimate(0.5) | mat("stardust", color=(1,0.97,0.82), emissive=(1,0.9,0.6))
+rng_starchild__head__glow3 = [sphere(0.1,segs=16,rings=10) | scale(1,0.42,1.35) | move(0.22*s,-0.64,4.76) for s in range(-1,2,2)] | mat("stareyes", color=(0.92,0.97,1), emissive=(0.7,0.85,1))
+rng_starchild__head__fixed2 = [sphere(0.062,segs=12,rings=8) | scale(1,0.4,1.25) | move(0.22*s + 0.012,-0.678,4.735) for s in range(-1,2,2)] | mat("starpupil", color=(0.05,0.04,0.18), roughness=0.1)
+rng_starchild__head__fixed3 = [sphere(0.024,segs=8,rings=5) | move(0.22*s - 0.012,-0.7,4.775) for s in range(-1,2,2)] | mat("starglint", color=(1,1,1), emissive=(1,1,1))
+rng_starchild__head__metal = torus(0.08,0.018,segs=16,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,-0.665,4.57) | mat("stargold", color=(1,0.8,0.4), metallic=0.8, roughness=0.25, emissive=(0.5,0.3,0.1))
+
+rng_starchild__head__fixed4 = [sphere(0.06,segs=10,rings=6) | scale(1.4,0.3,0.7) | move(0.39*s,-0.664,4.6) for s in range(-1,2,2)] | mat("starblush", color=(1,0.5,0.75), emissive=(0.6,0.2,0.45))
+
+# the comet: a bright head with a sparkle, the tail streaming back along its orbit (radius 1.15 at z 5.3)
+OR = 1.15
+OZ = 5.3
+CA = -55
+rng_starchild__hat__glow = sphere(0.12,segs=16,rings=10) | move(OR*cos(CA*pi/180), OR*sin(CA*pi/180), OZ) | add(sparkle(OR*cos(CA*pi/180), OR*sin(CA*pi/180) - 0.1, OZ, 0.2)) | mat("comethead", color=(1,0.96,0.8), emissive=(1,0.88,0.55))
+rng_starchild__hat__glow2 = sweep([(0.11*cos(i*pi/6), 0.11*sin(i*pi/6)) for i in range(12)], [(OR*cos((CA - 7*i)*pi/180), OR*sin((CA - 7*i)*pi/180), OZ + 0.0016*i*i) for i in range(14)], scale_end=0.12) | smooth(50) | vcolor(low=(1,1,1), high=(0.55,0.5,1), axis=z) | mat("comettail", color=(0.7,0.85,1), emissive=(0.35,0.6,1))
+
+# ---- torso ----
+rng_starchild__torso__fixed = box(2.0,1.0,2.0) | bevel(all,0.07,segs=2) | move(0,0,3) | smooth(40) | vcolor(low=(0.2,0.12,0.42), high=(0.07,0.09,0.3), axis=z) | mat("nightsky", color=(1,1,1), roughness=0.35, emissive=(0.02,0.03,0.1))
+rng_starchild__torso__glow = oedge(0,0,3,2.0,1.0,2.0,0.07,0.03) | decimate(0.3) | mat("starline", color=(0.55,0.88,1), emissive=(0.3,0.72,1))
+rng_starchild__torso__glow2 = specks(0,0,3,2.0,1.0,2.0,15,101) | add(sparkle(-0.5,-0.505,3.5,0.13)) | add(sparkle(0.55,-0.505,2.55,0.09)) | add(sparkle(0.3,0.505,3.4,0.11)) | decimate(0.5) | mat("stardust", color=(1,0.97,0.82), emissive=(1,0.9,0.6))
+
+# ---- arms and legs ----
+rng_starchild__arml__fixed = box(1.0,1.0,2.0) | bevel(all,0.07,segs=2) | move(1.5,0,3) | smooth(40) | vcolor(low=(0.2,0.12,0.42), high=(0.07,0.09,0.3), axis=z) | mat("nightsky", color=(1,1,1), roughness=0.35, emissive=(0.02,0.03,0.1))
+rng_starchild__arml__glow = oedge(1.5,0,3,1.0,1.0,2.0,0.07,0.03) | decimate(0.3) | mat("starline", color=(0.55,0.88,1), emissive=(0.3,0.72,1))
+rng_starchild__arml__glow2 = specks(1.5,0,3,1.0,1.0,2.0,7,201) | add(sparkle(1.62,-0.505,3.3,0.08)) | decimate(0.5) | mat("stardust", color=(1,0.97,0.82), emissive=(1,0.9,0.6))
+rng_starchild__armr__fixed = box(1.0,1.0,2.0) | bevel(all,0.07,segs=2) | move(-1.5,0,3) | smooth(40) | vcolor(low=(0.2,0.12,0.42), high=(0.07,0.09,0.3), axis=z) | mat("nightsky", color=(1,1,1), roughness=0.35, emissive=(0.02,0.03,0.1))
+rng_starchild__armr__glow = oedge(-1.5,0,3,1.0,1.0,2.0,0.07,0.03) | decimate(0.3) | mat("starline", color=(0.55,0.88,1), emissive=(0.3,0.72,1))
+rng_starchild__armr__glow2 = specks(-1.5,0,3,1.0,1.0,2.0,7,211) | add(sparkle(-1.4,0.505,2.6,0.08)) | decimate(0.5) | mat("stardust", color=(1,0.97,0.82), emissive=(1,0.9,0.6))
+rng_starchild__legl__fixed = box(1.0,1.0,2.0) | bevel(all,0.07,segs=2) | move(0.5,0,1) | smooth(40) | vcolor(low=(0.2,0.12,0.42), high=(0.07,0.09,0.3), axis=z) | mat("nightsky", color=(1,1,1), roughness=0.35, emissive=(0.02,0.03,0.1))
+rng_starchild__legl__glow = oedge(0.5,0,1,1.0,1.0,2.0,0.07,0.03) | decimate(0.3) | mat("starline", color=(0.55,0.88,1), emissive=(0.3,0.72,1))
+rng_starchild__legl__glow2 = specks(0.5,0,1,1.0,1.0,2.0,6,401) | decimate(0.5) | mat("stardust", color=(1,0.97,0.82), emissive=(1,0.9,0.6))
+rng_starchild__legr__fixed = box(1.0,1.0,2.0) | bevel(all,0.07,segs=2) | move(-0.5,0,1) | smooth(40) | vcolor(low=(0.2,0.12,0.42), high=(0.07,0.09,0.3), axis=z) | mat("nightsky", color=(1,1,1), roughness=0.35, emissive=(0.02,0.03,0.1))
+rng_starchild__legr__glow = oedge(-0.5,0,1,1.0,1.0,2.0,0.07,0.03) | decimate(0.3) | mat("starline", color=(0.55,0.88,1), emissive=(0.3,0.72,1))
+rng_starchild__legr__glow2 = specks(-0.5,0,1,1.0,1.0,2.0,6,411) | add(sparkle(-0.62,-0.505,0.7,0.08)) | decimate(0.5) | mat("stardust", color=(1,0.97,0.82), emissive=(1,0.9,0.6))

@@ -199,19 +199,27 @@ describe('drops', () => {
         expect(FINDABLE.some((i) => i.slot === 'gumpass')).toBe(false);
     });
     it('give the rarest exclusive not owned yet, then a Lucky Find, and mostly nothing', () => {
-        expect(rollDrop(1, () => false, () => 0)).toBe('rng_rift');
-        expect(rollDrop(1, (id) => id === 'rng_rift', () => 0)).toBe('rng_crown');
+        expect(rollDrop(1, () => false, () => 0)).toBe('rng_starchild');
+        expect(rollDrop(1, (id) => id === 'rng_starchild', () => 0)).toBe('rng_golden');
         const ownAllDrops = (id: string) => DROPS.some((d) => d.id === id);
         const found = rollDrop(1, ownAllDrops, () => 0);
         expect(found && FINDABLE.some((i) => i.id === found)).toBeTruthy();
         expect(rollDrop(1, () => true, () => 0)).toBeNull();
         expect(rollDrop(1, () => false, () => 0.5)).toBeNull();
-        // all the chances together are about 1 in 68,000 at luck 1: ten million rolls give about 147
-        const rng = seeded(9);
-        let n = 0;
-        for (let i = 0; i < 10_000_000; i++) if (rollDrop(1, () => false, rng)) n++;
-        expect(n).toBeGreaterThan(100);
-        expect(n).toBeLessThan(200);
+    });
+    it('checks every exclusive at its advertised threshold and only in its weather', () => {
+        expect(DROPS.map(drop => drop.id).sort()).toEqual([...SHOP.values()].filter(item => item.drop).map(item => item.id).sort());
+        expect(DROPS.map(drop => drop.n)).toEqual(DROPS.map(drop => drop.n).sort((left, right) => right - left));
+        expect(DROPS.filter(drop => drop.biome)).toHaveLength(5);
+        for (const drop of DROPS) {
+            const ownsOthers = (id: string) => id !== drop.id;
+            for (const weather of BIOME_IDS) {
+                const eligible = !drop.biome || drop.biome === weather;
+                expect(rollDrop(1, ownsOthers, () => 0.999 / drop.n, weather)).toBe(eligible ? drop.id : null);
+                expect(rollDrop(1, ownsOthers, () => 1 / drop.n, weather)).toBeNull();
+                expect(rollDrop(4, ownsOthers, () => 1.99 / drop.n, weather)).toBe(eligible ? drop.id : null);
+            }
+        }
     });
     it('only finds cheaper shop items', () => {
         expect(FINDABLE.length).toBeGreaterThan(5);

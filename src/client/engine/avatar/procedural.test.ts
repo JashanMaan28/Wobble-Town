@@ -16,9 +16,9 @@ function build(id: string) {
 }
 
 describe('Wobble RNG drops drawn in code', () => {
-    it('draws every drop in the shop, and nothing else', () => {
-        expect(DROP_IDS.length).toBe(7);
-        for (const id of DROP_IDS) {
+    it('keeps the original seven fallbacks available without the model bundles', () => {
+        for (const id of ['rng_pendant', 'rng_halo', 'rng_visor', 'rng_wisp', 'rng_wings', 'rng_crown', 'rng_rift']) {
+            expect(DROP_IDS).toContain(id);
             const { ok, meshes, keys } = build(id);
             expect(ok, id).toBe(true);
             expect(meshes.length, id).toBeGreaterThan(0);

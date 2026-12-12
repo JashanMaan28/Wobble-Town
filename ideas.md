@@ -1,21 +1,20 @@
-# Wobble RNG: drop ideas to model in Sculta
+# Wobble RNG: Sculta drop collection
 
-New cosmetics that only drop from Wobble RNG rolls, ready to model. They are never sold. Each roll has a tiny chance
+These 32 cosmetics only drop from Wobble RNG rolls. They are never sold. Each roll has a tiny chance
 of dropping one, and the server strips it from anyone who doesn't own it.
 
 ## How a drop gets into the game
 
 1. **Model it** in `art/sculta/avatar/<cat>/` (`hat`, `face`, `neck`, `shoulder`, `back` or `pkg`). Name every part
    `<id>__<group>`, for example `rng_jackpot__glow`. The groups are `tint` (takes the player's colour), `glow`
-   (emissive), and `metal`, `gloss` and `fixed` (keep their own material). The spaces and gotchas are in
+   (emissive), `gloss` (also tinted), and `metal` and `fixed` (keep their own material). The spaces and gotchas are in
    [`art/sculta/avatar/README.md`](art/sculta/avatar/README.md): **Z is up and the front looks down -Y**.
 2. **Build** with `node art/sculta/avatar/build.mjs <cat>`. Check it with `/lineup.html?cat=<cat>&plus=1&view=three`
    while `npm run dev` runs.
 3. **List it** in `src/shared/shop.ts` (the `D(...)` lines at the bottom: id, slot, tier, name) and give it odds in
    `src/shared/rng/drops.ts` (`DROPS`, "1 in n rolls", rarest first).
 
-The seven drops already in the game (below) are drawn in code for now. Model one in Sculta under the same id and the
-game uses your model instead. Nothing else changes.
+The seven original drops retain procedural fallbacks. Preview just the drops with `/lineup.html?cat=hat&rng=1`.
 
 **How rare is rare?** At the base roll speed, a player rolls about 1,600 times an hour.
 
@@ -27,7 +26,7 @@ game uses your model instead. Nothing else changes.
 
 Luck only helps drops a little (the square root of luck). Keep new drops between 1 in 200,000 and 1 in 100,000,000.
 
-## Remodel the seven that exist (drawn in code today)
+## Original seven: Sculta redesigns
 
 | id | Slot | Name | What it is now | Ideas for the Sculta version |
 |---|---|---|---|---|
@@ -39,8 +38,8 @@ Luck only helps drops a little (the square root of luck). Keep new drops between
 | `rng_crown` | hat | Crown of Odds | gold band, 5 points, gems, a die | points shaped like card suits (spade, heart, club, diamond, star), a big die in front |
 | `rng_rift` | back | Rift Ring | purple ring with a swirl | a cracked stone ring with glowing runes; keep the swirl in code (it animates) |
 
-The code moves some of these: the halo bobs, the wisp floats, the wings flap, the crown's die and the rift sway. A
-Sculta model is static. Tell me which ones should keep moving and I'll animate the modelled parts by name.
+`src/client/engine/avatar/drop-motion.ts` animates the modelled parts by node tag or material name. Keep the
+hinges, moving parts and material names in sync when revising the models.
 
 ## New drop ideas
 
@@ -98,8 +97,8 @@ Tiers on a drop are only a ribbon in the Locker (`rare`, `epic`, `legendary`). T
 
 ## Weather-only drops
 
-These would only drop while the shrine has that weather, which makes the rare weathers worth waiting for. They need a
-small code change: a `biome` field on a drop in `drops.ts`, checked in `rollDrop`. Ask me when you've modelled one.
+These require an exact weather match in `rollDrop`. Base odds: Snowfall 1 in 500,000; Rain Shower 1 in 300,000;
+Meteor Night 1 in 750,000; Crimson 1 in 900,000; The Big Wobble 1 in 1,000,000.
 
 | Weather | id | Name | Slot | Look |
 |---|---|---|---|---|

@@ -106,6 +106,13 @@ export class Thumbnails {
         av.armL.rotation.z = 0.09; av.armR.rotation.z = -0.09; av.armL.rotation.x = 0.04; av.armR.rotation.x = -0.04;
         if (mode !== 'back') { av.headPivot.rotation.y = 0.12; av.headPivot.rotation.z = -0.04; }
         aimCamera(this.cam, mode);
+        if (mode === 'head' && cfg.hat.startsWith('rng_')) {
+            this.cam.position.set(0, 5.4, 6.6);
+            this.cam.lookAt(0, 5.2, 0);
+        } else if (mode === 'back' && (cfg.back === 'rng_wings' || cfg.back === 'rng_cardwings')) {
+            this.cam.position.z = 18;
+            this.cam.lookAt(0, 3.4, 0);
+        }
         this.cam.fov = 30; this.cam.updateProjectionMatrix();
         try { return this.shoot(av.root, size); } finally { disposeAvatar(av); }
     }

@@ -1,0 +1,44 @@
+# Dicey Halo (Wobble RNG drop, legendary): six little jewel-toned dice threaded on a slim gold ring over the head, each
+# showing a different number (1 to 6) to the outside, softly glowing pips, gold beads between them.
+# The whole halo is one floating piece: code can spin it about the vertical axis through (0, 0, 1.8).
+# Head space (Z up, the face looks down -Y): the head is a 1.3 rounded cube centred at (0, 0, 0.68).
+units("m")
+ref = box(1.3,1.3,1.3) | bevel(all, 0.3) | move(0,0,0.68) | mat("ref", color=(0.96,0.8,0.62))
+
+_R = 0.6
+_z = 1.8
+_a = 0.22
+_d = 0.056
+_pz = 0.108
+_pr = 0.02
+def pips(r=_pr) = union([
+  cyl(r*1.35, 0.014, segs=10, at=[(0,0,_pz)]),
+  cyl(r, 0.014, segs=8, at=[(-_d,-_d,_pz),(_d,-_d,_pz),(-_d,_d,_pz),(_d,_d,_pz),(0,0,_pz)]) | rot(90,0,0),
+  cyl(r, 0.014, segs=8, at=[(-_d,-_d,_pz),(0,0,_pz),(_d,_d,_pz)]) | rot(0,90,0),
+  cyl(r, 0.014, segs=8, at=[(-_d,-_d,_pz),(_d,-_d,_pz),(-_d,_d,_pz),(_d,_d,_pz)]) | rot(0,-90,0),
+  cyl(r, 0.014, segs=8, at=[(-_d,-_d,_pz),(_d,_d,_pz)]) | rot(-90,0,0),
+  cyl(r, 0.014, segs=8, at=[(-_d,-_d,_pz),(-_d,0,_pz),(-_d,_d,_pz),(_d,-_d,_pz),(_d,0,_pz),(_d,_d,_pz)]) | rot(180,0,0)])
+_pips = pips()
+_body = box(_a,_a,_a) | bevel(all, 0.04, segs=2)
+# each die gets a little tumble (spin about its outward axis, a tilt) before it goes out round the ring
+
+rng_dicehalo__fixed = _body | rot(0,18,0) | rot(14,0,0) | move(0,-_R,_z) | rot(0,0,-90) | smooth(40) | vcolor(low=(0.6,0.55,0.6), high=(1,1,1), ao=0.2) | mat("ruby", color=(0.86,0.1,0.2), roughness=0.18)
+rng_dicehalo__fixed2 = _body | rot(0,-22,0) | rot(-10,0,0) | move(0,-_R,_z) | rot(0,0,-30) | smooth(40) | vcolor(low=(0.6,0.55,0.6), high=(1,1,1), ao=0.2) | mat("amber", color=(1,0.55,0.1), roughness=0.18)
+rng_dicehalo__fixed3 = _body | rot(0,30,0) | rot(8,0,0) | move(0,-_R,_z) | rot(0,0,30) | smooth(40) | vcolor(low=(0.6,0.55,0.6), high=(1,1,1), ao=0.2) | mat("citrine", color=(1,0.85,0.2), roughness=0.18)
+rng_dicehalo__fixed4 = _body | rot(0,-12,0) | rot(16,0,0) | move(0,-_R,_z) | rot(0,0,90) | smooth(40) | vcolor(low=(0.6,0.55,0.6), high=(1,1,1), ao=0.2) | mat("emerald", color=(0.1,0.72,0.4), roughness=0.18)
+rng_dicehalo__fixed5 = _body | rot(0,26,0) | rot(-12,0,0) | move(0,-_R,_z) | rot(0,0,150) | smooth(40) | vcolor(low=(0.6,0.55,0.6), high=(1,1,1), ao=0.2) | mat("sapphire", color=(0.15,0.4,0.95), roughness=0.18)
+rng_dicehalo__fixed6 = _body | rot(0,-28,0) | rot(10,0,0) | move(0,-_R,_z) | rot(0,0,210) | smooth(40) | vcolor(low=(0.6,0.55,0.6), high=(1,1,1), ao=0.2) | mat("amethyst", color=(0.6,0.3,0.95), roughness=0.18)
+
+# the pips, every die turned so face k looks out: 1 (top to front), 2 (back), 3 (right), 4 (left), 5 (front), 6 (bottom)
+rng_dicehalo__glow = union([
+  _pips | rot(90,0,0) | rot(0,18,0) | rot(14,0,0) | move(0,-_R,_z) | rot(0,0,-90),
+  _pips | rot(0,0,180) | rot(0,-22,0) | rot(-10,0,0) | move(0,-_R,_z) | rot(0,0,-30),
+  _pips | rot(0,0,-90) | rot(0,30,0) | rot(8,0,0) | move(0,-_R,_z) | rot(0,0,30),
+  _pips | rot(0,0,90) | rot(0,-12,0) | rot(16,0,0) | move(0,-_R,_z) | rot(0,0,90),
+  _pips | rot(0,26,0) | rot(-12,0,0) | move(0,-_R,_z) | rot(0,0,150),
+  _pips | rot(-90,0,0) | rot(0,-28,0) | rot(10,0,0) | move(0,-_R,_z) | rot(0,0,210)])
+  | smooth(60) | mat("pipglow", color=(1,0.96,0.85), emissive=(0.5,0.44,0.3), roughness=0.3)
+
+# the ring they are threaded on, and a gold bead between each pair
+rng_dicehalo__metal = torus(_R, 0.022, segs=60, rings=6) | move(0,0,_z) | smooth(60) | vcolor(low=(0.7,0.55,0.35), high=(1,1,1), ao=0.25) | mat("gold", color=(1,0.8,0.34), metallic=1, roughness=0.2)
+rng_dicehalo__metal2 = sphere(0.045, segs=10, rings=5, at=[(_R*cos(pi/6 + k*pi/3), _R*sin(pi/6 + k*pi/3), _z) for k in range(6)]) | smooth(60) | vcolor(low=(0.7,0.55,0.35), high=(1,1,1), ao=0.25) | mat("gold", color=(1,0.8,0.34), metallic=1, roughness=0.2)

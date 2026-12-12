@@ -182,14 +182,14 @@ describe('Wobble RNG: drops and the biome', () => {
         await hi(me);
         await rigRolls(w, () => 0);
         const r = (await roll(me)).r!;
-        expect(r[0]!.drop).toBe('rng_rift');
+        expect(r[0]!.drop).toBe('rng_starchild');
         const owned = await env.DB.prepare('SELECT item FROM owned WHERE lu = ?').bind(u.toLowerCase()).all<{ item: string }>();
-        expect(owned.results.map((x) => x.item)).toContain('rng_rift');
+        expect(owned.results.map((x) => x.item)).toContain('rng_starchild');
         // the town hears of it (the roll was the rarest aura too)
-        expect(await other.next('rngfx')).toMatchObject({ id: me.id, drop: 'rng_rift' });
+        expect(await other.next('rngfx')).toMatchObject({ id: me.id, drop: 'rng_starchild' });
         // the next one is the next rarest drop: never the same twice
         await sleep(2300);
-        expect((await roll(me)).r![0]!.drop).toBe('rng_crown');
+        expect((await roll(me)).r![0]!.drop).toBe('rng_golden');
         me.close(); other.close();
     });
 

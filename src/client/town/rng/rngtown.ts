@@ -92,7 +92,7 @@ export class RngTown {
         }
         this.layer.update(w, cam, px, t, dt);
         this.swing(!!(plan?.orbit && el >= plan.burst - 150 && el < plan.ms), dt);
-        this.shrine.frame(t, dt, cam.position, px);
+        this.shrine.frame(t, dt, cam.position, px, me.av.root.position);
         // near the shrine: know its weather (and ask again when it's due to change)
         const p = me.av.root.position;
         if (this.net?.status === 'on' && Math.hypot(p.x - SHRINE.x, p.z - SHRINE.z) < GROUNDS_R + 40) {

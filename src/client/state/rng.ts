@@ -19,7 +19,7 @@ import { cutPlan } from './rngcut';
 import { toast } from './hud';
 import { systemLine } from './session';
 
-export type RngPanel = 'auras' | 'potions' | 'charms' | 'index';
+export type RngPanel = 'auras' | 'potions' | 'charms' | 'index' | 'drops';
 
 export interface FeedLine { id: number; name: string; a: string; luck: number; star?: boolean; drop?: string; me?: boolean; at: number }
 export interface Reel { r: RollResult; t0: number; dur: number }

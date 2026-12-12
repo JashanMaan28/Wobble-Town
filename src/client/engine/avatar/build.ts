@@ -1,6 +1,3 @@
-// The blocky six-part avatar: torso, head with a face, two arms, two legs, plus the accessories modelled in Blender
-// (models.ts): hair, a hat, a face item, a neck item, a shoulder pet and a back item. The Wobble RNG drops are drawn in
-// code instead (procedural.ts).
 // Geometries are shared by every avatar; materials and textures are shared by look (two bots in white shoes use
 // one material) and freed when the last avatar using them goes.
 
@@ -10,6 +7,7 @@ import { clamp } from '../math';
 import { HAIR_LIFT, HAT_LIFT, HOOD_HATS, type AvatarConfig, type Face } from './items';
 import { GROUP_LOOK, PKG_PARTS, modelParts, modelsLoaded, packageParts, tinted, whenModelsLoaded, type ModelCat, type ModelPart } from './models';
 import { buildDrop } from './procedural';
+import { dropRig } from './drop-motion';
 import { isDrop } from '../../../shared/shop';
 
 // ---------- shared geometry ----------
@@ -210,14 +208,14 @@ export function buildAvatar(cfg: AvatarConfig, opts: BuildAvatarOptions = {}): A
         const attach = () => {
             const list = modelParts(cat, id);
             if (!list || state.disposed) return;
-            list.forEach((p, i) => { add(parent, new THREE.Mesh(p.geo, partMat(cat, id, i, p, color))).position.y = lift; });
+            const rig = isDrop(id) ? dropRig(id, parent, lift, add, dropMat) : null;
+            list.forEach((part, index) => {
+                const mesh = new THREE.Mesh(part.geo, partMat(cat, id, index, part, color));
+                if (rig) rig(part, mesh); else add(parent, mesh).position.y = lift;
+            });
         };
         if (modelsLoaded()) attach(); else whenModelsLoaded(attach);
     };
-    /**
-     * an accessory. A Wobble RNG drop modelled in Sculta (`<id>__<group>` in public/avatar/plus) is worn like any
-     * model; one that isn't modelled yet is drawn in code (procedural.ts), so modelling one replaces it with no other change.
-     */
     const dropMat = (key: string, make: () => THREE.Material): THREE.Material => { const k = own + key; keys.push(k); return use(k, make); };
     const item = (cat: ModelCat, id: string, parent: THREE.Object3D, color: string, lift = 0) => {
         if (!isDrop(id)) { model(cat, id, parent, color, lift); return; }
@@ -256,7 +254,11 @@ export function buildAvatar(cfg: AvatarConfig, opts: BuildAvatarOptions = {}): A
                 if (!packageParts(pkg, pt)) continue;
                 for (const m of plainOf[pt]) { m.visible = false; const i = parts.indexOf(m); if (i >= 0) parts.splice(i, 1); }
             }
-            for (const pt of PKG_PARTS) (packageParts(pkg, pt) ?? []).forEach((p, i) => add(joints[pt], new THREE.Mesh(p.geo, partMat('pkg', `${pkg}/${pt}`, i, p, sh.color))));
+            const comet = pkg === 'rng_starchild' ? dropRig(pkg, headPivot, 0, add, dropMat) : null;
+            for (const pt of PKG_PARTS) (packageParts(pkg, pt) ?? []).forEach((part, index) => {
+                const mesh = new THREE.Mesh(part.geo, partMat('pkg', `${pkg}/${pt}`, index, part, sh.color));
+                if (comet && pt === 'hat') comet(part, mesh); else add(joints[pt], mesh);
+            });
         };
         if (modelsLoaded()) swap(); else whenModelsLoaded(swap);
     }

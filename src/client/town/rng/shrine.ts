@@ -8,8 +8,10 @@
 // heat haze, falling stars, a red moon, the Rift's glitches, or calm fireflies.
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BIOMES, type BiomeId } from '../../../shared/rng/biomes';
 import { PLAZA, SPOTS } from '../layout';
+import { townSet, townMaterial, whenTownModels } from '../models';
 import type { TownBuildContext } from '../build';
 import { AuraFx, hdr, HUE_GLSL } from './fx';
 import { emblemTexture, glowTexture, sparkTexture } from './textures';
@@ -69,6 +71,8 @@ const KIND: Record<BiomeId, { k: number; tex: Parameters<typeof sparkTexture>[0]
 };
 
 export class Shrine {
+    private activeRoot?: THREE.Group;
+    private gate = new THREE.Group();
     private crystal!: THREE.Mesh;
     private crystalMat!: THREE.MeshStandardMaterial;
     private crystalGlow!: THREE.Sprite;
@@ -85,6 +89,7 @@ export class Shrine {
     build(c: TownBuildContext): void {
         const root = c.addMesh(new THREE.Group());
         root.name = 'lucky-shrine';
+        this.activeRoot = root;
         const stone = c.cmat('#efe6d8'), gold = c.cmat('#e6b84a', { metal: 0.6, rough: 0.35 }), wood = c.cmat('#a0522d'), red = c.cmat('#d9363e');
         const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number): THREE.Mesh => {
             const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; root.add(o); return o;
@@ -92,6 +97,10 @@ export class Shrine {
         const S = SHRINE;
         // the dais (low enough to walk onto without a step)
         mesh(new THREE.CylinderGeometry(R, R + 0.4, 0.22, 48), stone, S.x, 0.36, S.z).castShadow = false;
+        for (let strip = -R; strip < R; strip++) {
+            const half = Math.sqrt(R * R - (strip + 0.5) ** 2);
+            c.world.solid(S.x - half, 0, S.z + strip, S.x + half, 0.47, S.z + strip + 1, null);
+        }
         mesh(new THREE.TorusGeometry(R + 0.05, 0.12, 6, 64), gold, S.x, 0.47, S.z).rotation.x = Math.PI / 2;
         // a glowing ring inlaid in the top, in the weather's colour
         this.inlay = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
@@ -100,13 +109,20 @@ export class Shrine {
             ring.rotation.x = -Math.PI / 2; ring.position.set(S.x, 0.48, S.z); root.add(ring);
         }
         // the pedestal, and the Luck Crystal floating over it
-        mesh(new THREE.CylinderGeometry(2.6, 3, 0.8, 8), stone, S.x, 0.85, S.z);
-        mesh(new THREE.CylinderGeometry(1.7, 2.1, 1.4, 8), stone, S.x, 1.95, S.z);
-        mesh(new THREE.TorusGeometry(1.8, 0.1, 6, 32), gold, S.x, 2.65, S.z).rotation.x = Math.PI / 2;
+        const fallback = [mesh(new THREE.CylinderGeometry(1.7, 3, 2.2, 8), stone, S.x, 1.55, S.z)];
         c.world.solid(S.x - 2.2, 0, S.z - 2.2, S.x + 2.2, 2.65, S.z + 2.2, null);
-        this.crystalMat = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 1.2, roughness: 0.15, metalness: 0.1, flatShading: true, transparent: true, opacity: 0.92 });
-        this.crystal = mesh(new THREE.IcosahedronGeometry(2.1, 0), this.crystalMat, S.x, 6.2, S.z);
-        this.crystal.scale.y = 1.35;
+        this.crystalMat = new THREE.MeshStandardMaterial({ emissiveIntensity: 0.22, roughness: 0.14, metalness: 0.28, flatShading: true, transparent: true, vertexColors: true });
+        const profile = [[0, -2.75], [1.72, -0.68], [1.95, 0.77], [1.04, 1.84], [0, 2.75]] as const;
+        const jewel = new THREE.LatheGeometry(profile.map(([radius, height]) => new THREE.Vector2(radius, height)), 8).toNonIndexed();
+        const shades = ['#532dbf', '#a464ff', '#29e0fb', '#dcfffa'].map(hex => new THREE.Color(hex));
+        const colors: number[] = [];
+        for (let vertex = 0; vertex < jewel.attributes.position!.count; vertex += 3) {
+            const face = Math.floor(vertex / 3);
+            const shade = shades[Math.floor(face % 8 / 2)]!.clone().multiplyScalar(face % 2 ? 0.4 : 1.35);
+            for (let corner = 0; corner < 3; corner++) colors.push(shade.r, shade.g, shade.b);
+        }
+        jewel.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        this.crystal = mesh(jewel, this.crystalMat, S.x, 6.2, S.z);
         this.crystalGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#ffffff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
         this.crystalGlow.scale.setScalar(11); this.crystalGlow.position.set(S.x, 6.2, S.z); root.add(this.crystalGlow);
         // paper lanterns on posts round the edge (none in front of the arch)
@@ -119,15 +135,33 @@ export class Shrine {
         }
         // the arch, facing the fountain, with the sign
         const [ax, az] = around(0, R + 0.6);
-        const archG = new THREE.Group(); archG.position.set(ax, 0, az); archG.rotation.y = FACE; root.add(archG);
+        this.gate = new THREE.Group();
+        root.add(this.gate);
+        const archG = new THREE.Group(); archG.position.set(ax, 0, az); archG.rotation.y = FACE; this.gate.add(archG);
         const pillarG = new THREE.CylinderGeometry(0.45, 0.55, 8, 12);
         for (const sx of [-4.2, 4.2]) {
             const p = new THREE.Mesh(pillarG, red); p.position.set(sx, 4, 0); p.castShadow = true; archG.add(p);
+            fallback.push(p);
             const w = new THREE.Vector3(sx, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), FACE).add(archG.position);
             c.world.solid(w.x - 0.5, 0, w.z - 0.5, w.x + 0.5, 8, w.z + 0.5, null);
         }
         const beam = new THREE.Mesh(new THREE.BoxGeometry(11, 0.7, 0.9), red); beam.position.y = 8.2; beam.castShadow = true; archG.add(beam);
         const cap = new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.35, 1.3), gold); cap.position.y = 8.75; archG.add(cap);
+        fallback.push(beam, cap);
+        whenTownModels(() => {
+            if (this.activeRoot !== root) return;
+            const pedestal = new Set(['base', 'bands', 'pool', 'petals', 'seeds', 'rays']);
+            const entrance = townSet('shrine', name => !pedestal.has(name));
+            if (!entrance.length) return;
+            for (const piece of fallback) piece.visible = false;
+            const dais = townSet('shrine', name => pedestal.has(name));
+            for (const set of [entrance, dais]) for (const { mat, geo } of set) {
+                const surface = townMaterial(mat, resource => c.lib.own(resource), c.M.lamp);
+                const piece = mesh(c.lib.own(geo), surface, S.x, 0, S.z);
+                piece.rotation.y = FACE;
+                if (set === entrance) this.gate.add(piece);
+            }
+        });
         const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.2), new THREE.MeshBasicMaterial({ map: c.signTex('LUCKY SHRINE', 'Wobble RNG', '#3b2a7a', '#ffe08a'), toneMapped: false }));
         sign.position.set(0, 7.1, 0.5); archG.add(sign);
         const back = sign.clone(); back.rotation.y = Math.PI; back.position.z = -0.5; archG.add(back);
@@ -137,17 +171,25 @@ export class Shrine {
         c.addInteractable({ x: S.x, y: 0, z: S.z, r: 8.5, h: 8, text: 'Roll', obj: 'Lucky Shrine', act: () => this.onOpen('roll') });
         // the showcase: three impossible auras on glass statues at the back
         const glass = new THREE.MeshStandardMaterial({ color: '#dff4ff', roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.55, emissive: '#7fb8ff', emissiveIntensity: 0.25 });
+        const statue = mergeGeometries([
+            new THREE.BoxGeometry(0.56, 0.56, 0.56).translate(0, 1.98, 0),
+            new THREE.BoxGeometry(0.84, 0.84, 0.42).translate(0, 1.26, 0),
+            ...[-1, 1].flatMap(side => [new THREE.BoxGeometry(0.39, 0.84, 0.4).translate(side * 0.21, 0.42, 0),
+                new THREE.BoxGeometry(0.38, 0.82, 0.4).rotateZ(side * 0.12).translate(side * 0.67, 1.26, 0)]),
+        ]);
         SHOWCASE.forEach((id, i) => {
             const [x, z] = around(Math.PI + (i - 1) * 0.62, R - 3.6);
             mesh(new THREE.CylinderGeometry(1.1, 1.3, 1.2, 8), stone, x, 1.05, z);
-            const st = mesh(new THREE.CapsuleGeometry(0.55, 1.3, 4, 10), glass, x, 2.95, z);
+            const st = mesh(statue, glass, x, 1.65, z);
+            st.rotation.y = FACE + (i - 1) * 0.62;
             st.castShadow = false;
             c.world.solid(x - 1, 0, z - 1, x + 1, 1.65, z + 1, null);
+            c.world.solid(x - 0.54, 1.65, z - 0.54, x + 0.54, 3.91, z + 0.54, null);
             const fx = new AuraFx(id, { detail: 0.35, tagY: 3.4, title: true });
             fx.group.position.set(x, 1.65, z);
             fx.group.scale.setScalar(0.42);
             fx.group.rotation.y = FACE + Math.PI;
-            fx.target = 1;
+            fx.target = 0.38;
             this.showRoot.add(fx.group);
             this.show.push(fx);
         });
@@ -169,14 +211,20 @@ export class Shrine {
 
     private stall(c: TownBuildContext, root: THREE.Object3D, x: number, z: number): void {
         const g = new THREE.Group(); g.position.set(x, 0.25, z); g.rotation.y = FACE; root.add(g);
-        const wood = c.cmat('#b5733f'), cloth = c.cmat('#8e5cff');
+        const wood = c.cmat('#30245f'), cloth = c.cmat('#237b86');
         const counter = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.5, 1.8), wood); counter.position.y = 0.75; counter.castShadow = true; g.add(counter);
         for (const sx of [-2, 2]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4, 0.2), wood); p.position.set(sx, 2, -0.7); g.add(p); }
         const roof = new THREE.Mesh(new THREE.BoxGeometry(5, 0.25, 2.6), cloth); roof.position.set(0, 4, -0.2); roof.rotation.x = 0.2; roof.castShadow = true; g.add(roof);
         const cols = ['#69db7c', '#ffd43b', '#4dabf7', '#ff5fa2'];
+        const flask = new THREE.LatheGeometry([[0, 0], [0.2, 0], [0.31, 0.16], [0.29, 0.38], [0.13, 0.53], [0.13, 0.66], [0.17, 0.66], [0.17, 0.73], [0, 0.73]].map(([radius, height]) => new THREE.Vector2(radius, height)), 10);
+        const gilt = c.cmat('#ffbf58', { metal: 0.48 });
+        const rim = new THREE.Mesh(new THREE.BoxGeometry(4.56, 0.12, 1.94), gilt);
+        rim.position.y = 1.5; g.add(rim);
+        const cork = new THREE.CylinderGeometry(0.14, 0.12, 0.15, 8);
         cols.forEach((col, i) => {
-            const b = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.6, 10), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.9, transparent: true, opacity: 0.85 }));
-            b.position.set(-1.35 + i * 0.9, 1.8, 0.1); g.add(b);
+            const bottle = new THREE.Mesh(flask, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.42, roughness: 0.18 }));
+            bottle.position.set(-1.35 + i * 0.9, 1.56, 0.1); g.add(bottle);
+            const cap = new THREE.Mesh(cork, gilt); cap.position.y = 0.79; bottle.add(cap);
         });
         const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.7), new THREE.MeshBasicMaterial({ map: c.signTex('POTIONS', 'luck · speed', '#5b2bbf', '#ffffff'), toneMapped: false }));
         sign.position.set(0, 3.3, 0.55); g.add(sign);
@@ -213,19 +261,28 @@ export class Shrine {
         this.weatherU.uCol.value.copy(b === 'calm' ? hdr('#d4ff5a', 1.8) : hdr(B.col, b === 'shower' ? 1.1 : 1.8));
         this.inlay.color.copy(this.col);
         this.crystalMat.emissive.set(B.col);
+        this.crystalMat.color.set(B.col).lerp(new THREE.Color('#ffffff'), 0.42);
         this.crystalGlow.material.color.copy(hdr(B.col, 1.2));
     }
 
     /** every frame (only does much near the shrine) */
-    frame(t: number, dt: number, cam: THREE.Vector3, px: number): void {
+    frame(t: number, dt: number, cam: THREE.Vector3, px: number, player: THREE.Vector3): void {
         const d = Math.hypot(cam.x - SHRINE.x, cam.z - SHRINE.z);
+        const depth = (point: THREE.Vector3) => (point.x - SHRINE.x) * Math.sin(FACE) + (point.z - SHRINE.z) * Math.cos(FACE);
+        const front = depth(cam), inside = depth(player);
+        const crossing = (R + 0.6 - inside) / (front - inside);
+        this.gate.visible = true;
+        if (inside < R && front > R - 0.6 && crossing > 0 && crossing < 1.2) {
+            const across = (player.x - SHRINE.x + (cam.x - player.x) * crossing) * Math.cos(FACE) - (player.z - SHRINE.z + (cam.z - player.z) * crossing) * Math.sin(FACE);
+            this.gate.visible = Math.abs(across) > 6.8 || player.y + 3 + (cam.y - player.y - 3) * crossing > 12;
+        }
         const near = d < 160;
         this.crystal.rotation.y = t * 0.35;
         this.crystal.position.y = 6.2 + Math.sin(t * 1.2) * 0.25;
         // a camera that swings over the crystal would sit inside its glow (a white sheet over the screen): fade both close up
         const dc = Math.hypot(d, cam.y - this.crystal.position.y);
         const smooth = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
-        this.crystalGlow.material.opacity = (0.35 + 0.15 * Math.sin(t * 2)) * smooth(5, 10, dc);
+        this.crystalGlow.material.opacity = (0.18 + 0.06 * Math.sin(t * 2)) * smooth(5, 10, dc);
         this.crystalMat.opacity = 0.92 * smooth(2.5, 5, dc);
         this.crystal.visible = this.crystalMat.opacity > 0.02;
         this.weather.visible = near;
@@ -242,5 +299,5 @@ export class Shrine {
     /** is this point in the shrine's grounds? */
     static inGrounds(x: number, z: number): boolean { return Math.hypot(x - SHRINE.x, z - SHRINE.z) < GROUNDS_R; }
 
-    dispose(): void { for (const fx of this.show) fx.dispose(); this.show = []; }
+    dispose(): void { this.activeRoot = undefined; for (const fx of this.show) fx.dispose(); this.show = []; }
 }

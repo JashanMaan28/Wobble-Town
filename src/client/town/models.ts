@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-const FILES = ['nature', 'street', 'fountain', 'spawn', 'festival', 'storefronts'] as const;
+const FILES = ['nature', 'street', 'fountain', 'spawn', 'festival', 'storefronts', 'shrine'] as const;
 export type TownFile = typeof FILES[number];
 
 /** one modelled mesh: its geometry (node transform applied) and the name of its material */
@@ -48,9 +48,9 @@ export function townMerged(file: TownFile, nodes: readonly string[]): THREE.Buff
 }
 
 /** every node of a file, merged into one geometry per material: a whole modelled piece in a few draw calls */
-export function townSet(file: TownFile): { mat: string; geo: THREE.BufferGeometry }[] {
+export function townSet(file: TownFile, include?: (name: string) => boolean): { mat: string; geo: THREE.BufferGeometry }[] {
     const by = new Map<string, THREE.BufferGeometry[]>();
-    for (const [k, p] of pieces) if (k.startsWith(file + '/')) { const l = by.get(p.mat) ?? []; l.push(p.geo); by.set(p.mat, l); }
+    for (const [k, p] of pieces) if (k.startsWith(file + '/') && (!include || include(k.slice(file.length + 1)))) { const l = by.get(p.mat) ?? []; l.push(p.geo); by.set(p.mat, l); }
     return [...by].map(([mat, geos]) => ({ mat, geo: merge(geos) }));
 }
 
@@ -116,6 +116,9 @@ export function townMaterial(name: string, own: <T extends { dispose(): void }>(
         // the fountain's seaside-festival glazes: warm cream stone, deep ink teal, tangerine, seafoam and a near-black
         case 'cream': return std({ color: '#f5e4c8', roughness: 0.55 });
         case 'inkteal': return std({ color: '#13586a', roughness: 0.3 });
+        case 'midnight': return std({ color: '#30245f', roughness: 0.36 });
+        case 'brass': return std({ color: '#ffbf58', roughness: 0.29, metalness: 0.48, emissive: '#5b2d08', emissiveIntensity: 0.35 });
+        case 'jade': return std({ color: '#83ffec', emissive: '#23dfbe', emissiveIntensity: 0.8, roughness: 0.22 });
         case 'tangerine': return std({ color: '#ff8a2b', roughness: 0.4 });
         case 'seafoam': return std({ color: '#8de2c6', roughness: 0.35, emissive: '#3fbf9c', emissiveIntensity: 0.12 });
         case 'ink': return std({ color: '#161c24', roughness: 0.3 });

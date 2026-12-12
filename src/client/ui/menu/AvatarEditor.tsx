@@ -17,7 +17,8 @@ import {
 import { nameIsBad } from '../../../shared/filter';
 import { NAME_MSG } from '../../../shared/rules';
 import { SHOP, premiumIn, type ShopItem } from '../../../shared/shop';
-import { dropOdds } from '../../../shared/rng/drops';
+import { DROPS } from '../../../shared/rng/drops';
+import { BIOMES } from '../../../shared/rng/biomes';
 import { WobuxIcon, fmtWobux, useWobux } from '../common/Wobux';
 import { useApp } from '../app';
 import { useThumb } from '../common/thumbs';
@@ -35,7 +36,11 @@ const CATS: [Cat, string, IconName][] = [
 const copy = (a: AvatarConfig): AvatarConfig => JSON.parse(JSON.stringify(a)) as AvatarConfig;
 const TIER: Record<ShopItem['tier'], string> = { common: 'Shop', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
 /** a Wobble RNG drop's odds, as a roll's chance */
-const dropText = (id: string): string => { const n = dropOdds(id); return n ? `1 in ${n.toLocaleString('en-US')} rolls` : 'very rare'; };
+const dropText = (id: string): string => {
+    const drop = DROPS.find(item => item.id === id);
+    if (!drop) return 'very rare';
+    return `1 in ${drop.n.toLocaleString('en-US')} rolls${drop.biome ? ` during ${BIOMES[drop.biome].name}` : ''}`;
+};
 
 /** the shop items I own (none for guests) */
 function useOwned(): readonly string[] {

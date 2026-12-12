@@ -12,6 +12,7 @@ that path.
 | `festival.sculta` | `public/town/festival.glb` | garland posts, pennants, festoon bulbs, barrel planters, banners and hedges |
 | `spawn.sculta`    | `public/town/spawn.glb`    | the spawn pad                                                           |
 | `footrace.sculta` | `public/town/footrace.glb` | the Festival Dash start/finish arch (all nodes merge by material)       |
+| `shrine.sculta` | `public/town/shrine.glb` | Lucky Shrine: gate facing local -Y, lotus pedestal at the origin; the animated crystal and sign are drawn by `town/rng/shrine.ts` |
 | `storefronts.sculta` | `public/town/storefronts.glb` | the shop row's false fronts: shared trim (`row_*`), the upper-window kit (`win_*`), each shop's crown, awning, bulbs and roof sign (`<kind>_*`) |
 
 `src/client/town/models.ts` loads them (except `footrace.glb`, which `src/client/town/trial/model.ts` loads on its own and

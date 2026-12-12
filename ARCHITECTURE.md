@@ -109,10 +109,10 @@ charms, drops and the roll itself), but only the World rolls (`src/server/rng.ts
 - An aura is worn only if the server says you have it. The World relays it with the player (`aura`), and a client
   shows it in town only if it's Rare or rarer, or the wearer is in the shrine's grounds.
 - The weather is picked by the World every five minutes (and the next one, for the forecast) and kept in its storage.
-- A roll's drop is written to `owned` in the same D1 batch as the rolls; a drop that didn't save isn't shown. The seven
-  RNG-only items (`drop: true` in `src/shared/shop.ts`) are never sold (`server/shop.ts` refuses them) and are drawn
-  in code (`src/client/engine/avatar/procedural.ts`). Like every shop item, the World strips them from anyone who
-  doesn't own them.
+- A roll's drop is written to `owned` in the same D1 batch as the rolls; a drop that didn't save isn't shown. The 32
+  RNG-only items (`drop: true` in `src/shared/shop.ts`) are never sold. Five require an exact match with the server's
+  current weather. The World strips unowned items. The six Sculta bundles use `src/client/engine/avatar/drop-motion.ts`
+  for moving parts; the original seven retain code fallbacks if a bundle can't load.
 - A potion is paid for with one guarded batch (the Wobux UPDATE only goes through if the balance covers it), so two
   buys at once can't spend the same Wobux.
 - Guests roll in memory only: nothing is kept and nothing drops.

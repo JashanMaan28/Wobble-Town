@@ -23,11 +23,12 @@ The Lucky Shrine sits in the plaza's north-west garden. Press `E` at the crystal
 with **Roll** or `R` (or turn on **Auto**). Every roll is made on the server. There are 59 auras, from Fizz (1 in 2) to the
 Impossible ones (1 in a billion and up). Inside the shrine's grounds everyone's aura shows; elsewhere in town only Rare
 and rarer ones do. The shrine's weather changes every five minutes, and some auras only come in their weather. Potions
-cost Wobux, and charms are made from auras. Very rarely a roll drops a cosmetic: one of seven that are never sold, or now
+cost Wobux, and charms are made from auras. Very rarely a roll drops a cosmetic: one of 32 that are never sold, or now
 and then a cheaper shop item. Guests roll for fun and keep nothing. Rare and rarer rolls get a cutscene that grows
 with the tier (`src/client/ui/rng/RngCut.tsx`, timing in `src/client/state/rngcut.ts`), and every roll gets a silly
 line (`src/client/ui/rng/quips.ts`). `/auras.html` (dev server only) shows every aura's effect: `?tier=impossible`,
-`?ids=zeropoint,halcyon`, `&day=1`, `&view=back`. Ideas for more drops to model in Sculta are in `ideas.md`.
+`?ids=zeropoint,halcyon`, `&day=1`, `&view=back`. Preview the collection and weather requirements in the shrine's
+Drops tab, or open `/lineup.html?cat=back&rng=1&view=back` on the dev server. Model briefs are in `ideas.md`.
 
 ## Run it
 

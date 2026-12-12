@@ -5,6 +5,12 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand';
 import { AURAS, TIERS, oddsText, showsInTown, tierRank, type Aura } from '../../../shared/rng/auras';
 import { BIOMES } from '../../../shared/rng/biomes';
+import { DROPS } from '../../../shared/rng/drops';
+import { SHOP } from '../../../shared/shop';
+import { useThumb } from '../common/thumbs';
+import { modelsLoaded, whenModelsLoaded } from '../../engine/avatar/models';
+import { DEFAULT_AVATAR } from '../../engine/avatar/items';
+import { useApp } from '../app';
 import { CHARMS, MAX_BUY, POTIONS, POTION_IDS, boostsOf, type PotionId } from '../../../shared/rng/boosts';
 import { canCraft, luckNow } from '../../../shared/rng/roll';
 import { AURA } from '../../../shared/rng/auras';
@@ -16,7 +22,7 @@ import { buyPotion, closeRngPanel, craftCharm, drinkPotion, rngStore, serverNow,
 import { AuraName, auraVars, fmtLeft, fmtLuck } from './names';
 import './rng.css';
 
-const TABS: { id: Tab; name: string }[] = [{ id: 'auras', name: 'My auras' }, { id: 'potions', name: 'Potions' }, { id: 'charms', name: 'Charms' }, { id: 'index', name: 'Index' }];
+const TABS: { id: Tab; name: string }[] = [{ id: 'auras', name: 'My auras' }, { id: 'potions', name: 'Potions' }, { id: 'charms', name: 'Charms' }, { id: 'index', name: 'Index' }, { id: 'drops', name: 'Drops' }];
 const BY_RARITY = [...AURAS].sort((a, b) => b.n - a.n);
 
 function Auras() {
@@ -122,6 +128,34 @@ function Charms() {
     );
 }
 
+const mannequin = { ...DEFAULT_AVATAR, hair: 'buzz' } as const;
+
+function DropCard({ drop, owned }: { drop: typeof DROPS[number]; owned: boolean }) {
+    const { engine } = useApp();
+    const item = SHOP.get(drop.id)!;
+    const url = useThumb(`drop:${drop.id}`, () => item.slot === 'gumpass' ? '' : engine.thumbnails.item(item.slot, drop.id, mannequin, 160));
+    return (
+        <div className="rng-drop" data-tier={item.tier}>
+            <span className="rng-ix__tier">{owned ? 'Owned' : item.tier}</span>
+            <div className="rng-drop__art">{url && <img src={url} alt="" />}</div>
+            <strong>{item.name}</strong>
+            <span className="rng-ix__odds">{oddsText(drop.n)}</span>
+            {drop.biome && <span className="rng-ix__biome">{BIOMES[drop.biome].name} only</span>}
+        </div>
+    );
+}
+
+function Drops() {
+    const owned = useStore(accountStore, state => state.acct?.owned);
+    const [ready, setReady] = useState(modelsLoaded);
+    useEffect(() => { whenModelsLoaded(() => setReady(true)); }, []);
+    if (!ready) return <p className="rng-note">Loading the collection…</p>;
+    return <>
+        <p className="rng-note">{owned ? `${DROPS.filter(drop => owned.includes(drop.id)).length} of ${DROPS.length} owned.` : 'Log in to collect drops.'} Base odds per roll, in addition to your aura. Try them on in the Locker.</p>
+        <div className="rng-drops">{DROPS.map(drop => <DropCard key={drop.id} drop={drop} owned={!!owned?.includes(drop.id)} />)}</div>
+    </>;
+}
+
 function Index() {
     const s = useStore(rngStore, (x) => x.view?.s);
     const found = (a: Aura) => s && Object.hasOwn(s.a, a.id);
@@ -167,11 +201,12 @@ export function RngPanel() {
             <div className="rng-tabs" role="tablist">
                 {TABS.map((t) => <Button key={t.id} size="sm" tone={tab === t.id ? 'grape' : 'paper'} role="tab" aria-selected={tab === t.id} onClick={() => rngStore.setState({ panel: t.id })}>{t.name}</Button>)}
             </div>
-            <div className="rng-body">
+            <div className="rng-body" key={tab}>
                 {tab === 'auras' && <Auras />}
                 {tab === 'potions' && <Potions />}
                 {tab === 'charms' && <Charms />}
                 {tab === 'index' && <Index />}
+                {tab === 'drops' && <Drops />}
             </div>
             <label className="rng-opt"><input type="checkbox" checked={autoWear} onChange={(e) => rngStore.setState({ autoWear: e.target.checked })} /> Put on each new best aura when I roll it</label>
         </Dialog>

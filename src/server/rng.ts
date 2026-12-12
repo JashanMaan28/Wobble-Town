@@ -367,7 +367,7 @@ export class RngServer {
         bank.tok -= k;
         if (e && now - e.ownedAt > OWNED_MS) { e.ownedAt = Date.now(); e.owned = new Set(await ownedOf(this.w.db, who.lu)); }
         const owned = e?.owned, rand = this.rand;
-        const drop = owned ? (luck: number) => rollDrop(luck, (id) => owned.has(id), rand) : null;
+        const drop = owned ? (luck: number) => rollDrop(luck, (id) => owned.has(id), rand, b.id) : null;
         const out: RollResult[] = [];
         let big = false;
         for (let i = 0; i < k; i++) {
