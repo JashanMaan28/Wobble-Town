@@ -17,6 +17,8 @@ import { Button, Head, Icon, Panel, Tag, cx } from '../kit';
 import { Controls, useEnter } from './bits';
 import { LobbyFrame, Options } from './LobbyFrame';
 import { gameShort, gameTone } from './meta';
+import { Ticket } from './Ticket';
+import { plural } from '../common/text';
 import { Chat } from '../chat/Chat';
 
 /** everyone ready for this long, then the host's game starts the match */
@@ -158,16 +160,18 @@ export function OnlineLobby({ def }: { def: MinigameDef }) {
                 : allReady ? <>Everyone's ready · starting in <b>{secs}</b></>
                 : <><b>{readyIds.length}/{r.members.length}</b> ready · it starts by itself when everyone is</>}</span>
             <Button id="xRdyB" tone={amReady ? 'paper' : 'leaf'} size="xl" icon={amReady ? <Icon name="check" tone="leaf" /> : undefined} keyHint="R" on={amReady} onClick={toggleReady} aria-pressed={amReady}>{amReady ? 'Ready!' : 'Ready'}</Button>
-            {isHost && <Button id="lbStart" tone="sun" size="xl" icon="play" keyHint="Enter" onClick={start}>Start</Button>}
+            {isHost && <Ticket id="lbStart" className="lb-go" label="Start" icon="play" stub={['Let\'s', 'Go']} keyHint="Enter" onClick={start} aria-label="Start the match" />}
         </div>
     ) : <span className="lobby__say">{status}</span>;
+    const seats = def.solo === false ? `${plural(empty, 'open seat')}` : `${plural(empty, 'seat')} left · bots fill them`;
     return (
         <LobbyFrame g={g} back={() => leaveLobby(app)} backId="lbLeave" backLabel="Leave" foot={foot}
             right={<span className="wk-row"><Tag tone="leaf"><Icon name="globe" />Online</Tag>{r.watchers.length > 0 && <Tag><Icon name="watch" />{r.watchers.length}</Tag>}{!lobby && <Tag tone="berry"><i className="wt-livedot" aria-hidden="true" />Live</Tag>}</span>}>
-            <div className="lobby__grid">
-                <div className="lobby__main">
-                    <Panel className="mpPanel" sash="Lobby" tone={gameTone(g)}>
-                        <div className="mpPanel__head"><span className="wk-label">{gameShort(g, def.info.name)} · players</span><span className="wk-tag">{r.members.length}/{max}</span></div>
+            <div className="lb lb--online">
+                <div className="lb-col">
+                    <Panel className="mpPanel" ribbon={`${gameShort(g, def.info.name)} · players`} icon="friends" tone={gameTone(g)}
+                        right={<span className="wk-tag mpPanel__count" aria-label={`${r.members.length} of ${max} players`}>{r.members.length}/{max}</span>}>
+                        {lobby && empty > 0 && <p className="mpPanel__seats">{seats}</p>}
                         <div className="mpl">
                             {r.members.map((id) => <Member key={id} id={id} r={r} def={def} />)}
                             {r.waiting.map((id) => <Member key={id} id={id} r={r} def={def} wait />)}
@@ -180,7 +184,7 @@ export function OnlineLobby({ def }: { def: MinigameDef }) {
                     </Panel>
                     {(member || waiting) && <Options title="You" icon="user" tone="sun" opts={def.picks} values={values} value={myPickNow} onChange={setP} />}
                 </div>
-                <div className="lobby__side">
+                <div className="lb-col">
                     <Options title="Settings" icon="settings" tone="sky" opts={def.settings} values={values} value={cfg} readOnly={!isHost || !lobby} onChange={setC}
                         note={!isHost ? <span className="wk-tag"><Icon name="crown" />host picks</span> : undefined} />
                     <Panel className="lobby__chat" ribbon="Chat" icon="chat" tone="grape"><Chat docked /></Panel>

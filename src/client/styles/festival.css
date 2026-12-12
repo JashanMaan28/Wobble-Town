@@ -22,7 +22,7 @@
     --fx-shadow: rgba(6, 36, 42, 0.32);
 }
 
-#title, #hud, #menu, #socNotes, #tourBox, .wt-toasts, .wt-banners, body:has(#hud.touch) .wt-touch {
+#title, #hud, #menu, #socNotes, #tourBox, .wt-toasts, .wt-banners, .wk-screen.lobby.gx, body:has(#hud.touch) .wt-touch {
     --wk-ink: var(--fx-ink); --wk-ink-2: var(--fx-ink-2); --wk-ink-3: var(--fx-ink-3);
     --wk-paper: var(--fx-cream); --wk-paper-2: var(--fx-cream-2); --wk-paper-3: var(--fx-cream-3); --wk-white: var(--fx-white);
     --wk-sun: var(--fx-sun);     --wk-sun-d: var(--fx-sun-d);     --wk-sun-l: var(--fx-sun-l);

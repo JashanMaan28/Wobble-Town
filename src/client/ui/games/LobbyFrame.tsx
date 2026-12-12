@@ -8,8 +8,10 @@ import type { IconName } from '../../icons/core';
 import { Icon, Panel, Screen, cx, type Hue } from '../kit';
 import { OptionField, visibleOptions } from './OptionField';
 import { gameIcon, gameTone } from './meta';
+import './games.css';
 
-/** the frame both kinds of lobby sit in: the game's name big at the top, Back or Leave, the action bar at the foot */
+/** the frame both kinds of lobby sit in: the game's name big at the top, Back or Leave, the action bar at the foot.
+ *  .gx puts it in the seaside festival look (games.css), like the menus it opens from. */
 export function LobbyFrame({ g, back, backId, backLabel, right, foot, children }: {
     g: GameId; back: () => void; backId?: string; backLabel: string; right?: ReactNode; foot?: ReactNode; children: ReactNode;
 }) {
@@ -18,7 +20,7 @@ export function LobbyFrame({ g, back, backId, backLabel, right, foot, children }
     const [first, ...rest] = info.name.split(' ');
     const title = <>{first}{rest.length > 0 && <> <span className={`wk-title--${tone === 'sun' ? 'sky' : 'sun'}`}>{rest.join(' ')}</span></>}</>;
     return (
-        <Screen className={cx('panel lobby', `gm--${tone}`)} label={info.name + ' lobby'} title={title}
+        <Screen className={cx('panel lobby gx', `gm--${tone}`)} label={info.name + ' lobby'} title={title}
             icon={<span className={cx('lobby__icon', `wk-tone--${tone}`)}><Icon raw={gameIcon(g)} /></span>}
             onBack={back} backId={backId} backLabel={backLabel} right={right} foot={foot} bodyClass="lobby__body">
             {children}

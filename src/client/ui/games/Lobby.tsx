@@ -1,7 +1,7 @@
 // A game's lobby, full screen (gameStore.lobby). Games don't draw lobbies: their MinigameDef lists the host's
 // settings and each player's picks, and this draws them.
-//   Not in a room of this game: the game's card, rooms that are on, your picks and the settings, then New online
-//   lobby or PLAY SOLO.
+//   Not in a room of this game (Setup): the game's picture, who can play, rooms that are on and how to play on the
+//   left; your picks and the settings on the right; then New online lobby, or the PLAY SOLO ticket (Enter).
 //   In a room (OnlineLobby): everyone as player rows, the host's settings, my picks, READY, START.
 
 import { useEffect, useState } from 'react';
@@ -15,11 +15,14 @@ import type { MinigameDef } from '../../games/types';
 import { useApp } from '../app';
 import { leaveLobby, myCfg, myPick, saveChoice } from '../flow';
 import { Button, Icon, Note, Panel, Tag } from '../kit';
-import { RoomRow, SOON } from './GameList';
+import { Fact, PartyNote, RoomRow, SOON, useIsFriend, useParty } from './GameList';
 import { Controls, useEnter } from './bits';
 import { LobbyFrame, Options } from './LobbyFrame';
 import { OnlineLobby } from './OnlineLobby';
-import { gameArt, gameCount, gameShort, gameTone } from './meta';
+import { visibleOptions } from './OptionField';
+import { countText, gameFacts, roomsOf, sortRooms } from './facts';
+import { Ticket } from './Ticket';
+import { gameArt } from './meta';
 
 function Setup({ def }: { def: MinigameDef }) {
     const app = useApp();
@@ -27,6 +30,8 @@ function Setup({ def }: { def: MinigameDef }) {
     const status = useStore(sessionStore, (s) => s.status);
     const rooms = useStore(sessionStore, (s) => s.rooms);
     const err = useStore(sessionStore, (s) => s.error);
+    const isFriend = useIsFriend();
+    const { others, lead } = useParty();
     const [cfg, setCfg] = useState(() => myCfg(g));
     const [pick, setPick] = useState(() => myPick(g));
     const [joining, setJoining] = useState(0);
@@ -35,44 +40,60 @@ function Setup({ def }: { def: MinigameDef }) {
     // a room request that failed: let them try again
     useEffect(() => { if (err && err.at > joining) setJoining(0); }, [err, joining]);
     useEffect(() => { if (joining && now - joining > 8000) setJoining(0); }, [now, joining]);
-    const open = rooms.filter((r) => r.g === g && (r.members.length || r.waiting.length));
-    const solo = def.solo !== false;
     const online = status === 'on';
+    const facts = gameFacts(def.info, def, online ? rooms : [], isFriend);
+    const open = sortRooms(roomsOf(rooms, g), { max: def.info.maxPlayers, mine: null, isFriend, party: others });
+    const solo = def.solo !== false;
     const values = { ...cfg, ...pick };
     const setC = (k: string, v: Json) => { const n = { ...cfg, [k]: v }; setCfg(n); saveChoice(g, 'cfg', n); };
     const setP = (k: string, v: Json) => { const n = { ...pick, [k]: v }; setPick(n); saveChoice(g, 'pick', n); };
-    const goOnline = () => { setJoining(Date.now()); app.net.rooms.join(g, 'new', pick); };
+    const goOnline = () => { if (joining) return; setJoining(Date.now()); app.net.rooms.join(g, 'new', pick); };
     const goSolo = () => { void app.games.playSolo(g, cfg, pick); };
-    useEnter(() => { if (solo) goSolo(); else if (online && !joining) goOnline(); });
+    useEnter(() => { if (solo) goSolo(); else if (online) goOnline(); });
+    const nothingToSet = !visibleOptions(def.picks, values).length && !visibleOptions(def.settings, values).length;
     const say = !solo && !online ? `${def.info.name} needs other players · you're offline right now`
-        : online ? (solo ? 'Play solo against bots, or open a lobby your friends can join.' : `${def.info.name} needs other players: open a lobby and invite people.`)
+        : online ? (solo ? (lead ? 'Bots fill the empty seats. An online lobby brings your party along.' : 'Bots fill the empty seats. Or open a lobby friends can join.')
+            : `${def.info.name} needs other players: open a lobby and invite people.`)
         : 'You\'re offline: play solo against bots.';
     const foot = (
         <>
             <span className="lobby__say">{say}</span>
-            {online && <Button id="lbOnline" tone="sky" size="lg" icon="globe" disabled={!!joining} onClick={goOnline}>{joining ? 'Opening…' : 'New online lobby'}</Button>}
-            {solo && <Button id="lbSolo" tone="sun" size="xl" icon="play" keyHint="Enter" onClick={goSolo}>Play solo</Button>}
+            {online && (solo
+                ? <Button id="lbOnline" tone="sky" size="lg" icon="globe" disabled={!!joining} onClick={goOnline}>{joining ? 'Opening…' : 'New online lobby'}</Button>
+                : <Ticket id="lbOnline" className="lb-go" label={joining ? 'Opening…' : 'Open lobby'} icon="globe" stub={['Invite', 'Friends']} keyHint="Enter" disabled={!!joining} onClick={goOnline} />)}
+            {solo && <Ticket id="lbSolo" className="lb-go" label="Play solo" icon="play" stub={['vs', 'Bots']} keyHint="Enter" onClick={goSolo} aria-label="Play solo against bots" />}
         </>
     );
     return (
-        <LobbyFrame g={g} back={() => leaveLobby(app)} backLabel="Back" foot={foot} right={<Tag><Icon name="friends" />{gameCount(g, def.info.maxPlayers)} players</Tag>}>
-            <div className="lobby__grid lobby__grid--setup">
-                <div className="lobby__main">
-                    <Panel className="lb-card" sash={gameShort(g, def.info.name)} tone={gameTone(g)}>
-                        <div className="lb-card__art" style={{ backgroundImage: `url(${gameArt(g)})` }} role="img" aria-label={def.info.name} />
-                        <p className="lobby__blurb">{def.blurb}</p>
-                        {online && open.length > 0 && (
-                            <>
-                                <div className="wk-rule">On right now · {open.length}</div>
-                                <div className="xrlist">{open.map((r) => <RoomRow key={r.id} g={g} r={r} now={now} />)}</div>
-                            </>
-                        )}
-                    </Panel>
+        <LobbyFrame g={g} back={() => leaveLobby(app)} backLabel="Back" foot={foot} right={<Tag><Icon name="friends" />{countText(facts)} players</Tag>}>
+            <div className="lb lb--setup">
+                <div className="lb-col">
+                    <section className="lb-hero" aria-label={def.info.name}>
+                        <div className="lb-hero__art" style={{ backgroundImage: `url(${gameArt(g)})` }} role="img" aria-label={`${def.info.name} picture`} />
+                        <div className="lb-hero__text">
+                            <ul className="gp-facts" aria-label="Who can play">
+                                <Fact icon="friends">{countText(facts)} players</Fact>
+                                {facts.bots ? <Fact icon="robot" tone="leaf">Bots fill seats</Fact> : <Fact icon="people" tone="tang">Needs {facts.min}+ people</Fact>}
+                                {facts.dropIn && <Fact icon="run">Drop in any time</Fact>}
+                                {facts.inTown && <Fact icon="house">In town</Fact>}
+                            </ul>
+                            <p className="lobby__blurb">{def.blurb}</p>
+                            {online && <PartyNote />}
+                        </div>
+                    </section>
+                    {online && open.length > 0 && (
+                        <Panel className="lb-rooms" ribbon="On right now" icon="globe" tone="sky" right={<span className="wk-tag">{open.length}</span>}>
+                            <div className="xrlist">{open.map((r) => <RoomRow key={r.id} g={g} r={r} now={now} />)}</div>
+                        </Panel>
+                    )}
+                    <Controls def={def} />
                 </div>
-                <div className="lobby__side">
+                <div className="lb-col">
                     <Options title="You" icon="user" tone="sun" opts={def.picks} values={values} value={pick} onChange={setP} />
                     <Options title="Settings" icon="settings" tone="sky" opts={def.settings} values={values} value={cfg} onChange={setC} />
-                    <Controls def={def} />
+                    {nothingToSet && (
+                        <p className="lb-nothing"><Icon name="check" tone="leaf" /><span><b>Nothing to set up.</b> {solo ? 'Press Play solo, or Enter, and you\'re in.' : 'Open a lobby and you\'re ready.'}</span></p>
+                    )}
                 </div>
             </div>
         </LobbyFrame>
