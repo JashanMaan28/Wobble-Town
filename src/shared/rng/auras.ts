@@ -60,7 +60,7 @@ export type Spark = 'dot' | 'spark' | 'star' | 'square' | 'heart' | 'flake' | 'b
  */
 export type Sig = 'beam' | 'carousel' | 'fireworks' | 'serpent' | 'sun' | 'crown' | 'nebula' | 'anvil' | 'moon' | 'gears'
     | 'flower' | 'galaxy' | 'eye' | 'hourglass' | 'blackhole' | 'cube' | 'fang' | 'clouds' | 'snowflake' | 'comet' | 'tesseract' | 'shards'
-    | 'orrery' | 'angel' | 'tear' | 'ribbon';
+    | 'orrery' | 'angel' | 'tear' | 'ribbon' | 'storm' | 'stardust' | 'flames' | 'whirlpool' | 'tesla' | 'tree';
 
 export type BiomeId = 'calm' | 'breezy' | 'shower' | 'snowfall' | 'heatwave' | 'starfall' | 'crimson' | 'rift';
 
@@ -106,21 +106,21 @@ const ROWS: Row[] = [
     ['frostbite', 'Frostbite', 333, '#a5d8ff', '#ffffff', 'fall', 'flake', 'Mind your fingers.'],
     ['honeycomb', 'Honeycomb', 444, '#ffc61a', '#ff9f1a', 'orbit', 'square', 'Sweet, sticky, buzzing.'],
     ['neon', 'Neon Sign', 512, '#ff2bd6', '#2bf3ff', 'pulse', 'ring', 'OPEN ALL NIGHT.'],
-    ['thunderclap', 'Thunderclap', 777, '#fff35c', '#7c5cff', 'burst', 'spark', 'You heard that, right?'],
+    ['thunderclap', 'Thunderclap', 777, '#fff35c', '#7c5cff', 'burst', 'spark', 'You heard that, right?', { sig: 'storm' }],
     // ---- rare ----
     ['lighthouse', 'Lighthouse', 1_024, '#fff4c2', '#ffb000', 'orbit', 'star', 'Guides the boats home.', { sig: 'beam' }],
     ['carousel', 'Carousel', 1_500, '#ff7eb6', '#7afcff', 'orbit', 'star', 'Round and round it goes.', { sig: 'carousel' }],
-    ['stardust', 'Stardust', 2_048, '#c8b6ff', '#ffffff', 'swirl', 'star', 'Fell off something bright.'],
-    ['riptide', 'Riptide', 3_000, '#1c7ed6', '#74c0fc', 'spiral', 'bubble', 'Pulls you under. Gently.'],
-    ['wildfire', 'Wildfire', 4_096, '#ff3b1f', '#ffbe0b', 'rise', 'spark', 'Spreads faster than gossip.'],
+    ['stardust', 'Stardust', 2_048, '#c8b6ff', '#ffffff', 'swirl', 'star', 'Fell off something bright.', { sig: 'stardust' }],
+    ['riptide', 'Riptide', 3_000, '#1c7ed6', '#74c0fc', 'spiral', 'bubble', 'Pulls you under. Gently.', { sig: 'whirlpool' }],
+    ['wildfire', 'Wildfire', 4_096, '#ff3b1f', '#ffbe0b', 'rise', 'spark', 'Spreads faster than gossip.', { sig: 'flames' }],
     ['moonjelly', 'Moon Jelly', 6_000, '#d0bfff', '#e7f5ff', 'fall', 'dot', 'Drifts in on the night tide.'],
     ['prism', 'Prism', 8_192, '#ffffff', '#ff8cc6', 'swirl', 'square', 'All the colours at once.', { rainbow: true }],
     // ---- epic ----
     ['finale', 'Grand Finale', 12_500, '#ff4d6d', '#ffd60a', 'burst', 'star', 'The fireworks saved the best for you.', { sig: 'fireworks' }],
     ['aurora', 'Aurora Veil', 20_000, '#2bff88', '#8a5cff', 'swirl', 'dot', 'The northern lights came south.', { sig: 'ribbon' }],
     ['glacier', 'Polar Lullaby', 32_768, '#74c0fc', '#e3fafc', 'orbit', 'flake', 'Hums the icebergs to sleep.', { sig: 'shards' }],
-    ['voltage', 'High Voltage', 50_000, '#4dd4ff', '#fff35c', 'burst', 'spark', 'Do not touch.'],
-    ['petalstorm', 'Petal Storm', 77_777, '#ffafcc', '#ffffff', 'spiral', 'petal', 'Spring, all at once.'],
+    ['voltage', 'High Voltage', 50_000, '#4dd4ff', '#fff35c', 'burst', 'spark', 'Do not touch.', { sig: 'tesla' }],
+    ['petalstorm', 'Petal Storm', 77_777, '#ffafcc', '#ffffff', 'spiral', 'petal', 'Spring, all at once.', { sig: 'tree' }],
     // ---- legendary ----
     ['leviathan', 'Deep Leviathan', 128_000, '#0b3d91', '#22d3ee', 'spiral', 'bubble', 'Something enormous stirred below the pier.', { sig: 'serpent' }],
     ['solarflare', 'Solar Flare', 250_000, '#ff9500', '#fff3b0', 'burst', 'spark', 'The sun sneezed.', { sig: 'sun' }],

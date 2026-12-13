@@ -1,11 +1,13 @@
-// The timing of a rare roll's moment (ui/rng/RngCut.tsx draws it; town/rng/rngtown.ts swings the camera round you
-// for the biggest ones; state/rng.ts holds the reel until it's over).
+// The timing of a rare roll's moment (ui/rng/RngCut.tsx draws it; town/rng/rngtown.ts moves the camera round you
+// after the burst; state/rng.ts holds the reel until it's over).
 //
-// Every one goes the same way, longer and darker the rarer it is: the screen dims, a luck orb charges up and climbs
+// Every one goes the same way, and each tier up adds more on top: the screen dims, a luck orb charges up and climbs
 // through the tiers' colours (Common grey, Uncommon green, Rare blue …) one step at a time, slowing as it goes, and
-// stops on the roll's tier. It bursts, and the aura's name lands. Celestial and Divine orbs sputter as if they're
-// failing before they surge. An Impossible orb climbs past Divine, then implodes: the screen goes black and quiet, the
-// screen cracks, and it breaks open. Common and Uncommon rolls get no moment, only a line on the roll bar.
+// stops on the roll's tier. It draws in on itself (longer and quieter the rarer it is), bursts, and the aura's name
+// lands while the camera moves in on you wearing it. Celestial and Divine orbs sputter as if they're failing before
+// they surge, then turn into a scene of their own aura's (a flower blooming, an hourglass stopping time...). An
+// Impossible orb climbs past Divine, then implodes: the screen goes black and quiet, its scene rises out of the dark,
+// the screen cracks, and it breaks open. Common and Uncommon rolls get no moment, only a line on the roll bar.
 
 import { TIER_ORDER, tierRank, type Tier } from '../../shared/rng/auras';
 
@@ -25,23 +27,38 @@ export interface CutPlan {
     blackout: readonly [number, number] | null;
     /** the camera swings round you, already wearing it, after the burst */
     orbit: boolean;
+    /** how the camera moves in on you after the burst: a push in (Rare), a sweep (Epic), a low hero angle
+     *  (Legendary), or all the way round (Mythic and up) */
+    cam: CutCam;
+    /** Celestial and up: the orb becomes a scene of the aura's own in this window (it runs on to the burst, or for
+     *  Impossible to the crack) */
+    scene: readonly [number, number] | null;
+    /** Impossible: the screen cracks from here to the burst */
+    crack: number | null;
+    /** the orb draws in on itself, and the sound drops away, from here to the burst */
+    inhale: number;
 }
 
-/** length, the time the orb takes to climb, and the darkness, by tier */
-const SHAPE: Partial<Record<Tier, { ms: number; climb: number; dark: number }>> = {
-    rare: { ms: 4000, climb: 650, dark: 0.32 },
-    epic: { ms: 5200, climb: 1250, dark: 0.48 },
-    legendary: { ms: 6600, climb: 2000, dark: 0.62 },
-    mythic: { ms: 8400, climb: 2700, dark: 0.72 },
-    celestial: { ms: 9800, climb: 3300, dark: 0.8 },
-    divine: { ms: 11_200, climb: 3900, dark: 0.82 },
-    impossible: { ms: 15_500, climb: 3600, dark: 0.9 },
+export type CutCam = 'push' | 'sweep' | 'hero' | 'orbit';
+
+/**
+ * by tier: how long the orb takes to climb, the darkness, how long it draws in before the burst, how long its own
+ * scene runs (Celestial and up), and how long the name stays up after the burst
+ */
+const SHAPE: Partial<Record<Tier, { climb: number; dark: number; hold: number; scene: number; read: number }>> = {
+    rare: { climb: 650, dark: 0.32, hold: 420, scene: 0, read: 4200 },
+    epic: { climb: 1250, dark: 0.48, hold: 560, scene: 0, read: 4800 },
+    legendary: { climb: 2000, dark: 0.62, hold: 760, scene: 0, read: 5600 },
+    mythic: { climb: 2700, dark: 0.72, hold: 1000, scene: 0, read: 6400 },
+    celestial: { climb: 3300, dark: 0.8, hold: 450, scene: 3400, read: 7000 },
+    divine: { climb: 3900, dark: 0.82, hold: 450, scene: 3800, read: 7600 },
+    impossible: { climb: 3600, dark: 0.9, hold: 380, scene: 4400, read: 9000 },
 };
+
+const CAM: Partial<Record<Tier, CutCam>> = { rare: 'push', epic: 'sweep', legendary: 'hero' };
 
 /** the dim fades in this long before the orb appears */
 const LEAD = 250;
-/** the orb holds its final colour this long before it bursts */
-const HOLD = 380;
 
 /** the moment for a tier; null for Common and Uncommon (no moment) */
 export function cutPlan(tier: Tier): CutPlan | null {
@@ -62,15 +79,26 @@ export function cutPlan(tier: Tier): CutPlan | null {
         for (let i = top; i < steps.length; i++) steps[i]!.t += 760;
         end += 760;
     }
-    let blackout: [number, number] | null = null;
+    let blackout: [number, number] | null = null, scene: [number, number] | null = null, crack: number | null = null;
     if (imp) {
-        // implode, 2.4 s of black, then 1.3 s of the screen cracking
+        // implode, 2.4 s of black, its scene rising out of the dark, then 1.3 s of the screen cracking
         blackout = [end + 500, end + 2900];
-        end = blackout[1] + 1300;
+        scene = [blackout[1], blackout[1] + sh.scene];
+        crack = scene[1];
+        end = crack + 1300;
         steps.push({ t: end, tier });
+    } else if (sh.scene) {
+        // the orb, at its colour, becomes the aura's scene, which runs on to the burst
+        scene = [end + 300, end + 300 + sh.scene + sh.hold];
+        end = scene[0] + sh.scene;
     }
-    const burst = end + HOLD;
-    return { tier, ms: sh.ms + (fizzle ? 760 : 0), burst, dark: sh.dark, steps, fizzle, blackout, orbit: rank >= tierRank('mythic') };
+    // (it shows its final colour for a beat before it draws in)
+    if (!scene) end += 160;
+    const burst = end + sh.hold;
+    return {
+        tier, ms: burst + sh.read, burst, dark: sh.dark, steps, fizzle, blackout, orbit: rank >= tierRank('mythic'),
+        cam: CAM[tier] ?? 'orbit', scene, crack, inhale: burst - sh.hold,
+    };
 }
 
 /** the step the orb is on at time t (ms from the start): its index in plan.steps, or -1 before the first */

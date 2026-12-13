@@ -20,12 +20,14 @@ import { cx } from '../kit/cx';
 import { accountStore } from '../../state/account';
 import { buyPotion, closeRngPanel, craftCharm, drinkPotion, rngStore, serverNow, wearAura, type RngPanel as Tab } from '../../state/rng';
 import { AuraName, auraVars, fmtLeft, fmtLuck } from './names';
+import { buySfx, craftSfx, drinkSfx, equipSfx, uiTap } from './sfx';
 import './rng.css';
 
 const TABS: { id: Tab; name: string }[] = [{ id: 'auras', name: 'My auras' }, { id: 'potions', name: 'Potions' }, { id: 'charms', name: 'Charms' }, { id: 'index', name: 'Index' }, { id: 'drops', name: 'Drops' }];
 const BY_RARITY = [...AURAS].sort((a, b) => b.n - a.n);
 
 function Auras() {
+    const { sound } = useApp().engine;
     const s = useStore(rngStore, (x) => x.view?.s);
     if (!s) return <p className="rng-empty">Connecting…</p>;
     const mine = BY_RARITY.filter((a) => (s.a[a.id] ?? 0) > 0);
@@ -43,8 +45,8 @@ function Auras() {
                             <div className="rng-card__odds">{oddsText(a.n)}</div>
                             <div className="rng-card__foot">
                                 <span className="rng-card__n">×{(s.a[a.id] ?? 0).toLocaleString('en-US')}</span>
-                                {on ? <Button size="sm" tone="paper" onClick={() => wearAura('')}>Take off</Button>
-                                    : <Button size="sm" tone="leaf" onClick={() => wearAura(a.id)} title={showsInTown(a.id) ? 'Shows all over town' : 'Shows in the shrine\'s grounds'}>Wear</Button>}
+                                {on ? <Button size="sm" tone="paper" onClick={() => { equipSfx(sound, ''); wearAura(''); }}>Take off</Button>
+                                    : <Button size="sm" tone="leaf" onClick={() => { equipSfx(sound, a.id); wearAura(a.id); }} title={showsInTown(a.id) ? 'Shows all over town' : 'Shows in the shrine\'s grounds'}>Wear</Button>}
                             </div>
                         </div>
                     );
@@ -55,6 +57,7 @@ function Auras() {
 }
 
 function Potions() {
+    const { sound } = useApp().engine;
     const s = useStore(rngStore, (x) => x.view?.s);
     const guest = useStore(rngStore, (x) => x.view?.guest ?? true);
     const wobux = useStore(accountStore, (x) => x.acct?.wobux ?? 0);
@@ -76,8 +79,8 @@ function Potions() {
                                 <b>{P.name}</b> <span className="rng-row__sub">{P.line}</span>
                                 <div className="rng-row__sub">{have ? `You have ${have}` : 'None in your bag'}{left > 0 && ` · on for ${fmtLeft(left)}`}{waiting && ' · waiting on your next roll'}</div>
                             </div>
-                            <Button size="sm" tone="sun" disabled={guest || wobux < P.price * n} onClick={() => buyPotion(id, n)}>{(P.price * n).toLocaleString('en-US')} Wobux</Button>
-                            <Button size="sm" tone="leaf" disabled={!have || waiting} onClick={() => drinkPotion(id)}>Drink</Button>
+                            <Button size="sm" tone="sun" disabled={guest || wobux < P.price * n} onClick={() => { buySfx(sound); buyPotion(id, n); }}>{(P.price * n).toLocaleString('en-US')} Wobux</Button>
+                            <Button size="sm" tone="leaf" disabled={!have || waiting} onClick={() => { drinkSfx(sound, id); drinkPotion(id); }}>Drink</Button>
                         </div>
                     );
                 })}
@@ -87,6 +90,7 @@ function Potions() {
 }
 
 function Charms() {
+    const { sound } = useApp().engine;
     const s = useStore(rngStore, (x) => x.view?.s);
     const [sure, setSure] = useState<string | null>(null);
     if (!s) return <p className="rng-empty">Connecting…</p>;
@@ -113,7 +117,7 @@ function Charms() {
                                 </div>
                             </div>
                             {made ? <span className="rng-made">Made</span>
-                                : <Button size="sm" tone="sky" disabled={!!why} title={why || 'Make it'} onClick={() => (precious ? setSure(c.id) : craftCharm(c.id))}>Make</Button>}
+                                : <Button size="sm" tone="sky" disabled={!!why} title={why || 'Make it'} onClick={() => { if (precious) { uiTap(sound); setSure(c.id); } else { craftSfx(sound); craftCharm(c.id); } }}>Make</Button>}
                         </div>
                     );
                 })}
@@ -121,7 +125,7 @@ function Charms() {
             {sure && (
                 <Dialog label="Make the charm?" title="Make it?" tone="sun" onClose={() => setSure(null)}>
                     <p className="rng-note">This uses up rare auras ({Object.entries(CHARMS.find((x) => x.id === sure)!.need).map(([id, n]) => `${n} ${AURA.get(id)!.name}`).join(', ')}). They don't come back.</p>
-                    <div className="rng-confirm"><Button tone="paper" onClick={() => setSure(null)}>Not now</Button><Button tone="sun" onClick={() => { craftCharm(sure); setSure(null); }}>Make it</Button></div>
+                    <div className="rng-confirm"><Button tone="paper" onClick={() => setSure(null)}>Not now</Button><Button tone="sun" onClick={() => { craftSfx(sound); craftCharm(sure); setSure(null); }}>Make it</Button></div>
                 </Dialog>
             )}
         </>
@@ -178,6 +182,7 @@ function Index() {
 }
 
 export function RngPanel() {
+    const { sound } = useApp().engine;
     const tab = useStore(rngStore, (x) => x.panel);
     const view = useStore(rngStore, (x) => x.view);
     const biome = useStore(rngStore, (x) => x.biome);
@@ -199,7 +204,7 @@ export function RngPanel() {
                 {best && <span>Best: <AuraName a={best} /></span>}
             </div>
             <div className="rng-tabs" role="tablist">
-                {TABS.map((t) => <Button key={t.id} size="sm" tone={tab === t.id ? 'grape' : 'paper'} role="tab" aria-selected={tab === t.id} onClick={() => rngStore.setState({ panel: t.id })}>{t.name}</Button>)}
+                {TABS.map((t) => <Button key={t.id} size="sm" tone={tab === t.id ? 'grape' : 'paper'} role="tab" aria-selected={tab === t.id} onClick={() => { uiTap(sound); rngStore.setState({ panel: t.id }); }}>{t.name}</Button>)}
             </div>
             <div className="rng-body" key={tab}>
                 {tab === 'auras' && <Auras />}

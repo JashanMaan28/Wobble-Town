@@ -3,16 +3,21 @@
 // from the moment it bursts (before the server's "aura" comes back), and from Mythic up the camera swings slowly
 // round you, close and low, then goes back to where it was.
 
-import type * as THREE from 'three';
 import type { CameraRig } from '../../engine/camera';
 import type { Character } from '../../engine/character';
 import type { Engine } from '../../engine/engine';
 import type { NetClient, Off } from '../../net/types';
 import type { TownBuildContext } from '../build';
 import type { Remotes } from '../remotes';
-import { AURA } from '../../../shared/rng/auras';
-import { openRng, rngHi, rngStore, rollNow, serverNow } from '../../state/rng';
-import { cutPlan, type CutPlan } from '../../state/rngcut';
+import * as THREE from 'three';
+import { AURA, ANNOUNCE_TIER, tierRank } from '../../../shared/rng/auras';
+import { openRng, rngFxHeard, rngHi, rngStore, rollNow, serverNow } from '../../state/rng';
+import { gameStore } from '../../state/game';
+import { auraZap, remoteRollSting, startEventSfx } from '../../ui/rng/sfx';
+import { auraHooks } from './fx';
+import { LobbyEvents } from './events';
+import { hasEvent } from './eventplan';
+import { cutPlan, type CutCam, type CutPlan } from '../../state/rngcut';
 import { AuraLayer, type Wearer } from './layer';
 import { GROUNDS_R, SHRINE, Shrine } from './shrine';
 
@@ -43,9 +48,38 @@ export class RngTown {
     /** where the camera was before the swing, and when the swing ended (to ease the tilt back) */
     private was: { dist: number; pitch: number } | null = null;
     private back: { pitch: number; left: number } | null = null;
+    /** the lobby events (a black hole over the plaza for Zero Point...), and the moment whose event has gone off */
+    readonly events: LobbyEvents;
+    private evAt = 0;
+    private offFx: () => void;
+    /** how hard the camera shakes this frame (an event asks), and the offset put on it last frame */
+    private shakeK = 0;
 
     constructor(private host: RngTownHost) {
         this.layer = new AuraLayer(host.root, Shrine.inGrounds);
+        this.events = new LobbyEvents(host.root, {
+            sfx: (id, w, mine) => { const s = host.engine()?.sound; return s ? startEventSfx(s, id, w, mine) : null; },
+            shake: (k) => { this.shakeK = Math.max(this.shakeK, k); },
+        });
+        // a bolt of lightning from an aura (Thunderclap, High Voltage) crackles where it lands
+        auraHooks.zap = (id, p, obj) => {
+            const s = host.engine()?.sound;
+            if (!s) return;
+            const w = obj.localToWorld(zapV.copy(p)), cam = host.camera;
+            const d = w.distanceTo(cam.position);
+            const right = zapR.set(1, 0, 0).applyQuaternion(cam.quaternion);
+            auraZap(s, id, { dist: d, pan: Math.max(-1, Math.min(1, w.sub(cam.position).normalize().dot(right))) });
+        };
+        // someone else's big roll: the sting, and if it's Legendary or rarer, the event round them
+        const onFx = (m: { id: number | string; a: string }) => {
+            const a = AURA.get(m.a), s = host.engine()?.sound;
+            if (!a || gameStore.getState().phase !== 'town') return;
+            if (s && tierRank(a.tier) >= tierRank(ANNOUNCE_TIER)) remoteRollSting(s, a.tier);
+            const r = [...host.remotes.list.values()].find((x) => x.id === m.id);
+            if (r && hasEvent(m.a) && r.p.zone === 'town') this.events.start(m.a, r.ch.av.root.position, false);
+        };
+        rngFxHeard.add(onFx);
+        this.offFx = () => rngFxHeard.delete(onFx);
         // the crystal opens the roll bar, and rolls once it's open
         this.shrine.onOpen = (w) => (w !== 'roll' ? openRng(w) : rngStore.getState().dock ? rollNow() : openRng());
         let b = rngStore.getState().biome?.b;
@@ -91,7 +125,21 @@ export class RngTown {
             if (r.p.aura) w.push({ id: r.id, ch: r.ch, aura: r.p.aura, shown: r.p.zone === 'town' && !r.p.hid && r.ch.av.root.visible });
         }
         this.layer.update(w, cam, px, t, dt);
-        this.swing(!!(plan?.orbit && el >= plan.burst - 150 && el < plan.ms), dt);
+        // my own Legendary-or-rarer roll sets off its event the moment the orb bursts
+        if (cut && plan && el >= plan.burst && this.evAt !== cut.t0) {
+            this.evAt = cut.t0;
+            if (hasEvent(cut.r.a) && gameStore.getState().phase === 'town') this.events.start(cut.r.a, me.av.root.position, true);
+        }
+        this.events.setDetail(eng.quality === 'low' ? 0.35 : eng.quality === 'medium' ? 0.65 : 1);
+        this.shakeK = 0;
+        this.events.frame(cam, px);
+        // (the rig puts the camera back where it belongs every frame, so the shake never builds up)
+        if (this.shakeK > 0.01 && !this.host.busy?.()) {
+            const k = this.shakeK * 0.35;
+            cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; cam.position.z += (Math.random() - 0.5) * k;
+            cam.updateMatrixWorld();
+        }
+        this.swing(plan && el >= plan.burst - 150 && el < plan.ms ? plan.cam : null, plan ? el - plan.burst : 0, dt);
         this.shrine.frame(t, dt, cam.position, px, me.av.root.position);
         // near the shrine: know its weather (and ask again when it's due to change)
         const p = me.av.root.position;
@@ -101,18 +149,22 @@ export class RngTown {
         }
     }
 
-    /** the slow swing round you after a Mythic-or-rarer burst */
-    private swing(on: boolean, dt: number): void {
+    /**
+     * the camera moving in on you after a rare burst, a bigger move each tier: a push in (Rare), a sweep across
+     * (Epic), down to a low hero angle looking up at you (Legendary), and from Mythic a slow swing all the way round
+     */
+    private swing(cam: CutCam | null, since: number, dt: number): void {
         const rig = this.host.rig;
         if (!rig) return;
         // not in first person or with shift lock (it would turn you, not the camera), nor when something else has it,
         // nor for anyone who asked for less motion
-        if (on && !rig.first && !rig.shiftLock && !this.host.busy?.() && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+        if (cam && !rig.first && !rig.shiftLock && !this.host.busy?.() && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
             if (!this.was) { this.was = { dist: rig.distT, pitch: rig.pitch }; this.back = null; }
-            const k = 1 - Math.exp(-dt * 1.8);
-            rig.yaw += dt * 0.42;
-            rig.distT += (9 - rig.distT) * k;
-            rig.pitch += (0.1 - rig.pitch) * k;
+            const [dist, pitch, ease] = SHOT[cam], k = 1 - Math.exp(-dt * ease), s = Math.max(0, since) / 1000;
+            // the turn: a sweep starts fast and settles; the hero shot drifts; the orbit keeps going
+            rig.yaw += dt * (cam === 'orbit' ? 0.42 : cam === 'sweep' ? 0.08 + 0.75 * Math.exp(-s * 0.9) : cam === 'hero' ? 0.12 : 0.03);
+            rig.distT += (dist - rig.distT) * k;
+            rig.pitch += (pitch - rig.pitch) * k;
             rig.user = 0.5;
         } else if (this.was) {
             rig.distT = this.was.dist;
@@ -125,5 +177,10 @@ export class RngTown {
         }
     }
 
-    dispose(): void { this.layer.dispose(); this.shrine.dispose(); this.offStore(); }
+    dispose(): void { this.layer.dispose(); this.events.dispose(); this.shrine.dispose(); this.offStore(); this.offFx(); if (auraHooks.zap) delete auraHooks.zap; }
 }
+const zapV = new THREE.Vector3(), zapR = new THREE.Vector3();
+/** each camera move after a rare burst: how close it comes, its pitch, and how quickly it gets there */
+const SHOT: Record<CutCam, readonly [dist: number, pitch: number, ease: number]> = {
+    push: [10.5, 0.2, 2.6], sweep: [10, 0.14, 2.2], hero: [9.2, -0.04, 1.6], orbit: [9, 0.1, 1.8],
+};

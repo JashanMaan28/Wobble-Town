@@ -15,7 +15,7 @@ describe('a rare roll\'s moment', () => {
             const p = cutPlan(t)!;
             expect(p.ms).toBeGreaterThan(ms);
             expect(p.dark).toBeGreaterThanOrEqual(dark);
-            expect(p.ms - p.burst).toBeGreaterThanOrEqual(2500);
+            expect(p.ms - p.burst).toBeGreaterThanOrEqual(4000);
             ms = p.ms; dark = p.dark;
         }
     });
@@ -43,5 +43,33 @@ describe('a rare roll\'s moment', () => {
         expect(imp.steps.at(-2)!.t).toBeLessThan(imp.blackout![0]);
         expect(TIER_ORDER.filter((t) => cutPlan(t)?.orbit)).toEqual(['mythic', 'celestial', 'divine', 'impossible']);
         expect(TIERS.impossible.cut).toBe(5);
+    });
+
+    it('moves the camera in on you from Rare, a bigger move each tier, and draws the orb in longer before the burst', () => {
+        expect(TIER_ORDER.slice(2).map((t) => cutPlan(t)!.cam)).toEqual(['push', 'sweep', 'hero', 'orbit', 'orbit', 'orbit', 'orbit']);
+        let hold = 0;
+        for (const t of ['rare', 'epic', 'legendary', 'mythic'] as const) {
+            const p = cutPlan(t)!;
+            expect(p.inhale).toBeGreaterThan(p.steps.at(-1)!.t);
+            expect(p.burst - p.inhale).toBeGreaterThan(hold);
+            hold = p.burst - p.inhale;
+        }
+    });
+
+    it('gives Celestial and up a scene of their own before the burst, out of the dark for Impossible', () => {
+        for (const t of TIER_ORDER.slice(2)) {
+            const p = cutPlan(t)!;
+            if (tierRank(t) < tierRank('celestial')) { expect(p.scene).toBeNull(); continue; }
+            expect(p.scene).not.toBeNull();
+            expect(p.scene![1] - p.scene![0]).toBeGreaterThanOrEqual(3000);
+            expect(p.scene![0]).toBeGreaterThan(p.steps[tierRank(t) - 1]!.t);
+            expect(p.scene![1]).toBeLessThanOrEqual(p.burst);
+            if (p.fizzle) expect(p.scene![0]).toBeGreaterThan(p.fizzle[1]);
+        }
+        const imp = cutPlan('impossible')!;
+        expect(imp.scene![0]).toBe(imp.blackout![1]);
+        expect(imp.crack).toBe(imp.scene![1]);
+        expect(imp.crack!).toBeLessThan(imp.burst);
+        expect(cutPlan('divine')!.crack).toBeNull();
     });
 });

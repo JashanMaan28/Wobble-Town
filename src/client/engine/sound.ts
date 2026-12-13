@@ -21,9 +21,11 @@ export interface LoopOptions {
     filter?: { type: BiquadFilterType; freq: number; q?: number };
     /** loudness, 0..1 (most sounds here are 0.03 to 0.1) */
     gain: number;
+    /** where it comes from, -1 left .. 1 right (left out: straight ahead, and set({ pan }) does nothing) */
+    pan?: number;
 }
 export interface SoundLoop {
-    set(p: { gain?: number; freq?: number; filterFreq?: number }): void;
+    set(p: { gain?: number; freq?: number; filterFreq?: number; pan?: number }): void;
     stop(): void;
 }
 
@@ -75,6 +77,9 @@ const SOFT_CLIP = (() => {
 /** how many rooms stay built: the current one and a couple to come back to without rebuilding */
 const ROOM_CACHE = 3;
 
+/** the hall: a long, wide, dark tail for the few sounds that ask for it (LayerOpts.hall): a huge moment, not a place */
+const HALL: RoomSpec = { name: 'hall', rt60: 2.7, pre: 0.025, damp: 0.6, bright: 0.75, width: 1, early: [[0.031, 0.3], [0.057, 0.22], [0.089, 0.16]] };
+
 /** some promises (old browsers, test fakes) aren't promises: swallow a rejection without caring */
 const quiet = (p: unknown): void => { if (p && typeof (p as Promise<void>).catch === 'function') (p as Promise<void>).catch(() => { /* not allowed yet */ }); };
 
@@ -101,6 +106,12 @@ export interface LayerOpts {
     window?: number;
     /** skip the scene's room (and colour): a close, dry sound such as your own feet on grass */
     dry?: boolean;
+    /** a lowpass over the whole sound, Hz: something far away */
+    lp?: number;
+    /** how much of it also goes to the hall (a long, wide tail, whatever the scene): 0..1. Skipped on a low-end device */
+    hall?: number;
+    /** one deliberate big sound (a chord of many partials), not a pile-up: its layers don't count against the voice cap */
+    free?: boolean;
 }
 
 export class Sound {
@@ -130,6 +141,9 @@ export class Sound {
     private bus: GainNode | null = null;
     /** the same, for dry raw layers: straight into `out`, past the scene's colour and room (retired with `bus`) */
     private dryBus: GainNode | null = null;
+    /** the hall's convolver input (built the first time a sound asks for it) and the gate in front of it (retired with `bus`) */
+    private hallIn: GainNode | null = null;
+    private hallBus: GainNode | null = null;
     /** retired buses, fading out until audio is wanted again, when they're cut off for good */
     private retired: GainNode[] = [];
     /** a resume() or suspend() still settling, and whether it was asked to run */
@@ -164,7 +178,7 @@ export class Sound {
             this.out!.gain.cancelScheduledValues(this.ac.currentTime);
             this.out!.gain.value = volumeGain(this.vol);
             this.syncRunning();
-        } catch { this.ac = null; this.out = null; this.world = null; this.sfx = null; this.bus = null; this.dryBus = null; this.tilt = null; this.wetFrom = null; this.rooms.clear(); }
+        } catch { this.ac = null; this.out = null; this.world = null; this.sfx = null; this.bus = null; this.dryBus = null; this.hallIn = null; this.hallBus = null; this.tilt = null; this.wetFrom = null; this.rooms.clear(); }
     }
 
     /**
@@ -320,7 +334,9 @@ export class Sound {
             const bus = ac.createGain(); bus.connect(sfx); this.bus = bus;
             if (oldDry && out) { const dry = ac.createGain(); dry.connect(out); this.dryBus = dry; }
         } catch { return; /* closed: nothing will play anyway */ }
-        for (const g of oldDry ? [old, oldDry] : [old]) {
+        const hall = this.hallBus; this.hallBus = null;
+        for (const g of [old, oldDry, hall]) {
+            if (!g) continue;
             try {
                 g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.008); g.gain.setValueAtTime(0, t + 0.05);
                 this.retired.push(g);
@@ -359,7 +375,10 @@ export class Sound {
         let filter: BiquadFilterNode | null = null;
         if (o.filter) { filter = ac.createBiquadFilter(); filter.type = o.filter.type; filter.frequency.value = o.filter.freq; filter.Q.value = o.filter.q ?? 1; src.connect(filter); filter.connect(g); }
         else src.connect(g);
-        g.connect(out); src.start();
+        let pan: StereoPannerNode | null = null;
+        if (o.pan !== undefined && ac.createStereoPanner) { pan = ac.createStereoPanner(); pan.pan.value = Math.max(-1, Math.min(1, o.pan || 0)); g.connect(pan); pan.connect(out); }
+        else g.connect(out);
+        src.start();
         g.gain.setTargetAtTime(o.gain, ac.currentTime, 0.1);
         let stopped = false;
         return {
@@ -370,6 +389,7 @@ export class Sound {
                     if (p.gain !== undefined && Number.isFinite(p.gain)) g.gain.setTargetAtTime(p.gain, t, 0.1);
                     if (p.freq !== undefined && osc && p.freq > 0) osc.frequency.setTargetAtTime(p.freq, t, 0.08);
                     if (p.filterFreq !== undefined && filter && p.filterFreq > 0) filter.frequency.setTargetAtTime(p.filterFreq, t, 0.08);
+                    if (p.pan !== undefined && pan && Number.isFinite(p.pan)) pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, p.pan)), t, 0.1);
                 } catch { /* closed */ }
             },
             stop: () => {
@@ -563,8 +583,45 @@ export class Sound {
         const key = o.key ?? `L${ls.length}:${Math.round(top * 1e5)}:${Math.round(end * 100)}${placeKey(o.pan, top)}`;
         const a = this.admit(key, o.window ?? 0.03, top);
         if (!a) return;
-        const bus = o.dry && this.dryBus ? this.dryBus : this.bus!;
-        this.play(a.ac, ls, a.gain, o.pan, bus);
+        let bus: AudioNode = o.dry && this.dryBus ? this.dryBus : this.bus!;
+        if ((o.lp && o.lp > 0) || (o.hall && o.hall > 0)) bus = this.group(a.ac, bus, o.lp, o.hall);
+        this.play(a.ac, ls, a.gain, o.pan, bus, !o.free);
+    }
+
+    /** one sound's own way to the bus: through a lowpass (far away) and with a send to the hall */
+    private group(ac: AudioContext, bus: AudioNode, lp?: number, hall?: number): AudioNode {
+        try {
+            const g = ac.createGain();
+            let tail: AudioNode = g;
+            if (lp && lp > 0 && lp < ac.sampleRate * 0.4) {
+                const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.max(60, lp); f.Q.value = 0.5;
+                g.connect(f); tail = f;
+            }
+            tail.connect(bus);
+            const send = hall && hall > 0 ? this.hallSend(ac) : null;
+            if (send) { const sg = ac.createGain(); sg.gain.value = Math.min(1, hall!); tail.connect(sg); sg.connect(send); }
+            return g;
+        } catch { return bus; }
+    }
+
+    /** where a sound's hall send goes (null on a low-end device, or if it can't be built) */
+    private hallSend(ac: AudioContext): AudioNode | null {
+        if (this.mix.lowEnd || !this.world) return null;
+        try {
+            if (!this.hallIn) {
+                const [l, r] = roomImpulse(ac.sampleRate, HALL);
+                const buf = ac.createBuffer(2, l.length, ac.sampleRate);
+                buf.getChannelData(0).set(l); buf.getChannelData(1).set(r);
+                const conv = ac.createConvolver(); conv.buffer = buf;
+                const tone = ac.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 5200;
+                const wet = ac.createGain(); wet.gain.value = 0.5;
+                const inp = ac.createGain();
+                inp.connect(tone); tone.connect(conv); conv.connect(wet); wet.connect(this.world);
+                this.hallIn = inp;
+            }
+            if (!this.hallBus) { this.hallBus = ac.createGain(); this.hallBus.connect(this.hallIn); }
+            return this.hallBus;
+        } catch { return null; }
     }
 
     // ---------- the shared sounds (each scene makes its own) ----------
@@ -706,7 +763,7 @@ export class Sound {
     dispose(): void {
         this.music.dispose();
         try { if (this.ac) quiet(this.ac.close()); } catch { /* already closed */ }
-        this.ac = null; this.out = null; this.world = null; this.sfx = null; this.bus = null; this.dryBus = null; this.eng = null; this.waves = {}; this.nbufs = {}; this.gate.reset();
+        this.ac = null; this.out = null; this.world = null; this.sfx = null; this.bus = null; this.dryBus = null; this.hallIn = null; this.hallBus = null; this.eng = null; this.waves = {}; this.nbufs = {}; this.gate.reset();
         this.tilt = null; this.wetFrom = null; this.rooms.clear();
         this.retired = []; this.pending = null;
     }

@@ -10,8 +10,8 @@
 
 import * as THREE from 'three';
 import type { Aura, Sig } from '../../../shared/rng/auras';
-import { Backs, HUE_GLSL, SAFE_GLSL, glowMaterial, glowSprite, wingSee, type AuraUniforms } from './fx';
-import { emblemTexture, glowTexture, sparkTexture, wingTexture, type Emblem } from './textures';
+import { Backs, FLIP_FS, FLIP_VS, HUE_GLSL, SAFE_GLSL, auraHooks, flipUniforms, glowMaterial, glowSprite, wingSee, type AuraUniforms } from './fx';
+import { dropFlipSprite, emblemTexture, flipSprite, flipTexture, glowTexture, paintTexture, setFlipFrame, sparkTexture, wingTexture, type Emblem, type Flip } from './textures';
 
 export interface SigFx {
     obj: THREE.Object3D;
@@ -40,6 +40,7 @@ class Kit {
     private fades: [THREE.Material & { opacity: number }, number][] = [];
     private rains: [THREE.Material & { color: THREE.Color }, number, number][] = [];
     ticks: ((t: number, dt: number) => void)[] = [];
+    private copies: THREE.Texture[] = [];
     constructor(readonly a: Aura, readonly u: AuraUniforms, readonly detail: number, readonly calm: boolean) {
         this.obj.name = 'sig:' + a.id;
         // the centrepiece's plain materials are a little softer than the sparks (they're bigger)
@@ -59,6 +60,12 @@ class Kit {
         s.scale.setScalar(scale);
         return s;
     }
+    /** a sprite playing a flipbook: its own copy of the strip, a frame at a time; step it with setFlipFrame */
+    flipSprite(kind: Flip, col: THREE.Color, scale: number, opacity = 1, hueOff = -1): THREE.Sprite {
+        const t = flipSprite(kind);
+        this.copies.push(t);
+        return this.sprite(t, col, scale, opacity, hueOff);
+    }
     line(col: THREE.Color, opacity = 1, hueOff = -1): THREE.LineBasicMaterial {
         return this.fade(new THREE.LineBasicMaterial({ color: col.clone(), transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), hueOff);
     }
@@ -66,25 +73,30 @@ class Kit {
     shader(fs: string, vs = UV_VS, gain = 1): THREE.ShaderMaterial { return glowMaterial(this.u, fs, vs, gain); }
     /**
      * GPU-moved points: `body` sets p (position), vA (alpha), sz (size) and may set vC (colour) from seed and uT
-     * (uCalm is 1 for less motion). `ordered`: seed.x is i / n, evenly round, rather than random.
+     * (uCalm is 1 for less motion). `ordered`: seed.x is i / n, evenly round, rather than random. With a flipbook
+     * texture each point plays it: a loop on its own, or one played once if `body` sets fr (how far through its life, 0..1).
      */
-    points(n: number, body: string, tex: THREE.Texture, size: number, ordered = false): THREE.Points {
-        n = ordered ? n : Math.max(8, Math.round(n * this.detail));
+    points(n: number, body: string, tex: THREE.Texture, size: number, ordered = false, at?: Float32Array): THREE.Points {
+        n = at ? at.length / 3 : ordered ? n : Math.max(8, Math.round(n * this.detail));
         const g = new THREE.BufferGeometry(), seed = new Float32Array(n * 4);
         for (let i = 0; i < seed.length; i++) seed[i] = ordered && i % 4 === 0 ? i / 4 / n : Math.random();
-        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+        // (`at`: where each point starts, as p, for points fixed to something; otherwise all at the origin)
+        g.setAttribute('position', new THREE.BufferAttribute(at ?? new Float32Array(n * 3), 3));
         g.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
         g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 5, 0), 30);
         const m = new THREE.ShaderMaterial({
-            uniforms: { ...this.u, uTex: { value: tex }, uSize: { value: size }, uCalm: { value: this.calm ? 1 : 0 } },
+            uniforms: { ...this.u, uTex: { value: tex }, ...flipUniforms(tex), uSize: { value: size }, uCalm: { value: this.calm ? 1 : 0 } },
             vertexShader: `uniform float uT; uniform float uSize; uniform float uPx; uniform vec3 uCol; uniform vec3 uCol2; uniform float uRain; uniform float uBright; uniform float uBeat; uniform float uCalm;
 attribute vec4 seed; varying vec3 vC; varying float vA; const float TAU = 6.2831853; ${HUE_GLSL} ${SAFE_GLSL}
-void main(){ vec3 p = vec3(0.0); float sz = 1.0; vA = 1.0; vC = mix(uCol, uCol2, seed.y);
+${FLIP_VS}
+void main(){ vec3 p = position; float sz = 1.0; vA = 1.0; vC = mix(uCol, uCol2, seed.y); float fr = -1.0;
 ${body}
+vFrame = flipFrame(fr, seed.z);
 if (uRain > 0.5) vC = hue(fract(seed.y + uT * 0.12)) * uBright;
 vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; float camD = -mv.z; vA *= smoothstep(0.8, 3.0, camD);
 gl_PointSize = min(uSize * sz * uPx / max(0.5, camD), 0.12 * uPx); }`,
-            fragmentShader: 'uniform sampler2D uTex; uniform float uAlpha; varying vec3 vC; varying float vA; void main(){ vec4 t = texture2D(uTex, vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y)); float a = t.a * vA * uAlpha; if (a < 0.004) discard; gl_FragColor = vec4(vC * t.rgb, a); }',
+            fragmentShader: `uniform sampler2D uTex; uniform float uAlpha; varying vec3 vC; varying float vA; ${FLIP_FS}
+void main(){ vec4 t = flipTex(uTex, vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y)); float a = t.a * vA * uAlpha; if (a < 0.004) discard; gl_FragColor = vec4(vC * t.rgb, a); }`,
             transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
         });
         const p = new THREE.Points(g, m);
@@ -105,6 +117,7 @@ gl_PointSize = min(uSize * sz * uPx / max(0.5, camD), 0.12 * uPx); }`,
                 for (const [m, off, k] of this.rains) m.color.copy(hsl.setHSL((off + t * 0.12) % 1, 1, 0.5)).multiplyScalar(k);
                 for (const f of this.ticks) f(t, dt);
             },
+            dispose: () => { for (const t of this.copies.splice(0)) dropFlipSprite(t); },
         };
     }
 }
@@ -132,6 +145,141 @@ function petalShape(len: number, w: number): THREE.Shape {
 /** a soft shell lit at its outline (a snow globe, a bubble), clear in the middle */
 const shellFs = (): string => `${uHead()} varying vec2 vUv; varying float vEdge;
 void main(){ float f = spow(vEdge, 2.5); vec3 c = mix(uCol, uCol2, vUv.y); if (uRain > 0.5) c = hue(fract(vUv.y + uT * 0.1)) * uBright; gl_FragColor = vec4(c, f * uAlpha * uK); }`;
+
+// ---------------------------------------------------------------- lightning
+/**
+ * one forked lightning bolt: a jagged ribbon of light from a to b, turned every frame to face the camera (so it
+ * reads as a bolt from any side), white-hot down its middle and the aura's colour at its edges. `strike` draws a
+ * new path and lights it; it then flickers out over `life` seconds (a steady fade when calm).
+ */
+/** what a bolt needs from whatever it belongs to (a centrepiece's kit, or a lobby event) */
+export interface BoltHost { u: AuraUniforms; obj: THREE.Object3D; eye: THREE.Vector3; calm: boolean }
+
+export class Bolt {
+    readonly mesh: THREE.Mesh;
+    private pts: THREE.Vector3[] = [];
+    private pos: THREE.BufferAttribute;
+    private flash: THREE.IUniform<number>;
+    private age = 99;
+    private w = 0.2;
+    static readonly N = 17;
+    constructor(private k: BoltHost, private life = 0.28) {
+        const n = Bolt.N, g = new THREE.BufferGeometry();
+        this.pos = new THREE.BufferAttribute(new Float32Array(n * 2 * 3), 3);
+        const uv = new Float32Array(n * 4), idx: number[] = [];
+        for (let i = 0; i < n; i++) { uv.set([i / (n - 1), 0, i / (n - 1), 1], i * 4); if (i < n - 1) { const o = i * 2; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } }
+        g.setAttribute('position', this.pos); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
+        for (let i = 0; i < n; i++) this.pts.push(new THREE.Vector3());
+        this.flash = { value: 0 };
+        this.mesh = new THREE.Mesh(g, glowMaterial(k.u, `${uHead()} uniform float uFlash; varying vec2 vUv;
+void main(){ float x = clamp(vUv.x, 0.0, 1.0), y = abs(clamp(vUv.y, 0.0, 1.0) - 0.5) * 2.0;
+float core = spow(1.0 - y, 6.0), halo = spow(1.0 - y, 1.6) * 0.45;
+vec3 c = mix(uCol2, vec3(uBright * 1.4), core); if (uRain > 0.5) c = mix(hue(fract(x * 0.5 + uT * 0.2)) * uBright, vec3(uBright * 1.4), core);
+gl_FragColor = vec4(c, (core + halo) * uFlash * uAlpha * smoothstep(0.0, 0.04, x)); }`, UV_VS, 1, THREE.DoubleSide, { uFlash: this.flash }));
+        this.mesh.frustumCulled = false;   // re-shaped every strike
+        this.mesh.renderOrder = 4;
+        k.obj.add(this.mesh);
+    }
+    /** a new bolt from a to b, `jag` how wild it is (0..1 of its length), `w` its width */
+    strike(a: THREE.Vector3, b: THREE.Vector3, jag = 0.2, w = 0.22): void {
+        const n = Bolt.N, L = a.distanceTo(b), P = this.pts;
+        P[0]!.copy(a); P[n - 1]!.copy(b);
+        // midpoint displacement: each level halves the step and the jitter
+        for (let step = n - 1, amp = L * jag; step > 1; step /= 2, amp *= 0.55) {
+            for (let i = step / 2; i < n; i += step) {
+                const m = P[i]!.copy(P[i - step / 2]!).lerp(P[i + step / 2]!, 0.5);
+                m.x += (Math.random() - 0.5) * amp; m.y += (Math.random() - 0.5) * amp * 0.5; m.z += (Math.random() - 0.5) * amp;
+            }
+        }
+        this.w = w; this.age = 0;
+    }
+    /** a point part way along the last bolt (for a fork to start from) */
+    at(f: number, out: THREE.Vector3): THREE.Vector3 { return out.copy(this.pts[Math.round(f * (Bolt.N - 1))]!); }
+    get live(): boolean { return this.age < this.life; }
+    update(dt: number): void {
+        this.age += dt;
+        const u = this.age / this.life;
+        // a white flash, then two or three flickers before it's gone
+        this.flash.value = u >= 1 ? 0 : this.k.calm ? (1 - u) * 0.55 : (1 - u) * (u < 0.15 ? 1.4 : 0.55 + 0.45 * Math.sign(Math.sin(this.age * 95)));
+        this.mesh.visible = this.flash.value > 0.001;
+        if (!this.mesh.visible) return;
+        const n = Bolt.N, P = this.pts, e = this.k.eye;
+        for (let i = 0; i < n; i++) {
+            const p = P[i]!, t = tA.copy(P[Math.min(n - 1, i + 1)]!).sub(P[Math.max(0, i - 1)]!);
+            const side = tB.copy(e).sub(p).cross(t).normalize().multiplyScalar(this.w * (1 - 0.6 * i / n));
+            this.pos.setXYZ(i * 2, p.x - side.x, p.y - side.y, p.z - side.z);
+            this.pos.setXYZ(i * 2 + 1, p.x + side.x, p.y + side.y, p.z + side.z);
+        }
+        this.pos.needsUpdate = true;
+    }
+}
+const tA = new THREE.Vector3(), tB = new THREE.Vector3(), tC = new THREE.Vector3(), tD = new THREE.Vector3();
+
+/** where a bolt lands: a flash on the ground, and short arcs running out from the strike point along it */
+function impact(k: Kit): { at(p: THREE.Vector3): void; update(dt: number): void } {
+    const flash = k.add(k.sprite(glowTexture(), k.c2.clone().multiplyScalar(1.6), 3, 0));
+    const fm = flash.material;
+    const arcs = [0, 1, 2].map(() => new Bolt(k, 0.22));
+    let age = 9;
+    return {
+        at(p) {
+            flash.position.copy(p).y += 0.4; age = 0;
+            const a0 = Math.random() * Math.PI * 2;
+            arcs.forEach((b, i) => {
+                const a = a0 + i * 2.1 + (Math.random() - 0.5) * 0.8, r = 0.9 + Math.random() * 1.1;
+                b.strike(p, tE.set(p.x + Math.cos(a) * r, 0.06 + Math.random() * 0.2, p.z + Math.sin(a) * r), 0.32, 0.07);
+            });
+        },
+        update(dt) {
+            age += dt;
+            for (const b of arcs) b.update(dt);
+            const v = Math.max(0, 1 - age / 0.35) * k.u.uAlpha.value * (k.calm ? 0.4 : 1);
+            fm.opacity = v * 0.9;
+            flash.scale.setScalar(3 + age * 6);
+        },
+    };
+}
+const tE = new THREE.Vector3();
+
+// points on the player's body (head, cheeks, shoulders, hands, hips, feet), and which neighbours static can jump between
+const BODY: readonly (readonly [number, number])[] = [[0, 5.35], [0.95, 4.5], [-0.95, 4.5], [1.45, 3.6], [-1.45, 3.6], [1.6, 2.1], [-1.6, 2.1], [0.7, 1.9], [-0.7, 1.9], [0.55, 0.15], [-0.55, 0.15]];
+const LINKS: readonly (readonly [number, number])[] = [[0, 1], [0, 2], [1, 3], [2, 4], [3, 5], [4, 6], [3, 7], [4, 8], [7, 9], [8, 10], [1, 2], [7, 8], [5, 7], [6, 8], [3, 4]];
+
+/**
+ * static crawling over the player: little arcs jumping between neighbouring points on the body, so the energy always
+ * clings to something. Each point sits just in front of the body, on the camera's side, so the arcs are never inside it.
+ */
+function bodyArcs(k: Kit, n: number, every: number): { update(dt: number): void; near(p: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 } {
+    const arcs = Array.from({ length: n }, () => new Bolt(k, 0.13));
+    const toward = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+    const point = (i: number, out: THREE.Vector3) => {
+        const [x, y] = BODY[i]!;
+        toward.set(k.eye.x, 0, k.eye.z).normalize();
+        // out from the middle, and towards the camera
+        return out.set(x * 1.08 + toward.x * 0.6, y, toward.z * 0.6);
+    };
+    let next = 0, which = 0;
+    return {
+        update(dt) {
+            if ((next -= dt) <= 0) {
+                next = k.calm ? every * 6 : every * (0.5 + Math.random());
+                const [i, j] = LINKS[Math.floor(Math.random() * LINKS.length)]!;
+                arcs[which]!.strike(point(i, a), point(j, b), 0.35, 0.06);
+                which = (which + 1) % n;
+            }
+            for (const arc of arcs) arc.update(dt);
+        },
+        /** the point on the body nearest p */
+        near(p, out) {
+            let best = 0, d = Infinity;
+            for (let i = 0; i < BODY.length; i++) { const e = point(i, a).distanceToSquared(p); if (e < d) { d = e; best = i; } }
+            return point(best, out);
+        },
+    };
+}
+
+/** tell whoever's listening (the town's sound) that a bolt struck here */
+const zap = (k: Kit, p: THREE.Vector3): void => { auraHooks.zap?.(k.a.id, p, k.obj); };
 
 // ---------------------------------------------------------------- the centrepieces
 const BUILD: Record<Sig, (k: Kit) => void> = {
@@ -562,6 +710,181 @@ gl_FragColor = vec4(c, clamp(0.55 + 0.45 * n, 0.0, 1.0) * uAlpha * uK); }`, 'var
         const glow = k.sprite(glowTexture(), k.c1, 14, 0.3, 0); glow.position.set(0, 6.5, -0.1); b.add(glow);
         b.add(k.points(220, `float ph = fract(uT * 0.25 + seed.x); vec3 d = normalize(vec3(seed.z - 0.5, seed.w - 0.5, 0.8)); p = vec3(0.0, 0.5 + seed.y * 13.0, 0.0) + d * ph * 9.0; vA = (1.0 - ph) * (uCalm > 0.5 ? 0.7 : step(0.3, fract(uT * 3.0 + seed.y * 7.0))); sz = 0.7 + seed.w * 0.8;`, sparkTexture('square'), 0.8));
         k.tick((t) => { const j = !k.calm && Math.sin(t * 17) > 0.9 ? 0.25 : 0; crack.position.x = j; edge.position.x = j * 1.2; crack.scale.x = 1 + Math.sin(t * 2) * 0.06; });
+    },
+    storm(k) {
+        // Thunderclap: a little thundercloud over the head, lit from inside, throwing forked bolts into the ground round the player
+        const Y = 9.6;
+        const puffs = [0, 1, 2, 3].map((i) => k.add(k.sprite(paintTexture('smoke'), k.c2.clone().multiplyScalar(0.32), 3.4 - (i % 2) * 0.8, 0.85), (i - 1.5) * 1.1, Y + (i % 2) * 0.35, (i % 2 - 0.5) * 0.6));
+        const glow = k.add(k.sprite(glowTexture(), k.c1.clone().multiplyScalar(1.2), 6, 0), 0, Y, 0);
+        const bolts = [new Bolt(k), new Bolt(k), new Bolt(k, 0.2)], hit = impact(k);
+        // the player's charged up too: static crawling over them
+        const stat = bodyArcs(k, 2, 0.32);
+        let next = 0.4;
+        k.tick((t, dt) => {
+            puffs.forEach((p, i) => { p.material.rotation = t * 0.1 * (i % 2 ? -1 : 1); p.position.y = Y + (i % 2) * 0.35 + Math.sin(t * 0.8 + i) * 0.08; });
+            if ((next -= dt) <= 0) {
+                next = k.calm ? 2.5 + Math.random() : 0.45 + Math.random() * 0.9;
+                const a = Math.random() * Math.PI * 2, r = 2.2 + Math.random() * 1.8;
+                tC.set((Math.random() - 0.5) * 2.4, Y - 0.3, (Math.random() - 0.5) * 1);
+                tD.set(Math.cos(a) * r, 0.05, Math.sin(a) * r);
+                bolts[0]!.strike(tC, tD, 0.24, 0.2);
+                // a fork off it, and now and then a second strike
+                bolts[2]!.strike(bolts[0]!.at(0.45, tA.set(0, 0, 0)), tB.set(tD.x * 1.4 + Math.cos(a + 1.2), 0.9 + Math.random(), tD.z * 1.4 + Math.sin(a + 1.2)), 0.3, 0.1);
+                if (Math.random() < 0.35) bolts[1]!.strike(tC.set(-tC.x, Y - 0.3, 0), tB.set(-tD.x, 0.05, -tD.z), 0.25, 0.16);
+                hit.at(tD); zap(k, tD);
+            }
+            for (const b of bolts) b.update(dt);
+            hit.update(dt);
+            stat.update(dt);
+            const lit = Math.max(...bolts.map((b) => (b.live ? 1 : 0)));
+            glow.material.opacity = (lit ? 0.9 : 0.12 + 0.06 * Math.sin(t * 3)) * k.u.uAlpha.value * (k.calm ? 0.5 : 1);
+        });
+    },
+    tesla(k) {
+        // High Voltage: three plasma orbs orbiting the player with arcs crawling between them, and bolts slamming down out of the sky
+        const orbs = [0, 1, 2].map((i) => {
+            const g = k.add(new THREE.Group());
+            g.add(k.sprite(glowTexture(), k.c1, 2.2, 0.9));
+            g.add(k.flipSprite('glitter', k.c2.clone().multiplyScalar(1.3), 1.5, 1));
+            g.userData.i = i;
+            return g;
+        });
+        const sparkles = orbs.map((g) => (g.children[1] as THREE.Sprite).material.map!);
+        const arcs = [0, 1, 2].map(() => new Bolt(k, 0.12));
+        const strikes = [new Bolt(k, 0.3), new Bolt(k, 0.3), new Bolt(k, 0.18)];
+        const hits = [impact(k), impact(k)];
+        // static over the player, and each orb reaching for the nearest part of them now and then
+        const stat = bodyArcs(k, 3, 0.11), reach = [0, 1, 2].map(() => new Bolt(k, 0.16));
+        let crawl = 0, next = 0.3, which = 0, grab = 0.5;
+        k.tick((t, dt) => {
+            orbs.forEach((g, i) => {
+                const a = t * 1.1 + i * Math.PI * 2 / 3;
+                g.position.set(Math.cos(a) * 2.7, 4.6 + Math.sin(t * 2 + i * 2) * 0.9, Math.sin(a) * 2.7);
+                g.scale.setScalar(1 + (k.calm ? 0 : 0.25 * Math.sin(t * 13 + i * 4)));
+                setFlipFrame(sparkles[i]!, t * 12 + i * 3);
+            });
+            if ((crawl -= dt) <= 0) {
+                crawl = k.calm ? 0.5 : 0.07;
+                arcs.forEach((b, i) => b.strike(orbs[i]!.position, orbs[(i + 1) % 3]!.position, 0.28, 0.09));
+            }
+            if ((next -= dt) <= 0) {
+                next = k.calm ? 2 + Math.random() : 0.3 + Math.random() * 0.6;
+                const a = Math.random() * Math.PI * 2, r = 2.4 + Math.random() * 2.4;
+                tD.set(Math.cos(a) * r, 0.05, Math.sin(a) * r);
+                which = (which + 1) % 2;
+                strikes[which]!.strike(tC.set(tD.x * 0.4, 15, tD.z * 0.4), tD, 0.2, 0.3);
+                strikes[2]!.strike(strikes[which]!.at(0.55, tA.set(0, 0, 0)), tB.copy(orbs[Math.floor(Math.random() * 3)]!.position), 0.25, 0.12);
+                hits[which]!.at(tD); zap(k, tD);
+            }
+            if ((grab -= dt) <= 0) {
+                grab = k.calm ? 3 : 0.25 + Math.random() * 0.5;
+                const i = Math.floor(Math.random() * 3), o = orbs[i]!.position;
+                reach[i]!.strike(o, stat.near(o, tE), 0.3, 0.08);
+            }
+            for (const b of arcs) b.update(dt);
+            for (const b of reach) b.update(dt);
+            for (const b of strikes) b.update(dt);
+            for (const h of hits) h.update(dt);
+            stat.update(dt);
+        });
+    },
+    stardust(k) {
+        // Stardust: a river of glittering dust winding up round the player, shooting stars falling past, and a little constellation turning over the head
+        k.add(k.points(240, `float strand = step(0.5, seed.w); float ph = fract(uT * 0.09 + seed.x);
+float a = ph * TAU * 1.6 + strand * 3.14159 + uT * 0.35; float r = 2.7 - ph * 0.9 + (seed.y - 0.5) * 0.45;
+p = vec3(cos(a) * r, 0.3 + ph * 9.0 + (seed.z - 0.5) * 0.5, sin(a) * r);
+vA = sin(ph * 3.14159) * (uCalm > 0.5 ? 0.8 : 0.45 + 0.55 * spow(0.5 + 0.5 * sin(uT * 7.0 + seed.z * 60.0), 3.0)); sz = 0.35 + seed.y * 0.8;
+vC = mix(uCol, uCol2, seed.y) * (1.0 + 0.6 * spow(seed.w, 4.0));`, flipTexture('glitter'), 0.9));
+        // three shooting stars, each a head and a tail of fading dots
+        k.add(k.points(48, `float s = floor(seed.x * 3.0), kk = fract(seed.x * 3.0); float cyc = uT * 0.32 + s * 0.37; float ph = fract(cyc); float id = floor(cyc) + s * 5.0;
+float a = id * 2.4; vec3 from = vec3(cos(a) * 7.0, 15.0, sin(a) * 7.0), to = vec3(cos(a + 1.3) * 4.5, 0.5, sin(a + 1.3) * 4.5);
+p = mix(from, to, clamp(ph * 1.6 - kk * 0.12, 0.0, 1.0)); vA = (1.0 - kk) * (1.0 - kk) * step(ph * 1.6, 1.0) * smoothstep(0.0, 0.05, ph);
+sz = mix(1.4, 0.2, kk); vC = mix(vec3(uBright * 1.2), uCol, kk);`, sparkTexture('dot'), 1.1, true));
+        const crown = k.add(new THREE.Group(), 0, 8.7, 0);
+        const stars: THREE.Sprite[] = [], pts: THREE.Vector3[] = [];
+        for (let i = 0; i < 6; i++) {
+            const a = i / 6 * Math.PI * 2, r = 1.5 + (i % 2) * 0.35, p = new THREE.Vector3(Math.cos(a) * r, (i % 3) * 0.25, Math.sin(a) * r);
+            const s = k.sprite(sparkTexture('spark'), i % 2 ? k.c2 : k.c1, 0.9); s.position.copy(p); crown.add(s); stars.push(s); pts.push(p);
+        }
+        crown.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), k.line(k.c2, 0.45)));
+        k.tick((t) => { crown.rotation.y = t * 0.25; stars.forEach((s, i) => s.scale.setScalar(0.7 + (k.calm ? 0.1 : 0.45 * Math.max(0, Math.sin(t * 2.3 + i * 1.9))))); });
+    },
+    flames(k) {
+        // Wildfire: a ring of real flames licking up round the feet, embers spiralling off them and smoke rolling up
+        const flames: [THREE.Sprite, number, number][] = [];
+        const ring = (n: number, r: number, h: number, col: THREE.Color) => {
+            for (let i = 0; i < n; i++) {
+                const a = i / n * Math.PI * 2 + r, s = k.flipSprite('flame', col, 1, 0.95, i / n);
+                s.center.set(0.5, 0.13);   // standing on the ground (the flipbook's flames stand an eighth of the frame up)
+                s.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+                k.obj.add(s); flames.push([s, h * (0.8 + Math.random() * 0.4), Math.random() * 10]);
+            }
+        };
+        ring(10, 2.1, 2.4, k.c1.clone().multiplyScalar(1.1));
+        ring(7, 2.9, 3.6, k.c2.clone().lerp(k.c1, 0.4));
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), k.basic(k.c1, 0.55, glowTexture()));
+        floor.rotation.x = -Math.PI / 2; k.add(floor, 0, 0.08, 0);
+        k.add(k.points(110, `float ph = fract(uT * 0.42 + seed.x); float a = seed.z * TAU + ph * 3.0; float r = 2.0 + seed.w * 1.4 + ph * 0.8;
+p = vec3(cos(a) * r + sin(ph * 9.0 + seed.y * 6.0) * 0.3, ph * 9.0, sin(a) * r); vA = (1.0 - ph) * smoothstep(0.0, 0.08, ph) * (uCalm > 0.5 ? 0.8 : 0.6 + 0.4 * sin(uT * 19.0 + seed.y * 40.0));
+sz = 0.25 + (1.0 - ph) * 0.45; vC = mix(uCol2 * 1.4, uCol, ph);`, sparkTexture('spark'), 0.8));
+        k.add(k.points(28, `float ph = fract(uT * 0.12 + seed.x); float a = seed.z * TAU; float r = 2.4 + ph * 1.2;
+p = vec3(cos(a) * r, 2.2 + ph * 8.0, sin(a) * r); vA = sin(ph * 3.14159) * 0.22; sz = 1.4 + ph * 2.6; vC = mix(uCol, vec3(0.35), 0.7) * 0.6; fr = ph;`, flipTexture('smoke'), 1.6));
+        k.tick((t) => {
+            for (const [s, h, o] of flames) {
+                const f = k.calm ? 1 : 0.78 + 0.22 * Math.sin(t * 9 + o) + 0.12 * Math.sin(t * 23 + o * 3);
+                // (x 1.4: a flipbook flame fills about 70% of its frame)
+                s.scale.set(h * 0.77 * (1.1 - 0.15 * f), h * f * 1.4, 1);
+                s.material.rotation = k.calm ? 0 : Math.sin(t * 3 + o) * 0.08;
+                // each licks through the flipbook on its own beat (slower when calm)
+                setFlipFrame(s.material.map!, t * (k.calm ? 6 : 13) * (0.85 + (o % 1) * 0.3) + o * 8);
+            }
+        });
+    },
+    whirlpool(k) {
+        // Riptide: a whirlpool turning under the feet, and two waterspouts winding up round the player, flinging spray off the top
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(4.8, 64), k.shader(`${uHead()} varying vec2 vUv;
+void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x);
+float sw = 0.5 + 0.5 * sin(a * 3.0 + log(max(r, 0.02)) * 7.0 - uT * 3.2);
+float foam = smoothstep(0.75, 1.0, sw) * smoothstep(0.25, 0.5, r);
+float v = (0.25 + 0.75 * sw) * smoothstep(1.0, 0.7, r) * smoothstep(0.18, 0.38, r) + foam * 0.8 + smoothstep(0.03, 0.0, abs(r - 0.94)) * 0.6;
+vec3 c = mix(uCol, uCol2 * 1.3, foam + r * 0.3); if (uRain > 0.5) c = hue(fract(a / 6.283 + uT * 0.1)) * uBright;
+gl_FragColor = vec4(c, v * 0.55 * uAlpha * uK); }`, UV_VS, 1));
+        disc.rotation.x = -Math.PI / 2; k.add(disc, 0, 0.07, 0);
+        k.add(k.points(200, `float strand = step(0.5, seed.w); float ph = fract(uT * 0.26 + seed.x); vec3 q;
+if (ph < 0.75) { float u = ph / 0.75; float a = u * TAU * 2.2 + strand * 3.14159 + uT * 1.2; float r = 2.6 - u * 1.0 + (seed.y - 0.5) * 0.35;
+  q = vec3(cos(a) * r, u * 8.5, sin(a) * r); vA = 0.85; sz = 0.55 + seed.y * 0.5; }
+else { float u = (ph - 0.75) / 0.25; float a = strand * 3.14159 + uT * 1.2 + seed.z * 1.4; float r = 1.6 + u * (2.0 + seed.y * 2.0);
+  q = vec3(cos(a) * r, 8.5 + u * 1.2 - u * u * 6.0, sin(a) * r); vA = 1.0 - u; sz = 0.4 + u * 0.5; }
+p = q; vC = mix(uCol, uCol2 * 1.3, seed.y); fr = ph;`, flipTexture('spray'), 0.9));
+        k.add(k.sprite(glowTexture(), k.c2, 3, 0.35), 0, 8.6, 0);
+    },
+    tree(k) {
+        // Petal Storm: a blossom tree of light growing behind the player, its branches swaying, petals torn off it in gusts
+        const b = k.back(0, 0, 2.4, true);
+        const quads: number[] = [], tips: number[] = [];
+        const grow = (x: number, y: number, ang: number, len: number, w: number, depth: number) => {
+            const x2 = x + Math.sin(ang) * len, y2 = y + Math.cos(ang) * len, nx = Math.cos(ang), ny = -Math.sin(ang), w2 = w * 0.62;
+            quads.push(x - nx * w, y - ny * w, 0, x + nx * w, y + ny * w, 0, x2 + nx * w2, y2 + ny * w2, 0, x - nx * w, y - ny * w, 0, x2 + nx * w2, y2 + ny * w2, 0, x2 - nx * w2, y2 - ny * w2, 0);
+            if (depth === 0) { tips.push(x2, y2, 0); return; }
+            const spread = 0.42 + 0.12 * Math.sin(depth * 7.1 + x);
+            grow(x2, y2, ang - spread, len * 0.74, w2, depth - 1);
+            grow(x2, y2, ang + spread * 0.9, len * 0.7, w2, depth - 1);
+            if (depth === 3) grow(x2, y2, ang + 0.05, len * 0.6, w2 * 0.8, depth - 2);
+        };
+        grow(0, 0, 0.04, 3.3, 0.32, 4);
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(quads), 3));
+        const wood = new THREE.Mesh(g, k.basic(k.c1.clone().lerp(k.c2, 0.5).multiplyScalar(0.45), 0.8));
+        const sway = new THREE.Group(); b.add(sway); sway.add(wood);
+        // blossoms at every twig, nodding in the wind
+        sway.add(k.points(0, `float s = sin(uT * 1.3 + p.x * 0.8 + p.y * 0.5); p += vec3(s * 0.12, abs(s) * 0.05, 0.05); sz = 0.9 + 0.35 * seed.y + (uCalm > 0.5 ? 0.0 : 0.15 * sin(uT * 2.0 + seed.z * 9.0)); vC = mix(uCol, uCol2, seed.y * 0.6) * 1.15;`, paintTexture('blossom'), 1.5, false, new Float32Array(tips)));
+        // petals torn off the canopy, blown sideways across the town
+        for (const [tex, n] of [[flipTexture('blossom'), 50], [sparkTexture('petal'), 70]] as const) {
+            sway.add(k.points(n, `float ph = fract(uT * 0.13 + seed.x); vec3 o = vec3((seed.z - 0.5) * 6.0, 5.0 + (seed.w - 0.5) * 3.5, 0.3);
+float gust = uCalm > 0.5 ? 0.6 : 0.8 + 0.6 * sin(uT * 0.7);
+p = o + vec3(ph * 11.0 * gust + sin(ph * 14.0 + seed.y * 6.0) * 0.5, -ph * 5.5 + sin(ph * 9.0) * 0.6, ph * (seed.y - 0.5) * 4.0);
+vA = smoothstep(0.0, 0.08, ph) * (1.0 - ph); sz = 0.45 + seed.y * 0.4;`, tex, 0.9));
+        }
+        k.tick((t) => { sway.rotation.z = k.calm ? 0 : Math.sin(t * 0.6) * 0.025 + Math.sin(t * 1.7) * 0.008; });
     },
 };
 

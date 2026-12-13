@@ -29,7 +29,7 @@
 
 import * as THREE from 'three';
 import { AURA, TIERS, tierRank, oddsText, type Aura, type Motion, type Tier } from '../../../shared/rng/auras';
-import { emblemTexture, glowTexture, sparkAtlas, sparkTexture, titleCanvas, wingTexture } from './textures';
+import { emblemTexture, FLIP_FRAMES, flipTexture, glowTexture, isFlip, paintTexture, sparkAtlas, sparkTexture, titleCanvas, wingTexture, type FlipInfo, type Painted } from './textures';
 import { makeSig, type SigFx } from './sigs';
 
 /** a GLSL hue wheel, shared with the centrepieces */
@@ -41,7 +41,63 @@ export const HUE_GLSL = 'vec3 hue(float h){ vec3 k = clamp(abs(mod(h * 6.0 + vec
  */
 export const SAFE_GLSL = 'float spow(float x, float e){ return pow(max(x, 1e-5), e); }';
 
+/**
+ * playing a flipbook (textures.ts): the vertex shader works out which frame a particle is on (vFrame), the fragment
+ * shader reads that frame off the strip and melts it into the next. With uFrames 1 the texture is a still picture.
+ */
+export const FLIP_VS = `uniform float uFrames; uniform float uFps; uniform float uLife; uniform float uSpin; varying float vFrame;
+// life: how far through its life the particle is (0..1), for a flipbook played once; off: its own place in a loop
+float flipFrame(float life, float off) { return uLife > 0.5 && life >= 0.0 ? clamp(life, 0.0, 0.999) * uFrames : uT * uFps + off * uFrames; }`;
+export const FLIP_FS = `uniform float uFrames; uniform float uLife; uniform float uBlend; varying float vFrame;
+vec4 flipTex(sampler2D tex, vec2 uv) {
+    if (uFrames < 1.5) return texture2D(tex, uv);
+    vec2 q = vec2(clamp(uv.x, 0.004, 0.996), uv.y);
+    float f0 = floor(vFrame), last = uFrames - 1.0;
+    float f1 = uLife > 0.5 ? min(f0 + 1.0, last) : mod(f0 + 1.0, uFrames);
+    f0 = uLife > 0.5 ? min(f0, last) : mod(f0, uFrames);
+    float k = uBlend < 0.01 ? 0.0 : smoothstep(1.0 - uBlend, 1.0, fract(vFrame));
+    return mix(texture2D(tex, vec2((f0 + q.x) / uFrames, q.y)), texture2D(tex, vec2((f1 + q.x) / uFrames, q.y)), k);
+}`;
+/** the uniforms that play `tex` if it's a flipbook (and say it's a still picture if not) */
+export function flipUniforms(tex: THREE.Texture): Record<'uFrames' | 'uFps' | 'uLife' | 'uBlend' | 'uSpin', { value: number }> {
+    const f = tex.userData.flip as FlipInfo | undefined;
+    return {
+        uFrames: { value: f ? FLIP_FRAMES : 1 }, uFps: { value: f?.fps ?? 0 }, uLife: { value: f?.life ? 1 : 0 },
+        uBlend: { value: f?.blend ?? 0 }, uSpin: { value: f?.upright ? 0 : 1 },
+    };
+}
+
 const MOTION: Record<Motion, number> = { rise: 0, fall: 1, orbit: 2, swirl: 3, spiral: 4, pulse: 5, burst: 6 };
+
+/**
+ * a second cloud of painted particles under every aura's sparks, in the stuff the aura is made of: flames and
+ * smoke for the fiery ones, spray for the sea, glitter for ice and stars, blossom for flowers, crackles for the
+ * electric ones. [texture, how it moves, how many of the aura's sparks it adds, how big]
+ */
+type Dust = [Painted, Motion, number, number];
+const DUST: Record<string, Dust> = {
+    fizz: ['dot', 'rise', 0.5, 0.6], pebble: ['smoke', 'pulse', 0.35, 1.3], seafoam: ['spray', 'rise', 0.5, 0.8], jelly: ['glitter', 'pulse', 0.4, 0.8],
+    sprinkle: ['glitter', 'fall', 0.5, 0.7], ember: ['flame', 'rise', 0.45, 0.9], clover: ['petal', 'spiral', 0.4, 0.9], glowworm: ['glitter', 'orbit', 0.5, 0.7],
+    lantern: ['flame', 'orbit', 0.3, 0.8], bubblegum: ['bubble', 'swirl', 0.4, 0.9],
+    sherbet: ['glitter', 'rise', 0.5, 0.8], tidepool: ['spray', 'swirl', 0.5, 0.9], kite: ['blossom', 'spiral', 0.4, 0.8], cinder: ['smoke', 'rise', 0.35, 1.4],
+    frostbite: ['glitter', 'fall', 0.5, 0.8], honeycomb: ['glitter', 'orbit', 0.4, 0.8], neon: ['ring', 'pulse', 0.35, 1.0], thunderclap: ['spark', 'burst', 0.3, 1.0],
+    lighthouse: ['glitter', 'orbit', 0.5, 0.8], carousel: ['glitter', 'orbit', 0.5, 0.8], stardust: ['streak', 'fall', 0.3, 1.1], riptide: ['bubble', 'rise', 0.4, 0.8],
+    wildfire: ['smoke', 'rise', 0.3, 1.5], moonjelly: ['glitter', 'fall', 0.5, 0.8], prism: ['glitter', 'swirl', 0.5, 0.8],
+    finale: ['streak', 'burst', 0.4, 1.0], aurora: ['glitter', 'swirl', 0.5, 0.8], glacier: ['glitter', 'orbit', 0.5, 0.9], voltage: ['glitter', 'pulse', 0.35, 1.0],
+    petalstorm: ['blossom', 'swirl', 0.5, 1.0],
+    leviathan: ['spray', 'spiral', 0.5, 1.0], solarflare: ['flame', 'burst', 0.4, 1.1], monarch: ['glitter', 'fall', 0.5, 0.9], nebula: ['smoke', 'swirl', 0.3, 1.6],
+    starforge: ['flame', 'spiral', 0.4, 1.0], eventide: ['glitter', 'fall', 0.5, 0.9], clockwork: ['glitter', 'orbit', 0.5, 0.8],
+    genesis: ['blossom', 'spiral', 0.5, 1.0], cosmic: ['glitter', 'swirl', 0.5, 0.9], lastwobble: ['streak', 'fall', 0.4, 1.0], halcyon: ['blossom', 'fall', 0.4, 1.0],
+    everything: ['glitter', 'burst', 0.5, 0.9], zeropoint: ['smoke', 'swirl', 0.35, 1.6], wobbleverse: ['glitter', 'spiral', 0.5, 0.9],
+    puddle: ['spray', 'fall', 0.5, 0.8], galerider: ['blossom', 'spiral', 0.4, 0.8], snowglobe: ['glitter', 'fall', 0.5, 0.8], mirage: ['smoke', 'rise', 0.3, 1.5],
+    wish: ['streak', 'fall', 0.35, 1.1], pinwheel: ['blossom', 'orbit', 0.4, 0.8], moonfang: ['smoke', 'orbit', 0.3, 1.4], monsoon: ['spray', 'fall', 0.5, 0.9],
+    sunburst: ['flame', 'burst', 0.4, 1.0], frostcrown: ['glitter', 'orbit', 0.5, 0.9], riftwalker: ['glitter', 'pulse', 0.45, 0.8], constellation: ['streak', 'fall', 0.35, 1.0],
+    bloodtide: ['smoke', 'spiral', 0.3, 1.5], paradox: ['glitter', 'burst', 0.5, 0.9], tear: ['glitter', 'burst', 0.5, 0.9],
+};
+const dustOf = (a: Aura): Dust => DUST[a.id] ?? ['glitter', a.motion, 0.4, 0.8];
+
+/** things an aura tells the town about (sound): one of its lightning bolts struck `p`, in `obj`'s frame */
+export const auraHooks: { zap?: (id: string, p: THREE.Vector3, obj: THREE.Object3D) => void } = {};
 /** sparks for each tier at full detail (quality and distance take some away) */
 const SPARKS: Record<Tier, number> = { common: 16, uncommon: 26, rare: 44, epic: 72, legendary: 110, mythic: 150, celestial: 200, divine: 260, impossible: 380 };
 /** how bright, in HDR (the bloom pass picks up anything over about 1.25 by day) */
@@ -113,15 +169,17 @@ export class Backs {
 
 const SPARK_VS = /* glsl */ `
 uniform float uT; uniform float uSize; uniform float uScale; uniform float uMotion; uniform float uPx; uniform float uSpeed;
-uniform vec3 uCol; uniform vec3 uCol2; uniform float uRain; uniform float uBright; uniform float uBeat; uniform float uAtlas; uniform float uTwinkle;
+uniform vec3 uCol; uniform vec3 uCol2; uniform float uRain; uniform float uBright; uniform float uBeat; uniform float uAtlas; uniform float uTwinkle; uniform float uOff;
 attribute vec4 seed;
 varying vec3 vCol; varying float vA; varying float vRot; varying vec2 vCell;
 const float TAU = 6.2831853;
 ${HUE_GLSL}
 ${SAFE_GLSL}
+${FLIP_VS}
 void main() {
-    float ph = fract(uT * uSpeed * (0.7 + seed.w * 0.6) + seed.x);
-    float a0 = seed.z * TAU;
+    // (uOff: the dust layer reuses the sparks' seeds, shifted so it doesn't sit on them)
+    float ph = fract(uT * uSpeed * (0.7 + seed.w * 0.6) + seed.x + uOff);
+    float a0 = (seed.z + uOff * 0.618) * TAU;
     float fade = sin(ph * 3.14159);
     float phi = acos(clamp(2.0 * seed.y - 1.0, -1.0, 1.0));
     vec3 dir = vec3(sin(phi) * cos(a0), cos(phi), sin(phi) * sin(a0));
@@ -138,6 +196,8 @@ void main() {
         float r = 2.2 + seed.y * 1.3, a = a0 + uT * (0.6 + seed.w * 0.9) * dirn;
         p = vec3(cos(a) * r, 0.8 + seed.y * 7.0 + sin(uT * 1.3 + a0) * 0.4, sin(a) * r);
         fade = 0.55 + 0.45 * sin(uT * 3.0 + seed.x * TAU);
+        // (a flipbook played once over a life goes back to its start each time round: fade it out and in there)
+        if (uLife > 0.5 && uFrames > 1.5) fade *= sin(ph * 3.14159);
     } else if (m == 3) {   // swirl: a little whirlwind, narrowing as it climbs
         float a = a0 + ph * TAU * 1.5 + uT * 0.8, r = 1.3 + (1.0 - ph) * 2.4;
         p = vec3(cos(a) * r, 0.4 + ph * 8.5, sin(a) * r);
@@ -161,7 +221,8 @@ void main() {
     vec3 c = mix(uCol, uCol2, seed.y);
     if (uRain > 0.5) c = hue(fract(seed.y + uT * 0.12 + p.y * 0.03)) * uBright;
     vCol = c * (0.85 + 0.35 * uBeat);
-    vRot = seed.x * TAU + uT * (seed.y - 0.5) * 4.0;
+    vRot = (seed.x * TAU + uT * (seed.y - 0.5) * 4.0) * uSpin;
+    vFrame = flipFrame(ph, seed.z);
     float cell = floor(fract(seed.w * 7.31 + seed.x * 3.7) * 8.999);
     vCell = vec2(mod(cell, 3.0), floor(cell / 3.0));
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
@@ -175,6 +236,7 @@ void main() {
 const SPARK_FS = /* glsl */ `
 uniform sampler2D uTex; uniform float uAlpha; uniform float uAtlas;
 varying vec3 vCol; varying float vA; varying float vRot; varying vec2 vCell;
+${FLIP_FS}
 void main() {
     vec2 uv = gl_PointCoord - 0.5;
     float c = cos(vRot), s = sin(vRot);
@@ -182,7 +244,7 @@ void main() {
     uv.y = 1.0 - uv.y;
     // the atlas: three across, three down, its first row at the top of the picture
     if (uAtlas > 0.5) uv = (clamp(uv, 0.02, 0.98) + vec2(vCell.x, 2.0 - vCell.y)) / 3.0;
-    vec4 t = texture2D(uTex, uv);
+    vec4 t = flipTex(uTex, uv);
     float a = t.a * vA * uAlpha;
     if (a < 0.004) discard;
     gl_FragColor = vec4(vCol * t.rgb, a);
@@ -400,6 +462,8 @@ export class AuraFx {
     private points: THREE.Points;
     private sparkMat: THREE.ShaderMaterial;
     private sparkN: number;
+    private dust: THREE.Points;
+    private dustK: number;
     private glow: THREE.Sprite | null = null;
     private ring: THREE.Mesh | null = null;
     private pillar: THREE.Mesh | null = null;
@@ -442,9 +506,11 @@ export class AuraFx {
         this.sparkN = Math.max(6, Math.round(SPARKS[tier] * opts.detail));
         // the aura that is every aura at once throws every kind of spark
         const atlas = a.id === 'everything';
+        // (the flare and the bubble play as flipbooks: a flare turning and breathing, a bubble swelling and popping)
+        const sTex = atlas ? sparkAtlas() : a.spark === 'spark' ? flipTexture('star') : a.spark === 'bubble' ? flipTexture('bubble') : sparkTexture(a.spark);
         this.sparkMat = new THREE.ShaderMaterial({
             uniforms: {
-                ...this.u, uTex: { value: atlas ? sparkAtlas() : sparkTexture(a.spark) }, uAtlas: { value: atlas ? 1 : 0 },
+                ...this.u, uTex: { value: sTex }, ...flipUniforms(sTex), uAtlas: { value: atlas ? 1 : 0 }, uOff: { value: 0 },
                 uSize: { value: 0.75 + rank * 0.05 }, uScale: { value: scale }, uTwinkle: { value: rank >= 3 && !this.calm ? 1 : 0 },
                 uMotion: { value: MOTION[a.motion] }, uSpeed: { value: a.motion === 'burst' ? 0.55 : a.motion === 'orbit' ? 0.2 : 0.3 },
             },
@@ -455,6 +521,23 @@ export class AuraFx {
         this.points.onBeforeRender = (_r, _s, cam) => { this.points.geometry.setDrawRange(0, this.sparkN); this.camW.setFromMatrixPosition(cam.matrixWorld); };
         this.points.renderOrder = 3;
         this.group.add(this.points);
+        // ---- the painted dust under them ----
+        const [dKind, dMotion, dK, dSize] = dustOf(a);
+        this.dustK = dK;
+        const dTex = isFlip(dKind) ? flipTexture(dKind) : paintTexture(dKind);
+        const dustMat = new THREE.ShaderMaterial({
+            uniforms: {
+                ...this.u, uTex: { value: dTex }, ...flipUniforms(dTex), uAtlas: { value: 0 }, uOff: { value: 0.5 },
+                uSize: { value: (0.75 + rank * 0.05) * dSize }, uScale: { value: scale * 1.08 }, uTwinkle: { value: 0 },
+                uMotion: { value: MOTION[dMotion] }, uSpeed: { value: dMotion === 'burst' ? 0.4 : dMotion === 'orbit' ? 0.15 : 0.22 },
+            },
+            vertexShader: SPARK_VS, fragmentShader: SPARK_FS,
+            transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+        });
+        this.dust = new THREE.Points(sparkGeometry(), dustMat);
+        this.dust.onBeforeRender = () => { this.dust.geometry.setDrawRange(0, Math.max(3, Math.round(this.sparkN * this.dustK))); };
+        this.dust.renderOrder = 2;
+        this.group.add(this.dust);
 
         // ---- the layers for each tier it reaches ----
         if (at('uncommon')) {
@@ -469,8 +552,9 @@ export class AuraFx {
             this.ring.rotation.x = -Math.PI / 2;
             this.ring.position.y = 0.06;
             this.group.add(this.ring);
-            if (opts.title) this.makeTitle();
         }
+        // every aura shows its name and its odds over the head
+        if (opts.title) this.makeTitle();
         if (at('epic')) {
             this.pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.7 * scale, 2 * scale, 11, 32, 1, true), glowMaterial(this.u, PILLAR_FS, EDGE_VS, 0.2));
             this.pillar.position.y = 5.5;
@@ -584,12 +668,13 @@ export class AuraFx {
 
     private makeTitle(): void {
         const a = this.aura, t = TIERS[a.tier];
-        const c = titleCanvas(a.name, a.rainbow ? '#ffffff' : a.col, this.rank >= tierRank('legendary') ? `${t.name} · ${oddsText(a.n)}` : '', !!a.rainbow);
+        const c = titleCanvas(a.name, a.rainbow ? '#ffffff' : a.col, oddsText(a.n), !!a.rainbow, t.name, t.col);
         const tex = new THREE.CanvasTexture(c);
         tex.colorSpace = THREE.SRGBColorSpace;
         const m = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false });
         this.title = new THREE.Sprite(m);
-        const w = 5.2;
+        // (the plainest are a little smaller: a rare one should stand out over a crowd)
+        const w = this.rank >= tierRank('rare') ? 5.2 : 4.4;
         this.title.scale.set(w, w * c.height / c.width, 1);
         this.title.position.y = this.opts.tagY + 1.3;
         this.title.renderOrder = 10;

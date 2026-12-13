@@ -1,10 +1,16 @@
-// A rare roll's moment, bigger the rarer it is (the timing is state/rngcut.ts). The screen dims; a luck orb charges in
-// the middle, climbing through the tiers' colours with a rising note on each step and its tier's name under it; it bursts
-// and the name lands, the odds count up to the real ones, and a silly line goes under it. Each tier has its own weather
-// after the burst: sparks (Rare), shards (Epic), gold rays and confetti (Legendary), a nebula and petals (Mythic), an
-// aurora under the stars (Celestial), light from above and feathers (Divine). Impossible goes black and quiet, the screen
-// cracks, and everything floods with colour. From Mythic up the camera swings round you, already wearing it
-// (town/rng/rngtown.ts), so the name sits low and the middle of the screen stays clear. A click, a tap or Esc skips it.
+// A rare roll's moment, bigger the rarer it is (the timing is state/rngcut.ts), each tier adding to the last. The
+// screen dims; a luck orb charges in the middle, warp streaks rushing at it, climbing through the tiers' colours with a
+// rising note on each step and its tier's name under it. It draws in on itself, bursts in shockwaves and a flare of
+// speed lines, and the name lands low on the screen while the camera moves in on you wearing it (town/rng/rngtown.ts):
+// a push in for Rare, a sweep for Epic, a low hero angle for Legendary, all the way round from Mythic. On top of that:
+//   Epic        film bars close in, lightning arcs into the orb, two shockwaves
+//   Legendary   god rays behind the orb, the screen's edge flaring on every step, confetti cannons, the tier stamped down
+//   Mythic      the world drains of colour while it charges and floods back at the burst; a long silent draw-in
+//   Celestial+  the orb becomes a scene of the aura's own (scenes.ts)
+//   Impossible  black and quiet, its scene out of the dark, the screen cracks, everything floods with colour
+// Each tier has its own weather after the burst: sparks (Rare), shards (Epic), gold rays and confetti (Legendary), a
+// nebula and petals (Mythic), an aurora under the stars (Celestial), light from above and feathers (Divine). A click, a
+// tap or Esc skips it.
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand';
@@ -17,25 +23,18 @@ import { hudStore } from '../../state/hud';
 import { rngStore, skipCut, type RngUi } from '../../state/rng';
 import { cutPlan, stepAt, type CutPlan } from '../../state/rngcut';
 import { CutFx, type Kind } from './cutfx';
+import { SceneLayer, sceneFor } from './scenes';
 import { quipOf } from './quips';
 import { AuraName, auraVars, fmtLuck } from './names';
+import { cutSfx } from './sfx';
 
-type Phase = 'charge' | 'fizzle' | 'blackout' | 'crack' | 'reveal';
+type Phase = 'charge' | 'fizzle' | 'blackout' | 'scene' | 'crack' | 'reveal';
 type Cut = NonNullable<RngUi['cut']>;
-
-/** the fanfare when the name lands: notes (Hz) played one after another, and the wave */
-const FANFARE: Partial<Record<Aura['tier'], { notes: number[]; type: OscillatorType; dur: number; gap: number }>> = {
-    rare: { notes: [659, 988], type: 'triangle', dur: 0.22, gap: 0.09 },
-    epic: { notes: [523, 659, 784, 1047], type: 'triangle', dur: 0.26, gap: 0.09 },
-    legendary: { notes: [523, 659, 784, 1047, 1319], type: 'triangle', dur: 0.34, gap: 0.1 },
-    mythic: { notes: [587, 740, 880, 1175, 1480, 1760], type: 'triangle', dur: 0.4, gap: 0.1 },
-    celestial: { notes: [1047, 1319, 1568, 2093, 1568, 2093, 2637], type: 'sine', dur: 0.5, gap: 0.08 },
-    divine: { notes: [262, 330, 392, 523, 659, 784], type: 'sine', dur: 1.8, gap: 0.12 },
-    impossible: { notes: [131, 196, 262, 392, 523, 784, 1047, 1568], type: 'sawtooth', dur: 1.2, gap: 0.07 },
-};
 
 /** the player asked for less motion: no shaking, and fewer particles */
 const still = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const rnd = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
 
 /** what the screen says while it's black (Impossible) */
 const GLITCH = ['…', 'hm.', 'something is wrong', 'the odds don\'t go this low', 'LUCK OVERFLOW', 'please stand by'];
@@ -90,40 +89,56 @@ export function RollMoment({ cut, a, plan, sound, touch, onSkip }: {
     const [phase, setPhase] = useState<Phase>('charge');
     const [step, setStep] = useState(-1);
     const [glitch, setGlitch] = useState(0);
-    const cv = useRef<HTMLCanvasElement>(null), root = useRef<HTMLDivElement>(null), odds = useRef<HTMLSpanElement>(null);
+    const cv = useRef<HTMLCanvasElement>(null), sc = useRef<HTMLCanvasElement>(null), root = useRef<HTMLDivElement>(null), odds = useRef<HTMLSpanElement>(null);
     const q = useMemo(() => quipOf(cut.r, a.tier), [cut.r, a.tier]);
     const lines = useMemo(() => (plan.blackout ? cracks(window.innerWidth, window.innerHeight) : []), [plan.blackout]);
     const rank = tierRank(a.tier), imp = a.tier === 'impossible';
+    /** this tier is `t` or rarer */
+    const up = (t: Parameters<typeof tierRank>[0]) => rank >= tierRank(t);
     const drop = cut.r.drop ? SHOP.get(cut.r.drop) : null;
 
     useEffect(() => {
-        const el = root.current!, fx = new CutFx(cv.current!), S = sound;
-        const cols = [a.col, a.col2], tierCol = TIERS[a.tier].col;
+        const el = root.current!, fx = new CutFx(cv.current!), S = cutSfx(sound, a, plan);
+        const layer = new SceneLayer(sc.current!), scene = plan.scene ? sceneFor(a, fx) : null;
+        const cols = [a.col, a.col2], tierCol = TIERS[a.tier].col, ups = (t: Parameters<typeof tierRank>[0]) => rank >= tierRank(t);
         let raf = 0, last = performance.now(), ph: Phase = 'charge', st = -1, gl = 0;
         const calm = still();
-        const resize = () => fx.resize();
+        /** things to do a moment later (ms from the start) */
+        const later: [number, () => void][] = [];
+        const resize = () => { fx.resize(); layer.resize(); };
         window.addEventListener('resize', resize);
         const center = () => [fx.w / 2, fx.h * 0.42] as const;
 
         const onStep = (k: number) => {
             // a rising note each step, and a ring of sparks off the orb
             const [x, y] = center(), col = TIERS[plan.steps[k]!.tier].col;
-            S.tone(330 * Math.pow(1.19, k), 0.14, 'triangle', 0.05);
+            S.step(k);
             if (k > 0) fx.burst(x, y, 10 + k * 3, [col], 260 + k * 30);
+            // from Epic each step sends a ripple out of the orb
+            if (k > 0 && ups('epic')) fx.ring(x, y, 90 + k * 22, col, 3, 0, 0.5);
         };
         const onPhase = (to: Phase) => {
             const [x, y] = center();
-            if (to === 'fizzle') S.tone(520, 0.6, 'sine', 0.05, 130);
-            else if (to === 'charge' && ph === 'fizzle') { S.tone(180, 0.45, 'sawtooth', 0.035, 900); fx.burst(x, y, 40, [tierCol, '#ffffff'], 420); }
-            else if (to === 'blackout') { fx.clear(); S.tone(70, 0.5, 'sine', 0.06, 30); S.tone(55, 2.2, 'sawtooth', 0.025, 41, 0.5); }
-            else if (to === 'crack') { for (let i = 0; i < 4; i++) S.noise(0.18, 0.07, 2600 + i * 500, 2, i * 0.3); }
-            else if (to === 'reveal') {
-                const n = [0, 0, 70, 110, 170, 230, 300, 340, 520][rank] ?? 120;
-                const kinds: Kind[] = rank >= tierRank('legendary') ? ['spark', 'shard', 'spark'] : ['spark'];
-                fx.burst(x, y, n, imp ? ['#ff4d6d', '#ffd60a', '#3ddc84', '#4dabf7', '#b77cff', ...cols] : [...cols, tierCol, '#ffffff'], 520 + rank * 70, kinds);
-                S.noise(0.5 + rank * 0.05, 0.06 + rank * 0.006, 700, 0.7);
-                const f = FANFARE[a.tier];
-                if (f) f.notes.forEach((hz, i) => S.tone(hz, f.dur, f.type, a.tier === 'impossible' ? 0.03 : 0.05, null, 0.12 + i * f.gap));
+            S.phase(to, ph);
+            if (to === 'charge' && ph === 'fizzle') fx.burst(x, y, 40, [tierCol, '#ffffff'], 420);
+            else if (to === 'blackout') fx.clear();
+            else if (to === 'scene' && ph !== 'blackout') { fx.burst(x, y, 50, [tierCol, '#ffffff', ...cols], 480); fx.ring(x, y, 260, '#ffffff', 5, 0, 0.6); }
+            if (ph === 'scene') layer.clear();
+            if (to === 'reveal') {
+                const n = [0, 0, 70, 110, 170, 230, 300, 340, 520][rank] ?? 120, D = Math.hypot(fx.w, fx.h) * 0.62;
+                const kinds: Kind[] = ups('legendary') ? ['spark', 'shard', 'spark'] : ['spark'];
+                const burstCols = imp ? ['#ff4d6d', '#ffd60a', '#3ddc84', '#4dabf7', '#b77cff', ...cols] : [...cols, tierCol, '#ffffff'];
+                fx.burst(x, y, n, burstCols, 520 + rank * 70, kinds);
+                // a flare of speed lines, and shockwaves: one for Rare, another each tier up to four
+                fx.burst(x, y, calm ? 10 : 22 + rank * 9, ['#ffffff', tierCol], 2400, ['streak']);
+                const waves = Math.min(4, rank - 1);
+                for (let i = 0; i < waves; i++) fx.ring(x, y, D * (0.55 + i * 0.18), i % 2 ? tierCol : '#ffffff', 10 - i * 1.5, i * 0.13, 0.9 + i * 0.15);
+                // Legendary up: confetti cannons from the bottom corners, twice
+                if (ups('legendary') && !calm) {
+                    const fire = () => { fx.cannon(0, fx.h, 1, 40 + rank * 6, burstCols); fx.cannon(fx.w, fx.h, -1, 40 + rank * 6, burstCols); };
+                    fire();
+                    later.push([plan.burst + 650, fire]);
+                }
             }
         };
 
@@ -132,36 +147,54 @@ export function RollMoment({ cut, a, plan, sound, touch, onSkip }: {
             last = now;
             const t = Date.now() - cut.t0, [x, y] = center();
             const np: Phase = t >= plan.burst ? 'reveal'
-                : plan.blackout && t >= plan.blackout[1] ? 'crack'
-                    : plan.blackout && t >= plan.blackout[0] ? 'blackout'
-                        : plan.fizzle && t >= plan.fizzle[0] && t < plan.fizzle[1] ? 'fizzle' : 'charge';
+                : plan.crack !== null && t >= plan.crack ? 'crack'
+                    : plan.scene && t >= plan.scene[0] ? 'scene'
+                        : plan.blackout && t >= plan.blackout[0] ? 'blackout'
+                            : plan.fizzle && t >= plan.fizzle[0] && t < plan.fizzle[1] ? 'fizzle' : 'charge';
             if (np !== ph) { onPhase(np); ph = np; setPhase(np); }
             const k = ph === 'charge' || ph === 'fizzle' ? stepAt(plan, t) : st;
             if (k !== st) { st = k; setStep(k); if (k >= 0) onStep(k); }
+            S.frame(t);
             // the orb swells as it climbs
             const top = plan.steps[plan.steps.length - (imp ? 2 : 1)]!.t;
             el.style.setProperty('--k', Math.min(1, Math.max(0, t / Math.max(1, top))).toFixed(3));
+            // it draws in before the burst
+            const inh = ph === 'charge' ? Math.min(1, Math.max(0, (t - plan.inhale) / Math.max(1, plan.burst - plan.inhale))) : 0;
+            el.style.setProperty('--in', inh.toFixed(3));
+            const su = plan.scene ? Math.min(1, Math.max(0, (t - plan.scene[0]) / (plan.scene[1] - plan.scene[0]))) : 0;
+            el.style.setProperty('--su', su.toFixed(3));
+            while (later.length && t >= later[0]![0]) later.shift()![1]();
             // a shake that builds while it charges (Legendary and up), a kick at the burst, a rumble while it cracks
             let shake = 0;
-            if (ph === 'charge' && rank >= tierRank('legendary')) shake = Math.pow(Math.min(1, t / top), 2) * (rank - 3) * 1.4;
+            if (ph === 'charge' && rank >= tierRank('legendary')) shake = Math.pow(Math.min(1, t / top), 2) * (rank - 3) * 1.4 * (1 - inh);
+            if (ph === 'scene') shake = Math.pow(su, 3) * 5;
             if (ph === 'crack') shake = 7;
             if (ph === 'reveal') shake = Math.max(0, 1 - (t - plan.burst) / 450) * (2 + rank * 1.2);
             if (calm) shake = 0;
             el.style.translate = shake > 0.05 ? `${((Math.random() - 0.5) * shake).toFixed(1)}px ${((Math.random() - 0.5) * shake).toFixed(1)}px` : '';
             // particles
             if (ph === 'charge' || ph === 'fizzle') {
-                const col = TIERS[plan.steps[Math.max(0, st)]!.tier].col;
-                fx.every('mote', ph === 'fizzle' ? 6 : 26 + rank * 8, dt, () => fx.mote(x, y, 46 + 40 * Math.min(1, t / top), col));
-                if (rank >= tierRank('mythic')) fx.every('streak', 18 + (rank - 5) * 16, dt, () => fx.streak(x, y, col));
+                const col = TIERS[plan.steps[Math.max(0, st)]!.tier].col, orbR = 29 + 39 * Math.min(1, t / top);
+                // motes spiralling in (a flood of them while it draws in), streaks rushing at it from every edge
+                fx.every('mote', ph === 'fizzle' ? 6 : (26 + rank * 8) * (1 + inh * 3), dt, () => fx.mote(x, y, 46 + 40 * Math.min(1, t / top), col));
+                if (ph === 'charge') fx.every('streak', calm ? 2 : 4 + (rank - 2) * 6 + inh * 30, dt, () => fx.streak(x, y, col));
+                // Epic up: lightning arcing into the orb
+                if (ph === 'charge' && ups('epic') && !calm) fx.every('arc', 2 + (rank - 3) * 2.4, dt, () => {
+                    const ang = Math.random() * Math.PI * 2, d0 = orbR + rnd(150, 300), d1 = orbR * 0.8;
+                    fx.arc(x + Math.cos(ang) * d0, y + Math.sin(ang) * d0, x + Math.cos(ang + rnd(-0.3, 0.3)) * d1, y + Math.sin(ang + rnd(-0.3, 0.3)) * d1, col, 2 + rank * 0.25);
+                });
             } else if (ph === 'blackout') {
                 const g = Math.min(GLITCH.length - 1, Math.floor(((t - plan.blackout![0]) / (plan.blackout![1] - plan.blackout![0])) * GLITCH.length));
-                if (g !== gl) { gl = g; setGlitch(g); S.noise(0.06, 0.03, 4000, 3); }
+                if (g !== gl) { gl = g; setGlitch(g); S.glitch(); }
+            } else if (ph === 'scene' && scene && plan.scene) {
+                layer.clear();
+                scene({ g: layer.g, w: layer.w, h: layer.h, x, y, R: Math.min(layer.w, layer.h) * 0.3, u: su, s: (t - plan.scene[0]) / 1000, dt: calm ? dt * 0.5 : dt });
             } else if (ph === 'crack') {
                 fx.every('sq', 30, dt, () => fx.square(['#ffffff', '#00ffd5', '#ff00e5']));
             } else {
                 ambient(fx, a, calm ? dt * 0.3 : dt);
                 // the odds count up to the real ones
-                const u = Math.min(1, Math.max(0, (t - plan.burst - 150) / 900)), e = 1 - Math.pow(1 - u, 3);
+                const u = Math.min(1, Math.max(0, (t - plan.burst - 300) / 1300)), e = 1 - Math.pow(1 - u, 3);
                 if (odds.current) odds.current.textContent = `1 in ${Math.max(1, Math.round(a.n * e)).toLocaleString('en-US')}`;
             }
             fx.step(dt);
@@ -169,7 +202,7 @@ export function RollMoment({ cut, a, plan, sound, touch, onSkip }: {
             raf = requestAnimationFrame(loop);
         };
         raf = requestAnimationFrame(loop);
-        return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize); };
+        return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize); S.stop(); };
     }, [sound, a, cut, plan, rank, imp]);
 
     const stepTier = step >= 0 ? plan.steps[step]!.tier : 'common';
@@ -178,11 +211,15 @@ export function RollMoment({ cut, a, plan, sound, touch, onSkip }: {
     const extra = !drop && q.extra;
     const style = { ...auraVars(a), '--dark': plan.dark, '--oc': orbCol, '--ms': `${plan.ms}ms` } as CSSProperties;
     return (
-        <div ref={root} className={cx('rng-cut', `rng-cut--${a.tier}`, `is-${phase}`, plan.orbit && 'is-orbit')} style={style} aria-live="polite"
+        <div ref={root} className={cx('rng-cut', `rng-cut--${a.tier}`, `is-${phase}`, plan.orbit && 'is-orbit', up('epic') && 'has-bars', up('legendary') && 'has-rays',
+            up('mythic') && 'has-grey', plan.scene && `scene-${a.id}`)} style={style} aria-live="polite"
             onPointerDown={() => { if (Date.now() - cut.t0 > 400) onSkip(); }}>
             <div className="rng-cut__dim" />
             <div className="rng-cut__theme" aria-hidden="true" />
+            <canvas ref={sc} className="rng-cut__scene" aria-hidden="true" />
             <canvas ref={cv} className="rng-cut__fx" aria-hidden="true" />
+            {up('epic') && <div className="rng-cut__bars" aria-hidden="true" />}
+            {up('legendary') && step > 0 && (phase === 'charge' || phase === 'fizzle') && <span key={'e' + step} className="rng-cut__edge" aria-hidden="true" />}
             {(phase === 'charge' || phase === 'fizzle' || phase === 'blackout') && (
                 <div className={cx('rng-orb', phase === 'blackout' && 'is-implode')} aria-hidden="true">
                     {Array.from({ length: rings }, (_, i) => <i key={i} className={`rng-orb__ring rng-orb__ring--${i + 1}`} />)}
@@ -200,6 +237,7 @@ export function RollMoment({ cut, a, plan, sound, touch, onSkip }: {
             {phase === 'reveal' && <div className="rng-cut__flash" aria-hidden="true" />}
             {phase === 'reveal' && (
                 <div className="rng-cut__card">
+                    <span className="rng-cut__shine" aria-hidden="true" />
                     <div className="rng-cut__tier">{imp ? 'IMPOSSIBLE' : TIERS[a.tier].name}{cut.r.first && <span className="rng-cut__new">NEW</span>}</div>
                     <AuraName a={a} big />
                     <div className="rng-cut__odds"><span ref={odds}>1 in 1</span></div>

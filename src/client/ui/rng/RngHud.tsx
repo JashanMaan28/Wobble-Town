@@ -17,6 +17,8 @@ import { trialStore } from '../../town/trial/store';
 import { AuraName, auraVars, fmtLeft, fmtLuck } from './names';
 import { quipOf } from './quips';
 import { RngCut } from './RngCut';
+import { reelTicker, rollPress, uiTap, uiToggle } from './sfx';
+import type { Sound } from '../../engine/sound';
 import './rng.css';
 
 const hash = (seed: number): number => Math.abs(Math.sin(seed * 12.9898) * 43758.5453) % 1;
@@ -32,15 +34,16 @@ function teaser(seed: number, found: Record<string, number | undefined>): Aura {
 
 /** the reel: names flicking past, slowing, then landing (now and then a near miss: something big flashes past just
  * before it settles on a common one) */
-function ReelView({ reel, last, found }: { reel: Reel | null; last: RollResult | null; found: Record<string, number | undefined> }) {
+function ReelView({ reel, last, found, sound }: { reel: Reel | null; last: RollResult | null; found: Record<string, number | undefined>; sound: Sound }) {
     const [, force] = useState(0);
     useEffect(() => {
         if (!reel) return;
         let raf = 0;
-        const go = () => { force((n) => n + 1); raf = requestAnimationFrame(go); };
+        const sfx = reelTicker(sound, reel);
+        const go = () => { force((n) => n + 1); sfx(); raf = requestAnimationFrame(go); };
         raf = requestAnimationFrame(go);
         return () => cancelAnimationFrame(raf);
-    }, [reel]);
+    }, [reel, sound]);
     const la = last ? AURA.get(last.a) : undefined;
     if (!reel) {
         return (
@@ -90,7 +93,7 @@ export function RngDock() {
     useEffect(() => {
         if (!dock) return;
         // (R is also the Festival Dash's retry: not while a race is on)
-        const off = app.engine.input.onPress('rngRoll', () => { const ph = trialStore.getState().phase; if (ph === 'idle' || ph === 'near') rollNow(); });
+        const off = app.engine.input.onPress('rngRoll', () => { const ph = trialStore.getState().phase; if (ph !== 'idle' && ph !== 'near') return; const st = rngStore.getState(); if (st.tok + 0.15 >= 1 && !st.pending) rollPress(app.engine.sound); rollNow(); });
         const unbind = app.engine.input.pushBindings({ rngRoll: ['KeyR'] });
         return () => { off(); unbind(); };
     }, [dock, app]);
@@ -113,23 +116,23 @@ export function RngDock() {
                 <span className={cx('rng-chip', bonus === 1 && 'is-hot')} title="Every 7th roll has ×1.7 luck">{bonus === 1 ? 'Bonus roll!' : `Bonus in ${bonus}`}</span>
                 <Button size="sm" square tone="plate" aria-label="Close Wobble RNG" title="Close" onClick={closeRng} className="rng-dock__x">×</Button>
             </div>
-            <ReelView reel={reel} last={last} found={s?.a ?? {}} />
+            <ReelView reel={reel} last={last} found={s?.a ?? {}} sound={app.engine.sound} />
             <div className="rng-dock__row">
-                <button type="button" className={cx('rng-roll', ready && 'is-ready')} style={{ '--p': frac } as CSSProperties} onClick={rollNow} disabled={!ready} aria-label="Roll (R)">
+                <button type="button" className={cx('rng-roll', ready && 'is-ready')} style={{ '--p': frac } as CSSProperties} onClick={() => { rollPress(app.engine.sound); rollNow(); }} disabled={!ready} aria-label="Roll (R)">
                     <span className="rng-roll__ring" aria-hidden="true" />
                     <span className="rng-roll__label">Roll</span>
                     <span className="rng-roll__key wt-keyhint" aria-hidden="true">R</span>
                 </button>
                 <div className="rng-dock__toggles">
-                    <Button size="sm" tone={auto ? 'leaf' : 'plate'} on={auto} onClick={() => setAuto(!auto)} title="Roll by itself (stops a while after you go away)">Auto</Button>
-                    <Button size="sm" tone={quick ? 'sky' : 'plate'} on={quick} onClick={() => rngStore.setState({ quick: !quick })} title="Skip the reel for anything below Rare">Quick</Button>
+                    <Button size="sm" tone={auto ? 'leaf' : 'plate'} on={auto} onClick={() => { uiToggle(app.engine.sound, !auto); setAuto(!auto); }} title="Roll by itself (stops a while after you go away)">Auto</Button>
+                    <Button size="sm" tone={quick ? 'sky' : 'plate'} on={quick} onClick={() => { uiToggle(app.engine.sound, !quick); rngStore.setState({ quick: !quick }); }} title="Skip the reel for anything below Rare">Quick</Button>
                 </div>
             </div>
             <div className="rng-dock__row rng-dock__menu">
-                <Button size="sm" tone="grape" onClick={() => openRng('auras')}>Auras</Button>
-                <Button size="sm" tone="sun" onClick={() => openRng('potions')} badge={s ? Object.values(s.p).reduce((a, n) => a + (n ?? 0), 0) || null : null}>Potions</Button>
-                <Button size="sm" tone="sky" onClick={() => openRng('charms')}>Charms</Button>
-                <Button size="sm" tone="paper" onClick={() => openRng('index')}>Index</Button>
+                <Button size="sm" tone="grape" onClick={() => { uiTap(app.engine.sound); openRng('auras'); }}>Auras</Button>
+                <Button size="sm" tone="sun" onClick={() => { uiTap(app.engine.sound); openRng('potions'); }} badge={s ? Object.values(s.p).reduce((a, n) => a + (n ?? 0), 0) || null : null}>Potions</Button>
+                <Button size="sm" tone="sky" onClick={() => { uiTap(app.engine.sound); openRng('charms'); }}>Charms</Button>
+                <Button size="sm" tone="paper" onClick={() => { uiTap(app.engine.sound); openRng('index'); }}>Index</Button>
             </div>
             <div className="rng-dock__foot">{s ? `${s.rolls.toLocaleString('en-US')} rolls · ${(myRollMs() / 1000).toFixed(1)} s each` : 'Connecting…'}{view?.guest && ' · guest: rolls aren\'t kept'}</div>
         </div>

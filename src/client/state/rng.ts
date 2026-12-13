@@ -84,6 +84,12 @@ export function myRollMs(): number {
 /** rolls until the next bonus roll (1 = the next one) */
 export const bonusIn = (rolls: number): number => BONUS_EVERY - (rolls % BONUS_EVERY);
 
+/**
+ * someone else's rare roll, told at the moment their orb bursts on their screen (the town's lobby events and the
+ * sting for it listen: town/rng/rngtown.ts)
+ */
+export const rngFxHeard = new Set<(m: { id: number | string; a: string }) => void>();
+
 let net: NetClient | null = null;
 let feedId = 0;
 let lastT = 0;
@@ -228,6 +234,7 @@ export function bindRng(n: NetClient, opts: { wobuxChanged(): void; ownedChanged
             const t = setTimeout(() => {
                 waits.delete(t);
                 const line = addFeed({ name: m.name, a: m.a, luck: m.luck, ...(m.star ? { star: true } : {}), ...(m.drop ? { drop: m.drop } : {}) });
+                for (const f of rngFxHeard) f({ id: m.id, a: m.a });
                 systemLine(rareText(m.name, m.a, m.drop));
                 // a banner across the screen for the rarest, but never over a match
                 if (tierRank(a.tier) >= tierRank(BANNER_TIER) && gameStore.getState().phase === 'town') rngStore.setState({ banner: line });

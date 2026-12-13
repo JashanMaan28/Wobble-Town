@@ -1,6 +1,8 @@
 // Dev only (not part of the build): Wobble RNG auras on avatars, in a grid, with the game's bloom, to check how they
 // look. Open /auras.html?tier=legendary (or &ids=a,b), &t=4.2 to stop the clock there (for screenshots), &day=1 for
 // daylight (the bloom threshold is higher by day), &cols=3, &title=1 for the titles over the heads.
+// &event=zeropoint plays that aura's lobby event round the chosen avatar from a step back (&et=6 stops it at 6 s;
+// press E to play it again, with its sound once the page has been clicked).
 
 import * as THREE from 'three';
 import { createElement } from 'react';
@@ -17,11 +19,15 @@ import { loadAvatarModels } from '../engine/avatar/models';
 import { Bloom } from '../engine/bloom';
 import { AURAS, type Tier } from '../../shared/rng/auras';
 import { AuraFx } from '../town/rng/fx';
+import { LobbyEvents } from '../town/rng/events';
+import { startEventSfx } from '../ui/rng/sfx';
 
 const q = new URLSearchParams(location.search);
 const tier = q.get('tier') as Tier | null;
 const ids = q.get('ids')?.split(',') ?? AURAS.filter((a) => !tier || a.tier === tier).map((a) => a.id);
 const frozen = q.has('t') ? Number(q.get('t')) : null;
+// with t frozen, how far the timers (strikes, bursts) move each frame; 1 settles them at once, a small step shows short-lived flashes
+const frozenDt = Number(q.get('step')) || 1;
 const day = q.get('day') === '1';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -191,6 +197,21 @@ bloom.setSamples(4);
 const clock = new THREE.Clock();
 let t = frozen ?? 0;
 const v = new THREE.Vector3();
+// the lobby event preview
+const evId = q.get('event'), evAt = q.has('et') ? Number(q.get('et')) : null;
+const events = new LobbyEvents(scene, { sfx: (id, w, mine) => (sound.now() > 0 ? startEventSfx(sound, id, w, mine) : null) });
+let evT0 = performance.now() / 1000 - (evAt ?? 0);
+const playEvent = () => {
+    if (!evId) return;
+    const at = (selected >= 0 ? avatars[selected]! : avatars[0]!).position;
+    evT0 = performance.now() / 1000 - (evAt ?? 0);
+    events.start(evId, at, true, evT0);
+};
+if (evId) {
+    addEventListener('pointerdown', () => sound.unlock(), { once: true });
+    addEventListener('keydown', (e) => { if (e.key === 'e' || e.key === 'E') { sound.unlock(); playEvent(); } });
+    setTimeout(playEvent, 300);
+}
 void loadAvatarModels().then(() => { (window as unknown as { __ready: boolean }).__ready = true; });
 renderer.setAnimationLoop(() => {
     const dt = Math.min(0.05, clock.getDelta());
@@ -199,19 +220,26 @@ renderer.setAnimationLoop(() => {
         const elapsed = Date.now() - playing.start;
         const reveal = elapsed - playing.plan.burst + 150;
         fxs[selected]!.group.visible = reveal >= 0;
-        if (playing.plan.orbit && reveal >= 0 && !calm.matches) {
-            const center = avatars[selected]!.position;
-            const angle = reveal * 0.00042;
-            const distance = Math.max(15, 17 / cam.aspect);
+        if (reveal >= 0 && !calm.matches) {
+            // the same moves the town makes (town/rng/rngtown.ts): push, sweep, hero, orbit
+            const center = avatars[selected]!.position, shot = playing.plan.cam;
+            const angle = shot === 'orbit' ? reveal * 0.00042 : shot === 'sweep' ? 0.9 * (1 - Math.exp(-reveal * 0.0009)) + reveal * 0.00008 : shot === 'hero' ? reveal * 0.00012 : reveal * 0.00003;
+            const distance = Math.max(15, 17 / cam.aspect) * (shot === 'push' ? 0.85 : shot === 'hero' ? 0.9 : 1);
             const blend = Math.exp(-reveal * 0.0018);
             const radius = distance + (Math.max(16, 15 / cam.aspect) / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) - distance) * blend;
-            cam.position.set(center.x + Math.sin(angle) * radius, 5 + radius * (0.1 + 0.12 * blend), center.z + Math.cos(angle) * radius);
-            cam.lookAt(center.x, 4 + blend, center.z);
+            const lift = shot === 'hero' ? -0.08 : 0.1;
+            cam.position.set(center.x + Math.sin(angle) * radius, 5 + radius * (lift + 0.12 * blend), center.z + Math.cos(angle) * radius);
+            cam.lookAt(center.x, (shot === 'hero' ? 4.6 : 4) + blend, center.z);
         }
         if (elapsed >= playing.plan.ms) finishScene(true);
     }
     const px = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)));
-    for (const fx of fxs) { if (fx.group.visible) { fx.setPx(px); fx.update(t, frozen === null ? dt : 1); } }
+    for (const fx of fxs) { if (fx.group.visible) { fx.setPx(px); fx.update(t, frozen === null ? dt : frozenDt); } }
+    if (evId) {
+        const c = (selected >= 0 ? avatars[selected]! : avatars[0]!).position;
+        cam.fov = 62; cam.position.set(c.x + 6, 9, c.z + 38); cam.lookAt(c.x, 16, c.z - 10); cam.updateProjectionMatrix();
+        events.frame(cam, px, evAt !== null ? evT0 + evAt : performance.now() / 1000);
+    }
     if (bloom.supported) bloom.render(scene, cam, day ? 0.22 : 0.87, day ? 1.25 : 0.7); else renderer.render(scene, cam);
     if (selected >= 0) return;
     [...label.children].forEach((d, i) => {
