@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { AURA, tierRank } from '../../../shared/rng/auras';
 import { Bolt } from './sigs';
-import { HUE_GLSL, SAFE_GLSL, glowMaterial, glowSprite, hdr, prefersCalm, type AuraUniforms } from './fx';
+import { ADD, HUE_GLSL, SAFE_GLSL, glowMaterial, glowSprite, hdr, prefersCalm, type AuraUniforms } from './fx';
 import { emblemTexture, glowTexture, paintTexture, sparkTexture, wingTexture } from './textures';
 import { eventPlan, type EventPlan, type EventSfx, type HitKind, type Where } from './eventplan';
 
@@ -85,7 +85,7 @@ class Ctx {
         return m;
     }
     basic(col: THREE.Color, opacity = 1, map: THREE.Texture | null = null, hue = -1): THREE.MeshBasicMaterial {
-        return this.fade(new THREE.MeshBasicMaterial({ color: col.clone(), map, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false, fog: false }), hue);
+        return this.fade(new THREE.MeshBasicMaterial({ color: col.clone(), map, opacity, side: THREE.DoubleSide, fog: false, ...ADD }), hue);
     }
     sprite(map: THREE.Texture, col: THREE.Color, scale: number, opacity = 1, hue = -1): THREE.Sprite {
         const m = glowSprite(map, col.clone(), opacity); m.fog = false;
@@ -146,7 +146,7 @@ gl_FragColor = vec4(col, v * uAlpha * uK); }`;
 /** shockwaves along the ground: `fire(at, r, secs)` sends one out (a few can run at once) */
 function waves(c: Ctx, col: THREE.Color, n = 3): { fire(p: THREE.Vector3, r: number, secs: number, k?: number): void } {
     const list = Array.from({ length: n }, () => {
-        const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 96), new THREE.MeshBasicMaterial({ color: col.clone(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+        const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 96), new THREE.MeshBasicMaterial({ color: col.clone(), opacity: 0, side: THREE.DoubleSide, fog: false, ...ADD }));
         m.rotation.x = -Math.PI / 2; m.visible = false; c.g.add(m);
         return { m, age: 99, life: 1, r: 10, k: 1 };
     });

@@ -25,6 +25,11 @@
 // For anyone who asked for less motion (prefers-reduced-motion) an aura runs at under half speed, with no beat and
 // no flashing or jitter.
 //
+// Less detail (low quality, or a wearer far off: setDetail) means fewer sparks, and past a point the layers that add
+// least go too (`lod`): the dust, the shell, the climbing rings, the inner wings, the second sunburst, the beam's haze,
+// all but one shockwave and the comets; further still the wings, the sunburst and the shockwaves. The sigil, the pillar,
+// the beam and the centrepiece stay, so an aura still reads as itself from across the town.
+//
 // The group isn't parented to the avatar (which is rebuilt when the look changes): the AuraLayer moves it.
 
 import * as THREE from 'three';
@@ -42,21 +47,28 @@ export const HUE_GLSL = 'vec3 hue(float h){ vec3 k = clamp(abs(mod(h * 6.0 + vec
 export const SAFE_GLSL = 'float spow(float x, float e){ return pow(max(x, 1e-5), e); }';
 
 /**
- * playing a flipbook (textures.ts): the vertex shader works out which frame a particle is on (vFrame), the fragment
- * shader reads that frame off the strip and melts it into the next. With uFrames 1 the texture is a still picture.
+ * playing a flipbook (textures.ts) on points: the vertex shader works out which frame a particle is on, the frame after
+ * it and how far it has melted into that one (setFlip; a point is one vertex, so that's the same for all its pixels and
+ * no pixel works it out again), and the fragment shader reads those frames off the strip (only the one, when it isn't
+ * melting). With uFrames 1 the texture is a still picture.
  */
-export const FLIP_VS = `uniform float uFrames; uniform float uFps; uniform float uLife; uniform float uSpin; varying float vFrame;
+export const FLIP_VS = `uniform float uFrames; uniform float uFps; uniform float uLife; uniform float uSpin; uniform float uBlend; varying vec3 vFlip;
 // life: how far through its life the particle is (0..1), for a flipbook played once; off: its own place in a loop
-float flipFrame(float life, float off) { return uLife > 0.5 && life >= 0.0 ? clamp(life, 0.0, 0.999) * uFrames : uT * uFps + off * uFrames; }`;
-export const FLIP_FS = `uniform float uFrames; uniform float uLife; uniform float uBlend; varying float vFrame;
+float flipFrame(float life, float off) { return uLife > 0.5 && life >= 0.0 ? clamp(life, 0.0, 0.999) * uFrames : uT * uFps + off * uFrames; }
+void setFlip(float fr) {
+    float f0 = floor(fr), last = uFrames - 1.0;
+    float f1 = uLife > 0.5 ? min(f0 + 1.0, last) : mod(f0 + 1.0, uFrames);
+    f0 = uLife > 0.5 ? min(f0, last) : mod(f0, uFrames);
+    vFlip = vec3(f0, f1, uBlend < 0.01 ? 0.0 : smoothstep(1.0 - uBlend, 1.0, fract(fr)));
+}`;
+export const FLIP_FS = `uniform float uFrames; varying vec3 vFlip;
 vec4 flipTex(sampler2D tex, vec2 uv) {
     if (uFrames < 1.5) return texture2D(tex, uv);
     vec2 q = vec2(clamp(uv.x, 0.004, 0.996), uv.y);
-    float f0 = floor(vFrame), last = uFrames - 1.0;
-    float f1 = uLife > 0.5 ? min(f0 + 1.0, last) : mod(f0 + 1.0, uFrames);
-    f0 = uLife > 0.5 ? min(f0, last) : mod(f0, uFrames);
-    float k = uBlend < 0.01 ? 0.0 : smoothstep(1.0 - uBlend, 1.0, fract(vFrame));
-    return mix(texture2D(tex, vec2((f0 + q.x) / uFrames, q.y)), texture2D(tex, vec2((f1 + q.x) / uFrames, q.y)), k);
+    vec4 a = texture2D(tex, vec2((vFlip.x + q.x) / uFrames, q.y));
+    // (the same for every pixel of a point, so the whole point takes one way or the other)
+    if (vFlip.z <= 0.0) return a;
+    return mix(a, texture2D(tex, vec2((vFlip.y + q.x) / uFrames, q.y)), vFlip.z);
 }`;
 /** the uniforms that play `tex` if it's a flipbook (and say it's a still picture if not) */
 export function flipUniforms(tex: THREE.Texture): Record<'uFrames' | 'uFps' | 'uLife' | 'uBlend' | 'uSpin', { value: number }> {
@@ -104,6 +116,8 @@ const SPARKS: Record<Tier, number> = { common: 16, uncommon: 26, rare: 44, epic:
 const BRIGHT: Record<Tier, number> = { common: 1, uncommon: 1.15, rare: 1.35, epic: 1.55, legendary: 1.75, mythic: 1.9, celestial: 2.05, divine: 2.2, impossible: 2.4 };
 /** how big the whole aura is */
 const SCALE: Record<Tier, number> = { common: 0.9, uncommon: 1, rare: 1.05, epic: 1.12, legendary: 1.2, mythic: 1.3, celestial: 1.4, divine: 1.5, impossible: 1.65 };
+/** the detail (quality times distance) an aura needs to draw every layer, and below which it draws only what reads from far */
+const LOD_FULL = 0.6, LOD_FAR = 0.2;
 /** beats a second, by tier rank */
 const TEMPO = [0.2, 0.24, 0.5, 0.55, 0.6, 0.62, 0.66, 0.7, 0.75];
 
@@ -171,7 +185,7 @@ const SPARK_VS = /* glsl */ `
 uniform float uT; uniform float uSize; uniform float uScale; uniform float uMotion; uniform float uPx; uniform float uSpeed;
 uniform vec3 uCol; uniform vec3 uCol2; uniform float uRain; uniform float uBright; uniform float uBeat; uniform float uAtlas; uniform float uTwinkle; uniform float uOff;
 attribute vec4 seed;
-varying vec3 vCol; varying float vA; varying float vRot; varying vec2 vCell;
+varying vec3 vCol; varying float vA; varying vec2 vRot; varying vec2 vCell;
 const float TAU = 6.2831853;
 ${HUE_GLSL}
 ${SAFE_GLSL}
@@ -221,8 +235,10 @@ void main() {
     vec3 c = mix(uCol, uCol2, seed.y);
     if (uRain > 0.5) c = hue(fract(seed.y + uT * 0.12 + p.y * 0.03)) * uBright;
     vCol = c * (0.85 + 0.35 * uBeat);
-    vRot = (seed.x * TAU + uT * (seed.y - 0.5) * 4.0) * uSpin;
-    vFrame = flipFrame(ph, seed.z);
+    // the spin, as the cosine and sine its pixels turn by
+    float rot = (seed.x * TAU + uT * (seed.y - 0.5) * 4.0) * uSpin;
+    vRot = vec2(cos(rot), sin(rot));
+    setFlip(flipFrame(ph, seed.z));
     float cell = floor(fract(seed.w * 7.31 + seed.x * 3.7) * 8.999);
     vCell = vec2(mod(cell, 3.0), floor(cell / 3.0));
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
@@ -235,12 +251,11 @@ void main() {
 
 const SPARK_FS = /* glsl */ `
 uniform sampler2D uTex; uniform float uAlpha; uniform float uAtlas;
-varying vec3 vCol; varying float vA; varying float vRot; varying vec2 vCell;
+varying vec3 vCol; varying float vA; varying vec2 vRot; varying vec2 vCell;
 ${FLIP_FS}
 void main() {
     vec2 uv = gl_PointCoord - 0.5;
-    float c = cos(vRot), s = sin(vRot);
-    uv = mat2(c, -s, s, c) * uv + 0.5;
+    uv = mat2(vRot.x, -vRot.y, vRot.y, vRot.x) * uv + 0.5;
     uv.y = 1.0 - uv.y;
     // the atlas: three across, three down, its first row at the top of the picture
     if (uAtlas > 0.5) uv = (clamp(uv, 0.02, 0.98) + vec2(vCell.x, 2.0 - vCell.y)) / 3.0;
@@ -352,6 +367,45 @@ void main() {
     gl_FragColor = vec4(c, v * uAlpha * uK);
 }`;
 
+/**
+ * impossible: the climbing rings are lit only where CLIMB_FS's ring is (a band 0.035 of the height, two at a time), so
+ * rather than shade the whole cone for them, two thin bands of it are drawn and the vertex shader puts each where its
+ * ring is now. band: x the angle round, y which edge of the band (-1 bottom, 1 top), z which ring. The cone is the
+ * one CylinderGeometry(uR1, uR0, uH) would make, with the same uv and normals, so CLIMB_FS draws exactly what it did.
+ */
+const CLIMB_VS = /* glsl */ `
+uniform float uT; uniform float uR0; uniform float uR1; uniform float uH;
+attribute vec3 band;
+varying vec2 vUv; varying float vEdge;
+void main() {
+    // the ring's middle, where CLIMB_FS's ph is 0.5, and the band's edges either side of it (where its ring has faded out)
+    float y = clamp(fract((band.z + 0.5 + uT * 0.35) * 0.5) + band.y * 0.0175, 0.0, 1.0);
+    float r = mix(uR0, uR1, y);
+    vec3 p = vec3(sin(band.x) * r, (y - 0.5) * uH, cos(band.x) * r);
+    vec3 n = normalize(vec3(sin(band.x), (uR0 - uR1) / uH, cos(band.x)));
+    vUv = vec2(band.x / 6.2831853, y);
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    vEdge = 1.0 - abs(dot(normalize(normalMatrix * n), normalize(-mv.xyz)));
+    gl_Position = projectionMatrix * mv;
+}`;
+
+/** the climbing rings' two bands (CLIMB_VS places them), `seg` segments round, for a cone this big */
+function climbBands(seg: number, r0: number, r1: number, h: number): THREE.BufferGeometry {
+    const band = new Float32Array(2 * (seg + 1) * 2 * 3), idx: number[] = [];
+    let v = 0;
+    for (let k = 0; k < 2; k++) {
+        const base = v;
+        for (let i = 0; i <= seg; i++) for (const edge of [-1, 1]) { band.set([i / seg * Math.PI * 2, edge, k], v * 3); v++; }
+        for (let i = 0; i < seg; i++) { const a = base + i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v * 3), 3));
+    g.setAttribute('band', new THREE.BufferAttribute(band, 3));
+    g.setIndex(idx);
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Math.hypot(Math.max(r0, r1), h / 2));
+    return g;
+}
+
 /** impossible: thin rings of light climbing round the player and widening as they go */
 const CLIMB_FS = /* glsl */ `
 uniform float uT; uniform vec3 uCol; uniform vec3 uCol2; uniform float uAlpha; uniform float uRain; uniform float uBright; uniform float uK; uniform float uBeat;
@@ -411,12 +465,16 @@ export interface AuraUniforms {
     uBeat: THREE.IUniform<number>;
 }
 
+/**
+ * Light that adds up, drawn both sides in one go. three draws a transparent two-sided material twice (its back faces,
+ * then its front) and flags it changed before each, so it looks up the material's program twice a draw: for light that
+ * only adds, the order makes no difference, so every two-sided aura material passes `forceSinglePass` (`ADD`).
+ */
+export const ADD = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, forceSinglePass: true } as const;
+
 /** an additive, glowing shader material on the aura's shared uniforms */
 export function glowMaterial(u: AuraUniforms, fs: string, vs = UV_VS, gain = 1, side: THREE.Side = THREE.DoubleSide, extra: Record<string, THREE.IUniform> = {}): THREE.ShaderMaterial {
-    return new THREE.ShaderMaterial({
-        uniforms: { ...u, uK: { value: gain }, ...extra }, vertexShader: vs, fragmentShader: fs,
-        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side, toneMapped: false,
-    });
+    return new THREE.ShaderMaterial({ uniforms: { ...u, uK: { value: gain }, ...extra }, vertexShader: vs, fragmentShader: fs, side, ...ADD });
 }
 
 /** an additive sprite material in an HDR colour */
@@ -450,7 +508,7 @@ export interface FxOpts {
     calm?: boolean;
 }
 
-const eyeV = new THREE.Vector3();
+const eyeV = new THREE.Vector3(), seenP = new THREE.Vector3(), seenBox = new THREE.Box3();
 
 /** one aura on one player */
 export class AuraFx {
@@ -487,6 +545,10 @@ export class AuraFx {
     /** how much of it shows (the layer fades auras in and out) */
     private shown = 0;
     target = 1;
+    /** the layers that go with less detail, and from which level of detail (`lod`) they're gone */
+    private lods: [THREE.Object3D, 1 | 2][] = [];
+    /** the level of detail now: 0 everything, 1 without the layers that add least, 2 only what reads from far off */
+    lod = -1;
 
     constructor(id: string, private opts: FxOpts) {
         const a = AURA.get(id) ?? AURA.get('fizz')!;
@@ -537,7 +599,7 @@ export class AuraFx {
         this.dust = new THREE.Points(sparkGeometry(), dustMat);
         this.dust.onBeforeRender = () => { this.dust.geometry.setDrawRange(0, Math.max(3, Math.round(this.sparkN * this.dustK))); };
         this.dust.renderOrder = 2;
-        this.group.add(this.dust);
+        this.group.add(this.drop(this.dust, 1));
 
         // ---- the layers for each tier it reaches ----
         if (at('uncommon')) {
@@ -548,7 +610,8 @@ export class AuraFx {
             this.group.add(this.backs.add(this.glow, 1.8));
         }
         if (at('rare')) {
-            this.ring = new THREE.Mesh(new THREE.PlaneGeometry(7 * scale, 7 * scale), glowMaterial(this.u, RING_FS, UV_VS, 0.6, THREE.DoubleSide, { uRank: { value: rank } }));
+            // (a disc, not a square: RING_FS draws nothing past the rim, and the corners would be shaded for nothing)
+            this.ring = new THREE.Mesh(new THREE.CircleGeometry(3.5 * scale, 64), glowMaterial(this.u, RING_FS, UV_VS, 0.6, THREE.DoubleSide, { uRank: { value: rank } }));
             this.ring.rotation.x = -Math.PI / 2;
             this.ring.position.y = 0.06;
             this.group.add(this.ring);
@@ -573,11 +636,11 @@ export class AuraFx {
                 vertexShader: COMET_VS, fragmentShader: COMET_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
             }));
             comets.renderOrder = 3;
-            this.group.add(comets);
+            this.group.add(this.drop(comets, 1));
         }
         if (at('mythic')) {
             const mk = (col: THREE.Color, opacity: number) => {
-                const m = new THREE.MeshBasicMaterial({ map: wingTexture(), color: col, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
+                const m = new THREE.MeshBasicMaterial({ map: wingTexture(), color: col, opacity, side: THREE.DoubleSide, ...ADD });
                 this.wingMats.push(m);
                 return this.fade(m, 0.15, 0.42);
             };
@@ -598,11 +661,11 @@ export class AuraFx {
                     w2.position.set(side * 1.9 * scale, -0.5, 0.05);
                     if (side < 0) w2.scale.x = -1;
                     w2.rotation.z = -side * 0.35;
-                    pivot.add(w2);
+                    pivot.add(this.drop(w2, 1));
                 }
                 pivot.userData.side = side;
                 this.wings.push(pivot);
-                this.group.add(pivot);
+                this.group.add(this.drop(pivot, 2));
             }
         }
         if (at('celestial')) {
@@ -613,7 +676,7 @@ export class AuraFx {
             const shell = new THREE.Mesh(new THREE.SphereGeometry(3.3 * scale, 32, 20), glowMaterial(this.u, SHELL_FS, SHELL_VS, 0.14, THREE.FrontSide));
             shell.position.y = 3.4;
             shell.scale.y = 1.2;
-            this.group.add(shell);
+            this.group.add(this.drop(shell, 1));
         }
         if (at('divine')) {
             // a sunburst behind the player, two layers of rays turning against each other
@@ -622,7 +685,7 @@ export class AuraFx {
                 s.scale.setScalar((i ? 8 : 11.5) * scale);
                 s.position.y = 4.4;
                 s.renderOrder = 1;
-                this.group.add(this.backs.add(s, 2.6 + i * 0.1));
+                this.group.add(this.drop(this.backs.add(s, 2.6 + i * 0.1), i ? 1 : 2));
                 this.burst.push(s);
             }
         }
@@ -631,20 +694,20 @@ export class AuraFx {
             // (from over the head up: a beam through the body would hide the player)
             const core = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.8, 312, 16, 1, true), glowMaterial(this.u, BEAM_FS, UV_VS, 0.45));
             const outer = new THREE.Mesh(new THREE.CylinderGeometry(2, 2.6, 312, 24, 1, true), glowMaterial(this.u, BEAM_FS, UV_VS, 0.07));
-            this.beam.add(core, outer);
+            this.beam.add(core, this.drop(outer, 1));
             this.beam.position.y = 8.5 + 156;
             this.group.add(this.beam);
-            const climb = new THREE.Mesh(new THREE.CylinderGeometry(4.2 * scale, 2.4 * scale, 14, 48, 1, true), glowMaterial(this.u, CLIMB_FS, EDGE_VS, 0.9));
+            const climb = new THREE.Mesh(climbBands(48, 2.4 * scale, 4.2 * scale, 14), glowMaterial(this.u, CLIMB_FS, CLIMB_VS, 0.9, THREE.DoubleSide, { uR0: { value: 2.4 * scale }, uR1: { value: 4.2 * scale }, uH: { value: 14 } }));
             climb.position.y = 7;
-            this.group.add(climb);
+            this.group.add(this.drop(climb, 1));
             for (let i = 0; i < 3; i++) {
-                const w = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 96), new THREE.MeshBasicMaterial({ color: this.u.uCol.value.clone(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }));
+                const w = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 96), new THREE.MeshBasicMaterial({ color: this.u.uCol.value.clone(), opacity: 0, side: THREE.DoubleSide, ...ADD }));
                 this.tint(w.material as THREE.MeshBasicMaterial, i / 3, 1);
                 w.rotation.x = -Math.PI / 2;
                 w.position.y = 0.1;
                 w.userData.off = i / 3;
                 this.waves.push(w);
-                this.group.add(w);
+                this.group.add(this.drop(w, i ? 1 : 2));
             }
         }
         if (a.sig) {
@@ -652,7 +715,11 @@ export class AuraFx {
             this.group.add(this.sig.obj);
         }
         this.group.visible = false;
+        this.setDetail(1);
     }
+
+    /** a layer that goes once the level of detail reaches `from` */
+    private drop<O extends THREE.Object3D>(o: O, from: 1 | 2): O { this.lods.push([o, from]); return o; }
 
     /** a plain material that fades with the aura (and, on a rainbow aura, goes round the colours: tint) */
     private fade<M extends THREE.Material & { color: THREE.Color }>(m: M, hueOff = -1, k = 1): M {
@@ -687,8 +754,18 @@ export class AuraFx {
     /** show or hide the title over the head (it's only for players close by) */
     setTitle(on: boolean): void { if (this.title) this.title.visible = on; }
 
-    /** fewer sparks for one far away */
-    setDetail(k: number): void { this.sparkN = Math.max(4, Math.round(SPARKS[this.aura.tier] * this.opts.detail * k)); }
+    /**
+     * less detail for one far away (k: 1 close, 0.5 and 0.25 further off): fewer sparks, and past a point fewer layers
+     * (`lod`: which layers, if not the ones this much detail draws)
+     */
+    setDetail(k: number, lod?: 0 | 1 | 2): void {
+        const e = this.opts.detail * k;
+        this.sparkN = Math.max(4, Math.round(SPARKS[this.aura.tier] * e));
+        lod ??= e >= LOD_FULL ? 0 : e >= LOD_FAR ? 1 : 2;
+        if (lod === this.lod) return;
+        this.lod = lod;
+        for (const [o, from] of this.lods) o.visible = o.matrixWorldAutoUpdate = lod < from;
+    }
 
     /** done fading out (the layer can let it go) */
     get gone(): boolean { return this.target === 0 && this.shown <= 0.001; }
@@ -696,10 +773,25 @@ export class AuraFx {
     /** the screen's pixels per world unit at one unit away, for the spark sizes */
     setPx(px: number): void { this.u.uPx.value = px; }
 
-    update(t: number, dt: number): void {
+    /**
+     * is any of it in this view? (a box round the player wide enough for wings, sunbursts and the lighthouse's beams,
+     * and up into the sky for one with a beam)
+     */
+    seen(view: THREE.Frustum): boolean {
+        const g = this.group, p = g.parent ? g.parent.localToWorld(seenP.copy(g.position)) : g.position, k = g.scale.y * SCALE[this.aura.tier], w = 18 * k;
+        seenBox.min.set(p.x - w, p.y - 2 * k, p.z - w);
+        seenBox.max.set(p.x + w, p.y + (this.beam ? 330 : 30) * k, p.z + w);
+        return view.intersectsBox(seenBox);
+    }
+
+    /** `draw` false (out of view): it fades as it would, but nothing moves and nothing is drawn */
+    update(t: number, dt: number, draw = true): void {
         this.shown += Math.sign(this.target - this.shown) * Math.min(Math.abs(this.target - this.shown), dt * 2.5);
-        this.group.visible = this.shown > 0.001;
-        if (!this.group.visible) return;
+        const vis = draw && this.shown > 0.001;
+        // (three works out where everything is every frame, hidden or not: a hidden aura is left out of that too)
+        if (vis && !this.group.matrixWorldAutoUpdate) this.group.updateMatrixWorld(true);
+        this.group.visible = this.group.matrixWorldAutoUpdate = vis;
+        if (!vis) return;
         // less motion: the same aura at well under half speed, without its beat
         if (this.calm) t *= 0.4;
         const u = this.u, beat = beatAt(this.rank, t, this.calm);

@@ -82,6 +82,19 @@ describe('every aura', () => {
         }
     });
 
+    it('draws its two-sided light in one pass (three draws a transparent two-sided material twice, and looks its program up again each time)', () => {
+        for (const a of AURAS) {
+            const fx = make(a.id);
+            fx.group.traverse((o) => {
+                const m = (o as THREE.Mesh).material;
+                for (const x of Array.isArray(m) ? m : m ? [m] : []) {
+                    if (x.transparent && x.side === THREE.DoubleSide) expect(x.forceSinglePass, `${a.id}: ${o.name || o.type} ${x.type}`).toBe(true);
+                }
+            });
+            fx.dispose();
+        }
+    });
+
     it('stays light enough to draw: a bounded number of draws, the rarest included', () => {
         for (const a of AURAS) {
             const fx = make(a.id);

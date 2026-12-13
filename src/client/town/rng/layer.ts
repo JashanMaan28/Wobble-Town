@@ -3,7 +3,8 @@
 // what (PublicPlayer.aura, and 'paura' when it changes), so nobody can show an aura they never rolled.
 //
 // Auras cost GPU time, so only the nearest few are drawn in full: the quality setting decides how many and how
-// detailed, and far ones get fewer sparks. Mine is always drawn (unless the camera is inside my head).
+// detailed, and far ones get fewer sparks and layers (AuraFx.setDetail). One out of the camera's view isn't moved or
+// drawn at all. Mine is always drawn (unless the camera is inside my head).
 
 import * as THREE from 'three';
 import { AURA, showsInTown } from '../../../shared/rng/auras';
@@ -30,6 +31,8 @@ interface Slot { fx: AuraFx; old: AuraFx[]; ch: Character }
 export class AuraLayer {
     private slots = new Map<PlayerId | 'me', Slot>();
     private quality: QualityTier = 'high';
+    /** the camera's view as of the last update (the shrine's showcase uses it too) */
+    readonly view = new THREE.Frustum();
 
     constructor(private root: THREE.Object3D, private inGrounds: (x: number, z: number) => boolean) {}
 
@@ -44,6 +47,8 @@ export class AuraLayer {
     update(list: Wearer[], camera: THREE.PerspectiveCamera, px: number, t: number, dt: number): void {
         const B = BUDGET[this.quality];
         const cam = camera.position;
+        camera.updateMatrixWorld();
+        this.view.setFromProjectionMatrix(viewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
         // who could show an aura here, nearest first (mine first of all)
         const want: { w: Wearer; d: number }[] = [];
         for (const w of list) {
@@ -69,8 +74,9 @@ export class AuraLayer {
             if (!keep.has(id)) s.fx.target = 0;
             for (const fx of [s.fx, ...s.old]) {
                 fx.setPx(px);
-                fx.update(t, dt);
                 this.place(fx, s.ch);
+                fx.update(t, dt, fx.seen(this.view));
+                if (!s.ch.av.root.visible) fx.group.visible = false;
             }
             s.old = s.old.filter((o) => { if (o.gone) { o.dispose(); return false; } return true; });
             if (!keep.has(id) && s.fx.gone && !s.old.length) { s.fx.dispose(); this.slots.delete(id); }
@@ -90,7 +96,6 @@ export class AuraLayer {
         fx.group.rotation.y = r.rotation.y;
         // a character drawn bigger or smaller (admin size) takes its aura with it
         fx.group.scale.setScalar(r.scale.y || 1);
-        if (!r.visible) fx.group.visible = false;
     }
 
     /** the screen's pixels per world unit at one unit away (point sizes) */
@@ -103,4 +108,4 @@ export class AuraLayer {
         this.slots.clear();
     }
 }
-const pxV = new THREE.Vector2();
+const pxV = new THREE.Vector2(), viewM = new THREE.Matrix4();

@@ -325,7 +325,7 @@ export function buildTown(c: TownBuildContext, spot: GameSpot): TownLayout {
         // high up (jagged stripes of sea through the shallows), so each is lifted clear and also biased a set number of
         // depth steps toward the camera: that margin is the same at any distance, so they never fight the sea.
         const wash = (color: string, rough: number, lift: number, units: number, order: number, g: THREE.BufferGeometry) => {
-            const m = c.addMesh(new THREE.Mesh(g, plainMat(color, { transparent: true, vertexColors: true, roughness: rough, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetUnits: units })));
+            const m = c.addMesh(new THREE.Mesh(g, plainMat(color, { transparent: true, vertexColors: true, roughness: rough, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, polygonOffset: true, polygonOffsetUnits: units })));
             m.position.y = SEA_Y + lift; m.renderOrder = order; m.receiveShadow = false;
             m.matrixAutoUpdate = false; m.updateMatrix();
             return m;

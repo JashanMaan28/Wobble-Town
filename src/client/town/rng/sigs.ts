@@ -10,7 +10,7 @@
 
 import * as THREE from 'three';
 import type { Aura, Sig } from '../../../shared/rng/auras';
-import { Backs, FLIP_FS, FLIP_VS, HUE_GLSL, SAFE_GLSL, auraHooks, flipUniforms, glowMaterial, glowSprite, wingSee, type AuraUniforms } from './fx';
+import { ADD, Backs, FLIP_FS, FLIP_VS, HUE_GLSL, SAFE_GLSL, auraHooks, flipUniforms, glowMaterial, glowSprite, wingSee, type AuraUniforms } from './fx';
 import { dropFlipSprite, emblemTexture, flipSprite, flipTexture, glowTexture, paintTexture, setFlipFrame, sparkTexture, wingTexture, type Emblem, type Flip } from './textures';
 
 export interface SigFx {
@@ -53,7 +53,7 @@ class Kit {
         return m;
     }
     basic(col: THREE.Color, opacity = 1, map: THREE.Texture | null = null, hueOff = -1): THREE.MeshBasicMaterial {
-        return this.fade(new THREE.MeshBasicMaterial({ color: col.clone(), map, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }), hueOff);
+        return this.fade(new THREE.MeshBasicMaterial({ color: col.clone(), map, opacity, side: THREE.DoubleSide, ...ADD }), hueOff);
     }
     sprite(map: THREE.Texture, col: THREE.Color, scale: number, opacity = 1, hueOff = -1): THREE.Sprite {
         const s = new THREE.Sprite(this.fade(glowSprite(map, col.clone(), opacity), hueOff));
@@ -91,7 +91,7 @@ attribute vec4 seed; varying vec3 vC; varying float vA; const float TAU = 6.2831
 ${FLIP_VS}
 void main(){ vec3 p = position; float sz = 1.0; vA = 1.0; vC = mix(uCol, uCol2, seed.y); float fr = -1.0;
 ${body}
-vFrame = flipFrame(fr, seed.z);
+setFlip(flipFrame(fr, seed.z));
 if (uRain > 0.5) vC = hue(fract(seed.y + uT * 0.12)) * uBright;
 vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; float camD = -mv.z; vA *= smoothstep(0.8, 3.0, camD);
 gl_PointSize = min(uSize * sz * uPx / max(0.5, camD), 0.12 * uPx); }`,
@@ -340,22 +340,30 @@ if (ph < 0.2) {
 }`, sparkTexture('spark'), 1.1));
     },
     serpent(k) {
-        // a sea serpent of light, swimming round the player and diving through the ground
-        const n = Math.round(22 + 10 * k.detail), geo = new THREE.SphereGeometry(1, 12, 8), segs: THREE.Mesh[] = [];
-        for (let i = 0; i < n; i++) {
-            const m = new THREE.Mesh(geo, k.basic(k.c1.clone().lerp(k.c2, i / n), 0.5));
-            m.scale.setScalar(0.85 * (1 - i / n * 0.75));
-            segs.push(k.add(m));
-        }
-        segs[0]!.scale.set(0.95, 0.75, 1.25);
+        // a sea serpent of light, swimming round the player and diving through the ground (its body one draw: a sphere
+        // a segment, shading from the first colour at the head to the second at the tail)
+        const n = Math.round(22 + 10 * k.detail);
+        const body = k.add(new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), k.basic(new THREE.Color(1, 1, 1), 0.5), n));
+        body.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        for (let i = 0; i < n; i++) body.setColorAt(i, new THREE.Color().copy(k.c1).lerp(k.c2, i / n));
+        // (it swims anywhere within a few metres of the player)
+        body.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 3.2, 0), 9);
+        const seg = new THREE.Object3D();
         const fin = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.2, 4), k.basic(k.c2, 0.7));
         const eyes = [k.add(k.sprite(glowTexture(), k.c2.clone().multiplyScalar(1.5), 0.9)), k.add(k.sprite(glowTexture(), k.c2.clone().multiplyScalar(1.5), 0.9)), k.add(fin)];
         const p = new THREE.Vector3(), q = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3(), fwd = new THREE.Vector3(0, 0, 1), dir = new THREE.Vector3();
         const at = (s: number, out: THREE.Vector3) => out.set(Math.cos(s) * 5, 3.2 + Math.sin(s * 2.5) * 3.4, Math.sin(s) * 5);
         k.tick((t) => {
-            segs.forEach((m, i) => at(t * 0.9 - i * 0.12, m.position));
             at(t * 0.9 + 0.08, p); at(t * 0.9, q);
-            segs[0]!.quaternion.setFromUnitVectors(fwd, dir.copy(p).sub(q).normalize());
+            for (let i = 0; i < n; i++) {
+                at(t * 0.9 - i * 0.12, seg.position);
+                // the head is longer than it is tall, and faces the way it swims
+                if (i === 0) { seg.scale.set(0.95, 0.75, 1.25); seg.quaternion.setFromUnitVectors(fwd, dir.copy(p).sub(q).normalize()); }
+                else { seg.scale.setScalar(0.85 * (1 - i / n * 0.75)); seg.quaternion.identity(); }
+                seg.updateMatrix();
+                body.setMatrixAt(i, seg.matrix);
+            }
+            body.instanceMatrix.needsUpdate = true;
             side.copy(q).sub(p).cross(up).normalize().multiplyScalar(0.4);
             eyes[0]!.position.copy(p).add(side).y += 0.3; eyes[1]!.position.copy(p).sub(side).y += 0.3;
             at(t * 0.9 - 0.36, fin.position); fin.position.y += 0.9;
@@ -446,21 +454,30 @@ p = vec3(0.0, 10.0, 0.0) + d * ph * (3.0 + seed.w * 4.0) - vec3(0.0, ph * ph * 6
     },
     flower(k) {
         // a huge flower opening and closing under the player's feet, pollen drifting up from it
+        // (each ring of petals is one draw: the petals turn round it, and all of them open together)
         const rings: [number, number, number, THREE.Color][] = [[12, 4.2, 1.6, k.c1], [8, 2.8, 1.2, k.c2]];
-        const petals: [THREE.Mesh, number][] = [];
-        rings.forEach(([n, len, w, col], ri) => {
-            const geo = new THREE.ShapeGeometry(petalShape(len, w));
-            for (let i = 0; i < n; i++) {
-                const piv = k.add(new THREE.Group(), 0, 0.15 + ri * 0.1, 0);
-                piv.rotation.y = i / n * Math.PI * 2 + ri * 0.3;
-                const m = new THREE.Mesh(geo, k.basic(col, 0.55));
-                piv.add(m);
-                petals.push([m, ri]);
-            }
+        const petals = rings.map(([n, len, w, col], ri) => {
+            const m = k.add(new THREE.InstancedMesh(new THREE.ShapeGeometry(petalShape(len, w)), k.basic(col, 0.55), n), 0, 0.15 + ri * 0.1, 0);
+            m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), len + 0.5);
+            return m;
         });
+        const petal = new THREE.Object3D(), turn = new THREE.Quaternion(), open = new THREE.Quaternion(), yAxis = new THREE.Vector3(0, 1, 0), xAxis = new THREE.Vector3(1, 0, 0);
         k.add(k.sprite(glowTexture(), k.c2, 5, 0.8), 0, 0.6, 0);
         k.add(k.points(60, `float ph = fract(uT * 0.12 + seed.x); float a = seed.z * TAU + ph * 2.0; float r = 1.6 + seed.w * 2.6; p = vec3(cos(a) * r, 0.5 + ph * 9.0, sin(a) * r); vA = sin(ph * 3.14159) * 0.9; sz = 0.4 + seed.y * 0.3;`, sparkTexture('dot'), 0.6));
-        k.tick((t) => { const o = 0.5 + 0.5 * Math.sin(t * 0.7); for (const [m, ri] of petals) m.rotation.x = -Math.PI / 2 + (0.25 + o * 0.55) * (ri ? 1.6 : 1); });
+        k.tick((t) => {
+            const o = 0.5 + 0.5 * Math.sin(t * 0.7);
+            petals.forEach((m, ri) => {
+                const n = m.count;
+                open.setFromAxisAngle(xAxis, -Math.PI / 2 + (0.25 + o * 0.55) * (ri ? 1.6 : 1));
+                for (let i = 0; i < n; i++) {
+                    petal.quaternion.multiplyQuaternions(turn.setFromAxisAngle(yAxis, i / n * Math.PI * 2 + ri * 0.3), open);
+                    petal.updateMatrix();
+                    m.setMatrixAt(i, petal.matrix);
+                }
+                m.instanceMatrix.needsUpdate = true;
+            });
+        });
     },
     galaxy(k) {
         // a spiral galaxy turning round the player, its bright core behind them
