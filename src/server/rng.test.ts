@@ -339,12 +339,16 @@ describe('admin accounts (ADMIN_USERS)', () => {
         const w = freshWorld();
         const boss = await account('TestBoss');
         const plain = await account();
+        // an admin account whose username is still waiting for review is admin all the same
+        const fresh = await account('someone_else', true);
         const [b] = await Client.join(w, { tok: boss.tok });
         expect(await b.next('admin')).toMatchObject({ ok: true, auto: true });
         b.send({ t: 'a', a: 'rng', k: 'luck', n: 10 });
         expect((await b.next('admin', (m) => !!m.note)).note).toBe('Luck ×10 on your rolls');
         const [p] = await Client.join(w, { tok: plain.tok });
         await p.none('admin', 300);
-        b.close(); p.close();
+        const [f] = await Client.join(w, { tok: fresh.tok });
+        expect(await f.next('admin')).toMatchObject({ ok: true, auto: true });
+        b.close(); p.close(); f.close();
     });
 });
