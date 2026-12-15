@@ -16,7 +16,30 @@ export interface RngView {
     nx: BiomeId;
     /** the server clock when this was sent */
     now: number;
+    /** my admin cheats, when any are on (only an admin's connection ever gets this) */
+    cheat?: RngCheat;
 }
+
+/**
+ * An admin's Wobble RNG cheats (Powers tab). The World keeps them for that one connection, so they end when the
+ * admin logs out or leaves. Rolls made with any cheat on aren't told to the town unless `loud` is on.
+ */
+export interface RngCheat {
+    /** every roll's luck is multiplied by this (1 = off) */
+    luck: number;
+    /** rolls bank every FAST_ROLL_MS instead of every couple of seconds */
+    fast: boolean;
+    /** the next roll lands on this aura ('' = off), then it switches itself off */
+    rig: string;
+    /** tell the town about cheated rolls, like anyone's rare roll */
+    loud: boolean;
+}
+
+export const NO_CHEAT: RngCheat = { luck: 1, fast: false, rig: '', loud: false };
+/** an admin's luck cheat goes no higher than this */
+export const MAX_CHEAT_LUCK = 1_000_000_000;
+/** with the fast cheat on, a roll banks this often */
+export const FAST_ROLL_MS = 250;
 
 /**
  * Rolls are earned by time, on the server's clock: one per roll time (boosts.ts rollMs), banked up to ROLL_BANK.

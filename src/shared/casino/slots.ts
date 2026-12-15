@@ -69,6 +69,38 @@ export function spin(bet: number, rng: Rng): Spin {
     return { stops, line, win, pay: payOf(bet, win.mult) };
 }
 
+/** what an admin can rig the next spins to: three of a symbol on the line, or a spin that pays nothing */
+export const SLOT_RIGS = [...SYMBOLS, 'lose'] as const;
+export type SlotRig = (typeof SLOT_RIGS)[number];
+export const isSlotRig = (v: unknown): v is SlotRig => typeof v === 'string' && (SLOT_RIGS as readonly string[]).includes(v);
+
+/** a spin that comes out as `want` (the server's admin rig): the reels still stop at real places on the strip */
+export function rigSpin(bet: number, want: SlotRig, rng: Rng): Spin {
+    let stops: number[];
+    if (want === 'lose') {
+        stops = [];
+        for (let k = 0; k < 200; k++) {
+            const s = Array.from({ length: REELS }, () => Math.floor(rng() * STRIP_LEN));
+            if (!lineWin(s.map((x) => symAt(x, 0))).mult) { stops = s; break; }
+        }
+        if (!stops.length) stops = LOSE_STOPS;
+    } else {
+        const at = STRIP.flatMap((s, i) => (s === want ? [i] : []));
+        stops = Array.from({ length: REELS }, () => at[Math.floor(rng() * at.length)]!);
+    }
+    const line = stops.map((s) => symAt(s, 0));
+    const win = lineWin(line);
+    return { stops, line, win, pay: payOf(bet, win.mult) };
+}
+
+/** a losing spin, for when random tries all win (they practically never do) */
+const LOSE_STOPS: number[] = (() => {
+    for (let a = 0; a < STRIP_LEN; a++) for (let b = 0; b < STRIP_LEN; b++) for (let c = 0; c < STRIP_LEN; c++) {
+        if (!lineWin([STRIP[a]!, STRIP[b]!, STRIP[c]!]).mult) return [a, b, c];
+    }
+    return [0, 0, 0];
+})();
+
 /** the exact long-run payback (1 = all of it back), over every combination of stops */
 export function rtp(): number {
     let sum = 0;

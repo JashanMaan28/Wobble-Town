@@ -9,13 +9,16 @@
 // reports a stack. If the World lost the table (a restart), the next `cz` with settle pays back the `last` it kept.
 
 import { BOARD_WINS, CENTS_PER_WOBUX, MAX_CREDITS, MAX_EXCHANGE, PLINKO_BATCH, TABLE_DAY_CAP, casinoDay, isTableGame, tablePayback, type BoardGame, type CasinoBoard, type CasinoView, type TableGame } from '../shared/casino/bank';
-import { drop, PLINKO_MAX, RISKS, type Risk } from '../shared/casino/plinko';
-import { SLOT_MAX, spin } from '../shared/casino/slots';
+import { drop, isPlinkoBin, PLINKO_MAX, rigDrop, RISKS, type Risk } from '../shared/casino/plinko';
+import { isSlotRig, rigSpin, SLOT_MAX, spin } from '../shared/casino/slots';
 import { count, has, layout as mineLayout, MINES_MAX, payOf as minesPayOf, TILES, validMines, type MinesEnd, type MinesRound } from '../shared/casino/mines';
 import { wobuxOf } from './community';
 import { NAME_SHOWN } from './names';
 
 export const CASINO_SCHEMA = [
+    // an admin's rig on an account's next slot spins or Plinko balls (g 'slots' | 'plinko'): val is the outcome
+    // (slots: a symbol for three of a kind, or 'lose'; Plinko: the bin), n how many spins or balls it has left
+    `CREATE TABLE IF NOT EXISTS casino_rig (lu TEXT NOT NULL, g TEXT NOT NULL, val TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (lu, g)) WITHOUT ROWID`,
     // one row per account that has been to the casino. tbl: the table holding the credits (esc: what was sat down
     // with; last: the newest stack reported; tat: when I sat, so a settle can't happen twice). day/won: table
     // winnings paid out today (UTC), for the daily cap.
@@ -147,15 +150,51 @@ export async function exchange(db: D1Database, lu: string, dir: unknown, nIn: un
     return { v: await casinoView(db, lu) };
 }
 
+// ---------- an admin's rigs on the machines ----------
+export type MachineGame = 'slots' | 'plinko';
+export const isMachineGame = (g: unknown): g is MachineGame => g === 'slots' || g === 'plinko';
+/** the most spins or balls one rig covers */
+export const MAX_RIG_N = 1000;
+
+/** an admin rigs an account's next `n` slot spins or Plinko balls to come out as `val` (n 0 takes the rig away) */
+export async function setRig(db: D1Database, lu: string, g: MachineGame, val: string, n: number): Promise<void> {
+    if (n <= 0) { await db.prepare('DELETE FROM casino_rig WHERE lu = ? AND g = ?').bind(lu, g).run(); return; }
+    await db.prepare('INSERT INTO casino_rig (lu, g, val, n) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (lu, g) DO UPDATE SET val = ?3, n = ?4')
+        .bind(lu, g, val, Math.min(MAX_RIG_N, n)).run();
+}
+
+/** an account's rig on a machine, if any is left: { val, n } */
+export async function rigOf(db: D1Database, lu: string, g: MachineGame): Promise<{ val: string; n: number } | null> {
+    const r = await db.prepare('SELECT val, n FROM casino_rig WHERE lu = ? AND g = ? AND n > 0').bind(lu, g).first<{ val: string; n: number }>();
+    return r ?? null;
+}
+
+/** use up to `want` of an account's rig on a machine. Returns the outcome and how many it covers (null: no rig) */
+async function takeRig(db: D1Database, lu: string, g: MachineGame, want: number): Promise<{ val: string; n: number } | null> {
+    const r = await rigOf(db, lu, g);
+    if (!r) return null;
+    const n = Math.min(r.n, want);
+    // guarded, so two requests at once can't both use the last one
+    const res = await db.prepare('UPDATE casino_rig SET n = n - ?4 WHERE lu = ?1 AND g = ?2 AND val = ?3 AND n >= ?4').bind(lu, g, r.val, n).run();
+    return res.meta.changes ? { val: r.val, n } : null;
+}
+
+/** the play didn't happen (not enough credits): the rig it took goes back */
+function giveBackRig(db: D1Database, lu: string, g: MachineGame, val: string, n: number): Promise<unknown> {
+    return db.prepare('UPDATE casino_rig SET n = n + ?4 WHERE lu = ?1 AND g = ?2 AND val = ?3').bind(lu, g, val, n).run().catch(() => undefined);
+}
+
 /** one spin of slot machine `m` */
 export async function slotSpin(db: D1Database, lu: string, mIn: unknown, betIn: unknown): Promise<Out<{ stops: number[]; pay: number; v: CasinoView }>> {
     const bet = wholeInt(betIn, 1, SLOT_MAX), m = wholeInt(mIn, 0, 999);
     if (bet === null || m === null) return { e: 'Bad bet' };
-    const s = spin(bet, cryptoRng);
+    const rig = await takeRig(db, lu, 'slots', 1);
+    const s = rig && isSlotRig(rig.val) ? rigSpin(bet, rig.val, cryptoRng) : spin(bet, cryptoRng);
     const res = await db.prepare('UPDATE casino SET credits = MIN(?4, credits - ?2 + ?3) WHERE lu = ?1 AND credits >= ?2 AND tbl IS NULL')
         .bind(lu, bet, s.pay, MAX_CREDITS).run();
-    if (!res.meta.changes) return { e: 'Not enough credits' };
-    await onBoard(db, lu, 'slots', s.pay - bet);
+    if (!res.meta.changes) { if (rig) await giveBackRig(db, lu, 'slots', rig.val, rig.n); return { e: 'Not enough credits' }; }
+    // a rigged spin stays off the leaderboard
+    if (!rig) await onBoard(db, lu, 'slots', s.pay - bet);
     return { stops: s.stops, pay: s.pay, v: await casinoView(db, lu) };
 }
 
@@ -164,12 +203,16 @@ export async function plinkoDrop(db: D1Database, lu: string, riskIn: unknown, be
     const bet = wholeInt(betIn, 1, PLINKO_MAX), n = wholeInt(nIn, 1, PLINKO_BATCH);
     const risk = RISKS.includes(riskIn as Risk) ? riskIn as Risk : null;
     if (bet === null || n === null || !risk) return { e: 'Bad bet' };
-    const drops = Array.from({ length: n }, () => drop(bet, risk, cryptoRng)).map((d) => ({ path: d.path, bin: d.bin, pay: d.pay }));
+    // an admin's rig lands the first balls it covers in its bin
+    const rig = await takeRig(db, lu, 'plinko', n);
+    const bin = rig ? Number(rig.val) : NaN, rigged = rig && isPlinkoBin(bin) ? rig.n : 0;
+    const drops = Array.from({ length: n }, (_, i) => (i < rigged ? rigDrop(bet, risk, bin, cryptoRng) : drop(bet, risk, cryptoRng))).map((d) => ({ path: d.path, bin: d.bin, pay: d.pay }));
     const pay = drops.reduce((a, d) => a + d.pay, 0);
     const res = await db.prepare('UPDATE casino SET credits = MIN(?4, credits - ?2 + ?3) WHERE lu = ?1 AND credits >= ?2 AND tbl IS NULL')
         .bind(lu, bet * n, pay, MAX_CREDITS).run();
-    if (!res.meta.changes) return { e: 'Not enough credits' };
-    await onBoard(db, lu, 'plinko', pay - bet * n);
+    if (!res.meta.changes) { if (rig) await giveBackRig(db, lu, 'plinko', rig.val, rig.n); return { e: 'Not enough credits' }; }
+    // rigged balls stay off the leaderboard
+    if (!rig) await onBoard(db, lu, 'plinko', pay - bet * n);
     return { drops, v: await casinoView(db, lu) };
 }
 

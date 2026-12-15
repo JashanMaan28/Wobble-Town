@@ -22,14 +22,21 @@
 //              the World's storage.
 //
 // The World calls msg() for a player's 'rng' message, auraOf() when an account connects, left() when one goes,
-// gone() when a connection goes, renaming() around an admin rename, and setBiome() for the admin power.
+// gone() when a connection goes, renaming() around an admin rename, setBiome() for the admin power, and cheat()
+// for the admin's Wobble RNG cheats (uncheat() when an admin logs out).
+//
+//   cheats     only for a connection logged in as admin (the World checks, and RngWho.admin says so again here).
+//              Luck, fast rolls and a rigged next roll belong to that one connection, in memory; rolls made with any
+//              of them on aren't told to the town unless the admin turns `loud` on. The gifts (auras, potions,
+//              charms, drops, a reset) change an account's saved state like any roll does, and can go to any
+//              account by username; whoever is online on it sees the change at once.
 
-import { ANNOUNCE_TIER, AURA, isAura, tierRank, type BiomeId } from '../shared/rng/auras';
+import { ANNOUNCE_TIER, AURA, AURAS, isAura, tierRank, type BiomeId } from '../shared/rng/auras';
 import { BIOMES, isBiome, pickBiome, slotEnd, biomeSlot, BIOME_MS } from '../shared/rng/biomes';
-import { AWAY_ROLL_MS, MAX_BUY, MAX_POTIONS, POTIONS, boostsOf, isPotion, rollMs, type PotionId } from '../shared/rng/boosts';
-import { rollDrop } from '../shared/rng/drops';
-import { craft, drink, equip, fixState, newState, rollOnce, tidy, type RngState, type RollResult } from '../shared/rng/roll';
-import { ROLL_BANK, type RngView } from '../shared/rng/view';
+import { AWAY_ROLL_MS, MAX_BUY, MAX_POTIONS, POTIONS, POTION_IDS, boostsOf, isPotion, rollMs, type PotionId } from '../shared/rng/boosts';
+import { DROPS, rollDrop } from '../shared/rng/drops';
+import { craft, drink, equip, fixState, grantAura, grantCharms, grantPotions, newState, rollOnce, tidy, type RngState, type RollResult } from '../shared/rng/roll';
+import { FAST_ROLL_MS, MAX_CHEAT_LUCK, NO_CHEAT, ROLL_BANK, type RngCheat, type RngView } from '../shared/rng/view';
 import type { PlayerId, S2C } from '../shared/protocol';
 import { wobuxOf } from './community';
 import { ownedOf } from './shop';
@@ -78,6 +85,8 @@ export interface RngWho {
     afk: boolean;
     /** an admin who vanished: nobody hears about their rolls */
     hid: boolean;
+    /** logged in as admin: the only connections whose cheats count */
+    admin?: boolean;
 }
 
 /** what the World does for Wobble RNG */
@@ -91,6 +100,13 @@ export interface RngWorld {
     wear(who: RngWho, a: string): void;
     /** a guest's state changed: keep it on their connection */
     keepGuest(id: PlayerId): void;
+    /** every connection online on this account (or the one guest connection); absent: just who.id */
+    connsOf?(who: RngWho): PlayerId[];
+}
+
+/** what an admin's 'rng' action asks for (World's adminAct passes the message on) */
+export interface RngCheatAsk {
+    k?: unknown; n?: unknown; id?: unknown; on?: unknown;
 }
 
 interface Entry {
@@ -132,6 +148,8 @@ export class RngServer {
     private timer: ReturnType<typeof setTimeout> | null = null;
     /** when each account (or guest) last put an aura on */
     private eqAt = new Map<string, number>();
+    /** admins' cheats, per connection (only while they're on) */
+    private cheats = new Map<PlayerId, RngCheat>();
     /** where the randomness comes from (the tests swap it) */
     rand: () => number = cryptoRng;
 
@@ -298,7 +316,14 @@ export class RngServer {
     gone(id: PlayerId): void {
         this.banks.delete('g:' + id);
         this.awaySince.delete(id);
+        this.cheats.delete(id);
     }
+
+    /** an admin logged out: their cheats end */
+    uncheat(id: PlayerId): void { this.cheats.delete(id); }
+
+    /** this connection's cheats, if it's an admin's and any are on */
+    private cheatOf(who: RngWho): RngCheat | null { return who.admin ? this.cheats.get(who.id) ?? null : null; }
 
     /**
      * An admin is renaming an account: its rolling stops and is written under the old name (the rename moves the
@@ -314,7 +339,109 @@ export class RngServer {
     }
 
     private view(who: RngWho, s: RngState, b: Biome, now: number): RngView {
-        return { s, guest: !who.lu, biome: b.id, until: b.until, nx: b.nx, now };
+        const c = this.cheats.get(who.id);
+        return { s, guest: !who.lu, biome: b.id, until: b.until, nx: b.nx, now, ...(c ? { cheat: { ...c } } : {}) };
+    }
+
+    // ---------- admin cheats ----------
+    /**
+     * An admin's Wobble RNG cheat. `me` is the admin's connection; `to` the player whose rolling the gifts change
+     * (the admin themselves, or an account picked by username). Returns the line for the admin panel.
+     *   luck n · fast on · rig id · loud on    my own cheats, for this connection
+     *   aura id n · auras                       n of one aura, or one of every aura I haven't found
+     *   potions id n · charms · drops           potions in the bag (id 'all': every kind), every charm, every RNG drop
+     *   reset                                   rolling starts again from nothing (owned drops stay)
+     */
+    async cheat(me: RngWho, to: RngWho, m: RngCheatAsk, now: number): Promise<string> {
+        if (!me.admin) return 'Admins only';
+        const k = typeof m.k === 'string' ? m.k : '';
+        // ---- my own cheats ----
+        if (k === 'luck' || k === 'fast' || k === 'rig' || k === 'loud' || k === 'off') {
+            const c: RngCheat = { ...(this.cheats.get(me.id) ?? NO_CHEAT) };
+            let note: string;
+            if (k === 'luck') {
+                const n = typeof m.n === 'number' && Number.isFinite(m.n) ? Math.max(1, Math.min(MAX_CHEAT_LUCK, m.n)) : 1;
+                c.luck = n; note = n === 1 ? 'Luck back to normal' : `Luck ×${n.toLocaleString('en-US')} on your rolls`;
+            } else if (k === 'fast') {
+                c.fast = !!m.on; note = c.fast ? 'Fast rolls on' : 'Fast rolls off';
+            } else if (k === 'rig') {
+                const id = typeof m.id === 'string' && isAura(m.id) ? m.id : '';
+                c.rig = id; note = id ? `Your next roll lands on ${AURA.get(id)!.name}` : 'Rigged roll off';
+            } else if (k === 'loud') {
+                c.loud = !!m.on; note = c.loud ? 'The town hears about your cheated rolls' : 'Your cheated rolls stay quiet';
+            } else {
+                Object.assign(c, NO_CHEAT); note = 'Wobble RNG cheats off';
+            }
+            if (c.luck === 1 && !c.fast && !c.rig && !c.loud) this.cheats.delete(me.id); else this.cheats.set(me.id, c);
+            // fast rolls: the bank fills now, so the first roll doesn't wait for the old pace
+            if (k === 'fast' && c.fast) this.banks.set(me.lu || 'g:' + me.id, { tok: ROLL_BANK, t: now });
+            const [{ s }, b] = await Promise.all([this.stateOf(me, now), this.biomeNow(now)]);
+            this.w.send(me.id, { t: 'rng', v: this.view(me, s, b, now) });
+            return note;
+        }
+        // ---- gifts: they change `to`'s saved rolling ----
+        if (to.lu && this.blocked.has(to.lu)) return 'That account is being renamed · try again';
+        const [{ s, e }, b] = await Promise.all([this.stateOf(to, now), this.biomeNow(now)]);
+        const whose = to.id === me.id ? 'you' : to.name;
+        let note: string, tell: string, od = false;
+        switch (k) {
+            case 'aura': {
+                const id = typeof m.id === 'string' && isAura(m.id) ? m.id : '';
+                const n = int(m.n, 1, 1_000_000) ?? 1;
+                if (!id || !grantAura(s, id, n)) return 'There\'s no such aura';
+                const name = AURA.get(id)!.name;
+                note = `Gave ${whose} ${n === 1 ? '' : n.toLocaleString('en-US') + ' × '}${name}`; tell = `An admin gave you ${name}!`;
+                break;
+            }
+            case 'auras': {
+                let got = 0;
+                for (const a of AURAS) if (!(s.a[a.id] ?? 0) && grantAura(s, a.id, 1)) got++;
+                note = got ? `Gave ${whose} ${got} aura${got === 1 ? '' : 's'}: the whole index` : `${whose === 'you' ? 'You have' : whose + ' has'} every aura already`;
+                tell = 'An admin filled in your aura index!';
+                break;
+            }
+            case 'potions': {
+                if (!to.lu && to.id !== me.id) return 'Guests can\'t keep potions';
+                const n = int(m.n, 1, MAX_POTIONS) ?? 10;
+                const ids: PotionId[] = m.id === 'all' ? POTION_IDS : isPotion(m.id) ? [m.id] : [];
+                if (!ids.length) return 'There\'s no such potion';
+                let put = 0;
+                for (const id of ids) put += grantPotions(s, id, n);
+                note = put ? `Gave ${whose} ${put} potion${put === 1 ? '' : 's'}` : `The bag is full (${MAX_POTIONS} of each at most)`;
+                tell = 'An admin filled your potion bag!';
+                break;
+            }
+            case 'charms':
+                grantCharms(s);
+                note = `Gave ${whose} every charm`; tell = 'An admin made you every charm!';
+                break;
+            case 'drops': {
+                if (!to.lu || !e) return 'Drops are for accounts (guests own nothing)';
+                const ids = DROPS.map((d) => d.id);
+                const rs = await this.w.db.batch(ids.map((id) => this.w.db.prepare('INSERT OR IGNORE INTO owned (lu, item, at) VALUES (?, ?, ?)').bind(to.lu, id, now)));
+                const got = rs.reduce((n, r) => n + (r.meta.changes ? 1 : 0), 0);
+                for (const id of ids) e.owned.add(id);
+                note = got ? `Gave ${whose} ${got} RNG drop${got === 1 ? '' : 's'} (they're in the Locker)` : `${whose === 'you' ? 'You own' : whose + ' owns'} every RNG drop already`;
+                tell = 'An admin gave you every Wobble RNG drop! They\'re in your Locker';
+                od = true;
+                break;
+            }
+            case 'reset': {
+                const had = s.eq;
+                Object.assign(s, newState());
+                if (had) this.w.wear(to, '');
+                note = `Wobble RNG reset for ${whose}`; tell = 'An admin reset your Wobble RNG';
+                break;
+            }
+            default: return 'Unknown cheat';
+        }
+        if (e) this.touch(e, to.lu, true); else this.w.keepGuest(to.id);
+        const ids = to.lu ? this.w.connsOf?.(to) ?? [to.id] : [to.id];
+        for (const id of ids) {
+            if (!id) continue;
+            this.w.send(id, { t: 'rng', v: this.view({ ...to, id }, s, b, now), ...(id !== me.id ? { note: tell } : {}), ...(od ? { od: true as const } : {}) });
+        }
+        return note;
     }
 
     // ---------- messages ----------
@@ -359,7 +486,9 @@ export class RngServer {
         const key = who.lu || 'g:' + who.id;
         if (this.banks.size > 1000) this.prune(now);
         const bank = this.banks.get(key) ?? { tok: 1, t: now };
-        bank.tok = Math.min(ROLL_BANK, bank.tok + Math.max(0, now - bank.t) / rollMs(boostsOf(s.fx, s.ch, now).speed));
+        const cheat = this.cheatOf(who);
+        const ms = cheat?.fast ? FAST_ROLL_MS : rollMs(boostsOf(s.fx, s.ch, now).speed);
+        bank.tok = Math.min(ROLL_BANK, bank.tok + Math.max(0, now - bank.t) / ms);
         bank.t = now;
         const k = Math.min(n, Math.floor(bank.tok + SLACK));
         this.banks.set(key, bank);
@@ -371,7 +500,9 @@ export class RngServer {
         const out: RollResult[] = [];
         let big = false;
         for (let i = 0; i < k; i++) {
-            const r = rollOnce(s, b.id, now, rand, drop);
+            // a rigged roll is used up by the first roll it lands on
+            const force = i === 0 && cheat?.rig ? cheat.rig : '';
+            const r = rollOnce(s, b.id, now, rand, drop, cheat ? { luck: cheat.luck, force } : undefined);
             if (r.drop) { owned!.add(r.drop); e!.pd.push(r.drop); }
             if (tierRank(AURA.get(r.a)!.tier) >= tierRank(ANNOUNCE_TIER) || r.gift) big = true;
             out.push(r);
@@ -388,7 +519,12 @@ export class RngServer {
             }
         } else if (e) this.touch(e, who.lu, big);
         else this.w.keepGuest(who.id);
-        if (!who.hid) for (const r of out) {
+        if (cheat?.rig) {
+            cheat.rig = '';
+            if (cheat.luck === 1 && !cheat.fast && !cheat.loud) this.cheats.delete(who.id);
+        }
+        // cheated rolls stay off the town's feed, unless the admin wants them heard
+        if (!who.hid && (!cheat || cheat.loud)) for (const r of out) {
             if (tierRank(AURA.get(r.a)!.tier) < tierRank(ANNOUNCE_TIER) && !r.drop) continue;
             this.w.broadcast({ t: 'rngfx', id: who.id, name: who.name, a: r.a, luck: Math.round(r.luck * 100) / 100, ...(r.star ? { star: true as const } : {}), ...(r.drop ? { drop: r.drop } : {}) }, who.id);
         }

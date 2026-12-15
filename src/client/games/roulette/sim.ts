@@ -106,6 +106,8 @@ export class RouletteTable {
     s: RoulettePub;
     /** something changed since the last publish */
     dirty = true;
+    /** an admin picked the next spin's number (null = the wheel decides): used up by that spin */
+    rigN: number | null = null;
 
     constructor(max: number = DEFAULT_MAX, private rnd: () => number = Math.random) {
         this.s = {
@@ -269,6 +271,8 @@ export class RouletteTable {
     /** no more bets: push the wheel, pick the number, throw the ball */
     spin(now: number, n?: number): void {
         const s = this.s;
+        if (n === undefined && this.rigN !== null) n = this.rigN;
+        this.rigN = null;
         const win = n !== undefined && isNumber(n) ? n : Math.min(36, Math.floor(this.rnd() * 37));
         s.wh = { a: wheelAt(s.wh, now), t: now, e: 1.4 + this.rnd() * 1.2 };
         s.sp = makeSpin(win, s.wh, this.rnd);

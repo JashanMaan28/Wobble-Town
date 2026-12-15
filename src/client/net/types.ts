@@ -54,7 +54,7 @@ export interface NetEvents {
     teleport: (x: number, y: number, z: number, by: string) => void;
     /** an admin power acting on me (frozen, launched, the clock, a world event, fireworks...) */
     adminFx: (fx: AdminFx) => void;
-    admin: (m: { ok: boolean; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard; names?: NameWaiting[] }) => void;
+    admin: (m: { ok: boolean; auto?: true; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard; names?: NameWaiting[] }) => void;
     account: (acct: AccountView | null) => void;
     /** today's challenges moved (a stats report, or I asked); `got`: what finishing some just paid */
     daily: (d: DailyView, got: Payout | null) => void;

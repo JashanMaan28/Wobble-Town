@@ -195,6 +195,28 @@ export function startHand(T: Table, rng: Rng): boolean {
     return true;
 }
 
+/** the cards an admin's rig deals (cards.ts numbering): A♠ K♠ in the hand, Q♠ J♠ 10♠ on the flop */
+export const RIG_HOLE: readonly Card[] = [12, 11];
+export const RIG_FLOP: readonly Card[] = [10, 9, 8];
+
+/**
+ * An admin's rig, right after startHand: seat s holds A♠ K♠ and the flop comes Q♠ J♠ 10♠, a royal flush nobody can
+ * beat or tie. Anyone else who was dealt one of those cards gets another from the deck. false = s isn't in the hand.
+ */
+export function rigWinner(T: Table, s: number): boolean {
+    const p = T.seats[s];
+    if (!p?.dealt || T.ph !== 'bet' || T.st !== 0) return false;
+    const five = new Set<Card>([...RIG_HOLE, ...RIG_FLOP]);
+    T.deck.push(...p.hole);
+    T.deck = T.deck.filter((c) => !five.has(c));
+    for (const q of T.seats) if (q && q !== p) q.hole = q.hole.map((c) => (five.has(c) ? T.deck.shift()! : c));
+    p.hole = [...RIG_HOLE];
+    // the deck is dealt from the end: the burn card, then the flop
+    const burn = T.deck.pop()!;
+    T.deck.push(...[...RIG_FLOP].reverse(), burn);
+    return true;
+}
+
 function post(T: Table, s: number, a: number, big: boolean): void {
     const p = T.seats[s]!, put = Math.min(a, p.stack);
     p.stack -= put; p.bet += put; p.in += put;

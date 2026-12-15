@@ -1,11 +1,11 @@
 // Wobble Blackjack's dealer (casinokit/host.ts): the Table (rules.ts), its bots, and the seating, as the server
 // (online) or this browser (alone) runs it.
 
-import { isNum, MAX_STACK, type HostEnv, type Msg, type SeatMoney, type TableHost } from '../casinokit/host';
+import { isNum, MAX_STACK, type HostEnv, type Msg, type RigResult, type SeatMoney, type TableHost } from '../casinokit/host';
 import { isTutVote } from '../casinokit/tutorial';
 import { BOT_NAMES } from '../botNames';
 
-import { BOT_STACK, MOVES, Table, basicMove, botBet, pickSeat, type Move, type Pub } from './rules';
+import { BOT_STACK, MOVES, Table, basicMove, botBet, pickSeat, type BlackjackRig, type Move, type Pub } from './rules';
 
 /** the table limits the host can pick (cents); anything else is 1,000,000 */
 export const LIMITS = [10_000, 100_000, 1_000_000, 10_000_000];
@@ -69,6 +69,27 @@ export class BlackjackHost implements TableHost<Pub> {
 
     money(pub: Pub): SeatMoney[] {
         return pub.s.flatMap((s) => (s && !s.bot ? [{ id: s.id, sit: s.sit, stack: s.stack }] : []));
+    }
+
+    rig(r: Msg): RigResult {
+        const T = this.T;
+        if (r.clear) { T.rigNext = null; return { ok: true, note: 'Blackjack: the shoe decides again' }; }
+        const next: BlackjackRig = { ...T.rigNext };
+        const say: string[] = [];
+        if (r.dealer !== undefined) {
+            if (r.dealer !== 'bust' && r.dealer !== 'blackjack') return { ok: false, note: 'The dealer can bust or get blackjack' };
+            next.dealer = r.dealer;
+            say.push(r.dealer === 'bust' ? 'the dealer busts' : 'the dealer gets blackjack');
+        }
+        if (r.bj !== undefined) {
+            const i = typeof r.bj === 'string' ? T.seatOf(r.bj) : -1;
+            if (i < 0 || T.seats[i]!.bot) return { ok: false, note: 'They aren\'t sitting at the blackjack table' };
+            next.bj = r.bj as string;
+            say.push(`${T.seats[i]!.nm} gets blackjack`);
+        }
+        if (!say.length) return { ok: false, note: 'Nothing to rig' };
+        T.rigNext = next;
+        return { ok: true, note: `Blackjack, next deal: ${say.join(' and ')}` };
     }
 
     /** bots take empty chairs (from the far end) up to the host's number, between rounds */

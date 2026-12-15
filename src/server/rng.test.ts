@@ -4,7 +4,7 @@ import { runInDurableObject } from 'cloudflare:test';
 import type { World } from './world';
 import { AWAY_ROLL_MS, POTIONS } from '../shared/rng/boosts';
 import { GAME_IDS } from '../shared/games';
-import { AURA } from '../shared/rng/auras';
+import { AURA, RAREST_FIRST } from '../shared/rng/auras';
 import { BIOME_IDS } from '../shared/rng/biomes';
 import { Client, account, api, freshWorld, sleep, worldStub } from './testkit';
 import { cryptoRng } from './rng';
@@ -243,5 +243,108 @@ describe('Wobble RNG: drops and the biome', () => {
         adm.send({ t: 'a', a: 'biome', b: 'lava' });
         expect((await adm.next('admin', (m) => !!m.note)).note).toBe('No such biome');
         adm.close(); g.close();
+    });
+});
+
+describe('Wobble RNG: admin cheats', () => {
+    const rarest = RAREST_FIRST[0]!.id;
+    const login = async (c: Client) => { c.send({ t: 'alogin', pw: 'test-admin-pw' }); await c.next('admin', (m) => m.ok); };
+    const cheat = async (c: Client, args: Record<string, string | number | boolean>) => {
+        c.send({ t: 'a', a: 'rng', ...args });
+        const note = (await c.next('admin', (m) => m.note !== undefined && m.note !== '')).note!;
+        // (my own cheats also send me my rolling, ahead of the note: drop it so later asks get fresh answers)
+        if (!args.u) c.clear();
+        return note;
+    };
+
+    it('rigs my next roll, quietly, and only once', async () => {
+        const w = freshWorld();
+        const { tok } = await account();
+        const [adm] = await Client.join(w, { tok });
+        const [other] = await Client.join(w);
+        await login(adm);
+        expect(await cheat(adm, { k: 'rig', id: rarest })).toMatch(/^Your next roll lands on /);
+        const a = await roll(adm, 1);
+        expect(a.r![0]!.a).toBe(rarest);
+        expect(a.v!.cheat).toBeUndefined();   // used up, and nothing else is on
+        await other.none('rngfx', 300);       // a cheated roll isn't told to the town
+        adm.close(); other.close();
+    });
+
+    it('fast rolls fill the bank at once and keep it filling, and luck shows in my view', async () => {
+        const w = freshWorld();
+        const { tok } = await account();
+        const [adm] = await Client.join(w, { tok });
+        await login(adm);
+        await cheat(adm, { k: 'fast', on: true });
+        expect(await cheat(adm, { k: 'luck', n: 1000 })).toBe('Luck ×1,000 on your rolls');
+        const a = await roll(adm, 6);
+        expect(a.r).toHaveLength(6);
+        expect(a.r![0]!.luck).toBeGreaterThanOrEqual(1000);
+        expect(a.v!.cheat).toMatchObject({ fast: true, luck: 1000 });
+        await sleep(800);
+        expect((await roll(adm, 6)).r!.length).toBeGreaterThanOrEqual(2);
+        expect(await cheat(adm, { k: 'off' })).toBe('Wobble RNG cheats off');
+        expect((await hi(adm)).v!.cheat).toBeUndefined();
+        adm.close();
+    });
+
+    it('does nothing for someone who isn\'t admin, and ends when the admin logs out', async () => {
+        const w = freshWorld();
+        const { tok } = await account();
+        const [p] = await Client.join(w, { tok });
+        p.send({ t: 'a', a: 'rng', k: 'rig', id: rarest });
+        await p.none('admin', 200);
+        expect((await hi(p)).v!.cheat).toBeUndefined();
+        await login(p);
+        await cheat(p, { k: 'luck', n: 100 });
+        p.send({ t: 'a', a: 'logout' });
+        await p.next('admin', (m) => !!m.out);
+        p.clear();
+        expect((await hi(p)).v!.cheat).toBeUndefined();
+        p.close();
+    });
+
+    it('gives auras, potions, charms and drops to an account by username, and resets it', async () => {
+        const w = freshWorld();
+        const { tok } = await account();
+        const T = await account();
+        const [adm] = await Client.join(w, { tok });
+        const [t] = await Client.join(w, { tok: T.tok });
+        await login(adm);
+        expect(await cheat(adm, { k: 'aura', id: rarest, n: 2, u: T.u })).toBe(`Gave ${T.u} 2 × ${AURA.get(rarest)!.name}`);
+        const got = await t.next('rng', (m) => !!m.note);
+        expect(got.v!.s.a[rarest]).toBe(2);
+        expect(got.v!.s.best).toBe(rarest);
+        await cheat(adm, { k: 'potions', id: 'all', n: 99, u: T.u });
+        await cheat(adm, { k: 'charms', u: T.u });
+        expect(await cheat(adm, { k: 'drops', u: T.u })).toMatch(/^Gave .* RNG drops/);
+        const drops = await t.next('rng', (m) => !!m.od);
+        expect(drops.v!.s.p).toMatchObject({ lucky: 99, starburst: 99 });
+        expect(drops.v!.s.ch).toHaveLength(4);
+        const owned = await env.DB.prepare('SELECT COUNT(*) AS n FROM owned WHERE lu = ? AND item LIKE \'rng_%\'').bind(T.u.toLowerCase()).first<{ n: number }>();
+        expect(owned!.n).toBeGreaterThanOrEqual(32);
+        // saved like any roll
+        await sleep(200);
+        expect(JSON.parse((await rowOf(T.u.toLowerCase()))!.st).a[rarest]).toBe(2);
+        expect(await cheat(adm, { k: 'reset', u: T.u })).toBe(`Wobble RNG reset for ${T.u}`);
+        expect((await t.next('rng', (m) => !!m.note)).v!.s).toMatchObject({ rolls: 0, a: {}, ch: [] });
+        expect(await cheat(adm, { k: 'aura', id: rarest, u: 'nobody_here_xx' })).toBe('No account called that');
+        adm.close(); t.close();
+    });
+});
+
+describe('admin accounts (ADMIN_USERS)', () => {
+    it('makes a listed account admin as it logs in, without the password, and nobody else', async () => {
+        const w = freshWorld();
+        const boss = await account('TestBoss');
+        const plain = await account();
+        const [b] = await Client.join(w, { tok: boss.tok });
+        expect(await b.next('admin')).toMatchObject({ ok: true, auto: true });
+        b.send({ t: 'a', a: 'rng', k: 'luck', n: 10 });
+        expect((await b.next('admin', (m) => !!m.note)).note).toBe('Luck ×10 on your rolls');
+        const [p] = await Client.join(w, { tok: plain.tok });
+        await p.none('admin', 300);
+        b.close(); p.close();
     });
 });

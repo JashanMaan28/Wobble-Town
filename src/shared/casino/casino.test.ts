@@ -129,3 +129,29 @@ describe('Wobble Mines', () => {
         expect(back / bet).toBeLessThan(EDGE + 0.02);
     });
 });
+
+describe('admin rigs on the machines', () => {
+    it('rigSpin lands three of the symbol, or a spin that pays nothing, on real stops', async () => {
+        const { SYMBOLS, PAY3, STRIP_LEN, rigSpin, symAt } = await import('./slots');
+        const rng = (() => { let s = 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+        for (const sym of SYMBOLS) {
+            const s = rigSpin(100, sym, rng);
+            expect(s.line).toEqual([sym, sym, sym]);
+            expect(s.pay).toBe(100 * PAY3[sym]);
+            for (const st of s.stops) { expect(st).toBeGreaterThanOrEqual(0); expect(st).toBeLessThan(STRIP_LEN); expect(symAt(st, 0)).toBe(sym); }
+        }
+        for (let k = 0; k < 50; k++) expect(rigSpin(100, 'lose', rng).pay).toBe(0);
+    });
+
+    it('rigDrop lands in the bin, on a path that adds up to it', async () => {
+        const { BINS, ROWS, rigDrop } = await import('./plinko');
+        const rng = (() => { let s = 3; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+        for (let bin = 0; bin <= ROWS; bin++) {
+            const d = rigDrop(1000, 'high', bin, rng);
+            expect(d.bin).toBe(bin);
+            expect(d.path).toHaveLength(ROWS);
+            expect(d.path.reduce((a, b) => a + b, 0)).toBe(bin);
+            expect(d.pay).toBe(Math.floor(1000 * BINS.high[bin]! + 1e-9));
+        }
+    });
+});

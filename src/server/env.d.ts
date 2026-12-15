@@ -3,6 +3,8 @@
 interface Env {
     /** the admin panel password; admin is off until it's set */
     ADMIN_PASSWORD?: string;
+    /** usernames (split by commas or spaces) that are admin as soon as they log in, without the password */
+    ADMIN_USERS?: string;
     /** Google sign-in for Gmail recovery; recovery is off until it's set */
     GOOGLE_CLIENT_ID?: string;
     /** '1' lets 'test:<gmail>' stand in for a Google sign-in token (local testing only) */
@@ -24,6 +26,7 @@ interface Env {
 declare namespace Cloudflare {
     interface Env {
         ADMIN_PASSWORD?: string;
+        ADMIN_USERS?: string;
         GOOGLE_CLIENT_ID?: string;
         GOOGLE_TEST?: string;
         TURN_KEY_ID?: string;

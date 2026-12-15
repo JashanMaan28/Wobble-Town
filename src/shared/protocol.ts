@@ -147,8 +147,11 @@ export type S2C =
     | { t: 'dm'; f: PlayerId; d: Json }
     /** a casino table's dealer: the public state ('pub', s), something only I may see ('priv', d), or the credits it holds for me ('bal', c). e: the table's run (a new one starts its versions again) */
     | { t: 'tbl'; g: GameId; e: number; k: 'pub' | 'priv' | 'bal'; s?: Json; d?: Json; c?: number }
-    /** Wobble RNG: my rolling (v), the rolls I asked for (r), my Wobux after buying (w), or what went wrong (e) */
-    | { t: 'rng'; v?: RngView; r?: RollResult[]; w?: number; e?: string }
+    /**
+     * Wobble RNG: my rolling (v), the rolls I asked for (r), my Wobux after buying (w), or what went wrong (e).
+     * From an admin's cheat: a line to show me (note), and od when my owned items changed (drops given)
+     */
+    | { t: 'rng'; v?: RngView; r?: RollResult[]; w?: number; e?: string; note?: string; od?: true }
     /** someone rolled a rare aura (a) or got a cosmetic drop (drop): everyone online hears about it */
     | { t: 'rngfx'; id: PlayerId; name: string; a: string; luck: number; star?: true; drop?: string }
     /** the aura someone wears now ('' = none) */
@@ -181,7 +184,8 @@ export type S2C =
     | { t: 'tp'; x: number; y: number; z: number; by: string }
     | ({ t: 'afx' } & AdminFx)                               // an admin power acting on you (see AdminFx)
     | { t: 'pflag'; id: PlayerId; hid: boolean; adm: boolean } // an admin vanished, came back, or showed the badge
-    | { t: 'admin'; ok: boolean; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard; names?: NameWaiting[] };
+    /** auto: an admin account (ADMIN_USERS) logged in, so the server made this connection admin without a password */
+    | { t: 'admin'; ok: boolean; auto?: true; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard; names?: NameWaiting[] };
 
 /** one UTC day of what the server counted (the World keeps the last 35) */
 export interface DayStats {

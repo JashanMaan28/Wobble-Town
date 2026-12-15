@@ -30,6 +30,7 @@ export const adminStore = createStore<Admin>(() => ({ on: false, state: null, ms
 let pw: string | null = null;
 let trying: string | null = null;
 let net: NetClient | null = null;
+let autoSaid = false;
 
 export function openAdmin(): void {
     if (!net || net.status !== 'on') { systemLine('Admin: you need to be online first'); return; }
@@ -70,6 +71,8 @@ export function bindAdmin(n: NetClient): Off {
                 if (!powersStore.getState().on) powersStore.setState({ on: true });
                 adminStore.setState({ on: true, busy: false, msg: '', ...(m.state ? { state: m.state } : {}), ...(m.stats ? { stats: m.stats } : {}), ...(m.board ? { board: m.board } : {}), ...(m.names ? { names: m.names } : {}) });
                 if (first && uiStore.getState().admin === 'login') { uiStore.setState({ admin: 'panel' }); toast('Logged in as admin', 2000); }
+                // an admin account: the server made us admin as we logged in (said once a page, not on every reconnect)
+                else if (first && m.auto && !autoSaid) { autoSaid = true; toast('Signed in as admin · press ` or type /admin for the panel', 3200); }
                 if (first) n.adminAct('names');   // so the Names tab shows how many usernames are waiting
                 if (m.note) { adminStore.setState({ note: m.note }); toast(m.note, 2200); }
                 return;
