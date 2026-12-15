@@ -18,6 +18,7 @@ import { bindServer } from './state/server';
 import { bindRng } from './state/rng';
 import { addCasino } from './town/casino';
 import { stripUnowned } from '../shared/shop';
+import { track } from './analytics';
 
 export interface App {
     engine: Engine;
@@ -124,6 +125,7 @@ export function createApp(canvas: HTMLCanvasElement, opts: { touchRoot?: HTMLEle
             try {
                 const r = await net.accounts.call('buy', { tok, item });
                 if (!r.ok) return r.e;
+                track('item_bought', { item });
                 const a = net.accounts as { refresh?: () => Promise<void> };
                 await a.refresh?.();
                 return null;
