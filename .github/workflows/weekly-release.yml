@@ -6,8 +6,8 @@
 # week's pull request lists only next week's changes.
 #
 # Needs the repository setting Settings → Actions → General → "Allow GitHub Actions to create and approve
-# pull requests". A pull request opened with GITHUB_TOKEN doesn't start other workflows, so this one
-# starts CI on development itself; the check lands on the same commit, which is what main's protection needs.
+# pull requests". A pull request opened with GITHUB_TOKEN doesn't start other workflows, so its CI check comes
+# from the CI run every push to development gets (ci.yml); it lands on the same commit, which main's protection accepts.
 name: Weekly release
 
 on:
@@ -22,7 +22,6 @@ concurrency:
 permissions:
   contents: read
   pull-requests: write
-  actions: write
 
 jobs:
   open-release-pr:
@@ -87,6 +86,3 @@ jobs:
             gh pr create --repo "$REPO" --base main --head development --title "$title" --body-file release-notes.md
           fi
 
-      - name: Run CI on development
-        if: steps.notes.outputs.count != '0'
-        run: gh workflow run ci.yml --repo "$REPO" --ref development
