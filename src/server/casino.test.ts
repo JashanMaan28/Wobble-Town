@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
-import { TABLE_DAY_CAP } from '../shared/casino/bank';
+import { BOARD_WINS, TABLE_DAY_CAP } from '../shared/casino/bank';
 import { payOf } from '../shared/casino/mines';
 import { api, freshUser } from './testkit';
 
@@ -93,6 +93,64 @@ describe('casino credits', () => {
         expect(await view(p.tok)).toMatchObject({ credits: 0, table: 'poker' });
         const r = await api('cz', { tok: p.tok, settle: true });
         expect(r.ok && r.v).toMatchObject({ credits: 640, table: null });
+    });
+
+    it('the board above the cashier keeps today\'s totals and biggest wins', async () => {
+        const board = async () => { const r = await api('casinoboard', {}); if (!r.ok) throw new Error(r.e); return r.b; };
+        const before = await board();
+        const p = await player(100);
+        await api('czx', { tok: p.tok, dir: 'in', n: 100 });
+        let won = 0, lost = 0, best = 0;
+        for (let i = 0; i < 25; i++) {
+            const r = await api('czslot', { tok: p.tok, m: 1, bet: 20 });
+            if (!r.ok) throw new Error(r.e);
+            const net = r.pay - 20;
+            if (net > 0) won += net; else lost -= net;
+            best = Math.max(best, net);
+        }
+        // a sitting that loses: sat with 10, the World kept 4, a new page pays it back
+        await api('czsit', { tok: p.tok, g: 'roulette' });
+        const esc = (await view(p.tok)).esc;
+        await env.DB.prepare('UPDATE casino SET last = ? WHERE lu = ?').bind(esc - 400, p.lu).run();
+        await api('cz', { tok: p.tok, settle: true });
+        lost += 400;
+        const after = await board();
+        expect(after.day).toBe(before.day);
+        expect(after.plays - before.plays).toBe(26);
+        expect(after.won - before.won).toBe(won);
+        expect(after.lost - before.lost).toBe(lost);
+        expect(after.wins.length).toBeLessThanOrEqual(BOARD_WINS);
+        for (let i = 1; i < after.wins.length; i++) expect(after.wins[i - 1]!.amt).toBeGreaterThanOrEqual(after.wins[i]!.amt);
+        // a big enough win makes the list, under its name (once approved) or none
+        const top = after.wins.find((w) => w.amt === best && w.g === 'slots');
+        if (best > 0 && (before.wins.length < BOARD_WINS || best > before.wins.at(-1)!.amt)) expect(top).toBeTruthy();
+        // only the top few are kept, and only today's
+        const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM casino_wins').first<{ n: number }>();
+        expect(n!.n).toBeLessThanOrEqual(BOARD_WINS);
+    });
+
+    it('a Mines round counts on the board once, when it ends', async () => {
+        const board = async () => { const r = await api('casinoboard', {}); if (!r.ok) throw new Error(r.e); return r.b; };
+        const before = await board();
+        const p = await player(10);
+        await api('czx', { tok: p.tok, dir: 'in', n: 10 });
+        // a mine: the bet is lost
+        await api('czmines', { tok: p.tok, a: 'start', bet: 300, n: 24 });
+        const lay = (await env.DB.prepare('SELECT layout FROM mines WHERE lu = ?').bind(p.lu).first<{ layout: number }>())!.layout;
+        const boom = Array.from({ length: 25 }, (_, i) => i).find((i) => (lay >>> i) & 1)!;
+        await api('czmines', { tok: p.tok, a: 'pick', i: boom });
+        // every gem found with 24 mines: a big win
+        await api('czmines', { tok: p.tok, a: 'start', bet: 100, n: 24 });
+        const lay2 = (await env.DB.prepare('SELECT layout FROM mines WHERE lu = ?').bind(p.lu).first<{ layout: number }>())!.layout;
+        const gem = Array.from({ length: 25 }, (_, i) => i).find((i) => !((lay2 >>> i) & 1))!;
+        const r = await api('czmines', { tok: p.tok, a: 'pick', i: gem });
+        if (!r.ok) throw new Error(r.e);
+        const win = r.end!.pay - 100;
+        const after = await board();
+        expect(after.plays - before.plays).toBe(2);
+        expect(after.lost - before.lost).toBe(300);
+        expect(after.won - before.won).toBe(win);
+        if (before.wins.length < BOARD_WINS || win > before.wins.at(-1)!.amt) expect(after.wins.some((w) => w.g === 'mines' && w.amt === win)).toBe(true);
     });
 });
 
