@@ -69,6 +69,17 @@ of emoji). Tests of the menus (`e2e/ui.spec.ts`, `e2e/ui2.spec.ts`) still look f
 wording and will fail until they are updated; the PLAY button's idle animation also needs
 `click({ force: true })` in a test. The games' own tests drive matches through `window.__wt`.
 
+## Branches and releases
+
+`development` is where all work goes, and it is the default branch: push to it, or open pull requests
+into it. `main` is what's live. It is protected: changes reach it only through a pull request that
+passes CI, and merging deploys.
+
+Every Friday at 16:00 UTC, the Weekly release workflow (`.github/workflows/weekly-release.yml`) opens a
+"Weekly update" pull request from `development` into `main` that lists what changed. Merge it with
+**Create a merge commit**, not squash. To release early, run that workflow from the Actions tab. If a
+fix goes straight into `main`, merge `main` back into `development` afterwards.
+
 ## Deploy it
 
 The game is the Worker `wobble-town-server` on the Beaurossyan7 Cloudflare account

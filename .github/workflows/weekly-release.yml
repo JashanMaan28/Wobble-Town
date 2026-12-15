@@ -1,0 +1,91 @@
+# Opens the weekly update: a pull request from development into main that lists everything merged since
+# the last release. Runs every Friday at 16:00 UTC, or by hand from the Actions tab. If the pull request
+# is already open, it rewrites its description with the current list. Merging it deploys (deploy.yml).
+#
+# Merge it with "Create a merge commit", not squash, so main and development share history and next
+# week's pull request lists only next week's changes.
+#
+# Needs the repository setting Settings → Actions → General → "Allow GitHub Actions to create and approve
+# pull requests". A pull request opened with GITHUB_TOKEN doesn't start other workflows, so this one
+# starts CI on development itself; the check lands on the same commit, which is what main's protection needs.
+name: Weekly release
+
+on:
+  schedule:
+    - cron: '0 16 * * 5'
+  workflow_dispatch:
+
+concurrency:
+  group: weekly-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: write
+  actions: write
+
+jobs:
+  open-release-pr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: development
+          fetch-depth: 0
+
+      - name: Write the release notes
+        id: notes
+        run: |
+          git fetch origin main
+          count=$(git rev-list --count origin/main..origin/development)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          if [ "$count" = "0" ]; then
+            echo "development has nothing main doesn't; no release this week."
+            exit 0
+          fi
+
+          {
+            echo "This week's changes from \`development\`, going live when this merges."
+            echo
+            echo "**Merge with \"Create a merge commit\"**, not squash, so next week's list starts fresh."
+            echo
+            echo "## Changes"
+            echo
+            # One line per change on development's own line of history: a merged pull request shows its
+            # title and number; a commit pushed straight to development shows its message.
+            git log --first-parent --reverse --format='%H%x09%s' origin/main..origin/development |
+            while IFS=$'\t' read -r sha subject; do
+              if [[ "$subject" =~ ^Merge\ pull\ request\ \#([0-9]+) ]]; then
+                n="${BASH_REMATCH[1]}"
+                title=$(gh pr view "$n" --repo "$REPO" --json title --jq .title 2>/dev/null || echo "$subject")
+                echo "- $title (#$n)"
+              elif [[ "$subject" =~ ^Merge\ (remote-tracking\ )?branch ]]; then
+                continue
+              else
+                echo "- $subject (${sha:0:7})"
+              fi
+            done
+            echo
+            echo "<sub>$count commits. Opened by the Weekly release workflow.</sub>"
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: Open or update the pull request
+        if: steps.notes.outputs.count != '0'
+        run: |
+          title="Weekly update — $(date -u +%Y-%m-%d)"
+          existing=$(gh pr list --repo "$REPO" --base main --head development --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh pr edit "$existing" --repo "$REPO" --title "$title" --body-file release-notes.md
+            echo "Updated #$existing"
+          else
+            gh pr create --repo "$REPO" --base main --head development --title "$title" --body-file release-notes.md
+          fi
+
+      - name: Run CI on development
+        if: steps.notes.outputs.count != '0'
+        run: gh workflow run ci.yml --repo "$REPO" --ref development

@@ -1,4 +1,5 @@
-# Puts the game live on Cloudflare whenever main changes (or when run by hand from the Actions tab).
+# Puts the game live on Cloudflare whenever main changes, which is when the weekly update merges (or when run
+# by hand from the Actions tab).
 # Needs one repository secret: CLOUDFLARE_API_TOKEN, a Cloudflare API token that may edit Workers and D1.
 name: Deploy
 
