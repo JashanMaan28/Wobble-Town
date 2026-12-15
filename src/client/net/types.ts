@@ -4,7 +4,7 @@
 // Nothing here knows about React or three.js.
 
 import type { GameId } from '../../shared/games';
-import type { AdminBoard, AdminFx, AdminState, AdminStats, Avatar, NameWaiting, DeviceTier, IceServer, Json, PartyView, PlayerId, PublicPlayer, RoomSummary, RoomView, YouInfo, Zone } from '../../shared/protocol';
+import type { S2C, AdminBoard, AdminFx, AdminState, AdminStats, Avatar, NameWaiting, DeviceTier, IceServer, Json, PartyView, PlayerId, PublicPlayer, RoomSummary, RoomView, YouInfo, Zone } from '../../shared/protocol';
 import type { AccountView, Api, ApiName, ApiResult } from '../../shared/api';
 import type { DailyView, Payout } from '../../shared/challenges';
 
@@ -58,6 +58,14 @@ export interface NetEvents {
     account: (acct: AccountView | null) => void;
     /** today's challenges moved (a stats report, or I asked); `got`: what finishing some just paid */
     daily: (d: DailyView, got: Payout | null) => void;
+    /** Wobble RNG: my rolling, the rolls I asked for, my Wobux after buying, or what went wrong (server/rng.ts) */
+    rng: (m: Extract<S2C, { t: 'rng' }>) => void;
+    /** someone rolled a rare aura or got a drop (not me: I hear my own rolls in 'rng') */
+    rngFx: (m: Extract<S2C, { t: 'rngfx' }>) => void;
+    /** the aura someone wears changed ('' = none): me too (the object in `players` is already updated for others) */
+    aura: (id: PlayerId, a: string) => void;
+    /** the weather over the Lucky Shrine */
+    biome: (m: Extract<S2C, { t: 'biome' }>) => void;
 }
 
 export interface Emitter<E> {
@@ -177,6 +185,8 @@ export interface NetClient extends Emitter<NetEvents> {
     dm(to: PlayerId, d: Json): void;
     /** to the casino table I'm at (the server deals) */
     table(k: 'hi' | 'act', d: Json): void;
+    /** to Wobble RNG (the server rolls): see the 'rng' message in shared/protocol.ts */
+    rng(k: 'hi' | 'roll' | 'eq' | 'buy' | 'drink' | 'craft', id?: string, n?: number): void;
 
     readonly rooms: Rooms;
     readonly party: Party;

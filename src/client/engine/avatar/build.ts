@@ -1,5 +1,3 @@
-// The blocky six-part avatar: torso, head with a face, two arms, two legs, plus the accessories modelled in Blender
-// (models.ts): hair, a hat, a face item, a neck item, a shoulder pet and a back item.
 // Geometries are shared by every avatar; materials and textures are shared by look (two bots in white shoes use
 // one material) and freed when the last avatar using them goes.
 
@@ -8,6 +6,9 @@ import { canvasTex } from '../textures';
 import { clamp } from '../math';
 import { HAIR_LIFT, HAT_LIFT, HOOD_HATS, type AvatarConfig, type Face } from './items';
 import { GROUP_LOOK, PKG_PARTS, modelParts, modelsLoaded, packageParts, tinted, whenModelsLoaded, type ModelCat, type ModelPart } from './models';
+import { buildDrop } from './procedural';
+import { dropRig } from './drop-motion';
+import { isDrop } from '../../../shared/shop';
 
 // ---------- shared geometry ----------
 /** a box with rounded edges: the shape everything in Wobble Town is made of */
@@ -207,9 +208,22 @@ export function buildAvatar(cfg: AvatarConfig, opts: BuildAvatarOptions = {}): A
         const attach = () => {
             const list = modelParts(cat, id);
             if (!list || state.disposed) return;
-            list.forEach((p, i) => { add(parent, new THREE.Mesh(p.geo, partMat(cat, id, i, p, color))).position.y = lift; });
+            const rig = isDrop(id) ? dropRig(id, parent, lift, add, dropMat) : null;
+            list.forEach((part, index) => {
+                const mesh = new THREE.Mesh(part.geo, partMat(cat, id, index, part, color));
+                if (rig) rig(part, mesh); else add(parent, mesh).position.y = lift;
+            });
         };
         if (modelsLoaded()) attach(); else whenModelsLoaded(attach);
+    };
+    const dropMat = (key: string, make: () => THREE.Material): THREE.Material => { const k = own + key; keys.push(k); return use(k, make); };
+    const item = (cat: ModelCat, id: string, parent: THREE.Object3D, color: string, lift = 0) => {
+        if (!isDrop(id)) { model(cat, id, parent, color, lift); return; }
+        const wear = () => {
+            if (state.disposed) return;
+            if (modelParts(cat, id)) model(cat, id, parent, color, lift); else buildDrop(id, parent, add, dropMat, lift);
+        };
+        if (modelsLoaded()) wear(); else whenModelsLoaded(wear);
     };
     // the merged torso geometry has groups 0 (sides), 4 (front), 5 (back)
     const torso = add(body, new THREE.Mesh(G.torso, [shirtSide, shirtSide, shirtSide, shirtSide, front, backM])); torso.position.y = 3;
@@ -240,7 +254,11 @@ export function buildAvatar(cfg: AvatarConfig, opts: BuildAvatarOptions = {}): A
                 if (!packageParts(pkg, pt)) continue;
                 for (const m of plainOf[pt]) { m.visible = false; const i = parts.indexOf(m); if (i >= 0) parts.splice(i, 1); }
             }
-            for (const pt of PKG_PARTS) (packageParts(pkg, pt) ?? []).forEach((p, i) => add(joints[pt], new THREE.Mesh(p.geo, partMat('pkg', `${pkg}/${pt}`, i, p, sh.color))));
+            const comet = pkg === 'rng_starchild' ? dropRig(pkg, headPivot, 0, add, dropMat) : null;
+            for (const pt of PKG_PARTS) (packageParts(pkg, pt) ?? []).forEach((part, index) => {
+                const mesh = new THREE.Mesh(part.geo, partMat('pkg', `${pkg}/${pt}`, index, part, sh.color));
+                if (comet && pt === 'hat') comet(part, mesh); else add(joints[pt], mesh);
+            });
         };
         if (modelsLoaded()) swap(); else whenModelsLoaded(swap);
     }
@@ -249,11 +267,11 @@ export function buildAvatar(cfg: AvatarConfig, opts: BuildAvatarOptions = {}): A
     // a hood or full helmet hides the hair instead of sitting on top of it
     const hood = HOOD_HATS.has(cfg.hat);
     if (cfg.hair !== 'none' && !pkg && !hood) model('hair', cfg.hair, headPivot, cfg.hairColor);
-    if (cfg.hat !== 'none' && !pkg) model('hat', cfg.hat, headPivot, cfg.hatColor, hood ? 0 : (HAIR_LIFT[cfg.hair] ?? 0) * (HAT_LIFT[cfg.hat] ?? 1));
-    if (cfg.faceAcc !== 'none' && !pkg) model('face', cfg.faceAcc, headPivot, cfg.accColor);
-    if (cfg.neck !== 'none' && !pkg) model('neck', cfg.neck, body, cfg.accColor);
-    if (cfg.shoulder !== 'none') model('shoulder', cfg.shoulder, body, cfg.accColor);
-    if (cfg.back !== 'none') model('back', cfg.back, body, cfg.backColor);
+    if (cfg.hat !== 'none' && !pkg) item('hat', cfg.hat, headPivot, cfg.hatColor, hood ? 0 : (HAIR_LIFT[cfg.hair] ?? 0) * (HAT_LIFT[cfg.hat] ?? 1));
+    if (cfg.faceAcc !== 'none' && !pkg) item('face', cfg.faceAcc, headPivot, cfg.accColor);
+    if (cfg.neck !== 'none' && !pkg) item('neck', cfg.neck, body, cfg.accColor);
+    if (cfg.shoulder !== 'none') item('shoulder', cfg.shoulder, body, cfg.accColor);
+    if (cfg.back !== 'none') item('back', cfg.back, body, cfg.backColor);
     const av: AvatarMesh = { root, body, torso, headPivot, armL, armR, legL, legR, parts, cfg, keys };
     Object.defineProperty(av, 'disposed', { get: () => state.disposed, set: (v: boolean) => { state.disposed = v; }, enumerable: true });
     return av;

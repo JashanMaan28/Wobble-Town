@@ -2,6 +2,7 @@
 // that characters walk on. A scene owns one World; a minigame map can have its own.
 
 import * as THREE from 'three';
+import type { OrientedSolid } from './oriented';
 
 /** a solid box characters collide with. `kill`, `checkpoint` and `finish` are read by the town (obby). */
 export interface Solid {
@@ -40,6 +41,8 @@ export class World {
     readonly solids: Solid[] = [];
     /** solids that move (lifts, sliding platforms): kept out of the hash, and every query checks them */
     readonly movers: Solid[] = [];
+    /** boxes turned about y that move (cars, see oriented.ts): only Body collides with them, and only while there are some */
+    readonly oriented: OrientedSolid[] = [];
     /** meshes made by flush(), so dispose() can free them */
     readonly meshes: THREE.Mesh[] = [];
     /** the height of the ground everywhere (characters never fall below it); null = no ground (fall forever) */
@@ -93,6 +96,14 @@ export class World {
         const s: Solid = { x0: 0, y0: -1e6, z0: 0, x1: 0, y1: -1e6, z1: 0, _q: 0, ...opts };
         this.movers.push(s);
         return s;
+    }
+
+    /** add a turned, moving box (its owner sets x, z, yaw and the rest each step) */
+    addOriented(o: OrientedSolid): OrientedSolid { this.oriented.push(o); return o; }
+
+    removeOriented(o: OrientedSolid): void {
+        const i = this.oriented.indexOf(o);
+        if (i >= 0) this.oriented.splice(i, 1);
     }
 
     /** remove a solid (a door opening, a map going away) */
@@ -191,6 +202,7 @@ export class World {
         this.meshes.length = 0;
         this.solids.length = 0;
         this.movers.length = 0;
+        this.oriented.length = 0;
         this.grid.clear();
         this.batches.clear();
     }

@@ -1,0 +1,29 @@
+# Meteor Shard (Wobble RNG drop, Meteor Night weather): a jagged chunk of dark star-rock on a black cord, violet
+# crystals breaking out of it and glowing softly, held in a polished gold bell cap with a gold wire wrapped round it.
+# Body space (Z up, the front looks down -Y): the torso is 2 x 1 x 2 from z = 2 to 4; the head sits on top.
+units("m")
+ref = box(2,1,2) | bevel(all,0.1) | move(0,0,3) | add(box(1.3,1.3,1.3) | bevel(all,0.3) | move(0,0,4.68)) | mat("ref", color=(0.3,0.5,0.8))
+# the cord's path round the neck at angle a (radians, -pi/2 is the front): over the torso's top edge and down the chest
+def np(a, D=0.43) = (0.62*cos(a), -0.58*pow(max(-sin(a),0),0.25) + 0.55*max(sin(a),0), 4.07 - D*pow(max(-sin(a),0),3))
+def hexp(r) = [(r*cos(i*pi/3), r*sin(i*pi/3)) for i in range(6)]
+pz = 3.3
+py = -0.64
+# a crystal: a six-sided point of radius r and length l, tipped forward by tx and turned by tz, its root at (x, z)
+def xtal(r, l, tx, tz, x, z) = cone(1.25*r,0.0,1.25*l,segs=6) | align_z0(0) | rot(tx,0,0) | rot(0,0,tz) | move(1.25*x,py,pz+1.25*z)
+
+# the rock: blocks cut at odd angles into a jagged shard that narrows to a point, a smaller chunk fused to one side
+_main = box(0.21,0.15,0.36) | intersect(box(0.24,0.17,0.34) | rot(22,18,30)) | intersect(box(0.26,0.16,0.38) | rot(-18,25,-24)) | intersect(box(0.25,0.2,0.4) | rot(35,-30,12)) | intersect(cone(0.02,0.2,0.42,segs=7) | rot(0,0,13))
+_chunk = box(0.12,0.11,0.16) | intersect(box(0.13,0.12,0.15) | rot(30,-20,40)) | rot(0,-25,0) | move(-0.085,0.005,0.06)
+_rock = _main | add(_chunk) | rot(0,10,0) | scale(1.25,1.25,1.25)
+rng_meteorshard__fixed = _rock | move(0,py,pz) | vcolor(low=(0.55,0.5,0.62), high=(1,1,1), axis=z) | flat() | mat("starrock", color=(0.16,0.12,0.2), metallic=0.25, roughness=0.5)
+
+# the black cord
+rng_meteorshard__fixed2 = sweep(hexp(0.014), [np(-pi/2 + 2*pi*i/36) for i in range(36)], closed=true) | smooth(40) | mat("cord", color=(0.05,0.04,0.05), roughness=0.6)
+
+# polished gold: the bell cap and its loop
+rng_meteorshard__metal = cone(0.1,0.035,0.09,segs=12) | align_z0(pz+0.15) | move(0,py,0) | add(torus(0.04,0.012,segs=12,rings=5) | rot(0,90,0) | move(0,py,pz+0.29)) | smooth(40) | mat("gold", color=(1,0.78,0.32), metallic=1, roughness=0.2)
+
+# violet crystals bursting out of the front, and two cracks glowing round the rock (thin slices of a slightly bigger
+# copy of it), all glowing softly
+_crack = _rock | scale(1.035,1.035,1.035) | intersect(box(0.5,0.5,0.014) | rot(0,24,8) | move(0,0,-0.05)) | add(_rock | scale(1.035,1.035,1.035) | intersect(box(0.012,0.5,0.5) | rot(0,-14,20) | move(0.044,0,0)))
+rng_meteorshard__glow = xtal(0.05,0.24,70,24,0.035,-0.02) | add(xtal(0.036,0.18,88,48,0.05,0.04)) | add(xtal(0.032,0.17,75,-18,0.0,-0.07)) | add(xtal(0.03,0.16,105,-50,-0.07,-0.04)) | add(_crack | move(0,py,pz)) | flat() | mat("meteorglow", color=(0.82,0.5,1), emissive=(0.34,0.12,0.55))

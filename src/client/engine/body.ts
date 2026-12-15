@@ -2,6 +2,7 @@
 // step up small ledges, stick to stairs going down, bump your head. Pure numbers and a World; no meshes.
 
 import { GRAV, HGT, JUMP, RAD, STEP, WALK } from './constants';
+import { circleHits, pushOutOriented, type OrientedSolid } from './oriented';
 import type { Solid, World } from './world';
 
 /** what happened during one step (reused every step, read it right after) */
@@ -31,11 +32,17 @@ export class Body {
     /** how well your feet hold (1; ice is much less: you slide on) */
     grip = 1;
     readonly ev: StepEvents = { jumped: false, landed: 0, touched: null, killed: false };
+    /** the turned, moving box (a car roof, see oriented.ts) it stood on after the last step, or null */
+    support: OrientedSolid | null = null;
     private ql: Solid[] = [];
+    private oq: Solid[] = [];
 
     constructor(public world: World) {}
 
-    set(x: number, y: number, z: number): void { this.x = x; this.y = y; this.z = z; this.vx = this.vy = this.vz = 0; }
+    set(x: number, y: number, z: number): void { this.x = x; this.y = y; this.z = z; this.vx = this.vy = this.vz = 0; this.support = null; }
+
+    /** out of any turned, moving box that moved into it (to a free spot beside it, else up on top); true when it moved */
+    depenetrate(): boolean { return !this.noclip && pushOutOriented(this.world, this, this.oq); }
 
     /** one fixed step. (wishX, wishZ) is the wanted direction, length 0..1; spd the top speed. `up` (-1..1) climbs or sinks while flying. */
     step(dt: number, wishX: number, wishZ: number, jump: boolean, spd = WALK, up = 0): StepEvents {
@@ -55,6 +62,8 @@ export class Body {
         const wasG = this.grounded, fallSpeed = this.vy;
         this.moveX(this.vx * dt);
         this.moveZ(this.vz * dt);
+        const OB = this.world.oriented, ob = OB.length > 0 && !this.noclip;
+        if (ob) pushOutOriented(this.world, this, this.oq);
         const prevY = this.y;
         this.y += this.vy * dt;
         // vertical
@@ -67,17 +76,27 @@ export class Body {
             if (this.vy <= 0 && prevY >= s.y1 - 0.05 && this.y <= s.y1) { if (!land || s.y1 > land.y1) land = s; }
             else if (this.vy > 0 && prevY + HGT <= s.y0 + 0.05 && this.y + HGT > s.y0) { this.y = s.y0 - HGT; this.vy = 0; }
         }
+        // the tops and undersides of turned boxes (cars)
+        let landO: OrientedSolid | null = null;
+        if (ob) for (const o of OB) {
+            if (!o.on || !circleHits(o, this.x, this.z, r9)) continue;
+            if (this.vy <= 0 && prevY >= o.y1 - 0.05 && this.y <= o.y1) { if (!landO || o.y1 > landO.y1) landO = o; }
+            else if (this.vy > 0 && prevY + HGT <= o.y0 + 0.05 && this.y + HGT > o.y0) { this.y = o.y0 - HGT; this.vy = 0; }
+        }
+        this.support = null;
         const gy = this.world.groundY;
-        if (land) { this.y = land.y1; this.grounded = true; ev.touched = land; }
+        if (landO && (!land || landO.y1 > land.y1)) { this.y = landO.y1; this.grounded = true; this.support = landO; }
+        else if (land) { this.y = land.y1; this.grounded = true; ev.touched = land; }
         else if (gy !== null && this.y <= gy) { this.y = gy; this.grounded = true; }
         // stick to the ground going down steps and curbs
         if (!this.grounded && wasG && this.vy <= 0 && !this.jumped && !this.fly && !this.noclip) {
-            let best = gy ?? -Infinity;
+            let best = gy ?? -Infinity, bestO: OrientedSolid | null = null;
             for (const s of QL) {
                 if (this.x + r9 <= s.x0 || this.x - r9 >= s.x1 || this.z + r9 <= s.z0 || this.z - r9 >= s.z1) continue;
                 if (s.y1 <= this.y + 0.01 && s.y1 > best) best = s.y1;
             }
-            if (this.y - best < STEP) { this.y = best; this.grounded = true; }
+            if (ob) for (const o of OB) if (o.on && o.y1 <= this.y + 0.01 && o.y1 > best && circleHits(o, this.x, this.z, r9)) { best = o.y1; bestO = o; }
+            if (this.y - best < STEP) { this.y = best; this.grounded = true; this.support = bestO; }
         }
         if (this.grounded) {
             if (!wasG && fallSpeed < -40) ev.landed = -fallSpeed;

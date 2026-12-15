@@ -1,0 +1,33 @@
+# Clover Pendant (Wobble RNG drop): a fine gold bead chain and a medallion: four heart-shaped emerald leaves with
+# softly glowing veins set in grooves, on an onyx disc in a gold bezel, a gold bead at the heart and a tiny ladybug.
+# Body space (Z up, the front looks down -Y): the torso is 2 x 1 x 2 from z = 2 to 4; the head sits on top.
+units("m")
+ref = box(2,1,2) | bevel(all,0.1) | move(0,0,3) | add(box(1.3,1.3,1.3) | bevel(all,0.3) | move(0,0,4.68)) | mat("ref", color=(0.3,0.5,0.8))
+# the chain's path round the neck at angle a (radians, -pi/2 is the front): over the torso's top edge and down the chest
+def np(a, D=0.5) = (0.62*cos(a), -0.58*pow(max(-sin(a),0),0.25) + 0.55*max(sin(a),0), 4.07 - D*pow(max(-sin(a),0),3))
+# a heart of size s, its point at the origin and its lobes up +Y
+def heart(s, n=20) = [(s*16*sin(2*pi*i/n)*sin(2*pi*i/n)*sin(2*pi*i/n), s*(13*cos(2*pi*i/n) - 5*cos(4*pi*i/n) - 2*cos(6*pi*i/n) - cos(8*pi*i/n) + 17)) for i in range(n)]
+pz = 3.33
+# a six-sided wire profile (cheaper than tube())
+def hexp(r) = [(r*cos(i*pi/3), r*sin(i*pi/3)) for i in range(6)]
+# one leaf turned to angle g, with a groove down its middle
+def leaf(g) = extrude2d(heart(0.0058), 0, 0.03) | cut(box(0.013,0.12,0.03) | move(0,0.085,0.035)) | rot(0,0,g) | rot(90,0,0) | move(0,-0.585,pz)
+def vein(g) = box(0.008,0.11,0.01) | move(0,0.085,0.02) | rot(0,0,g) | rot(90,0,0) | move(0,-0.585,pz)
+
+# the emerald leaves
+rng_pendant__fixed = union([leaf(45 + 90*k) for k in range(4)]) | add(cyl(0.05,0.03,segs=16,axis=y) | move(0,-0.6,pz)) | vcolor(low=(0.55,0.75,0.6), high=(1,1,1), axis=z) | smooth(30) | mat("emerald", color=(0.08,0.66,0.34), metallic=0.3, roughness=0.2)
+
+# the onyx disc behind them (the dark bevel)
+rng_pendant__metal = cyl(0.21,0.035,segs=40) | bevel(top_rim,0.012) | rot(90,0,0) | move(0,-0.57,pz) | smooth(40) | mat("onyx", color=(0.06,0.05,0.07), metallic=0.6, roughness=0.3)
+
+# polished gold: the chain and its beads, the bezel, the bail and the bead at the heart of the clover
+rng_pendant__metal2 = sweep(hexp(0.014), [np(-pi/2 + 2*pi*i/44) for i in range(44)], closed=true) | add(sphere(0.024,segs=6,rings=4,at=[np(-pi/2 + 0.24*(i-4)) for i in range(9)])) | add(torus(0.21,0.022,segs=32,rings=5) | rot(90,0,0) | move(0,-0.578,pz)) | add(torus(0.04,0.013,segs=12,rings=4) | rot(0,90,0) | move(0,-0.585,pz+0.262)) | add(sphere(0.035,segs=10,rings=6) | scale(1,0.7,1) | move(0,-0.615,pz)) | smooth(40) | mat("gold", color=(1,0.78,0.32), metallic=1, roughness=0.2)
+
+# the veins, glowing softly in their grooves
+rng_pendant__glow = [vein(45 + 90*k) for k in range(4)] | mat("veinglow", color=(0.7,1,0.72), emissive=(0.2,0.55,0.26))
+
+# a tiny ladybug on the upper-left leaf: a ruby shell, a black head and spots
+lbx = -0.068
+lbz = pz + 0.068
+rng_pendant__fixed2 = sphere(0.034,segs=10,rings=6) | scale(1,0.55,1) | move(lbx,-0.618,lbz) | smooth(40) | mat("ladybug", color=(0.85,0.05,0.08), metallic=0.2, roughness=0.18)
+rng_pendant__fixed3 = sphere(0.017,segs=8,rings=6) | move(lbx-0.026,-0.617,lbz+0.026) | add(sphere(0.007,segs=5,rings=3,at=[(lbx+0.012,-0.636,lbz+0.008),(lbx-0.008,-0.636,lbz-0.012),(lbx+0.016,-0.632,lbz-0.016),(lbx-0.017,-0.632,lbz+0.004)])) | smooth(40) | mat("ink", color=(0.03,0.03,0.04), roughness=0.3)

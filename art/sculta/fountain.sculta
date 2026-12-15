@@ -1,22 +1,89 @@
-# The plaza fountain: a carved basin on a step, two scalloped bowls with gold trim, a fluted stem and a gold crown.
+# The plaza fountain, "the Breaching Whale": a seaside-festival centrepiece for golden hour. A warm cream basin wrapped
+# in a deep ink-teal glazed band set with tangerine sunburst medallions, four striped festival buoys with seafoam
+# lanterns on the rim, a gold sunburst shell on the east pilaster pouring into the channel to the spawn pad, a
+# candy-striped stem, a cream sunburst bowl with tangerine rays and seafoam wave crests, an ink-teal tulip bowl with
+# gold ribs, and bursting up out of it, crowned by a seafoam splash, a big round-headed ink-teal whale with a cream
+# belly, long cream flippers flung wide, tangerine cheeks and a grin, blowing a plume of water from its blowhole.
+#
+# Z-up, metres = studs, centred on the origin; +x is east in the town (the spawn pad side) and the whale faces it.
+# build.ts relies on these sizes, so keep them: basin rim top 2.1 (collision radius 11.35), outer edge <= 11.6, step r 12.6,
+# the stem <= r 1.6 within reach (collider to z 12), the sunburst bowl's lip at r 5.5 / z 7.25 and the tulip bowl's
+# at r 3.0 / z 10.85 (the falling-water curtains hang from there), the jet on the axis from z 12.3 to 15.2 (hidden
+# inside the whale, which blows its own plume), and the east spout at +x where the channel leaves the step.
+#
+# Materials (looked up by name in src/client/town/models.ts townMaterial): cream, inkteal, tangerine, seafoam, gold,
+# ink, water.
 units("m")
-basin = revolve([(0,0),(11.6,0),(11.6,0.35),(11.05,0.5),(10.95,1.45),(11.35,1.6),(11.4,1.95),(11.1,2.1),(10.25,2.1),(10.15,0.6),(0,0.6)], segs=96) | smooth(40) | mat("stone", color=(0.94,0.9,0.83), roughness=0.5)
-step = revolve([(0,0),(12.6,0),(12.6,0.18),(12.2,0.3),(0,0.3)], segs=96) | smooth(40) | mat("step", color=(0.78,0.72,0.66), roughness=0.7)
-pil = [box(0.9,0.5,1.0) | move(11.05,0,1.0) | rot(0,0,a*22.5) for a in range(16)] | mat("stone")
-stem = revolve([(0,0.6),(2.2,0.6),(2.2,1.0),(1.6,1.3),(1.2,2.2),(1.0,3.6),(1.25,4.4),(1.6,4.7),(1.6,5.0),(0,5.0)], segs=48) | smooth(40) | mat("stone")
-flute = [box(0.22,0.22,2.4) | move(1.12,0,2.5) | rot(0,0,a*30) for a in range(12)] | mat("stone")
-bowl1 = revolve([(0,4.9),(0.9,4.9),(2.4,5.3),(4.0,5.9),(5.2,6.6),(5.6,7.1),(5.5,7.35),(5.1,7.3),(3.8,6.75),(0,6.6)], segs=96) | smooth(40) | mat("stone")
-ribs1 = [box(3.8,0.35,0.35) | rot(0,-24,0) | move(3.4,0,5.75) | rot(0,0,a*30) for a in range(12)] | mat("stone")
-stem2 = revolve([(0,6.6),(1.0,6.6),(0.75,7.4),(0.6,8.6),(0.8,9.3),(1.05,9.5),(0,9.5)], segs=48) | smooth(40) | mat("stone")
-bowl2 = revolve([(0,9.4),(0.6,9.4),(1.6,9.7),(2.7,10.3),(3.05,10.7),(2.95,10.9),(2.6,10.85),(0,10.4)], segs=72) | smooth(40) | mat("stone")
-ribs2 = [box(2.0,0.25,0.25) | rot(0,-28,0) | move(1.8,0,9.9) | rot(0,0,a*45) for a in range(8)] | mat("stone")
-crown = revolve([(0,10.4),(0.55,10.4),(0.4,11.2),(0.55,11.6),(0.32,12.1),(0.0,12.5)], segs=32) | smooth(40) | mat("gold", color=(0.95,0.75,0.32), metallic=0.9, roughness=0.28)
-trim0 = torus(11.25, 0.09, segs=96, rings=6) | move(0,0,1.97) | mat("gold")
-trim1 = torus(5.55, 0.1, segs=96, rings=6) | move(0,0,7.24) | mat("gold")
-trim2 = torus(3.0, 0.07, segs=64, rings=6) | move(0,0,10.82) | mat("gold")
-band = torus(1.62, 0.1, segs=48, rings=6) | move(0,0,4.72) | mat("gold")
-spout = [sphere(0.42, segs=12, rings=8) | move(1.55,0,4.45) | rot(0,0,a*45+22.5) for a in range(8)] | mat("gold")
-finial = [sphere(0.35, segs=12, rings=8) | move(11.05,0,2.3) | rot(0,0,a*45) for a in range(8)] | mat("gold")
-water0 = cyl(10.25, 0.1, segs=96) | move(0,0,1.5) | mat("water", color=(0.25,0.7,0.95), roughness=0.05, alpha=0.8)
-water1 = cyl(5.0, 0.08, segs=72) | move(0,0,7.05) | mat("water")
+
+# ---------- the basin ----------
+basin = revolve([(0,0),(11.6,0),(11.6,0.35),(11.05,0.5),(10.95,1.45),(11.35,1.6),(11.4,1.95),(11.1,2.1),(10.25,2.1),(10.15,0.6),(0,0.6)], segs=64) | smooth(40) | mat("cream", color=(0.97,0.9,0.78), roughness=0.55)
+step = revolve([(0,0),(12.6,0),(12.6,0.18),(12.2,0.3),(0,0.3)], segs=64) | smooth(40) | mat("cream")
+band0 = revolve([(10.98,0.56),(11.12,0.6),(11.04,1.42),(10.95,1.42)], segs=64) | smooth(40) | mat("inkteal", color=(0.06,0.27,0.33), roughness=0.3)
+pil = [box(0.9,0.55,1.0) | move(11.08,0,1.0) | rot(0,0,a*22.5) for a in range(16)] | mat("cream")
+trim0 = torus(11.25, 0.09, segs=64, rings=5) | move(0,0,1.97) | mat("gold", color=(0.95,0.75,0.32), metallic=0.9, roughness=0.28)
+# a tangerine sunburst between each pair of pilasters: a disc and eight rays, set into the teal band
+def sun() = extrude2d([((0.2 + 0.2*(k - 2*floor(k/2)))*cos(pi*k/8), (0.2 + 0.2*(k - 2*floor(k/2)))*sin(pi*k/8)) for k in range(16)], -0.05, 0.05) | rot(0,90,0)
+suns = [sun() | move(11.1,0,1.0) | rot(0,0,a*22.5+11.25) for a in range(16)] | flat() | mat("tangerine", color=(1.0,0.55,0.18), roughness=0.4)
+water0 = cyl(10.25, 0.1, segs=64) | move(0,0,1.5) | mat("water", color=(0.25,0.7,0.95), roughness=0.05, alpha=0.8)
+
+# ---------- four festival buoys on the rim, at the diagonals: cream and tangerine stripes, a seafoam lantern ----------
+def onrim(m, a) = m | move(10.68,0,2.1) | rot(0,0,a*90+45)
+buoy = [onrim(revolve([(0,0),(0.55,0),(0.55,0.12),(0.42,0.2),(0.36,1.3),(0,1.3)], segs=20), a) for a in range(4)] | smooth(40) | mat("cream")
+buoyband = [onrim(union([cyl(0.43, 0.26, segs=20) | move(0,0,0.45), cyl(0.39, 0.26, segs=20) | move(0,0,1.0)]), a) for a in range(4)] | smooth(40) | mat("tangerine")
+lantern = [onrim(sphere(0.3, segs=8, rings=6) | scale(1,1,1.25) | move(0,0,1.62), a) for a in range(4)] | flat() | mat("seafoam", color=(0.55,0.92,0.8), roughness=0.3, emissive=(0.3,0.7,0.6))
+buoycap = [onrim(union([cone(0.36, 0.1, 0.3, segs=12) | move(0,0,2.02), sphere(0.09, segs=8, rings=4) | move(0,0,2.22), torus(0.34, 0.05, segs=16, rings=4) | move(0,0,1.32)]), a) for a in range(4)] | mat("gold")
+pennant = [onrim(union([cyl(0.04, 0.95, segs=6) | move(0,0,2.6), extrude2d([(0,0),(0.8,-0.2),(0,-0.44)], -0.03, 0.03) | rot(90,0,0) | move(0.02,0,3.05)]), a) for a in range(4)] | flat() | mat("tangerine")
+
+# ---------- the east spout: a gold sunburst shell on the pilaster, pouring into the channel to the spawn pad ----------
+shell = sphere(0.62, segs=16, rings=8) | scale(0.35,1,0.85) | move(11.6,0,1.3) | add([box(0.14, 0.12, 0.72) | move(0,0,0.38) | rot(k*30-75,0,0) | move(11.78,0,1.0) for k in range(6)]) | smooth(40) | mat("gold")
+lip = sphere(0.26, segs=12, rings=8) | scale(0.8,1,0.6) | move(11.85,0,0.98) | mat("tangerine")
+pour = tube([(11.95 + 1.6*t/10, 0, 0.98 + 0.25*t/10 - 0.78*(t/10)*(t/10)) for t in range(11)], r=0.13) | mat("water")
+
+# ---------- the candy-striped stem ----------
+stem = revolve([(0,0.6),(2.2,0.6),(2.2,1.0),(1.6,1.3),(1.15,1.75),(1.05,2.2),(1.05,3.9),(1.3,4.4),(1.6,4.7),(1.6,5.0),(0,5.0)], segs=40) | smooth(40) | mat("cream")
+stripes = [tube([(1.07*cos(a*pi/2 + 2.6*t/10), 1.07*sin(a*pi/2 + 2.6*t/10), 1.9 + 2.0*t/10) for t in range(11)], r=0.12) for a in range(4)] | mat("tangerine")
+band1 = torus(1.62, 0.1, segs=48, rings=6) | move(0,0,4.72) | mat("gold")
+foam0 = [sphere(0.5, segs=8, rings=5) | scale(1,0.8,0.55) | move(2.3,0,1.55) | rot(0,0,a*30) for a in range(12)] | smooth(40) | mat("seafoam")
+
+# ---------- the sunburst bowl: cream, with twelve tangerine rays underneath and seafoam wave crests on the lip ----------
+bowl1 = revolve([(0,4.9),(0.9,4.9),(2.4,5.3),(4.0,5.9),(5.2,6.6),(5.6,7.1),(5.5,7.35),(5.1,7.3),(3.8,6.75),(0,6.6)], segs=60) | smooth(40) | mat("cream")
+rays1 = [box(3.9,0.62,0.3) | rot(0,-24,0) | move(3.45,0,5.72) | rot(0,0,a*30+15) for a in range(12)] | mat("tangerine")
+crest1 = [sphere(0.5, segs=8, rings=5) | scale(0.8,1.3,0.5) | move(5.42,0,7.15) | rot(0,0,a*30) for a in range(12)] | smooth(40) | mat("seafoam")
+trim1 = torus(5.12, 0.08, segs=60, rings=5) | move(0,0,7.32) | mat("gold")
+water1 = cyl(5.0, 0.08, segs=60) | move(0,0,7.05) | mat("water")
+
+# ---------- the ink-teal tulip bowl, gold ribs and beads, and the second stem ----------
+stem2 = revolve([(0,6.6),(1.0,6.6),(0.75,7.4),(0.6,8.6),(0.8,9.3),(1.05,9.5),(0,9.5)], segs=40) | smooth(40) | mat("cream")
+band2 = torus(0.66, 0.09, segs=32, rings=6) | move(0,0,8.4) | mat("tangerine")
+bowl2 = revolve([(0,9.4),(0.6,9.4),(1.6,9.7),(2.7,10.3),(3.05,10.7),(2.95,10.9),(2.6,10.85),(0,10.4)], segs=64) | smooth(40) | mat("inkteal")
+ribs2 = [box(2.0,0.25,0.25) | rot(0,-28,0) | move(1.8,0,9.9) | rot(0,0,a*45+22.5) for a in range(8)] | mat("gold")
+beads2 = [sphere(0.13, segs=6, rings=4) | move(3.04,0,10.98) | rot(0,0,a*45+22.5) for a in range(8)] | mat("gold")
 water2 = cyl(2.55, 0.06, segs=48) | move(0,0,10.65) | mat("water")
+
+# ---------- the whale, breaching up out of the tulip bowl towards the east ----------
+# Built along its own z axis (snout at local z 9, belly towards local +x, flippers to the sides), then leaned 35
+# degrees east, set in the bowl and trimmed at the waterline by W(), and turned to face north-east (so arrivals from
+# the spawn pad and the shop row see it in three-quarter view). The fixed jet on the fountain axis (z 12.3..15.2)
+# stays inside the body up to about z 14.3 and leaves through its back there: that jet is the whale's blow.
+def W(m) = m | rot(0,35,0) | move(-0.45,0,10.2) | rot(0,0,40) | cut(box(30,30,12, at=(0,0,4.6)))
+def ring(z, cx, rx, ry) = (z, [(cx + rx*cos(2*pi*k/32), ry*sin(2*pi*k/32)) for k in range(32)])
+whale = W(loft([ring(-1.5,0,0.95,0.9), ring(0,0,1.3,1.2), ring(1.5,0.05,1.7,1.55), ring(3.0,0.12,1.98,1.8), ring(4.6,0.18,2.05,1.86), ring(6.0,0.2,1.9,1.72), ring(7.3,0.18,1.7,1.55), ring(8.3,0.12,1.25,1.15), ring(8.85,0.08,0.72,0.66), ring(9.1,0.06,0.15,0.14)], segs=48) | subsurf(1)) | smooth(50) | mat("inkteal")
+# the cream belly and chin, with ink throat pleats running up it
+belly = W(sphere(1.0, segs=28, rings=18) | scale(1.25,1.45,3.7) | move(1.15,0,4.4)) | smooth(50) | mat("cream")
+pleats = [W(tube([(1.17 + 1.25*sqrt(max(0, 1 - (s*0.36/1.45)*(s*0.36/1.45) - ((1.7 + 4.5*t/9 - 4.4)/3.7)*((1.7 + 4.5*t/9 - 4.4)/3.7))), s*0.36, 1.7 + 4.5*t/9) for t in range(10)], r=0.045)) for s in range(-2,3)] | mat("inkteal")
+# a long grin round the chin, its corners curling up towards the snout, big eyes up behind them, tangerine cheeks
+smile = W(tube([(0.2 + (1.92 - 0.1538*(0.5 + 0.5*(f/10)*(f/10)))*cos(pi*85/180*f/10), (1.74 - 0.1308*(0.5 + 0.5*(f/10)*(f/10)))*sin(pi*85/180*f/10), 6.5 + 0.5*(f/10)*(f/10)) for f in range(-10, 11)], r=0.09)) | mat("ink", color=(0.1,0.12,0.16), roughness=0.4)
+eyes = [W(sphere(0.5, segs=16, rings=10) | move(-0.2,s*1.3,6.55)) for s in range(-1,2,2)] | smooth(40) | mat("cream")
+pupils = [W(sphere(0.27, segs=12, rings=8) | move(-0.18,s*1.66,6.72)) for s in range(-1,2,2)] | smooth(40) | mat("ink")
+glints = [W(sphere(0.09, segs=8, rings=4) | move(-0.12,s*1.86,6.9)) for s in range(-1,2,2)] | mat("cream")
+cheeks = [W(sphere(0.42, segs=12, rings=8) | scale(0.28,1,0.62) | rot(0,0,s*65) | move(0.93,s*1.47,6.4)) for s in range(-1,2,2)] | smooth(40) | mat("tangerine")
+# the long humpback flippers, cream, flung out wide
+flippers = [W(sphere(1.0, segs=20, rings=12) | scale(0.95,2.15,0.36) | rot(18*s,0,0) | move(0.85,s*3.35,3.7)) for s in range(-1,2,2)] | smooth(40) | mat("cream")
+# the tail, curling up behind out of the bowl, with two broad flukes flicked up
+tail = cone(0.95, 0.42, 2.7, segs=20) | rot(0,-44,0) | move(-2.05,0,11.4) | rot(0,0,40) | cut(box(30,30,12, at=(0,0,4.6))) | smooth(50) | mat("inkteal")
+flukes = [sphere(1.0, segs=20, rings=10) | scale(0.8,1.45,0.2) | rot(0,0,s*38) | rot(0,-30,0) | move(-3.4,s*1.05,12.75) | rot(0,0,40) for s in range(-1,2,2)] | smooth(40) | mat("inkteal")
+# the seafoam splash crown round the whale where it bursts out of the bowl, and drops flying off it
+splash = [sphere(0.48, segs=8, rings=5) | scale(0.6,0.62,1.35) | rot(0,30,0) | rot(0,0,a*30+5) | move(0.35 + 2.0*cos(pi*(a*30+5)/180), 1.6*sin(pi*(a*30+5)/180), 10.95 + 0.3*(a - 2*floor(a/2))) for a in range(12)] | rot(0,0,40) | smooth(40) | mat("seafoam")
+drops = [sphere(0.17, segs=8, rings=4) | move(0.35 + 2.55*cos(pi*(a*40+20)/180), 2.1*sin(pi*(a*40+20)/180), 11.9 + 0.4*(a - 3*floor(a/3))) for a in range(9)] | rot(0,0,40) | mat("seafoam")
+# the spray fanning out of the top of the blow (the jet ends at z 15.2), and drops falling from it
+puff = [sphere(0.3 - 0.04*k, segs=10, rings=6) | move((0.35 + 0.28*k)*cos(2*pi*k/7 + 0.4), (0.35 + 0.28*k)*sin(2*pi*k/7 + 0.4), 15.35 + 0.5*k - 0.09*k*k) for k in range(7)] | add(sphere(0.36, segs=12, rings=8) | move(0,0,15.45)) | smooth(40) | mat("water")

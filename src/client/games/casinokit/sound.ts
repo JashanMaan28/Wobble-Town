@@ -8,18 +8,24 @@ export function casinoSound(S: Sound, k: CasinoSound): void {
     switch (k) {
         case 'deal': S.noise(0.07, 0.06, 2600, 1.3); S.noise(0.05, 0.04, 1900, 1.5, 0.05); break;
         case 'flip': S.noise(0.05, 0.06, 3400, 2); break;
-        case 'chip': S.tone(2100, 0.04, 'square', 0.025); S.tone(3200, 0.05, 'triangle', 0.03, null, 0.03); break;
-        case 'chips': for (let i = 0; i < 5; i++) S.tone(2000 + (i % 3) * 600, 0.04, 'triangle', 0.025, null, i * 0.045); break;
-        case 'win': [660, 880, 1100, 1320].forEach((f, i) => S.tone(f, 0.16, 'triangle', 0.06, null, i * 0.07)); break;
-        case 'bigwin': S.win(); for (let i = 0; i < 10; i++) S.tone(1800 + (i % 4) * 300, 0.06, 'triangle', 0.03, null, 0.2 + i * 0.07); break;
+        case 'chip': case 'chips': {
+            const impacts = k === 'chip' ? [0] : [0, 0.036, 0.095, 0.121, 0.183];
+            impacts.forEach((delay, index) => {
+                S.noise(0.034, 0.065, 1960 + index * 107, 1.4, delay);
+                S.tone(1020 - index * 39, 0.041, 'sine', 0.026, 910, delay);
+            });
+            break;
+        }
+        case 'win': S.tone(349, 0.26, 'triangle', 0.035); S.tone(523, 0.3, 'sine', 0.04, null, 0.065); break;
+        case 'bigwin': S.win(); break;
         case 'lose': S.tone(330, 0.28, 'triangle', 0.05, 200); break;
         case 'push': S.tone(600, 0.12, 'sine', 0.05); S.tone(600, 0.12, 'sine', 0.04, null, 0.14); break;
         case 'turn': S.tone(880, 0.12, 'sine', 0.05, 1320); break;
-        case 'tick': S.tone(1500, 0.025, 'square', 0.02); break;
-        case 'ball': S.noise(0.04, 0.05, 4200, 3); S.tone(2600, 0.03, 'triangle', 0.02); break;
-        case 'click': S.tone(1200, 0.03, 'square', 0.02); break;
-        case 'coin': S.tone(1320, 0.08, 'square', 0.03); S.tone(1980, 0.18, 'square', 0.03, null, 0.07); break;
-        case 'jackpot': S.win(); for (let i = 0; i < 24; i++) S.tone(1320 + (i % 2) * 660, 0.07, 'square', 0.025, null, 0.6 + i * 0.06); break;
+        case 'tick': S.noise(0.026, 0.043, 1360, 3); break;
+        case 'ball': S.noise(0.04, 0.04, 2300, 1); S.tone(690, 0.042, 'sine', 0.027, 460); break;
+        case 'click': S.noise(0.038, 0.05, 760, 1.6); break;
+        case 'coin': S.tone(1046, 0.12, 'sine', 0.028); S.tone(1568, 0.19, 'sine', 0.018, null, 0.04); break;
+        case 'jackpot': S.win(); S.noise(0.42, 0.045, 1100, 0.7, 0.18); break;
         case 'reel': S.noise(0.05, 0.03, 1400, 2); break;
         case 'stop': S.tone(220, 0.08, 'square', 0.05, 140); S.noise(0.06, 0.06, 700, 1); break;
     }

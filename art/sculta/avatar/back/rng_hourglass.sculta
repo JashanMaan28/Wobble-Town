@@ -1,0 +1,36 @@
+# Hourglass Pack (rng_hourglass, Wobble RNG drop): a big brass hourglass worn upright on the back: hexagonal caps
+# with gold-bevelled rims, four turned pillars, clear glass bulbs with glowing sand (a heap below, a little left above
+# and a thin falling stream), sapphires on the caps, on a padded harness with shoulder straps and a buckled chest strap.
+# Body space (Z up, the front looks down -Y): the torso is 2 wide, 1 deep, from z = 2 to 4; its back is at y = +0.5.
+#
+# Animation: the hourglass (hg_brass, hg_glass, hg_sand*, hg_gem) can turn as one about its centre, (0, 1.27, 3.2)
+# here = three.js (0, 3.2, -1.27), e.g. a flip about the x axis; the harness (hg_leather, hg_buckle) stays.
+units("m")
+ref = box(2,1,2) | bevel(all,0.1) | move(0,0,3) | add(box(1.3,1.3,1.3) | bevel(all,0.3) | move(0,0,4.68)) | mat("ref", color=(0.3,0.5,0.8))
+
+hy = 1.27
+hz = 3.2
+def at(m) = m | scale(1.2, 1.2, 1) | move(0, hy, 0)
+
+# the glass, the sand inside it (a little smaller than the glass) and the brass frame
+_glass = revolve([(0,2.08),(0.2,2.08),(0.34,2.2),(0.38,2.45),(0.33,2.75),(0.18,3.0),(0.07,3.14),(0.055,3.2),(0.07,3.26),(0.18,3.4),(0.33,3.65),(0.38,3.95),(0.34,4.2),(0.2,4.32),(0,4.32)], segs=32)
+_sandlo = revolve([(0,2.1),(0.19,2.1),(0.32,2.21),(0.355,2.42),(0.33,2.55),(0.24,2.62),(0.12,2.7),(0.03,2.76),(0,2.77)], segs=32)
+_sandhi = revolve([(0,3.3),(0.03,3.25),(0.065,3.27),(0.17,3.41),(0.27,3.56),(0.2,3.55),(0.1,3.52),(0,3.5)], segs=32)
+_stream = cyl(0.016, 0.52, segs=8) | align_z0(2.72)
+_cap = cyl(0.5, 0.16, segs=6) | bevel(all, 0.035) | rot(0,0,30)
+_rim = torus(0.42, 0.035, segs=32, rings=6)
+_pillar = revolve([(0,0),(0.075,0),(0.075,0.05),(0.05,0.08),(0.045,0.25),(0.075,0.35),(0.045,0.45),(0.04,0.95),(0.07,1.12),(0.04,1.29),(0.045,1.79),(0.075,1.89),(0.045,1.99),(0.05,2.16),(0.075,2.19),(0.075,2.24),(0,2.24)], segs=10)
+
+rng_hourglass__metal = at(_cap | align_z0(1.92) | add(_cap | align_z0(4.32)) | add(_rim | move(0, 0, 2.1)) | add(_rim | move(0, 0, 4.3)) | add([_pillar | move(0.41, 0, 2.08) | rot(0, 0, 45 + 90*k) for k in range(4)]) | add(cyl(0.12, 0.12, segs=16) | align_z0(4.46)) | add(sphere(0.1, segs=12, rings=8) | move(0, 0, 4.62)) | add(cone(0.12, 0.05, 0.12, segs=16) | align_z0(1.82))) | smooth(35) | vcolor(low=(0.7,0.6,0.5), high=(1,1,1), ao=0.35) | mat("hg_brass", color=(0.96,0.72,0.36), metallic=1, roughness=0.26)
+rng_hourglass__fixed = at(_glass) | smooth(50) | mat("hg_glass", color=(0.82,0.93,1,0.28), roughness=0.04, metallic=0.1)
+rng_hourglass__glow = at(_sandlo) | smooth(50) | mat("hg_sand", color=(1,0.78,0.32), emissive=(1,0.62,0.15), roughness=0.6)
+rng_hourglass__glow2 = at(_sandhi | add(_stream)) | smooth(50) | mat("hg_sand_top", color=(1,0.8,0.38), emissive=(1,0.66,0.2), roughness=0.6)
+# a sapphire on each of the six faces of both caps, and one crowning the top
+_gem = sphere(0.055, segs=6, rings=4) | scale(0.6, 1, 1) | flat()
+rng_hourglass__glow3 = at([_gem | move(0.5*cos(pi/6), 0, 2.0) | rot(0, 0, 60*k) for k in range(6)] | add([_gem | move(0.5*cos(pi/6), 0, 4.4) | rot(0, 0, 60*k) for k in range(6)]) | add(sphere(0.07, segs=6, rings=4) | scale(1, 1, 1.3) | move(0, 0, 4.76) | flat())) | mat("hg_gem", color=(0.2,0.5,1), emissive=(0.12,0.4,1), roughness=0.08)
+
+# the harness: a padded back plate, straps over both shoulders and a chest strap across the front
+_s = box(0.22, 0.05, 1.7) | move(0.75, 0.53, 3.15) | add(box(0.22, 1.11, 0.05) | move(0.75, 0, 4.03)) | add(box(0.22, 0.05, 1.05) | move(0.75, -0.53, 3.5))
+rng_hourglass__fixed2 = box(0.9, 0.1, 2.0) | bevel(all, 0.04) | move(0, 0.57, 3.15) | add(_s) | add(_s | mirror(x)) | add(box(1.6, 0.05, 0.18) | move(0, -0.53, 3.25)) | vcolor(low=(0.75,0.7,0.65), high=(1,1,1), ao=0.3) | mat("hg_leather", color=(0.36,0.2,0.12), roughness=0.75)
+_buckle = extrude2d([(-0.16,-0.13),(0.16,-0.13),(0.16,0.13),(-0.16,0.13)], -0.03, 0.03, holes=[[(-0.1,-0.07),(-0.1,0.07),(0.1,0.07),(0.1,-0.07)]]) | rot(90,0,0) | bevel(sharp, 0.012)
+rng_hourglass__metal2 = _buckle | move(0.75, -0.56, 3.25) | add(_buckle | move(-0.75, -0.56, 3.25)) | add(_buckle | scale(1.2, 1, 1.2) | move(0, -0.56, 3.25)) | add(box(0.34, 0.5, 0.12) | bevel(all, 0.03) | move(0, 0.84, 2.0)) | add(box(0.34, 0.5, 0.12) | bevel(all, 0.03) | move(0, 0.84, 4.4)) | add(box(0.7, 0.08, 0.3) | bevel(all, 0.03) | move(0, 0.63, 2.0)) | add(box(0.7, 0.08, 0.3) | bevel(all, 0.03) | move(0, 0.63, 4.4)) | add([sphere(0.04, segs=8, rings=5) | move(0.75*(2*(k%2)-1), 0.56, 2.45 + 0.6*floor(k/2)) for k in range(6)]) | mat("hg_buckle", color=(1,0.78,0.3), metallic=1, roughness=0.22)

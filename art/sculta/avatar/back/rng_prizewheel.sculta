@@ -1,0 +1,50 @@
+# Prize Wheel (rng_prizewheel, Wobble RNG drop): a carnival prize wheel worn on the back: twelve jewel-coloured wedges
+# split by gold spokes, a gold star in each, a gold rim studded with pegs and glowing bulbs, a jewelled hub; behind it
+# a gold bracket rises from a back plate to a ruby pointer that hangs over the top of the wheel, crowned with a star.
+# Body space (Z up, the front looks down -Y): the torso is 2 wide, 1 deep, from z = 2 to 4; its back is at y = +0.5.
+#
+# Animation: the wheel is every material named wheel_*: spin it about its axle, the line x = 0, z = 3.25 along y here
+# = three.js x = 0, y = 3.25 along z. The pointer (pointer_*) can tick back and forth about its hinge pin at
+# (0, 1.1, 4.78) here = three.js (0, 4.78, -1.1), turning about the same direction as the axle. The stand (prize_*)
+# stays still.
+units("m")
+ref = box(2,1,2) | bevel(all,0.1) | move(0,0,3) | add(box(1.3,1.3,1.3) | bevel(all,0.3) | move(0,0,4.68)) | mat("ref", color=(0.3,0.5,0.8))
+
+wy = 1.0
+wz = 3.25
+R = 1.2
+
+# a wheel-plane piece (XY, the face looks to -z) stood up in the back plane on the axle: its face then looks to +y
+def up(m) = m | rot(90,0,0) | move(0, wy, wz)
+# an annular sector between radii r0 and r1 over a0..a1 degrees (outer arc out, inner arc back)
+def ann(r0, r1, a0, a1) = [((r1*(1-floor(i/7)) + r0*floor(i/7))*cos((a0 + (a1-a0)*((1-floor(i/7))*i/6 + floor(i/7)*(1-(i-7)/6)))*pi/180), (r1*(1-floor(i/7)) + r0*floor(i/7))*sin((a0 + (a1-a0)*((1-floor(i/7))*i/6 + floor(i/7)*(1-(i-7)/6)))*pi/180)) for i in range(14)]
+# wedge k (12 of them, k = 0 centred on the top), and the same colour again opposite it
+def wedge(k) = up(extrude2d(ann(0.24, R - 0.08, 90 + 30*k - 15, 90 + 30*k + 15), -0.05, 0.05))
+def pair(k) = wedge(k) | add(wedge(k + 6))
+
+rng_prizewheel__fixed = pair(0) | mat("wheel_ruby", color=(0.86,0.08,0.2), roughness=0.3, metallic=0.15)
+rng_prizewheel__fixed2 = pair(1) | mat("wheel_topaz", color=(1,0.62,0.08), roughness=0.3, metallic=0.15)
+rng_prizewheel__fixed3 = pair(2) | mat("wheel_emerald", color=(0.06,0.68,0.36), roughness=0.3, metallic=0.15)
+rng_prizewheel__fixed4 = pair(3) | mat("wheel_turquoise", color=(0.08,0.72,0.82), roughness=0.3, metallic=0.15)
+rng_prizewheel__fixed5 = pair(4) | mat("wheel_sapphire", color=(0.14,0.3,0.92), roughness=0.3, metallic=0.15)
+rng_prizewheel__fixed6 = pair(5) | mat("wheel_amethyst", color=(0.56,0.2,0.86), roughness=0.3, metallic=0.15)
+
+# gold: spokes between the wedges, a star in each wedge, the rim with its pegs, the hub
+def star5(r1, r2) = [((r1*(1-(i%2)) + r2*(i%2))*cos(i*pi/5 + pi/2), (r1*(1-(i%2)) + r2*(i%2))*sin(i*pi/5 + pi/2)) for i in range(10)]
+_spokes = [box(R - 0.3, 0.05, 0.05) | move(0.24 + (R - 0.3)/2, 0, -0.055) | rot(0, 0, 105 + 30*k) for k in range(12)]
+_stars = [extrude2d(star5(0.11, 0.045), -0.075, -0.03) | move(0, 0.82, 0) | rot(0, 0, 30*k) for k in range(12)]
+_pegs = [cyl(0.032, 0.15, segs=8) | add(sphere(0.042, segs=8, rings=5) | move(0, 0, -0.075)) | move(0, R - 0.02, -0.11) | rot(0, 0, 15 + 30*k) for k in range(12)]
+rng_prizewheel__metal = up(torus(R - 0.02, 0.075, segs=48, rings=8) | add(pipe(R - 0.02, R - 0.12, 0.13, segs=48)) | add(_spokes) | add(_stars) | add(cyl(0.27, 0.16, segs=24) | bevel(top_rim, 0.04) | bevel(bottom_rim, 0.04)) | add(torus(0.27, 0.035, segs=24, rings=6) | move(0, 0, -0.08)) | add(_pegs)) | smooth(40) | mat("wheel_gold", color=(1,0.78,0.3), metallic=1, roughness=0.22)
+# bulbs round the rim face, one over each wedge between the pegs, and a ruby star gem on the hub
+rng_prizewheel__glow = [up(sphere(0.045, segs=8, rings=5) | move(0, R - 0.02, -0.075) | rot(0, 0, 30*k)) for k in range(12)] | mat("wheel_bulb", color=(1,0.95,0.75), emissive=(1,0.85,0.5))
+rng_prizewheel__glow2 = up(extrude2d(star5(0.2, 0.085), -0.13, -0.07) | bevel(sharp, 0.015)) | mat("wheel_gem", color=(1,0.25,0.4), emissive=(0.95,0.15,0.35), roughness=0.08)
+
+# the stand: a plate on the back, the axle, a bracket rising behind the wheel and over its top to the pointer
+rng_prizewheel__metal2 = box(0.6, 0.1, 0.8) | bevel(all, 0.04) | move(0, 0.56, wz) | add(cyl(0.085, 0.62, segs=16, axis=y) | move(0, 0.82, wz)) | add(tube([(0, 0.62, wz + 0.3), (0, 0.8, wz + 0.6), (0, 0.8, wz + R + 0.25), (0, 0.9, wz + R + 0.5), (0, 1.1, wz + R + 0.55)], r=0.05)) | add(cyl(0.05, 0.16, segs=12, axis=y) | move(0, 1.1, 4.78)) | smooth(40) | mat("prize_stand", color=(1,0.78,0.3), metallic=1, roughness=0.22)
+rng_prizewheel__glow3 = extrude2d(star5(0.2, 0.085), -0.04, 0.04) | bevel(sharp, 0.015) | rot(90,0,0) | move(0, 0.9, wz + R + 0.75) | mat("prize_star", color=(1,0.85,0.4), emissive=(1,0.7,0.2), roughness=0.15)
+rng_prizewheel__metal3 = tube([(0, 0.9, wz + R + 0.5), (0, 0.9, wz + R + 0.62)], r=0.035) | mat("prize_stand2", color=(1,0.78,0.3), metallic=1, roughness=0.22)
+
+# the pointer: a ruby arrowhead with a gold frame, hanging from its pin and reaching down between the pegs
+_ptr = [(0, -0.36), (0.13, -0.08), (0.11, 0.06), (0, 0.12), (-0.11, 0.06), (-0.13, -0.08)]
+rng_prizewheel__fixed7 = extrude2d(_ptr, -0.035, 0.035) | rot(90,0,0) | move(0, 1.12, 4.78) | mat("pointer_ruby", color=(0.85,0.06,0.18), roughness=0.2, metallic=0.2)
+rng_prizewheel__metal4 = extrude2d([(0, -0.42), (0.18, -0.08), (0.15, 0.1), (0, 0.18), (-0.15, 0.1), (-0.18, -0.08)], -0.025, 0.025, holes=[_ptr]) | bevel(sharp, 0.012) | rot(90,0,0) | move(0, 1.12, 4.78) | add(cyl(0.06, 0.1, segs=12, axis=y) | move(0, 1.18, 4.78)) | smooth(40) | mat("pointer_gold", color=(1,0.78,0.3), metallic=1, roughness=0.22)

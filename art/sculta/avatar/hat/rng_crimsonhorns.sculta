@@ -1,0 +1,27 @@
+# Moonlit Horns (Wobble RNG drop, Crimson only): two small curled horns, lacquer black warming to crimson at the tips,
+# set in gold collars, with a glowing red crescent moon backed in polished gold floating between them and a tiny
+# pale star in its crook.
+# The moon is its own parts so code can bob it: rng_crimsonhorns__glow (moon), rng_crimsonhorns__metal2 (gold backing),
+# rng_crimsonhorns__glow2 (star); pivot = the moon's centre, (0, -0.16, 1.8) here.
+# Head space (Z up, the face looks down -Y): the head is a 1.3 rounded cube centred at (0, 0, 0.68).
+units("m")
+ref = box(1.3,1.3,1.3) | bevel(all, 0.3) | move(0,0,0.68) | mat("ref", color=(0.96,0.8,0.62))
+
+# ---- the horns: a tapered tube that rises, turns out and back, and curls down and forward ----
+def oval(w, h, n=14) = [(w*cos(i*2*pi/n), h*sin(i*2*pi/n)) for i in range(n)]
+def horn(s) = sweep(oval(0.11, 0.1), nurbs([(s*0.34,-0.1,1.22),(s*0.4,-0.12,1.52),(s*0.6,-0.06,1.74),(s*0.82,0.1,1.7),(s*0.86,0.24,1.5),(s*0.74,0.22,1.36),(s*0.66,0.08,1.42)], segs=30), scale_end=0.12)
+rng_crimsonhorns__fixed = horn(1) | smooth(50) | vcolor(low=(0.13,0.08,0.1), high=(0.75,0.06,0.1), axis=x) | mat("lacquer", color=(1,1,1), roughness=0.28)
+rng_crimsonhorns__fixed2 = horn(-1) | smooth(50) | vcolor(low=(0.75,0.06,0.1), high=(0.13,0.08,0.1), axis=x) | mat("lacquer", color=(1,1,1), roughness=0.28)
+
+# ---- gold collars at the roots ----
+rng_crimsonhorns__metal = torus(0.114, 0.032, segs=24, rings=8) | rot(0,-8,0) | move(0.345,-0.1,1.3) | mirror(x) | smooth(50) | vcolor(low=(0.62,0.46,0.3), high=(1,1,1), ao=0.3) | mat("gold", color=(1,0.78,0.3), metallic=1, roughness=0.2)
+
+# ---- the crescent moon between them, facing front, its horns opening up and to the right ----
+_mx = 0
+_my = -0.16
+_mz = 1.8
+_moon = cyl(0.19, 0.05, segs=40, axis=y) | cut(cyl(0.162, 0.2, segs=40, axis=y) | move(0.085,0,0.055)) | rot(0,-12,0)
+rng_crimsonhorns__glow = _moon | move(_mx,_my,_mz) | smooth(40) | vcolor(low=(0.75,0.1,0.14), high=(1,0.35,0.35), axis=z) | mat("crimsonmoon", color=(1,0.22,0.24), emissive=(0.55,0.04,0.06), roughness=0.3)
+rng_crimsonhorns__metal2 = _moon | scale(1.12,0.6,1.12) | move(_mx,_my + 0.03,_mz) | smooth(40) | mat("gold", color=(1,0.78,0.3), metallic=1, roughness=0.2)
+def spark(r) = [(r*(0.28 + 0.72*((i+1)%2))*cos(i*pi/4 + pi/2), r*(0.28 + 0.72*((i+1)%2))*sin(i*pi/4 + pi/2)) for i in range(8)]
+rng_crimsonhorns__glow2 = extrude2d(spark(0.065), -0.012, 0.012) | rot(90,0,0) | move(_mx + 0.1,_my - 0.01,_mz + 0.05) | flat() | mat("palestar", color=(1,0.95,0.85), emissive=(0.5,0.45,0.35), roughness=0.3)

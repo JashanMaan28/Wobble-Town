@@ -19,7 +19,8 @@ export async function ownedOf(db: D1Database, lu: string): Promise<string[]> {
 /** buy shop item `itemIn` for its price in Wobux */
 export async function buy(db: D1Database, lu: string, itemIn: unknown): Promise<{ e: string } | { owned: string[] }> {
     const item = typeof itemIn === 'string' ? SHOP.get(itemIn) : undefined;
-    if (!item) return { e: 'That item isn\'t for sale' };
+    // Wobble RNG drops are never sold: they only come from a roll (server/rng.ts writes them with the roll's state)
+    if (!item || item.drop) return { e: 'That item isn\'t for sale' };
     const now = Date.now();
     // Both statements test the same thing: enough Wobux, and not owned yet. The insert runs first, so the wallet
     // update's "not owned yet" must look past the row it just added: it checks that row's time is this purchase's.

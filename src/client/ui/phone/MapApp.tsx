@@ -4,7 +4,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../app';
 import type { App } from '../../app';
-import { COAST, ISLAND_BOX, PLAZA, RING, RUNWAY, SPOTS } from '../../town/layout';
+import { COAST, ISLAND_BOX, PLAZA, RING, RUNWAY } from '../../town/layout';
+import { COMMUNITY_ARRIVAL } from '../../town/community';
 import { CASINO, DOORS } from '../../town/casino/layout';
 import { gameList } from '../../games/registry';
 import { CASINO_TABLES, GAMES, type GameId } from '../../../shared/games';
@@ -31,7 +32,7 @@ function places(app: App): Place[] {
         if (s) out.push({ id: g, name: GAMES[g].name, ...s, col: COL[i++ % COL.length]! });
     }
     out.push({ id: 'casino', name: 'Wobble Casino', x: DOORS.x, y: CASINO.floor, z: CASINO.z1 - 6, col: '#ff4f8b' });
-    out.push({ id: 'community', name: 'Community Center', x: SPOTS.community.x, y: 0.5, z: SPOTS.community.z + 14, col: '#35b4ff' });
+    out.push({ id: 'community', name: 'Community Center', ...COMMUNITY_ARRIVAL, col: '#35b4ff' });
     const cp = app.town.layout?.checkpoints.obby;
     if (cp) out.push({ id: 'obby', name: 'The Obby', x: cp.x, y: cp.y, z: cp.z, col: '#58d93f' });
     out.push({ id: 'airfield', name: 'Airfield', x: RUNWAY.parkX - 14, y: 0.5, z: RUNWAY.parkZ, col: '#ffc928' });
