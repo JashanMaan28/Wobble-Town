@@ -70,7 +70,8 @@ jobs:
               fi
             done
             echo
-            echo "<sub>$count commits. Opened by the Weekly release workflow.</sub>"
+            [ "$count" = "1" ] && noun=commit || noun=commits
+            echo "<sub>$count $noun. Opened by the Weekly release workflow.</sub>"
           } > release-notes.md
           cat release-notes.md
 
