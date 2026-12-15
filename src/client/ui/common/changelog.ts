@@ -16,9 +16,17 @@ export const CHANGELOG: readonly ChangeEntry[] = [
     {
         date: '2026-12-14', title: "The casino's Big Wins board",
         items: [
-            "A new board hangs above Penny's cashier cage: the day's six biggest wins in the casino, from the slots, Plinko and the tables",
+            "A new board hangs above Penny's cashier cage: the day's six biggest wins in the casino, from the slots, Plinko, Mines and the tables",
             'It also shows what players have won and lost today, all together, and whether the players or the house are up',
             'It starts fresh at midnight UTC',
+        ],
+    },
+    {
+        date: '2026-12-14', title: 'Wobble Mines at the casino',
+        items: [
+            'Two Mines machines by the casino doors: pick how many mines hide in a 5 by 5 grid (1 to 24) and bet from CR 0.01',
+            'Every gem you turn over raises the multiplier. Cash out whenever you like, or hit a mine and lose the bet',
+            'More mines, bigger multipliers. A round you leave open is still there when you come back',
         ],
     },
     {

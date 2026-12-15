@@ -45,7 +45,7 @@ export function tablePayback(stack: number, esc: number, capLeft: number): numbe
 }
 
 /** the games a win on the board can come from */
-export type BoardGame = 'slots' | 'plinko' | TableGame;
+export type BoardGame = 'slots' | 'plinko' | 'mines' | TableGame;
 /** how many of the day's biggest wins the board above the cashier lists */
 export const BOARD_WINS = 6;
 
@@ -57,6 +57,6 @@ export interface CasinoBoard {
     /** what players won on winning plays, and lost on losing ones, today */
     won: number;
     lost: number;
-    /** spins, Plinko drops and table sittings settled today */
+    /** spins, Plinko drops, Mines rounds and table sittings settled today */
     plays: number;
 }

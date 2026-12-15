@@ -94,6 +94,54 @@
 .czm-plinko__board { display: block; width: auto; max-width: 100%; height: min(44vh, 500px); margin: 0 auto; border-radius: 18px;
     background: radial-gradient(90% 70% at 50% 10%, #2a2f66, var(--ag-night-0) 75%); box-shadow: inset 0 0 0 1px var(--ag-line), inset 0 10px 40px rgb(0 0 0 / 40%); }
 
+/* Mines: the controls on the left, the 5 by 5 field on the right. Gems are mint, the mine watermelon, the field a
+   midnight well like the reels and the Plinko board. */
+.czm--mines { width: min(860px, 100%); }
+.czm-mines { display: grid; grid-template-columns: minmax(250px, 290px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.czm-mines__side { gap: 12px; }
+.czm-mines__pick { display: flex; flex-direction: column; gap: 6px; }
+.czm-mines__pick .wk-label { font: 700 11px/1 var(--wk-font); letter-spacing: 0.1em; color: var(--ag-text-3); }
+.czm .czm-mines__sel.wk-input { min-height: 40px; padding: 6px 12px; font: 600 15px/1 var(--wk-font); color: var(--ag-text); background: var(--ag-night-0); border: 0; border-radius: 12px;
+    box-shadow: inset 0 0 0 1px var(--ag-line-2); }
+.czm .czm-mines__sel.wk-input:focus { box-shadow: inset 0 0 0 2px var(--ag-mint); outline: none; }
+.czm-mines__sel option { color: var(--ag-text); background: var(--ag-night-2); }
+.czm-mines__quick { display: flex; padding: 4px; gap: 2px; background: var(--ag-night-0); border-radius: 12px; box-shadow: inset 0 0 0 1px var(--ag-line); }
+.czm-mines__q { flex: 1; min-height: 32px; border: 0; border-radius: 9px; background: transparent; color: var(--ag-text-2); font: 600 14px/1 var(--wk-font); cursor: pointer;
+    transition: background-color 150ms, color 150ms; }
+.czm-mines__q:not(:disabled):hover { color: var(--ag-text); background: rgb(255 255 255 / 5%); }
+.czm-mines__q.is-on { color: var(--ag-ink); background: var(--ag-mint); }
+.czm-mines__q:disabled { opacity: 0.5; cursor: default; }
+#root .czm-mines__q:focus-visible { outline: 2px solid var(--ag-mint); outline-offset: 1px; }
+.czm-mines__stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0; }
+.czm-mines__stats div { padding: 8px 10px; border-radius: 12px; background: var(--ag-night-0); box-shadow: inset 0 0 0 1px var(--ag-line); }
+.czm-mines__stats dt { font: 700 10px/1 var(--wk-font); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ag-text-3); }
+.czm-mines__stats dd { margin: 4px 0 0; font: 400 18px/1 var(--wk-font-d); color: var(--ag-text); font-variant-numeric: tabular-nums; }
+.czm-mines__board { position: relative; display: grid; grid-template-columns: repeat(var(--side), 1fr); grid-template-rows: repeat(var(--side), 1fr); gap: 8px; padding: 12px; border-radius: 18px;
+    aspect-ratio: 1; width: min(100%, 52vh); justify-self: center;
+    background: radial-gradient(90% 70% at 50% 10%, #2a2f66, var(--ag-night-0) 75%); box-shadow: inset 0 0 0 1px var(--ag-line), inset 0 10px 40px rgb(0 0 0 / 40%); }
+.czm-mines__tile { position: relative; display: grid; place-items: center; padding: 0; min-width: 0; min-height: 0; overflow: hidden; border: 0; border-radius: 10px; cursor: pointer;
+    background: var(--ag-night-3); box-shadow: inset 0 0 0 1px var(--ag-line-2), inset 0 1px 0 rgb(255 255 255 / 6%), 0 4px 0 rgb(4 6 24 / 45%);
+    transition: transform 150ms var(--ag-ease), background-color 150ms; }
+.czm-mines__tile.is-hidden:not(:disabled):hover { transform: translateY(-2px); background: var(--ag-night-4); }
+#root .czm-mines__tile:focus-visible { outline: 2px solid var(--ag-mint); outline-offset: 2px; }
+.czm-mines__tile:disabled { cursor: default; }
+.czm-mines__tile.is-hidden:disabled { opacity: 0.8; }
+.czm-mines__tile:not(.is-hidden) { background: rgb(15 18 41 / 70%); box-shadow: inset 0 0 0 1px var(--ag-line); }
+.czm-mines__tile.is-gem:not(.is-gem-dim) { background: rgb(117 246 195 / 10%); box-shadow: inset 0 0 0 1px rgb(117 246 195 / 35%); }
+.czm-mines__tile.is-busy { animation: czm-wobble 0.3s ease-in-out infinite; }
+.czm-mines__tile.is-fresh .czm-mines__ico, .czm-mines__tile.is-boom .czm-mines__ico { animation: czm-pop 0.35s var(--ag-ease) both; }
+.czm-mines__tile.is-boom { background: rgb(255 100 133 / 22%); box-shadow: inset 0 0 0 1px var(--ag-melon), 0 0 22px rgb(255 100 133 / 40%); }
+.czm-mines__ico { position: absolute; left: 14%; top: 14%; width: 72%; height: 72%; filter: drop-shadow(0 3px 6px rgb(4 6 24 / 45%)); }
+.czm-mines__ico.is-dim { left: 24%; top: 24%; width: 52%; height: 52%; opacity: 0.35; filter: none; }
+.czm-mines__end { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 14px 24px; border-radius: 18px; pointer-events: none;
+    background: rgb(15 18 41 / 94%); box-shadow: 0 0 0 1px var(--ag-mint), 0 18px 44px rgb(3 5 20 / 60%), 0 0 30px rgb(117 246 195 / 30%);
+    font: 400 30px/1.1 var(--wk-font-d); color: var(--ag-mint); text-align: center; animation: czm-pop 0.4s var(--ag-ease) both; }
+.czm-mines__end span { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.czm-mines__end .cz-money { font-size: 20px; color: var(--ag-text); }
+.czm-mines__end small { font: 600 14px/1.2 var(--wk-font); color: var(--ag-text-2); }
+.czm-mines__end.is-lost { color: var(--ag-melon-2); box-shadow: 0 0 0 1px var(--ag-melon), 0 18px 44px rgb(3 5 20 / 60%), 0 0 30px rgb(255 100 133 / 35%); }
+@keyframes czm-wobble { 50% { transform: scale(0.94) rotate(-3deg); } }
+
 /* the cashier */
 .czm__hello { margin: 0; font: 500 15px/1.5 var(--wk-font); font-style: italic; color: var(--ag-text-2); }
 .czm-cash__bal { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -133,7 +181,10 @@ p.czm-cash__how { padding: 0; }
     .czm__auto .wk-btn { min-width: 0; padding: 5px 8px; }
     .czm__wallet .cz-wallet__txt .wk-label { display: none; }
     .czm__wallet.cz-wallet { padding: 4px 10px 4px 4px; }
+    .czm-mines { grid-template-columns: 1fr; }
+    .czm-mines__board { order: -1; width: 100%; }
     .czm__wallet .cz-coin { width: 28px; height: 28px; }
     .czm__wallet .cz-wallet__n { font-size: 17px; }
 }
-@media (prefers-reduced-motion: reduce) { .czm, .czm__win, .czm-reels.is-won { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .czm, .czm__win, .czm-reels.is-won, .czm-mines__tile, .czm-mines__end, .czm-mines__ico { animation: none !important; } }
+

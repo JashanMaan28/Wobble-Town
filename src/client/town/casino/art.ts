@@ -81,7 +81,7 @@ export const bigSignTex = (): THREE.CanvasTexture => canvasTex(1024, 220, (g, w,
 export const marqueeTex = (): THREE.CanvasTexture => canvasTex(1024, 64, (g, w, h) => {
     g.fillStyle = '#14080c'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#ffd24a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `38px ${FONT}`;
-    g.fillText('SLOTS  ♦  BLACKJACK  ♦  HOLD\'EM  ♦  ROULETTE  ♦  PLINKO  ♦  BLUFF', w / 2, h / 2 + 2);
+    g.fillText('SLOTS  ♦  BLACKJACK  ♦  HOLD\'EM  ♦  ROULETTE  ♦  PLINKO  ♦  MINES  ♦  BLUFF', w / 2, h / 2 + 2, w - 24);
 }, false);
 
 /** a neon sign: glowing letters on nothing (the plane is see-through where there's no paint) */

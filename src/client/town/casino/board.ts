@@ -13,6 +13,7 @@ const W = 1024, H = 512;
 const GAME: Record<BoardGame, { name: string; col: string }> = {
     slots: { name: 'SLOTS', col: '#ffd24a' },
     plinko: { name: 'PLINKO', col: '#5ee0ff' },
+    mines: { name: 'MINES', col: '#75f6c3' },
     blackjack: { name: 'BLACKJACK', col: '#3dffa0' },
     poker: { name: "HOLD'EM", col: '#4fc3ff' },
     roulette: { name: 'ROULETTE', col: '#ff4f8b' },

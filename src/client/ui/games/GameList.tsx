@@ -216,11 +216,11 @@ function CasinoPanel({ now }: { now: number }) {
             <div className="gp-booth__body">
                 <ul className="gp-facts" aria-label="What's inside">
                     <Fact icon="cards">3 tables</Fact>
-                    <Fact icon="star">Slots and Plinko</Fact>
+                    <Fact icon="star">Slots, Plinko and Mines</Fact>
                     <Fact icon="run">Sit down any time</Fact>
                     <Fact icon="account" tone="tang">Account needed</Fact>
                 </ul>
-                <p className="gp-booth__blurb">Blackjack, Hold'em and roulette tables, slot machines and Plinko, all in one grand hall. Swap Wobux for credits with the cashier.</p>
+                <p className="gp-booth__blurb">Blackjack, Hold'em and roulette tables, slot machines, Plinko and Mines, all in one grand hall. Swap Wobux for credits with the cashier.</p>
                 <div className="gp-go">
                     <Ticket className="gs-play gp-casino-go" label="Go there" icon="pin" stub={['Walk to', 'the doors']} disabled={busy}
                         onClick={() => hopTo(app, DOORS.x, CASINO.floor, doorZ, 'Wobble Casino')} aria-label="Go to the casino" />
