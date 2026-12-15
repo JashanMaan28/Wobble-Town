@@ -3,6 +3,7 @@
 
 import type { CasinoView } from './casino/bank';
 import type { Risk } from './casino/plinko';
+import type { MinesEnd, MinesRound } from './casino/mines';
 import type { RewardView } from './reward';
 import type { DailyView, Payout } from './challenges';
 import { GAME_IDS } from './games';
@@ -115,6 +116,9 @@ export interface Api {
     czslot: { req: { tok: string; m: number; bet: number }; res: { stops: number[]; pay: number; v: CasinoView } };
     /** drop `n` Plinko balls of `bet` each: the server picks the paths */
     czplinko: { req: { tok: string; risk: Risk; bet: number; n: number }; res: { drops: { path: number[]; bin: number; pay: number }[]; v: CasinoView } };
+    /** Wobble Mines (shared/casino/mines.ts): my round in play ('get'), a new one ('start': bet, n mines), turn tile i
+     *  over ('pick') or take the winnings ('cash'). `r`: the round in play afterwards; `end`: how it ended, if it did */
+    czmines: { req: { tok: string; a: 'get' | 'start' | 'pick' | 'cash'; bet?: number; n?: number; i?: number }; res: { r: MinesRound | null; end?: MinesEnd; v: CasinoView } };
     /** sit at a table: all my credits go on it */
     czsit: { req: { tok: string; g: string }; res: { v: CasinoView } };
     /** stand up: the stack the server dealt me comes back as credits */

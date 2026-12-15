@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
 import { TABLE_DAY_CAP } from '../shared/casino/bank';
+import { payOf } from '../shared/casino/mines';
 import { api, freshUser } from './testkit';
 
 /** a new account holding `wobux` Wobux */
@@ -92,5 +93,74 @@ describe('casino credits', () => {
         expect(await view(p.tok)).toMatchObject({ credits: 0, table: 'poker' });
         const r = await api('cz', { tok: p.tok, settle: true });
         expect(r.ok && r.v).toMatchObject({ credits: 640, table: null });
+    });
+});
+
+describe('Wobble Mines', () => {
+    const mines = (tok: string, a: 'get' | 'start' | 'pick' | 'cash', o: { bet?: number; n?: number; i?: number } = {}) => api('czmines', { tok, a, ...o });
+    const layoutOf = async (lu: string) => (await env.DB.prepare('SELECT layout FROM mines WHERE lu = ?').bind(lu).first<{ layout: number }>())!.layout;
+
+    it('takes the bet, keeps the mines on the server, and pays a cash-out', async () => {
+        const p = await player(10);
+        await api('czx', { tok: p.tok, dir: 'in', n: 10 });
+        const s = await mines(p.tok, 'start', { bet: 200, n: 3 });
+        expect(s.ok && s.r).toEqual({ bet: 200, mines: 3, picks: 0 });
+        expect(s.ok && s.v.credits).toBe(800);
+        expect(JSON.stringify(s)).not.toContain('layout');
+        // one round at a time; can't cash out before a gem
+        expect((await mines(p.tok, 'start', { bet: 1, n: 3 })).ok).toBe(false);
+        expect((await mines(p.tok, 'cash')).ok).toBe(false);
+        const lay = await layoutOf(p.lu);
+        const safe = Array.from({ length: 25 }, (_, i) => i).filter((i) => !((lay >>> i) & 1));
+        const a = await mines(p.tok, 'pick', { i: safe[0] });
+        const b = await mines(p.tok, 'pick', { i: safe[1] });
+        expect(a.ok && a.r?.picks).toBe(1 << safe[0]!);
+        expect(b.ok && b.r?.picks).toBe((1 << safe[0]!) | (1 << safe[1]!));
+        // the round survives a reload
+        const g = await mines(p.tok, 'get');
+        expect(g.ok && g.r?.picks).toBe((1 << safe[0]!) | (1 << safe[1]!));
+        const c = await mines(p.tok, 'cash');
+        if (!c.ok) throw new Error(c.e);
+        expect(c.r).toBeNull();
+        expect(c.end).toMatchObject({ layout: lay, hit: -1, pay: payOf(200, 3, 2) });
+        expect(c.v.credits).toBe(800 + payOf(200, 3, 2));
+        // cashing out twice pays once
+        expect((await mines(p.tok, 'cash')).ok).toBe(false);
+    });
+
+    it('a mine ends the round and pays nothing', async () => {
+        const p = await player(10);
+        await api('czx', { tok: p.tok, dir: 'in', n: 10 });
+        await mines(p.tok, 'start', { bet: 500, n: 24 });
+        const lay = await layoutOf(p.lu);
+        const boom = Array.from({ length: 25 }, (_, i) => i).find((i) => (lay >>> i) & 1)!;
+        const r = await mines(p.tok, 'pick', { i: boom });
+        if (!r.ok) throw new Error(r.e);
+        expect(r.end).toMatchObject({ hit: boom, pay: 0, layout: lay });
+        expect(r.v.credits).toBe(500);
+        expect((await mines(p.tok, 'get')).ok && (await mines(p.tok, 'get') as { r: unknown }).r).toBeNull();
+    });
+
+    it('finding every gem cashes out by itself', async () => {
+        const p = await player(10);
+        await api('czx', { tok: p.tok, dir: 'in', n: 10 });
+        await mines(p.tok, 'start', { bet: 100, n: 24 });
+        const lay = await layoutOf(p.lu);
+        const gem = Array.from({ length: 25 }, (_, i) => i).find((i) => !((lay >>> i) & 1))!;
+        const r = await mines(p.tok, 'pick', { i: gem });
+        if (!r.ok) throw new Error(r.e);
+        expect(r.end).toMatchObject({ hit: -1, pay: payOf(100, 24, 1) });
+        expect(r.v.credits).toBe(900 + payOf(100, 24, 1));
+    });
+
+    it('refuses bad bets', async () => {
+        const p = await player(1);
+        await api('czx', { tok: p.tok, dir: 'in', n: 1 });
+        expect((await mines(p.tok, 'start', { bet: 101, n: 3 })).ok).toBe(false);
+        expect((await mines(p.tok, 'start', { bet: 10, n: 0 })).ok).toBe(false);
+        expect((await mines(p.tok, 'start', { bet: 10, n: 25 })).ok).toBe(false);
+        expect((await mines(p.tok, 'start', { bet: 1.5, n: 3 })).ok).toBe(false);
+        expect((await mines(p.tok, 'pick', { i: 3 })).ok).toBe(false);
+        expect((await api('cz', { tok: p.tok })).ok && (await view(p.tok)).credits).toBe(100);
     });
 });

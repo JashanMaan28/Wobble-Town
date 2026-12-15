@@ -11,6 +11,7 @@
 import { CENTS_PER_WOBUX, MAX_CREDITS, MAX_EXCHANGE, PLINKO_BATCH, TABLE_DAY_CAP, casinoDay, isTableGame, tablePayback, type CasinoView, type TableGame } from '../shared/casino/bank';
 import { drop, PLINKO_MAX, RISKS, type Risk } from '../shared/casino/plinko';
 import { SLOT_MAX, spin } from '../shared/casino/slots';
+import { count, has, layout as mineLayout, MINES_MAX, payOf as minesPayOf, TILES, validMines, type MinesEnd, type MinesRound } from '../shared/casino/mines';
 import { wobuxOf } from './community';
 
 export const CASINO_SCHEMA = [
@@ -21,6 +22,12 @@ export const CASINO_SCHEMA = [
         lu TEXT PRIMARY KEY, credits INTEGER NOT NULL DEFAULT 0,
         tbl TEXT, esc INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL DEFAULT 0, tat INTEGER NOT NULL DEFAULT 0,
         day TEXT NOT NULL DEFAULT '', won INTEGER NOT NULL DEFAULT 0
+    ) WITHOUT ROWID`,
+    // a Wobble Mines round in play (one per account): the bet is already taken; the mines (a bitmask) stay here until
+    // it ends. id: this round, so a pick or a cash-out can only ever count once.
+    `CREATE TABLE IF NOT EXISTS mines (
+        lu TEXT PRIMARY KEY, id INTEGER NOT NULL, bet INTEGER NOT NULL, n INTEGER NOT NULL,
+        layout INTEGER NOT NULL, picks INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL
     ) WITHOUT ROWID`,
 ];
 
@@ -117,6 +124,84 @@ export async function plinkoDrop(db: D1Database, lu: string, riskIn: unknown, be
         .bind(lu, bet * n, pay, MAX_CREDITS).run();
     if (!res.meta.changes) return { e: 'Not enough credits' };
     return { drops, v: await casinoView(db, lu) };
+}
+
+// ---------- Wobble Mines (shared/casino/mines.ts) ----------
+interface MRow { id: number; bet: number; n: number; layout: number; picks: number }
+type MinesOut = Out<{ r: MinesRound | null; end?: MinesEnd; v: CasinoView }>;
+
+const minesRow = (db: D1Database, lu: string): Promise<MRow | null> =>
+    db.prepare('SELECT id, bet, n, layout, picks FROM mines WHERE lu = ?').bind(lu).first<MRow>();
+const pub = (m: MRow): MinesRound => ({ bet: m.bet, mines: m.n, picks: m.picks });
+
+/** my Mines round in play, if any */
+export async function minesGet(db: D1Database, lu: string): Promise<MinesOut> {
+    const m = await minesRow(db, lu);
+    return { r: m && pub(m), v: await casinoView(db, lu) };
+}
+
+/** bet `bet` on a new board with `n` mines (not while another round is in play) */
+export async function minesStart(db: D1Database, lu: string, betIn: unknown, nIn: unknown): Promise<MinesOut> {
+    const bet = wholeInt(betIn, 1, MINES_MAX);
+    if (bet === null || !validMines(nIn)) return { e: 'Bad bet' };
+    await rowOf(db, lu);
+    const id = crypto.getRandomValues(new Uint32Array(1))[0]! + 1, lay = mineLayout(nIn, cryptoRng);
+    // The round goes in only if I can pay for it and have none in play; the bet comes off only for that round. Both
+    // in one transaction, so they happen together or not at all.
+    const rs = await db.batch([
+        db.prepare(`INSERT OR IGNORE INTO mines (lu, id, bet, n, layout, picks, at)
+            SELECT ?1, ?2, ?3, ?4, ?5, 0, ?6 WHERE (SELECT credits FROM casino WHERE lu = ?1 AND tbl IS NULL) >= ?3`).bind(lu, id, bet, nIn, lay, Date.now()),
+        db.prepare('UPDATE casino SET credits = credits - ?2 WHERE lu = ?1 AND credits >= ?2 AND (SELECT id FROM mines WHERE lu = ?1) = ?3').bind(lu, bet, id),
+    ]);
+    if (!rs[0]!.meta.changes || !rs[1]!.meta.changes) {
+        if (rs[0]!.meta.changes) await db.prepare('DELETE FROM mines WHERE lu = ? AND id = ?').bind(lu, id).run();
+        return { e: (await minesRow(db, lu)) ? 'Finish the round you\'re playing first' : 'Not enough credits' };
+    }
+    return { r: { bet, mines: nIn, picks: 0 }, v: await casinoView(db, lu) };
+}
+
+/** end round `m` (picks as they stand), paying `pay`. false: another request ended or changed it first */
+async function minesEndRound(db: D1Database, lu: string, m: MRow, pay: number): Promise<boolean> {
+    const rs = await db.batch([
+        db.prepare('UPDATE casino SET credits = MIN(?4, credits + ?2) WHERE lu = ?1 AND EXISTS (SELECT 1 FROM mines WHERE lu = ?1 AND id = ?3 AND picks = ?5)')
+            .bind(lu, pay, m.id, MAX_CREDITS, m.picks),
+        db.prepare('DELETE FROM mines WHERE lu = ?1 AND id = ?2 AND picks = ?3').bind(lu, m.id, m.picks),
+    ]);
+    return rs[1]!.meta.changes > 0;
+}
+
+/** turn tile `i` over: a gem goes on (the last gem cashes out by itself), a mine ends the round */
+export async function minesPick(db: D1Database, lu: string, iIn: unknown): Promise<MinesOut> {
+    const i = wholeInt(iIn, 0, TILES - 1);
+    if (i === null) return { e: 'Bad tile' };
+    const m = await minesRow(db, lu);
+    if (!m) return { e: 'Place a bet first' };
+    if (has(m.picks, i)) return { r: pub(m), v: await casinoView(db, lu) };
+    if (has(m.layout, i)) {
+        if (!await minesEndRound(db, lu, m, 0)) return { e: 'Try again' };
+        return { r: null, end: { layout: m.layout, hit: i, pay: 0, picks: m.picks }, v: await casinoView(db, lu) };
+    }
+    const picks = m.picks | (1 << i), k = count(picks);
+    if (k >= TILES - m.n) {
+        // every gem found: cash out
+        const pay = minesPayOf(m.bet, m.n, k);
+        if (!await minesEndRound(db, lu, m, pay)) return { e: 'Try again' };
+        return { r: null, end: { layout: m.layout, hit: -1, pay, picks }, v: await casinoView(db, lu) };
+    }
+    const res = await db.prepare('UPDATE mines SET picks = ?3 WHERE lu = ?1 AND id = ?2 AND picks = ?4').bind(lu, m.id, picks, m.picks).run();
+    if (!res.meta.changes) return { e: 'Try again' };
+    return { r: { ...pub(m), picks }, v: await casinoView(db, lu) };
+}
+
+/** take what the gems found so far are worth, and end the round */
+export async function minesCash(db: D1Database, lu: string): Promise<MinesOut> {
+    const m = await minesRow(db, lu);
+    if (!m) return { e: 'Place a bet first' };
+    const k = count(m.picks);
+    if (k === 0) return { e: 'Find a gem first' };
+    const pay = minesPayOf(m.bet, m.n, k);
+    if (!await minesEndRound(db, lu, m, pay)) return { e: 'Try again' };
+    return { r: null, end: { layout: m.layout, hit: -1, pay, picks: m.picks }, v: await casinoView(db, lu) };
 }
 
 /** sit at table `g`: all my credits go on it (a table I left without standing up pays back first) */
