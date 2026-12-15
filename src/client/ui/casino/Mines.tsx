@@ -140,7 +140,7 @@ export function Mines({ i }: { i: number }) {
                 </header>
                 <div className="czm-mines">
                     <div className="czm__controls czm-mines__side">
-                        <BetBox value={b} onChange={setBet} max={max} disabled={!!round} chips={[10, 100, 1000, 10000]} compact />
+                        <BetBox value={b} onChange={setBet} max={max} disabled={!!round} chips={[10, 100, 500, 2500, 10000]} compact />
                         <label className="czm-mines__pick">
                             <span className="wk-label">Mines</span>
                             <select className="wk-input czm-mines__sel" value={n} disabled={!!round} onChange={(e) => setMines(Number(e.target.value))}
