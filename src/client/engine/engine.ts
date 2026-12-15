@@ -8,6 +8,7 @@ import { FreeCam } from './freecam';
 import { Input, type Off } from './input';
 import { FixedStep } from './loop';
 import { PerfGovernor, QUALITY, guessDevice, isTouchDevice, pixelRatioFor, readDeviceInfo, type DeviceGuess, type QualitySpec, type QualityTier } from './quality';
+import { installInstancedShadowDepth } from './shadowdepth';
 import { Sound } from './sound';
 import { Thumbnails } from './avatar/thumbnails';
 import { settingsStore, updateSettings, type CameraMode, type Settings } from '../state/settings';
@@ -98,6 +99,7 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
     const settings = () => settingsStore.getState();
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: QUALITY[settings().quality].antialias, powerPreference: 'high-performance' });
     renderer.shadowMap.type = THREE.PCFShadowMap;
+    installInstancedShadowDepth();
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
     renderer.autoClear = false;

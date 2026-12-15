@@ -24,6 +24,8 @@ const R = 12;
 /** the arch faces the fountain */
 const FACE = Math.atan2(PLAZA.x - SHRINE.x, PLAZA.z - SHRINE.z);
 const SHOWCASE = ['everything', 'zeropoint', 'wobbleverse'] as const;
+/** the showcase's auras, on statues a bit under half a person's height */
+const SHOW_SCALE = 0.42;
 
 /** a point round the shrine: `a` radians from the arch's direction, `r` out */
 const around = (a: number, r: number): [number, number] => [SHRINE.x + Math.sin(FACE + a) * r, SHRINE.z + Math.cos(FACE + a) * r];
@@ -70,6 +72,9 @@ const KIND: Record<BiomeId, { k: number; tex: Parameters<typeof sparkTexture>[0]
     heatwave: { k: 4, tex: 'dot' }, starfall: { k: 5, tex: 'star' }, crimson: { k: 6, tex: 'spark' }, rift: { k: 7, tex: 'square' },
 };
 
+/** sparks of weather over the grounds (on high quality; fewer on the others) */
+const WEATHER_N = 900;
+
 export class Shrine {
     private activeRoot?: THREE.Group;
     private gate = new THREE.Group();
@@ -81,6 +86,8 @@ export class Shrine {
     private weatherU = { uT: { value: 0 }, uKind: { value: 0 }, uPx: { value: 600 }, uCol: { value: new THREE.Color() }, uAlpha: { value: 0 }, uTex: { value: sparkTexture('dot') as THREE.Texture } };
     private moon!: THREE.Sprite;
     private show: AuraFx[] = [];
+    /** how much to draw (setDetail) */
+    private detail = 1;
     private showRoot = new THREE.Group();
     private biome: BiomeId = 'calm';
     private col = new THREE.Color();
@@ -126,13 +133,18 @@ export class Shrine {
         this.crystalGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#ffffff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
         this.crystalGlow.scale.setScalar(11); this.crystalGlow.position.set(S.x, 6.2, S.z); root.add(this.crystalGlow);
         // paper lanterns on posts round the edge (none in front of the arch)
+        // (all nine posts one mesh and all nine lanterns another: two draws, and two in the shadows, not thirty-six)
         const lantern = new THREE.MeshStandardMaterial({ color: '#ffb347', emissive: '#ff8a3d', emissiveIntensity: 1.6 });
+        const posts: THREE.BufferGeometry[] = [], lamps: THREE.BufferGeometry[] = [];
         for (let i = 1; i < 10; i++) {
             const [x, z] = around(i / 10 * Math.PI * 2, R - 0.7);
-            mesh(new THREE.BoxGeometry(0.35, 5, 0.35), wood, x, 2.5, z);
-            mesh(new THREE.SphereGeometry(0.75, 12, 10), lantern, x, 5.4, z).scale.y = 1.25;
+            posts.push(new THREE.BoxGeometry(0.35, 5, 0.35).translate(x - S.x, 2.5, z - S.z));
+            lamps.push(new THREE.SphereGeometry(0.75, 12, 10).scale(1, 1.25, 1).translate(x - S.x, 5.4, z - S.z));
             c.world.solid(x - 0.25, 0, z - 0.25, x + 0.25, 5, z + 0.25, null);
         }
+        mesh(mergeGeometries(posts), wood, S.x, 0, S.z);
+        mesh(mergeGeometries(lamps), lantern, S.x, 0, S.z);
+        for (const g of [...posts, ...lamps]) g.dispose();
         // the arch, facing the fountain, with the sign
         const [ax, az] = around(0, R + 0.6);
         this.gate = new THREE.Group();
@@ -161,6 +173,7 @@ export class Shrine {
                 piece.rotation.y = FACE;
                 if (set === entrance) this.gate.add(piece);
             }
+            this.freeze(root);
         });
         const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.2), new THREE.MeshBasicMaterial({ map: c.signTex('LUCKY SHRINE', 'Wobble RNG', '#3b2a7a', '#ffe08a'), toneMapped: false }));
         sign.position.set(0, 7.1, 0.5); archG.add(sign);
@@ -187,26 +200,40 @@ export class Shrine {
             c.world.solid(x - 0.54, 1.65, z - 0.54, x + 0.54, 3.91, z + 0.54, null);
             const fx = new AuraFx(id, { detail: 0.35, tagY: 3.4, title: true });
             fx.group.position.set(x, 1.65, z);
-            fx.group.scale.setScalar(0.42);
+            fx.group.scale.setScalar(SHOW_SCALE);
             fx.group.rotation.y = FACE + Math.PI;
             fx.target = 0.38;
+            fx.setDetail(1, this.detail >= 1 ? 0 : this.detail >= 0.5 ? 1 : 2);
             this.showRoot.add(fx.group);
             this.show.push(fx);
         });
         root.add(this.showRoot);
         // the weather over the grounds
-        const n = 900, g = new THREE.BufferGeometry(), seed = new Float32Array(n * 4);
+        const n = WEATHER_N, g = new THREE.BufferGeometry(), seed = new Float32Array(n * 4);
         for (let i = 0; i < seed.length; i++) seed[i] = c.rng();
         g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
         g.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
         g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 15, 0), 45);
         this.weather = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: this.weatherU, vertexShader: WEATHER_VS, fragmentShader: WEATHER_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
         this.weather.position.set(S.x, 0, S.z);
+        this.weather.geometry.setDrawRange(0, Math.round(n * this.detail));
         root.add(this.weather);
         // the Crimson Moon hangs over the shrine while it's up
         this.moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: emblemTexture('moon'), color: hdr('#ff4d4d', 2), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false }));
         this.moon.scale.setScalar(26); this.moon.position.set(S.x - 30, 70, S.z - 30); root.add(this.moon);
         this.setBiome('calm');
+        this.freeze(root);
+    }
+
+    /** nothing here moves but the crystal and the showcase's auras: work the rest's matrices out once, not every frame */
+    private freeze(root: THREE.Object3D): void {
+        const still = (o: THREE.Object3D): void => {
+            if (o === this.crystal || o === this.showRoot) return;
+            o.updateMatrix();
+            o.matrixAutoUpdate = false;
+            for (const k of o.children) still(k);
+        };
+        still(root);
     }
 
     private stall(c: TownBuildContext, root: THREE.Object3D, x: number, z: number): void {
@@ -265,8 +292,28 @@ export class Shrine {
         this.crystalGlow.material.color.copy(hdr(B.col, 1.2));
     }
 
-    /** every frame (only does much near the shrine) */
-    frame(t: number, dt: number, cam: THREE.Vector3, px: number, player: THREE.Vector3): void {
+    /**
+     * how much to draw, by the quality (1 high, 0.65 medium, 0.35 low): fewer weather sparks, and the showcase's auras
+     * with all their layers only on high
+     */
+    setDetail(k: number): void {
+        if (k === this.detail) return;
+        this.detail = k;
+        this.weather?.geometry.setDrawRange(0, Math.round(WEATHER_N * k));
+    }
+
+    /**
+     * a showcase aura's layers: all of them on high, fewer on medium and low (setDetail), and fewer as the camera backs
+     * off, as AuraLayer does for a wearer; the statues' auras are 0.42 the size, so they count as that much further off
+     */
+    private showLod(fx: AuraFx, cam: THREE.Vector3): 0 | 1 | 2 {
+        const d = cam.distanceTo(fx.group.position) / SHOW_SCALE;
+        const e = this.detail * (d < 40 ? 1 : d < 90 ? 0.5 : 0.25);
+        return e >= 1 ? 0 : e >= 0.5 ? 1 : 2;
+    }
+
+    /** every frame (only does much near the shrine); `view`, the camera's: a showcase aura out of it isn't drawn */
+    frame(t: number, dt: number, cam: THREE.Vector3, px: number, player: THREE.Vector3, view?: THREE.Frustum): void {
         const d = Math.hypot(cam.x - SHRINE.x, cam.z - SHRINE.z);
         const depth = (point: THREE.Vector3) => (point.x - SHRINE.x) * Math.sin(FACE) + (point.z - SHRINE.z) * Math.cos(FACE);
         const front = depth(cam), inside = depth(player);
@@ -293,7 +340,7 @@ export class Shrine {
         this.moon.material.opacity += (moonOn - this.moon.material.opacity) * Math.min(1, dt);
         this.moon.visible = this.moon.material.opacity > 0.01;
         this.showRoot.visible = d < 110;
-        if (this.showRoot.visible) for (const fx of this.show) { fx.setPx(px); fx.update(t, dt); }
+        if (this.showRoot.visible) for (const fx of this.show) { fx.setDetail(1, this.showLod(fx, cam)); fx.setPx(px); fx.update(t, dt, !view || fx.seen(view)); }
     }
 
     /** is this point in the shrine's grounds? */

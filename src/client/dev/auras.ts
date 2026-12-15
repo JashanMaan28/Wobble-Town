@@ -2,7 +2,8 @@
 // look. Open /auras.html?tier=legendary (or &ids=a,b), &t=4.2 to stop the clock there (for screenshots), &day=1 for
 // daylight (the bloom threshold is higher by day), &cols=3, &title=1 for the titles over the heads.
 // &event=zeropoint plays that aura's lobby event round the chosen avatar from a step back (&et=6 stops it at 6 s;
-// press E to play it again, with its sound once the page has been clicked).
+// press E to play it again, with its sound once the page has been clicked). &fx=0 leaves the auras off (the
+// benchmark's control: scripts/bench-auras.mjs).
 
 import * as THREE from 'three';
 import { createElement } from 'react';
@@ -61,9 +62,9 @@ ids.forEach((id, n) => {
     av.root.rotation.y = q.get('view') === 'back' ? Math.PI : 0.35;
     scene.add(av.root);
     avatars.push(av.root);
-    const fx = new AuraFx(id, { detail: 1, tagY: 7.2, title: q.get('title') === '1' });
+    const fx = new AuraFx(id, { detail: Number(q.get('detail')) || 1, tagY: 7.2, title: q.get('title') === '1' });
     fx.group.position.copy(av.root.position); fx.group.rotation.y = av.root.rotation.y;
-    fx.target = 1;
+    fx.target = q.get('fx') === '0' ? 0 : 1;
     scene.add(fx.group);
     fxs.push(fx);
     spots.push(new THREE.Vector3(x, -1, z));
@@ -213,6 +214,8 @@ if (evId) {
     setTimeout(playEvent, 300);
 }
 void loadAvatarModels().then(() => { (window as unknown as { __ready: boolean }).__ready = true; });
+// (for scripts/bench-auras.mjs: what's drawn, to time each part)
+(window as unknown as { __auras: unknown }).__auras = { fxs, scene, renderer, cam, THREE };
 renderer.setAnimationLoop(() => {
     const dt = Math.min(0.05, clock.getDelta());
     if (frozen === null) t += dt;
@@ -234,7 +237,10 @@ renderer.setAnimationLoop(() => {
         if (elapsed >= playing.plan.ms) finishScene(true);
     }
     const px = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)));
-    for (const fx of fxs) { if (fx.group.visible) { fx.setPx(px); fx.update(t, frozen === null ? dt : frozenDt); } }
+    // (by the avatar: an aura hides itself until it has faded in, so its own visibility can't say whether to update it)
+    // (and a cutscene holds the chosen one back until its reveal)
+    const held = playing && Date.now() - playing.start < playing.plan.burst - 150 ? selected : -1;
+    fxs.forEach((fx, i) => { if (avatars[i]!.visible && i !== held) { fx.setPx(px); fx.update(t, frozen === null ? dt : frozenDt); } });
     if (evId) {
         const c = (selected >= 0 ? avatars[selected]! : avatars[0]!).position;
         cam.fov = 62; cam.position.set(c.x + 6, 9, c.z + 38); cam.lookAt(c.x, 16, c.z - 10); cam.updateProjectionMatrix();

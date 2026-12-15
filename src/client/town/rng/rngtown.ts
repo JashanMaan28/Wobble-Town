@@ -130,7 +130,9 @@ export class RngTown {
             this.evAt = cut.t0;
             if (hasEvent(cut.r.a) && gameStore.getState().phase === 'town') this.events.start(cut.r.a, me.av.root.position, true);
         }
-        this.events.setDetail(eng.quality === 'low' ? 0.35 : eng.quality === 'medium' ? 0.65 : 1);
+        const detail = eng.quality === 'low' ? 0.35 : eng.quality === 'medium' ? 0.65 : 1;
+        this.events.setDetail(detail);
+        this.shrine.setDetail(detail);
         this.shakeK = 0;
         this.events.frame(cam, px);
         // (the rig puts the camera back where it belongs every frame, so the shake never builds up)
@@ -140,7 +142,7 @@ export class RngTown {
             cam.updateMatrixWorld();
         }
         this.swing(plan && el >= plan.burst - 150 && el < plan.ms ? plan.cam : null, plan ? el - plan.burst : 0, dt);
-        this.shrine.frame(t, dt, cam.position, px, me.av.root.position);
+        this.shrine.frame(t, dt, cam.position, px, me.av.root.position, this.layer.view);
         // near the shrine: know its weather (and ask again when it's due to change)
         const p = me.av.root.position;
         if (this.net?.status === 'on' && Math.hypot(p.x - SHRINE.x, p.z - SHRINE.z) < GROUNDS_R + 40) {
