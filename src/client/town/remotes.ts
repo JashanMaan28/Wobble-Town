@@ -129,14 +129,14 @@ export class Remotes {
     clear(): void { for (const id of [...this.list.keys()]) this.remove(id); }
 
     /** every frame: place and pose everyone, then send my own movement */
-    update(now: number, dt: number, t: number): void {
+    update(now: number, dt: number, t: number, titleBackdrop = false): void {
         const pose = this.pose;
         this.visible.length = 0;
         for (const r of this.list.values()) {
             const ch = r.ch;
             const got = r.buf.sample(now, pose);
             const inTown = r.p.zone === 'town';
-            ch.hidden = !inTown || !got || pose.st === 'dead' || !!r.p.hid;
+            ch.hidden = titleBackdrop || !inTown || !got || pose.st === 'dead' || !!r.p.hid;
             if (!got) { ch.animate(dt, t, 1); continue; }
             const veh = this.host.vehicles;
             if (veh && !ch.hidden && veh.place(r, pose, inTown, dt)) {

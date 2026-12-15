@@ -34,6 +34,7 @@ export interface ModelPart {
     geo: THREE.BufferGeometry; map: THREE.Texture | null; group: ModelGroup;
     /** a Sculta item's own material (colour, metal, glow, vertex shading): copied, and tinted for 'tint' parts */
     src?: THREE.MeshStandardMaterial;
+    tag?: string;
 }
 
 /** how each group looks (roughness, metalness) */
@@ -108,7 +109,7 @@ export function loadAvatarModels(base = import.meta.env.BASE_URL + 'avatar/'): P
             if (cat === 'pkg') { const j = PKG_JOINT[part]; if (!j) return; mw.premultiply(new THREE.Matrix4().makeTranslation(-j[0], -j[1], -j[2])); }
             if (!mw.equals(new THREE.Matrix4())) geo = geo.clone().applyMatrix4(mw);
             const src = m.material as THREE.MeshStandardMaterial;
-            add(cat === 'pkg' ? `pkg/${bits[0]}/${part}` : `${cat}/${bits[0]}`, { geo, map: null, group, src });
+            add(cat === 'pkg' ? `pkg/${bits[0]}/${part}` : `${cat}/${bits[0]}`, { geo, map: null, group, src, tag: bits.at(-1) });
         });
     }).catch((e: unknown) => { console.warn(`avatar models: plus/${cat}.glb didn't load`, e); }));
     loading = Promise.all([...blender, ...plus]).then(() => {

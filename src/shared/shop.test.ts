@@ -6,7 +6,9 @@ describe('the shop list', () => {
         expect(SHOP.size).toBe(SHOP_ITEMS.length);
         for (const it of SHOP_ITEMS) {
             expect(it.name.length).toBeGreaterThan(2);
-            expect(Number.isInteger(it.price) && it.price > 0).toBe(true);
+            // Wobble RNG drops are never sold: they cost nothing and can't be bought
+            if (it.drop) expect(it.price).toBe(0);
+            else expect(Number.isInteger(it.price) && it.price > 0).toBe(true);
         }
     });
     it('sells the five Wobble Gum passes for 1000 Wobux each, and they are never worn', () => {

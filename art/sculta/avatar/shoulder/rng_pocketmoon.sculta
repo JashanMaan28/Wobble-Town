@@ -1,0 +1,37 @@
+# Pocket Moon (Wobble RNG drop, shoulder): a plump little crescent moon, fast asleep, in a starry nightcap with a gold
+# star on the tip. A glowing rim lights its back edge and two sleepy Zs drift off it. Body space (Z up, the front looks
+# down -Y); it floats about 0.6 over the left shoulder (the top of the left arm is (1.5, 0, 4)).
+# Animate by name: the whole moon bobs/rocks about its middle (1.58, 0, 4.98); rng_pocketmoon__glow2 (the Zs) can
+# drift up and fade on their own.
+units("m")
+ref = box(2,1,2) | bevel(all,0.1) | move(0,0,3) | add(box(1,1,2) | bevel(all,0.1) | move(1.5,0,3)) | add(box(1.3,1.3,1.3) | bevel(all,0.3) | move(0,0,4.68)) | mat("ref", color=(0.3,0.5,0.8))
+def circ(r=1, n=16) = [(r*cos(i*2*pi/n), r*sin(i*2*pi/n)) for i in range(n)]
+def star(r=0.1, k=0.45) = [(r*(1-(1-k)*(i % 2))*cos(pi/2 + i*pi/5), r*(1-(1-k)*(i % 2))*sin(pi/2 + i*pi/5)) for i in range(10)]
+# the crescent's spine: an arc of radius RA round (OX, 0, OZ); its fat middle at 180 degrees, horns at 55 and 305
+OX = 1.66
+OZ = 4.98
+RA = 0.28
+def arc(a0=180, a1=55, n=12) = [(OX + RA*cos((a0 + (a1-a0)*i/n)*pi/180), 0, OZ + RA*sin((a0 + (a1-a0)*i/n)*pi/180)) for i in range(n+1)]
+def moon(r=0.19) = sweep(circ(r), arc(186, 55), scale_end=0.1) | add(sweep(circ(r), arc(174, 305), scale_end=0.1)) | add(sphere(r,segs=16,rings=10) | move(OX-RA,0,OZ)) | move(-OX,0,-OZ) | scale(1,0.82,1) | move(OX,0,OZ)
+
+rng_pocketmoon__fixed = moon(0.19) | remesh(0.016) | decimate(0.12) | smooth(55) | vcolor(low=(0.85,0.72,0.45), high=(1,1,1), axis=z, ao=0.25) | mat("moonbody", color=(1,0.93,0.62), roughness=0.6, emissive=(0.18,0.15,0.05))
+# the glow rim: a slightly fatter moon, only its back half, so it rings the silhouette from the front and lights the back
+rng_pocketmoon__glow = moon(0.212) | remesh(0.016) | decimate(0.12) | intersect(box(1,0.5,1) | move(OX,0.268,OZ)) | smooth(55) | mat("moonrim", color=(1,0.95,0.7), emissive=(1,0.82,0.4))
+
+# a sleepy face on the fat middle: closed, curved eyes, a small content smile, rosy cheeks
+MX = OX - RA
+_lids = [torus(0.032,0.009,segs=14,rings=4) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(MX + 0.065*s, -0.153, OZ + 0.045) for s in range(-1,2,2)]
+_smile = torus(0.024,0.008,segs=12,rings=4) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(MX + 0.005, -0.158, OZ - 0.035)
+rng_pocketmoon__fixed2 = union(_lids) | add(_smile) | mat("moonface", color=(0.35,0.22,0.12), roughness=0.4)
+rng_pocketmoon__fixed3 = [sphere(0.028,segs=10,rings=6) | scale(1.3,0.35,0.75) | move(MX + 0.115*s, -0.135, OZ - 0.01) for s in range(-1,2,2)] | mat("moonblush", color=(1,0.55,0.55), emissive=(0.4,0.12,0.12))
+
+# the nightcap: a floppy cone on the top of the crescent, flopping out to the right, with a fluffy brim
+_capbase = (OX + RA*cos(122*pi/180), 0, OZ + RA*sin(122*pi/180))
+rng_pocketmoon__fixed4 = sweep(circ(0.105), bezier([(MX + 0.08, 0, OZ + 0.2), (MX + 0.1, 0, OZ + 0.42), (MX + 0.3, 0, OZ + 0.5), (MX + 0.4, 0, OZ + 0.36)], segs=14), scale_end=0.12) | smooth(50) | vcolor(low=(0.6,0.65,0.9), high=(1,1,1), axis=z) | mat("mooncap", color=(0.2,0.25,0.62), roughness=0.6)
+rng_pocketmoon__fixed5 = torus(0.1,0.035,segs=20,rings=8) | rot(0,-14,0) | move(MX + 0.08, 0, OZ + 0.215) | smooth(50) | mat("moonfluff", color=(0.97,0.97,1), roughness=0.85)
+# gold: a star on the cap's tip and little stars on the cap
+_dots = [extrude2d(star(0.022, 0.45), -0.006, 0.006) | rot(90,0,0) | move(MX + 0.12 + 0.09*k, -0.07 + 0.01*k, OZ + 0.33 + 0.08*k - 0.07*k*k) for k in range(3)]
+rng_pocketmoon__metal = extrude2d(star(0.065, 0.45), -0.018, 0.018) | rot(90,0,0) | rot(0,-20,0) | move(MX + 0.43, 0, OZ + 0.31) | add(union(_dots)) | mat("moongold", color=(1,0.8,0.3), metallic=1, roughness=0.2, emissive=(0.25,0.15,0.0))
+
+# two sleepy Zs drifting up and out (their own node)
+rng_pocketmoon__glow2 = text3d("Z", height=0.1, depth=0.016) | rot(90,0,0) | rot(0,-12,0) | move(MX - 0.12, 0.0, OZ + 0.42) | add(text3d("z", height=0.07, depth=0.014) | rot(90,0,0) | rot(0,10,0) | move(MX - 0.2, 0.0, OZ + 0.3)) | mat("moonz", color=(0.75,0.88,1), emissive=(0.45,0.7,1))

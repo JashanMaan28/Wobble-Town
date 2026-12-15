@@ -1,0 +1,28 @@
+# Comet Crest (Wobble RNG drop, epic): a crest worn front to back over the head like a comet: a bright faceted head
+# with a four-point flare at the brow, and a fin-shaped tail streaming back over the top, white-gold at the head,
+# cooling to cyan and then violet at its end, with two thinner side streams. A slim silver rail
+# over the top of the head holds it on.
+# Head space (Z up, the face looks down -Y): the head is a 1.3 rounded cube centred at (0, 0, 0.68).
+units("m")
+ref = box(1.3,1.3,1.3) | bevel(all, 0.3) | move(0,0,0.68) | mat("ref", color=(0.96,0.8,0.62))
+
+# ---- the tail: a tall, narrow fin swept back over the top, cut into three lengths that cool from gold to violet ----
+def oval(w, h, n=16) = [(w*cos(i*2*pi/n), h*sin(i*2*pi/n)) for i in range(n)]
+_main = sweep(oval(0.075, 0.19, 14), bezier([(0,-0.66,1.46),(0,-0.32,1.78),(0,0.32,1.8),(0,0.88,1.42)], segs=26), scale_end=0.1)
+def side(s) = sweep(oval(0.038, 0.1, 10), bezier([(s*0.06,-0.6,1.47),(s*0.17,-0.24,1.68),(s*0.25,0.28,1.65),(s*0.31,0.7,1.39)], segs=20), scale_end=0.1)
+_sides = [side(1), side(-1)]
+rng_comet__glow = _main | bisect(normal=(0,1,0), offset=-0.24) | add(sphere(0.16, segs=12, rings=7) | move(0,-0.7,1.46)) | smooth(40)
+  | vcolor(low=(1,0.93,0.66), high=(0.86,1,0.94), axis=y) | mat("cometcore", color=(1,1,1), emissive=(0.62,0.54,0.32), roughness=0.3)
+rng_comet__glow2 = _main | bisect(normal=(0,-1,0), offset=0.24) | bisect(normal=(0,1,0), offset=0.3) | add(_sides | bisect(normal=(0,1,0), offset=0.1)) | smooth(40)
+  | vcolor(low=(0.75,1,0.98), high=(0.32,0.82,1), axis=y) | mat("cometmid", color=(1,1,1), emissive=(0.14,0.4,0.5), roughness=0.3)
+rng_comet__glow3 = _main | bisect(normal=(0,-1,0), offset=-0.3) | add(_sides | bisect(normal=(0,-1,0), offset=-0.1)) | smooth(40)
+  | vcolor(low=(0.34,0.62,1), high=(0.52,0.3,0.95), axis=y) | mat("comettail", color=(1,1,1), emissive=(0.18,0.12,0.42), roughness=0.3)
+
+# ---- the flare behind the comet's head, and two little sparks trailing off the tail ----
+def spark(r) = [(r*(0.24 + 0.76*((i+1)%2))*cos(i*pi/4 + pi/2), r*(0.24 + 0.76*((i+1)%2))*sin(i*pi/4 + pi/2)) for i in range(8)]
+rng_comet__glow4 = extrude2d(spark(0.33), -0.014, 0.014) | rot(90,0,0) | move(0,-0.71,1.46) | add(extrude2d(spark(0.07), -0.01, 0.01) | rot(90,0,30) | move(0.3,0.82,1.67)) | add(extrude2d(spark(0.05), -0.01, 0.01) | rot(90,0,-20) | move(-0.26,0.97,1.48))
+  | flat() | mat("flare", color=(1,0.97,0.85), emissive=(0.5,0.45,0.3), roughness=0.3)
+
+# ---- the mount: a slim silver rail over the top of the head, under the tail ----
+rng_comet__metal = sweep(oval(0.04, 0.034, 8), bezier([(0,-0.76,1.11),(0,-0.64,1.52),(0,0.62,1.54),(0,0.76,1.11)], segs=18))
+  | smooth(45) | vcolor(low=(0.55,0.58,0.68), high=(1,1,1), ao=0.3) | mat("silver", color=(0.86,0.9,0.98), metallic=1, roughness=0.18)

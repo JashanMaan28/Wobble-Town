@@ -1,0 +1,65 @@
+# Starlight Wings (rng_wings, Wobble RNG drop): layered night-sky feathers, deep indigo with gold quills, glowing cyan
+# tips and little stars set into them, hung from an arched gold wing arm with a sapphire at the wrist.
+# Body space (Z up, the front looks down -Y): the torso is 2 wide, 1 deep, from z = 2 to 4; its back is at y = +0.5.
+#
+# Animation: each wing is its own set of parts, so code can flap them. Every part of the left wing (+x is the
+# player's left, `arml`) has a material named wingL_*, the right wing wingR_*. Both hinge at the root of the wing arm,
+# (+-0.32, 0.8, 3.6) here = three.js (+-0.32, 3.6, -0.8); flap about the body's up axis (three.js y), the left
+# wing by +a and the right by -a. At rest each wing is already swept 14 degrees back (tips toward +y here). The clasp in the middle (wings_clasp*) stays still.
+units("m")
+ref = box(2,1,2) | bevel(all,0.1) | move(0,0,3) | add(box(1.3,1.3,1.3) | bevel(all,0.3) | move(0,0,4.68)) | mat("ref", color=(0.3,0.5,0.8))
+
+rx = 0.32
+rz = 3.6
+# the wing arm: from the root (t = 0) it rises steeply and levels out at the wrist (t = 1)
+def ax(t) = rx + 1.5*t
+def az(t) = rz + 1.5*(2*t - t*t)
+
+# a feather lying along +x in the XY plane, L long and w wide, extruded thin in z; cut at 84% into body and tip
+def fpts(L, w) = [(0,-0.2*w),(0.06*L,0.3*w),(0.3*L,0.8*w),(0.62*L,w),(0.86*L,0.78*w),(L,0.1*w),(0.95*L,-0.25*w),(0.78*L,-0.5*w),(0.48*L,-0.6*w),(0.18*L,-0.5*w)]
+def fea(L, w) = extrude2d(fpts(L, w), -0.022, 0.022)
+def fbody(L, w) = fea(L, w) | cut(box(L, 2, 1, at=(1.34*L, 0, 0)))
+def ftip(L, w) = fea(L, w) | intersect(box(L, 2, 1, at=(1.34*L, 0, 0)))
+def quill(L) = extrude2d([(0.03*L,-0.02),(0.8*L,-0.006),(0.8*L,0.006),(0.03*L,0.02)], -0.036, -0.016)
+def star4(r) = extrude2d([((r*(1-(i%2)) + 0.3*r*(i%2))*cos(i*pi/4+pi/2), (r*(1-(i%2)) + 0.3*r*(i%2))*sin(i*pi/4+pi/2)) for i in range(8)], -0.042, -0.012)
+# lay a local piece into the wing: stand it in the back plane, swing it to th degrees above +x, root at (sx, y, sz)
+def put(m, th, sx, y, sz) = m | rot(90,0,0) | rot(0,-th,0) | move(sx, y, sz) | move(-rx, -0.8, 0) | rot(0,0,14) | move(rx, 0.8, 0)
+
+# primaries fan out of the hand, secondaries hang from the forearm, coverts overlap the top of both
+def PT(k) = 1.0 - 0.07*k
+def PA(k) = 44 - 14.5*k
+def PL(k) = 2.15 - 0.08*k
+def ST(k) = 0.6 - 0.085*k
+def SA(k) = -62 - 5*k
+def SL(k) = 1.55 - 0.06*k
+def CT(k) = 0.95 - 0.15*k
+def CA(k) = -12 - 13*k
+def CL(k) = 0.72 - 0.03*k
+
+_pb = [put(fbody(PL(k), 0.4), PA(k), ax(PT(k)), 0.74, az(PT(k))) for k in range(7)]
+_pt = [put(ftip(PL(k), 0.4), PA(k), ax(PT(k)), 0.74, az(PT(k))) for k in range(7)]
+_sb = [put(fbody(SL(k), 0.34), SA(k), ax(ST(k)), 0.79, az(ST(k))) for k in range(7)]
+_st = [put(ftip(SL(k), 0.34), SA(k), ax(ST(k)), 0.79, az(ST(k))) for k in range(7)]
+_cb = [put(fea(CL(k), 0.26), CA(k), ax(CT(k)), 0.85, az(CT(k))) for k in range(7)]
+_q = [put(quill(PL(k)), PA(k), ax(PT(k)), 0.74, az(PT(k))) for k in range(7)] | add([put(quill(SL(k)), SA(k), ax(ST(k)), 0.79, az(ST(k))) for k in range(7)])
+_arm = tube([(ax(0.08*i), 0.9, az(0.08*i)) for i in range(14)], r=0.06) | add(sphere(0.1, segs=12, rings=8) | move(ax(1.04), 0.9, az(1.04))) | add(sphere(0.12, segs=12, rings=8) | scale(1,0.7,1) | move(rx, 0.86, rz)) | move(-rx, -0.8, 0) | rot(0,0,14) | move(rx, 0.8, 0)
+_stars = [put(star4(0.09) | move(0.58*PL(k), 0, 0), PA(k), ax(PT(k)), 0.74, az(PT(k))) for k in range(0, 7, 2)] | add([put(star4(0.065) | move(0.55*SL(k), 0, 0), SA(k), ax(ST(k)), 0.79, az(ST(k))) for k in range(1, 7, 2)]) | add([put(star4(0.05) | move(0.3*PL(k), 0, 0), PA(k), ax(PT(k)), 0.74, az(PT(k))) for k in range(1, 7, 2)])
+_gem = sphere(0.08, segs=6, rings=4) | scale(1,0.7,1.25) | move(ax(1.04), 0.98, az(1.04)) | move(-rx, -0.8, 0) | rot(0,0,14) | move(rx, 0.8, 0) | flat()
+
+# the left wing (+x)
+rng_wings__fixed = _pb | add(_sb) | add(_cb) | vcolor(low=(0.08,0.05,0.28), high=(0.32,0.24,0.8), axis=x, ao=0.25) | mat("wingL_feather", color=(1,1,1), metallic=0.25, roughness=0.32)
+rng_wings__glow = _pt | add(_st) | mat("wingL_tip", color=(0.45,0.95,1), emissive=(0.1,0.7,1))
+rng_wings__glow2 = _stars | mat("wingL_star", color=(1,0.97,0.85), emissive=(1,0.88,0.55))
+rng_wings__glow3 = _gem | mat("wingL_gem", color=(0.3,0.5,1), emissive=(0.2,0.4,1), roughness=0.1)
+rng_wings__metal = _q | add(_arm) | smooth(40) | mat("wingL_gold", color=(1,0.78,0.3), metallic=1, roughness=0.22)
+
+# the right wing (-x): the same pieces mirrored, keeping only the -x half
+rng_wings__fixed2 = _pb | add(_sb) | add(_cb) | mirror(x) | bisect(normal=(1,0,0), offset=0) | vcolor(low=(0.32,0.24,0.8), high=(0.08,0.05,0.28), axis=x, ao=0.25) | mat("wingR_feather", color=(1,1,1), metallic=0.25, roughness=0.32)
+rng_wings__glow4 = _pt | add(_st) | mirror(x) | bisect(normal=(1,0,0), offset=0) | mat("wingR_tip", color=(0.45,0.95,1), emissive=(0.1,0.7,1))
+rng_wings__glow5 = _stars | mirror(x) | bisect(normal=(1,0,0), offset=0) | mat("wingR_star", color=(1,0.97,0.85), emissive=(1,0.88,0.55))
+rng_wings__glow6 = _gem | mirror(x) | bisect(normal=(1,0,0), offset=0) | mat("wingR_gem", color=(0.3,0.5,1), emissive=(0.2,0.4,1), roughness=0.1)
+rng_wings__metal2 = _q | add(_arm) | mirror(x) | bisect(normal=(1,0,0), offset=0) | smooth(40) | mat("wingR_gold", color=(1,0.78,0.3), metallic=1, roughness=0.22)
+
+# the clasp between the wings: a gold medallion with a violet star gem
+rng_wings__metal3 = revolve([(0,0),(0.3,0),(0.33,0.04),(0.3,0.09),(0.2,0.12),(0,0.12)], segs=24) | rot(-90,0,0) | move(0, 0.55, rz) | add(torus(0.3, 0.035, segs=24, rings=6) | rot(90,0,0) | move(0, 0.64, rz)) | smooth(40) | mat("wings_clasp", color=(1,0.78,0.3), metallic=1, roughness=0.22)
+rng_wings__glow7 = extrude2d([((0.2*(1-(i%2)) + 0.085*(i%2))*cos(i*pi/5+pi/2), (0.2*(1-(i%2)) + 0.085*(i%2))*sin(i*pi/5+pi/2)) for i in range(10)], 0, 0.06) | bevel(sharp, 0.015) | rot(-90,0,0) | move(0, 0.65, rz) | mat("wings_clasp_gem", color=(0.75,0.45,1), emissive=(0.6,0.3,1), roughness=0.1)

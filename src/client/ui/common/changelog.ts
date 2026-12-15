@@ -14,11 +14,24 @@ export interface ChangeEntry {
 
 export const CHANGELOG: readonly ChangeEntry[] = [
     {
-        date: '2026-12-11', title: "The casino's Big Wins board",
+        date: '2026-12-14', title: "The casino's Big Wins board",
         items: [
             "A new board hangs above Penny's cashier cage: the day's six biggest wins in the casino, from the slots, Plinko and the tables",
             'It also shows what players have won and lost today, all together, and whether the players or the house are up',
             'It starts fresh at midnight UTC',
+        ],
+    },
+    {
+        date: '2026-12-12', title: 'Wobble RNG at the Lucky Shrine',
+        items: [
+            'A new shrine in the plaza garden: roll for auras, from Fizz (1 in 2) to the Impossible ones (1 in a billion and up). 59 auras in all',
+            'Wear your best one. Everyone sees it in the shrine\'s grounds, and Rare and rarer auras show all over town',
+            'The weather at the shrine changes every five minutes. Some auras only come in their weather, and The Big Wobble lets anything through',
+            'Every 7th roll has ×1.7 luck. Potions (bought with Wobux) add luck or speed, and charms made from your auras last for good',
+            'Turn on Auto to keep rolling. Rare and rarer rolls get a cutscene of their own, bigger every tier: from Mythic up the camera swings round you, and Impossible ones break the screen',
+            'Every roll comes with a line from the shrine. Some of them are even nice',
+            'Very rarely a roll drops a cosmetic you can wear anywhere: seven exist nowhere else, and now and then it\'s a shop item for free',
+            'Guests can roll for fun. Make an account to keep your auras, potions and finds',
         ],
     },
     {

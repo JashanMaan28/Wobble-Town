@@ -1,0 +1,31 @@
+# Raffle Scarf (Wobble RNG drop): a loop of raffle tickets folded round the neck and two tails hanging down the chest.
+# The paper tickets take the player's colour (tint) and alternate with ruby ones; each has notched ends and an inked
+# stub line, the front tails are printed with numbers, gold foil stars mark the ruby tails and a gold ring clasps them.
+# Body space (Z up, the front looks down -Y): the torso is 2 x 1 x 2 from z = 2 to 4; the head sits on top.
+units("m")
+ref = box(2,1,2) | bevel(all,0.1) | move(0,0,3) | add(box(1.3,1.3,1.3) | bevel(all,0.3) | move(0,0,4.68)) | mat("ref", color=(0.3,0.5,0.8))
+N = 24
+# a ticket (long along x, its face -Y) with a V notch in each short end
+def tk() = box(0.23,0.022,0.15) | cut(box(0.04,0.1,0.04) | rot(0,45,0), at=[(0.115,0,0),(-0.115,0,0)])
+# its inked stub line
+def ink() = box(0.008,0.006,0.12) | move(0.055,-0.012,0)
+# ticket k of the loop: folded alternately like an accordion, leaning in at the top, round an oval
+def lp(m, k) = m | rot(-14,0,10*(2*(k%2)-1)) | move(0,-0.85,4.1) | rot(0,0,360*k/N) | scale(1,0.92,1)
+# a tail ticket hanging long-way down at (x, z), swung by s degrees, at depth y; t tips its top forward (the first
+# ticket of a tail, coming down off the loop)
+def tl(m, x, z, s, y=-0.556, t=0) = m | rot(0,90+s,0) | rot(t,0,0) | move(x,y-0.11*sin(pi*t/180),z)
+# a five-pointed star of radius r facing -Y
+def star(r) = extrude2d([((r - 0.55*r*(i%2))*cos(pi/2 + i*pi/5), (r - 0.55*r*(i%2))*sin(pi/2 + i*pi/5)) for i in range(10)], 0, 0.008) | rot(90,0,0)
+
+# the paper tickets (the player's colour): every other one round the loop and on the tails
+rng_raffle__tint = [lp(tk(), k) for k in range(0,N,2)] | add(tl(tk(), 0.3, 3.9, 4, -0.556, 30)) | add(tl(tk(), 0.31, 3.48, 3)) | add(tl(tk(), 0.32, 3.06, -2)) | add(tl(tk(), 0.1, 3.72, 4, -0.582)) | smooth(30) | mat("paper", color=(1,0.96,0.86), roughness=0.75)
+
+# the ruby tickets
+rng_raffle__fixed = [lp(tk(), k) for k in range(1,N,2)] | add(tl(tk(), 0.305, 3.69, -3)) | add(tl(tk(), 0.315, 3.27, -4)) | add(tl(tk(), 0.09, 3.93, -5, -0.582, 24)) | add(tl(tk(), 0.105, 3.51, -3, -0.582)) | smooth(30) | mat("rubyticket", color=(0.72,0.06,0.12), metallic=0.15, roughness=0.4)
+
+# ink: the stub lines round the loop and the numbers printed on the tails
+def num(t, x, z, y=-0.569) = text3d(t, height=0.045, depth=0.006) | rot(90,0,0) | move(x,y,z)
+rng_raffle__fixed2 = [lp(ink(), k) for k in range(N)] | add(num("042", 0.31, 3.5)) | add(num("17", 0.32, 3.08)) | add(num("777", 0.1, 3.74, -0.595)) | mat("ink", color=(0.08,0.05,0.07), roughness=0.5)
+
+# polished gold: the clasp ring where the tails leave the loop and foil stars on the ruby tails
+rng_raffle__metal = torus(0.08,0.022,segs=20,rings=6) | rot(90,0,0) | move(0.2,-0.7,4.0) | add(star(0.032) | move(0.305,-0.569,3.69)) | add(star(0.032) | move(0.315,-0.569,3.27)) | add(star(0.032) | move(0.105,-0.595,3.51)) | smooth(40) | mat("gold", color=(1,0.78,0.32), metallic=1, roughness=0.2)

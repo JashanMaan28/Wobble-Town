@@ -1,0 +1,32 @@
+# Fortune Wisp (Wobble RNG drop, shoulder): a little spirit of luck. A teardrop of golden flame with a curling tip, two
+# dark eyes and a smile, stubby arms hugging a gold coin set with an emerald clover; two star sparks orbit it.
+# Body space (Z up, the front looks down -Y); it floats over the left shoulder (the top of the left arm is (1.5, 0, 4)),
+# centred at (1.5, 0, 4.95); each piece is built around (0, 0, 0), then scaled 1.2x and moved there.
+# Animate by name: the whole wisp bobs about (1.5, 0, 4.95); rng_wisp__glow2 (the two sparks) can also spin about the
+# vertical axis through (1.5, 0, 4.95).
+units("m")
+ref = box(2,1,2) | bevel(all,0.1) | move(0,0,3) | add(box(1,1,2) | bevel(all,0.1) | move(1.5,0,3)) | add(box(1.3,1.3,1.3) | bevel(all,0.3) | move(0,0,4.68)) | mat("ref", color=(0.3,0.5,0.8))
+def ell(r=1, ox=0, oy=0) = [(ox + r*cos(i*pi/12), oy + 0.92*r*sin(i*pi/12)) for i in range(24)]
+def star(r=0.1, k=0.4) = [(r*(1-(1-k)*(i % 2))*cos(pi/2 + i*pi/4), r*(1-(1-k)*(i % 2))*sin(pi/2 + i*pi/4)) for i in range(8)]
+
+# the flame body: round at the bottom, a tip that licks up and back; two side licks; nubby arms reaching for the coin
+_body = loft([(-0.27, ell(0.04)), (-0.23, ell(0.15)), (-0.15, ell(0.235)), (-0.04, ell(0.265)), (0.07, ell(0.25, 0, 0.01)), (0.17, ell(0.2, 0, 0.03)), (0.26, ell(0.13, 0.01, 0.07)), (0.35, ell(0.07, 0.03, 0.12)), (0.43, ell(0.025, 0.05, 0.17))])
+_licks = [sweep([(0.06*cos(i*pi/6), 0.06*sin(i*pi/6)) for i in range(12)], bezier([(0.15*s, 0.1, -0.06), (0.29*s, 0.14, 0.0), (0.3*s, 0.2, 0.14), (0.24*s, 0.27, 0.26)], segs=10), scale_end=0.08) for s in range(-1,2,2)]
+_arms = [sphere(0.055,segs=12,rings=8) | scale(1,1.9,0.9) | rot(0,0,-28*s) | move(0.14*s, -0.16, -0.13) for s in range(-1,2,2)]
+rng_wisp__glow = _body | add(union(_licks)) | add(union(_arms)) | smooth(50) | vcolor(low=(1,0.42,0.12), high=(1,0.98,0.85), axis=z) | scale(1.2,1.2,1.2) | move(1.5,0,4.95) | mat("wispflame", color=(1,0.8,0.4), emissive=(1,0.5,0.1))
+
+# face: tall glossy eyes, a happy smile, rosy cheeks
+_eyes = [sphere(0.045,segs=14,rings=8) | scale(0.85,0.5,1.25) | move(0.085*s, -0.24, 0.06) for s in range(-1,2,2)]
+_smile = torus(0.042,0.011,segs=16,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,-0.258,0.0)
+rng_wisp__fixed = union(_eyes) | add(_smile) | smooth(50) | scale(1.2,1.2,1.2) | move(1.5,0,4.95) | mat("wispeyes", color=(0.12,0.05,0.03), roughness=0.15)
+rng_wisp__fixed2 = [sphere(0.014,segs=8,rings=5) | move(0.085*s - 0.016, -0.266, 0.088) for s in range(-1,2,2)] | scale(1.2,1.2,1.2) | move(1.5,0,4.95) | mat("wispglint", color=(1,1,1), emissive=(0.9,0.9,0.9))
+rng_wisp__fixed3 = [sphere(0.024,segs=10,rings=6) | scale(1.3,0.35,0.7) | move(0.15*s, -0.212, 0.0) for s in range(-1,2,2)] | scale(1.2,1.2,1.2) | move(1.5,0,4.95) | mat("wispblush", color=(1,0.55,0.62), emissive=(0.45,0.15,0.2))
+
+# the coin: a thick gold disc with a raised rim, held at the belly
+rng_wisp__metal = cyl(0.1,0.034,segs=28,axis=y) | add(torus(0.092,0.014,segs=28,rings=6) | rot(90,0,0) | move(0,-0.02,0)) | rot(-12,0,0) | move(0,-0.26,-0.155) | smooth(40) | scale(1.2,1.2,1.2) | move(1.5,0,4.95) | mat("wispgold", color=(1,0.8,0.3), metallic=1, roughness=0.2)
+# an emerald clover set in the coin
+_clover = [sphere(0.027,segs=12,rings=6) | scale(1,0.45,1) | move(0.023*cos(pi/4+k*pi/2), 0, 0.026*sin(pi/4+k*pi/2)) for k in range(4)]
+rng_wisp__fixed4 = union(_clover) | add(cyl(0.006,0.05,segs=6) | rot(0,25,0) | move(0.012,0,-0.045)) | rot(-12,0,0) | move(0,-0.282,-0.155) | smooth(40) | scale(1.2,1.2,1.2) | move(1.5,0,4.95) | mat("wispemerald", color=(0.1,0.85,0.4), metallic=0.3, roughness=0.08, emissive=(0.0,0.25,0.08))
+
+# two four-point star sparks, one each side (their own node, so code can spin them)
+rng_wisp__glow2 = extrude2d(star(0.075, 0.3), -0.012, 0.012) | rot(90,0,0) | rot(0,0,-20) | move(0.46, 0.05, 0.12) | add(extrude2d(star(0.055, 0.3), -0.01, 0.01) | rot(90,0,0) | rot(0,0,20) | move(-0.44, 0.08, -0.08)) | scale(1.2,1.2,1.2) | move(1.5,0,4.95) | mat("wispspark", color=(1,0.97,0.8), emissive=(1,0.9,0.55))

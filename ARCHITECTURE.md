@@ -100,6 +100,32 @@ The board above the cashier (`src/client/town/casino/board.ts`) shows the UTC da
 and lost. Every spin, Plinko drop and settled sitting adds to `casino_today` and, if it makes the list, `casino_wins`
 (only the top few rows are kept). Anyone reads it over `/api/casinoboard`; the town reads it every 20 s while you're inside.
 
+### Wobble RNG
+
+Wobble RNG is a town feature, not a minigame: the Lucky Shrine (`src/client/town/rng/shrine.ts`) in the plaza garden,
+everyone's auras (`layer.ts`, effects in `fx.ts` and `sigs.ts`), the roll bar and panel (`src/client/ui/rng/`, state
+in `src/client/state/rng.ts`). The rules are shared (`src/shared/rng/`: the auras and their odds, the weather, potions,
+charms, drops and the roll itself), but only the World rolls (`src/server/rng.ts`), over the World WebSocket
+(`{t:'rng'}`), with 53-bit crypto randomness:
+
+- Rolls are earned by time on the server's clock, banked per account (not per connection) up to six. A request with
+  nothing banked gets nothing.
+- An aura is worn only if the server says you have it. The World relays it with the player (`aura`), and a client
+  shows it in town only if it's Rare or rarer, or the wearer is in the shrine's grounds.
+- The weather is picked by the World every five minutes (and the next one, for the forecast) and kept in its storage.
+- A roll's drop is written to `owned` in the same D1 batch as the rolls; a drop that didn't save isn't shown. The 32
+  RNG-only items (`drop: true` in `src/shared/shop.ts`) are never sold. Five require an exact match with the server's
+  current weather. The World strips unowned items. The six Sculta bundles use `src/client/engine/avatar/drop-motion.ts`
+  for moving parts; the original seven retain code fallbacks if a bundle can't load.
+- A potion is paid for with one guarded batch (the Wobux UPDATE only goes through if the balance covers it), so two
+  buys at once can't spend the same Wobux.
+- Guests roll in memory only: nothing is kept and nothing drops.
+- Putting an aura on does nothing if it's already on, and at most twice a second; it's saved with the next write.
+- Other players hear of a big roll a little late (`rngFx` waits for the roller's reel and cutscene to reach the reveal).
+- The cutscene is all client: `state/rngcut.ts` plans it by tier (the orb's climb, the Celestial/Divine sputter, the
+  Impossible blackout and cracks), `ui/rng/RngCut.tsx` draws it (DOM layers plus a canvas of particles, `cutfx.ts`),
+  and `town/rng/rngtown.ts` puts the aura on you at the reveal and, from Mythic up, swings the camera round you.
+
 ### Stats only grow as fast as real play
 
 Wins, knockouts, minutes and matches played are reported by the browser (`ctx.stats`), and they feed the

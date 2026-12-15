@@ -18,6 +18,14 @@
 export const CASINO = { x0: 130, x1: 230, z0: -80, z1: -22, floor: 0.5, ceil: 32, wall: 1 } as const;
 /** the doors in the middle of the front wall */
 export const DOORS = { x: 180, half: 8, h: 15 } as const;
+/**
+ * The WOBBLE CASINO sign over the portico: its middle (x, y), size, and the z its face is at. It stands out from the
+ * front wall on a gold box, in front of the pilasters and their capitals (they stand 1.35 proud of the wall), and
+ * between the canopy's top (20.1) and the cornice (31.4).
+ */
+export const CASINO_SIGN = { x: DOORS.x, y: CASINO.floor + 25.3, w: 46, h: 9.6, z: CASINO.z1 + 1.7 } as const;
+/** the velvet ropes either side of the red carpet: x off the doors' middle, and the posts' z, front to back */
+export const ROPES = { dx: 4.75, z0: CASINO.z1 + 1.5, z1: -4, gap: 3.6 } as const;
 
 /** the middle of each table, and the box it may fill (furniture, seats, dealer, a clear ring to walk round it) */
 export interface Zone { x: number; z: number; x0: number; x1: number; z0: number; z1: number }

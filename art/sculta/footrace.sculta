@@ -1,0 +1,54 @@
+# The Festival Dash start and finish arch on the plaza's north-east promenade: two striped posts on ink-teal
+# plinths with balloon bunches on top, an arched sign board reading FESTIVAL DASH on both faces, a chequered band
+# under it, a string of pennants and a chequered start line on the ground. Exports to public/town/footrace.glb
+# (src/client/town/trial/model.ts loads it on its own, not through models.ts). Z up, studs.
+#   origin    the middle of the start line on the ground
+#   x         across the course: the posts stand at x = -5 and x = +5 (the line between them is 9 studs clear)
+#   +y        the way the runners go (they read the front sign as they come up to it; the back sign reads from behind)
+# Material names are looked up by model.ts: inkteal, cream, tangerine, gold, ink, coral, sun, foam, sea, string.
+units("m")
+
+px = 5.0
+
+# ---------- the posts ----------
+_base = revolve([(0,0),(0.72,0),(0.72,0.28),(0.58,0.4),(0.5,1.0),(0.38,1.14),(0.38,1.26),(0,1.26)], segs=12) | flat()
+arch_base = union([_base | move(-px,0,0), _base | move(px,0,0)]) | mat("inkteal", color=(0.07,0.35,0.42), roughness=0.3)
+_pole = cyl(0.24, 8.0, segs=12) | align_z0(1.2) | smooth(50)
+arch_pole = union([_pole | move(-px,0,0), _pole | move(px,0,0)]) | mat("cream", color=(0.96,0.89,0.78), roughness=0.55)
+_stripe = tube([(0.245*cos(i*0.9), 0.245*sin(i*0.9), 1.45 + i*0.21) for i in range(32)], r=0.09) | smooth(60)
+arch_stripe = union([_stripe | move(-px,0,0), _stripe | rot(0,0,180) | move(px,0,0)]) | mat("tangerine", color=(1,0.54,0.17), roughness=0.4)
+_cap = union([torus(0.27, 0.07, segs=10, rings=4) | move(0,0,1.3), torus(0.27, 0.07, segs=10, rings=4) | move(0,0,9.15), sphere(0.36, segs=12, rings=8) | move(0,0,9.5)]) | smooth(50)
+arch_gold = union([_cap | move(-px,0,0), _cap | move(px,0,0), cyl(0.5, 0.12, segs=20, axis=y) | move(0,0,9.62), cone(0.12, 0.0, 0.5, segs=8) | align_z0(10.05)]) | mat("gold", color=(0.95,0.75,0.32), metallic=0.9, roughness=0.3)
+
+# ---------- the sign board: an arched plank with a teal frame, the name in tangerine on both faces ----------
+_shape = [(-4.9,6.7),(4.9,6.7),(4.9,8.4),(3.6,8.9),(1.8,9.25),(0,9.4),(-1.8,9.25),(-3.6,8.9),(-4.9,8.4)]
+_inner = [(-4.6,6.95),(4.6,6.95),(4.6,8.2),(3.5,8.62),(1.75,8.95),(0,9.1),(-1.75,8.95),(-3.5,8.62),(-4.6,8.2)]
+arch_frame = extrude2d(_shape, -0.22, 0.22) | rot(90,0,0) | flat() | mat("inkteal")
+arch_board = extrude2d(_inner, -0.27, 0.27) | rot(90,0,0) | flat() | mat("cream")
+_word = text3d("FESTIVAL DASH", height=0.74, depth=0.08) | align(x,center,0) | align(y,center,0)
+arch_text = union([_word | rot(90,0,0) | move(0,-0.25,7.55), _word | rot(90,0,180) | move(0,0.25,7.55)]) | mat("tangerine")
+_tick = text3d("START - FINISH", height=0.34, depth=0.06) | align(x,center,0) | align(y,center,0)
+arch_ink = union([_tick | rot(90,0,0) | move(0,-0.25,8.55), _tick | rot(90,0,180) | move(0,0.25,8.55)]) | mat("ink", color=(0.09,0.11,0.14), roughness=0.3)
+
+# ---------- the chequered band under the board, and the chequered start line on the ground ----------
+arch_check_ink = union([box(0.5, 0.3, 0.42, at=(-4.5 + i*1.0, 0, 6.45)) for i in range(10)]) | flat() | mat("ink")
+arch_check_cream = union([box(0.5, 0.3, 0.42, at=(-4.0 + i*1.0, 0, 6.45)) for i in range(9)]) | flat() | mat("cream")
+line_ink = union([box(0.7, 0.7, 0.06, at=(-4.55 + i*1.4, -0.35, 0.03)) for i in range(7)]) | add(union([box(0.7, 0.7, 0.06, at=(-3.85 + i*1.4, 0.35, 0.03)) for i in range(7)])) | flat() | mat("ink")
+line_cream = union([box(0.7, 0.7, 0.06, at=(-3.85 + i*1.4, -0.35, 0.03)) for i in range(7)]) | add(union([box(0.7, 0.7, 0.06, at=(-4.55 + i*1.4, 0.35, 0.03)) for i in range(7)])) | flat() | mat("cream")
+
+# ---------- pennants on a sagging string below the board ----------
+def sag(t) = 5.95 - 0.55 * 4 * t * (1 - t)
+arch_string = tube([(-4.8 + 9.6*i/12, 0, sag(i/12.0)) for i in range(13)], r=0.04) | smooth(60) | mat("string", color=(0.85,0.72,0.52), roughness=0.9)
+def pen(i) = extrude2d([(-0.32,0),(0.32,0),(0,-0.75)], -0.025, 0.025) | rot(90,0,0) | move(-4.0 + i*0.8, 0, sag((0.8 + i*0.8)/9.6) + 0.02)
+arch_pen_coral = union([pen(i*4) for i in range(3)]) | flat() | mat("coral", color=(1,0.36,0.42), double_sided=true)
+arch_pen_sun = union([pen(i*4 + 1) for i in range(3)]) | flat() | mat("sun", color=(1,0.76,0.24), double_sided=true)
+arch_pen_foam = union([pen(i*4 + 2) for i in range(3)]) | flat() | mat("foam", color=(0.31,0.85,0.71), double_sided=true)
+arch_pen_sea = union([pen(i*4 + 3) for i in range(3)]) | flat() | mat("sea", color=(0.15,0.69,0.75), double_sided=true)
+
+# ---------- a balloon bunch on each post ----------
+def balloon(x, dx, dy, z, r) = sphere(r, segs=12, rings=9) | scale(1,1,1.18) | move(x + dx, dy, z)
+arch_balloon_coral = union([balloon(-px, -0.35, 0.1, 10.9, 0.55), balloon(px, 0.4, -0.15, 11.1, 0.55)]) | smooth(60) | mat("coral")
+arch_balloon_sun = union([balloon(-px, 0.4, -0.2, 11.15, 0.5), balloon(px, -0.3, 0.25, 10.85, 0.55)]) | smooth(60) | mat("sun")
+arch_balloon_foam = union([balloon(-px, 0.0, 0.35, 11.6, 0.5), balloon(px, 0.05, -0.3, 11.65, 0.5)]) | smooth(60) | mat("foam")
+_ties = union([tube([(0,0,9.7),(-0.35,0.1,10.3)], r=0.02), tube([(0,0,9.7),(0.4,-0.2,10.6)], r=0.02), tube([(0,0,9.7),(0.0,0.35,11.0)], r=0.02)])
+arch_ties = union([_ties | move(-px,0,0), _ties | rot(0,0,180) | move(px,0,0)]) | mat("string")

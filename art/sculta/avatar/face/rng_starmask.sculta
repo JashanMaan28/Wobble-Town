@@ -1,0 +1,36 @@
+# Starlit Mask (Wobble RNG drop): a sapphire half mask over the eyes and nose, laid on a dark enamel base that shows as
+# a bevelled edge, gold rims round the eyes, a gold star at the brow and two constellations glowing across it.
+# Head space (Z up, the face looks down -Y): the head is a 1.3 rounded cube centred at (0, 0, 0.68); front y = -0.65.
+# The mask is a shell of a slightly bigger rounded head, cut to the mask's outline seen from the front, so it hugs it.
+units("m")
+ref = box(1.3,1.3,1.3) | bevel(all,0.3,segs=3) | move(0,0,0.68) | mat("ref", color=(0.96,0.8,0.62))
+mz = 0.78
+# the mask outline (x, z - mz), scaled by s about the eye line
+def outline(s=1) = [(0,0.21*s),(0.2*s,0.25*s),(0.42*s,0.235*s),(0.58*s,0.17*s),(0.6*s,0.05*s),(0.53*s,-0.07*s),(0.4*s,-0.13*s),(0.25*s,-0.13*s),(0.13*s,-0.09*s),(0.095*s,-0.18*s),(0.07*s,-0.28*s),(0,-0.31*s),(-0.07*s,-0.28*s),(-0.095*s,-0.18*s),(-0.13*s,-0.09*s),(-0.25*s,-0.13*s),(-0.4*s,-0.13*s),(-0.53*s,-0.07*s),(-0.6*s,0.05*s),(-0.58*s,0.17*s),(-0.42*s,0.235*s),(-0.2*s,0.25*s)]
+# an almond eye hole centred at (ex, 0.02), half-size rx x rz
+def eye(ex, rx=0.11, rz=0.07, n=20) = [(ex + rx*cos(2*pi*i/n), 0.02 + rz*sin(2*pi*i/n)*(1 - 0.25*cos(2*pi*i/n)*ex/abs(ex))) for i in range(n)]
+def eye3(ex, y, rx=0.11, rz=0.07, n=20) = [(ex + rx*cos(2*pi*i/n), y, mz + 0.02 + rz*sin(2*pi*i/n)*(1 - 0.25*cos(2*pi*i/n)*ex/abs(ex))) for i in range(n+1)]
+# a shell of a rounded head between half-sizes h0 < h1 (corner centres stay at 0.35)
+def hshell(h0, h1) = box(2*h1,2*h1,2*h1) | bevel(all,h1-0.35,segs=5) | cut(box(2*h0,2*h0,2*h0) | bevel(all,h0-0.35,segs=5)) | move(0,0,0.68)
+# the outline pushed straight back through the face (y from -1.2 to 0)
+def proj(s, rx, rz) = extrude2d(outline(s), 0, 1.2, holes=[eye(0.2,rx,rz), eye(-0.2,rx,rz)]) | rot(90,0,0) | move(0,0,mz)
+# a point on the mask's front at (x, z): the rounded corner bends it back past |x| = 0.35
+def sy(x, h=0.722) = -0.35 - sqrt(pow(h-0.35,2) - pow(max(abs(x)-0.35,0),2))
+
+# the dark enamel base, a little bigger all round, its eye holes a little smaller (the dark bevel)
+rng_starmask__metal = hshell(0.664, 0.7) | intersect(proj(1.07, 0.1, 0.06)) | smooth(40) | mat("onyx", color=(0.05,0.05,0.09), metallic=0.6, roughness=0.3)
+
+# the sapphire mask
+rng_starmask__fixed = hshell(0.694, 0.716) | intersect(proj(1, 0.122, 0.08)) | vcolor(low=(0.55,0.6,0.85), high=(1,1,1), axis=z) | smooth(40) | mat("sapphire", color=(0.1,0.2,0.62), metallic=0.4, roughness=0.18)
+
+# polished gold: rims round the eye holes and a star at the brow
+_star = extrude2d([((0.05 - 0.028*(i%2))*cos(pi/2 + i*pi/5), (0.05 - 0.028*(i%2))*sin(pi/2 + i*pi/5)) for i in range(10)], 0, 0.016) | bevel(top_rim,0.005) | rot(90,0,0)
+rng_starmask__metal2 = tube(eye3(0.2,-0.719,0.124,0.082), r=0.011) | add(tube(eye3(-0.2,-0.719,0.124,0.082), r=0.011)) | add(_star | move(0,-0.712,mz+0.17)) | smooth(40) | mat("gold", color=(1,0.78,0.32), metallic=1, roughness=0.2)
+
+# two constellations: stars and the faint lines joining them
+def st(x, z, d=0.004) = (x, sy(x) - d, mz + z)
+_ca = [st(0.33,0.17), st(0.43,0.12), st(0.53,0.16), st(0.56,0.04), st(0.46,-0.07)]
+_cb = [st(-0.15,0.2), st(-0.3,0.17), st(-0.44,0.2), st(-0.56,0.1), st(-0.5,-0.07)]
+_la = [st(0.33,0.17,0.002), st(0.43,0.12,0.002), st(0.53,0.16,0.002), st(0.56,0.04,0.002), st(0.46,-0.07,0.002)]
+_lb = [st(-0.15,0.2,0.002), st(-0.3,0.17,0.002), st(-0.44,0.2,0.002), st(-0.56,0.1,0.002), st(-0.5,-0.07,0.002)]
+rng_starmask__glow = sphere(0.017,segs=6,rings=4,at=_ca) | add(sphere(0.017,segs=6,rings=4,at=_cb)) | add(sphere(0.026,segs=6,rings=4,at=[st(0.53,0.16), st(-0.44,0.2)])) | add(tube(_la, r=0.005)) | add(tube(_lb, r=0.005)) | mat("starglow", color=(0.85,0.95,1), emissive=(0.4,0.5,0.62))

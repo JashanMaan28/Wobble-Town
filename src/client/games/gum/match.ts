@@ -666,8 +666,10 @@ export class GumMatch implements Scene {
         s.bubble = Math.min(cap, s.bubble + Math.max(1, Math.floor(GUMS[s.gum]!.power * this.puffBoost())));
         this.fullSaid = false; this.dirty = true;
         const f = s.bubble / cap;
-        this.engine?.sound.tone(280 + f * 520, 0.1, 'sine', 0.05, 380 + f * 620);
-        if (s.bubble >= cap) this.engine?.sound.pop();
+        const sound = this.engine?.sound;
+        sound?.noise(0.13, 0.04, 640 + f * 460, 0.8);
+        sound?.tone(155 + f * 160, 0.085, 'sine', 0.032, 250 + f * 320, 0.015);
+        if (s.bubble >= cap) sound?.tone(490, 0.18, 'sine', 0.035, 740, 0.085);
         this.ballR *= 1.08;
         this.setArc(); this.sync();
     }
@@ -680,7 +682,11 @@ export class GumMatch implements Scene {
         s.bubble = 0; this.fullSaid = false;
         this.earn(coins);
         const snd = this.engine?.sound;
-        if (snd) { snd.pop(); [880, 1175, 1568].forEach((f, i) => snd.tone(f, 0.12, 'triangle', 0.06, null, 0.05 + i * 0.07)); }
+        if (snd) {
+            snd.pop();
+            snd.tone(784, 0.095, 'triangle', 0.04, null, 0.075);
+            snd.tone(1175, 0.17, 'sine', 0.029, null, 0.135);
+        }
         this.setArc(); this.sync(); this.writeSave(false);
     }
 
@@ -734,7 +740,7 @@ export class GumMatch implements Scene {
         this.say(first ? `World 2! ${FLAVORS[W2]!.name} and ${GUMS[W2]!.name} are yours` : `Back to ${ZONES[W2]!.name}`);
         this.fx?.confetti(this.me.x, this.me.y, this.me.z, 160);
         this.rig.shake = 0.8;
-        this.engine?.sound.win();
+        if (first) this.engine?.sound.win(); else this.engine?.sound.spawn();
         this.sync(); this.writeSave(true);
     }
 
@@ -951,7 +957,8 @@ export class GumMatch implements Scene {
         for (const c of get) { const p = readCode(c); if (p) this.addPet(p.k, p.s); }
         s.eq = bestPets(s.inv);
         this.say('Trade done!');
-        this.engine?.sound.win();
+        this.engine?.sound.tone(392, 0.14, 'triangle', 0.045, null, 0, -0.3);
+        this.engine?.sound.tone(587, 0.21, 'triangle', 0.04, null, 0.09, 0.3);
         this.fx?.confetti(this.me.x, this.me.y, this.me.z, 60);
         this.petsChanged(); this.writeSave(true);
     }
@@ -1096,7 +1103,8 @@ export class GumMatch implements Scene {
         if (b.y < Math.min(this.floorY, this.cp.y) - 70 || (b.y < this.floorY - 70 && b.vy < 0)) {
             me.place(this.cp.x, this.cp.y + 0.3, this.cp.z); me.snap(); this.rig.snap();
             this.floorY = this.cp.y; this.ground = null; this.ride = null;
-            eng.sound.pop();
+            eng.sound.noise(0.24, 0.06, 400, 0.8);
+            eng.sound.tone(310, 0.19, 'sine', 0.038, 105);
             this.say(this.cp.y === this.isles[s.at]!.y ? `Missed! Back on ${ZONES[s.at]!.name}` : 'Missed! Back on the checkpoint');
         }
 
@@ -1267,7 +1275,7 @@ export class GumMatch implements Scene {
         if (typeof m.w === 'string') {
             const c = readCode(m.w), pet = c && petById(c.k);
             // only real pets worth a shout, and one shout per player every few seconds
-            if (pet && (rank(pet.rarity) >= 5 || c.s >= 2) && rateOk(this.shoutAt, from, performance.now(), SHOUT_GAP)) { this.say(`${this.ctx.nameOf(from)} got a ${(VARIANTS[c.s]!.name ? VARIANTS[c.s]!.name + ' ' : '') + RARITY[pet.rarity].name.toUpperCase()} pet: ${variantName(c.s, pet.name)}!`); this.engine.sound.win(); }
+            if (pet && (rank(pet.rarity) >= 5 || c.s >= 2) && rateOk(this.shoutAt, from, performance.now(), SHOUT_GAP)) { this.say(`${this.ctx.nameOf(from)} got a ${(VARIANTS[c.s]!.name ? VARIANTS[c.s]!.name + ' ' : '') + RARITY[pet.rarity].name.toUpperCase()} pet: ${variantName(c.s, pet.name)}!`); }
             return;
         }
         const p = m.p;
