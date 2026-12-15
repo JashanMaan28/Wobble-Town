@@ -116,6 +116,14 @@ export class Tables {
         if (T?.last) this.w.send(id, { t: 'tbl', g, e: T.epoch, k: 'pub', s: T.last as unknown as Json });
     }
 
+    /** an admin decides table g's next round (the host's rig()). Returns the line for the admin panel */
+    rig(g: TableGame, r: Msg): string {
+        const T = this.tables.get(g);
+        if (!T || !T.seats.size) return 'Nobody is playing at that table right now';
+        if (!T.host.rig) return 'That table can\'t be rigged';
+        return T.host.rig(r).note;
+    }
+
     /** someone left table g's room (or the World): they leave the table and are paid out */
     left(id: PlayerId, g: TableGame, now = Date.now()): Promise<number> {
         const T = this.tables.get(g); if (!T) return Promise.resolve(0);

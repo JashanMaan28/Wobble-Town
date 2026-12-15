@@ -105,6 +105,7 @@ Settings → Variables and Secrets). `ADMIN_PASSWORD` is already set on this Wor
 | Secret | What it turns on |
 |---|---|
 | `ADMIN_PASSWORD` | The admin panel (`/admin` in chat) |
+| `ADMIN_USERS` | Usernames, split by commas, that are admin as soon as they log in, with no password to type (a plain variable is fine: it isn't secret) |
 | `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | A Cloudflare Realtime TURN key, so players on strict networks still connect directly. Without it those players' match traffic goes through the server, which costs free-plan budget. The key can belong to a different Cloudflare account than the Worker; TURN usage is then counted and billed on that account |
 | `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN` | A monthly limit on TURN. Cloudflare bills TURN past 1,000 GB a month and has no switch to stop there, so with the account ID and an API token that has "Account Analytics: Read", the server reads this month's usage and switches TURN off at the limit until the next month. Both must be for the account that owns the TURN key. `TURN_MONTHLY_GB_LIMIT` changes the limit (default 950). If the usage can't be read, TURN stays off |
 | `GOOGLE_CLIENT_ID` | Password recovery through Google sign-in |

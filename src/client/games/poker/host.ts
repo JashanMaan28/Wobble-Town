@@ -1,6 +1,6 @@
 // Wobble Hold'em's dealer (casinokit/host.ts): the PokerSim, as the server (online) or this browser (alone) runs it.
 
-import { isNum, type HostEnv, type Msg, type SeatMoney, type TableHost } from '../casinokit/host';
+import { isNum, type HostEnv, type Msg, type RigResult, type SeatMoney, type TableHost } from '../casinokit/host';
 import { BUYS, PokerSim, type Hello, type Pub } from './sim';
 import { BLINDS } from './consts';
 
@@ -46,5 +46,13 @@ export class PokerHost implements TableHost<Pub> {
 
     money(pub: Pub): SeatMoney[] {
         return pub.seats.flatMap((q) => (q && !q.bot ? [{ id: q.id, sit: q.sit, stack: q.stack }] : []));
+    }
+
+    rig(r: Msg): RigResult {
+        if (r.clear) { this.sim.rigWin = null; return { ok: true, note: 'Hold\'em: the deck decides again' }; }
+        const p = typeof r.win === 'string' ? this.sim.T.seats.find((q) => q?.id === r.win) : undefined;
+        if (!p) return { ok: false, note: 'They aren\'t sitting at the Hold\'em table' };
+        this.sim.rigWin = p.id;
+        return { ok: true, note: `Hold'em: ${p.nm} gets a royal flush next hand (as long as they don't fold)` };
     }
 }

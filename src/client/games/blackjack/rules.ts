@@ -21,6 +21,11 @@ import { LESSON } from './lesson';
 
 export const SEATS = 5;
 export const DECKS = 6;
+
+/** an admin's rig for the next deal: how the dealer's hand goes, and a player (id) dealt a blackjack */
+export interface BlackjackRig { dealer?: 'bust' | 'blackjack'; bj?: string }
+/** the cards a rig deals (cards.ts numbering: suit * 13 + rank) */
+export const RIG_CARDS = { aceS: 12, kingH: 24, aceC: 51, kingD: 37, sixH: 17, tenS: 8, kingC: 50 } as const;
 /** reshuffle once this much of the shoe has been dealt */
 export const PENETRATION = 0.75;
 /** the smallest bet: CR 0.01 */
@@ -244,6 +249,10 @@ export class Table {
     /** the cards still in the shoe (dealt from the end) */
     shoe: Card[];
     private rng: Rng;
+    /** an admin's rig for the next deal (the server's admin power, blackjack/host.ts rig()): used up by that deal */
+    rigNext: BlackjackRig | null = null;
+    /** this round's dealer was rigged to bust: every card the dealer draws is a ten */
+    private bustRound = false;
 
     constructor(o: TableOptions) {
         this.max = Math.max(MIN_BET, Math.round(o.max));
@@ -313,10 +322,27 @@ export class Table {
             for (const S of playing) S.hands[0]!.c.push(this.draw());
             this.dealer.push(this.draw());
         }
+        this.applyRig(playing);
         this.shown = false;
         this.turn = null;
         this.ph = 'deal';
         this.dl = now + dealMs(playing.length * 2 + 2);
+    }
+
+    /** an admin's rig, on the cards just dealt. A blackjack for someone not playing this round waits for the next */
+    private applyRig(playing: Seat[]): void {
+        const R = this.rigNext;
+        if (!R) return;
+        this.rigNext = null;
+        if (R.bj) {
+            const S = playing.find((s) => s.id === R.bj);
+            if (S) S.hands[0]!.c = [RIG_CARDS.aceS, RIG_CARDS.kingH];
+            else this.rigNext = { bj: R.bj };
+        }
+        // the up card first: an ace makes the dealer peek and turn the blackjack over at once
+        if (R.dealer === 'blackjack') this.dealer = [RIG_CARDS.aceC, RIG_CARDS.kingD];
+        // 16 (a six showing), and every card drawn after it is a ten
+        else if (R.dealer === 'bust') { this.dealer = [RIG_CARDS.sixH, RIG_CARDS.tenS]; this.bustRound = true; }
     }
 
     /** the cards are out: blackjacks stand, the dealer peeks, then the first player's turn */
@@ -362,6 +388,7 @@ export class Table {
         this.ph = 'bet';
         this.rd++;
         this.dealer = [];
+        this.bustRound = false;
         this.shown = false;
         this.turn = null;
         this.dl = 0;
@@ -462,7 +489,7 @@ export class Table {
                 break;
             }
             case 'dealer':
-                if (this.live() && dealerHits(this.dealer)) { this.dealer.push(this.draw()); this.dl = now + TIMES.dealer; }
+                if (this.live() && dealerHits(this.dealer)) { this.dealer.push(this.bustRound ? RIG_CARDS.kingC : this.draw()); this.dl = now + TIMES.dealer; }
                 else this.settle(now);
                 break;
             case 'settle': this.newRound(); break;

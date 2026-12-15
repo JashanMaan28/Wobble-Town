@@ -13,7 +13,7 @@ import { botLine, botMove } from './bots';
 import { N_SEATS, TURN_SECS } from './consts';
 import { LESSON } from './lesson';
 import {
-    act, award, callOff, leave, legal, live, newTable, nextStreet, pubSeat, ready, rebuy, seatFromPub, shownOf, sitDown, startHand,
+    act, award, callOff, leave, legal, live, newTable, nextStreet, pubSeat, ready, rebuy, rigWinner, seatFromPub, shownOf, sitDown, startHand,
     type Act, type Ev, type Phase, type Pot, type PubSeat, type Table, type Win,
 } from './rules';
 
@@ -99,6 +99,8 @@ export class PokerSim {
     /** the dealer's tutorial */
     tut: TutPub = noTut();
     private keep: { id: string; seat: number } | null;
+    /** an admin rigged the next hand for this player (id): used up by the first hand they're dealt into */
+    rigWin: string | null = null;
 
     constructor(private o: SimOpts) {
         this.T = newTable(o.sb, o.bb, N_SEATS);
@@ -214,7 +216,13 @@ export class PokerSim {
                 if (T.ph === 'wait' && !this.at) { if (this.canDeal()) this.at = now + TIMES.start; break; }
                 if (now < this.at) break;
                 this.betweenHands();
-                if (startHand(T, this.o.rng)) { for (const [i, p] of T.seats.entries()) if (p?.dealt && !p.bot) this.tellOne(i); }
+                if (startHand(T, this.o.rng)) {
+                    if (this.rigWin !== null) {
+                        const s = T.seats.findIndex((p) => p?.id === this.rigWin);
+                        if (rigWinner(T, s)) this.rigWin = null;
+                    }
+                    for (const [i, p] of T.seats.entries()) if (p?.dealt && !p.bot) this.tellOne(i);
+                }
                 else if (T.ph === 'done') { T.ph = 'wait'; T.wins = []; }
                 this.at = 0;
                 this.drain();

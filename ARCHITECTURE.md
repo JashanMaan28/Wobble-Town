@@ -148,7 +148,9 @@ World banks a player's time whenever rooms change (`reindex`), their zone change
 
 ### Admin powers
 
-Type `/admin` in chat and log in with the password; the panel opens on **Powers**. The switches an admin
+Type `/admin` in chat and log in with the password; the panel opens on **Powers**. Accounts named in the
+`ADMIN_USERS` variable skip that: the World makes them admin as soon as they log in (`hello`), and says so
+with `{t:'admin', ok:true, auto:true}`. The password stays as the way in for anyone else. The switches an admin
 flips for themselves (fly, noclip, god mode, speed, jump, gravity, size, game speed, the free camera, hide
 the HUD, collision boxes) live in `client/state/powers.ts`; the town reads them every step, the engine has
 `timeScale` and `freecam`, and `ui/admin/powers.ts` holds the glue and the admin keys (` panel, F fly,
@@ -157,6 +159,27 @@ N noclip, T teleport to the mouse, F2 free camera, F4 HUD). Powers over other pl
 `badge`, `endroom`, `closeroom`), which sends the player an `afx` message (or everyone a `pflag`).
 The clock and the world event are kept in storage so people who join later get them. A minigame offers its
 own cheats with `Match.cheats()` (see `games/README.md`).
+
+Wobble RNG cheats (`ui/admin/AdminRng.tsx`) go through the World as `rng` to `RngServer.cheat()`, which
+checks the connection is an admin's. Luck (up to ×1B), fast rolls (one every 250 ms) and a rigged next roll
+belong to that connection, in memory, and end when the admin logs out or leaves. Rolls made with any of them
+on stay off the town's feed unless the admin turns on `loud`. Gifts (an aura, every aura, potions, every
+charm, every RNG drop, a reset) change an account's saved state like a roll does, and go to the admin or to
+any account by username; whoever is online on it gets a fresh view and a note.
+
+Casino rigs (`ui/admin/AdminCasino.tsx`) go through the World as `casino` to `Tables.rig()`, which hands them to
+the table's dealer (`TableHost.rig`). Each decides only the next round and is used up by it: roulette's number
+(`RouletteTable.rigN`), blackjack's deal (`Table.rigNext`: the dealer busts, every card it draws being a ten,
+or gets blackjack; a seated player is dealt A K), or Hold'em's winner (`rigWinner`: A♠ K♠ and a Q♠ J♠ 10♠
+flop, a royal flush nobody can beat or tie, as long as they don't fold). Credits move with a rigged round
+exactly as with any other.
+
+Slots and Plinko are rolled by the Worker over HTTP, not in the World, so their rigs live in D1 (`casino_rig`:
+one row per account and machine, with the outcome and how many spins or balls are left). The World's
+`casino` action with `g: 'slots' | 'plinko'` writes it (`World.rigMachine`, for any account by username);
+`slotSpin` and `plinkoDrop` use it up with a guarded UPDATE (`rigSpin`: three of a symbol or a losing spin, on
+real stops; `rigDrop`: a shuffled path into the chosen bin), and give it back if the play then fails for want
+of credits. It costs every spin one more D1 read.
 
 ### Why it's shaped this way (free-plan budget)
 

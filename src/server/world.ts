@@ -28,14 +28,26 @@ import { ownedOf } from './shop';
 import { premiumIn, stripUnowned } from '../shared/shop';
 import { iceServers, turnReport, turnUsage } from './turn';
 import { creditPlay } from './statcaps';
-import { TABLE_TICK_MS, Tables } from './tables';
+import { TABLE_TICK_MS, Tables, tableGameOf } from './tables';
 import { RngServer, biomeName, type RngWho } from './rng';
 import { isBiome } from '../shared/rng/biomes';
 import { fixState, newState, type RngState } from '../shared/rng/roll';
 import { isTableGame } from '../shared/casino/bank';
+import { isPlinkoBin, ROWS as PLINKO_ROWS } from '../shared/casino/plinko';
+import { isSlotRig, SYM_NAMES } from '../shared/casino/slots';
+import { isMachineGame, MAX_RIG_N, setRig, type MachineGame } from './casino';
 import { CORS, ipOf, isObj, jsonLen, randHex, str } from './util';
 
 const ADMIN_TRIES = 5, ADMIN_LOCK = 10 * 60 * 1000;   // wrong admin passwords per address before a 10 minute lock
+/** the accounts that are admin as soon as they log in: ADMIN_USERS, usernames split by commas or spaces (lower case) */
+let adminUsersRaw: string | undefined, adminUsersSet: ReadonlySet<string> = new Set();
+function adminUsers(env: Env): ReadonlySet<string> {
+    if (env.ADMIN_USERS !== adminUsersRaw) {
+        adminUsersRaw = env.ADMIN_USERS;
+        adminUsersSet = new Set((adminUsersRaw ?? '').split(/[\s,]+/).map(u => u.trim().toLowerCase()).filter(Boolean));
+    }
+    return adminUsersSet;
+}
 const CHAT_GAP = 400;
 /** a phone or tablet, from its User-Agent */
 const MOBILE_RE = /Mobi|Android|iPhone|iPad|iPod/i;
@@ -152,6 +164,7 @@ export class World extends DurableObject<Env> {
             }
         },
         keepGuest: (id) => { const q = this.players.get(id); if (q) this.saveAtt(q); },
+        connsOf: (who) => this.helloed().filter(q => (who.lu ? !q.guest && q.acct.toLowerCase() === who.lu : q.id === who.id)).map(q => q.id),
     });
 
     constructor(ctx: DurableObjectState, env: Env) {
@@ -409,6 +422,11 @@ export class World extends DurableObject<Env> {
         if (!p.guest && !p.pend && nameIsBad(p.user)) { p.user = p.name = p.lockn || guestName(); this.saveAtt(p); }   // never show a bad username
         if (p.pend) this.send(p, { t: 'sys', text: NAME_MSG.waiting });
         this.broadcast({ t: 'join', p: this.pub(p) }, p);
+        // an admin account (ADMIN_USERS) is admin as soon as it logs in: no password to type
+        if (acct && !p.pend && adminUsers(this.env).has(acct.lu)) {
+            p.admin = true; this.saveAtt(p);
+            this.send(p, { t: 'admin', ok: true, auto: true, state: this.adminState(p) });
+        }
         // what admins set for everyone
         const ev = this.worldEv;
         if (ev.grav !== 1 || ev.speed !== 1 || ev.jump !== 1) this.send(p, { t: 'afx', k: 'world', ...ev });
@@ -430,7 +448,7 @@ export class World extends DurableObject<Env> {
     /** who's asking, for Wobble RNG (a guest's rolling lives on their connection) */
     private rngWho(p: Player): RngWho {
         if (p.guest || !p.acct) p.rg ??= newState();
-        return { id: p.id, lu: p.guest ? '' : p.acct.toLowerCase(), name: p.name, gs: p.guest ? p.rg : null, town: p.zone === 'town', afk: p.afk, hid: p.hid };
+        return { id: p.id, lu: p.guest ? '' : p.acct.toLowerCase(), name: p.name, gs: p.guest ? p.rg : null, town: p.zone === 'town', afk: p.afk, hid: p.hid, admin: p.admin };
     }
 
     private handle(p: Player, m: Msg, now: number): void {
@@ -1023,6 +1041,31 @@ export class World extends DurableObject<Env> {
         for (const q of this.helloed().filter(x => x.acct.toLowerCase() === a.u.toLowerCase())) { q.lockn = ''; q.forcedName = ''; this.saveAtt(q); }
         return `@${a.u} can pick their own display name again`;
     }
+    /**
+     * An admin rigs an account's next slot spins or Plinko balls (casino.ts setRig; the Worker's spin and drop use it
+     * up). u: the username (blank = me), n: how many, sym (slots: a symbol or 'lose') or bin (Plinko), clear.
+     */
+    private async rigMachine(me: Player, g: MachineGame, m: Msg): Promise<string> {
+        const u = str(m.u, 16).trim() || (me.guest ? '' : me.acct);
+        if (!u) return 'Type a username (guests don\'t play the machines)';
+        const a = await adminAccount(this.env.DB, u);
+        if (!a) return 'No account called that';
+        const lu = a.u.toLowerCase(), name = g === 'slots' ? 'Slots' : 'Plinko';
+        if (m.clear) { await setRig(this.env.DB, lu, g, '', 0); return `${name}: back to luck for ${a.u}`; }
+        const n = typeof m.n === 'number' && Number.isInteger(m.n) ? Math.max(1, Math.min(MAX_RIG_N, m.n)) : 1;
+        let val: string, what: string;
+        const s = n === 1 ? 's' : '';   // "the next spin lands", "the next 2 spins land"
+        if (g === 'slots') {
+            if (!isSlotRig(m.sym)) return 'Pick a symbol, or lose';
+            val = m.sym; what = m.sym === 'lose' ? `pay${s} nothing` : `land${s} three ${SYM_NAMES[m.sym]}`;
+        } else {
+            if (!isPlinkoBin(m.bin)) return `Pick a bin from 0 to ${PLINKO_ROWS}`;
+            val = String(m.bin); what = `land${s} in bin ${m.bin}`;
+        }
+        await setRig(this.env.DB, lu, g, val, n);
+        return `${name}: ${a.u}'s next ${n === 1 ? (g === 'slots' ? 'spin' : 'ball') : `${n} ${g === 'slots' ? 'spins' : 'balls'}`} ${what}`;
+    }
+
     /** an admin action: only for a connection that logged in with the password */
     private async adminAct(me: Player, m: Msg): Promise<void> {
         const now = Date.now();
@@ -1188,6 +1231,28 @@ export class World extends DurableObject<Env> {
                 reply(`${biomeName(m.b)} over the Lucky Shrine for the next 5 minutes`);
                 return;
             }
+            case 'casino': {   // decide a casino table's next round (tables.ts rig()): roulette's number, blackjack's deal, Hold'em's winner
+                if (isMachineGame(m.g)) { reply(await this.rigMachine(me, m.g, m).catch((e: unknown) => { console.warn('admin machine rig', e); return 'That didn\'t work · try again'; })); return; }
+                const g = tableGameOf(m.g);
+                if (!g) { reply('No such table'); return; }
+                const r: Record<string, Json> = {};
+                for (const k of ['clear', 'n', 'dealer', 'bj', 'win'] as const) if (m[k] !== undefined) r[k] = m[k] as Json;
+                reply(this.tables.rig(g, r));
+                return;
+            }
+            case 'rng': {   // Wobble RNG cheats (rng.ts cheat()): my own, or gifts to an account picked by username
+                const u = str(m.u, 16).trim();
+                let to = this.rngWho(me);
+                if (u && u.toLowerCase() !== (me.guest ? '' : me.acct.toLowerCase())) {
+                    const a = await adminAccount(this.env.DB, u).catch(() => null);
+                    if (!a) { reply('No account called that'); return; }
+                    const lu = a.u.toLowerCase(), on = this.helloed().find(q => !q.guest && q.acct.toLowerCase() === lu);
+                    to = on ? this.rngWho(on) : { id: '', lu, name: a.u, gs: null, town: false, afk: false, hid: false };
+                }
+                const note = await this.rng.cheat(this.rngWho(me), to, m, now).catch((e: unknown) => { console.warn('admin rng', e); return 'That didn\'t work · try again'; });
+                reply(note);
+                return;
+            }
             case 'boom': {   // fireworks everyone sees
                 const x = Number(m.x), y = Number(m.y), z = Number(m.z);
                 if (![x, y, z].every(Number.isFinite)) return;
@@ -1219,6 +1284,7 @@ export class World extends DurableObject<Env> {
             case 'logout': {
                 const showed = me.hid || me.badge;
                 me.admin = false; me.hid = false; me.badge = false; this.saveAtt(me);
+                this.rng.uncheat(me.id);
                 if (showed) this.flagsChanged(me);
                 this.send(me, { t: 'admin', ok: false, out: true }); return;
             }

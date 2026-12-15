@@ -41,7 +41,17 @@ export interface TableHost<Pub extends PubBase = PubBase> {
     takeTells(): { id: string; d: Msg }[];
     /** the people (not bots) seated in a public state, and their stacks */
     money(pub: Pub): SeatMoney[];
+    /**
+     * An admin decides the next round (the server's admin power, src/server/tables.ts). Used up by that round;
+     * `{ clear: true }` takes it back. Says what will happen, or why it can't.
+     *   roulette   { n }                     the number the ball lands on
+     *   blackjack  { dealer?: 'bust' | 'blackjack', bj?: id }   how the dealer's hand goes; a blackjack for player id
+     *   poker      { win: id }               player id is dealt a royal flush (nobody can beat it)
+     */
+    rig?(r: Msg): RigResult;
 }
+
+export interface RigResult { ok: boolean; note: string }
 
 export const isObj = (d: unknown): d is Record<string, unknown> => !!d && typeof d === 'object' && !Array.isArray(d) && !(d instanceof Uint8Array);
 export const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);

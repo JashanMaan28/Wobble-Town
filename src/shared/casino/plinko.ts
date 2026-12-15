@@ -47,5 +47,15 @@ export function drop(bet: number, risk: Risk, rng: Rng): Drop {
     return { path, bin, mult, pay: Math.floor(bet * mult + 1e-9) };
 }
 
+/** a ball that lands in bin `bin` (the server's admin rig): its lefts and rights are shuffled, so it still bounces */
+export function rigDrop(bet: number, risk: Risk, bin: number, rng: Rng): Drop {
+    const k = Math.max(0, Math.min(ROWS, Math.round(bin)));
+    const path: number[] = Array.from({ length: ROWS }, (_, i) => (i < k ? 1 : 0));
+    for (let i = path.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [path[i], path[j]] = [path[j]!, path[i]!]; }
+    const mult = BINS[risk][k]!;
+    return { path, bin: k, mult, pay: Math.floor(bet * mult + 1e-9) };
+}
+export const isPlinkoBin = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= ROWS;
+
 /** the most one ball can carry (W$1,000) */
 export const PLINKO_MAX = 100_000;

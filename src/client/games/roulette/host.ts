@@ -1,6 +1,6 @@
 // Wobble Roulette's dealer (casinokit/host.ts): the RouletteTable, as the server (online) or this browser (alone) runs it.
 
-import { isNum, isObj, type HostEnv, type Msg, type SeatMoney, type TableHost } from '../casinokit/host';
+import { isNum, isObj, type HostEnv, type Msg, type RigResult, type SeatMoney, type TableHost } from '../casinokit/host';
 import { isTutVote } from '../casinokit/tutorial';
 import { DEFAULT_MAX, isTableMax, type Bets } from './rules';
 import { RouletteTable, type ActError, type RoulettePub } from './sim';
@@ -44,5 +44,13 @@ export class RouletteHost implements TableHost<RoulettePub> {
 
     money(pub: RoulettePub): SeatMoney[] {
         return pub.seats.flatMap((s) => (s ? [{ id: s.id, sit: s.sit, stack: s.stack }] : []));
+    }
+
+    rig(r: Msg): RigResult {
+        if (r.clear) { this.T.rigN = null; return { ok: true, note: 'Roulette: the wheel decides again' }; }
+        const n = r.n;
+        if (!isNum(n) || !Number.isInteger(n) || n < 0 || n > 36) return { ok: false, note: 'Pick a number from 0 to 36' };
+        this.T.rigN = n;
+        return { ok: true, note: `Roulette: the next spin lands on ${n}` };
     }
 }

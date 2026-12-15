@@ -7,12 +7,12 @@ import { useStore } from 'zustand';
 import { AURA, AURAS, oddsText, shortOdds, tierRank, type Aura } from '../../../shared/rng/auras';
 import { BIOMES } from '../../../shared/rng/biomes';
 import { boostsOf } from '../../../shared/rng/boosts';
-import { luckNow, type RollResult } from '../../../shared/rng/roll';
+import type { RollResult } from '../../../shared/rng/roll';
 import { SHOP } from '../../../shared/shop';
 import { useApp } from '../app';
 import { Button } from '../kit/Button';
 import { cx } from '../kit/cx';
-import { bonusIn, closeRng, myRollMs, openRng, rngStore, rollNow, serverNow, setAuto, type Reel } from '../../state/rng';
+import { bonusIn, closeRng, myLuck, myRollMs, openRng, rngStore, rollNow, serverNow, setAuto, type Reel } from '../../state/rng';
 import { trialStore } from '../../town/trial/store';
 import { AuraName, auraVars, fmtLeft, fmtLuck } from './names';
 import { quipOf } from './quips';
@@ -100,7 +100,8 @@ export function RngDock() {
     if (!dock) return null;
     const now = serverNow();
     const s = view?.s;
-    const luck = s && biome ? luckNow(s, biome.b, now) : 1;
+    const luck = myLuck(view, biome?.b, now);
+    const cheat = view?.cheat;
     const speed = s ? boostsOf(s.fx, s.ch, now).speed : 1;
     const ready = tok + 0.15 >= 1 && !pending;
     const frac = Math.min(1, tok % 1 || (tok >= 1 ? 1 : 0));
@@ -113,6 +114,7 @@ export function RngDock() {
                 {B && <span className="rng-chip" style={{ '--c': B.col } as CSSProperties} title={B.line}>{B.name}{biome!.b !== 'calm' && <small>{fmtLeft(biome!.until - now)}</small>}</span>}
                 <span className="rng-chip" title="Your luck now (potions, charms and the weather)">Luck {fmtLuck(luck)}{star && <b className="rng-star" title="A Starburst is waiting on your next roll">★</b>}</span>
                 {speed > 1.001 && <span className="rng-chip" title="Your roll speed">Speed ×{Math.round(speed * 100) / 100}</span>}
+                {cheat && <span className="rng-chip" style={{ '--c': '#ffc233' } as CSSProperties} title="Admin cheats are on (Powers tab)">Admin{cheat.fast ? ' · fast' : ''}{cheat.rig ? ' · rigged' : ''}</span>}
                 <span className={cx('rng-chip', bonus === 1 && 'is-hot')} title="Every 7th roll has ×1.7 luck">{bonus === 1 ? 'Bonus roll!' : `Bonus in ${bonus}`}</span>
                 <Button size="sm" square tone="plate" aria-label="Close Wobble RNG" title="Close" onClick={closeRng} className="rng-dock__x">×</Button>
             </div>

@@ -8,7 +8,7 @@
 
 import { AURA, AURAS, RAREST_FIRST, isAura, type Aura } from './auras';
 import { BIOMES, nativeOk, type BiomeId } from './biomes';
-import { BONUS_LUCK, CHARM, GIFT_EVERY, MAX_POTIONS, MAX_POTION_MS, POTIONS, boostsOf, isBonusRoll, isPotion, type Effects, type PotionId } from './boosts';
+import { BONUS_LUCK, CHARM, CHARMS, GIFT_EVERY, MAX_POTIONS, MAX_POTION_MS, POTIONS, boostsOf, isBonusRoll, isPotion, type Effects, type PotionId } from './boosts';
 
 /** everything the server keeps about one player's rolling */
 export interface RngState {
@@ -91,9 +91,10 @@ export function luckNow(s: RngState, biome: BiomeId, now: number): number {
  * Roll once: picks the aura, counts it, uses up a waiting Starburst. `drop` (accounts only) says whether a
  * cosmetic dropped at that luck. Changes `s`.
  */
-export function rollOnce(s: RngState, biome: BiomeId, now: number, rng: () => number, drop: ((luck: number) => string | null) | null): RollResult {
+export function rollOnce(s: RngState, biome: BiomeId, now: number, rng: () => number, drop: ((luck: number) => string | null) | null, cheat?: { luck?: number; force?: string }): RollResult {
     const k = s.rolls + 1;
-    let luck = luckNow(s, biome, now);
+    // (an admin's cheats: extra luck, or the aura this roll must land on)
+    let luck = luckNow(s, biome, now) * Math.max(1, cheat?.luck ?? 1);
     const bonus = isBonusRoll(k);
     if (bonus) luck *= BONUS_LUCK;
     // a drop's chance follows luck without the Starburst (that's for auras)
@@ -103,7 +104,7 @@ export function rollOnce(s: RngState, biome: BiomeId, now: number, rng: () => nu
         luck *= POTIONS.starburst.once!;
         delete s.fx.star;
     }
-    const a = pickAura(luck, biome, rng);
+    const a = (cheat?.force ? AURA.get(cheat.force) : undefined) ?? pickAura(luck, biome, rng);
     s.rolls = k;
     const first = !(a.id in s.a);
     s.a[a.id] = Math.min(MAX_COUNT, (s.a[a.id] ?? 0) + 1);
@@ -117,6 +118,30 @@ export function rollOnce(s: RngState, biome: BiomeId, now: number, rng: () => nu
     const d = drop?.(dropLuck);
     if (d) r.drop = d;
     return r;
+}
+
+// ---------- admin cheats (server/rng.ts runs these only for admins) ----------
+
+/** put n of an aura in the collection, as if rolled (the best aura follows) */
+export function grantAura(s: RngState, id: string, n: number): boolean {
+    const a = AURA.get(id);
+    if (!a || !(n >= 1)) return false;
+    s.a[id] = Math.min(MAX_COUNT, (s.a[id] ?? 0) + Math.floor(n));
+    const best = AURA.get(s.best);
+    if (!best || a.n > best.n) s.best = id;
+    return true;
+}
+
+/** put up to n of a potion in the bag (never past MAX_POTIONS). Returns how many went in */
+export function grantPotions(s: RngState, id: PotionId, n: number): number {
+    const have = s.p[id] ?? 0, put = Math.max(0, Math.min(MAX_POTIONS - have, Math.floor(n)));
+    if (put) s.p[id] = have + put;
+    return put;
+}
+
+/** every charm made, without using up any auras */
+export function grantCharms(s: RngState): void {
+    for (const c of CHARMS) if (!s.ch.includes(c.id)) s.ch.push(c.id);
 }
 
 /** wear an aura I have ('' takes it off). Returns what went wrong, or '' */

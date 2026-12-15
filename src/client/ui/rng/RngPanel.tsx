@@ -12,13 +12,13 @@ import { modelsLoaded, whenModelsLoaded } from '../../engine/avatar/models';
 import { DEFAULT_AVATAR } from '../../engine/avatar/items';
 import { useApp } from '../app';
 import { CHARMS, MAX_BUY, POTIONS, POTION_IDS, boostsOf, type PotionId } from '../../../shared/rng/boosts';
-import { canCraft, luckNow } from '../../../shared/rng/roll';
+import { canCraft } from '../../../shared/rng/roll';
 import { AURA } from '../../../shared/rng/auras';
 import { Button } from '../kit/Button';
 import { Dialog } from '../kit';
 import { cx } from '../kit/cx';
 import { accountStore } from '../../state/account';
-import { buyPotion, closeRngPanel, craftCharm, drinkPotion, rngStore, serverNow, wearAura, type RngPanel as Tab } from '../../state/rng';
+import { buyPotion, closeRngPanel, craftCharm, drinkPotion, myLuck, rngStore, serverNow, wearAura, type RngPanel as Tab } from '../../state/rng';
 import { AuraName, auraVars, fmtLeft, fmtLuck } from './names';
 import { buySfx, craftSfx, drinkSfx, equipSfx, uiTap } from './sfx';
 import './rng.css';
@@ -191,7 +191,7 @@ export function RngPanel() {
     useEffect(() => { const t = setInterval(() => tick((k) => k + 1), 1000); return () => clearInterval(t); }, []);
     if (!tab) return null;
     const now = serverNow(), s = view?.s;
-    const luck = s && biome ? luckNow(s, biome.b, now) : 1;
+    const luck = myLuck(view, biome?.b, now);
     const speed = s ? boostsOf(s.fx, s.ch, now).speed : 1;
     const best = s?.best ? AURA.get(s.best) : null;
     return (

@@ -10,8 +10,8 @@ import { createStore } from 'zustand/vanilla';
 import { AURA, BANNER_TIER, ANNOUNCE_TIER, oddsText, tierRank, type BiomeId } from '../../shared/rng/auras';
 import { BIOMES, RARE_BIOMES } from '../../shared/rng/biomes';
 import { boostsOf, rollMs, BONUS_EVERY } from '../../shared/rng/boosts';
-import { ROLL_BANK, type RngView } from '../../shared/rng/view';
-import type { RollResult } from '../../shared/rng/roll';
+import { FAST_ROLL_MS, ROLL_BANK, type RngView } from '../../shared/rng/view';
+import { luckNow, type RollResult } from '../../shared/rng/roll';
 import { SHOP } from '../../shared/shop';
 import type { NetClient, Off } from '../net/types';
 import { gameStore } from './game';
@@ -77,7 +77,14 @@ export const serverNow = (): number => Date.now() + rngStore.getState().skew;
 /** how long a roll takes to earn for me now (ms) */
 export function myRollMs(): number {
     const v = rngStore.getState().view;
+    if (v?.cheat?.fast) return FAST_ROLL_MS;   // an admin's fast rolls
     return v ? rollMs(boostsOf(v.s.fx, v.s.ch, serverNow()).speed) : rollMs(0);
+}
+
+/** the luck the HUD shows: potions, charms, the weather, and an admin's luck cheat */
+export function myLuck(view: RngView | null, biome: BiomeId | undefined, now: number): number {
+    if (!view || !biome) return 1;
+    return luckNow(view.s, biome, now) * Math.max(1, view.cheat?.luck ?? 1);
 }
 
 
@@ -219,6 +226,8 @@ export function bindRng(n: NetClient, opts: { wobuxChanged(): void; ownedChanged
                 if (m.r.some((r) => r.drop)) opts.ownedChanged();
             }
             if (m.w !== undefined) wobuxChanged();
+            if (m.od) opts.ownedChanged();
+            if (m.note) toast(m.note, 3000);
             if (m.e) {
                 patch.pending = false;
                 if (s.auto && m.r) patch.auto = false;

@@ -17,6 +17,8 @@ import { useApp } from '../app';
 import { Button, Chips, Icon, Panel, Slider, Swatches, Switch, Tag } from '../kit';
 import { adminAct, adminStore, closeAdmin } from './admin';
 import { resetPowers } from './powers';
+import { AdminRng } from './AdminRng';
+import { AdminCasino } from './AdminCasino';
 
 const x = (v: number) => `${v}x`;
 const fmt = (n: number) => n.toFixed(1);
@@ -341,6 +343,8 @@ export function AdminPowers() {
                 <Wobux />
                 <Vehicles />
             </div>
+            <AdminRng />
+            <AdminCasino />
             <Rooms />
         </div>
     );

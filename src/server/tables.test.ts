@@ -113,3 +113,61 @@ describe('casino tables dealt by the server', () => {
         c.close(); g.close();
     });
 });
+
+describe('an admin rigging a table', () => {
+    it('lands the next roulette spin on the admin\'s number, and only admins can', async () => {
+        const p = await player(100);
+        expect((await api('czsit', { tok: p.tok, g: 'roulette' })).ok).toBe(true);
+        const c = await atTable('roulette', p.tok, true);
+        c.send({ t: 'tbl', k: 'hi', d: { want: 0, nm: 'p' } });
+        await balOf(c);
+        // not an admin: nothing happens
+        c.send({ t: 'a', a: 'casino', g: 'roulette', n: 3 });
+        await c.none('admin', 200);
+        const [adm] = await Client.join(W);
+        adm.send({ t: 'alogin', pw: 'test-admin-pw' });
+        await adm.next('admin', (m) => m.ok);
+        const note = async (args: Record<string, unknown>) => { adm.send({ t: 'a', a: 'casino', ...args }); return (await adm.next('admin', (m) => !!m.note)).note; };
+        expect(await note({ g: 'darts', n: 1 })).toBe('No such table');
+        expect(await note({ g: 'blackjack', dealer: 'bust' })).toBe('Nobody is playing at that table right now');
+        expect(await note({ g: 'roulette', n: 99 })).toBe('Pick a number from 0 to 36');
+        expect(await note({ g: 'roulette', n: 17 })).toBe('Roulette: the next spin lands on 17');
+        c.send({ t: 'tbl', k: 'act', d: { a: 'put', b: { red: 500 } } });
+        c.send({ t: 'tbl', k: 'act', d: { a: 'go' } });
+        const s = await pubOf(c, (x) => x.ph === 'spin');
+        expect((s.sp as { n: number }).n).toBe(17);
+        await api('czstand', { tok: p.tok, g: 'roulette' });
+        c.close(); adm.close();
+    });
+});
+
+describe('an admin rigging the machines', () => {
+    it('rigs one player\'s next slot spins and Plinko balls, used up as they play, and gives them back on a failed play', async () => {
+        const p = await player(100);
+        const [adm] = await Client.join(W);
+        adm.send({ t: 'alogin', pw: 'test-admin-pw' });
+        await adm.next('admin', (m) => m.ok);
+        const note = async (args: Record<string, unknown>) => { adm.send({ t: 'a', a: 'casino', ...args }); return (await adm.next('admin', (m) => !!m.note)).note; };
+        expect(await note({ g: 'slots', u: 'nobody_xx_here', sym: 'seven' })).toBe('No account called that');
+        expect(await note({ g: 'slots', u: p.u, sym: 'pear' })).toBe('Pick a symbol, or lose');
+        expect(await note({ g: 'slots', u: p.u, sym: 'seven', n: 2 })).toBe(`Slots: ${p.u}'s next 2 spins land three Lucky 7`);
+        for (let k = 0; k < 2; k++) {
+            const r = await api('czslot', { tok: p.tok, m: 0, bet: 10 });
+            expect(r.ok && r.pay).toBe(10 * 300);
+        }
+        // used up: back to luck (a seven jackpot twice more in a row would be one in millions)
+        const after = await Promise.all([1, 2, 3].map(() => api('czslot', { tok: p.tok, m: 0, bet: 1 })));
+        expect(after.filter((r) => r.ok && r.pay === 300).length).toBeLessThan(3);
+        // Plinko: three balls, two rigged into the edge bin
+        expect(await note({ g: 'plinko', u: p.u, bin: 12, n: 2 })).toBe(`Plinko: ${p.u}'s next 2 balls land in bin 12`);
+        const d = await api('czplinko', { tok: p.tok, risk: 'low', bet: 10, n: 3 });
+        expect(d.ok && d.drops.slice(0, 2).map((x) => x.bin)).toEqual([12, 12]);
+        // a play that fails (more than they have) doesn't use the rig up
+        expect(await note({ g: 'plinko', u: p.u, bin: 0, n: 1 })).toMatch(/^Plinko: /);
+        expect((await api('czplinko', { tok: p.tok, risk: 'low', bet: 100_000, n: 1 })).ok).toBe(false);
+        const ok = await api('czplinko', { tok: p.tok, risk: 'low', bet: 1, n: 1 });
+        expect(ok.ok && ok.drops[0]!.bin).toBe(0);
+        expect(await note({ g: 'slots', u: p.u, clear: true })).toBe(`Slots: back to luck for ${p.u}`);
+        adm.close();
+    });
+});
