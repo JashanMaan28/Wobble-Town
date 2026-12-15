@@ -19,6 +19,7 @@ import { decodeMoveUp, encodeMoveDown } from '../shared/frames';
 import { GAMES, GAME_IDS, MAX_AVATAR_JSON, MAX_CHAT, MAX_MSG_BYTES, MAX_NAME, MAX_PARTY, MAX_PLAYERS, MAX_RATE, MAX_ROOMS_PER_GAME, MAX_ROOM_PEERS, TOWN_FLUSH_MS, isGameId, type GameId } from '../shared/games';
 import { PROTO, type AdminState, type AdminStats, type Avatar, type DeviceTier, type Json, type PartyView, type PlayerId, type PublicPlayer, type RoomSummary, type RoomView, type S2C, type Zone } from '../shared/protocol';
 import { acctFromToken, adminAccount, adminAccountStats, adminResetPassword, ensureSchema, userBad } from './accounts';
+import { adminUsers } from './admins';
 import { nameDecide, nameDevice, nameRequeue, nameScan, namesWaiting, renameAccount, setLock } from './names';
 import { NAME_MSG } from '../shared/rules';
 import { adminBoard, approve, giveWobux, postAd, removeAd, removeSuggestion } from './community';
@@ -39,15 +40,6 @@ import { isMachineGame, MAX_RIG_N, setRig, type MachineGame } from './casino';
 import { CORS, ipOf, isObj, jsonLen, randHex, str } from './util';
 
 const ADMIN_TRIES = 5, ADMIN_LOCK = 10 * 60 * 1000;   // wrong admin passwords per address before a 10 minute lock
-/** the accounts that are admin as soon as they log in: ADMIN_USERS, usernames split by commas or spaces (lower case) */
-let adminUsersRaw: string | undefined, adminUsersSet: ReadonlySet<string> = new Set();
-function adminUsers(env: Env): ReadonlySet<string> {
-    if (env.ADMIN_USERS !== adminUsersRaw) {
-        adminUsersRaw = env.ADMIN_USERS;
-        adminUsersSet = new Set((adminUsersRaw ?? '').split(/[\s,]+/).map(u => u.trim().toLowerCase()).filter(Boolean));
-    }
-    return adminUsersSet;
-}
 const CHAT_GAP = 400;
 /** a phone or tablet, from its User-Agent */
 const MOBILE_RE = /Mobi|Android|iPhone|iPad|iPod/i;
@@ -423,8 +415,10 @@ export class World extends DurableObject<Env> {
         if (p.pend) this.send(p, { t: 'sys', text: NAME_MSG.waiting });
         this.broadcast({ t: 'join', p: this.pub(p) }, p);
         // an admin account (ADMIN_USERS) is admin as soon as it logs in: no password to type
-        if (acct && !p.pend && adminUsers(this.env).has(acct.lu)) {
+        // (even with its username still waiting for review: it was named by whoever runs the server, and can approve it)
+        if (acct && adminUsers(this.env).has(acct.lu)) {
             p.admin = true; this.saveAtt(p);
+            console.log(`ADMIN_USERS: ${acct.u} logged in as admin${p.pend ? ' (username still waiting for review)' : ''}`);
             this.send(p, { t: 'admin', ok: true, auto: true, state: this.adminState(p) });
         }
         // what admins set for everyone

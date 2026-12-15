@@ -149,7 +149,7 @@ World banks a player's time whenever rooms change (`reindex`), their zone change
 ### Admin powers
 
 Type `/admin` in chat and log in with the password; the panel opens on **Powers**. Accounts named in the
-`ADMIN_USERS` variable skip that: the World makes them admin as soon as they log in (`hello`), and says so
+`ADMIN_USERS` secret skip that: the World makes them admin as soon as they log in (`hello`; `server/admins.ts` reads the names), and says so
 with `{t:'admin', ok:true, auto:true}`. The password stays as the way in for anyone else. The switches an admin
 flips for themselves (fly, noclip, god mode, speed, jump, gravity, size, game speed, the free camera, hide
 the HUD, collision boxes) live in `client/state/powers.ts`; the town reads them every step, the engine has
