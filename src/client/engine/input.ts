@@ -251,7 +251,7 @@ export class Input {
     }
 
     private keyDown(e: KeyboardEvent): void {
-        if (this.typing()) return;
+        if (!this.enabled || this.typing()) return;
         if (PREVENT.has(e.code)) e.preventDefault();
         const first = !this.keys.has(e.code);
         this.keys.add(e.code);

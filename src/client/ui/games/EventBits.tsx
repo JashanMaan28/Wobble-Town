@@ -1,4 +1,4 @@
-// A game's timed event (shared/events.ts) in Game Select: a ribbon on its card, and a strip in its panel with the time
+// A game's timed event (shared/events.ts) in Game Select: a mark on its tile, and a note in its booth with the time
 // left. Both show only while an event for that game is on.
 
 import { useEffect, useState } from 'react';
@@ -28,8 +28,8 @@ const themeVars = (T: { bg: string; bg2: string; ink: string; glow: string }) =>
 export function EventRibbon({ game }: { game: GameId }) {
     const live = useLiveEvent(game);
     if (!live) return null;
-    return <span className="gmcard__event" style={themeVars(live.ev.theme)} title={`${live.ev.name} · ends in ${live.left}`}>
-        <Icon name="bolt" />EVENT<em>{live.left}</em>
+    return <span className="gp-mark gp-mark--event" style={themeVars(live.ev.theme)} title={`${live.ev.name} · ends in ${live.left}`}>
+        <Icon name="bolt" />Event<em>{live.left}</em>
     </span>;
 }
 
@@ -37,9 +37,9 @@ export function EventRibbon({ game }: { game: GameId }) {
 export function EventStrip({ game }: { game: GameId }) {
     const live = useLiveEvent(game);
     if (!live) return null;
-    return <div className="gs-event" style={themeVars(live.ev.theme)} role="note">
-        <span className="gs-event__ico" aria-hidden="true"><Icon name="bolt" /></span>
-        <div className="gs-event__txt"><b>{live.ev.name}</b><span>{live.ev.tagline}</span></div>
-        <span className="gs-event__left"><Icon name="timer" />{live.left}</span>
+    return <div className="gp-event" style={themeVars(live.ev.theme)} role="note">
+        <span className="gp-event__ico" aria-hidden="true"><Icon name="bolt" /></span>
+        <div className="gp-event__txt"><b>{live.ev.name}</b><span>{live.ev.tagline}</span></div>
+        <span className="gp-event__left"><Icon name="timer" />{live.left}</span>
     </div>;
 }

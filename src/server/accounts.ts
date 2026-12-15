@@ -17,6 +17,7 @@ import { SHOP_SCHEMA, buy, ownedOf } from './shop';
 import { PREMIUM_SCHEMA, buyPremium, eventViews, hatchesGot, waitingHatches } from './premium';
 import { REWARDS_SCHEMA, claimReward, rewardState } from './rewards';
 import { VISIT_SCHEMA } from './visits';
+import { RNG_SCHEMA } from './rng';
 import { STATCAP_SCHEMA, budgetOf, takeBudget } from './statcaps';
 import { LOCK_SCHEMA, NAME_SCHEMA, NAME_SHOWN, nameAdd, nameReserved, reviewOn } from './names';
 import { NAME_MSG } from '../shared/rules';
@@ -76,6 +77,8 @@ const SCHEMA = [
     ...NAME_SCHEMA,
     // display names an admin locked: names.ts
     ...LOCK_SCHEMA,
+    // Wobble RNG: each account's auras, potions and charms (rng.ts)
+    ...RNG_SCHEMA,
 ];
 let schemaReady: Promise<void> | null = null;
 export function ensureSchema(db: D1Database): Promise<void> {

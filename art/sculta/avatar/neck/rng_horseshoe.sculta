@@ -1,0 +1,31 @@
+# Horseshoe Torc (Wobble RNG drop): an open gold neck ring with emerald cabochons in its terminals, two fine gold links
+# down to a gold horseshoe hanging upright on the chest, its dark enamel fuller pierced by six nail holes and an
+# emerald glowing softly at the crown.
+# Body space (Z up, the front looks down -Y): the torso is 2 x 1 x 2 from z = 2 to 4; the head sits on top.
+units("m")
+ref = box(2,1,2) | bevel(all,0.1) | move(0,0,3) | add(box(1.3,1.3,1.3) | bevel(all,0.3) | move(0,0,4.68)) | mat("ref", color=(0.3,0.5,0.8))
+def arc(r0, r1, a0, a1, n=24) = [((r1*(1-floor(i/(n+1))) + r0*floor(i/(n+1)))*cos(pi/180*(a0 + (a1-a0)*((1-floor(i/(n+1)))*(i-floor(i/(n+1))*(n+1))/n + floor(i/(n+1))*(1-(i-floor(i/(n+1))*(n+1))/n)))), (r1*(1-floor(i/(n+1))) + r0*floor(i/(n+1)))*sin(pi/180*(a0 + (a1-a0)*((1-floor(i/(n+1)))*(i-floor(i/(n+1))*(n+1))/n + floor(i/(n+1))*(1-(i-floor(i/(n+1))*(n+1))/n))))) for i in range(2*n+2)]
+def hexp(r) = [(r*cos(i*pi/3), r*sin(i*pi/3)) for i in range(6)]
+pz = 3.38
+# the horseshoe is drawn flat (open end up +Y, its face +Z) and stood on the chest by hs()
+def hs(m) = m | rot(90,0,0) | move(0,-0.555,pz)
+def nail(a) = (0.156*cos(pi*a/180), 0.156*sin(pi*a/180), 0.03)
+
+# polished gold: the torc (open at the front), its terminal cups, the links down to the horseshoe's heels, the heel
+# rings and the horseshoe itself
+_shoe = extrude2d(arc(0.108,0.2,124,416,30), 0, 0.05) | bevel(top_rim,0.008) | cut(extrude2d(arc(0.138,0.174,136,404,28), 0.032, 0.08)) | scale(1,1.1,1)
+_cup = sphere(0.062,segs=10,rings=6) | scale(1,1,0.9)
+_link = sweep(hexp(0.011), bezier([(0.25,-0.54,4.04),(0.17,-0.6,3.8),(0.095,-0.585,pz+0.22)], segs=10))
+_heel = torus(0.032,0.011,segs=12,rings=5) | rot(0,90,0) | move(0.093,-0.58,pz+0.205)
+rng_horseshoe__metal = torus(0.6,0.042,segs=36,rings=7) | scale(1.067,0.933,1) | move(0,0,4.075) | cut(box(0.5,0.4,0.2) | move(0,-0.6,4.075)) | add(_cup | move(0.26,-0.512,4.075)) | add(_cup | move(-0.26,-0.512,4.075)) | add(_link) | add(_link | mirror(x)) | add(_heel) | add(_heel | mirror(x)) | add(hs(_shoe)) | smooth(40) | mat("gold", color=(1,0.78,0.32), metallic=1, roughness=0.2)
+
+# the dark enamel fuller, with its nail holes (the dark bevel)
+rng_horseshoe__metal2 = hs(extrude2d(arc(0.141,0.171,138,402,28), 0.02, 0.04) | cut(cyl(0.012,0.1,segs=8,at=[nail(160),nail(200),nail(236),nail(304),nail(340),nail(380)])) | scale(1,1.1,1)) | smooth(40) | mat("onyx", color=(0.06,0.05,0.07), metallic=0.6, roughness=0.3)
+
+# emerald cabochons in the terminals, facing forward
+_cab = sphere(0.045,segs=10,rings=6) | scale(1,0.7,1)
+rng_horseshoe__fixed = _cab | move(0.27,-0.555,4.075) | add(_cab | move(-0.27,-0.555,4.075)) | flat() | mat("emerald", color=(0.05,0.62,0.32), metallic=0.3, roughness=0.12)
+
+# the crown emerald, glowing softly, in a gold collet
+rng_horseshoe__glow = hs(sphere(0.03,segs=8,rings=6) | scale(1,1,0.6) | move(0,-0.172,0.045)) | flat() | mat("crownglow", color=(0.4,1,0.6), emissive=(0.12,0.48,0.24))
+rng_horseshoe__metal3 = hs(torus(0.033,0.008,segs=14,rings=4) | move(0,-0.172,0.045)) | smooth(40) | mat("gold", color=(1,0.78,0.32), metallic=1, roughness=0.2)

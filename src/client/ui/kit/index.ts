@@ -9,4 +9,4 @@ export { Screen, Dialog } from './Screen';
 export { Title, Tag, Key, Bar, Dot, Note, Heading, Spinner, Head } from './bits';
 export { Seg, Chips, PickCards, Switch, Slider, Swatches, type Opt } from './Choice';
 export { Field } from './Field';
-export { bindUiSounds, uiSfx } from './sound';
+export { bindUiSounds } from './sound';

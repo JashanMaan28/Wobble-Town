@@ -34,7 +34,7 @@ export function VehicleHud() {
         const thr = Math.round(v.thr * 100);
         return (
             <div id="plHud" className="wt-panel-pill" role="status">
-                <Icon name="plane" tone="sky" />
+                <Icon name="plane" tone="flat" />
                 <b>{v.speed} mph</b>
                 <span>altitude {v.alt}</span>
                 <i style={{ '--t': `${thr}%` } as CSSProperties} title={`Throttle ${thr}%`} aria-label={`throttle ${thr}%`} />
@@ -44,7 +44,7 @@ export function VehicleHud() {
     }
     return (
         <div id="vehHud">
-            {v.kind === 'car' && <div id="speedo" role="status"><b className="wk-num">{v.speed}</b> <small>mph</small></div>}
+            {v.kind === 'car' && <div id="speedo" role="status"><b className="wt-speed">{v.speed}</b> <small>mph</small></div>}
             <div id="carHint" className="wt-pill">{hint}</div>
         </div>
     );

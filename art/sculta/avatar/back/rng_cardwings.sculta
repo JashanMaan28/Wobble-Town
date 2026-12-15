@@ -1,0 +1,65 @@
+# Card Wings (rng_cardwings, Wobble RNG drop): two fans of playing cards spread like wings, ruby backs, ivory faces,
+# glowing gold edges and a suit on each card, with a big ace in the middle of each fan (spades on the left, hearts on
+# the right), riveted to jewelled gold hubs joined by a gold bar.
+# Body space (Z up, the front looks down -Y): the torso is 2 wide, 1 deep, from z = 2 to 4; its back is at y = +0.5.
+#
+# Animation: each fan is its own set of parts. Every part of the left fan (+x is the player's left, `arml`) has a
+# material named cardL_*, the right fan cardR_*. Each fan hinges on its hub, (+-0.5, 0.8, 3.5) here = three.js
+# (+-0.5, 3.5, -0.8): flap about the body's up axis (three.js y), or splay the fan about the hub's own axis
+# (three.js z). The bar between the hubs (cards_bar) stays still.
+units("m")
+ref = box(2,1,2) | bevel(all,0.1) | move(0,0,3) | add(box(1.3,1.3,1.3) | bevel(all,0.3) | move(0,0,4.68)) | mat("ref", color=(0.3,0.5,0.8))
+
+px = 0.5
+pz = 3.5
+cw = 0.8
+ch = 1.1
+cd = 0.6
+
+# a rounded rectangle w x h with corner radius r, bottom edge at v0, centred on u = 0 (3 points per corner)
+def rrect(w, h, r, v0) = [((w/2 - r)*(1 - 2*floor(floor(i/3)/2)) + r*cos((-90 + 90*floor(i/3) + 45*(i%3))*pi/180), v0 + r + (h - 2*r)*floor(((floor(i/3)+1)%4)/2) + r*sin((-90 + 90*floor(i/3) + 45*(i%3))*pi/180)) for i in range(12)]
+# card k of the fan: its angle from upright (outward), its scale (the ace in the middle is bigger) and its layer
+def CA(k) = 26 + 15*k
+def CS(k) = 1 + 0.2*(1 - min(abs(k - 3), 1))
+def CY(k) = 0.68 + 0.03*k + 0.2*(1 - min(abs(k - 3), 1))
+# card-local pieces lie in the XY plane (u, v) with the card standing on v = cd*s; the face looks to -z
+def body(s) = extrude2d(rrect(cw*s, ch*s, 0.07*s, cd*s), -0.012, 0.012)
+def face(s) = extrude2d(rrect(cw*s - 0.07, ch*s - 0.07, 0.05*s, cd*s + 0.035), -0.018, -0.006)
+def edge(s) = extrude2d(rrect(cw*s + 0.02, ch*s + 0.02, 0.075*s, cd*s - 0.01), -0.021, 0.021, holes=[rrect(cw*s - 0.05, ch*s - 0.05, 0.05*s, cd*s + 0.025)])
+# stand a card-local piece up in the back plane, fan it out by th degrees on side sd (1 left, -1 right), onto the hub
+def put(m, th, sd, y) = m | rot(90,0,0) | rot(0, sd*th, 0) | move(sd*px, y, pz)
+def card(k, sd, piece) = put(piece, CA(k), sd, CY(k))
+
+# the gold lozenge on each card back (the +z side)
+def emblem(k) = extrude2d([(0,0.3),(0.2,0),(0,-0.3),(-0.2,0)], 0.006, 0.02, holes=[[(0,0.2),(-0.12,0),(0,-0.2),(0.12,0)]]) | add(extrude2d([(0,0.09),(0.06,0),(0,-0.09),(-0.06,0)], 0.006, 0.02)) | scale(CS(k), CS(k), 1) | move(0, (cd + ch/2)*CS(k), 0)
+
+# suits, about 1 unit tall, centred on (0, 0) in the XY plane, raised off the face
+def heartp() = [(-16*pow(sin(2*pi*i/28), 3)/17, (13*cos(2*pi*i/28) - 5*cos(4*pi*i/28) - 2*cos(6*pi*i/28) - cos(8*pi*i/28) + 2)/17) for i in range(28)]
+def heart(sz) = extrude2d(heartp(), -0.03, -0.012) | scale(sz, sz, 1)
+def diamond(sz) = extrude2d([(0,0.55),(0.38,0),(0,-0.55),(-0.38,0)], -0.03, -0.012) | scale(sz, sz, 1)
+def spade(sz) = extrude2d(heartp(), -0.03, -0.012) | rot(0,0,180) | move(0, 0.12, 0) | add(extrude2d([(0,0.05),(0.2,-0.5),(-0.2,-0.5)], -0.03, -0.012)) | scale(sz, sz, 1)
+def club(sz) = cyl(0.22, 0.018, segs=14, at=(0, 0.22, -0.021)) | add(cyl(0.22, 0.018, segs=14, at=(0.21, -0.08, -0.021))) | add(cyl(0.22, 0.018, segs=14, at=(-0.21, -0.08, -0.021))) | add(extrude2d([(0,0.05),(0.16,-0.52),(-0.16,-0.52)], -0.03, -0.012)) | scale(sz, sz, 1)
+# a suit at the middle of card k
+def mid(m, k) = m | move(0, (cd + ch/2)*CS(k), 0)
+def corner(m, k) = m | rot(0,180,0) | move(cw*CS(k)/2 - 0.1, (cd + ch)*CS(k) - 0.3, -0.018)
+
+# ---- the left fan (+x): the ace of spades in the middle ----
+rng_cardwings__fixed = [card(k, 1, body(CS(k))) for k in range(7)] | vcolor(low=(0.55,0.08,0.16), high=(0.85,0.15,0.25), axis=z, ao=0.2) | mat("cardL_back", color=(1,1,1), roughness=0.4)
+rng_cardwings__fixed2 = [card(k, 1, face(CS(k))) for k in range(7)] | mat("cardL_face", color=(0.98,0.95,0.86), roughness=0.45)
+rng_cardwings__glow = [card(k, 1, edge(CS(k))) for k in range(7)] | mat("cardL_edge", color=(1,0.8,0.32), emissive=(0.95,0.55,0.1), metallic=0.6, roughness=0.25)
+rng_cardwings__fixed3 = card(0, 1, mid(heart(0.3), 0)) | add(card(2, 1, mid(diamond(0.34), 2))) | add(card(5, 1, mid(heart(0.3), 5))) | mat("cardL_red", color=(0.85,0.08,0.18), roughness=0.25, metallic=0.2)
+rng_cardwings__fixed4 = card(1, 1, mid(spade(0.3), 1)) | add(card(4, 1, mid(club(0.3), 4))) | add(card(6, 1, mid(spade(0.3), 6))) | add(card(3, 1, mid(spade(0.62), 3))) | add(card(3, 1, corner(text3d("A", height=0.2, depth=0.016), 3))) | mat("cardL_ink", color=(0.06,0.05,0.09), roughness=0.3, metallic=0.3)
+rng_cardwings__metal = [card(k, 1, emblem(k)) for k in range(7)] | add(card(3, 1, mid(spade(0.36) | scale(1, 1, 1.8) | move(0, 0.02, 0), 3)) | add(put(cyl(0.16, 0.12, segs=24, axis=z) | add(cyl(0.11, 0.05, segs=24, axis=z, at=(0, 0, -0.08))), 0, 1, 1.0))) | smooth(40) | mat("cardL_gold", color=(1,0.78,0.3), metallic=1, roughness=0.22)
+rng_cardwings__glow2 = put(sphere(0.08, segs=6, rings=4) | scale(1, 1, 0.6) | move(0, 0, -0.12), 0, 1, 1.0) | flat() | mat("cardL_gem", color=(0.25,0.6,1), emissive=(0.15,0.45,1), roughness=0.1)
+
+# ---- the right fan (-x): the ace of hearts in the middle ----
+rng_cardwings__fixed5 = [card(k, -1, body(CS(k))) for k in range(7)] | vcolor(low=(0.55,0.08,0.16), high=(0.85,0.15,0.25), axis=z, ao=0.2) | mat("cardR_back", color=(1,1,1), roughness=0.4)
+rng_cardwings__fixed6 = [card(k, -1, face(CS(k))) for k in range(7)] | mat("cardR_face", color=(0.98,0.95,0.86), roughness=0.45)
+rng_cardwings__glow3 = [card(k, -1, edge(CS(k))) for k in range(7)] | mat("cardR_edge", color=(1,0.8,0.32), emissive=(0.95,0.55,0.1), metallic=0.6, roughness=0.25)
+rng_cardwings__fixed7 = card(0, -1, mid(diamond(0.34), 0)) | add(card(2, -1, mid(heart(0.3), 2))) | add(card(5, -1, mid(diamond(0.34), 5))) | add(card(3, -1, mid(heart(0.62), 3))) | add(card(3, -1, corner(text3d("A", height=0.2, depth=0.016), 3))) | mat("cardR_red", color=(0.85,0.08,0.18), roughness=0.25, metallic=0.2)
+rng_cardwings__fixed8 = card(1, -1, mid(club(0.3), 1)) | add(card(4, -1, mid(spade(0.3), 4))) | add(card(6, -1, mid(club(0.3), 6))) | mat("cardR_ink", color=(0.06,0.05,0.09), roughness=0.3, metallic=0.3)
+rng_cardwings__metal2 = [card(k, -1, emblem(k)) for k in range(7)] | add(card(3, -1, mid(heart(0.4) | scale(1, 1, 1.8) | move(0, 0.02, 0), 3)) | add(put(cyl(0.16, 0.12, segs=24, axis=z) | add(cyl(0.11, 0.05, segs=24, axis=z, at=(0, 0, -0.08))), 0, -1, 1.0))) | smooth(40) | mat("cardR_gold", color=(1,0.78,0.3), metallic=1, roughness=0.22)
+rng_cardwings__glow4 = put(sphere(0.08, segs=6, rings=4) | scale(1, 1, 0.6) | move(0, 0, -0.12), 0, -1, 1.0) | flat() | mat("cardR_gem", color=(0.25,0.6,1), emissive=(0.15,0.45,1), roughness=0.1)
+
+# ---- the gold bar between the hubs, on the back ----
+rng_cardwings__metal3 = box(2*px, 0.12, 0.16) | bevel(all, 0.03) | move(0, 0.62, pz) | add(box(0.3, 0.1, 0.3) | bevel(all, 0.04) | rot(0, 45, 0) | move(0, 0.66, pz)) | mat("cards_bar", color=(1,0.78,0.3), metallic=1, roughness=0.22)

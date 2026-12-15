@@ -42,6 +42,8 @@ export const SPOTS = {
     wilds: { x: 195, z: 235 },
     /** the Community Center in the middle of the shop row (its doors open south, onto the promenade) */
     community: { x: 0, z: -38 },
+    /** the Lucky Shrine in the plaza's north-west garden, where Wobble RNG is rolled (its arch faces the fountain) */
+    rng: { x: -12, z: 90 },
 } as const;
 
 /** the airfield's grass runway runs north-south; the plane waits at the south end facing north (-z) */

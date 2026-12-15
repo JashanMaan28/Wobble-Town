@@ -10,9 +10,21 @@ import { socialStore, acceptFriend, declineFriend, removeFriend, isFriendUser } 
 import { whereOf, whereText } from '../social/where';
 import { AskButton, goToPlayer, InspectButton, InviteButton, WhereButton } from '../social/actions';
 import { joinRoom } from '../flow';
+import type { ReactNode } from 'react';
+import type { IconName } from '../../icons/core';
 import { Button, Dot, Heading, Icon, Note, Panel } from '../kit';
 import { SubScreen } from './SubScreen';
 import { PersonCard } from './People';
+
+/** a section with nothing in it yet: its icon in a tile of its colour, what it is, what to do */
+function Empty({ icon, hue, title, children }: { icon: IconName; hue: 'party' | 'friends'; title: string; children: ReactNode }) {
+    return (
+        <div className={'fempty fempty--' + hue}>
+            <span className="fempty__art" aria-hidden="true"><Icon name={icon} /></span>
+            <div className="fempty__text"><b>{title}</b><p>{children}</p></div>
+        </div>
+    );
+}
 
 function Party() {
     const app = useApp();
@@ -26,7 +38,7 @@ function Party() {
         return (
             <>
                 <Heading className="sh" icon="party">Party</Heading>
-                <Note icon="party" tone="grape">You're not in a party. Invite someone below or from People: when the leader opens a game, the party comes along, and you play on the same team.</Note>
+                <Empty icon="party" hue="party" title="You're not in a party">Invite someone below or from People: when the leader opens a game, the party comes along, and you play on the same team.</Empty>
             </>
         );
     }
@@ -104,7 +116,7 @@ function Body() {
                 ))}
             </div>
             <Heading className="sh" icon="star" count={`${friends.filter((x) => x.p).length} online · ${friends.length}`}>Friends</Heading>
-            {friends.length === 0 && <Note icon="star">No friends yet. Press Add Friend on someone's card in People.</Note>}
+            {friends.length === 0 && <Empty icon="star" hue="friends" title="No friends yet">Press Add Friend on someone's card in People, and they show up here whenever they're online.</Empty>}
             <div className="cards">
                 {friends.map(({ f, p }) => (
                     <PersonCard key={f.user} className={p ? 'friend' : 'off'} av={p?.av} name={<><Dot tone={p ? 'leaf' : undefined} /> {p?.name ?? f.name}</>}

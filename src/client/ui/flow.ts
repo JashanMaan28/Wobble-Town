@@ -1,6 +1,7 @@
 // Things several screens do: start playing from the title, move around town, open a game's lobby.
 
 import type { App } from '../app';
+import { clearArrival } from '../town/arrival';
 import { systemLine } from '../state/session';
 import { gameStore, openLobby, closeLobby } from '../state/game';
 import { toast } from '../state/hud';
@@ -46,8 +47,10 @@ export function gameSpot(app: App, g: GameId): { x: number; y: number; z: number
 /** walk... well, hop: put me next to a place (stand up, close menus) */
 export function hopTo(app: App, x: number, y: number, z: number, say?: string): void {
     if (gameStore.getState().phase !== 'town') { toast('Leave your game first (Esc → Leave)', 2200); return; }
+    const destination = clearArrival(app.town.world, x, Math.max(0.5, y + 0.2), z);
+    if (!destination) { toast('No clear space to land there'); return; }
     uiStore.setState({ menu: null, inspect: null });
-    app.town.teleport(x, Math.max(0.5, y + 0.2), z);
+    app.town.teleport(destination.x, destination.y, destination.z);
     app.engine.sound.spawn();
     if (say) toast(say, 1600);
 }

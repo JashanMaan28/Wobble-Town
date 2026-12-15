@@ -9,6 +9,7 @@ import { gameStore, openLobby } from '../state/game';
 import { sessionStore, systemLine } from '../state/session';
 import { toast } from '../state/hud';
 import { casinoStore, closeCasino } from '../state/casino';
+import { closeRngPanel, rngStore, skipCut } from '../state/rng';
 import { GAMES } from '../../shared/games';
 import { gameDef } from '../games/registry';
 import { uiStore, uiBlocks, ui } from './store';
@@ -48,6 +49,8 @@ export function escape(app: App): void {
     if (u.admin) { closeAdmin(); return; }
     if (u.inspect) { ui.inspect(null); return; }
     if (casinoStore.getState().panel && !u.menu && !u.title) { closeCasino(); return; }
+    if (rngStore.getState().cut && !u.menu && !u.title) { skipCut(); return; }
+    if (rngStore.getState().panel && !u.menu && !u.title) { closeRngPanel(); return; }
     if (u.tour !== null) { skipTour(app); return; }
     if (u.menu) { ui.back(); return; }
     if (u.title) return;
@@ -75,9 +78,16 @@ export function wire(app: App, opts: { autoplay: boolean }): Off {
 
     // ---------- the game reads the keyboard and mouse only when nothing is open ----------
     // (the admin free camera reads the keys itself, so the game doesn't move under it)
-    const blocked = () => uiBlocks(uiStore.getState()) || !!gameStore.getState().lobby || !!casinoStore.getState().panel || (powersStore.getState().on && powersStore.getState().freecam);
+    const blocked = () => uiBlocks(uiStore.getState()) || !!gameStore.getState().lobby || !!casinoStore.getState().panel || !!rngStore.getState().panel || (powersStore.getState().on && powersStore.getState().freecam);
     let was = engine.input.enabled;
     const sync = () => {
+        const layer = uiStore.getState(), game = gameStore.getState();
+        const overlay = layer.menu || layer.admin || layer.boot || layer.inspect || layer.wobux || casinoStore.getState().panel || rngStore.getState().panel || game.lobby;
+        const scene = game.phase !== 'town' && game.g ? game.g : overlay ? 'menu' : layer.title ? 'title' : 'town';
+        if (scene !== engine.sound.scene) engine.sound.setScene(scene);
+        // on the title screen (and anything opened over it, like the settings) you hear the music and nothing else
+        engine.sound.musicOnly = layer.title && !(game.phase !== 'town' && game.g);
+        app.town.ambienceDuck = overlay || layer.pause ? 0.2 : 1;
         const on = !blocked();
         if (on === was) return;
         was = on;
@@ -85,6 +95,13 @@ export function wire(app: App, opts: { autoplay: boolean }): Off {
         if (!on) { engine.input.clear(); if (document.pointerLockElement) document.exitPointerLock(); }
     };
     offs.push(uiStore.subscribe(sync), gameStore.subscribe(sync), casinoStore.subscribe(sync), powersStore.subscribe(sync));
+    // (the RNG store ticks ten times a second while rolling: only its panel matters here)
+    offs.push(rngStore.subscribe((next, previous) => { if (next.panel !== previous.panel) sync(); }));
+    offs.push(phoneStore.subscribe((next, previous) => {
+        if (next.out === previous.out || engine.sound.scene !== 'town') return;
+        engine.sound.noise(0.075, 0.035, next.out ? 1600 : 820, 0.8);
+        engine.sound.tone(next.out ? 330 : 495, 0.085, 'sine', 0.046, next.out ? 495 : 220, 0.022);
+    }));
     sync();
 
     const focus = () => { const t = isField(document.activeElement); if (t !== uiStore.getState().typing) uiStore.setState({ typing: t }); };
@@ -93,9 +110,12 @@ export function wire(app: App, opts: { autoplay: boolean }): Off {
     offs.push(() => { document.removeEventListener('focusin', focus); });
 
     // the touch controls hide behind the title screen
-    const touchTitle = () => { if (uiStore.getState().title && engine.input.touch.visible) engine.input.touch.show(false); };
-    offs.push(uiStore.subscribe(touchTitle));
-    touchTitle();
+    const syncTitle = () => {
+        app.town.titleBackdrop = uiStore.getState().title;
+        if (app.town.titleBackdrop && engine.input.touch.visible) engine.input.touch.show(false);
+    };
+    offs.push(uiStore.subscribe(syncTitle));
+    syncTitle();
 
     // ---------- keys ----------
     const key = (e: KeyboardEvent) => {

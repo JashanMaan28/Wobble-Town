@@ -15,6 +15,7 @@ import { AVATAR_KEY, parseAvatar, profileStore, setProfileAvatar } from './state
 import { bindCredits, reloadCredits } from './state/credits';
 import { bindEvents } from './state/events';
 import { bindServer } from './state/server';
+import { bindRng } from './state/rng';
 import { addCasino } from './town/casino';
 import { stripUnowned } from '../shared/shop';
 
@@ -52,6 +53,9 @@ export function createApp(canvas: HTMLCanvasElement, opts: { touchRoot?: HTMLEle
         signedIn: () => !!net.accounts.current && !!net.accounts.token,
         wobuxChanged: () => { const a = net.accounts as { refresh?: () => Promise<void> }; void a.refresh?.(); },
     });
+    // Wobble RNG: the server rolls; potions cost Wobux, and a drop is a new shop item (both are on the account)
+    const refreshAccount = () => { const a = net.accounts as { refresh?: () => Promise<void> }; void a.refresh?.(); };
+    bindRng(net, { wobuxChanged: refreshAccount, ownedChanged: refreshAccount });
 
     // timed events (shared/events.ts): anyone may ask, so guests see the banners too
     bindEvents(() => net.accounts.call('events', {}));

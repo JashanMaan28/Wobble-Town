@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aura lineup (dev)</title>
+<style>html,body{margin:0;height:100%;background:#1a2340;overflow:hidden}canvas{display:block;width:100%;height:100%}
+#l{position:fixed;inset:0;pointer-events:none;font:600 13px system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000}</style></head>
+<body><canvas id="c"></canvas><div id="l"></div>
+<style>
+nav{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;width:max-content;max-width:calc(100% - 32px);padding:6px;background:#10162eef;border:1px solid #ffffff28;border-radius:18px;box-shadow:0 6px 22px #0004;color:white;font:600 13px system-ui}
+button,select{border:0;border-radius:12px;background:#293355;color:white;font:inherit;height:42px;padding:0 12px;cursor:pointer;min-width:0}
+button{flex:none}button:hover,select:hover{background:#404d77}#mode{background:#78f5cc;color:#10162e}#count{white-space:nowrap;color:#cbd5ff;padding:0 4px}
+#l button{pointer-events:auto;background:transparent;text-shadow:inherit;transform:translateX(-50%);white-space:nowrap;height:auto;padding:3px}#l button:hover{color:#78f5cc;background:#10162e}
+@media(max-width:520px){nav{gap:3px;font-size:12px}button,select{padding:0 8px}#count{padding:0 2px}}
+body{--wk-font:'Fredoka Variable',system-ui,sans-serif;--wk-font-d:'Lilita One',system-ui,sans-serif;--aa-white:white;--aa-ink:#10162e;--aa-sun:#ffda71;--aa-text-2:#cbd5ff;--aa-ease:cubic-bezier(.22,1,.36,1);--wk-z-tour:10}
+#cuts{top:max(10px,env(safe-area-inset-top));bottom:auto;z-index:11}
+#play{background:#78f5cc;color:#10162e}#play:disabled{background:#293355;color:#cbd5ff;cursor:default}
+#stop{background:#ff829f;color:#10162e}#progress{padding:0 8px}nav[hidden]{display:none}
+</style>
+<div id="moment"></div>
+<nav id="cuts" aria-label="Cutscenes">
+  <select id="scenes" aria-label="Select cutscene"><option disabled value="">Cutscenes</option></select>
+  <button id="play">▶ Play</button><button id="all">Play all</button>
+  <span id="progress" hidden></span><button id="stop" hidden>Stop</button>
+</nav>
+<nav aria-label="Aura preview">
+  <button id="mode">Single</button>
+  <button id="prev" aria-label="Previous aura">←</button>
+  <select id="picker" aria-label="Choose aura"><option value="" disabled>Choose aura</option></select>
+  <span id="count" aria-live="polite"></span>
+  <button id="next" aria-label="Next aura">→</button>
+</nav>
+<script type="module" src="/src/client/dev/auras.ts"></script></body>
+</html>

@@ -4,6 +4,7 @@
 import { test, expect, type Page, type ConsoleMessage } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { PLAZA, SPAWN_AT, SPOTS } from '../src/client/town/layout';
 
 const SHOT_DIR = process.env.SHOT_DIR ?? 'test-results/town-shots';
 fs.mkdirSync(SHOT_DIR, { recursive: true });
@@ -42,6 +43,9 @@ test('the town loads, renders, and you can walk and jump', async ({ page }) => {
     await page.waitForTimeout(800);
     await shot(page, 'spawn');
 
+    await page.keyboard.press('Digit1');
+    await expect.poll(() => page.evaluate(() => (window as any).__wt.me.emote)).toBe('wave');
+
     // hold W: you walk away from the camera
     const a = await myPos(page);
     await page.mouse.move(640, 360);
@@ -50,6 +54,7 @@ test('the town loads, renders, and you can walk and jump', async ({ page }) => {
     await page.keyboard.up('KeyW');
     const b = await myPos(page);
     expect(Math.hypot(b.x - a.x, b.z - a.z)).toBeGreaterThan(5);
+    expect(await page.evaluate(() => (window as any).__wt.me.emote)).toBeNull();
 
     // jump
     await page.waitForTimeout(300);
@@ -61,7 +66,7 @@ test('the town loads, renders, and you can walk and jump', async ({ page }) => {
     expect(y1).toBeGreaterThan(y0 + 2);
 
     // sit on a bench with E, get up with Space
-    await page.evaluate(() => { const w = (window as any).__wt; w.town.teleport(-80, 0.5, 66, 0); w.spots = []; w.town.events.on('gameSpot', (id: string) => w.spots.push(id)); });
+    await page.evaluate((plaza) => { const w = (window as any).__wt; w.town.teleport(plaza.x + 22, 0.5, plaza.z + 11, 0); w.spots = []; w.town.events.on('gameSpot', (id: string) => w.spots.push(id)); }, PLAZA);
     await page.waitForTimeout(300);
     await expect(page.locator('.wt-prompt .act')).toHaveText('Sit');
     await page.keyboard.press('KeyE');
@@ -71,12 +76,15 @@ test('the town loads, renders, and you can walk and jump', async ({ page }) => {
     await page.waitForTimeout(200);
     expect(await page.evaluate(() => (window as any).__wt.me.seat)).toBeNull();
     // a minigame spot in town (the kart arch) calls back with its game
-    await page.evaluate(() => (window as any).__wt.town.teleport(130, 0.5, 108, 0));
+    await page.evaluate((kart) => (window as any).__wt.town.teleport(kart.x, 0.5, kart.z, 0), SPOTS.kart);
     await page.waitForTimeout(300);
     await expect(page.locator('.wt-prompt .obj')).toHaveText('Wobble Kart');
     await page.keyboard.press('KeyE');
     await page.waitForTimeout(200);
     expect(await page.evaluate(() => (window as any).__wt.spots)).toEqual(['kart']);
+    await expect(page.locator('#lbSolo')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.lobby')).toBeHidden();
     // reset: fall apart, come back at the spawn
     await page.evaluate(() => (window as any).__wt.engine.commands.resetCharacter());
     await page.waitForTimeout(300);
@@ -84,7 +92,7 @@ test('the town loads, renders, and you can walk and jump', async ({ page }) => {
     await page.waitForTimeout(3200);
     const back = await page.evaluate(() => { const me = (window as any).__wt.me; return { dead: me.dead, x: me.x, z: me.z }; });
     expect(back.dead).toBe(false);
-    expect(Math.hypot(back.x + 44, back.z - 62)).toBeLessThan(6);
+    expect(Math.hypot(back.x - SPAWN_AT.x, back.z - SPAWN_AT.z)).toBeLessThan(6);
 
     // a few other spots
     const spots: [string, number, number, number, number, number][] = [
@@ -100,7 +108,7 @@ test('the town loads, renders, and you can walk and jump', async ({ page }) => {
     }
 
     // night
-    await page.evaluate(() => { const w = (window as any).__wt; w.town.teleport(0, 0.5, 8); w.town.rig.yaw = Math.PI; w.town.rig.pitch = 0.2; w.town.day.clockMin = 23 * 60; });
+    await page.evaluate(() => { const w = (window as any).__wt; w.town.teleport(75, 0.5, 25); w.town.rig.yaw = 0; w.town.rig.pitch = -0.14; w.town.rig.snap(); w.town.day.clockMin = 23 * 60; });
     await page.waitForTimeout(800);
     await shot(page, 'night');
     const clock = await page.locator('.wt-clock b').textContent();
@@ -135,6 +143,43 @@ test('the town loads, renders, and you can walk and jump', async ({ page }) => {
     await page.evaluate(() => { const w = (window as any).__wt; w.pvOff(); w.pv.dispose(); document.getElementById('pv')!.remove(); });
 
     expect(errs).toEqual([]);
+});
+
+test('map arrival clears the hall floor and a fall into the sea returns to land', async ({ page }) => {
+    await boot(page);
+    await page.keyboard.press('KeyM');
+    await page.getByRole('button', { name: 'Go to Community Center', exact: true }).click();
+    await expect.poll(async () => {
+        const position = await myPos(page);
+        return Math.abs(position.x) < 2 && Math.abs(position.z - (SPOTS.community.z + 14)) < 2 && Math.abs(position.y - 1.7) < 0.02;
+    }).toBe(true);
+    await page.evaluate(() => (window as any).__wt.town.teleport(350, 1, 150));
+    await expect.poll(async () => (await myPos(page)).x).toBeLessThan(302);
+    await expect.poll(() => page.evaluate(() => {
+        const { me } = (window as any).__wt;
+        return me.grounded && me.y >= 0 && !me.dead;
+    })).toBe(true);
+});
+
+test('town props support the player at their visible heights', async ({ page }) => {
+    await boot(page);
+    const surfaces = [
+        [111, 35, 8, 5.4], [111, 30, 8, 3.2],
+        [-208, 252, 3, 2.4], [-200, 252, 3, 2.4], [-192, 252, 3, 2.4],
+        [-195, 60, 30, 26.8], [-203, 60, 30, 22.8],
+        [217, 76, 8, 4.4], [217, 85, 8, 5.4], [217, 66, 8, 0],
+        [58, 332, 8, 4.8], [55.8, 332, 8, 4.3],
+    ] as const;
+    const heights = await page.evaluate(points => {
+        const { me, town } = (window as any).__wt;
+        return points.map(([x, z, y]) => {
+            const body = new me.body.constructor(town.world);
+            Object.assign(body, { x, y, z, grounded: false });
+            for (let tick = 0; tick < 60; tick++) body.step(1 / 60, 0, 0, false);
+            return body.y;
+        });
+    }, surfaces);
+    expect(heights).toEqual(surfaces.map(point => point[3]));
 });
 
 test('other players from a NetClient appear, move and talk; my movement is sent', async ({ page }) => {

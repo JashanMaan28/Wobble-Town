@@ -58,11 +58,11 @@ test('premium eggs: banner, ribbon, the Premium tab, buying three with Wobux, an
     await a.waitForTimeout(1500);
     await shot(a, '1-town-banner');
 
-    // Game Select: the ribbon on Wobble Gum's card and the strip in its panel
+    // Game Select: the event mark on Wobble Gum's tile and the note in its booth
     await a.keyboard.press('KeyG');
     await a.locator('.gmcard[data-game="gum"] button').click();
-    await expect(a.locator('.gmcard[data-game="gum"] .gmcard__event')).toBeVisible();
-    await expect(a.locator('.gs-event')).toContainText('Cyber Eggs');
+    await expect(a.locator('.gmcard[data-game="gum"] .gp-mark--event')).toBeVisible();
+    await expect(a.locator('.gp-event')).toContainText('Cyber Eggs');
     await shot(a, '2-game-select');
     await a.keyboard.press('Escape');
 

@@ -1,0 +1,51 @@
+# Rift Ring (rng_rift, Wobble RNG drop): a ring of cracked, carved stone floating behind the back, glowing violet
+# through its cracks, cyan runes cut into both faces, gold clamps and a jewelled gold keystone, and crystal shards
+# hanging around it. The swirl inside stays in code (it animates).
+# Body space (Z up, the front looks down -Y): the torso is 2 wide, 1 deep, from z = 2 to 4; its back is at y = +0.5.
+#
+# Animation: the ring's centre is (0, 1.0, 3.5) here = three.js (0, 3.5, -1.0), its axis along y here (three.js z).
+# The opening is clear to radius 1.23: put the swirl disc there at radius 1.2, facing along the axis. Sway everything
+# about that axis (all materials are rift_*); the shards (rift_shard) can also orbit or bob on their own.
+units("m")
+ref = box(2,1,2) | bevel(all,0.1) | move(0,0,3) | add(box(1.3,1.3,1.3) | bevel(all,0.3) | move(0,0,4.68)) | mat("ref", color=(0.3,0.5,0.8))
+
+cy = 1.0
+cz = 3.5
+ri = 1.26
+n = 8
+
+# outer arc then inner arc back: an annular sector between radii r0 (inner) and r1, angles a0..a1 in degrees
+def ann(r0, r1, a0, a1) = [((r1*(1-floor(i/7)) + r0*floor(i/7))*cos((a0 + (a1-a0)*((1-floor(i/7))*i/6 + floor(i/7)*(1-(i-7)/6)))*pi/180), (r1*(1-floor(i/7)) + r0*floor(i/7))*sin((a0 + (a1-a0)*((1-floor(i/7))*i/6 + floor(i/7)*(1-(i-7)/6)))*pi/180)) for i in range(14)]
+def ro(k) = 1.6 + 0.07*rand(k, 3)
+# stand a ring-plane (XY) piece up into the back plane and centre it on the ring
+def up(m) = m | rot(90,0,0) | move(0, cy, cz)
+
+_seg = [extrude2d(ann(ri, ro(k), 360*k/n + 1.6, 360*(k+1)/n - 1.6), -0.15, 0.15) | bevel(sharp, 0.035) for k in range(n)]
+# jagged cracks cut through every other stone, showing the glowing core
+def crack(a) = extrude2d([(ri-0.05, -0.03), (1.35, 0.05), (1.44, -0.04), (1.53, 0.04), (1.75, -0.01), (1.75, 0.05), (1.53, 0.1), (1.44, 0.02), (1.35, 0.11), (ri-0.05, 0.03)], -0.3, 0.3) | rot(0, 0, a)
+_cracks = [crack(360*k/n + 22.5 + 9*rand(k, 5)) for k in range(0, n, 2)]
+# chips knocked out of the outer edge
+_chips = [box(0.16, 0.5, 0.16) | rot(0, 0, 45) | move(ro(k) + 0.02, 0, 0) | rot(0, 0, 360*k/n + 8 + 28*rand(k, 7)) for k in range(1, n, 2)]
+
+rng_rift__fixed = up(_seg | cut(_cracks) | cut(_chips)) | vcolor(low=(0.55,0.5,0.62), high=(1,1,1), axis=z, ao=0.45) | mat("rift_stone", color=(0.3,0.27,0.38), roughness=0.85)
+rng_rift__glow = up(pipe(1.58, 1.3, 0.2, segs=48)) | mat("rift_core", color=(0.8,0.4,1), emissive=(0.72,0.25,1))
+
+# runes on both faces: three glyphs drawn as outlines (u along the ring, v outward), two per stone
+def glyph(pts) = extrude2d(pts, -0.016, 0.016) | rot(90,0,0)
+def g1() = glyph([(-0.075,-0.07),(0,0.085),(0.075,-0.07),(0.04,-0.07),(0,0.02),(-0.04,-0.07)])
+def g2() = glyph([(-0.03,0.09),(0.055,0.09),(0.005,0.018),(0.065,0.018),(-0.045,-0.095),(-0.005,-0.012),(-0.065,-0.012)])
+def g3() = extrude2d([(0,0.095),(0.075,0),(0,-0.095),(-0.075,0)], -0.016, 0.016, holes=[[(0,0.045),(-0.033,0),(0,-0.045),(0.033,0)]]) | rot(90,0,0)
+# put a glyph (built in the XZ plane at the top of the ring) on the face y = side*0.15, at angle a around the ring
+def rune(g, a, side) = g | move(0, side*0.152, 1.43) | rot(0, a, 0) | move(0, cy, cz)
+_runes = [rune(g1(), 360*k/n + 11, 1) for k in range(n)] | add([rune(g3(), 360*k/n + 33, 1) for k in range(n)]) | add([rune(g2(), 360*k/n + 22, -1) for k in range(n)])
+rng_rift__glow2 = _runes | mat("rift_rune", color=(0.5,1,1), emissive=(0.2,0.95,1))
+
+# gold: a thin lip round the opening, four clamps over the joints, a keystone crown at the top
+_clamp = box(0.2, 0.42, 0.5) | bevel(all, 0.05) | add(box(0.26, 0.36, 0.08) | bevel(all, 0.025) | move(0, 0, 0.18)) | add(box(0.26, 0.36, 0.08) | bevel(all, 0.025) | move(0, 0, -0.18))
+_key = extrude2d([(-0.2,1.5),(0.2,1.5),(0.28,1.9),(0,2.08),(-0.28,1.9)], -0.2, 0.2) | bevel(sharp, 0.04) | rot(90,0,0)
+rng_rift__metal = up(torus(1.27, 0.035, segs=48, rings=5)) | add(up(torus(1.27, 0.035, segs=48, rings=5)) | move(0, 0.14, 0)) | move(0, -0.07, 0) | add([_clamp | move(0, 0, 1.43) | rot(0, 45 + 90*k, 0) | move(0, cy, cz) for k in range(4)]) | add(_key | move(0, cy, cz - 0.02)) | add(_key | scale(1.15, 0.5, 1.0) | move(0, cy, cz - 0.24)) | smooth(35) | mat("rift_gold", color=(1,0.78,0.3), metallic=1, roughness=0.22)
+rng_rift__glow3 = sphere(0.1, segs=8, rings=4) | scale(1, 0.6, 1.3) | move(0, cy + 0.22, cz + 1.8) | add(sphere(0.1, segs=8, rings=4) | scale(1, 0.6, 1.3) | move(0, cy - 0.22, cz + 1.8)) | flat() | mat("rift_gem", color=(0.85,0.3,1), emissive=(0.7,0.15,1), roughness=0.1)
+
+# crystal shards hanging round the ring
+_shard = sphere(0.12, segs=5, rings=3) | scale(0.7, 0.7, 1.9) | flat()
+rng_rift__glow4 = [_shard | rot(0, 0, 25*k) | move(0, 0, 1.95 + 0.08*rand(k, 9)) | rot(0, 30 + 60*k, 0) | move(0, cy, cz) for k in range(6)] | mat("rift_shard", color=(0.55,1,0.95), emissive=(0.25,0.95,0.9), roughness=0.08)
