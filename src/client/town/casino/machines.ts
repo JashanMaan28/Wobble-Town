@@ -176,7 +176,8 @@ export function buildMachines(c: TownBuildContext, _town: TownScene, k: MachineK
         solid(x - bw / 2 - 0.5, F, z - 1.2, x + bw / 2 + 0.5, F + 3, z + 1.4, lacquer);
         solid(x - bw / 2 - 0.5, F + 3, z - 1.2, x + bw / 2 + 0.5, y1 + 1, z + 0.2, null);
         deco(x - bw / 2 - 0.5, F + 3, z - 1.2, x + bw / 2 + 0.5, y1 + 1, z - 0.1, cmat('#101a4a', { rough: 0.6, noShadow: true }));
-        for (const sx of [-1, 1]) deco(x + sx * (bw / 2 + 0.25) - 0.25, F, z - 1.2, x + sx * (bw / 2 + 0.25) + 0.25, y1 + 1.2, z + 0.45, k.gold);
+        // the gold posts stand a little proud of the cabinet's sides and back, so their faces aren't on its faces
+        for (const sx of [-1, 1]) deco(x + sx * (bw / 2 + 0.3) - 0.3, F, z - 1.3, x + sx * (bw / 2 + 0.3) + 0.3, y1 + 1.2, z + 0.45, k.gold);
         deco(x - bw / 2 - 0.5, y1 + 1, z - 1.2, x + bw / 2 + 0.5, y1 + 1.4, z + 0.45, k.gold);
         // pegs: a triangle, ROWS rows
         const pts: THREE.Vector3[] = [], dx = bw / (ROWS + 2), dy = (y1 - y0 - 2.4) / ROWS;
@@ -215,18 +216,18 @@ export function buildMachines(c: TownBuildContext, _town: TownScene, k: MachineK
     const mineScreens: { ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; shown: number[]; t: number }[] = [];
     const MS = 256, drawMines = (m: (typeof mineScreens)[number]) => {
         const g = m.ctx, pad = 14, cell = (MS - pad * 2) / MSIDE;
-        g.fillStyle = '#0f1a24'; g.fillRect(0, 0, MS, MS);
+        g.fillStyle = '#0f1229'; g.fillRect(0, 0, MS, MS);
         for (let t = 0; t < MTILES; t++) {
             const x = pad + (t % MSIDE) * cell, y = pad + Math.floor(t / MSIDE) * cell, s = m.shown[t]!;
-            g.fillStyle = s ? '#132230' : '#2c3e55'; g.beginPath(); g.roundRect(x + 3, y + 3, cell - 6, cell - 6, 6); g.fill();
+            g.fillStyle = s ? '#151935' : '#262c58'; g.beginPath(); g.roundRect(x + 3, y + 3, cell - 6, cell - 6, 6); g.fill();
             g.save(); g.translate(x + cell / 2, y + cell / 2); g.scale(1.45, 1.45);
             if (s === 1) {
-                g.fillStyle = '#3fe36a'; g.beginPath();
+                g.fillStyle = '#75f6c3'; g.beginPath();
                 g.moveTo(-13, -4); g.lineTo(-7, -12); g.lineTo(7, -12); g.lineTo(13, -4); g.lineTo(0, 14); g.closePath(); g.fill();
-                g.fillStyle = '#9dffb4'; g.beginPath(); g.moveTo(-7, -12); g.lineTo(0, -4); g.lineTo(7, -12); g.closePath(); g.fill();
+                g.fillStyle = '#d4fff0'; g.beginPath(); g.moveTo(-7, -12); g.lineTo(0, -4); g.lineTo(7, -12); g.closePath(); g.fill();
             } else if (s === 2) {
-                g.fillStyle = '#e8283f'; g.beginPath(); g.arc(0, 2, 12, 0, Math.PI * 2); g.fill();
-                g.fillStyle = '#ffd24a'; g.beginPath(); g.arc(10, -11, 4, 0, Math.PI * 2); g.fill();
+                g.fillStyle = '#ff6485'; g.beginPath(); g.arc(0, 2, 12, 0, Math.PI * 2); g.fill();
+                g.fillStyle = '#ffcd6b'; g.beginPath(); g.arc(10, -11, 4, 0, Math.PI * 2); g.fill();
             }
             g.restore();
         }
@@ -235,9 +236,11 @@ export function buildMachines(c: TownBuildContext, _town: TownScene, k: MachineK
     MINES_AT.forEach((P, i) => {
         const { x, z } = P, hw = 2.3, zf = z - 1.5;   // the front face (it faces -z)
         solid(x - hw, F, zf, x + hw, F + 8.4, z, lacquer);
-        deco(x - hw - 0.1, F, zf - 0.1, x + hw + 0.1, F + 0.35, z, k.gold);
-        deco(x - hw - 0.15, F + 2.6, zf - 0.9, x + hw + 0.15, F + 2.85, z, chrome);
-        for (const sx of [-hw, hw]) deco(x + sx - 0.08, F + 2.85, zf - 0.08, x + sx + 0.08, F + 8.4, z, k.gold);
+        // the trim stands a little proud of the cabinet's back too (zb), so its faces aren't on the cabinet's
+        const zb = z + 0.1;
+        deco(x - hw - 0.1, F, zf - 0.1, x + hw + 0.1, F + 0.35, zb, k.gold);
+        deco(x - hw - 0.15, F + 2.6, zf - 0.9, x + hw + 0.15, F + 2.85, zb, chrome);
+        for (const sx of [-hw, hw]) deco(x + sx - 0.08, F + 2.85, zf - 0.08, x + sx + 0.08, F + 8.4, zb, k.gold);
         deco(x - hw - 0.15, F + 8.4, zf - 0.2, x + hw + 0.15, F + 8.8, z, k.gold);
         const cv = document.createElement('canvas'); cv.width = MS; cv.height = MS;
         const tex = k.own(new THREE.CanvasTexture(cv)); tex.colorSpace = THREE.SRGBColorSpace;
@@ -248,11 +251,11 @@ export function buildMachines(c: TownBuildContext, _town: TownScene, k: MachineK
         // the name on top
         const nc = document.createElement('canvas'); nc.width = 512; nc.height = 96;
         const ng = nc.getContext('2d')!;
-        ng.fillStyle = '#3fe36a'; ng.shadowColor = '#3fe36a'; ng.shadowBlur = 18; ng.font = '64px "Lilita One", "Segoe UI", Arial, sans-serif'; ng.textAlign = 'center'; ng.textBaseline = 'middle'; ng.fillText('MINES', 256, 50);
+        ng.fillStyle = '#75f6c3'; ng.shadowColor = '#75f6c3'; ng.shadowBlur = 18; ng.font = '64px "Lilita One", "Segoe UI", Arial, sans-serif'; ng.textAlign = 'center'; ng.textBaseline = 'middle'; ng.fillText('MINES', 256, 50);
         const ntex = k.own(new THREE.CanvasTexture(nc)); ntex.colorSpace = THREE.SRGBColorSpace;
         const sign = k.mesh(new THREE.PlaneGeometry(4.6, 0.86), k.basic(new THREE.Color('#ffffff').multiplyScalar(1.6), { map: ntex, transparent: true, depthWrite: false }), x, F + 9.6, zf + 0.6);
         sign.rotation.y = Math.PI;
-        k.bulbs(Array.from({ length: 8 }, (_, j) => new THREE.Vector3(x - hw + 0.3 + j * (hw * 2 - 0.6) / 7, F + 8.95, zf - 0.15)), '#9dffb4', 0.9, 2);
+        k.bulbs(Array.from({ length: 8 }, (_, j) => new THREE.Vector3(x - hw + 0.3 + j * (hw * 2 - 0.6) / 7, F + 8.95, zf - 0.15)), '#bafce2', 0.9, 2);
         c.addInteractable({ x, y: F, z: zf - 2.6, r: 2.6, h: 4, text: 'Play Mines', obj: 'Wobble Mines · CR 0.01+', act: () => openCasino({ k: 'mines', i }) });
     });
 

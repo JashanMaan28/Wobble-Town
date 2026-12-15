@@ -476,7 +476,7 @@ export class KartMatch implements Scene {
         const race = this.race;
         if (!k.mine) return;
         if (k.finished) return;   // the finish has its own message
-        if (k.lap === race.laps - 1 && race.laps > 1) { this.msg('FINAL LAP!', '', 1.8); this.audio!.fast = true; this.audio!.finalLap(); }
+        if (k.lap === race.laps - 1 && race.laps > 1) { this.msg('FINAL LAP!', '', 1.8); this.audio!.finalLap(); }
         else if (k.lap >= 1) this.msg(`LAP ${k.lap + 1}`, kTime(k.laps[k.laps.length - 1]), 1.4);
     }
 

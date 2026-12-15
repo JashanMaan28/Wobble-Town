@@ -21,10 +21,10 @@ import { Thinker, botTakesDraw, type Level } from './bot';
 import { MAX_PLIES, mayWait, moverClock, sideAt, snapFitsPlayer, snapResultOk, timeLoss } from './guard';
 import { clockOf, colorOfEntry, levelOf } from './roster';
 import {
-    Game, KING, colorOf, inCheck, kingSquare, other, type Color, type Move, type Result,
+    Game, KING, colorOf, inCheck, kindOf, kingSquare, other, type Color, type Move, type Result,
 } from './rules';
 import { chessActions, chessClocks, chessStore, type ChessResult, type SideCard, type ViewMode } from './store';
-import { Board3D } from './view3d';
+import { Board3D, MOVE_S, squareX, squareZ } from './view3d';
 
 /** online: how long the result stays up before everyone goes back to the lobby */
 const RESULT_S = 15;
@@ -358,9 +358,17 @@ export class ChessMatch implements Scene {
         this.lastTick = performance.now();
         const s = this.engine?.sound;
         if (s) {
-            if (m.cap) { s.noise(0.08, 0.14, 900, 1.2); s.tone(330, 0.1, 'triangle', 0.08, 200); }
-            else s.tone(520, 0.07, 'triangle', 0.06, 420);
-            if (!g.over && inCheck(g.pos)) s.tone(880, 0.16, 'square', 0.04, 990, 0.08);
+            const yaw = this.cam.yawNow;
+            const pan = (square: number) => (squareX(square) * Math.cos(yaw) - squareZ(square) * Math.sin(yaw)) * 0.12;
+            const resonance = 420 - 34 * kindOf(m.piece);
+            s.noise(0.095, 0.05, 800, 0.8, 0, pan(m.from));
+            if (m.cap) {
+                s.noise(0.055, 0.11, 1740, 1.5, MOVE_S - 0.065, pan(m.to));
+                s.tone(650, 0.065, 'sine', 0.04, 530, MOVE_S - 0.065, pan(m.to));
+            }
+            s.noise(0.048, 0.09, 1150, 1.1, MOVE_S, pan(m.to));
+            s.tone(resonance, 0.09, 'sine', 0.075, resonance * 0.82, MOVE_S, pan(m.to));
+            if (!g.over && inCheck(g.pos)) s.tone(740, 0.23, 'triangle', 0.032, null, MOVE_S + 0.065);
         }
         if (g.over) this.onOver();
         this.push();

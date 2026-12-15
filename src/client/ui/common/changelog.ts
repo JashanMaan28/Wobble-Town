@@ -14,11 +14,24 @@ export interface ChangeEntry {
 
 export const CHANGELOG: readonly ChangeEntry[] = [
     {
-        date: '2026-12-11', title: 'Wobble Mines at the casino',
+        date: '2026-12-14', title: 'Wobble Mines at the casino',
         items: [
             'Two Mines machines by the casino doors: pick how many mines hide in a 5 by 5 grid (1 to 24) and bet from CR 0.01',
             'Every gem you turn over raises the multiplier. Cash out whenever you like, or hit a mine and lose the bet',
             'More mines, bigger multipliers. A round you leave open is still there when you come back',
+        ],
+    },
+    {
+        date: '2026-12-12', title: 'Wobble RNG at the Lucky Shrine',
+        items: [
+            'A new shrine in the plaza garden: roll for auras, from Fizz (1 in 2) to the Impossible ones (1 in a billion and up). 59 auras in all',
+            'Wear your best one. Everyone sees it in the shrine\'s grounds, and Rare and rarer auras show all over town',
+            'The weather at the shrine changes every five minutes. Some auras only come in their weather, and The Big Wobble lets anything through',
+            'Every 7th roll has ×1.7 luck. Potions (bought with Wobux) add luck or speed, and charms made from your auras last for good',
+            'Turn on Auto to keep rolling. Rare and rarer rolls get a cutscene of their own, bigger every tier: from Mythic up the camera swings round you, and Impossible ones break the screen',
+            'Every roll comes with a line from the shrine. Some of them are even nice',
+            'Very rarely a roll drops a cosmetic you can wear anywhere: seven exist nowhere else, and now and then it\'s a shop item for free',
+            'Guests can roll for fun. Make an account to keep your auras, potions and finds',
         ],
     },
     {

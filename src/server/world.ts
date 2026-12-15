@@ -29,6 +29,9 @@ import { premiumIn, stripUnowned } from '../shared/shop';
 import { iceServers, turnReport, turnUsage } from './turn';
 import { creditPlay } from './statcaps';
 import { TABLE_TICK_MS, Tables } from './tables';
+import { RngServer, biomeName, type RngWho } from './rng';
+import { isBiome } from '../shared/rng/biomes';
+import { fixState, newState, type RngState } from '../shared/rng/roll';
 import { isTableGame } from '../shared/casino/bank';
 import { CORS, ipOf, isObj, jsonLen, randHex, str } from './util';
 
@@ -59,6 +62,10 @@ interface Att {
     wk: string; wt: number;
     /** the newest town movement payload */
     mv: Uint8Array | null;
+    /** the Wobble RNG aura they wear ('' none): set only by RngServer, after it checked they have it */
+    aura: string;
+    /** a guest's Wobble RNG rolling (accounts keep theirs on D1): gone when they leave */
+    rg: RngState | null;
 }
 /** a connection in memory: its attachment plus things that may be lost on hibernation */
 interface Player extends Att {
@@ -82,7 +89,7 @@ interface Ban { k: string; pid: string | null; ip: string | null; name: string; 
 type Msg = Record<string, unknown>;
 type StoreKey = 'rooms' | 'parties' | 'bans' | 'mutes' | 'motd' | 'afails' | 'daily' | 'world';
 
-const ATT_KEYS = ['id', 'n', 'ip', 'hello', 'gone', 'name', 'user', 'av', 'zone', 'afk', 'guest', 'tier', 'pid', 'acct', 'admin', 'forcedName', 'pend', 'lockn', 'mv', 'hid', 'badge', 'frozen', 'at', 'vk', 'mob', 'cc', 'wk', 'wt'] as const;
+const ATT_KEYS = ['id', 'n', 'ip', 'hello', 'gone', 'name', 'user', 'av', 'zone', 'afk', 'guest', 'tier', 'pid', 'acct', 'admin', 'forcedName', 'pend', 'lockn', 'mv', 'hid', 'badge', 'frozen', 'at', 'vk', 'mob', 'cc', 'wk', 'wt', 'aura', 'rg'] as const;
 const isTier = (v: unknown): v is DeviceTier => v === 0 || v === 1 || v === 2;
 const rk = (g: GameId, id: string): string => g + ':' + id;
 const without = <T>(a: T[], x: T): T[] => a.filter(v => v !== x);
@@ -129,6 +136,23 @@ export class World extends DurableObject<Env> {
         nameOf: (id) => this.players.get(id)?.name ?? 'Player',
     });
     private tableTimer: ReturnType<typeof setInterval> | null = null;
+    /** Wobble RNG: rolls, potions, charms and drops, decided here (rng.ts) */
+    private rng = new RngServer({
+        db: this.env.DB,
+        storage: this.ctx.storage,
+        send: (id, m) => this.sendTo(id, m),
+        broadcast: (m, except) => this.broadcast(m, except ? this.players.get(except) ?? null : null),
+        wear: (who, a) => {
+            // every connection of the account (or the one guest connection) wears it
+            for (const q of this.helloed()) {
+                if (who.lu ? q.acct.toLowerCase() !== who.lu : q.id !== who.id) continue;
+                if (q.aura === a) continue;
+                q.aura = a; this.saveAtt(q);
+                this.broadcast({ t: 'paura', id: q.id, a });
+            }
+        },
+        keepGuest: (id) => { const q = this.players.get(id); if (q) this.saveAtt(q); },
+    });
 
     constructor(ctx: DurableObjectState, env: Env) {
         super(ctx, env);
@@ -167,7 +191,7 @@ export class World extends DurableObject<Env> {
         const p: Player = {
             ws: server, id, n: this.freeN(), ip: ipOf(req), hello: false,
             name: '', user: '', av: null, zone: 'town', afk: false, guest: true, tier: 0, pid: null, acct: '', admin: false, forcedName: '', pend: false, lockn: '', mv: null, hid: false, badge: false, frozen: false,
-            at: 0, vk: '', mob: MOBILE_RE.test(req.headers.get('User-Agent') ?? ''), cc: countryOf(req), wk: '', wt: 0,
+            at: 0, vk: '', mob: MOBILE_RE.test(req.headers.get('User-Agent') ?? ''), cc: countryOf(req), wk: '', wt: 0, aura: '', rg: null,
             helloing: false, chatT: 0, muteNote: 0, aloginT: 0, rateT: 0, rateN: 0, mvSavedT: 0, avSeq: 0,
         };
         this.players.set(id, p); this.bySock.set(server, p);
@@ -190,7 +214,8 @@ export class World extends DurableObject<Env> {
         if (!a || !a.id || a.gone) return null;
         const old = this.players.get(a.id);
         if (old) { old.ws = ws; this.bySock.set(ws, old); return old; }
-        const p: Player = { ...a, mv: a.mv ? new Uint8Array(a.mv) : null, ws, helloing: false, chatT: 0, muteNote: 0, aloginT: 0, rateT: 0, rateN: 0, mvSavedT: 0, avSeq: 0 };
+        // (attachments from before Wobble RNG have no aura or guest rolling)
+        const p: Player = { ...a, mv: a.mv ? new Uint8Array(a.mv) : null, aura: typeof a.aura === 'string' ? a.aura : '', rg: a.rg ? fixState(a.rg) : null, ws, helloing: false, chatT: 0, muteNote: 0, aloginT: 0, rateT: 0, rateN: 0, mvSavedT: 0, avSeq: 0 };
         this.players.set(p.id, p); this.bySock.set(ws, p);
         return p;
     }
@@ -218,7 +243,7 @@ export class World extends DurableObject<Env> {
     }
     private sendMany(ids: Iterable<PlayerId>, msg: S2C): void { const s = JSON.stringify(msg); for (const id of ids) this.sendTo(id, s); }
     private pub(p: Player): PublicPlayer {
-        return { id: p.id, n: p.n, name: p.name, user: p.user, av: p.av, zone: p.zone, afk: p.afk, guest: p.guest, tier: p.tier, ...(p.hid ? { hid: true } : {}), ...(p.admin && p.badge ? { adm: true } : {}) };
+        return { id: p.id, n: p.n, name: p.name, user: p.user, av: p.av, zone: p.zone, afk: p.afk, guest: p.guest, tier: p.tier, ...(p.hid ? { hid: true } : {}), ...(p.admin && p.badge ? { adm: true } : {}), ...(p.aura ? { aura: p.aura } : {}) };
     }
 
     // ---------- storage: written once per changed key, after the current message ----------
@@ -301,6 +326,9 @@ export class World extends DurableObject<Env> {
             }
             this.leaveRoom(p.id);
             this.leaveParty(p.id);
+            // the account's Wobble RNG rolling goes to D1 now (once its last connection has gone)
+            this.rng.gone(p.id);
+            if (!p.guest && p.acct && !this.helloed().some(q => q.acct.toLowerCase() === p.acct.toLowerCase())) this.rng.left(p.acct.toLowerCase());
             for (const P of Object.values(this.parties)) if (P.invited.includes(p.id)) {
                 P.invited = without(P.invited, p.id);
                 if (P.members.length <= 1 && !P.invited.length) { delete this.parties[P.id]; this.sendParty(null, P.members); } else this.sendParty(P);
@@ -386,6 +414,23 @@ export class World extends DurableObject<Env> {
         if (ev.grav !== 1 || ev.speed !== 1 || ev.jump !== 1) this.send(p, { t: 'afx', k: 'world', ...ev });
         if (this.clock) this.send(p, { t: 'afx', k: 'time', min: this.clockNow(Date.now()), stop: this.clock.stop });
         if (p.frozen) this.send(p, { t: 'afx', k: 'freeze', on: true });
+        // the weather over the Lucky Shrine, and the Wobble RNG aura the account wears (a guest starts with none)
+        const biome = this.rng.biomeIfOn(Date.now());
+        if (biome) this.send(p, { t: 'biome', b: biome.id, until: biome.until, nx: biome.nx });
+        if (!p.guest) {
+            const lu = p.acct.toLowerCase();
+            void this.rng.auraOf(lu).then((a) => {
+                if (!a || p.gone || !p.hello || p.acct.toLowerCase() !== lu || p.aura === a) return;
+                p.aura = a; this.saveAtt(p);
+                this.broadcast({ t: 'paura', id: p.id, a });
+            });
+        }
+    }
+
+    /** who's asking, for Wobble RNG (a guest's rolling lives on their connection) */
+    private rngWho(p: Player): RngWho {
+        if (p.guest || !p.acct) p.rg ??= newState();
+        return { id: p.id, lu: p.guest ? '' : p.acct.toLowerCase(), name: p.name, gs: p.guest ? p.rg : null, town: p.zone === 'town', afk: p.afk, hid: p.hid };
     }
 
     private handle(p: Player, m: Msg, now: number): void {
@@ -427,6 +472,7 @@ export class World extends DurableObject<Env> {
                 return;
             }
             case 'av': void this.setAvatar(p, m.av); return;
+            case 'rng': void this.rng.msg(this.rngWho(p), m, now); return;
             case 'zone': {
                 const z = m.z;
                 if (z !== 'town' && !isGameId(z)) return;
@@ -954,7 +1000,11 @@ export class World extends DurableObject<Env> {
     /** an admin changes a username: the account moves to the new name, which is approved and locked */
     private async renameUser(u: string, nu: string): Promise<string> {
         if (!u || !nu) return 'Type the username and the new one';
-        const r = await renameAccount(this.env.DB, u, nu, userBad);
+        // Wobble RNG rolling held here goes to D1 under the old name first, so the rename moves it too (and the
+        // account can't roll until it's done, so nothing is written under the old name after)
+        const release = await this.rng.renaming(u.toLowerCase());
+        let r: Awaited<ReturnType<typeof renameAccount>>;
+        try { r = await renameAccount(this.env.DB, u, nu, userBad); } finally { release(); }
         if ('e' in r) return r.e;
         for (const q of this.helloed().filter(x => x.acct.toLowerCase() === r.from.toLowerCase())) {
             q.acct = r.to; q.user = r.to; q.name = r.to; q.lockn = r.to; q.pend = false; q.forcedName = '';
@@ -1130,6 +1180,12 @@ export class World extends DurableObject<Env> {
                 this.broadcast({ t: 'afx', k: 'world', ...this.worldEv });
                 const ev = this.worldEv;
                 reply(ev.grav === 1 && ev.speed === 1 && ev.jump === 1 ? 'World back to normal' : 'World event on for everyone');
+                return;
+            }
+            case 'biome': {   // the weather over the Lucky Shrine, for everyone (Wobble RNG)
+                if (!isBiome(m.b)) { reply('No such biome'); return; }
+                this.rng.setBiome(m.b, now);
+                reply(`${biomeName(m.b)} over the Lucky Shrine for the next 5 minutes`);
                 return;
             }
             case 'boom': {   // fireworks everyone sees

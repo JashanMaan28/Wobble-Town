@@ -9,6 +9,7 @@ import { cloudflare } from '@cloudflare/vite-plugin';
 // can't reload their pages halfway through. It also approves new usernames at once (NAME_REVIEW, src/server/names.ts),
 // so the tests' fresh accounts show their names.
 export default defineConfig({
+    cacheDir: process.env.WT_E2E ? `node_modules/.vite-e2e-${Number(process.env.E2E_PORT ?? 5210)}` : 'node_modules/.vite-town',
     plugins: [react(), cloudflare({
         persistState: { path: process.env.WT_STATE ?? '.wrangler/state' },
         ...(process.env.WT_E2E ? { config: { vars: { NAME_REVIEW: 'off' } } } : {}),

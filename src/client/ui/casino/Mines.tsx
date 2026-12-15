@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { useApp } from '../app';
 import { Button } from '../kit/Button';
+import { Icon } from '../../icons/Icon';
 import { closeCasino } from '../../state/casino';
 import { fmtC, minesAct, creditStore } from '../../state/credits';
 import { toast } from '../../state/hud';
@@ -21,12 +22,12 @@ const QUICK_MINES = [1, 3, 5, 10, 24] as const;
 function Gem({ dim }: { dim?: boolean }) {
     return (
         <svg viewBox="0 0 64 64" className={'czm-mines__ico' + (dim ? ' is-dim' : '')} aria-hidden="true">
-            <polygon points="14,22 22,10 42,10 50,22 32,56" fill="#2fdc5a" />
-            <polygon points="14,22 50,22 32,56" fill="#1fb948" />
-            <polygon points="22,10 32,22 42,10" fill="#7dff9c" />
-            <polygon points="14,22 22,10 32,22" fill="#57f07a" />
-            <polygon points="42,10 50,22 32,22" fill="#3fe36a" />
-            <polygon points="24,22 40,22 32,56" fill="#2ccd55" />
+            <polygon points="14,22 22,10 42,10 50,22 32,56" fill="#75f6c3" />
+            <polygon points="14,22 50,22 32,56" fill="#3ed99f" />
+            <polygon points="22,10 32,22 42,10" fill="#d4fff0" />
+            <polygon points="14,22 22,10 32,22" fill="#a8fbdb" />
+            <polygon points="42,10 50,22 32,22" fill="#8ff8cf" />
+            <polygon points="24,22 40,22 32,56" fill="#5ff0b6" />
         </svg>
     );
 }
@@ -34,11 +35,11 @@ function Gem({ dim }: { dim?: boolean }) {
 function Bomb({ dim }: { dim?: boolean }) {
     return (
         <svg viewBox="0 0 64 64" className={'czm-mines__ico' + (dim ? ' is-dim' : '')} aria-hidden="true">
-            <circle cx="30" cy="36" r="20" fill="#e8283f" />
-            <circle cx="23" cy="29" r="6" fill="#ff7a8a" opacity="0.7" />
-            <rect x="38" y="12" width="9" height="9" rx="2" transform="rotate(40 42 16)" fill="#4a1018" />
-            <path d="M45 13 q5 -6 10 -3" stroke="#4a1018" strokeWidth="3" fill="none" strokeLinecap="round" />
-            <g fill="#ffd24a"><circle cx="56" cy="9" r="4" /><circle cx="56" cy="9" r="7" opacity="0.35" /></g>
+            <circle cx="30" cy="36" r="20" fill="#ff6485" />
+            <circle cx="23" cy="29" r="6" fill="#ffc3cf" opacity="0.7" />
+            <rect x="38" y="12" width="9" height="9" rx="2" transform="rotate(40 42 16)" fill="#10142e" />
+            <path d="M45 13 q5 -6 10 -3" stroke="#10142e" strokeWidth="3" fill="none" strokeLinecap="round" />
+            <g fill="#ffcd6b"><circle cx="56" cy="9" r="4" /><circle cx="56" cy="9" r="7" opacity="0.35" /></g>
         </svg>
     );
 }
@@ -131,11 +132,11 @@ export function Mines({ i }: { i: number }) {
 
     return (
         <div className="wk wk-dialog czm-back" onPointerDown={(e) => { if (e.target === e.currentTarget) closeCasino(); }}>
-            <div className="czm czm--mines" role="dialog" aria-modal="true" aria-label="Wobble Mines" style={{ '--czm-c': '#3fe36a' } as React.CSSProperties}>
+            <div className="czm czm--mines" role="dialog" aria-modal="true" aria-label="Wobble Mines" style={{ '--czm-c': '#75f6c3' } as React.CSSProperties}>
                 <header className="czm__head">
-                    <h2 className="czm__title">MINES</h2>
+                    <h2 className="czm__title">Mines</h2>
                     <Wallet className="czm__wallet" />
-                    <Button size="sm" square tone="paper" onClick={closeCasino} aria-label="Close" title="Close (Esc)" className="czm__x">✕</Button>
+                    <Button size="sm" square tone="paper" onClick={closeCasino} aria-label="Close" title="Close (Esc)" className="czm__x"><Icon name="close" /></Button>
                 </header>
                 <div className="czm-mines">
                     <div className="czm__controls czm-mines__side">
@@ -155,11 +156,11 @@ export function Mines({ i }: { i: number }) {
                         {round
                             ? <>
                                 <Button tone="leaf" size="lg" wide disabled={k === 0 || busy !== null} onClick={() => void cash()} keyHint="Space">
-                                    {k === 0 ? 'PICK A TILE' : 'CASH OUT'}
+                                    {k === 0 ? 'Pick a tile' : 'Cash out'}
                                 </Button>
                                 <Button tone="paper" size="md" wide disabled={busy !== null} onClick={pickRandom}>Random tile</Button>
                             </>
-                            : <Button tone="leaf" size="lg" wide disabled={busy !== null || bet <= 0 || bet > cents} onClick={() => void start()} keyHint="Space">BET {fmtC(bet)}</Button>}
+                            : <Button tone="leaf" size="lg" wide disabled={busy !== null || bet <= 0 || bet > cents} onClick={() => void start()} keyHint="Space">Bet {fmtC(bet)}</Button>}
                         <dl className="czm-mines__stats">
                             <div><dt>Multiplier</dt><dd>{multShown(n, k).toFixed(2)}×</dd></div>
                             <div><dt>Next gem</dt><dd>{k < TILES - n ? `${nextMult.toFixed(2)}×` : '—'}</dd></div>
@@ -184,7 +185,7 @@ export function Mines({ i }: { i: number }) {
                         {end && (
                             <div className={'czm-mines__end' + (end.hit >= 0 ? ' is-lost' : '')} role="status" aria-live="polite">
                                 {end.hit >= 0
-                                    ? <span>BOOM! <small>Bet lost</small></span>
+                                    ? <span>Boom! <small>Bet lost</small></span>
                                     : <span>{multShown(n, count(end.picks)).toFixed(2)}× <Money c={end.pay} /></span>}
                             </div>
                         )}

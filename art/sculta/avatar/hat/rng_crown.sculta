@@ -1,0 +1,54 @@
+# Crown of Odds (Wobble RNG drop, legendary): a gold crown whose five points are card suits (heart, club, spade,
+# diamond and a star at the back), each with a softly glowing enamel inlay, over a midnight velvet cap, and a big ivory
+# die with gold pips riding over the front. The die is its own pair of parts so code can spin it:
+#   rng_crown__fixed9 (die body) and rng_crown__glow9 (pips), pivot = the die's centre, (0, -0.68, 1.84) here.
+# Head space (Z up, the face looks down -Y): the head is a 1.3 rounded cube centred at (0, 0, 0.68).
+units("m")
+ref = box(1.3,1.3,1.3) | bevel(all, 0.3) | move(0,0,0.68) | mat("ref", color=(0.96,0.8,0.62))
+
+def heart(k=0.0105, sx=0.9) = [(sx*16*k*pow(sin(i*pi/12),3), k*(17 + 13*cos(i*pi/12) - 5*cos(2*i*pi/12) - 2*cos(3*i*pi/12) - cos(4*i*pi/12))) for i in range(24)]
+def spadeb(k=0.0088) = [(16*k*pow(sin(i*pi/12),3), 0.075 + k*(12.2 - 13*cos(i*pi/12) + 5*cos(2*i*pi/12) + 2*cos(3*i*pi/12) + cos(4*i*pi/12))) for i in range(24)]
+def circ(r=0.07, cx=0, cy=0, n=14) = [(cx + r*cos(i*2*pi/n), cy + r*sin(i*2*pi/n)) for i in range(n)]
+def star(r=0.18, cy=0.17) = [((r - 0.56*r*(i%2))*cos(pi/2 + i*pi/5), cy + (r - 0.56*r*(i%2))*sin(pi/2 + i*pi/5)) for i in range(10)]
+_stem = [(-0.022,0.11),(0.022,0.11),(0.04,0.03),(0.09,0.0),(-0.09,0.0),(-0.04,0.03)]
+def slab(p, t=0.03) = extrude2d(p, -t, t)
+
+# the five suits, standing on the band, faces toward -Y before they are placed; centre of each about (0, 0, 0.17)
+_heart = slab(heart()) | rot(90,0,0)
+_club = union([slab(circ(0.072, 0, 0.255)), slab(circ(0.072, -0.083, 0.135)), slab(circ(0.072, 0.083, 0.135)), slab(circ(0.04, 0, 0.17, 12)), slab(_stem)]) | rot(90,0,0)
+_spade = union([slab(spadeb()), slab(_stem)]) | rot(90,0,0)
+_diam = slab([(0,0),(0.125,0.17),(0,0.345),(-0.125,0.17)]) | bevel(sharp, 0.012) | rot(90,0,0)
+_star = slab(star()) | bevel(sharp, 0.01) | rot(90,0,0)
+def inlay(m, k=0.6) = m | move(0,0,-0.17) | scale(k, 1, k) | move(0,-0.016,0.17)
+def place(m, a) = m | scale(1.32,1,1.32) | rot(9,0,0) | move(0,-0.735,1.3) | rot(0,0,a)
+
+# the band: rolled rims and a raised middle course, hugging the top of the head
+_band = revolve([(0.705,1.0),(0.76,1.0),(0.785,1.025),(0.785,1.06),(0.765,1.08),(0.765,1.25),(0.785,1.27),(0.785,1.31),(0.76,1.34),(0.705,1.34)], segs=40)
+rng_crown__metal = _band | add(place(_heart, 36)) | add(place(_club, 108)) | add(place(_star, 180)) | add(place(_spade, -108)) | add(place(_diam, -36))
+  | smooth(40) | vcolor(low=(0.62,0.46,0.3), high=(1,1,1), ao=0.35) | mat("gold", color=(1,0.78,0.3), metallic=1, roughness=0.2)
+
+# enamel inlays in the colours of luck (glow, kept soft)
+rng_crown__glow = place(inlay(_heart), 36) | smooth(40) | mat("ruby", color=(0.92,0.12,0.22), emissive=(0.42,0.02,0.06), roughness=0.15)
+rng_crown__glow2 = place(inlay(_club), 108) | smooth(40) | mat("emerald", color=(0.1,0.78,0.42), emissive=(0.02,0.32,0.12), roughness=0.15)
+rng_crown__glow3 = place(inlay(_spade), -108) | smooth(40) | mat("sapphire", color=(0.18,0.42,1), emissive=(0.04,0.14,0.45), roughness=0.15)
+rng_crown__glow4 = place(inlay(_diam, 0.56), -36) | flat() | mat("amethyst", color=(0.66,0.36,1), emissive=(0.24,0.08,0.45), roughness=0.15)
+rng_crown__glow5 = place(inlay(_star, 0.58), 180) | flat() | mat("citrine", color=(1,0.84,0.3), emissive=(0.45,0.3,0.04), roughness=0.15)
+
+# a midnight velvet cap inside the band, and a ring of pearls on the top rim
+rng_crown__fixed = sphere(0.73, segs=28, rings=10) | scale(1,1,0.4) | move(0,0,1.24) | smooth(50) | vcolor(low=(0.35,0.3,0.42), high=(1,1,1), ao=0.4) | mat("velvet", color=(0.2,0.08,0.34), roughness=0.9)
+rng_crown__fixed2 = sphere(0.026, segs=6, rings=3, at=[(0.792*cos(pi/20 + k*pi/10), 0.792*sin(pi/20 + k*pi/10), 1.29) for k in range(20)])
+  | smooth(50) | mat("pearl", color=(0.97,0.95,0.9), roughness=0.25)
+
+# the die: ivory, rounded, gold pips (top 1, front 5, right 3, left 4, back 2, bottom 6), tilted to show three faces
+_ds = 0.15
+_pz = 0.142
+_f1 = sphere(0.036, segs=10, rings=4, at=[(0,0,_pz)])
+_f2 = sphere(0.026, segs=6, rings=3, at=[(-0.072,-0.072,_pz),(0.072,0.072,_pz)])
+_f3 = sphere(0.026, segs=6, rings=3, at=[(-0.072,-0.072,_pz),(0,0,_pz),(0.072,0.072,_pz)])
+_f4 = sphere(0.026, segs=6, rings=3, at=[(-0.072,-0.072,_pz),(0.072,-0.072,_pz),(-0.072,0.072,_pz),(0.072,0.072,_pz)])
+_f5 = sphere(0.026, segs=6, rings=3, at=[(-0.072,-0.072,_pz),(0.072,-0.072,_pz),(-0.072,0.072,_pz),(0.072,0.072,_pz),(0,0,_pz)])
+_f6 = sphere(0.024, segs=6, rings=3, at=[(-0.072,-0.075,_pz),(-0.072,0,_pz),(-0.072,0.075,_pz),(0.072,-0.075,_pz),(0.072,0,_pz),(0.072,0.075,_pz)])
+def diepose(m) = m | rot(0,0,32) | rot(24,0,0) | move(0,-0.68,1.84)
+rng_crown__fixed9 = diepose(box(0.3,0.3,0.3) | bevel(all, 0.055, segs=2)) | smooth(40) | vcolor(low=(0.82,0.78,0.72), high=(1,1,1), ao=0.2) | mat("ivory", color=(1,0.98,0.93), roughness=0.32)
+rng_crown__glow9 = diepose(union([_f1, _f5 | rot(90,0,0), _f3 | rot(0,90,0), _f4 | rot(0,-90,0), _f2 | rot(-90,0,0), _f6 | rot(180,0,0)])) | smooth(50)
+  | mat("pipgold", color=(1,0.78,0.3), emissive=(0.4,0.26,0.05), metallic=0.6, roughness=0.25)

@@ -188,9 +188,9 @@ export function Community() {
         <SubScreen tab="community" right={<Button size="sm" tone="paper" icon="refresh" disabled={loading} onClick={() => void loadBoard(net, who, true)} aria-label="Refresh" title="Refresh" />}>
             <div className="cc-tabs">
                 <Seg label="Community Center" value={section} onChange={go} options={[
-                    { value: 'news', label: <><Icon name="megaphone" />News & Games</> },
-                    { value: 'vote', label: <><Icon name="like" />Vote on ideas{open > 0 && <Tag tone="berry">{open}</Tag>}</> },
-                    { value: 'suggest', label: <><Icon name="envelope" />Suggestion Box</> },
+                    { value: 'news', label: <><Icon name="megaphone" /><span className="cc-tl">News & Games</span><span className="cc-ts">News</span></> },
+                    { value: 'vote', label: <><Icon name="like" /><span className="cc-tl">Vote on ideas</span><span className="cc-ts">Vote</span>{open > 0 && <Tag tone="berry">{open}</Tag>}</> },
+                    { value: 'suggest', label: <><Icon name="envelope" /><span className="cc-tl">Suggestion Box</span><span className="cc-ts">Ideas</span></> },
                 ]} />
             </div>
             {section === 'news' ? <News /> : section === 'vote' ? <Vote go={go} /> : <Suggest />}

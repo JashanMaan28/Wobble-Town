@@ -3,6 +3,7 @@
 // "Extras" holds the face items (glasses, masks), neck items and shoulder pets, which share one colour.
 // Shop items (src/shared/shop.ts) show their price in Wobux and a lock until bought. Picking one tries it on; the bar
 // under you buys it. Anything not bought comes off when you leave (the server strips it from what others see too).
+// The Wobble RNG drops are never sold: locked, they say where they come from instead of a price.
 
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
@@ -16,6 +17,8 @@ import {
 import { nameIsBad } from '../../../shared/filter';
 import { NAME_MSG } from '../../../shared/rules';
 import { SHOP, premiumIn, type ShopItem } from '../../../shared/shop';
+import { DROPS } from '../../../shared/rng/drops';
+import { BIOMES } from '../../../shared/rng/biomes';
 import { WobuxIcon, fmtWobux, useWobux } from '../common/Wobux';
 import { useApp } from '../app';
 import { useThumb } from '../common/thumbs';
@@ -32,6 +35,12 @@ const CATS: [Cat, string, IconName][] = [
 ];
 const copy = (a: AvatarConfig): AvatarConfig => JSON.parse(JSON.stringify(a)) as AvatarConfig;
 const TIER: Record<ShopItem['tier'], string> = { common: 'Shop', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
+/** a Wobble RNG drop's odds, as a roll's chance */
+const dropText = (id: string): string => {
+    const drop = DROPS.find(item => item.id === id);
+    if (!drop) return 'very rare';
+    return `1 in ${drop.n.toLocaleString('en-US')} rolls${drop.biome ? ` during ${BIOMES[drop.biome].name}` : ''}`;
+};
 
 /** the shop items I own (none for guests) */
 function useOwned(): readonly string[] {
@@ -44,11 +53,11 @@ function Item({ cat, id, base, on, owned, onPick }: { cat: ItemCat; id: string; 
     const shop = SHOP.get(id), locked = !!shop && !owned.includes(id);
     return (
         <button type="button" className={cx('wk-card item', on && 'is-on', shop && `item--${shop.tier}`)} onClick={onPick} aria-pressed={on} data-item={id}
-            title={locked ? `${shop.name}: ${fmtWobux(shop.price)} Wobux · pick it to try it on` : undefined}>
+            title={locked ? (shop.drop ? `${shop.name}: only found in Wobble RNG (${dropText(id)}) · pick it to try it on` : `${shop.name}: ${fmtWobux(shop.price)} Wobux · pick it to try it on`) : undefined}>
             {url ? <img src={url} alt="" draggable={false} /> : <span className="item__ph" />}
             <span className="item__name">{NICE[id] ?? id}</span>
             {shop && (locked
-                ? <span className="item__price"><WobuxIcon sparkle={false} />{fmtWobux(shop.price)}</span>
+                ? (shop.drop ? <span className="item__price item__price--rng">Wobble RNG</span> : <span className="item__price"><WobuxIcon sparkle={false} />{fmtWobux(shop.price)}</span>)
                 : <span className="item__owned">Owned</span>)}
             {shop && shop.tier !== 'common' && <span className="item__tier">{TIER[shop.tier]}</span>}
             {locked && !on && <span className="item__lock" aria-hidden="true"><Icon name="lock" /></span>}
@@ -78,7 +87,9 @@ function BuyBar({ A }: { A: AvatarConfig }) {
             {trying.map((it) => (
                 <div key={it.id} className="edbuy__row">
                     <span className="edbuy__name">Trying on <b>{it.name}</b></span>
-                    {!acct
+                    {it.drop
+                        ? <span className="edbuy__rng">Only found in Wobble RNG, {dropText(it.id)}</span>
+                        : !acct
                         ? <Button size="sm" tone="sun" icon="account" onClick={() => ui.go('account')}>Make an account to buy</Button>
                         : <Button size="sm" tone={wobux >= it.price ? 'leaf' : 'berry'} disabled={!!busy || wobux < it.price} onClick={() => void buy(it)}>
                             {busy === it.id ? 'Buying…' : <><WobuxIcon sparkle={false} className="edbuy__gem" />{wobux >= it.price ? `Buy · ${fmtWobux(it.price)}` : `Need ${fmtWobux(it.price - wobux)} more`}</>}

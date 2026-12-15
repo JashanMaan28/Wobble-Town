@@ -1,0 +1,24 @@
+# Rain Cloud Buddy (Wobble RNG drop, Rain Shower weather, shoulder): a puffy little rain cloud with a happy face and a
+# gold lightning-bolt cowlick, three jewel raindrops hanging under it. Body space (Z up, the front looks down -Y); it
+# floats over the left shoulder (the top of the left arm is (1.5, 0, 4)), centred at (1.5, 0, 4.95).
+# Animate by name: the whole cloud bobs about (1.5, 0, 4.95); rng_raincloud__glow (the drops) can fall and reset, or
+# bob on their own.
+units("m")
+ref = box(2,1,2) | bevel(all,0.1) | move(0,0,3) | add(box(1,1,2) | bevel(all,0.1) | move(1.5,0,3)) | add(box(1.3,1.3,1.3) | bevel(all,0.3) | move(0,0,4.68)) | mat("ref", color=(0.3,0.5,0.8))
+# built around (0, 0, 0) and moved to (1.5, 0, 4.95) at the end
+_puffs = [sphere(0.21,segs=18,rings=10) | move(0,0,0.02), sphere(0.17,segs=16,rings=9) | move(-0.21,0.02,-0.03), sphere(0.165,segs=16,rings=9) | move(0.22,0.02,-0.03), sphere(0.15,segs=14,rings=8) | move(-0.09,0.05,0.17), sphere(0.13,segs=14,rings=8) | move(0.11,0.06,0.15), sphere(0.13,segs=14,rings=8) | move(-0.34,0.04,-0.08), sphere(0.12,segs=14,rings=8) | move(0.35,0.04,-0.08), sphere(0.15,segs=14,rings=8) | move(0,0.13,0.0)]
+rng_raincloud__fixed = union(_puffs) | scale(1,0.9,1) | cut(box(1.2,1,0.4) | move(0,0,-0.33)) | remesh(0.018) | decimate(0.1) | smooth(55) | vcolor(low=(0.62,0.7,0.84), high=(1,1,1), axis=z) | move(1.5,0,4.95) | mat("cloud", color=(0.96,0.97,1), roughness=0.7)
+
+# face: big shiny eyes, an open happy mouth, rosy cheeks
+_eyes = [sphere(0.05,segs=14,rings=8) | scale(0.85,0.5,1.2) | move(0.085*s,-0.18,0.03) for s in range(-1,2,2)]
+_mouth = sphere(0.045,segs=14,rings=8) | scale(1,0.4,0.9) | bisect(normal=(0,0,1), offset=0) | move(0,-0.188,-0.045)
+rng_raincloud__fixed2 = union(_eyes) | add(_mouth) | move(1.5,0,4.95) | mat("cloudeyes", color=(0.12,0.12,0.2), roughness=0.15)
+rng_raincloud__fixed3 = [sphere(0.016,segs=8,rings=5) | move(0.085*s-0.017,-0.205,0.06) for s in range(-1,2,2)] | add([sphere(0.008,segs=6,rings=4) | move(0.085*s+0.016,-0.205,0.008) for s in range(-1,2,2)]) | move(1.5,0,4.95) | mat("cloudglint", color=(1,1,1), emissive=(0.9,0.9,0.9))
+rng_raincloud__fixed4 = sphere(0.022,segs=10,rings=6) | scale(1.2,0.5,0.8) | move(0,-0.193,-0.06) | add([sphere(0.03,segs=10,rings=6) | scale(1.3,0.35,0.75) | move(0.16*s,-0.165,-0.02) for s in range(-1,2,2)]) | move(1.5,0,4.95) | mat("cloudpink", color=(1,0.5,0.6), roughness=0.5, emissive=(0.35,0.1,0.14))
+
+# a gold lightning-bolt cowlick on top
+rng_raincloud__metal = extrude2d([(-0.035,-0.02),(0.045,-0.02),(0.01,0.08),(0.05,0.08),(-0.04,0.22),(-0.005,0.11),(-0.045,0.11)], -0.02, 0.02) | rot(90,0,0) | rot(0,14,0) | move(-0.08,0.04,0.25) | move(1.5,0,4.95) | mat("cloudgold", color=(1,0.8,0.28), metallic=1, roughness=0.2, emissive=(0.3,0.18,0.0))
+
+# three faceted sapphire raindrops hanging under the cloud (their own node)
+def drop(x=0, y=0, z=0, s=1) = revolve([(0,0),(0.03*s,0.012*s),(0.04*s,0.04*s),(0.032*s,0.07*s),(0.015*s,0.1*s),(0,0.125*s)], segs=8) | move(x,y,z)
+rng_raincloud__glow = drop(-0.16,-0.02,-0.34,1) | add(drop(0.03,-0.04,-0.42,1.15)) | add(drop(0.2,0.0,-0.33,0.9)) | flat() | move(1.5,0,4.95) | mat("clouddrop", color=(0.35,0.7,1), metallic=0.2, roughness=0.08, emissive=(0.1,0.45,1))

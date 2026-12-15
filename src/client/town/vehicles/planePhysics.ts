@@ -45,10 +45,13 @@ export function parkedPlane(p: PlaneBody): PlaneBody {
 const EDGE = 30, WALL = 48, CEIL = 360;
 const B = ISLAND_BOX;
 
+/** the parked plane's boxes carry this tag: the plane you take out of that spot flies through them */
+export const PLANE_TAG = 'parkedPlane';
+
 /** a tall box the plane flies into */
 export function planeHitSolid(world: World, x: number, y: number, z: number, scratch: Solid[]): Solid | null {
     world.query(x - 2, z - 2, x + 2, z + 2, scratch);
-    for (const s of scratch) if (s.tag !== 'edge' && x > s.x0 - 1.5 && x < s.x1 + 1.5 && z > s.z0 - 1.5 && z < s.z1 + 1.5 && y - PL_WHEEL + 0.6 < s.y1 && y + 1 > s.y0 && s.y1 > 3.5) return s;
+    for (const s of scratch) if (s.tag !== 'edge' && s.tag !== PLANE_TAG && x > s.x0 - 1.5 && x < s.x1 + 1.5 && z > s.z0 - 1.5 && z < s.z1 + 1.5 && y - PL_WHEEL + 0.6 < s.y1 && y + 1 > s.y0 && s.y1 > 3.5) return s;
     return null;
 }
 

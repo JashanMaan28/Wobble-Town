@@ -1,0 +1,33 @@
+# Jackpot Topper (Wobble RNG drop, legendary): a tall black silk top hat with a crimson band, a curved gold slot
+# window on the front showing three ivory reels that all land on a glowing 7, little marquee bulbs over it, and a gold
+# pull lever with a ruby knob on the right side (+X, the viewer's right when facing the hat). About 0.9 tall.
+# Head space (Z up, the face looks down -Y): the head is a 1.3 rounded cube centred at (0, 0, 0.68).
+units("m")
+ref = box(1.3,1.3,1.3) | bevel(all, 0.3) | move(0,0,0.68) | mat("ref", color=(0.96,0.8,0.62))
+
+# ---- the hat: a slightly waisted crown and a brim that rolls up at its edge ----
+_crown = revolve([(0,1.12),(0.625,1.12),(0.605,1.45),(0.615,1.75),(0.65,1.99),(0.655,2.02),(0.64,2.045),(0.5,2.05),(0,2.05)], segs=44)
+_brim = revolve([(0.56,1.1),(0.95,1.1),(1.05,1.13),(1.1,1.19),(1.095,1.215),(1.06,1.19),(0.98,1.16),(0.56,1.155)], segs=44) | scale(1,0.88,1)
+rng_jackpot__fixed = _crown | add(_brim) | smooth(50) | vcolor(low=(0.42,0.4,0.48), high=(1,1,1), ao=0.4) | mat("silk", color=(0.07,0.065,0.08), roughness=0.38)
+rng_jackpot__fixed2 = pipe(0.632, 0.6, 0.3, segs=44) | align_z0(1.15) | smooth(50) | vcolor(low=(0.55,0.4,0.42), high=(1,1,1), ao=0.3) | mat("crimson", color=(0.62,0.04,0.09), roughness=0.4)
+
+# ---- the slot window: a curved gold plaque on the band with three windows, polished rims above and below ----
+_wz = 1.38
+_plaque = pipe(0.71, 0.6, 0.33, segs=60) | align_z0(_wz - 0.165) | intersect(box(0.78, 0.5, 0.5) | move(0, -0.5, _wz))
+  | cut(box(0.175, 0.5, 0.235) | move(0, -0.6, _wz) | rot(0,0,0)) | cut(box(0.175, 0.5, 0.235) | move(0, -0.6, _wz) | rot(0,0,19)) | cut(box(0.175, 0.5, 0.235) | move(0, -0.6, _wz) | rot(0,0,-19))
+_rims = torus(0.712, 0.018, segs=60, rings=6) | move(0,0,_wz + 0.165) | add(torus(0.712, 0.018, segs=60, rings=6) | move(0,0,_wz - 0.165)) | intersect(box(0.82, 0.5, 0.5) | move(0, -0.5, _wz))
+rng_jackpot__metal = _plaque | add(_rims) | smooth(35) | vcolor(low=(0.6,0.45,0.3), high=(1,1,1), ao=0.35) | mat("gold", color=(1,0.78,0.3), metallic=1, roughness=0.2)
+
+# ---- the reels, one behind each window, and a glowing 7 on each ----
+_reel = cyl(0.135, 0.155, segs=20, axis=x) | move(0, -0.57, _wz)
+rng_jackpot__fixed3 = [_reel | rot(0,0,19*(k - 1)) for k in range(3)] | smooth(40) | vcolor(low=(0.55,0.5,0.45), high=(1,1,1), axis=z, ao=0.3) | mat("reel", color=(1,0.97,0.9), roughness=0.35)
+_seven = extrude2d([(-0.06,0.09),(0.066,0.09),(0.066,0.06),(0.005,-0.09),(-0.038,-0.09),(0.019,0.055),(-0.06,0.055)], -0.013, 0.013) | rot(90,0,0) | move(0, -0.696, _wz)
+rng_jackpot__glow = [_seven | rot(0,0,19*(k - 1)) for k in range(3)] | flat() | mat("seven", color=(1,0.18,0.12), emissive=(0.6,0.06,0.02), roughness=0.3)
+
+# ---- marquee bulbs along the top of the window ----
+rng_jackpot__glow2 = [sphere(0.022, segs=8, rings=4) | move(0, -0.722, _wz + 0.2) | rot(0,0,10*k) for k in range(-3, 4)] | smooth(60) | mat("bulb", color=(1,0.9,0.6), emissive=(0.55,0.42,0.15), roughness=0.3)
+
+# ---- the lever: a gold hub on the right side, an arm that bends up, and a ruby knob ----
+rng_jackpot__metal2 = cyl(0.07, 0.07, segs=16, axis=x) | move(0.64, 0, 1.3) | add(tube([(0.64,0,1.3),(0.76,0,1.31),(0.79,-0.02,1.45),(0.81,-0.06,1.72)], r=0.028))
+  | smooth(45) | vcolor(low=(0.6,0.45,0.3), high=(1,1,1), ao=0.2) | mat("gold", color=(1,0.78,0.3), metallic=1, roughness=0.2)
+rng_jackpot__fixed4 = sphere(0.075, segs=14, rings=8) | move(0.81, -0.06, 1.76) | smooth(60) | mat("rubyknob", color=(0.85,0.05,0.12), roughness=0.15)

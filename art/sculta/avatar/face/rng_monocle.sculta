@@ -1,0 +1,26 @@
+# Monocle of Fortune (Wobble RNG drop): a gold monocle over the right eye with a four-leaf-clover lens of green glass,
+# faintly glowing veins, a dark enamel backing and a fine gold bead chain to a stud at the ear with an emerald drop.
+# Head space (Z up, the face looks down -Y): the head is a 1.3 rounded cube centred at (0, 0, 0.68); front y = -0.65.
+units("m")
+ref = box(1.3,1.3,1.3) | bevel(all,0.3,segs=3) | move(0,0,0.68) | mat("ref", color=(0.96,0.8,0.62))
+# a four-leaf clover outline of radius s (lobes on the diagonals, notches between them)
+def clover(s=1, n=40) = [(s*(0.42+0.58*pow(abs(sin(4*pi*i/n)),0.6))*cos(2*pi*i/n), s*(0.42+0.58*pow(abs(sin(4*pi*i/n)),0.6))*sin(2*pi*i/n)) for i in range(n)]
+def clover3(s=1, cx=0, cy=0, cz=0, n=40) = [(cx + s*(0.42+0.58*pow(abs(sin(4*pi*i/n)),0.6))*cos(2*pi*i/n), cy, cz + s*(0.42+0.58*pow(abs(sin(4*pi*i/n)),0.6))*sin(2*pi*i/n)) for i in range(n+1)]
+cx = -0.17
+cz = 0.79
+
+# the clover lens: emerald glass
+rng_monocle__fixed = extrude2d(clover(0.165), -0.007, 0.007) | rot(90,0,0) | move(cx,-0.685,cz) | smooth(40) | mat("emeraldglass", color=(0.1,0.72,0.4,0.62), roughness=0.05, metallic=0.25)
+
+# a dark enamel backing round the lens (the dark bevel)
+rng_monocle__metal = extrude2d(clover(0.2), 0, 0.016, holes=[clover(0.15)]) | bevel(top_rim,0.004) | rot(90,0,0) | move(cx,-0.665,cz) | smooth(40) | mat("onyx", color=(0.06,0.05,0.07), metallic=0.6, roughness=0.3)
+
+# polished gold: the rim, a centre stud, the chain loop, the bead chain and the ear stud
+_chain = bezier([(cx-0.15,-0.69,cz-0.1),(-0.46,-0.75,0.42),(-0.7,-0.6,0.48),(-0.69,-0.22,0.62)], segs=13)
+rng_monocle__metal2 = tube(clover3(0.178, cx, -0.686, cz), r=0.015) | add(sphere(0.02,segs=10,rings=6) | move(cx,-0.697,cz)) | add(torus(0.022,0.008,segs=12,rings=5) | rot(0,90,0) | move(cx-0.15,-0.69,cz-0.1)) | add(sphere(0.013,segs=5,rings=3,at=_chain)) | add(sphere(0.032,segs=12,rings=8) | scale(0.6,1,1) | move(-0.69,-0.2,0.63)) | smooth(40) | mat("gold", color=(1,0.78,0.32), metallic=1, roughness=0.2)
+
+# a little emerald drop under the ear stud
+rng_monocle__fixed2 = sphere(0.03,segs=8,rings=6) | scale(0.8,0.8,1.25) | move(-0.7,-0.2,0.555) | flat() | mat("emerald", color=(0.05,0.62,0.32), metallic=0.3, roughness=0.12)
+
+# the clover's veins, glowing faintly in the glass
+rng_monocle__glow = [box(0.1,0.008,0.007) | move(0.06,0,0) | rot(0,45+90*k,0) for k in range(4)] | move(cx,-0.694,cz) | mat("veinglow", color=(0.7,1,0.75), emissive=(0.18,0.5,0.26))

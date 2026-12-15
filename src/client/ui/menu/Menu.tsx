@@ -22,7 +22,6 @@ const BODY: Record<Tab, () => ReactNode> = {
 
 export function Menu() {
     const menu = useStore(uiStore, (s) => s.menu)!;
-    if (menu === 'pause') return <PauseScreen />;
-    const Body = BODY[menu];
+    const Body = menu === 'pause' ? PauseScreen : BODY[menu];
     return <Body key={menu} />;
 }

@@ -27,7 +27,9 @@ import type { TownBuildContext } from '../build';
 import type { Pose } from '../move';
 import type { LocalState, Remote, Remotes, RemoteVehicles } from '../remotes';
 import { Car, type VPrompt } from './car';
-import { pushPerson, stepOutHeight } from './carPhysics';
+import { CAR } from './carPhysics';
+import { carRoom, carry, findExit, makeColliders, placeColliders, removeColliders, setShape, standsOn } from './carCollision';
+import { spotFree } from '../../engine/oriented';
 import { VehicleParts } from './models';
 import { isCarId } from '../../games/kart/cars';
 import { carsLoaded, loadCarModels } from '../../games/kart/carModels';
@@ -119,12 +121,28 @@ export class Vehicles {
 
     private makeCar(townIndex: number, owner: string | null, color: string, model: string | null | undefined, x: number, y: number, z: number, yaw: number): Car {
         const kart = model && isCarId(model) ? model : null;
-        if (kart && !carsLoaded()) void loadCarModels().then(() => { for (const car of this.cars) car.refit(this.parts); });
+        if (kart && !carsLoaded()) void loadCarModels().then(() => {
+            for (const car of this.cars) { car.refit(this.parts); if (car.cc) setShape(this.host.world, car.cc, car.shape()); }
+        });
         const c = new Car(this.parts, this.host.root, townIndex, owner, color, kart, x, y, z, yaw, {
             drive: (car) => this.enterCar(car), ride: (car) => this.rideCar(car), out: () => this.freeMe(),
         });
+        c.cc = makeColliders(this.host.world, c, c.shape(), c.body);
         this.cars.push(c);
+        this.shoveMe();
         return c;
+    }
+
+    /** put a car somewhere at once (a park event, a newcomer's list of cars): its colliders go with it, and it pushes me out of its way now */
+    put(c: Car, p: CarPose): void {
+        c.place(p);
+        this.shoveMe();
+    }
+
+    /** on foot and a car appeared on me: out to the nearest free spot (or onto it) */
+    private shoveMe(): void {
+        const me = this.host.me();
+        if (!this.active && !me.dead && !me.seat) me.body.depenetrate();
     }
 
     private dropCar(c: Car): void {
@@ -132,6 +150,7 @@ export class Vehicles {
         if (this.myRide === c) this.exitRide(false);
         const i = this.cars.indexOf(c);
         if (i >= 0) this.cars.splice(i, 1);
+        if (c.cc) { removeColliders(this.host.world, c.cc); c.cc = null; }
         c.dispose(this.parts);
     }
 
@@ -226,11 +245,18 @@ export class Vehicles {
         this.claimChanged();
     }
 
-    /** put me on the ground next to the car, by seat i's door */
+    /**
+     * put me on the ground next to the car, by seat i's door; when that's blocked (a wall, another car, a kill brick)
+     * the other door, the side further along, behind or in front; boxed in on every side, up on its roof
+     */
     private stepOut(c: Car, i: number): void {
-        const me = this.host.me(), b = c.body, { sx, fz } = exitLocal(i);
-        const p = carToWorld(b.x, b.z, b.yaw, sx, fz, this.sideV);
-        me.place(p.x, stepOutHeight(this.host.world, p.x, p.z, this.scratch), p.z, b.yaw);
+        const me = this.host.me(), b = c.body, { sx, fz } = exitLocal(i), world = this.host.world;
+        const shape = c.cc?.shape ?? c.shape();
+        let halfLen = 0, top = 0;
+        for (const s of shape) { halfLen = Math.max(halfLen, Math.abs(s.cz) + s.hz); top = Math.max(top, s.y1); }
+        const spot = findExit(world, b.x, b.y, b.z, b.yaw, sx, fz, this.scratch, c, halfLen);
+        if (spot) me.place(spot.x, spot.y, spot.z, b.yaw);
+        else me.place(b.x, b.y + top, b.z, b.yaw);
         me.body.vx = me.body.vy = me.body.vz = 0;
         this.host.rig.snap();
     }
@@ -257,8 +283,11 @@ export class Vehicles {
         P.stop();
         levelOut(me.av.root);
         me.netState = null;
-        const sx = Math.cos(b.yaw) * 5, sz = -Math.sin(b.yaw) * 5;
-        me.place(b.x + sx, Math.max(0, b.y - PL_WHEEL), b.z + sz, b.yaw);
+        // beside it (where the wing isn't in the way once it's gone); a free spot round it when that's taken
+        const y = Math.max(0, b.y - PL_WHEEL);
+        const spot = findExit(this.host.world, b.x, y, b.z, b.yaw, 5, 0, this.scratch, undefined, 9);
+        const p = spot ?? carToWorld(b.x, b.z, b.yaw, 5, 0, this.sideV);
+        me.place(p.x, spot ? spot.y : y, p.z, b.yaw);
         me.body.vx = me.body.vy = me.body.vz = 0; me.body.grounded = me.y <= 0.01;
         const eng = this.host.engine();
         eng?.sound.engine(false, 0);
@@ -282,8 +311,14 @@ export class Vehicles {
         if (me.dead || !/^#[0-9a-f]{6}$/i.test(color) || (model !== null && !isCarId(model))) return null;
         this.freeMe();
         if (this.ownCar) { this.dropCar(this.ownCar); this.ownCar = null; }
-        const fx = Math.sin(me.yaw), fz = Math.cos(me.yaw);
-        const c = this.ownCar = this.makeCar(-1, 'me', color, model, me.x + fx * 9, 0, me.z + fz * 9, me.yaw + Math.PI / 2);
+        // in front of me, crosswise; a little further, nearer or to one side when something's there (a wall, a car)
+        const fx = Math.sin(me.yaw), fz = Math.cos(me.yaw), yaw = me.yaw + Math.PI / 2;
+        let at = { x: me.x + fx * 9, z: me.z + fz * 9 };
+        for (const [f, s] of [[9, 0], [13, 0], [9, 8], [9, -8], [17, 0], [-9, 0]] as const) {
+            const x = me.x + fx * f + fz * s, z = me.z + fz * f - fx * s;
+            if (carRoom(this.host.world, x, z, yaw, this.scratch, CAR.circles, CAR.radius)) { at = { x, z }; break; }
+        }
+        const c = this.ownCar = this.makeCar(-1, 'me', color, model, at.x, 0, at.z, yaw);
         this.host.engine()?.sound.pop();
         toast('Car spawned · walk up and press E');
         if (this.net?.status === 'on') this.net.townEvent(spawnEvent(color, c.body.x, c.body.y, c.body.z, c.body.yaw, c.model));
@@ -324,19 +359,50 @@ export class Vehicles {
         return true;
     }
 
-    /** every fixed step: drive my car, let the others roll on and settle, push people out of the way */
+    /**
+     * every fixed step: drive my car, let the others roll on and settle (the ones others drive were placed in the
+     * frame), then move every car's colliders to it: carrying me along if I'm standing on one, and pushing me out of
+     * any that moved into me
+     */
     fixedUpdate(dt: number): void {
-        const me = this.host.me(), world = this.host.world;
+        const me = this.host.me(), world = this.host.world, mb = me.body;
         for (const c of this.cars) {
             if (c.netDriver) { c.prevX = c.body.x; c.prevY = c.body.y; c.prevZ = c.body.z; c.prevYaw = c.body.yaw; }
             else if (c === this.myCar) {
-                if (c.step(dt, this.th, this.st, world, this.scratch) && this.host.engine()) { this.host.engine()!.sound.land(); this.host.rig.shake = Math.max(this.host.rig.shake, 0.4); }
-                me.body.x = c.body.x; me.body.y = c.body.y; me.body.z = c.body.z; me.yaw = c.body.yaw;
+                if (c.step(dt, this.th, this.st, world, this.scratch, true) && this.host.engine()) { this.host.engine()!.sound.land(); this.host.rig.shake = Math.max(this.host.rig.shake, 0.4); }
+                mb.x = c.body.x; mb.y = c.body.y; mb.z = c.body.z; me.yaw = c.body.yaw;
             } else c.step(dt, 0, 0, world, this.scratch);
-            // push people out of the way
-            if (!this.active && !me.dead && !me.seat) pushPerson(c.body, me.body);
         }
+        this.follow(false);
         this.th = this.st = 0;
+    }
+
+    /** move the cars' colliders to them (only the ones others drive: `remoteOnly`), carrying me if I stand on one; then out of any that came into me */
+    private follow(remoteOnly: boolean): void {
+        const me = this.host.me(), mb = me.body;
+        const onFoot = !this.active && !me.dead && !me.seat, sup = onFoot && mb.grounded ? mb.support : null;
+        let moved = false;
+        for (const c of this.cars) {
+            const cc = c.cc, b = c.body;
+            if (!cc || (remoteOnly && !c.netDriver)) continue;
+            const at = cc.at;
+            if (at.x === b.x && at.z === b.z && at.yaw === b.yaw && at.y === b.y) continue;
+            if (sup && standsOn(cc, sup)) this.carryMe(cc, c);
+            placeColliders(cc, b);
+            moved = true;
+        }
+        if (onFoot && (moved || !remoteOnly)) mb.depenetrate();
+    }
+
+    private carryV = { x: 0, y: 0, z: 0 };
+    /** I'm standing on car c and it moved: move me with it, unless that would put me in a wall (then it slides out from under me) */
+    private carryMe(cc: NonNullable<Car['cc']>, c: Car): void {
+        const mb = this.host.me().body, p = this.carryV;
+        p.x = mb.x; p.y = mb.y; p.z = mb.z;
+        const dyaw = carry(cc, c.body, p);
+        if (p.x === mb.x && p.z === mb.z && p.y === mb.y) return;
+        if (spotFree(this.host.world, p.x, p.y, p.z, this.scratch, c)) { mb.x = p.x; mb.z = p.z; this.host.me().yaw += dyaw; }
+        mb.y = p.y;
     }
 
     // ---------- every frame ----------
@@ -377,12 +443,14 @@ export class Vehicles {
                 }
             }
             if (c.pendingPark && now >= c.parkAt) {
-                if (!c.netDriver && c !== this.myCar && !c.nDriver) c.place(c.pendingPark);
+                if (!c.netDriver && c !== this.myCar && !c.nDriver) this.put(c, c.pendingPark);
                 c.pendingPark = null;
             }
             const driven = !!(c.netDriver || c === this.myCar);
             c.draw(c.netDriver ? 1 : alpha, dt, driven ? 0.6 + (1 - day) * 1.5 : 0.15);
         }
+        // the cars others drive were just placed from their samples: their colliders go with them now (not a step later)
+        this.follow(true);
         // me in my seat (placed every frame, so I'm drawn exactly where the car is)
         const me = this.host.me();
         if (this.myCar) this.sitMe(this.myCar, 0, 'drive');
@@ -627,13 +695,13 @@ export class Vehicles {
     private onDm(_from: PlayerId, d: Json): void {
         const s = readCarsMessage(d, this.myId);
         if (!s) return;
-        s.town.forEach((p, i) => { const c = this.townCars[i]; if (c && !c.busy && c !== this.myCar) c.place(p); });
+        s.town.forEach((p, i) => { const c = this.townCars[i]; if (c && !c.busy && c !== this.myCar) this.put(c, p); });
         for (const sc of s.spawned) {
             if (sc.owner === this.myId) continue;
             let c = this.spawned.get(sc.owner);
             if (c && (c.color !== sc.color || c.model !== (sc.model && isCarId(sc.model) ? sc.model : null))) { this.dropCar(c); this.spawned.delete(sc.owner); c = undefined; }
             if (!c) this.spawned.set(sc.owner, c = this.makeCar(-1, sc.owner, sc.color, sc.model, sc.x, sc.y, sc.z, sc.yaw));
-            else if (!c.busy) c.place({ x: sc.x, y: sc.y, z: sc.z, yaw: sc.yaw, speed: 0, steer: 0 });
+            else if (!c.busy) this.put(c, { x: sc.x, y: sc.y, z: sc.z, yaw: sc.yaw, speed: 0, steer: 0 });
         }
     }
 
@@ -701,7 +769,7 @@ export class Vehicles {
     dispose(): void {
         this.freeMe();
         this.detach();
-        for (const c of this.cars) c.dispose(this.parts);
+        for (const c of this.cars) { if (c.cc) removeColliders(this.host.world, c.cc); c.cc = null; c.dispose(this.parts); }
         this.cars.length = 0; this.townCars.length = 0; this.spawned.clear(); this.ownCar = null;
         this.planes.dispose();
         if (this.buttons) { this.buttons.horn.remove(); this.buttons.exit.remove(); this.buttons.dive.remove(); this.buttons = null; }
