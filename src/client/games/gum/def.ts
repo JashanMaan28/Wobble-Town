@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GAMES } from '../../../shared/games';
 import type { MinigameDef } from '../types';
 import { SPOTS } from '../../town/layout';
+import { addEventBanner } from '../../town/eventBanner';
 import icon from '@phosphor-icons/core/fill/balloon-fill.svg?raw';
 
 export const def: MinigameDef = {
@@ -12,12 +13,12 @@ export const def: MinigameDef = {
     tone: 'berry',
     blurb: 'Blow bubbles, hop the clouds to new islands, hatch pets and trade them',
     controls: [
-        ['Blow a bubble: the bigger it is, the higher you jump. Sell it at a SELL stand, buy flavours that hold more, and hop from cloud to cloud up to the next island. Hatch pets at the egg stands: three walk with you and earn you more coins.', '', ''],
+        ['Blow a bubble: the bigger it is, the higher you jump. Sell it at a SELL stand, buy flavors that hold more, and hop from cloud to cloud up to the next island. Hatch pets at the egg stands: three walk with you and earn you more coins.', '', ''],
         ['Blow', 'hold Click / F', 'hold the BLOW button'],
         ['Jump (your bubble lifts you)', 'Space', 'the jump button'],
         ['Sell at a stand, hatch at an egg', 'E', 'the Sell / Hatch button'],
         ['Hatch three eggs', 'R', 'the ×3 button'],
-        ['Shop: flavours, gum, islands, rebirth', 'B', 'the Shop button'],
+        ['Shop: flavors, gum, islands, rebirth', 'B', 'the Shop button'],
         ['Pets and trading', 'P', 'the Pets button'],
     ],
     settings: [],
@@ -48,6 +49,8 @@ export const def: MinigameDef = {
             W.deco(cx - 6, 5.2, cz + 4.2, cx + 6, 7.6, cz + 4.5, c.cmat('#c2255c'));
             c.addSign(cx, 6.4, cz + 4.55, 11.6, 2.2, c.signTex('WOBBLE GUM', 'PRESS E · BLOW BUBBLES', '#c2255c'), 0);
             c.addInteractable({ x: cx, y: 0, z: cz + 8, r: 9, h: 6, text: 'Blow bubbles', obj: 'Wobble Gum', act: open });
+            // while an event is on (the premium eggs: shared/premium.ts), its banner hangs across the front
+            addEventBanner(c, 'gum', { x: cx, z: cz + 6.2, y: 8.4, w: 12.5, h: 3.5 });
         });
     },
     load: () => import('./index'),

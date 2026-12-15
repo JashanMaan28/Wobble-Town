@@ -1,10 +1,15 @@
 // Wobble Gum's pets: what they are, how rare, and what they do. Pure tables and maths (no three.js, no DOM).
 // You hatch a pet from an egg; the ones you take along add to the coins your bubbles sell for, and to how much each
 // puff blows into your bubble. World 1's pets are drawn from boxes (petMesh.ts); World 2's are modelled in Sculta.
+// The premium eggs' pets (bought with Wobux, rolled by the server) are defined in shared/premium.ts and added here.
+
+import { PREMIUM_EGGS, VARIANT_ODDS, premiumBonus } from '../../../shared/premium';
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic' | 'secret';
 /** what kind of ears, horns or wings it has (how it's drawn in the HUD, and World 1's pets in the world) */
-export type PetLook = 'floppy' | 'pointy' | 'long' | 'round' | 'horn' | 'wings' | 'antlers' | 'mane' | 'blob' | 'fins' | 'crown' | 'shell' | 'tentacles' | 'gear' | 'star';
+export type PetLook = 'floppy' | 'pointy' | 'long' | 'round' | 'horn' | 'wings' | 'antlers' | 'mane' | 'blob' | 'fins' | 'crown' | 'shell' | 'tentacles' | 'gear' | 'star'
+    /** the cyber pets: a glowing many-sided core, a four-pane window, a blocky pixel crab */
+    | 'hex' | 'window' | 'crab';
 
 export interface RarityInfo {
     name: string; col: string;
@@ -30,13 +35,18 @@ export const BUBBLE_SHARE = 0.6;
 
 export interface Pet {
     id: string; name: string; rarity: Rarity;
-    /** the egg it comes from (an index into EGGS; -1 for a secret, which any egg of its world can hatch) */
+    /** the egg it comes from (an index into EGGS; -1 for a secret, which any egg of its world can hatch; PREMIUM_TIER and
+     *  up for a premium egg's) */
     tier: number;
     /** 1 or 2 */
     world: number;
     col: string; col2: string; look: PetLook;
     /** added to the coin multiplier (0.3 = +30%), and to the bubble multiplier */
     coins: number; bubble: number;
+    /** a premium egg's pet: the egg's id */
+    premium?: string;
+    /** a World 2 pet whose model it wears, repainted */
+    base?: string;
 }
 /** how special one pet is, on top of its kind: 0 plain, 1 shiny, 2 rainbow, 3 cosmic (saves keep it as `s`, so a
  *  shiny from before the rainbows still reads as a shiny) */
@@ -134,6 +144,16 @@ export const SECRETS: readonly Pet[] = [
 /** World 1's secret, by its old name */
 export const SECRET = SECRETS[0]!;
 
+/** a premium egg's pets have tier PREMIUM_TIER + its index in PREMIUM_EGGS */
+export const PREMIUM_TIER = 100;
+/** the premium eggs' pets, rarest last */
+export const PREMIUM_PETS: readonly Pet[] = PREMIUM_EGGS.flatMap((E, i) => E.pets.map((p): Pet => ({
+    id: p.id, name: p.name, rarity: p.rarity, tier: PREMIUM_TIER + i, world: E.world, col: p.col, col2: p.col2, look: p.look,
+    ...premiumBonus(E, p), premium: E.id, ...(p.base ? { base: p.base } : {}),
+})));
+/** what a premium egg can hatch, rarest last */
+export const premiumPets = (egg: string): Pet[] => PREMIUM_PETS.filter((p) => p.premium === egg);
+
 const r1 = (n: number): number => Math.round(n * 100) / 100;
 export const PETS: readonly Pet[] = [
     ...LIST.map(([id, name, tier, rarity, col, col2, look]): Pet => {
@@ -141,6 +161,7 @@ export const PETS: readonly Pet[] = [
         return { id, name, rarity, tier, world: E.world, col, col2, look, coins, bubble: r1(coins * BUBBLE_SHARE) };
     }),
     ...SECRETS,
+    ...PREMIUM_PETS,
 ];
 const BY_ID = new Map(PETS.map((p) => [p.id, p]));
 export const petById = (id: string): Pet | undefined => BY_ID.get(id);
@@ -163,9 +184,9 @@ export interface VariantInfo {
 /** each step up is far rarer and stronger. Five of a kind of one variant fuse into one of the next. */
 export const VARIANTS: readonly VariantInfo[] = [
     { name: '', col: '', bonus: 1, p: 0 },
-    { name: 'Shiny', col: '#ffd43b', bonus: 3, p: 1 / 100 },
-    { name: 'Rainbow', col: '#ff5fd2', bonus: 10, p: 1 / 2500 },
-    { name: 'Cosmic', col: '#7048e8', bonus: 40, p: 1 / 100000 },
+    { name: 'Shiny', col: '#ffd43b', bonus: 3, p: VARIANT_ODDS[1]! },
+    { name: 'Rainbow', col: '#ff5fd2', bonus: 10, p: VARIANT_ODDS[2]! },
+    { name: 'Cosmic', col: '#7048e8', bonus: 40, p: VARIANT_ODDS[3]! },
 ];
 export const TOP_VARIANT: Variant = 3;
 /** the old names: a shiny's chance and bonus */

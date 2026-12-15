@@ -13,6 +13,8 @@ import { bindDaily } from './state/daily';
 import { openLobby } from './state/game';
 import { AVATAR_KEY, parseAvatar, profileStore, setProfileAvatar } from './state/profile';
 import { bindCredits, reloadCredits } from './state/credits';
+import { bindEvents } from './state/events';
+import { bindServer } from './state/server';
 import { bindRng } from './state/rng';
 import { addCasino } from './town/casino';
 import { stripUnowned } from '../shared/shop';
@@ -54,6 +56,16 @@ export function createApp(canvas: HTMLCanvasElement, opts: { touchRoot?: HTMLEle
     // Wobble RNG: the server rolls; potions cost Wobux, and a drop is a new shop item (both are on the account)
     const refreshAccount = () => { const a = net.accounts as { refresh?: () => Promise<void> }; void a.refresh?.(); };
     bindRng(net, { wobuxChanged: refreshAccount, ownedChanged: refreshAccount });
+
+    // timed events (shared/events.ts): anyone may ask, so guests see the banners too
+    bindEvents(() => net.accounts.call('events', {}));
+    // the games' own requests (Wobble Gum's premium eggs)
+    bindServer({
+        call: (name, body) => net.accounts.call(name, { ...body, tok: net.accounts.token } as never),
+        signedIn: () => !!net.accounts.current && !!net.accounts.token,
+        flush: () => (net.accounts as { flush?: () => Promise<void> }).flush?.() ?? Promise.resolve(),
+        refresh: () => (net.accounts as { refresh?: () => Promise<void> }).refresh?.() ?? Promise.resolve(),
+    });
 
     // shop items I own: the account's list (guests own none). The server strips the rest from what others see too.
     const owned = (): readonly string[] => (net.accounts.token ? net.accounts.current?.owned ?? [] : []);

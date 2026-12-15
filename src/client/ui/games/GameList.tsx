@@ -23,6 +23,7 @@ import { SubScreen } from '../menu/SubScreen';
 import { gameArt, gameIcon, gameShort, gameTone } from './meta';
 import { cardLabel, countText, gameFacts, isFull, passes, roomsOf, sortRooms, type Filter, type GameFacts } from './facts';
 import { Ticket } from './Ticket';
+import { EventRibbon, EventStrip } from './EventBits';
 import { DOORS, CASINO } from '../../town/casino/layout';
 import chipIcon from '@phosphor-icons/core/fill/poker-chip-fill.svg?raw';
 
@@ -180,6 +181,7 @@ function GamePanel({ g, now, facts }: { g: GameId; now: number; facts: GameFacts
                     {!def && <Fact icon="lock" tone="tang">Coming soon</Fact>}
                 </ul>
                 <p className="gp-booth__blurb">{def?.blurb ?? SOON[g] ?? ''}</p>
+                {def && <EventStrip game={g} />}
                 {def && online && <PartyNote />}
                 {def ? (
                     <div className="gp-go">
@@ -337,6 +339,7 @@ export function GamesScreen() {
                                             onClick={() => { if (!isCasino && p === pick && def && phase === 'town') open(p); else setPick(p); }}>
                                             <span className="ag-tile__art" style={{ backgroundImage: `url(${isCasino ? gameArt('roulette') : gameArt(p)})` }}>
                                                 {locked && <span className="gmcard__lock" aria-hidden="true"><Icon name="lock" /></span>}
+                                                {p !== 'casino' && def && <EventRibbon game={p} />}
                                                 {(liveNow || marks || duo) && (
                                                     <span className="gp-marks" aria-hidden="true">
                                                         {liveNow && <span className="gp-mark gp-mark--live"><i className="wt-livedot" />Live</span>}

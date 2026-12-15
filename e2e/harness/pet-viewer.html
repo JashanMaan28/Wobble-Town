@@ -1,0 +1,14 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Gum pet viewer</title>
+<style>
+body{margin:0;overflow:hidden;font:14px system-ui,sans-serif;background:#8fc7f0}
+#ui{position:fixed;top:10px;left:10px;display:flex;flex-direction:column;gap:6px;background:#0008;padding:10px;border-radius:8px;color:#fff;max-width:420px}
+#ui .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+button,select{font:inherit;padding:5px 10px;border:0;border-radius:6px;background:#fff;cursor:pointer}
+button:hover{background:#ffe08a}
+label{display:flex;gap:6px;align-items:center}
+#info{position:fixed;right:10px;top:10px;background:#000a;color:#fff;padding:10px 12px;border-radius:8px;min-width:220px;line-height:1.5;display:none}
+#info b{font-size:16px}
+#hint{position:fixed;left:10px;bottom:10px;color:#fff;background:#0006;padding:4px 8px;border-radius:6px;font-size:12px}
+</style></head>
+<body><div id="ui"></div><div id="info"></div><div id="hint">Drag to orbit, scroll to zoom, click a pet for its stats</div><script type="module" src="./pet-viewer.ts"></script></body></html>

@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { canvasTex } from '../../engine/textures';
 import { gumModelsVersion, placeModel } from './models';
 import { petById, rank, readCode, type Pet, type Variant } from './pets';
+import { animateCyber, cyberPet, cyberTrim, repaint } from './cyberMesh';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const RING = new THREE.TorusGeometry(1.1, 0.13, 6, 20);
@@ -71,7 +72,29 @@ function modelled(p: Pet, v: Variant): THREE.Group | null {
 
 /** build one pet (about 2 studs across) in its variant. Its materials are its own: dispose with freePet. */
 export function makePet(p: Pet, v: Variant = 0): THREE.Group {
-    const made = p.world === 2 ? modelled(p, v) : null;
+    // the premium eggs' own looks (cyberMesh.ts)
+    const mats0: THREE.Material[] = [], geos0: THREE.BufferGeometry[] = [];
+    const cy = cyberPet(p, mats0, geos0);
+    if (cy) {
+        cy.userData.mats = mats0; cy.userData.geos = geos0;
+        if (v) for (const m of mats0) if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) { const sm = m as THREE.MeshStandardMaterial; tinted(cy).push({ m: sm, col: sm.color.clone(), em: sm.emissive.clone() }); }
+        dressUp(cy, v);
+        return cy;
+    }
+    // a premium pet that wears a World 2 pet's model, repainted
+    if (p.base) {
+        const m = placeModel(p.base);
+        if (m) {
+            const mats: THREE.Material[] = [];
+            repaint(m, p, mats);
+            if (v) for (const mm of mats) { const sm = mm as THREE.MeshStandardMaterial; if (sm.emissive) tinted(m).push({ m: sm, col: sm.color.clone(), em: sm.emissive.clone() }); }
+            cyberTrim(m, mats);
+            m.userData.mats = mats;
+            dressUp(m, v);
+            return m;
+        }
+    }
+    const made = p.world === 2 && !p.premium ? modelled(p, v) : null;
     if (made) { dressUp(made, v); return made; }
     const g = new THREE.Group(), glow = v === 1 ? 0.7 : rank(p.rarity) >= 4 ? 0.45 : rank(p.rarity) >= 3 ? 0.2 : 0;
     const m1 = new THREE.MeshStandardMaterial({ color: p.col, roughness: 0.45, emissive: p.col, emissiveIntensity: glow, metalness: p.rarity === 'secret' ? 0.7 : 0 });
@@ -104,6 +127,7 @@ export function makePet(p: Pet, v: Variant = 0): THREE.Group {
     if (L === 'crown') { box(m2, 0, 0.9, 0, 1.5, 0.3, 1.3); box(m2, 0, 1.25, 0, 0.3, 0.9, 0.3); }
     g.userData.mats = [m1, m2, dark];
     if (v) { for (const m of [m1, m2]) tinted(g).push({ m, col: m.color.clone(), em: m.emissive.clone() }); }
+    if (p.premium) cyberTrim(g, g.userData.mats as THREE.Material[]);
     dressUp(g, v);
     return g;
 }
@@ -140,12 +164,13 @@ function dressUp(g: THREE.Group, v: Variant): void {
         geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
         const pm = new THREE.PointsMaterial({ size: v === 2 ? 0.55 : 0.38, map: dot(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
         const pts = new THREE.Points(geo, pm); pts.name = 'sparkles';
-        g.add(pts); mats.push(pm); g.userData.geos = [geo];
+        g.add(pts); mats.push(pm); g.userData.geos = [...((g.userData.geos ?? []) as THREE.BufferGeometry[]), geo];
     }
 }
 
 /** move a pet's variant look on (t in seconds) */
 export function animatePet(g: THREE.Group, t: number): void {
+    if (g.userData.cyber) animateCyber(g, t);
     const v = g.userData.variant as Variant | undefined;
     if (!v) return;
     const halo = g.getObjectByName('halo'); if (halo) halo.rotation.z = t * 2;
