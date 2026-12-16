@@ -233,6 +233,31 @@ describe('connection', () => {
         expect(FakeWS.all).toHaveLength(2);
     });
 
+    it('keeps the server making an admin account admin, for a panel that listens later, until the next connection', () => {
+        const { net } = setup();
+        net.connect(hello);
+        let ws = FakeWS.last();
+        ws.open();
+        ws.msg(welcome());
+        expect(net.autoAdmin).toBeNull();
+        // straight after the welcome, with nobody listening yet
+        ws.msg({ t: 'admin', ok: true, auto: true });
+        expect(net.autoAdmin).toMatchObject({ ok: true, auto: true });
+        // an ordinary answer doesn't replace it; logging out of admin does
+        ws.msg({ t: 'admin', ok: true, note: 'Unmuted' });
+        expect(net.autoAdmin).toMatchObject({ auto: true });
+        ws.msg({ t: 'admin', ok: false, out: true });
+        expect(net.autoAdmin).toBeNull();
+        // a new connection starts without it
+        ws.msg({ t: 'admin', ok: true, auto: true });
+        ws.drop();
+        vi.advanceTimersByTime(60000);
+        ws = FakeWS.last();
+        ws.open();
+        ws.msg(welcome());
+        expect(net.autoAdmin).toBeNull();
+    });
+
     it('passes chat, party and other events on', () => {
         const { net } = setup();
         net.connect(hello);

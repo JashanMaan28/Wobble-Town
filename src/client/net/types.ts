@@ -13,6 +13,9 @@ export type NetStatus = 'off' | 'connecting' | 'on' | 'retry';
 /** returned by every `on(...)`: call it to stop listening */
 export type Off = () => void;
 
+/** the server's admin answer (S2C 'admin' without its t) */
+export interface AdminMsg { ok: boolean; auto?: true; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard; names?: NameWaiting[] }
+
 export interface NetEvents {
     status: (status: NetStatus) => void;
     /** connected and greeted: `players`, `rooms`, `room`, `party` and `you` are filled in */
@@ -54,7 +57,7 @@ export interface NetEvents {
     teleport: (x: number, y: number, z: number, by: string) => void;
     /** an admin power acting on me (frozen, launched, the clock, a world event, fireworks...) */
     adminFx: (fx: AdminFx) => void;
-    admin: (m: { ok: boolean; auto?: true; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard; names?: NameWaiting[] }) => void;
+    admin: (m: AdminMsg) => void;
     account: (acct: AccountView | null) => void;
     /** today's challenges moved (a stats report, or I asked); `got`: what finishing some just paid */
     daily: (d: DailyView, got: Payout | null) => void;
@@ -161,6 +164,11 @@ export interface NetClient extends Emitter<NetEvents> {
     /** everyone else online, by id */
     readonly players: ReadonlyMap<PlayerId, PublicPlayer>;
     readonly motd: string;
+    /**
+     * The server made this connection admin as it logged in (an ADMIN_USERS account), or null. It comes straight after
+     * the welcome, before the lazily loaded UI is listening, so it's kept here for the admin panel to pick up.
+     */
+    readonly autoAdmin: AdminMsg | null;
     readonly iceServers: readonly IceServer[];
     /** round-trip time to the server in ms */
     readonly ping: number;

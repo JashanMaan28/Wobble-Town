@@ -2,7 +2,7 @@
 // state. The password stays in memory for this tab (to log back in after a reconnect), never saved.
 
 import { createStore } from 'zustand/vanilla';
-import type { NetClient, Off } from '../../net/types';
+import type { AdminMsg, NetClient, Off } from '../../net/types';
 import type { AdminBoard, AdminState, AdminStats, NameWaiting } from '../../../shared/protocol';
 import { systemLine } from '../../state/session';
 import { toast } from '../../state/hud';
@@ -63,8 +63,7 @@ export function closeAdmin(): void { uiStore.setState({ admin: null }); }
 
 export function bindAdmin(n: NetClient): Off {
     net = n;
-    const offs = [
-        n.on('admin', (m) => {
+    const onAdmin = (m: AdminMsg): void => {
             if (m.ok) {
                 const first = !adminStore.getState().on;
                 if (trying) { pw = trying; trying = null; }
@@ -88,7 +87,9 @@ export function bindAdmin(n: NetClient): Off {
             trying = null;
             if (pw && !adminStore.getState().on) { pw = null; powersStore.setState({ ...NO_POWERS, on: false }); systemLine('Admin: couldn\'t log back in · ' + (m.e ?? '')); return; }
             adminStore.setState({ msg: m.e || 'Wrong password', busy: false });
-        }),
+    };
+    const offs = [
+        n.on('admin', onAdmin),
         // logged in before the connection dropped: log back in
         n.on('welcome', () => { if (pw) { trying = pw; n.adminLogin(pw); } }),
         n.on('status', (s) => {
@@ -97,5 +98,8 @@ export function bindAdmin(n: NetClient): Off {
             if (uiStore.getState().admin) closeAdmin();
         }),
     ];
+    // an admin account is made admin straight after the welcome, usually before this lazily loaded UI is listening:
+    // pick up what the connection kept
+    if (n.status === 'on' && n.autoAdmin && !adminStore.getState().on) onAdmin(n.autoAdmin);
     return () => { for (const f of offs) f(); net = null; };
 }
