@@ -6,7 +6,7 @@
 
 import { PROTO, type Avatar, type C2S, type DeviceTier, type IceServer, type Json, type PartyView, type PlayerId, type PublicPlayer, type RoomSummary, type RoomView, type S2C, type YouInfo } from '../../shared/protocol';
 import { decodeMoveDown, encodeMoveUp } from '../../shared/frames';
-import type { NetClient, NetEvents, NetStatus, Off, Party, Rooms } from './types';
+import type { AdminMsg, NetClient, NetEvents, NetStatus, Off, Party, Rooms } from './types';
 import { TypedEmitter } from './emitter';
 import { defaultStorage, defaultTimers, randomHex, safeGet, safeSet, type StorageLike, type Timers } from './env';
 import { createAccounts, type AccountsControl } from './accounts';
@@ -89,6 +89,7 @@ export function createNet(options: NetOptions = {}): NetClientControl {
     const players = new Map<PlayerId, PublicPlayer>();
     const byN = new Map<number, PlayerId>();
     let motd = '', ice: IceServer[] = [], ping = 0, clockOffset = 0;
+    let autoAdmin: AdminMsg | null = null;
     let roomList: RoomSummary[] = [], room: RoomView | null = null, mesh: MeshControl | null = null;
     let party: PartyView | null = null;
 
@@ -230,7 +231,7 @@ export function createNet(options: NetOptions = {}): NetClientControl {
     function handle(m: S2C): void {
         switch (m.t) {
             case 'welcome': {
-                id = m.id; you = m.you; motd = m.motd ?? ''; ice = m.ice ?? [];
+                id = m.id; you = m.you; motd = m.motd ?? ''; ice = m.ice ?? []; autoAdmin = null;
                 clockOffset = m.now - timers.now();
                 players.clear(); byN.clear();
                 for (const p of m.players) if (p.id !== m.id) addPlayer(p);
@@ -323,7 +324,13 @@ export function createNet(options: NetOptions = {}): NetClientControl {
                 ev.emit('player', p);
                 break;
             }
-            case 'admin': { const { t: _t, ...rest } = m; ev.emit('admin', rest); break; }
+            case 'admin': {
+                const { t: _t, ...rest } = m;
+                // kept for the admin panel, which may start listening only after this arrived (see autoAdmin)
+                if (rest.ok && rest.auto) autoAdmin = rest; else if (rest.out) autoAdmin = null;
+                ev.emit('admin', rest);
+                break;
+            }
         }
     }
 
@@ -362,6 +369,7 @@ export function createNet(options: NetOptions = {}): NetClientControl {
         get you() { return you; },
         get players() { return players; },
         get motd() { return motd; },
+        get autoAdmin() { return autoAdmin; },
         get iceServers() { return ice; },
         get ping() { return Math.round(ping); },
         serverNow() { return timers.now() + clockOffset; },
