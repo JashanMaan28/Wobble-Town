@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountEvents, gameEvents } from './analytics';
+import { accountEvents, avatarDiff, gameEvents } from './analytics';
 import type { GameState } from './state/game';
 import type { AccountView } from '../shared/api';
 
@@ -46,5 +46,13 @@ describe('accountEvents', () => {
     it('reports a logout, and a switch of accounts as both', () => {
         expect(accountEvents('p1', null, now)).toEqual({ events: [['logged_out', {}]], pid: null });
         expect(accountEvents('p1', acct('p2', 0), now).events).toEqual([['logged_out', {}], ['logged_in', {}]]);
+    });
+});
+
+describe('avatarDiff', () => {
+    it('names the parts that changed, never the name itself', () => {
+        expect(avatarDiff({ name: 'A', hat: 'cap', shirt: 1 }, { name: 'B', hat: 'crown', shirt: 1, back: 'wings' }))
+            .toEqual({ parts: 'back,hat', n: 2, name_changed: true });
+        expect(avatarDiff({ name: 'A', hat: 'cap' }, { name: 'A', hat: 'cap' })).toEqual({ parts: '', n: 0, name_changed: false });
     });
 });

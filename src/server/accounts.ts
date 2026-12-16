@@ -22,6 +22,8 @@ import { STATCAP_SCHEMA, budgetOf, takeBudget } from './statcaps';
 import { LOCK_SCHEMA, NAME_SCHEMA, NAME_SHOWN, nameAdd, nameReserved, reviewOn } from './names';
 import { NAME_MSG } from '../shared/rules';
 import { hex, ipOf, isObj, json, randHex } from './util';
+import { noAnalytics, type Analytics } from './analytics';
+import { SHOP } from '../shared/shop';
 
 const GMAIL_RE = /^[a-z0-9][a-z0-9.+_-]{0,63}@(gmail|googlemail)\.com$/;
 /** PBKDF2 rounds, kept per account so it can be raised later. Workers allow at most 100,000, and every round costs CPU time on the free plan. */
@@ -218,7 +220,8 @@ const flushPlay = (env: Env, lu: string): Promise<void> => world(env, (w) => w.f
 type Body = Record<string, unknown>;
 type Res<N extends ApiName> = { ok: true } & Api[N]['res'];
 
-export async function handleApi(req: Request, env: Env, name: string): Promise<Response> {
+/** `an` gets the events this request decides (analytics.ts): the caller sends them after the response */
+export async function handleApi(req: Request, env: Env, name: string, an: Analytics = noAnalytics): Promise<Response> {
     const ip = ipOf(req), db = env.DB;
     const err = (e: string): Response => json({ ok: false, e });
     const ok = <N extends ApiName>(_n: N, body: Api[N]['res']): Response => json({ ok: true, ...body } satisfies Res<N>);
@@ -254,6 +257,7 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
                 ]);
             } catch { return err('That username is taken'); }
             const a = (await getAcct(db, u))!;
+            an.capture(a.pid, 'account_created', { recovery_email: !!em });
             return ok('signup', { tok: await newToken(db, lu), acct: await view(db, a) });
         }
         case 'login': {
@@ -272,6 +276,7 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
             }
             if (a.nst === 'no') return err(NAME_MSG.rejectedLogin);
             await db.prepare('UPDATE accounts SET fails = 0, lock_t = 0, last = ? WHERE lu = ?').bind(now, a.lu).run();
+            an.capture(a.pid, 'account_login', { days_since_last: Math.floor((now - a.last) / 86_400_000) });
             return ok('login', { tok: await newToken(db, a.lu), acct: await view(db, a) });
         }
         case 'me': {
@@ -314,6 +319,7 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
             await db.batch(q);
             // daily challenges move with what was accepted
             const r = await advance(db, a.lu, accepted, now);
+            if (r.got) an.capture(a.pid, 'challenges_paid', { wobux: r.got.n, why: r.got.lines.map((l) => l.why).join(', '), streak: r.d.streak });
             return ok('stat', { stats: await statsOf(db, a.lu), daily: r.d, ...(r.got ? { got: r.got, wobux: await wobuxOf(db, a.lu) } : {}) });
         }
         case 'lb': {
@@ -384,12 +390,14 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
             const a = await auth(); if (!a) return err('Make an account to use the suggestion box');
             if (a.nst === 'wait') return err(NAME_MSG.noSuggest);
             const r = await suggest(db, a, b.text, () => bump(db, 'suggest:' + a.lu, DAY));
+            if (!r.e) an.capture(a.pid, 'suggestion_sent', { length: String(b.text ?? '').length });
             return r.e ? err(r.e) : ok('suggest', { pending: r.pending });
         }
         case 'vote': {
             const a = await auth(); if (!a) return err('Make an account to vote');
             const on = b.on !== false;
             const r = await vote(db, a.lu, b.id, on);
+            if (!r.e) an.capture(a.pid, 'suggestion_voted', { suggestion: Number(b.id), on, votes: r.votes });
             return r.e ? err(r.e) : ok('vote', { id: Number(b.id), votes: r.votes, on });
         }
         // daily challenges (challenges.ts)
@@ -401,6 +409,7 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
         case 'buy': {
             const a = await auth(); if (!a) return err('Make an account to buy items');
             const r = await buy(db, a.lu, b.item);
+            if (!('e' in r)) { const it = SHOP.get(String(b.item)); an.capture(a.pid, 'shop_item_bought', { item: String(b.item), slot: it?.slot, tier: it?.tier, price: it?.price }); }
             return 'e' in r ? err(r.e) : ok('buy', { acct: await view(db, a) });
         }
         // timed events (shared/events.ts): anyone may ask
@@ -409,6 +418,7 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
         case 'gegg': {
             const a = await auth(); if (!a) return err('Make a free account to buy premium eggs');
             const r = await buyPremium(db, a.lu, b.egg, b.n, parseSave(a.save));
+            if (!('e' in r)) an.capture(a.pid, 'premium_egg_bought', { egg: String(b.egg), n: r.pets.length, wobux_left: r.wobux });
             return 'e' in r ? err(r.e) : ok('gegg', { pets: r.pets, wobux: r.wobux });
         }
         case 'gwait': {
@@ -425,6 +435,7 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
             const a = await auth(); if (!a) return err('Make an account to collect daily rewards');
             if (b.claim !== true) return ok('reward', { v: await rewardState(db, a.lu), got: 0 });
             const r = await claimReward(db, a.lu);
+            if (r.got) an.capture(a.pid, 'daily_reward_claimed', { wobux: r.got, streak_day: r.v.day });
             return ok('reward', { v: r.v, got: r.got, acct: r.got ? await view(db, a) : undefined });
         }
         // ---------- the casino (casino.ts) ----------
@@ -435,22 +446,50 @@ export async function handleApi(req: Request, env: Env, name: string): Promise<R
             switch (name) {
                 // a new page pays back a table left behind, but never one the World is still dealing me in at
                 case 'cz': return ok('cz', { v: await casinoState(db, a.lu, b.settle === true && !(await world(env, (w) => w.tableHeld(a.lu), true))) });
-                case 'czx': { const r = await exchange(db, a.lu, b.dir, b.n); return 'e' in r ? err(r.e) : ok('czx', { v: r.v }); }
-                case 'czslot': { const r = await slotSpin(db, a.lu, b.m, b.bet); return 'e' in r ? err(r.e) : ok('czslot', { stops: r.stops, pay: r.pay, v: r.v }); }
-                case 'czplinko': { const r = await plinkoDrop(db, a.lu, b.risk, b.bet, b.n); return 'e' in r ? err(r.e) : ok('czplinko', { drops: r.drops, v: r.v }); }
+                case 'czx': {
+                    const r = await exchange(db, a.lu, b.dir, b.n); if ('e' in r) return err(r.e);
+                    an.capture(a.pid, b.dir === 'in' ? 'casino_credits_bought' : 'casino_credits_cashed', { wobux: Number(b.n) });
+                    return ok('czx', { v: r.v });
+                }
+                case 'czslot': {
+                    const r = await slotSpin(db, a.lu, b.m, b.bet); if ('e' in r) return err(r.e);
+                    const bet = Number(b.bet);
+                    an.capture(a.pid, 'casino_played', { game: 'slots', machine: Number(b.m), bet, pay: r.pay, net: r.pay - bet, won: r.pay > bet });
+                    return ok('czslot', { stops: r.stops, pay: r.pay, v: r.v });
+                }
+                case 'czplinko': {
+                    const r = await plinkoDrop(db, a.lu, b.risk, b.bet, b.n); if ('e' in r) return err(r.e);
+                    const bet = Number(b.bet) * r.drops.length, pay = r.drops.reduce((t, d) => t + d.pay, 0);
+                    an.capture(a.pid, 'casino_played', { game: 'plinko', risk: String(b.risk), balls: r.drops.length, bet, pay, net: pay - bet, won: pay > bet });
+                    return ok('czplinko', { drops: r.drops, v: r.v });
+                }
                 case 'czmines': {
                     const r = b.a === 'start' ? await minesStart(db, a.lu, b.bet, b.n) : b.a === 'pick' ? await minesPick(db, a.lu, b.i)
                         : b.a === 'cash' ? await minesCash(db, a.lu) : await minesGet(db, a.lu);
-                    return 'e' in r ? err(r.e) : ok('czmines', { r: r.r, end: r.end, v: r.v });
+                    if ('e' in r) return err(r.e);
+                    if (b.a === 'start' && r.r) an.capture(a.pid, 'casino_mines_started', { bet: r.r.bet, mines: r.r.mines });
+                    if (r.end && b.a !== 'get') an.capture(a.pid, 'casino_played', { game: 'mines', pay: r.end.pay, gems: popcount(r.end.picks), hit_mine: r.end.hit >= 0, won: r.end.pay > 0 });
+                    return ok('czmines', { r: r.r, end: r.end, v: r.v });
                 }
-                case 'czsit': { await world(env, (w) => w.tableRelease(a.lu), 0); const r = await tableSit(db, a.lu, b.g); return 'e' in r ? err(r.e) : ok('czsit', { v: r.v }); }
+                case 'czsit': {
+                    await world(env, (w) => w.tableRelease(a.lu), 0); const r = await tableSit(db, a.lu, b.g); if ('e' in r) return err(r.e);
+                    an.capture(a.pid, 'casino_table_sat', { game: String(b.g), buy_in: r.v.esc });
+                    return ok('czsit', { v: r.v });
+                }
                 // the World pays out the stack it dealt me; then anything it no longer held pays back what it kept
-                default: { const paid = await world(env, (w) => w.tableRelease(a.lu), 0); const r = await tableStand(db, a.lu, b.g); return 'e' in r ? err(r.e) : ok('czstand', { back: paid + r.back, v: r.v }); }
+                default: {
+                    const paid = await world(env, (w) => w.tableRelease(a.lu), 0); const r = await tableStand(db, a.lu, b.g); if ('e' in r) return err(r.e);
+                    an.capture(a.pid, 'casino_table_left', { game: String(b.g), back: paid + r.back });
+                    return ok('czstand', { back: paid + r.back, v: r.v });
+                }
             }
         }
     }
     return json({ ok: false, e: 'Unknown request' }, 404);
 }
+
+/** how many bits are set (gems found in a Mines round) */
+function popcount(n: number): number { let c = 0; for (let v = n >>> 0; v; v &= v - 1) c++; return c; }
 
 // ---------- for the admin panel ----------
 /** the admin panel's account numbers. A handful of small queries, only when an admin opens the analytics. */

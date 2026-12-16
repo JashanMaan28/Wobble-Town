@@ -4,7 +4,7 @@
 // ?autoplay skips the title screen (and the town tour): the browser tests use it to drive the game straight away.
 
 import { createApp } from './app';
-import { initAnalytics } from './analytics';
+import { initAnalytics, uiLoaded, watchUi } from './analytics';
 import { loadAvatarModels } from './engine/avatar/models';
 import { GAME_DEFS } from './games/registry';
 import { loadTownModels } from './town/models';
@@ -40,5 +40,6 @@ const models = Promise.race([loadAvatarModels(), new Promise((r) => setTimeout(r
 
 void Promise.all([import('./ui/mount'), models]).then(([m]) => {
     m.mountUi(app, document.getElementById('root')!, { autoplay });
+    uiLoaded(); watchUi(m.uiStore);
     if (import.meta.env.DEV) handle.ui = m.uiStore;
 });

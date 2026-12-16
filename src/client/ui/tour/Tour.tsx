@@ -15,6 +15,7 @@ import { FESTIVAL_DASH } from '../../town/trial/course';
 import { useEnter } from '../games/bits';
 import { gameIcon } from '../games/meta';
 import { Button, Icon, Key, cx } from '../kit';
+import { track } from '../../analytics';
 
 type V = { x: number; y: number; z: number };
 interface Step { at: () => V | null; orbit?: boolean; hi?: TourHi; h: string; p: ReactNode }
@@ -106,6 +107,7 @@ export function Tour() {
     }, [app]);
 
     const end = (skipped: boolean) => {
+        track(skipped ? 'tour_skipped' : 'tour_completed', { step: i, of: list.length });
         markTourDone(app);
         uiStore.setState({ tour: null, tourHi: null });
         toast(skipped ? 'Tour skipped · replay it from Pause → Help' : 'Enjoy Wobble Town!', 2200);
@@ -133,6 +135,7 @@ export function Tour() {
 
 /** Esc during the tour */
 export function skipTour(app: App): void {
+    track('tour_skipped', { step: uiStore.getState().tour, how: 'esc' });
     markTourDone(app);
     uiStore.setState({ tour: null, tourHi: null });
     toast('Tour skipped · replay it from Pause → Help', 2200);

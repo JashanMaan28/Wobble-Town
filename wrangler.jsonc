@@ -8,10 +8,10 @@
   "main": "src/server/index.ts",
   "compatibility_date": "2026-10-01",
   // The client is served as static assets: free and unlimited, no Worker request spent.
-  // Only /ws and /api/* reach the Worker script.
+  // Only /ws, /api/* and /ingest/* (PostHog, for players whose ad blocker stops it) reach the Worker script.
   "assets": {
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/ws", "/api/*"]
+    "run_worker_first": ["/ws", "/api/*", "/ingest/*"]
   },
   // One Durable Object holds presence, chat, parties, lobbies and match signaling.
   "durable_objects": {
@@ -22,5 +22,7 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "wobble-town", "database_id": "a3d393de-4a54-4697-9671-a014ea39e2e1" }
   ],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // readable stack traces in Workers Logs
+  "upload_source_maps": true
 }

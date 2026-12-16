@@ -24,6 +24,7 @@ import { claimReward, rewardStore, loadReward, untilText } from './reward';
 import { DAILY_REWARDS } from '../../../shared/reward';
 import { WobuxIcon } from '../common/Wobux';
 import gift from '@phosphor-icons/core/fill/gift-fill.svg?raw';
+import { track } from '../../analytics';
 import './phone.css';
 
 type Tone = 'sun' | 'sky' | 'leaf' | 'berry' | 'grape' | 'tang' | 'ink';
@@ -162,6 +163,7 @@ function CarsApp() {
     const spawn = (color: string) => {
         if (gameStore.getState().phase !== 'town') { toast('Not during a game · leave it first (Esc, then Leave)', 2200); return; }
         if (!town.spawnCar(color, pick || null)) { toast('Can\'t spawn a car right now · wait until you\'re back on your feet', 2200); return; }
+        track('car_spawned', { model: pick || 'basic', color });
         phone.away();
     };
     return (

@@ -28,6 +28,7 @@ import { MAX_SESSION_SECS, visitEnd, visitStart, visitorStats } from './visits';
 import { ownedOf } from './shop';
 import { premiumIn, stripUnowned } from '../shared/shop';
 import { iceServers, turnReport, turnUsage } from './turn';
+import { Analytics } from './analytics';
 import { creditPlay } from './statcaps';
 import { TABLE_TICK_MS, Tables, tableGameOf } from './tables';
 import { RngServer, biomeName, type RngWho } from './rng';
@@ -80,6 +81,9 @@ interface Player extends Att {
     mvSavedT: number;
     /** counts avatar changes, so a slow shop lookup can't overwrite a newer look */
     avSeq: number;
+    /** for the analytics, sent when they leave: chat lines, Wobble RNG rolls, and seconds per place (see settle).
+     *  Kept in memory only, so a session that outlives a hibernation reports less. */
+    chatN?: number; rollN?: number; emoteN?: number; tp?: Record<string, number>;
 }
 interface Room {
     id: string; g: GameId; state: 'lobby' | 'playing';
@@ -140,6 +144,8 @@ export class World extends DurableObject<Env> {
         nameOf: (id) => this.players.get(id)?.name ?? 'Player',
     });
     private tableTimer: ReturnType<typeof setInterval> | null = null;
+    /** PostHog (analytics.ts): events are batched for a few seconds, then sent */
+    private an = new Analytics(this.env, (p) => this.ctx.waitUntil(p), 5000);
     /** Wobble RNG: rolls, potions, charms and drops, decided here (rng.ts) */
     private rng = new RngServer({
         db: this.env.DB,
@@ -157,6 +163,8 @@ export class World extends DurableObject<Env> {
         },
         keepGuest: (id) => { const q = this.players.get(id); if (q) this.saveAtt(q); },
         connsOf: (who) => this.helloed().filter(q => (who.lu ? !q.guest && q.acct.toLowerCase() === who.lu : q.id === who.id)).map(q => q.id),
+        track: (who, event, props) => { const q = this.players.get(who.id); if (q) this.capture(q, event, props); },
+        rolled: (who, n) => { const q = this.players.get(who.id); if (q) q.rollN = (q.rollN ?? 0) + n; },
     });
 
     constructor(ctx: DurableObjectState, env: Env) {
@@ -187,7 +195,7 @@ export class World extends DurableObject<Env> {
     // ---------- connections ----------
     override async fetch(req: Request): Promise<Response> {
         if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket upgrade', { status: 426, headers: CORS });
-        if (this.players.size >= MAX_PLAYERS) return new Response('Server full', { status: 503, headers: CORS });
+        if (this.players.size >= MAX_PLAYERS) { this.an.capture('server', 'server_full', { players: this.players.size }, true); return new Response('Server full', { status: 503, headers: CORS }); }
         const pair = new WebSocketPair();
         const [client, server] = [pair[0], pair[1]];
         this.ctx.acceptWebSocket(server);
@@ -309,7 +317,7 @@ export class World extends DurableObject<Env> {
         if (!isObj(m) || typeof m.t !== 'string') return;
         if (m.t === 'hello') { await this.hello(p, m); return; }
         if (!p.hello) return;
-        this.handle(p, m, now);
+        try { this.handle(p, m, now); } catch (e) { this.an.exception(e, 'ws:' + m.t, p.pid); throw e; }
     }
     override async webSocketClose(ws: WebSocket): Promise<void> { const p = this.sock(ws); if (p) this.drop(p); }
     override async webSocketError(ws: WebSocket): Promise<void> { const p = this.sock(ws); if (p) this.drop(p); }
@@ -328,6 +336,9 @@ export class World extends DurableObject<Env> {
                 const now = Date.now(), secs = Math.min(MAX_SESSION_SECS, Math.max(0, now - p.at) / 1000);
                 this.daily.leave(now, secs); this.touchDaily(now);
                 if (p.vk) void visitEnd(this.env.DB, p.vk, now, secs).catch((e: unknown) => console.warn('visit end failed', e));
+                const places: Record<string, number> = {};
+                for (const [k, v] of Object.entries(p.tp ?? {})) places['secs_' + k.replace(':', '_')] = Math.round(v);
+                this.capture(p, 'session_ended', { seconds: Math.round(secs), chats: p.chatN ?? 0, rolls: p.rollN ?? 0, emotes: p.emoteN ?? 0, kicked: code !== 1000, ...places });
             }
             this.leaveRoom(p.id);
             this.leaveParty(p.id);
@@ -348,6 +359,7 @@ export class World extends DurableObject<Env> {
         if (p.hello || p.helloing) return;
         p.helloing = true;
         if (m.v !== PROTO) {
+            this.an.capture(str(m.pid, 40), 'session_refused', { why: 'old_version' }, true);
             this.send(p, { t: 'sys', text: 'This game is out of date · reload the page' });
             this.drop(p, 4001, 'old version');
             return;
@@ -372,6 +384,7 @@ export class World extends DurableObject<Env> {
         p.vk = vk;
         const ban = this.banFor(p);
         if (ban) {
+            this.capture(p, 'session_refused', { why: ban.kick ? 'kicked' : 'banned' });
             this.send(p, { t: ban.kick ? 'kicked' : 'banned', reason: ban.reason, until: ban.until });
             this.drop(p, 4003, 'banned');
             return;
@@ -400,6 +413,7 @@ export class World extends DurableObject<Env> {
         this.onlineN = this.helloed().length;
         this.daily.join(p.at, p.pid, p.acct, this.onlineN);
         if (vis?.visit) this.daily.visit(p.at, vis.fresh, p.mob, p.cc);
+        this.capture(p, 'session_started', { new_visit: !!vis?.visit, first_visit: !!vis?.fresh, mobile: p.mob, tier: p.tier, country: p.cc || null, name_waiting: p.pend, online: this.onlineN });
         this.touchDaily(p.at, true);
         const others = this.helloed().filter(o => o !== p);
         this.send(p, {
@@ -454,13 +468,14 @@ export class World extends DurableObject<Env> {
                 if (this.muteCheck(p, now)) return;
                 p.chatT = now;
                 this.daily.chat(now);
+                p.chatN = (p.chatN ?? 0) + 1;
                 if (m.t === 'chat') { this.broadcast({ t: 'chat', id: p.id, text }, p); return; }
                 const P = this.partyOf(p.id);
                 if (!P) { this.send(p, { t: 'perr', e: 'You\'re not in a party' }); return; }
                 this.sendMany(P.members.filter(id => id !== p.id), { t: 'pchat', id: p.id, name: p.name, text });
                 return;
             }
-            case 'emote': { const e = str(m.e, 12); if (e) this.broadcast({ t: 'emote', id: p.id, e }, p); return; }
+            case 'emote': { const e = str(m.e, 12); if (e) { p.emoteN = (p.emoteN ?? 0) + 1; this.broadcast({ t: 'emote', id: p.id, e }, p); } return; }
             case 'tev': { if (m.d === undefined || jsonLen(m.d) > MAX_TEV) return; this.broadcast({ t: 'tev', f: p.id, d: m.d as Json }, p); return; }
             case 'tbl': {   // a casino table: the server deals (tables.ts). Only its room's players sit; watchers just get the table.
                 const R = this.roomIdx.get(p.id);
@@ -669,6 +684,7 @@ export class World extends DurableObject<Env> {
         if (!P) { const id = 'p' + randHex(4); P = this.parties[id] = { id, leader: p.id, members: [p.id], invited: [] }; }
         P.invited = [...without(P.invited, w.id), w.id].slice(-16);
         this.mark('parties'); this.sendParty(P);
+        this.capture(p, 'party_invite_sent', { size: P.members.length });
         this.send(w, { t: 'pinv', f: p.id, party: P.id, n: P.members.length });
     }
     private partyJoin(p: Player, party: unknown): void {
@@ -679,6 +695,7 @@ export class World extends DurableObject<Env> {
         P.invited = without(P.invited, p.id);
         if (!P.members.includes(p.id)) P.members.push(p.id);
         this.mark('parties'); this.sendParty(P);
+        this.capture(p, 'party_joined', { size: P.members.length });
         this.roomsOfPartyChanged(P);
     }
     private partyDecline(p: Player, party: unknown): void {
@@ -686,6 +703,7 @@ export class World extends DurableObject<Env> {
         P.invited = without(P.invited, p.id);
         if (P.members.length <= 1 && !P.invited.length) { delete this.parties[P.id]; this.sendParty(null, P.members); } else this.sendParty(P);
         this.sendTo(P.leader, { t: 'pdecline', f: p.id });
+        this.capture(p, 'party_invite_declined', {});
         this.mark('parties');
     }
     private leaveParty(id: PlayerId): void {
@@ -735,8 +753,14 @@ export class World extends DurableObject<Env> {
         if (!p.wk || !p.wt) return;
         const secs = Math.min(MAX_SESSION_SECS, Math.max(0, now - p.wt) / 1000);
         this.daily.where(now, p.wk, secs);
+        (p.tp ??= {})[p.wk] = (p.tp[p.wk] ?? 0) + secs;
         this.creditPlay(p, secs);
         p.wt = now;
+    }
+
+    /** an event for PostHog (analytics.ts). A guest's has no person profile, so logging in later can merge it. */
+    private capture(p: Player, event: string, props: Record<string, unknown>): void {
+        this.an.capture(p.pid, event, { ...props, guest: p.guest }, p.guest);
     }
 
     // ---------- play time, for the stat budgets (statcaps.ts) ----------

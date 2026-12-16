@@ -22,6 +22,10 @@ interface Env {
     TURN_MONTHLY_GB_LIMIT?: string;
     /** 'off' approves new usernames at once instead of waiting for an admin (names.ts) */
     NAME_REVIEW?: string;
+    /** the PostHog project key (analytics.ts): analytics is off until it's set. deploy.yml passes it with --var. */
+    POSTHOG_KEY?: string;
+    /** PostHog's ingestion address (default https://us.i.posthog.com) */
+    POSTHOG_HOST?: string;
 }
 declare namespace Cloudflare {
     interface Env {
@@ -35,5 +39,7 @@ declare namespace Cloudflare {
         CF_ANALYTICS_TOKEN?: string;
         TURN_MONTHLY_GB_LIMIT?: string;
         NAME_REVIEW?: string;
+        POSTHOG_KEY?: string;
+        POSTHOG_HOST?: string;
     }
 }
