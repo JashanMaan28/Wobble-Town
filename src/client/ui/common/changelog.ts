@@ -14,6 +14,16 @@ export interface ChangeEntry {
 
 export const CHANGELOG: readonly ChangeEntry[] = [
     {
+        date: '2026-12-15', title: 'Supporters and the New Server Fund',
+        items: [
+            "We're saving up for a real server with room for more of us. The New Server Fund's banner is up by the spawn pad",
+            'Back the game and get a supporter rank: Sparkler, Lantern or Beacon for good, or Festival Star each month',
+            'Ranks are for show: a badge on your name tag and in chat, glow colours, fireworks with /fw, a join message and the Wall of Thanks',
+            'You can gift a rank to a friend. Supporting never gives Wobux, credits or luck, so the game stays fair',
+            'Open Supporters from the pause menu, or type /support',
+        ],
+    },
+    {
         date: '2026-12-14', title: "The casino's Big Wins board",
         items: [
             "A new board hangs above Penny's cashier cage: the day's six biggest wins in the casino, from the slots, Plinko, Mines and the tables",

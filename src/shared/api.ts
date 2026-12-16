@@ -9,6 +9,7 @@ import type { DailyView, Payout } from './challenges';
 import { GAME_IDS } from './games';
 import type { EventView } from './events';
 import type { PremiumHatch } from './premium';
+import type { SupportView } from './support';
 
 export const USER_RE = /^[A-Za-z0-9_]{3,16}$/;
 /** saved progress: a flat map of key -> JSON text, like localStorage. Keys must match this. */
@@ -135,5 +136,7 @@ export interface Api {
     czstand: { req: { tok: string; g: string }; res: { back: number; v: CasinoView } };
     /** the board above the cashier: today's biggest wins and what everyone won and lost (anyone may read it) */
     casinoboard: { req: {}; res: { b: CasinoBoard } };
+    /** the Supporters screen (shared/support.ts): the New Server Fund, the Wall of Thanks, and with a token my own support */
+    support: { req: { tok?: string }; res: { v: SupportView } };
 }
 export type ApiName = keyof Api;

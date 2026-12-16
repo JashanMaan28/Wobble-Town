@@ -17,12 +17,15 @@ import { bindSocial } from './social/friends';
 import { bindAsk } from './social/ask';
 import { bindAdmin, closeAdmin } from './admin/admin';
 import { bindPowers } from './admin/powers';
+import { bindSupport } from './support/bind';
+import { closeThanks } from './support/Moments';
 import { powersStore } from '../state/powers';
 import { leaveLobby, myPick } from './flow';
 import { skipTour } from './tour/Tour';
 import { isTouchDevice } from '../engine';
 import { isGameId } from '../../shared/games';
 import { addCommunityCenter } from '../town/community';
+import { addFundBanner } from '../town/fundBanner';
 import { openCommunity } from './community/board';
 import { newGames } from './common/changelog';
 import { gameArt, gameTone } from './games/meta';
@@ -37,6 +40,9 @@ const isField = (el: Element | null): boolean => {
     return !['range', 'checkbox', 'radio', 'button', 'submit'].includes(type);
 };
 
+/** towns that have the New Server Fund's banner up */
+const fundBanners = new WeakSet<object>();
+
 /** the colours of the New Games posters in the Community Center (the kit's hues) */
 const POSTER: Record<Hue, string> = { sun: '#f5a800', sky: '#1f8ff0', leaf: '#2fb52f', berry: '#ff4f8b', grape: '#8a45f0', tang: '#ff7a1a' };
 
@@ -46,6 +52,7 @@ export function escape(app: App): void {
     if (u.chatOpen) { ui.closeChat(); return; }
     if (u.boot) { uiStore.setState({ boot: null }); return; }
     if (u.wobux) { uiStore.setState({ wobux: false }); return; }
+    if (u.supThanks) { closeThanks(); return; }
     if (u.admin) { closeAdmin(); return; }
     if (u.inspect) { ui.inspect(null); return; }
     if (casinoStore.getState().panel && !u.menu && !u.title) { closeCasino(); return; }
@@ -66,10 +73,14 @@ export function escape(app: App): void {
 
 export function wire(app: App, opts: { autoplay: boolean }): Off {
     const { engine, net } = app;
-    const offs: Off[] = [bindSocial(net), bindAsk(app), bindAdmin(net), bindPowers(app)];
+    const offs: Off[] = [bindSocial(net), bindAsk(app), bindAdmin(net), bindPowers(app), bindSupport(app)];
     if (opts.autoplay) uiStore.setState({ title: false, chatShown: !isTouchDevice() });
 
     // the Community Center in town: its boards open the Community Center screen, its posters the newest games
+    if (!fundBanners.has(app.town)) {   // once per town, however often the UI is wired
+        fundBanners.add(app.town);
+        app.town.addBuilder((c) => { addFundBanner(c, () => { if (gameStore.getState().phase === 'town') ui.openMenu('support'); }); });
+    }
     addCommunityCenter(app.town, {
         open: openCommunity,
         play: (id) => { const g = gameStore.getState(); if (isGameId(id) && g.phase === 'town' && !g.lobby) openLobby(id); },

@@ -12,6 +12,7 @@ import type { GameId } from './games';
 import type { BiomeId } from './rng/biomes';
 import type { RollResult } from './rng/roll';
 import type { RngView } from './rng/view';
+import type { AdminSupport, FundView, SupEvent, SupMe, SupTag, SupThanks } from './support';
 
 export const PROTO = 2;
 
@@ -42,6 +43,8 @@ export interface PublicPlayer {
     adm?: boolean;
     /** the Wobble RNG aura they wear (shared/rng/auras.ts), checked by the server (left out when none) */
     aura?: string;
+    /** their supporter rank (shared/support.ts), from what the server keeps (left out when none) */
+    sup?: SupTag;
 }
 
 /** what an admin's powers do to players (S2C 'afx'): to one player, or to everyone */
@@ -86,7 +89,7 @@ export interface RoomView {
 
 export interface IceServer { urls: string | string[]; username?: string; credential?: string }
 
-export interface YouInfo { name: string; user: string; acct: string; guest: boolean; pid: string | null }
+export interface YouInfo { name: string; user: string; acct: string; guest: boolean; pid: string | null; /** my supporter rank (left out when none) */ sup?: SupTag }
 
 // ---------- client -> server ----------
 export type C2S =
@@ -108,6 +111,11 @@ export type C2S =
      * takes it off), buy n potions with Wobux ('buy'), drink one ('drink'), make a charm ('craft')
      */
     | { t: 'rng'; k: 'hi' | 'roll' | 'eq' | 'buy' | 'drink' | 'craft'; id?: string; n?: number }
+    /**
+     * supporter perks (server checks the rank: shared/support.ts): my support ('hi'), fireworks where I stand ('fw'),
+     * or my glow and join message ('set')
+     */
+    | { t: 'sup'; k: 'hi' | 'fw' | 'set'; x?: number; y?: number; z?: number; glow?: string; join?: boolean }
     // parties
     | { t: 'pinv'; to: PlayerId }
     | { t: 'pjoin'; party: string }
@@ -158,6 +166,18 @@ export type S2C =
     | { t: 'paura'; id: PlayerId; a: string }
     /** the weather over the Lucky Shrine changed */
     | { t: 'biome'; b: BiomeId; until: number; nx: BiomeId }
+    /** the New Server Fund (on joining, and whenever it moves). ms: a milestone it just reached (0.25, 0.5, 0.75, 1) */
+    | { t: 'fund'; f: FundView; ms?: number }
+    /** someone's supporter rank changed (null = none) */
+    | { t: 'psup'; id: PlayerId; sup: SupTag | null }
+    /** a Lantern or better arrived in town (its join message) */
+    | { t: 'supjoin'; id: PlayerId; name: string; sup: SupTag }
+    /** a supporter launched fireworks (/fw) */
+    | { t: 'supfw'; id: PlayerId; x: number; y: number; z: number; sup: SupTag }
+    /** a public moment: someone joined the ranks, became a Festival Star, was gifted support, or the fund got a gift */
+    | { t: 'supev'; e: SupEvent }
+    /** my own support: what I have (me), a thank-you when it was recorded (thx), or what went wrong (e) */
+    | { t: 'sup'; me?: SupMe; thx?: SupThanks; e?: string }
     | { t: 'sys'; text: string }
     | { t: 'announce'; text: string; secs: number }
     | { t: 'clearchat' }
@@ -185,7 +205,7 @@ export type S2C =
     | ({ t: 'afx' } & AdminFx)                               // an admin power acting on you (see AdminFx)
     | { t: 'pflag'; id: PlayerId; hid: boolean; adm: boolean } // an admin vanished, came back, or showed the badge
     /** auto: an admin account (ADMIN_USERS) logged in, so the server made this connection admin without a password */
-    | { t: 'admin'; ok: boolean; auto?: true; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard; names?: NameWaiting[] };
+    | { t: 'admin'; ok: boolean; auto?: true; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard; names?: NameWaiting[]; sup?: AdminSupport };
 
 /** one UTC day of what the server counted (the World keeps the last 35) */
 export interface DayStats {

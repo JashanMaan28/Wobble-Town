@@ -17,4 +17,5 @@ export const SCREENS: Record<Tab, { name: string; icon: IconName; tone: Tone; hi
     account: { name: 'Account', icon: 'account', tone: 'paper', hint: 'Sign in, stats, password' },
     community: { name: 'Community Center', icon: 'house', tone: 'sky', hint: 'News, votes and ideas' },
     daily: { name: 'Challenges', icon: 'target', tone: 'sun', hint: 'Today\'s goals' },
+    support: { name: 'Supporters', icon: 'handHeart', tone: 'berry', hint: 'Help fund the new server' },
 };

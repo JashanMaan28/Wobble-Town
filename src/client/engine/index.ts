@@ -16,7 +16,7 @@ export { Emitter } from './emitter';
 export { FixedStep } from './loop';
 export { QUALITY, PerfGovernor, guessDevice, deviceTier, isTouchDevice, type QualitySpec, type QualityTier, type DeviceGuess } from './quality';
 export { canvasTex, signTex, makeCanvas } from './textures';
-export { nameTag, bubbleSprite, textSprite, disposeSprite } from './sprites';
+export { nameTag, bubbleSprite, textSprite, disposeSprite, type TagBadge } from './sprites';
 export * from './constants';
 export * from './math';
 export * from './avatar';

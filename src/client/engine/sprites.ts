@@ -41,13 +41,78 @@ export function disposeSprite(s: THREE.Sprite): void {
     s.material.dispose();
 }
 
-/** a white name with a thick dark outline, 8 studs wide */
-export function nameTag(name: string, col = '#ffffff'): THREE.Sprite {
+/** a supporter's rank on a name tag (shared/support.ts picks the colours): a little pill in front of the name */
+export interface TagBadge {
+    text: string;
+    /** its fill (top to bottom), its lettering, and the glow round it */
+    bg: string; bg2: string; ink: string; glow: string;
+    /** how strongly it glows (0 = not at all) */
+    glowAmt: number;
+    /** a star in front of the word (Festival Star) */
+    star?: boolean;
+    /** a bright edge and a shine across it (Beacon and Festival Star) */
+    shine?: boolean;
+}
+
+/** a five-pointed star, centred at (x, y) */
+function starPath(g: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r;
+        g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    g.closePath();
+}
+
+/** a white name with a thick dark outline, 8 studs wide; with a badge, the rank's pill sits in front of it */
+export function nameTag(name: string, col = '#ffffff', badge?: TagBadge): THREE.Sprite {
+    if (!badge) {
+        return textSprite((g, w, h) => {
+            g.font = `400 42px ${NAME_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+            g.lineJoin = 'round'; g.lineWidth = 10; g.strokeStyle = INK; g.strokeText(name, w / 2, h / 2 + 2);
+            g.fillStyle = col; g.fillText(name, w / 2, h / 2 + 2);
+        }, 512, 64, 8, 1);
+    }
+    // wider, so the pill and a long name both fit; the name stays the same size on screen as anyone else's
     return textSprite((g, w, h) => {
-        g.font = `400 42px ${NAME_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.lineJoin = 'round'; g.lineWidth = 10; g.strokeStyle = INK; g.strokeText(name, w / 2, h / 2 + 2);
-        g.fillStyle = col; g.fillText(name, w / 2, h / 2 + 2);
-    }, 512, 64, 8, 1);
+        const cy = h / 2 + 2;
+        g.font = `400 42px ${NAME_FONT}`;
+        const nw = g.measureText(name).width;
+        g.font = `400 26px ${NAME_FONT}`;
+        const starW = badge.star ? 26 : 0, tw = g.measureText(badge.text).width, pw = tw + 30 + starW, ph = 40, gap = 12;
+        const x0 = Math.max(8, (w - (pw + gap + nw)) / 2), py = cy - ph / 2;
+        const pill = () => { g.beginPath(); if (g.roundRect) g.roundRect(x0, py, pw, ph, ph / 2); else g.rect(x0, py, pw, ph); };
+        // the glow, then the pill and its dark edge
+        g.save();
+        if (badge.glowAmt > 0) { g.shadowColor = badge.glow; g.shadowBlur = 10 + badge.glowAmt * 10; }
+        const grad = g.createLinearGradient(0, py, 0, py + ph);
+        grad.addColorStop(0, badge.bg); grad.addColorStop(1, badge.bg2);
+        pill(); g.fillStyle = grad; g.fill();
+        g.restore();
+        g.lineJoin = 'round';
+        pill(); g.lineWidth = 5; g.strokeStyle = INK; g.stroke();
+        if (badge.shine) {   // a bright inner edge and a gloss across the top half
+            g.save(); pill(); g.clip();
+            g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(x0, py, pw, ph * 0.42);
+            g.restore();
+            g.beginPath(); if (g.roundRect) g.roundRect(x0 + 4, py + 4, pw - 8, ph - 8, (ph - 8) / 2); else g.rect(x0 + 4, py + 4, pw - 8, ph - 8);
+            g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.8)'; g.stroke();
+        }
+        let tx = x0 + 15;
+        if (badge.star) {
+            starPath(g, tx + 10, cy - 1, 11);
+            g.fillStyle = badge.ink; g.fill();
+            tx += starW;
+        }
+        g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = badge.ink;
+        g.fillText(badge.text, tx, cy + 1);
+        // the name
+        g.font = `400 42px ${NAME_FONT}`; g.textAlign = 'left';
+        const nx = x0 + pw + gap;
+        g.lineWidth = 10; g.strokeStyle = INK; g.strokeText(name, nx, cy);
+        if (badge.glowAmt > 0) { g.save(); g.shadowColor = col; g.shadowBlur = 6 + badge.glowAmt * 4; g.fillStyle = col; g.fillText(name, nx, cy); g.restore(); }
+        g.fillStyle = col; g.fillText(name, nx, cy);
+    }, 768, 80, 12, 1.25);
 }
 
 let measure: CanvasRenderingContext2D | null = null;

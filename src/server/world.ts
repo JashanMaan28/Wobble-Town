@@ -39,6 +39,8 @@ import { isPlinkoBin, ROWS as PLINKO_ROWS } from '../shared/casino/plinko';
 import { isSlotRig, SYM_NAMES } from '../shared/casino/slots';
 import { isMachineGame, MAX_RIG_N, setRig, type MachineGame } from './casino';
 import { CORS, ipOf, isObj, jsonLen, randHex, str } from './util';
+import { adminSupport, fundOf, recordSupport, setFund, setSupPrefs, shownName, supMeOf, supRowOf, supTagOf, supportBad, undoSupport, MAX_GIFT_CENTS, MAX_MONTHS, type SupportIn, type SupportOut } from './support';
+import { FW_GAP_MS, JOIN_MSG_GAP_MS, JOIN_MSG_LEVEL, fmtCents, levelOf, milestoneOf, sameTag, type FundView, type SupTag } from '../shared/support';
 
 const ADMIN_TRIES = 5, ADMIN_LOCK = 10 * 60 * 1000;   // wrong admin passwords per address before a 10 minute lock
 const CHAT_GAP = 400;
@@ -71,6 +73,8 @@ interface Att {
     aura: string;
     /** a guest's Wobble RNG rolling (accounts keep theirs on D1): gone when they leave */
     rg: RngState | null;
+    /** their supporter rank (support.ts), read when they log in and whenever it changes; whether they want a join message */
+    sup: SupTag | null; sj: boolean;
 }
 /** a connection in memory: its attachment plus things that may be lost on hibernation */
 interface Player extends Att {
@@ -84,6 +88,8 @@ interface Player extends Att {
     /** for the analytics, sent when they leave: chat lines, Wobble RNG rolls, and seconds per place (see settle).
      *  Kept in memory only, so a session that outlives a hibernation reports less. */
     chatN?: number; rollN?: number; emoteN?: number; tp?: Record<string, number>;
+    /** when they last launched supporter fireworks (memory only) */
+    fwT?: number;
 }
 interface Room {
     id: string; g: GameId; state: 'lobby' | 'playing';
@@ -97,7 +103,7 @@ interface Ban { k: string; pid: string | null; ip: string | null; name: string; 
 type Msg = Record<string, unknown>;
 type StoreKey = 'rooms' | 'parties' | 'bans' | 'mutes' | 'motd' | 'afails' | 'daily' | 'world';
 
-const ATT_KEYS = ['id', 'n', 'ip', 'hello', 'gone', 'name', 'user', 'av', 'zone', 'afk', 'guest', 'tier', 'pid', 'acct', 'admin', 'forcedName', 'pend', 'lockn', 'mv', 'hid', 'badge', 'frozen', 'at', 'vk', 'mob', 'cc', 'wk', 'wt', 'aura', 'rg'] as const;
+const ATT_KEYS = ['id', 'n', 'ip', 'hello', 'gone', 'name', 'user', 'av', 'zone', 'afk', 'guest', 'tier', 'pid', 'acct', 'admin', 'forcedName', 'pend', 'lockn', 'mv', 'hid', 'badge', 'frozen', 'at', 'vk', 'mob', 'cc', 'wk', 'wt', 'aura', 'rg', 'sup', 'sj'] as const;
 const isTier = (v: unknown): v is DeviceTier => v === 0 || v === 1 || v === 2;
 const rk = (g: GameId, id: string): string => g + ':' + id;
 const without = <T>(a: T[], x: T): T[] => a.filter(v => v !== x);
@@ -134,6 +140,10 @@ export class World extends DurableObject<Env> {
     private dailyT = 0;
     /** greeted players right now */
     private onlineN = 0;
+    /** the New Server Fund, read from D1 once and kept in step with every gift (support.ts) */
+    private fund: FundView | null = null;
+    /** when each account last had its join message said (so reconnecting doesn't say it again) */
+    private joinSaid = new Map<string, number>();
     /** the casino's tables, dealt here (tables.ts), and the timer that runs their clocks while any is open */
     private tables = new Tables({
         db: this.env.DB,
@@ -204,7 +214,7 @@ export class World extends DurableObject<Env> {
         const p: Player = {
             ws: server, id, n: this.freeN(), ip: ipOf(req), hello: false,
             name: '', user: '', av: null, zone: 'town', afk: false, guest: true, tier: 0, pid: null, acct: '', admin: false, forcedName: '', pend: false, lockn: '', mv: null, hid: false, badge: false, frozen: false,
-            at: 0, vk: '', mob: MOBILE_RE.test(req.headers.get('User-Agent') ?? ''), cc: countryOf(req), wk: '', wt: 0, aura: '', rg: null,
+            at: 0, vk: '', mob: MOBILE_RE.test(req.headers.get('User-Agent') ?? ''), cc: countryOf(req), wk: '', wt: 0, aura: '', rg: null, sup: null, sj: true,
             helloing: false, chatT: 0, muteNote: 0, aloginT: 0, rateT: 0, rateN: 0, mvSavedT: 0, avSeq: 0,
         };
         this.players.set(id, p); this.bySock.set(server, p);
@@ -228,7 +238,7 @@ export class World extends DurableObject<Env> {
         const old = this.players.get(a.id);
         if (old) { old.ws = ws; this.bySock.set(ws, old); return old; }
         // (attachments from before Wobble RNG have no aura or guest rolling)
-        const p: Player = { ...a, mv: a.mv ? new Uint8Array(a.mv) : null, aura: typeof a.aura === 'string' ? a.aura : '', rg: a.rg ? fixState(a.rg) : null, ws, helloing: false, chatT: 0, muteNote: 0, aloginT: 0, rateT: 0, rateN: 0, mvSavedT: 0, avSeq: 0 };
+        const p: Player = { ...a, mv: a.mv ? new Uint8Array(a.mv) : null, aura: typeof a.aura === 'string' ? a.aura : '', rg: a.rg ? fixState(a.rg) : null, sup: a.sup ?? null, sj: a.sj ?? true, ws, helloing: false, chatT: 0, muteNote: 0, aloginT: 0, rateT: 0, rateN: 0, mvSavedT: 0, avSeq: 0 };
         this.players.set(p.id, p); this.bySock.set(ws, p);
         return p;
     }
@@ -256,7 +266,7 @@ export class World extends DurableObject<Env> {
     }
     private sendMany(ids: Iterable<PlayerId>, msg: S2C): void { const s = JSON.stringify(msg); for (const id of ids) this.sendTo(id, s); }
     private pub(p: Player): PublicPlayer {
-        return { id: p.id, n: p.n, name: p.name, user: p.user, av: p.av, zone: p.zone, afk: p.afk, guest: p.guest, tier: p.tier, ...(p.hid ? { hid: true } : {}), ...(p.admin && p.badge ? { adm: true } : {}), ...(p.aura ? { aura: p.aura } : {}) };
+        return { id: p.id, n: p.n, name: p.name, user: p.user, av: p.av, zone: p.zone, afk: p.afk, guest: p.guest, tier: p.tier, ...(p.hid ? { hid: true } : {}), ...(p.admin && p.badge ? { adm: true } : {}), ...(p.aura ? { aura: p.aura } : {}), ...(p.sup ? { sup: p.sup } : {}) };
     }
 
     // ---------- storage: written once per changed key, after the current message ----------
@@ -395,6 +405,13 @@ export class World extends DurableObject<Env> {
             this.drop(p, 4003, 'banned');
             return;
         }
+        // their supporter rank, and the fund (read once, then kept here)
+        const [supRow, fund] = await Promise.all([
+            acct ? supRowOf(this.env.DB, acct.lu).catch((e: unknown) => { console.warn('supporter read failed', e); return null; }) : Promise.resolve(null),
+            this.fundNow(),
+        ]);
+        if (p.gone) return;
+        p.sup = supTagOf(supRow, Date.now()); p.sj = supRow ? !!supRow.joinmsg : true;
         const asked = str(m.name, MAX_NAME);
         let renamed = false;
         if (p.guest || p.pend) {   // guests are Wobbler and a number, nothing else, and so is a username an admin hasn't approved yet
@@ -424,7 +441,7 @@ export class World extends DurableObject<Env> {
         const others = this.helloed().filter(o => o !== p);
         this.send(p, {
             t: 'welcome', v: PROTO, id: p.id, n: p.n,
-            you: { name: p.name, user: p.user, acct: p.acct, guest: p.guest, pid: p.pid },
+            you: { name: p.name, user: p.user, acct: p.acct, guest: p.guest, pid: p.pid, ...(p.sup ? { sup: p.sup } : {}) },
             players: others.map(o => this.pub(o)), rooms: this.allRooms(), room: null, party: null,
             motd: this.motd, ice, now: Date.now(),
         });
@@ -433,7 +450,10 @@ export class World extends DurableObject<Env> {
         if (renamed) this.send(p, { t: 'rename', name: p.name, user: p.user, filter: true });
         if (!p.guest && !p.pend && nameIsBad(p.user)) { p.user = p.name = p.lockn || guestName(); this.saveAtt(p); }   // never show a bad username
         if (p.pend) this.send(p, { t: 'sys', text: NAME_MSG.waiting });
+        if (fund) this.send(p, { t: 'fund', f: fund });
+        if (!p.guest) this.send(p, { t: 'sup', me: supMeOf(supRow) });
         this.broadcast({ t: 'join', p: this.pub(p) }, p);
+        this.joinMessage(p);
         // an admin account (ADMIN_USERS) is admin as soon as it logs in: no password to type
         // (even with its username still waiting for review: it was named by whoever runs the server, and can approve it)
         if (acct && adminUsers(this.env).has(acct.lu)) {
@@ -457,6 +477,154 @@ export class World extends DurableObject<Env> {
                 this.broadcast({ t: 'paura', id: p.id, a });
             });
         }
+    }
+
+    // ---------- supporters (support.ts, shared/support.ts) ----------
+    /** the New Server Fund, read from D1 the first time it's needed */
+    private async fundNow(): Promise<FundView | null> {
+        if (this.fund) return this.fund;
+        try { await ensureSchema(this.env.DB); this.fund = await fundOf(this.env.DB); } catch (e) { console.warn('fund read failed', e); }
+        return this.fund;
+    }
+
+    /** a Lantern or better arrived: the town hears (once in a while per account, so reconnecting doesn't repeat it) */
+    private joinMessage(p: Player): void {
+        if (p.guest || p.pend || p.hid || !p.sup || !p.sj || levelOf(p.sup) < JOIN_MSG_LEVEL) return;
+        const lu = p.acct.toLowerCase(), now = Date.now();
+        if (now - (this.joinSaid.get(lu) ?? 0) < JOIN_MSG_GAP_MS) return;
+        this.joinSaid.set(lu, now);
+        if (this.joinSaid.size > 500) for (const [k, t] of this.joinSaid) if (now - t > JOIN_MSG_GAP_MS) this.joinSaid.delete(k);
+        this.broadcast({ t: 'supjoin', id: p.id, name: p.name, sup: p.sup });
+    }
+
+    /** a player's supporter request: my support, fireworks, or my glow and join message */
+    private async supMsg(p: Player, m: Msg, now: number): Promise<void> {
+        if (p.guest || !p.acct) { this.send(p, { t: 'sup', e: 'Make a free account to become a supporter' }); return; }
+        const lu = p.acct.toLowerCase(), db = this.env.DB;
+        switch (m.k) {
+            case 'hi': {
+                const r = await supRowOf(db, lu).catch(() => null);
+                this.send(p, { t: 'sup', me: supMeOf(r) });
+                this.setSup(lu, supTagOf(r, now), r ? !!r.joinmsg : true);
+                return;
+            }
+            case 'fw': {   // fireworks where I stand, for everyone in town to see
+                const lv = levelOf(p.sup);
+                if (!p.sup || !lv) { this.send(p, { t: 'sup', e: 'Fireworks are a supporter perk · open Supporters in the menu' }); return; }
+                if (p.zone !== 'town') return;
+                const x = Number(m.x), y = Number(m.y), z = Number(m.z);
+                if (![x, y, z].every(Number.isFinite) || Math.abs(x) > 800 || Math.abs(z) > 800 || y < -50 || y > 500) return;
+                const wait = (p.fwT ?? 0) + FW_GAP_MS[lv] - now;
+                if (wait > 0) { this.send(p, { t: 'sup', e: `Fireworks are ready again in ${Math.ceil(wait / 1000)}s` }); return; }
+                p.fwT = now;
+                this.broadcast({ t: 'supfw', id: p.id, x, y, z, sup: p.sup }, p);
+                return;
+            }
+            case 'set': {   // my glow and my join message
+                const glow = typeof m.glow === 'string' ? str(m.glow, 16) : undefined, join = typeof m.join === 'boolean' ? m.join : undefined;
+                const r = await setSupPrefs(db, lu, glow, join, now).catch((e: unknown) => { console.warn('sup prefs', e); return { e: 'That didn\'t save · try again' }; });
+                if ('e' in r) { this.send(p, { t: 'sup', e: r.e }); return; }
+                this.send(p, { t: 'sup', me: supMeOf(r) });
+                this.setSup(lu, supTagOf(r, now), !!r.joinmsg);
+                return;
+            }
+        }
+    }
+
+    /** an account's supporter tag is now `sup`: every connection on it shows it, and everyone hears if it changed */
+    private setSup(lu: string, sup: SupTag | null, sj: boolean): void {
+        for (const q of this.helloed()) {
+            if (q.guest || q.acct.toLowerCase() !== lu) continue;
+            const changed = !sameTag(q.sup, sup);
+            q.sup = sup; q.sj = sj; this.saveAtt(q);
+            if (changed) this.broadcast({ t: 'psup', id: q.id, sup });
+        }
+    }
+
+    /**
+     * An admin's Supporters tab. 'add' records a gift: u (who it's for; blank = the fund only), from (who gifted it),
+     * anon (show the giver as a kind stranger), c (cents), kind ('once' or 'month'), months, note.
+     */
+    private async adminSup(m: Msg, now: number): Promise<string> {
+        const db = this.env.DB;
+        await ensureSchema(db);
+        const acctLu = async (u: string): Promise<string | null> => { if (!u) return ''; const a = await adminAccount(db, u); return a ? a.u.toLowerCase() : null; };
+        switch (m.k) {
+            case 'list': return '';
+            case 'goal': {
+                const goal = m.goal === undefined ? null : Math.round(Number(m.goal));
+                if (goal !== null && (!Number.isFinite(goal) || goal < 100 || goal > 10_000_000)) return 'A goal from $1';
+                this.fund = await setFund(db, goal, m.reset === true, now);
+                this.broadcast({ t: 'fund', f: this.fund });
+                if (m.reset === true) return 'The fund starts again from $0';
+                return goal !== null ? `The goal is $${(goal / 100).toLocaleString('en-US')} now` : '';
+            }
+            case 'undo': {
+                const id = Math.trunc(Number(m.id));
+                const r = id > 0 ? await undoSupport(db, id) : null;
+                if (!r) return 'That record is gone';
+                this.fund = await fundOf(db);
+                this.broadcast({ t: 'fund', f: this.fund });
+                for (const lu of [r.lu, r.fromLu]) {
+                    if (!lu) continue;
+                    const row = await supRowOf(db, lu);
+                    this.setSup(lu, supTagOf(row, now), row ? !!row.joinmsg : true);
+                    this.sendAcct(lu, { t: 'sup', me: supMeOf(row) });
+                }
+                return 'Taken back';
+            }
+            case 'add': {
+                const u = str(m.u, 16), from = str(m.from, 16);
+                const [lu, fromLu] = await Promise.all([acctLu(u), acctLu(from)]);
+                if (lu === null) return `No account called ${u}`;
+                if (fromLu === null) return `No account called ${from}`;
+                const kind = m.kind === 'month' ? 'month' : 'once';
+                const s: SupportIn = {
+                    lu, fromLu, cents: Math.round(Number(m.c)), kind, months: kind === 'month' ? Math.trunc(Number(m.months) || 1) : 0,
+                    anon: m.anon === true, src: 'admin', ref: null, note: str(m.note, 200), now,
+                };
+                if (!(s.cents >= 1 && s.cents <= MAX_GIFT_CENTS)) return `An amount from $0.01 to $${MAX_GIFT_CENTS / 100}`;
+                if (kind === 'month' && !(s.months >= 1 && s.months <= MAX_MONTHS)) return `From 1 to ${MAX_MONTHS} months`;
+                const why = supportBad(s); if (why) return why;
+                const out = await recordSupport(db, s);
+                await this.supported(s, out);
+                const amt = fmtCents(s.cents);
+                if (!lu) return `Recorded ${amt} for the fund`;
+                return `Recorded ${amt}${kind === 'month' ? ` (${s.months} month${s.months === 1 ? '' : 's'} of Festival Star)` : ''} for @${u}${fromLu ? `, gifted by @${from}${s.anon ? ' (shown as a kind stranger)' : ''}` : ''}`;
+            }
+        }
+        return '';
+    }
+
+    /** to every connection on an account */
+    private sendAcct(lu: string, msg: S2C): void {
+        for (const q of this.helloed()) if (!q.guest && q.acct.toLowerCase() === lu) this.send(q, msg);
+    }
+
+    /**
+     * A gift was recorded (by an admin now; by Ko-fi's webhook later): ranks change on everyone's screen, the person it's
+     * for gets a thank-you, the town hears, and the fund moves (with fireworks for everyone at each milestone).
+     */
+    private async supported(s: SupportIn, out: SupportOut): Promise<void> {
+        if (!out.id) return;
+        const now = s.now, db = this.env.DB;
+        const was = supTagOf(out.was, now), sup = supTagOf(out.row, now);
+        const gift = !!s.lu && (!!s.fromLu || s.anon);
+        if (s.lu) { this.setSup(s.lu, sup, out.row ? !!out.row.joinmsg : true); this.sendAcct(s.lu, { t: 'sup', me: supMeOf(out.row) }); }
+        if (s.fromLu) this.sendAcct(s.fromLu, { t: 'sup', me: supMeOf(out.giver) });
+        const [name, fromName] = await Promise.all([shownName(db, s.lu), s.anon ? Promise.resolve('') : shownName(db, s.fromLu)]);
+        this.fund = out.fund.after;
+        // the person it's for: a thank-you of their own
+        if (s.lu) this.sendAcct(s.lu, { t: 'sup', thx: { k: gift ? 'gift' : s.kind === 'month' ? 'star' : 'rank', sup, was, ...(gift ? { from: fromName } : {}), fund: this.fund } });
+        // everyone: a public moment
+        const up = levelOf(sup) > levelOf(was) || (!!sup?.r && sup.r !== was?.r);
+        const who = name || 'A new supporter';
+        if (gift) this.broadcast({ t: 'supev', e: { k: 'gift', name: who, ...(sup ? { sup } : {}), from: fromName } });
+        else if (s.kind === 'month') this.broadcast({ t: 'supev', e: { k: 'star', name: who, ...(sup ? { sup } : {}) } });
+        else if (s.lu && up) this.broadcast({ t: 'supev', e: { k: 'rank', name: who, ...(sup ? { sup } : {}) } });
+        else this.broadcast({ t: 'supev', e: { k: 'fund', name } });
+        const ms = milestoneOf(out.fund.after.raised, out.fund.after.goal);
+        this.broadcast({ t: 'fund', f: this.fund, ...(ms > milestoneOf(out.fund.before.raised, out.fund.before.goal) ? { ms } : {}) });
     }
 
     /** who's asking, for Wobble RNG (a guest's rolling lives on their connection) */
@@ -506,6 +674,7 @@ export class World extends DurableObject<Env> {
             }
             case 'av': void this.setAvatar(p, m.av); return;
             case 'rng': void this.rng.msg(this.rngWho(p), m, now); return;
+            case 'sup': void this.supMsg(p, m, now); return;
             case 'zone': {
                 const z = m.z;
                 if (z !== 'town' && !isGameId(z)) return;
@@ -1275,6 +1444,11 @@ export class World extends DurableObject<Env> {
                 }
                 const note = await this.rng.cheat(this.rngWho(me), to, m, now).catch((e: unknown) => { console.warn('admin rng', e); return 'That didn\'t work · try again'; });
                 reply(note);
+                return;
+            }
+            case 'sup': {   // supporters (support.ts): the list ('list'), record a gift ('add'), take one back ('undo'), the fund's goal ('goal')
+                const note = await this.adminSup(m, now).catch((e: unknown) => { console.warn('admin sup', e); return e instanceof Error && e.message ? e.message : 'That didn\'t work · try again'; });
+                this.send(me, { t: 'admin', ok: true, note, sup: await adminSupport(this.env.DB), state: this.adminState(me) });
                 return;
             }
             case 'boom': {   // fireworks everyone sees

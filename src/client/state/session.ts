@@ -3,6 +3,7 @@
 
 import { createStore } from 'zustand/vanilla';
 import type { PartyView, PlayerId, PublicPlayer, RoomSummary, RoomView, YouInfo } from '../../shared/protocol';
+import type { SupTag } from '../../shared/support';
 import type { LinkState, NetClient, NetStatus, Off } from '../net/types';
 import { setAccount } from './account';
 import { profileStore } from './profile';
@@ -13,8 +14,11 @@ export interface ChatLine {
     from: PlayerId | null;
     name: string;
     text: string;
-    kind: 'chat' | 'party' | 'system';
+    /** 'support': a supporter moment (a join message, a new rank, a gift, the fund), drawn in gold */
+    kind: 'chat' | 'party' | 'system' | 'support';
     at: number;
+    /** the speaker's supporter rank when they said it (or, on a 'support' line, whose moment it is) */
+    sup?: SupTag;
 }
 
 export interface PartyInvite { from: PlayerId; party: string; size: number; at: number }
@@ -145,7 +149,7 @@ export function bindNetToStores(net: NetClient): Off {
             if (net.status === 'on') systemLine(`${p.name} left`);
         }),
         net.on('player', players),
-        net.on('chat', (from, text, party) => pushChat({ from, name: net.nameOf(from), text, kind: party ? 'party' : 'chat' })),
+        net.on('chat', (from, text, party) => { const sup = net.players.get(from)?.sup; pushChat({ from, name: net.nameOf(from), text, kind: party ? 'party' : 'chat', ...(sup ? { sup } : {}) }); }),
         net.on('system', text => systemLine(text)),
         net.on('clearChat', () => sessionStore.setState({ chat: [] })),
         net.on('announce', (text, secs) => {

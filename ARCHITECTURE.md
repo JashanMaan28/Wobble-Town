@@ -72,6 +72,25 @@ table keyed by `lu` moves, the old name stays taken) or rename a player from Man
 (`src/shared/filter.ts`, `nameIsBad`) checks names for roots in several spellings to see through dodges. Set the
 `NAME_REVIEW` variable to `off` to approve new usernames at once again.
 
+### Supporters and the New Server Fund
+
+Supporter ranks come from what an account has given in all (`src/shared/support.ts`): Sparkler from $3, Lantern
+from $5, Beacon from $10, kept for good. Festival Star is $5 a month (30 days for each payment, stacked) and shows
+above every other rank while it lasts; those payments count toward the permanent rank too. Ranks are for show only:
+a badge on the name tag and in chat, glow colours, fireworks (`/fw`, a wait between launches that shortens with rank),
+a join message and a place on the Wall of Thanks. They never give Wobux, credits, luck or anything that turns into
+them, because the casino swaps Wobux for credits and selling those would be gambling for money.
+
+D1 holds it (`src/server/support.ts`): `supporters` (each account's total, Star end, gifts, glow, join message),
+`support_log` (every payment, one row each; `ref` is unique, for a payment provider's id later) and `fund` (the
+goal and what's been raised since it last started). Ko-fi isn't connected yet, so an admin records each payment in the
+panel's Supporters tab (`sup` with `k: add | undo | goal | list`). Recording one updates the fund and the account in
+one batch, gives the player their tag at once (`psup` to everyone), sends them a thank-you (`sup.thx`), tells the town
+(`supev`, never with an amount) and moves the fund (`fund`, with `ms` when it passes 25, 50, 75 or 100%). A gift
+counts for the person it's for; the giver's name shows unless they chose to be a kind stranger. A username still
+waiting for review is never shown. The Supporters screen reads the wall over HTTP (`/api/support`). In town the fund
+has a banner by the spawn pad (`src/client/town/fundBanner.ts`).
+
 ### Daily challenges
 
 Players earn Wobux from three challenges a day (`src/shared/challenges.ts` has the rules, the same set for

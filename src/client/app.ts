@@ -79,7 +79,7 @@ export function createApp(canvas: HTMLCanvasElement, opts: { touchRoot?: HTMLEle
     { const av = avatar(), ok = stripUnowned(av, owned()); if (ok !== av) { setProfileAvatar(ok, true); town.setAvatar(ok); } }
 
     // what I say goes in the chat log (other players' lines come from the server)
-    town.events.on('chat', (m) => pushChat({ from: m.me ? net.id : null, name: m.me ? sessionStore.getState().me.name : m.name, text: m.text, kind: 'chat' }));
+    town.events.on('chat', (m) => { const sup = m.me ? net.you?.sup : undefined; pushChat({ from: m.me ? net.id : null, name: m.me ? sessionStore.getState().me.name : m.name, text: m.text, kind: 'chat', ...(sup ? { sup } : {}) }); });
     town.events.on('system', (text) => systemLine(text));
 
     // the server decides names: guests are Wobbler####, accounts use their username, bad names are swapped.

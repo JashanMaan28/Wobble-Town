@@ -178,6 +178,14 @@ import i_fireSimple from '@phosphor-icons/core/fill/fire-simple-fill.svg?raw';
 import i_seal from '@phosphor-icons/core/fill/seal-check-fill.svg?raw';
 import i_idCard from '@phosphor-icons/core/fill/identification-card-fill.svg?raw';
 import i_zzz from '@phosphor-icons/core/fill/moon-stars-fill.svg?raw';
+import i_gift from '@phosphor-icons/core/fill/gift-fill.svg?raw';
+import i_handHeart from '@phosphor-icons/core/fill/hand-heart-fill.svg?raw';
+import i_confetti from '@phosphor-icons/core/fill/confetti-fill.svg?raw';
+import i_starFour from '@phosphor-icons/core/fill/star-four-fill.svg?raw';
+import i_server from '@phosphor-icons/core/fill/hard-drives-fill.svg?raw';
+import i_calendar from '@phosphor-icons/core/fill/calendar-star-fill.svg?raw';
+import i_shootingStar from '@phosphor-icons/core/fill/shooting-star-fill.svg?raw';
+import i_coffee from '@phosphor-icons/core/fill/coffee-fill.svg?raw';
 
 /** the raw SVG text of each icon, by our name for it */
 export const ICONS = {
@@ -348,6 +356,14 @@ export const ICONS = {
     seal: i_seal,
     idCard: i_idCard,
     zzz: i_zzz,
+    gift: i_gift,
+    handHeart: i_handHeart,
+    confetti: i_confetti,
+    starFour: i_starFour,
+    server: i_server,
+    calendar: i_calendar,
+    shootingStar: i_shootingStar,
+    coffee: i_coffee,
 } as const;
 
 export type IconName = keyof typeof ICONS;

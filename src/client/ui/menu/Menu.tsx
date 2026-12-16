@@ -15,9 +15,10 @@ import { Leaderboards } from './Leaderboards';
 import { Help } from './Help';
 import { Community } from '../community/Community';
 import { DailyScreen } from './Daily';
+import { SupportScreen } from '../support/Supporters';
 
 const BODY: Record<Tab, () => ReactNode> = {
-    people: People, friends: Friends, games: GamesScreen, avatar: AvatarEditor, settings: SettingsScreen, account: AccountScreen, lb: Leaderboards, help: Help, community: Community, daily: DailyScreen,
+    people: People, friends: Friends, games: GamesScreen, avatar: AvatarEditor, settings: SettingsScreen, account: AccountScreen, lb: Leaderboards, help: Help, community: Community, daily: DailyScreen, support: SupportScreen,
 };
 
 export function Menu() {

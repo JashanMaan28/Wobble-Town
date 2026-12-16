@@ -30,6 +30,15 @@ line (`src/client/ui/rng/quips.ts`). `/auras.html` (dev server only) shows every
 `?ids=zeropoint,halcyon`, `&day=1`, `&view=back`. Preview the collection and weather requirements in the shrine's
 Drops tab, or open `/lineup.html?cat=back&rng=1&view=back` on the dev server. Model briefs are in `ideas.md`.
 
+## Supporters
+
+Players can back the game for supporter ranks: Sparkler ($3), Lantern ($5), Beacon ($10), all kept for good, or Festival Star
+($5 a month). Everything goes toward the New Server Fund, whose goal ($100) shows on a banner by the spawn pad and in the
+Supporters screen (pause menu, or `/support` in chat). The perks are for show only: a name-tag badge, glow colours,
+fireworks (`/fw`), a join message and the Wall of Thanks. They never give Wobux, credits or luck. Ko-fi isn't connected
+yet: set `KOFI_URL` in `src/shared/support.ts` when the page exists, and record each payment in the admin panel's
+Supporters tab (a gift goes to the username in the Ko-fi message).
+
 ## Run it
 
 You need Node.js 20 or newer.

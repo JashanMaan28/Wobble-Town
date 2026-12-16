@@ -18,6 +18,7 @@ import { PREMIUM_SCHEMA, buyPremium, eventViews, hatchesGot, waitingHatches } fr
 import { REWARDS_SCHEMA, claimReward, rewardState } from './rewards';
 import { VISIT_SCHEMA } from './visits';
 import { RNG_SCHEMA } from './rng';
+import { SUPPORT_SCHEMA, supportView } from './support';
 import { STATCAP_SCHEMA, budgetOf, takeBudget } from './statcaps';
 import { LOCK_SCHEMA, NAME_SCHEMA, NAME_SHOWN, nameAdd, nameReserved, reviewOn } from './names';
 import { NAME_MSG } from '../shared/rules';
@@ -81,6 +82,8 @@ const SCHEMA = [
     ...LOCK_SCHEMA,
     // Wobble RNG: each account's auras, potions and charms (rng.ts)
     ...RNG_SCHEMA,
+    // supporter ranks and the New Server Fund: support.ts
+    ...SUPPORT_SCHEMA,
 ];
 let schemaReady: Promise<void> | null = null;
 export function ensureSchema(db: D1Database): Promise<void> {
@@ -440,6 +443,10 @@ export async function handleApi(req: Request, env: Env, name: string, an: Analyt
         }
         // ---------- the casino (casino.ts) ----------
         case 'casinoboard': return ok('casinoboard', { b: await casinoBoard(db) });
+        case 'support': {   // the Supporters screen: the fund, the Wall of Thanks and (with a token) my own support
+            const a = b.tok ? await auth() : null;
+            return ok('support', { v: await supportView(db, a ? a.lu : null, Date.now()) });
+        }
         case 'cz': case 'czx': case 'czslot': case 'czplinko': case 'czmines': case 'czsit': case 'czstand': {
             const a = await auth(); if (!a) return err('Make an account to play at the casino');
             if (casinoBusy(a.lu)) return err('Slow down a little');

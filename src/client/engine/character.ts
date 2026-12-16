@@ -10,7 +10,7 @@ import { animateAvatar, STRIDE_RATE, type AnimState, type Emote } from './avatar
 import { poseHeld } from './avatar/held';
 import { buildAvatar, disposeAvatar, type AvatarMesh } from './avatar/build';
 import { TALL_HATS, type AvatarConfig } from './avatar/items';
-import { bubbleSprite, disposeSprite, nameTag } from './sprites';
+import { bubbleSprite, disposeSprite, nameTag, type TagBadge } from './sprites';
 import type { Solid, World } from './world';
 
 /** something to sit on */
@@ -33,6 +33,8 @@ export interface CharacterOptions {
     /** the name over the head (default: the avatar's name; '' = no tag) */
     name?: string;
     tagColor?: string;
+    /** a supporter's rank pill in front of the name */
+    badge?: TagBadge;
     hooks?: CharacterHooks;
     /** where to come back after falling apart (default: where it was made) */
     spawn?: (ch: Character, out: THREE.Vector3) => void;
@@ -54,6 +56,7 @@ export class Character {
     bubbleT = 0;
     name: string;
     tagColor: string;
+    badge: TagBadge | undefined;
     hooks: CharacterHooks;
     spawnFn: ((ch: Character, out: THREE.Vector3) => void) | null;
 
@@ -94,6 +97,7 @@ export class Character {
         this.cfg = o.avatar;
         this.name = o.name ?? o.avatar.name;
         this.tagColor = o.tagColor ?? '#ffffff';
+        this.badge = o.badge;
         this.hooks = o.hooks ?? {};
         this.spawnFn = o.spawn ?? null;
         this.ownMaterials = !!o.ownMaterials;
@@ -139,13 +143,13 @@ export class Character {
     private makeTag(): void {
         if (this.tag) { disposeSprite(this.tag); this.tag = null; }
         if (!this.name) return;
-        this.tag = nameTag(this.name, this.tagColor);
+        this.tag = nameTag(this.name, this.tagColor, this.badge);
         this.tagY = 7.2 + (TALL_HATS.includes(this.cfg.hat) ? 0.9 : 0);
         this.tag.position.y = this.tagY;
         this.av.root.add(this.tag);
     }
 
-    setTag(name: string, color = this.tagColor): void { this.name = name; this.tagColor = color; this.makeTag(); }
+    setTag(name: string, color = this.tagColor, badge: TagBadge | undefined = this.badge): void { this.name = name; this.tagColor = color; this.badge = badge; this.makeTag(); }
 
     /** a speech bubble over the head for 7 seconds */
     say(text: string, secs = 7): void {
