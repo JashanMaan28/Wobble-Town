@@ -12,6 +12,7 @@ import type { NetClient, Off } from '../../net/types';
 import type { Json, PlayerId, PublicPlayer } from '../../../shared/protocol';
 import { sessionStore, systemLine } from '../../state/session';
 import { toast } from '../../state/hud';
+import { track } from '../../analytics';
 
 export const FRIENDS_KEY = 'wobbleTown.friends.v1';
 export const BLOCKED_KEY = 'wobbleTown.blocked.v1';
@@ -80,6 +81,7 @@ export function friendRequest(id: PlayerId): void {
     if (s.reqIn[id]) { acceptFriend(id); return; }
     socialStore.setState({ sent: [...s.sent.filter((u) => u !== low(p.user)), low(p.user)] });
     net.dm(id, { k: 'freq', ...me() });
+    track('friend_request_sent', { friends: s.friends.length });
     toast(`Friend request sent to ${p.name}`);
 }
 
@@ -90,6 +92,7 @@ export function acceptFriend(id: PlayerId): void {
     socialStore.setState({ reqIn });
     addFriend(q.user, q.name);
     net?.dm(id, { k: 'facc', ...me() });
+    track('friend_added', { friends: socialStore.getState().friends.length });
     systemLine(`You and ${q.name} are now friends`);
 }
 
@@ -99,6 +102,7 @@ export function declineFriend(id: PlayerId): void {
     const reqIn = { ...s.reqIn }; delete reqIn[id];
     socialStore.setState({ reqIn });
     net?.dm(id, { k: 'fdec', user: me().user });
+    track('friend_request_declined');
 }
 
 export function removeFriend(user: string): void {
@@ -108,6 +112,7 @@ export function removeFriend(user: string): void {
     socialStore.setState({ sent: s.sent.filter((u) => u !== low(user)) });
     const p = net ? [...net.players.values()].find((x) => low(x.user) === low(user)) : undefined;
     if (p && net) net.dm(p.id, { k: 'frem', user: me().user });
+    track('friend_removed', { friends: s.friends.length - 1 });
     toast(`Removed ${f.name} from your friends`);
 }
 
@@ -117,6 +122,7 @@ export function toggleBlock(p: PublicPlayer): void {
     const blocked = on ? [...s.blocked, u] : s.blocked.filter((x) => x !== u);
     socialStore.setState({ blocked });
     net?.accounts.saveKey(BLOCKED_KEY, JSON.stringify(blocked));
+    track(on ? 'player_blocked' : 'player_unblocked', { guest: p.guest });
     toast(on ? `Blocked ${p.name} · you won't see their chat or invites` : `Unblocked ${p.name}`);
 }
 

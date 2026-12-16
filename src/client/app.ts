@@ -18,6 +18,7 @@ import { bindServer } from './state/server';
 import { bindRng } from './state/rng';
 import { addCasino } from './town/casino';
 import { stripUnowned } from '../shared/shop';
+import { avatarDiff, track } from './analytics';
 
 export interface App {
     engine: Engine;
@@ -113,6 +114,7 @@ export function createApp(canvas: HTMLCanvasElement, opts: { touchRoot?: HTMLEle
         engine, town, net, games,
         setAvatar(cfg0) {
             const cfg = stripUnowned(cfg0, owned());
+            track('avatar_changed', avatarDiff(avatar() as unknown as Record<string, unknown>, cfg as unknown as Record<string, unknown>));
             wear(cfg, true);
             net.accounts.saveKey(AVATAR_KEY, JSON.stringify(cfg));
             if (net.status === 'on') net.setAvatar(cfg);

@@ -15,5 +15,6 @@ export default defineConfig({
         ...(process.env.WT_E2E ? { config: { vars: { NAME_REVIEW: 'off' } } } : {}),
     })],
     server: process.env.WT_E2E ? { hmr: false } : {},
-    build: { target: 'es2022', chunkSizeWarningLimit: 900 },
+    // hidden source maps: for PostHog's error tracking (deploy.yml uploads them), never served (public/.assetsignore)
+    build: { target: 'es2022', chunkSizeWarningLimit: 900, sourcemap: 'hidden' },
 });

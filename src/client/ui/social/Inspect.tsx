@@ -6,6 +6,7 @@ import { useEffect, useMemo } from 'react';
 import { useStore } from 'zustand';
 import { sessionStore } from '../../state/session';
 import { toast } from '../../state/hud';
+import { track } from '../../analytics';
 import { fixAvatar, NICE, type AvatarConfig } from '../../engine';
 import { useApp } from '../app';
 import { Preview } from '../common/Preview';
@@ -41,6 +42,7 @@ export function Inspect() {
         const mine = { ...fixAvatar(JSON.parse(avKey)), name: me.name, user: me.user };
         app.setAvatar(mine);
         app.engine.sound.pop();
+        track('outfit_copied');
         toast('Outfit copied!');
         close();
     };

@@ -102,6 +102,10 @@ export interface RngWorld {
     keepGuest(id: PlayerId): void;
     /** every connection online on this account (or the one guest connection); absent: just who.id */
     connsOf?(who: RngWho): PlayerId[];
+    /** for the analytics (analytics.ts): something this player did. Absent: nothing is captured. */
+    track?(who: RngWho, event: string, props: Record<string, unknown>): void;
+    /** for the analytics: this player rolled n times (counted, and sent when they leave) */
+    rolled?(who: RngWho, n: number): void;
 }
 
 /** what an admin's 'rng' action asks for (World's adminAct passes the message on) */
@@ -523,6 +527,14 @@ export class RngServer {
             cheat.rig = '';
             if (cheat.luck === 1 && !cheat.fast && !cheat.loud) this.cheats.delete(who.id);
         }
+        // the analytics: every roll counts, but only the notable ones are events of their own
+        this.w.rolled?.(who, out.length);
+        for (const r of out) {
+            const A = AURA.get(r.a)!;
+            if (r.drop) this.w.track?.(who, 'rng_cosmetic_dropped', { item: r.drop, aura: r.a, biome: b.id, cheat: !!cheat });
+            if (!r.first && tierRank(A.tier) < tierRank(ANNOUNCE_TIER)) continue;
+            this.w.track?.(who, 'rng_aura_rolled', { aura: r.a, tier: A.tier, odds: A.n, luck: Math.round(r.luck * 100) / 100, first: !!r.first, roll: r.k, biome: b.id, star: !!r.star, cheat: !!cheat });
+        }
         // cheated rolls stay off the town's feed, unless the admin wants them heard
         if (!who.hid && (!cheat || cheat.loud)) for (const r of out) {
             if (tierRank(AURA.get(r.a)!.tier) < tierRank(ANNOUNCE_TIER) && !r.drop) continue;
@@ -544,6 +556,7 @@ export class RngServer {
         if (this.eqAt.size > 1000) for (const [k, t] of this.eqAt) if (now - t > EQ_MS) this.eqAt.delete(k);
         if (e) this.touch(e, who.lu, false); else this.w.keepGuest(who.id);
         this.w.wear(who, s.eq);
+        this.w.track?.(who, 'rng_aura_equipped', { aura: s.eq, tier: s.eq ? AURA.get(s.eq)?.tier : null });
         this.w.send(who.id, { t: 'rng', v: this.view(who, s, b, now) });
     }
 
@@ -557,6 +570,7 @@ export class RngServer {
         if (full()) { this.w.send(who.id, { t: 'rng', e: `You can keep ${MAX_POTIONS} of a potion at most` }); return; }
         const paid = await this.save(who.lu, e!, { id, n, price: POTIONS[id].price * n });
         if (!paid) { this.w.send(who.id, { t: 'rng', e: full() ? `You can keep ${MAX_POTIONS} of a potion at most` : 'Not enough Wobux' }); return; }
+        this.w.track?.(who, 'rng_potion_bought', { potion: id, n, price: POTIONS[id].price * n });
         this.w.send(who.id, { t: 'rng', v: this.view(who, e!.s, b, Date.now()), w: await wobuxOf(this.w.db, who.lu) });
     }
 
@@ -565,6 +579,7 @@ export class RngServer {
         const [{ s, e }, b] = await Promise.all([this.stateOf(who, now), this.biomeNow(now)]);
         const err = drink(s, idIn, now);
         if (err) { this.w.send(who.id, { t: 'rng', e: err }); return; }
+        this.w.track?.(who, 'rng_potion_drunk', { potion: idIn });
         if (e) this.touch(e, who.lu, true); else this.w.keepGuest(who.id);
         this.w.send(who.id, { t: 'rng', v: this.view(who, s, b, now) });
     }
@@ -573,6 +588,7 @@ export class RngServer {
         const [{ s, e }, b] = await Promise.all([this.stateOf(who, now), this.biomeNow(now)]);
         const err = craft(s, typeof idIn === 'string' ? idIn : '');
         if (err) { this.w.send(who.id, { t: 'rng', e: err }); return; }
+        this.w.track?.(who, 'rng_charm_crafted', { charm: String(idIn) });
         if (e) this.touch(e, who.lu, true); else this.w.keepGuest(who.id);
         this.w.send(who.id, { t: 'rng', v: this.view(who, s, b, now) });
     }
