@@ -336,8 +336,14 @@ export class World extends DurableObject<Env> {
                 const now = Date.now(), secs = Math.min(MAX_SESSION_SECS, Math.max(0, now - p.at) / 1000);
                 this.daily.leave(now, secs); this.touchDaily(now);
                 if (p.vk) void visitEnd(this.env.DB, p.vk, now, secs).catch((e: unknown) => console.warn('visit end failed', e));
-                const places: Record<string, number> = {};
-                for (const [k, v] of Object.entries(p.tp ?? {})) places['secs_' + k.replace(':', '_')] = Math.round(v);
+                // seconds in each place (secs_town, secs_play_kart...), plus totals across every game so a chart can add them up
+                const places: Record<string, number> = { secs_playing: 0, secs_lobby: 0, secs_watching: 0 };
+                for (const [k, v] of Object.entries(p.tp ?? {})) {
+                    places['secs_' + k.replace(':', '_')] = Math.round(v);
+                    const total = k.startsWith('play:') ? 'secs_playing' : k.startsWith('lobby:') ? 'secs_lobby' : k.startsWith('watch:') ? 'secs_watching' : '';
+                    if (total) places[total] += v;
+                }
+                places.secs_playing = Math.round(places.secs_playing); places.secs_lobby = Math.round(places.secs_lobby); places.secs_watching = Math.round(places.secs_watching);
                 this.capture(p, 'session_ended', { seconds: Math.round(secs), chats: p.chatN ?? 0, rolls: p.rollN ?? 0, emotes: p.emoteN ?? 0, kicked: code !== 1000, ...places });
             }
             this.leaveRoom(p.id);
