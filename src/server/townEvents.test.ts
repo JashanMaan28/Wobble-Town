@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { Client, account, api, approveName, freshWorld, sleep } from './testkit';
 import { encodeMove } from '../shared/townMove';
 import { countdownText, eventClock, rainCoins } from '../shared/townEvents';
+import { JOB_SPOTS } from '../shared/jobs';
+
+/** open ground somewhere in town, where shared/jobs.ts townSpot drops coins: a plaza path, the ring road's sidewalk, or by a landmark */
+function onTownGround(x: number, z: number): boolean {
+    const dx = x - 28, dz = z - 130, d = Math.hypot(dx, dz);
+    return (d >= 33 && d <= 77 && Math.min(Math.abs(dx), Math.abs(dz)) <= 2.6) || (d >= 109.4 && d <= 114.6)
+        || JOB_SPOTS.courier.some((s) => Math.hypot(x - s.x, z - s.z) <= s.r + 0.1);
+}
 
 /** an admin connection in a world (the password) */
 async function admin(world: string): Promise<Client> {
@@ -102,7 +110,7 @@ describe('Wobux for everyone', () => {
         expect((await act(adm, 'payall', { n: 0 })).note).toMatch(/Pay 1 to/);
     });
 
-    it('a Wobux rain drops coins near players; walking into one pays it, once, and never to a guest or from far away', async () => {
+    it('a Wobux rain drops coins near players and all over town; walking into one pays it, once, and never to a guest or from far away', async () => {
         const world = freshWorld();
         const adm = await admin(world);
         const a = await account();
@@ -117,7 +125,8 @@ describe('Wobux for everyone', () => {
             expect((await me.next('rain')).r).toMatchObject({ total: 20 });
             const c = (await me.next('coin')).c[0]!;
             expect(c.v).toBe(1);
-            expect(Math.hypot(c.x, c.z)).toBeLessThanOrEqual(17.5);
+            // around one of us (both stand at 0, 0), or on open ground anywhere in town
+            expect(Math.hypot(c.x, c.z) <= 17.5 || onTownGround(c.x, c.z), `${c.x}, ${c.z}`).toBe(true);
             await sleep(350);
             // too far away: nothing
             standAt(me, c.x + 50, c.z);
