@@ -44,9 +44,10 @@ describe('wobble gum pace', () => {
     it('pets matter, but no pet makes the game trivial', () => {
         for (const r of runs) {
             expect(r.coinMult).toBeGreaterThan(5);
-            // (a lucky secret can take it past a few hundred)
-            expect(r.coinMult).toBeLessThan(1000);
-            expect(r.puffMult).toBeLessThan(r.coinMult);
+            // (a lucky secret can take it past a few hundred, and levels and enchants are on top of that)
+            expect(r.coinMult).toBeLessThan(2000);
+            // (a Big Lungs enchant can put the puff a little ahead)
+            expect(r.puffMult).toBeLessThan(r.coinMult * 1.5);
         }
     });
 
@@ -55,8 +56,9 @@ describe('wobble gum pace', () => {
         [7, 99, 2024].forEach((seed, i) => {
             const lucky = simulate({ hours: 40, seed, variantBoost: 5 }), base = runs[i]!;
             expect(lucky.w2Top).toBeGreaterThan(base.w2Top * 0.7);
-            expect(lucky.w2Top).toBeLessThanOrEqual(base.w2Top * 1.02);
-            expect(lucky.coinMult).toBeLessThan(1000);
+            // (it can even be a little slower: a lucky new pet starts again at level 0, and its enchant is still to roll)
+            expect(lucky.w2Top).toBeLessThan(base.w2Top * 1.4);
+            expect(lucky.coinMult).toBeLessThan(2000);
         });
     });
 
@@ -64,5 +66,58 @@ describe('wobble gum pace', () => {
         const base = runs[0]!, rich = simulate({ hours: 40, seed: 7, luck: true, perOpen: 10, hatchSecs: 1.5 });
         expect(rich.w2Top).toBeLessThan(base.w2Top * 1.05);
         expect(rich.w2Top).toBeGreaterThan(base.w2Top * 0.5);
+    });
+
+    // World 3: fifteen more islands, and the long one
+    const long = [7, 99, 2024].map((seed) => simulate({ hours: 160, seed }));
+
+    it('World 3 opens after a few more rebirths at the top of World 2', () => {
+        for (const r of long) {
+            expect(r.w3In).toBeGreaterThan(r.w2Top);
+            expect(r.w3In - r.w2Top).toBeGreaterThan(1);
+            expect(r.w3In).toBeLessThan(30);
+        }
+    });
+
+    it('World 3 takes days of play, far longer than World 2, but it can be done', () => {
+        for (const r of long) {
+            expect(r.w3Top - r.w3In).toBeGreaterThan(5 * (r.w2Top - r.w2In));
+            expect(r.w3Top - r.w3In).toBeGreaterThan(50);
+            expect(r.w3Top).toBeLessThan(150);
+        }
+    });
+
+    it('pets level up as they go, and reach the top levels only near the end', () => {
+        for (const [i, r] of runs.entries()) {
+            // after 40 hours they are well along, not done
+            expect(Math.max(...r.levels)).toBeGreaterThan(20);
+            expect(Math.max(...r.levels)).toBeLessThan(80);
+            expect(Math.max(...long[i]!.levels)).toBeGreaterThan(Math.max(...r.levels));
+        }
+    });
+
+    it('gems come steadily, and go on enchants', () => {
+        for (const r of runs) {
+            expect(r.gems).toBeGreaterThan(1000);
+            expect(r.enchants).toBeGreaterThan(5);
+        }
+    });
+
+    it('levels and enchants are worth having, without making the old worlds a sprint', () => {
+        [7, 99, 2024].forEach((seed, i) => {
+            const old = simulate({ hours: 40, seed, noLevels: true }), now = runs[i]!;
+            expect(now.w2Top).toBeLessThan(old.w2Top);
+            // the old worlds keep about the pace they had before there were levels and gems
+            expect(now.w1Top).toBeGreaterThan(2.5);
+            expect(now.w2Top - now.w2In).toBeGreaterThan(5);
+        });
+    });
+
+    it('a player far luckier than anyone can be still has a long World 3', () => {
+        [7, 99, 2024].forEach((seed, i) => {
+            const lucky = simulate({ hours: 160, seed, variantBoost: 5 }), base = long[i]!;
+            expect(lucky.w3Top - lucky.w3In).toBeGreaterThan(30);
+            expect(lucky.w3Top).toBeLessThan(base.w3Top * 1.4);
+        });
     });
 });

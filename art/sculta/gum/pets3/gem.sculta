@@ -1,0 +1,16 @@
+# Gem (World 3 pickup): a small faceted violet-pink gem, a brilliant cut stood up (flat table on top, point below),
+# glowing, with a lighter crown, light star facets and a bright table. The game spins it about the vertical axis and bobs it.
+# Z up. Origin at its middle, Z from -0.7 to 0.7 (1.4 studs tall, 1.16 across).
+units("m")
+# pavilion: the long point below the girdle, in two tiers turned half a facet apart, and the girdle band
+gem__body = cone(0.36,0.58,0.3,segs=8) | align_z0(0.04) | add(cone(0.0,0.36,0.74,segs=8) | align_z0(-0.7) | rot(0,0,22.5) | move(0,0,0.0))
+  | add(cyl(0.585,0.06,segs=8) | align_z0(0.34))
+  | flat() | mat("gemviolet", color=(0.75,0.29,0.86), metallic=0.2, roughness=0.12, emissive=(0.5,0.12,0.62))
+# crown: a low wide tier up to the table
+gem__crown = cone(0.58,0.34,0.3,segs=8) | align_z0(0.4)
+  | flat() | mat("gempink", color=(0.9,0.6,0.97), metallic=0.2, roughness=0.1, emissive=(0.72,0.36,0.82))
+# the table, and a lighter star facet on every other face of the crown
+_kite = extrude2d([(0,-0.09),(0.075,0),(0,0.12),(-0.075,0)], -0.012, 0.012)
+gem__shine = cyl(0.34,0.02,segs=8) | align_z0(0.69)
+  | add([_kite | rot(0,0,90) | rot(0,51,0) | move(0.44,0,0.55) | rot(0,0,45+90*k) for k in range(4)])
+  | flat() | mat("gemshine", color=(1,0.92,1), emissive=(1,0.82,1), roughness=0.1)

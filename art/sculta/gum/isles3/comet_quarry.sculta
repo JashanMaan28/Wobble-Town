@@ -1,0 +1,181 @@
+# Comet Quarry (World 3, island 11, egg island): a grey rocky quarry where a comet came down. A stepped square pit in
+# the middle (the ring step at Z -2.5, the bottom at Z -5, cut-stone walls, ladders, glowing ore on the steps), rail
+# tracks with mine carts full of glowing orange meteorite chunks, a tipped cart, a tower crane swinging a meteorite over
+# the pit, glowing meteorites half-buried in craters, cut-stone stacks and rubble. Underneath: grey rock shot through
+# with glowing orange veins. Also the platform: a cracked meteor rock with a molten core that crumbles.
+# Frame: pad point (u, v) is Sculta (u, -v); lawn top at Z = 0.
+units("m")
+P0 = [(27,0),(23.1,-9.57),(18.74,-18.74),(9.18,-22.17),(0,-27),(-9.76,-23.56),(-18.38,-18.38),(-22.64,-9.38),(-27,0),(-23.1,9.57),(-18.74,18.74),(-9.18,22.17),(0,27),(9.76,23.56),(18.38,18.38),(22.64,9.38)]
+H0 = [(-7,7),(7,7),(7,-7),(-7,-7)]
+P1 = [(-7,7),(7,7),(7,-7),(-7,-7)]
+H1 = [(-3.5,3.5),(3.5,3.5),(3.5,-3.5),(-3.5,-3.5)]
+P2 = [(-3.5,3.5),(3.5,3.5),(3.5,-3.5),(-3.5,-3.5)]
+RIM = [(-8.4,8.4),(8.4,8.4),(8.4,-8.4),(-8.4,-8.4)]
+CL = [(26.19,0.00),(22.41,-9.28),(18.18,-18.18),(8.90,-21.50),(0.00,-26.19),(-9.47,-22.85),(-17.83,-17.83),(-21.96,-9.10),(-26.19,0.00),(-22.41,9.28),(-18.18,18.18),(-8.90,21.50),(0.00,26.19),(9.47,22.85),(17.83,17.83),(21.96,9.10)]
+def d2r(a) = a*pi/180
+def pol(a, r) = (r*cos(d2r(a)), r*sin(d2r(a)))
+
+# ---- the quarry floor (gravel), a cut-stone border round the pit, banded grey cliffs ----
+comet_quarry__top = extrude2d(P0, -0.6, 0, holes=[RIM]) | vcolor(low=(0.86,0.86,0.88), high=(1,1,1), axis=z) | mat("gravel", color=(0.68,0.7,0.73), roughness=1)
+comet_quarry__pitrim = extrude2d(RIM, -0.6, 0, holes=[H0]) | mat("cutstone", color=(0.8,0.79,0.76), roughness=0.9)
+comet_quarry__bandA = [extrude2d(P0, -2.2, -0.6, holes=[H0]), extrude2d(P0, -4.6, -3.4, holes=[H0]), extrude2d(P0, -7, -5.8, holes=[H0])] | mat("quarryrock", color=(0.53,0.56,0.59), roughness=0.95)
+comet_quarry__bandB = [extrude2d(P0, -3.4, -2.2, holes=[H0]), extrude2d(P0, -5.8, -4.6, holes=[H0])] | mat("quarrypale", color=(0.68,0.7,0.73), roughness=0.95)
+# the pit: the ring step (pad at -2.5, its walls down to the bottom), the bottom (pad at -5)
+comet_quarry__step = extrude2d(P1, -2.62, -2.5, holes=[H1]) | mat("cutstone", color=(0.8,0.79,0.76), roughness=0.9)
+comet_quarry__stepwall = extrude2d(P1, -7, -2.62, holes=[H1]) | vcolor(low=(0.7,0.7,0.72), high=(1,1,1), axis=z) | mat("quarryrock", color=(0.53,0.56,0.59), roughness=0.95)
+comet_quarry__pitfloor = extrude2d(P2, -7, -5) | vcolor(low=(0.8,0.8,0.8), high=(1,1,1), axis=z) | mat("pitfloor", color=(0.36,0.37,0.4), roughness=1)
+# cut-block seams on the pit walls (flush, a hair proud)
+_sx = [box(14.1, 0.08, 0.1) | move(0, 7*s, -1.3) for s in range(-1, 2, 2)] | add([box(0.08, 14.1, 0.1) | move(7*s, 0, -1.3) for s in range(-1, 2, 2)])
+_sv = [box(0.1, 0.08, 1.9) | move(-5+3.4*k, 6.97, -1.55) for k in range(4)] | add([box(0.1, 0.08, 1.9) | move(-4.2+3.4*k, -6.97, -1.55) for k in range(4)]) | add([box(0.08, 0.1, 1.9) | move(6.97, -4.6+3.4*k, -1.55) for k in range(4)]) | add([box(0.08, 0.1, 1.9) | move(-6.97, -3.4+3.4*k, -1.55) for k in range(3)])
+_si = [box(7.1, 0.08, 0.1) | move(0, 3.5*s, -3.8) for s in range(-1, 2, 2)] | add([box(0.08, 7.1, 0.1) | move(3.5*s, 0, -3.8) for s in range(-1, 2, 2)])
+comet_quarry__seams = union([_sx, _sv, _si]) | mat("seam", color=(0.33,0.34,0.37), roughness=1)
+
+# ---- underneath: grey rock layers stepping in to a point, glowing orange veins through it ----
+def layer(k, s, z1) = extrude2d([(26*s*(0.82+0.18*rand(i+16*k,3))*cos(d2r(i*22.5+7*k)), 26*s*(0.82+0.18*rand(i+16*k,3))*sin(d2r(i*22.5+7*k))) for i in range(16)], z1-2.9, z1)
+_ly = [layer(0, 0.98, -6.8), layer(1, 0.84, -9.3), layer(2, 0.7, -11.8), layer(3, 0.58, -14.3), layer(4, 0.46, -16.8), layer(5, 0.35, -19.3), layer(6, 0.25, -21.8), layer(7, 0.16, -24.3)]
+_sp = [cone(0.2, 2.4, 6, segs=7) | align_z0(-32) | move(0.6, -0.5, 0), cone(0.2, 1.6, 4.5, segs=6) | align_z0(-29) | move(-2.6, 1.4, 0), cone(0.2, 1.3, 3.5, segs=6) | align_z0(-27) | move(2.2, 2.6, 0)]
+_hb = [box(3+2.4*rand(i,1), 2.6+2*rand(i,2), 2.6) | rot(15*rand(i,3), 20*rand(i,4), 90*rand(i,5)) | move((8+10*rand(i,6))*cos(i*1.7), (8+10*rand(i,6))*sin(i*1.7), -9-4*rand(i,7)) for i in range(10)]
+_ub = union(_ly) | add(_sp) | add(_hb) | remesh(0.7) | decimate(0.2) | intersect(extrude2d(CL, -45, -6.9))
+# tilted slabs: where they cut the rock it glows (veins)
+_veins = [box(70, 0.75, 70) | rot(0, 0, 25+47*i) | rot(28+22*rand(i,1), 0, 0) | rot(0, 0, 60*i+30*rand(i,2)) | move(5*rand(i,3)-2.5, 5*rand(i,4)-2.5, -12-6*rand(i,5)) for i in range(7)]
+comet_quarry__under = _ub | cut(_veins) | flat() | vcolor(low=(0.7,0.7,0.72), high=(1,1,1), axis=z, ao=0.4) | mat("underrock", color=(0.44,0.46,0.5), roughness=0.95)
+comet_quarry__veins = _ub | intersect(_veins) | flat() | mat("veinglow", color=(1,0.5,0.12), emissive=(1,0.42,0.06), emissive_strength=2.2, roughness=0.5)
+# the veins break out on the cliff too
+_cv = [box(70, 0.4, 70) | rot(0, 0, 40*i) | rot(35+20*rand(i,7), 0, 0) | rot(0, 0, 73*i) | move(0, 0, -3.8) for i in range(4)]
+comet_quarry__cliffveins = extrude2d(P0, -6.9, -0.7) | scale(1.01, 1.01, 1) | cut(extrude2d(CL, -8, 0)) | intersect(_cv) | flat() | mat("veinglow", color=(1,0.5,0.12), emissive=(1,0.42,0.06), emissive_strength=2.2, roughness=0.5)
+
+# ---- glowing cracks in the gravel (flat) ----
+def crack(x, y, a, s) = tube([(x, y, 0), (x+1.4*s*cos(d2r(a)), y+1.4*s*sin(d2r(a)), 0), (x+2.2*s*cos(d2r(a+35)), y+2.2*s*sin(d2r(a+35)), 0), (x+3.6*s*cos(d2r(a+5)), y+3.6*s*sin(d2r(a+5)), 0), (x+4.6*s*cos(d2r(a+30)), y+4.6*s*sin(d2r(a+30)), 0)], r=0.14) | scale(1, 1, 0.3)
+comet_quarry__glowcracks = [crack(-21, 9.5, -60, 1.0), crack(6.5, -19.5, 120, 1.1), crack(20, 12, 200, 1.0), crack(-6, 19.5, -20, 1.0), crack(-9.5, -9.8, 200, 0.8), crack(-16, -8, 250, 0.9), crack(22, -9, 150, 0.9)] | mat("veinglow", color=(1,0.5,0.12), emissive=(1,0.42,0.06), emissive_strength=2.2, roughness=0.5)
+comet_quarry__cracks = [crack(-3, -11, 10, 1.2), crack(3, 11, 190, 1.2), crack(-14, 17, -10, 1.0), crack(14, -17, 170, 1.0), crack(-22, -2, 70, 0.9), crack(18, 8, -100, 0.8)] | mat("crack", color=(0.3,0.31,0.34), roughness=1)
+
+# ---- rail tracks (flat, below a step) on the two diagonals ----
+def track(a, r0, r1) = union([box(r1-r0, 0.16, 0.16) | move((r0+r1)/2, s*0.68, 0.2) for s in range(-1, 2, 2)]) | rot(0, 0, a)
+def ties(a, r0, n) = union([box(0.42, 2.1, 0.14) | move(r0+0.3+k*0.95, 0, 0.06) for k in range(n)]) | rot(0, 0, a)
+comet_quarry__rails = [track(45, 10.4, 25.6), track(225, 10.4, 25.6)] | mat("railsteel", color=(0.58,0.6,0.64), metallic=0.85, roughness=0.3)
+comet_quarry__ties = [ties(45, 10.4, 15), ties(225, 10.4, 15)] | flat() | mat("ties", color=(0.45,0.32,0.22), roughness=0.95)
+# buffer stops at the outer ends (short)
+def stopb(a) = union([box(0.5, 2.0, 0.7) | move(25.4, 0, 0.55), box(0.3, 0.3, 0.9) | move(25.4, 0.68, 0.45), box(0.3, 0.3, 0.9) | move(25.4, -0.68, 0.45)]) | rot(0, 0, a)
+comet_quarry__stops = [stopb(45), stopb(225)] | bevel(all, 0.05) | flat() | mat("craneyellow", color=(1,0.74,0.12), roughness=0.5)
+
+# ---- mine carts full of glowing meteorite chunks ----
+_bin = cone(1.25, 1.6, 1.2, segs=4) | rot(0, 0, 45) | scale(1, 0.68, 1) | align_z0(0.5) | cut(cone(1.05, 1.42, 1.2, segs=4) | rot(0, 0, 45) | scale(1, 0.66, 1) | align_z0(0.75))
+def cartbody(x, y, a) = _bin | add(box(2.3, 0.14, 0.18) | move(0, 0.75, 1.62)) | add(box(2.3, 0.14, 0.18) | move(0, -0.75, 1.62)) | rot(0, 0, a) | move(x, y, 0)
+def cartwheels(x, y, a) = union([cyl(0.36, 0.18, segs=14, axis="y") | move(0.72*(1-2*(k%2)), 0.68*(1-2*floor(k/2)), 0.42) for k in range(4)]) | add([cyl(0.08, 1.6, segs=6, axis="y") | move(0.72*i, 0, 0.42) for i in range(-1, 2, 2)]) | rot(0, 0, a) | move(x, y, 0)
+def chunks(x, y, a, k) = union([sphere(0.32+0.18*rand(j+9*k,1), segs=6, rings=4) | rot(40*rand(j+9*k,2), 30*rand(j+9*k,3), 0) | move(-0.75+0.5*(j%4)+0.15*rand(j+9*k,4), -0.3+0.6*floor(j/4)+0.1*rand(j+9*k,5), 1.55+0.25*rand(j+9*k,6)) for j in range(8)]) | rot(0, 0, a) | move(x, y, 0)
+CA_X = 14.2*cos(d2r(45))
+CA_Y = 14.2*sin(d2r(45))
+CB_X = 17.4*cos(d2r(45))
+CB_Y = 17.4*sin(d2r(45))
+CC_X = 15.4*cos(d2r(225))
+CC_Y = 15.4*sin(d2r(225))
+comet_quarry__carts = [cartbody(CA_X, CA_Y, 45), cartbody(CB_X, CB_Y, 45), cartbody(CC_X, CC_Y, 225)] | flat() | mat("cartiron", color=(0.36,0.33,0.33), metallic=0.6, roughness=0.5)
+comet_quarry__cartwheels = [cartwheels(CA_X, CA_Y, 45), cartwheels(CB_X, CB_Y, 45), cartwheels(CC_X, CC_Y, 225)] | mat("railsteel", color=(0.58,0.6,0.64), metallic=0.85, roughness=0.3)
+comet_quarry__chunks = [chunks(CA_X, CA_Y, 45, 1), chunks(CB_X, CB_Y, 45, 2), chunks(CC_X, CC_Y, 225, 3)] | flat() | mat("meteorglow", color=(1,0.55,0.15), emissive=(1,0.45,0.08), emissive_strength=2.4, roughness=0.4)
+# a tipped cart spilling its load
+TX = 19.5
+TY = -12
+comet_quarry__tipped = _bin | rot(0, 0, 0) | move(0, 0, -0.5) | rot(-100, 0, 0) | move(0, 0, 0.95) | rot(0, 0, 30) | move(TX, TY, 0) | flat() | mat("cartiron", color=(0.36,0.33,0.33), metallic=0.6, roughness=0.5)
+comet_quarry__spill = [sphere(0.3+0.25*rand(j,11), segs=6, rings=4) | rot(50*rand(j,12), 30*rand(j,13), 0) | move(TX-0.5*(1.1+2.2*rand(j,15))+0.8*rand(j,14)-0.4, TY+0.866*(1.1+2.2*rand(j,15))+0.8*rand(j,16)-0.4, 0.12) for j in range(9)] | flat() | mat("meteorglow", color=(1,0.55,0.15), emissive=(1,0.45,0.08), emissive_strength=2.4, roughness=0.4)
+
+# ---- the tower crane: lattice tower, cab, a truss jib out over the pit, a meteorite on the hook ----
+KX = -17.5
+KY = 15.5
+KA = atan2(-KY, -KX)*180/pi
+JL = sqrt(KX*KX + KY*KY)
+_posts = union([box(0.22, 0.22, 12.4) | move(0.85*(1-2*(k%2)), 0.85*(1-2*floor(k/2)), 6.6) for k in range(4)])
+_face = tube([(-0.85+1.7*(k%2), -0.85, 0.6+1.2*k) for k in range(11)], r=0.07)
+_tower = _posts | add(union([_face | rot(0, 0, 90*f) for f in range(4)]))
+_jib = union([tube([(1, 0.55*s, 12.9), (JL+1.2, 0.55*s, 12.9)], r=0.09) for s in range(-1, 2, 2)]) | add(tube([(1, 0, 13.9), (JL+1.2, 0, 13.9)], r=0.09)) | add(union([tube([(1+1.15*k, 0.55, 12.9), (1.575+1.15*k, 0, 13.9), (2.15+1.15*k, -0.55, 12.9)], r=0.06) for k in range(20)]))
+_cjib = union([tube([(-1, 0.55*s, 12.9), (-7, 0.55*s, 12.9)], r=0.1) for s in range(-1, 2, 2)]) | add(union([tube([(-1-1.2*k, 0.55, 12.9), (-1-1.2*k, -0.55, 12.9)], r=0.06) for k in range(6)]))
+_peak = union([tube([(0.85*(1-2*(k%2)), 0.85*(1-2*floor(k/2)), 13.2), (0, 0, 16.4)], r=0.09) for k in range(4)]) | add(tube([(0, 0, 16.4), (JL*0.55, 0, 13.95)], r=0.05)) | add(tube([(0, 0, 16.4), (-6.5, 0, 13.0)], r=0.05))
+comet_quarry__crane = _tower | add(_jib) | add(_cjib) | add(_peak) | rot(0, 0, KA) | move(KX, KY, 0) | mat("craneyellow", color=(1,0.74,0.12), roughness=0.5)
+comet_quarry__cranecab = box(2.2, 2.0, 1.8) | bevel(all, 0.12) | move(0.2, -1.4, 13.6) | add(box(2.2, 2.2, 0.5) | move(0, 0, 12.7)) | rot(0, 0, KA) | move(KX, KY, 0) | flat() | mat("cabwhite", color=(0.92,0.92,0.9), roughness=0.5)
+comet_quarry__cranewin = box(0.1, 1.6, 0.9) | move(1.31, -1.4, 13.8) | rot(0, 0, KA) | move(KX, KY, 0) | mat("glass", color=(0.35,0.55,0.7), metallic=0.3, roughness=0.15)
+comet_quarry__weights = box(2.2, 1.6, 1.4) | bevel(all, 0.1) | move(-6.2, 0, 12.4) | add(box(2.8, 2.8, 0.6) | bevel(vertical, 0.2) | move(0, 0, 0.25)) | rot(0, 0, KA) | move(KX, KY, 0) | flat() | mat("concrete", color=(0.62,0.62,0.6), roughness=0.95)
+comet_quarry__cable = cyl(0.05, 4.4, segs=6) | align_z0(8.6) | add(box(0.9, 0.5, 0.4) | move(0, 0, 12.7)) | add(torus(0.35, 0.09, segs=12, rings=4) | rot(90, 0, 0) | move(0, 0, 8.4)) | mat("railsteel", color=(0.58,0.6,0.64), metallic=0.85, roughness=0.3)
+comet_quarry__net = [tube([(0, 0, 8.4), (1.05*cos(d2r(90*k+45)), 1.05*sin(d2r(90*k+45)), 6.9), (0.6*cos(d2r(90*k+45)), 0.6*sin(d2r(90*k+45)), 5.4)], r=0.06) for k in range(4)] | mat("rope", color=(0.62,0.5,0.32), roughness=1)
+
+# ---- meteorites half-buried in little craters: crusted rock split over a molten core ----
+def mrock(x, y, s, k) = union([sphere(1, segs=10, rings=7) | scale(1.15, 1, 0.95), box(1.2, 1.0, 0.9) | rot(20, 15, 30+40*k) | move(0.45, 0.1, 0.25), box(1.0, 1.1, 0.9) | rot(-15, 25, -20+30*k) | move(-0.5, -0.2, 0.2)]) | cut([box(3, 0.16, 3) | rot(0, 0, 60*j+25*k) | rot(25*j-20, 0, 0) for j in range(3)]) | scale(s, s, s) | move(x, y, 0.05*s)
+def mcore(x, y, s) = sphere(0.86*s, segs=12, rings=8) | move(x, y, 0.05*s)
+def crater(x, y, r) = torus(r, 0.26*r, segs=20, rings=6) | scale(1, 1, 0.35) | move(x, y, 0)
+M1_X = -20.6
+M1_Y = 7.0
+M1_S = 1.6
+M2_X = 6.5
+M2_Y = -19.6
+M2_S = 1.4
+M3_X = 19.2
+M3_Y = 9.6
+M3_S = 1.3
+M4_X = -7.0
+M4_Y = 19.6
+M4_S = 1.2
+comet_quarry__meteors = [mrock(M1_X, M1_Y, M1_S, 1), mrock(M2_X, M2_Y, M2_S, 2), mrock(M3_X, M3_Y, M3_S, 3), mrock(M4_X, M4_Y, M4_S, 4)] | add(mrock(0, 0, 0.8, 6) | move(0, 0, 5.6)) | flat() | mat("meteorcrust", color=(0.24,0.21,0.21), roughness=0.85)
+comet_quarry__meteorcore = [mcore(M1_X, M1_Y, M1_S), mcore(M2_X, M2_Y, M2_S), mcore(M3_X, M3_Y, M3_S), mcore(M4_X, M4_Y, M4_S), mcore(0, 0, 0.8) | move(0, 0, 5.6)] | mat("meteorglow", color=(1,0.55,0.15), emissive=(1,0.45,0.08), emissive_strength=2.4, roughness=0.4)
+comet_quarry__pits = [crater(M1_X, M1_Y, 2.9), crater(M2_X, M2_Y, 2.6), crater(M3_X, M3_Y, 2.4), crater(M4_X, M4_Y, 2.2)] | smooth(40) | mat("craterrim", color=(0.5,0.52,0.55), roughness=1)
+# ore glowing on the ring step and the pit floor (short)
+def ore(x, y, z, s, k) = union([cone(0.45*s, 0.05, 1.0*s, segs=5) | align_z0(-0.1) | rot(14, 10, 70*k) | move(x, y, z), cone(0.32*s, 0.04, 0.75*s, segs=5) | align_z0(-0.1) | rot(-22, 14, 70*k+40) | move(x+0.35*s, y+0.2*s, z), sphere(0.32*s, segs=6, rings=4) | move(x-0.3*s, y-0.25*s, z+0.05)])
+comet_quarry__ore = [ore(-6, -6, -2.5, 0.9, 1), ore(6.1, 6.1, -2.5, 0.8, 2), ore(-6.1, 5.8, -2.5, 0.7, 3), ore(6, -5.6, -2.5, 0.85, 4), ore(-2.6, 2.7, -5, 0.8, 5), ore(2.8, -2.5, -5, 0.7, 6)] | flat() | mat("meteorglow", color=(1,0.55,0.15), emissive=(1,0.45,0.08), emissive_strength=2.4, roughness=0.4)
+
+# ---- ladders down the pit walls (flush with the walls) ----
+def ladder(x, y, a, z0, z1) = union([box(0.12, 0.12, z1-z0) | move(0, 0.45*s, (z0+z1)/2) for s in range(-1, 2, 2)]) | add(union([box(0.08, 0.9, 0.08) | move(0, 0, z0+0.35+0.5*k) for k in range(floor((z1-z0-0.3)/0.5))])) | rot(0, 0, a) | move(x, y, 0)
+comet_quarry__ladders = [ladder(-6.86, 2.5, 0, -2.5, 0.2), ladder(6.86, -2.5, 0, -2.5, 0.2), ladder(-3.36, -1.2, 0, -5, -2.32), ladder(2.4, 3.36, 90, -5, -2.32)] | mat("ties", color=(0.45,0.32,0.22), roughness=0.95)
+
+# ---- cut-stone stacks, gravel heaps, rubble on the rim ----
+def blocks(x, y, a) = union([box(1.8, 1.2, 1.0) | move(-0.5, 0, 0.5), box(1.8, 1.2, 1.0) | move(1.4, 0.1, 0.5), box(1.6, 1.1, 1.0) | rot(0, 0, 8) | move(0.4, 0.05, 1.5), box(1.4, 1.2, 1.0) | move(0.2, 1.4, 0.5)]) | bevel(all, 0.06) | rot(0, 0, a) | move(x, y, 0)
+B1_X = -19.5
+B1_Y = -11
+B2_X = 10.8
+B2_Y = -18.8
+B3_X = 11.4
+B3_Y = 19.2
+comet_quarry__blocks = [blocks(B1_X, B1_Y, 20), blocks(B2_X, B2_Y, 70), blocks(B3_X, B3_Y, -30)] | flat() | mat("cutstone", color=(0.8,0.79,0.76), roughness=0.9)
+comet_quarry__heaps = [cone(1.9, 0.2, 1.05, segs=10) | align_z0(-0.05) | move(-11.5, -19.5, 0), cone(1.6, 0.2, 0.9, segs=10) | align_z0(-0.05) | move(16.5, -16.5, 0), cone(1.7, 0.2, 1.0, segs=10) | align_z0(-0.05) | move(-12, 20, 0)] | remesh(0.25) | decimate(0.3) | flat() | mat("gravel", color=(0.68,0.7,0.73), roughness=1)
+def boulder(x, y, s, k) = union([sphere(1, segs=8, rings=5) | scale(1.3, 1, 0.8), box(1.4, 1.1, 1.0) | rot(20, 15, 30+40*k) | move(0.4, 0.1, 0.25), box(1.1, 1.2, 0.9) | rot(-15, 25, -20+30*k) | move(-0.5, -0.2, 0.15)]) | scale(s, s, s) | move(x, y, 0.3*s)
+BA_X = 23.4*cos(d2r(150))
+BA_Y = 23.4*sin(d2r(150))
+BB_X = 23.4*cos(d2r(195))
+BB_Y = 23.4*sin(d2r(195))
+BC_X = 23.2*cos(d2r(75))
+BC_Y = 23.2*sin(d2r(75))
+BD_X = 23.2*cos(d2r(255))
+BD_Y = 23.2*sin(d2r(255))
+comet_quarry__boulders = [boulder(BA_X, BA_Y, 1.2, 1), boulder(BB_X, BB_Y, 1.0, 2), boulder(BC_X, BC_Y, 1.3, 3), boulder(BD_X, BD_Y, 1.1, 4)] | flat() | vcolor(low=(0.7,0.7,0.72), high=(1,1,1), axis=z, ao=0.4) | mat("quarryrock", color=(0.53,0.56,0.59), roughness=0.95)
+
+# ---- pebbles and darker gravel patches (flat), a low rope barrier round the pit (posts at the rim, below a step) ----
+comet_quarry__pebbles = [box(0.35+0.4*rand(i,1), 0.3+0.35*rand(i,2), 0.25+0.2*rand(i,3)) | rot(20*rand(i,4), 15*rand(i,5), 90*rand(i,6)) | move((10.5+13*rand(i,7))*cos(d2r(i*137.5)), (10.5+13*rand(i,7))*sin(d2r(i*137.5)), 0.05) for i in range(34)] | flat() | vcolor(low=(0.7,0.7,0.72), high=(1,1,1), axis=z) | mat("quarryrock", color=(0.53,0.56,0.59), roughness=0.95)
+comet_quarry__drifts = [cyl(2.2+1.4*rand(i,8), 0.04, segs=9) | scale(1.4, 1, 1) | rot(0, 0, 60*i) | move((12+9*rand(i,9))*cos(d2r(i*73+20)), (12+9*rand(i,9))*sin(d2r(i*73+20)), 0.0) for i in range(9)] | mat("gravelgrey", color=(0.56,0.58,0.61), roughness=1)
+def post(x, y) = cyl(0.13, 1.0, segs=8) | align_z0(-0.05) | move(x, y, 0)
+comet_quarry__posts = [post(-7.8, 7.8), post(7.8, -7.8), post(0, 7.8), post(0, -7.8), post(7.8, 0), post(-7.8, 0), post(-7.8, 3.9), post(-7.8, -3.9), post(7.8, 3.9), post(7.8, -3.9), post(3.9, 7.8), post(-3.9, 7.8), post(3.9, -7.8), post(-3.9, -7.8)] | mat("craneyellow", color=(1,0.74,0.12), roughness=0.5)
+comet_quarry__ropes = [tube([(-7.8, -7.0, 0.82), (-7.8, -3.9, 0.82), (-7.8, -1.95, 0.6), (-7.8, 0, 0.82), (-7.8, 1.95, 0.6), (-7.8, 3.9, 0.82), (-7.8, 5.85, 0.6), (-7.8, 7.8, 0.82), (-5.85, 7.8, 0.6), (-3.9, 7.8, 0.82), (-1.95, 7.8, 0.6), (0, 7.8, 0.82), (1.95, 7.8, 0.6), (3.9, 7.8, 0.82), (7.0, 7.8, 0.82)], r=0.05), tube([(7.8, 7.0, 0.82), (7.8, 3.9, 0.82), (7.8, 1.95, 0.6), (7.8, 0, 0.82), (7.8, -1.95, 0.6), (7.8, -3.9, 0.82), (7.8, -5.85, 0.6), (7.8, -7.8, 0.82), (5.85, -7.8, 0.6), (3.9, -7.8, 0.82), (1.95, -7.8, 0.6), (0, -7.8, 0.82), (-1.95, -7.8, 0.6), (-3.9, -7.8, 0.82), (-7.0, -7.8, 0.82)], r=0.05)] | mat("rope", color=(0.62,0.5,0.32), roughness=1)
+
+# ---- colliders ----
+def cmat(b) = b | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+comet_quarry__col_1 = cmat(box(3.1, 3.1, 2.3) | move(CA_X, CA_Y, 1.15))
+comet_quarry__col_2 = cmat(box(3.1, 3.1, 2.3) | move(CB_X, CB_Y, 1.15))
+comet_quarry__col_3 = cmat(box(3.1, 3.1, 2.3) | move(CC_X, CC_Y, 1.15))
+comet_quarry__col_4 = cmat(box(3.0, 3.0, 2.0) | move(TX, TY, 1.0))
+comet_quarry__col_5 = cmat(box(3.0, 3.0, 13.6) | move(KX, KY, 6.8))
+comet_quarry__col_6 = cmat(box(3.9, 3.6, 2.1) | move(M1_X, M1_Y, 1.05))
+comet_quarry__col_7 = cmat(box(3.4, 3.2, 1.9) | move(M2_X, M2_Y, 0.95))
+comet_quarry__col_8 = cmat(box(3.2, 3.0, 1.8) | move(M3_X, M3_Y, 0.9))
+comet_quarry__col_9 = cmat(box(3.0, 2.8, 1.7) | move(M4_X, M4_Y, 0.85))
+comet_quarry__col_10 = cmat(box(3.9, 3.9, 2.1) | move(B1_X, B1_Y, 1.05))
+comet_quarry__col_11 = cmat(box(3.9, 3.9, 2.1) | move(B2_X, B2_Y, 1.05))
+comet_quarry__col_12 = cmat(box(3.9, 3.9, 2.1) | move(B3_X, B3_Y, 1.05))
+comet_quarry__col_13 = cmat(box(3.2, 2.8, 1.9) | move(BA_X, BA_Y, 0.95))
+comet_quarry__col_14 = cmat(box(2.7, 2.4, 1.6) | move(BB_X, BB_Y, 0.8))
+comet_quarry__col_15 = cmat(box(3.4, 3.0, 2.0) | move(BC_X, BC_Y, 1.0))
+comet_quarry__col_16 = cmat(box(3.0, 2.6, 1.8) | move(BD_X, BD_Y, 0.9))
+
+# ---- platform: a cracked meteor rock with a molten core, splitting apart (unit square top at Z = 0) ----
+def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]
+SQ = rsq(0.14)
+_split = [box(3, 0.07, 3) | rot(0, 0, 35) | move(0.1, 0, 0), box(3, 0.07, 3) | rot(0, 0, -55) | move(-0.2, 0.3, 0), box(0.07, 3, 3) | rot(0, 0, 10) | move(0.45, -0.35, 0)]
+plat_comet_quarry__top = extrude2d(SQ, -0.22, 0) | cut(_split) | mat("meteortop", color=(0.4,0.37,0.36), roughness=0.9)
+_mr = sphere(1.05, segs=22, rings=12) | scale(1, 1, 1.15) | add([sphere(0.45, segs=10, rings=6) | move(0.62*cos(i*1.6), 0.62*sin(i*1.6), -0.5-0.3*rand(i,1)) for i in range(5)]) | bisect(normal=(0,0,1), offset=-0.18) | remesh(0.06) | decimate(0.22) | cut([sphere(0.22, segs=10, rings=6) | move(0.92*cos(i*2.2), 0.92*sin(i*2.2), -0.5-0.3*rand(i,2)) for i in range(5)]) | intersect(extrude2d(SQ, -3, -0.17))
+plat_comet_quarry__rock = _mr | cut(_split) | flat() | vcolor(low=(0.55,0.5,0.5), high=(1,1,1), axis=z, ao=0.4) | mat("meteorcrust", color=(0.3,0.27,0.27), roughness=0.9)
+plat_comet_quarry__core = sphere(0.66, segs=16, rings=10) | move(0, 0, -0.82) | add(extrude2d(SQ, -0.2, -0.04) | scale(0.97, 0.97, 1)) | mat("meteorglow", color=(1,0.55,0.15), emissive=(1,0.45,0.08), emissive_strength=2.4, roughness=0.4)
+plat_comet_quarry__bits = [box(0.16+0.1*rand(i,3), 0.14+0.1*rand(i,4), 0.14) | rot(40*rand(i,5), 50*rand(i,6), 90*rand(i,7)) | move(0.85*cos(i*1.9), 0.85*sin(i*1.9), -1.45-0.5*rand(i,8)) for i in range(6)] | flat() | mat("meteorcrust", color=(0.3,0.27,0.27), roughness=0.9)

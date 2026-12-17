@@ -1,5 +1,5 @@
 // A pet in the world, floating along behind its owner. World 1's are small blocky creatures made of a few boxes;
-// World 2's are modelled in Sculta (models.ts), drawn as boxes too until their models have loaded.
+// World 2's and 3's are modelled in Sculta (models.ts), drawn as boxes too until their models have loaded.
 //
 // Its variant shows on it, cheaply (its own copies of its materials, a ring, a few points of light; no post effects):
 //   shiny    a warm golden glow and a golden halo
@@ -15,7 +15,6 @@ import { animateCyber, cyberPet, cyberTrim, repaint } from './cyberMesh';
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const RING = new THREE.TorusGeometry(1.1, 0.13, 6, 20);
 const AURA = new THREE.SphereGeometry(1.75, 16, 12);
-const NIGHT = new THREE.Color('#140f3a');
 const hsl = new THREE.Color();
 
 /** a soft round dot, for sparkles and stars (one for every pet; made the first time it's wanted) */
@@ -34,12 +33,25 @@ const dot = (): THREE.Texture | null => {
 interface Tinted { m: THREE.MeshStandardMaterial; col: THREE.Color; em: THREE.Color }
 const tinted = (g: THREE.Group): Tinted[] => (g.userData.tint ??= []) as Tinted[];
 
+/** the looks from cosmic up: what the body is washed toward and how far, its glow, its rings, aura and the lights round it */
+interface High { wash: string; k: number; em: string; ei: number; metal: number; halo: string; halo2: string; aura: string; auraOp: number; sp: [string, string]; n: number; size: number }
+const HIGH: Partial<Record<Variant, High>> = {
+    3: { wash: '#140f3a', k: 0.72, em: '#7a4dff', ei: 0.45, metal: 0.35, halo: '#b197fc', halo2: '#5c3dff', aura: '#6a3cff', auraOp: 0.16, sp: ['#ffffff', '#b197fc'], n: 26, size: 0.38 },
+    // void: near black, with a magenta glow that breathes, and red-violet embers
+    4: { wash: '#12000b', k: 0.8, em: '#c2255c', ei: 0.55, metal: 0.4, halo: '#ff4d8d', halo2: '#862e9c', aura: '#c2255c', auraOp: 0.22, sp: ['#ff4d8d', '#be4bdb'], n: 30, size: 0.42 },
+    // celestial: pale and icy, ringed twice in light blue, with white stars
+    5: { wash: '#e7f5ff', k: 0.5, em: '#4dd4ff', ei: 0.6, metal: 0.5, halo: '#e3fafc', halo2: '#4dd4ff', aura: '#74c0fc', auraOp: 0.2, sp: ['#ffffff', '#4dd4ff'], n: 36, size: 0.42 },
+    // divine: gold all over, a crown of light, and a golden shower round it
+    6: { wash: '#ffd43b', k: 0.55, em: '#ffc300', ei: 0.75, metal: 0.65, halo: '#ffe066', halo2: '#fff3bf', aura: '#ffd43b', auraOp: 0.24, sp: ['#fff9db', '#ffd43b'], n: 44, size: 0.46 },
+};
+
 /** paint a pet's materials for its variant, once (the moving part is in animatePet) */
 function paint(g: THREE.Group, v: Variant): void {
+    const H = HIGH[v];
     for (const t of tinted(g)) {
         const m = t.m;
         if (v === 1) { m.emissive.copy(t.em).lerp(hsl.set('#fff3a8'), 0.6); m.emissiveIntensity = Math.max(m.emissiveIntensity, 0.55); }
-        else if (v === 3) { m.color.copy(t.col).lerp(NIGHT, 0.72); m.emissive.set('#7a4dff'); m.emissiveIntensity = 0.45; m.metalness = Math.max(m.metalness, 0.35); m.roughness = Math.min(m.roughness, 0.35); }
+        else if (H) { m.color.copy(t.col).lerp(hsl.set(H.wash), H.k); m.emissive.set(H.em); m.emissiveIntensity = H.ei; m.metalness = Math.max(m.metalness, H.metal); m.roughness = Math.min(m.roughness, 0.35); }
     }
 }
 
@@ -94,7 +106,7 @@ export function makePet(p: Pet, v: Variant = 0): THREE.Group {
             return m;
         }
     }
-    const made = p.world === 2 && !p.premium ? modelled(p, v) : null;
+    const made = p.world >= 2 && !p.premium ? modelled(p, v) : null;
     if (made) { dressUp(made, v); return made; }
     const g = new THREE.Group(), glow = v === 1 ? 0.7 : rank(p.rarity) >= 4 ? 0.45 : rank(p.rarity) >= 3 ? 0.2 : 0;
     const m1 = new THREE.MeshStandardMaterial({ color: p.col, roughness: 0.45, emissive: p.col, emissiveIntensity: glow, metalness: p.rarity === 'secret' ? 0.7 : 0 });
@@ -144,25 +156,29 @@ function dressUp(g: THREE.Group, v: Variant): void {
         g.add(halo); mats.push(hm);
         return halo;
     };
-    ring(v === 1 ? '#fff7c2' : v === 2 ? '#ff5fd2' : '#b197fc', 0, 'halo');
-    if (v === 3) {
-        const h2 = ring('#5c3dff', 0, 'halo2'); h2.position.y = 0.2; h2.scale.setScalar(1.45); h2.rotation.x = Math.PI / 2 + 0.6;
-        const am = new THREE.MeshBasicMaterial({ color: '#6a3cff', transparent: true, opacity: 0.16, side: THREE.BackSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    const H = HIGH[v];
+    ring(v === 1 ? '#fff7c2' : v === 2 ? '#ff5fd2' : H!.halo, 0, 'halo');
+    if (H) {
+        const h2 = ring(H.halo2, 0, 'halo2'); h2.position.y = 0.2; h2.scale.setScalar(1.45); h2.rotation.x = Math.PI / 2 + 0.6;
+        // celestial and divine: a third ring, standing up, and divine's crown of light is bigger
+        if (v >= 5) { const h3 = ring(H.halo, 0, 'halo3'); h3.position.y = 0.4; h3.scale.setScalar(1.7); h3.rotation.x = 0.2; }
+        if (v === 6) g.getObjectByName('halo')!.scale.setScalar(1.35);
+        const am = new THREE.MeshBasicMaterial({ color: H.aura, transparent: true, opacity: H.auraOp, side: THREE.BackSide, depthWrite: false, blending: THREE.AdditiveBlending });
         const aura = new THREE.Mesh(AURA, am); aura.name = 'aura'; g.add(aura); mats.push(am);
     }
     if (v >= 2) {
-        // sparkles (rainbow) or stars (cosmic) on a shell round it, turning slowly
-        const n = v === 2 ? 14 : 26, pos = new Float32Array(n * 3), cols = new Float32Array(n * 3);
+        // sparkles (rainbow), or stars and embers (cosmic and up) on a shell round it, turning slowly
+        const n = v === 2 ? 14 : H!.n, pos = new Float32Array(n * 3), cols = new Float32Array(n * 3);
         for (let i = 0; i < n; i++) {
             const a = i * 2.39996, y = 1 - 2 * (i + 0.5) / n, r = Math.sqrt(1 - y * y), d = 1.9 + (i % 3) * 0.35;
             pos.set([Math.cos(a) * r * d, y * d * 0.8 + 0.4, Math.sin(a) * r * d], i * 3);
-            if (v === 2) hsl.setHSL(i / n, 1, 0.65); else hsl.set(i % 4 ? '#ffffff' : '#b197fc');
+            if (v === 2) hsl.setHSL(i / n, 1, 0.65); else hsl.set(i % 4 ? H!.sp[0] : H!.sp[1]);
             cols.set([hsl.r, hsl.g, hsl.b], i * 3);
         }
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
         geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-        const pm = new THREE.PointsMaterial({ size: v === 2 ? 0.55 : 0.38, map: dot(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+        const pm = new THREE.PointsMaterial({ size: v === 2 ? 0.55 : H!.size, map: dot(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
         const pts = new THREE.Points(geo, pm); pts.name = 'sparkles';
         g.add(pts); mats.push(pm); g.userData.geos = [...((g.userData.geos ?? []) as THREE.BufferGeometry[]), geo];
     }
@@ -182,11 +198,14 @@ export function animatePet(g: THREE.Group, t: number): void {
             tn.m.emissive.copy(hsl); tn.m.emissiveIntensity = 0.5;
         });
         if (halo) ((halo as THREE.Mesh).material as THREE.MeshBasicMaterial).color.setHSL((t * 0.25) % 1, 1, 0.65);
-    } else if (v === 3) {
-        const k = 0.4 + 0.15 * Math.sin(t * 2.2);
+    } else if (v >= 3) {
+        const H = HIGH[v]!;
+        // cosmic glows softly; void breathes deep and slow; celestial shimmers; divine blazes
+        const k = v === 4 ? H.ei * (0.55 + 0.45 * Math.sin(t * 1.4)) : v === 5 ? H.ei + 0.15 * Math.sin(t * 6.5) : v === 6 ? H.ei + 0.2 * Math.sin(t * 3) : 0.4 + 0.15 * Math.sin(t * 2.2);
         for (const tn of tinted(g)) tn.m.emissiveIntensity = k;
-        const h2 = g.getObjectByName('halo2'); if (h2) h2.rotation.z = -t * 1.3;
-        const aura = g.getObjectByName('aura'); if (aura) aura.scale.setScalar(1 + 0.05 * Math.sin(t * 3));
+        const h2 = g.getObjectByName('halo2'); if (h2) h2.rotation.z = -t * (v === 4 ? 0.7 : 1.3);
+        const h3 = g.getObjectByName('halo3'); if (h3) h3.rotation.y = t * 0.9;
+        const aura = g.getObjectByName('aura'); if (aura) aura.scale.setScalar((v === 4 ? 1.08 : 1) + (v === 4 ? 0.1 : 0.05) * Math.sin(t * (v === 4 ? 1.4 : 3)));
     }
     const sp = g.getObjectByName('sparkles') as THREE.Points | undefined;
     if (sp) { sp.rotation.y = t * (v === 2 ? 0.9 : 0.35); (sp.material as THREE.PointsMaterial).opacity = 0.75 + 0.25 * Math.sin(t * 5); }

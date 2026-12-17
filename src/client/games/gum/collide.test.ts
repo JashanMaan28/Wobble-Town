@@ -4,7 +4,7 @@ import { Body } from '../../engine/body';
 import { HGT, RAD, STEP, STEP_DT } from '../../engine/constants';
 import { World, type Solid } from '../../engine/world';
 import { inside, passable, pushOut, sweep, type Query } from './collide';
-import { W2, ZONES, isleAt, zonePos } from './data';
+import { W2, W3, ZONES, isleAt, zonePos } from './data';
 import { colBox, isCollider, isleId, isleYaw, onPad } from './isles';
 
 const worldOf = (...boxes: [number, number, number, number, number, number][]): { w: World; q: Query; s: Solid[] } => {
@@ -228,11 +228,11 @@ describe('World 2 colliders line up with the islands as drawn', () => {
     });
 });
 
-/** World 2's islands as served: each collider's box, in its island's frame */
-async function glbCols(): Promise<Map<string, { min: number[]; max: number[] }[]>> {
+/** World 2's islands as served (World 3's from isles3.glb): each collider's box, in its island's frame */
+async function glbCols(file = 'isles'): Promise<Map<string, { min: number[]; max: number[] }[]>> {
     // node's fs, without node's types in this project's client build
     const fs = await import(/* @vite-ignore */ 'node:' + 'fs') as { readFileSync(p: URL): Uint8Array };
-    const raw = fs.readFileSync(new URL('../../../../public/gum/isles.glb', import.meta.url));
+    const raw = fs.readFileSync(new URL(`../../../../public/gum/${file}.glb`, import.meta.url));
     const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
     let o = 12, json: { nodes: { name?: string; mesh?: number; translation?: number[]; scale?: number[]; rotation?: number[] }[]; meshes: { primitives: { attributes: { POSITION: number } }[] }[]; accessors: { min: number[]; max: number[] }[] } | null = null;
     while (o < raw.length) {
@@ -255,10 +255,11 @@ async function glbCols(): Promise<Map<string, { min: number[]; max: number[] }[]
     return out;
 }
 
-describe('the World 2 island models', () => {
+describe('the World 2 and 3 island models', () => {
     it('every island has colliders, on the island and in its frame', async () => {
-        const cols = await glbCols();
+        const two = await glbCols(), three = await glbCols('isles3');
         for (let i = W2; i < ZONES.length; i++) {
+            const cols = i >= W3 ? three : two;
             const list = cols.get(isleId(i)) ?? [];
             expect(list.length, ZONES[i]!.name).toBeGreaterThan(4);
             for (const c of list) {

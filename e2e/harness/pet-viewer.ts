@@ -1,7 +1,7 @@
 // See every Wobble Gum pet through the game's own pet code: /e2e/harness/pet-viewer.html on the dev server lays them
 // out one row per egg (rarest on the right), with the secrets and the premium eggs in rows of their own. The menus
-// pick a world, one egg and a variant (shiny, rainbow, cosmic); click a pet to frame it and read its stats.
-// URL: ?world=1|2, ?egg=<egg id | secret | premium egg id>, ?v=0..3, ?pet=<id> (frames it).
+// pick a world, one egg and a variant (shiny up to divine); click a pet to frame it and read its stats.
+// URL: ?world=1|2|3, ?egg=<egg id | secret | premium egg id>, ?v=0..6, ?pet=<id> (frames it).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { loadGumModels } from '../../src/client/games/gum/models';
@@ -171,7 +171,7 @@ const select = (parent: HTMLElement, opts: [string, string][], value: string, fn
     parent.append(s); return s;
 };
 const pickRow = row('Show:');
-const worldSel = select(pickRow, [['0', 'Both worlds'], ['1', 'World 1'], ['2', 'World 2']], String(world), (v) => { world = Number(v); egg = ''; eggSel.value = ''; build(); });
+const worldSel = select(pickRow, [['0', 'Every world'], ['1', 'World 1'], ['2', 'World 2'], ['3', 'World 3']], String(world), (v) => { world = Number(v); egg = ''; eggSel.value = ''; build(); });
 const eggSel = select(pickRow, [['', 'Every egg'], ...rows.map((w): [string, string] => [w.id, w.name])], egg, (v) => { egg = v; build(); });
 const varRow = row('Variant:');
 const varSel = select(varRow, VARIANTS.map((v, i): [string, string] => [String(i), v.name || 'Normal']), String(variant), (v) => { variant = Number(v) as Variant; build(); });

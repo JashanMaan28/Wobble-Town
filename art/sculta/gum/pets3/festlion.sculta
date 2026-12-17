@@ -1,0 +1,56 @@
+# Festival Lion (Lantern egg, legendary): a red lion-dance head with a big fluffy golden mane, a white fur fringe over its
+# big eyes, a gold horn and a glowing mirror on its forehead, a big gold nose and a wide grin full of teeth, on a little
+# red cloth body with gold scales, gold-pompom feet and a fluffy tail; glowing gold pompoms crown its head.
+# Z up, front faces -Y. Origin at the middle of the body, feet at Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+def blush(x=0, y=0, z=0, r=0.08) = sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(x,y,z) | add(sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(-x,y,z))
+def ca(a) = cos(a*pi/180)
+def sa(a) = sin(a*pi/180)
+# head: centre (0,-0.1,0.22), radii (0.77,0.62,0.64)
+_leg = tube([(0,0,-0.3),(0,-0.02,-0.78)], r=0.15)
+festlion__head = sphere(0.7,segs=26,rings=14) | scale(1.1,0.88,0.92) | move(0,-0.1,0.22)
+  | add(sphere(0.3,segs=16,rings=8) | scale(1.6,0.8,0.75) | move(0,-0.48,-0.18))
+  | add(sphere(0.15,segs=10,rings=6) | scale(1,0.6,1) | rot(0,-25,0) | move(0.55,0.05,0.78)) | add(sphere(0.15,segs=10,rings=6) | scale(1,0.6,1) | rot(0,25,0) | move(-0.55,0.05,0.78))
+  | decimate(0.75) | smooth(45) | vcolor(low=(0.82,0.78,0.8), high=(1,1,1), axis=z) | mat("lionred", color=(0.88,0.19,0.19), roughness=0.4)
+festlion__cloth = sphere(0.55,segs=20,rings=10) | scale(1,1.3,0.82) | move(0,0.6,-0.4)
+  | add(_leg | move(0.32,-0.1,0)) | add(_leg | move(-0.32,-0.1,0)) | add(_leg | move(0.32,0.95,0)) | add(_leg | move(-0.32,0.95,0))
+  | decimate(0.75) | smooth(45) | vcolor(low=(0.8,0.75,0.78), high=(1,1,1), axis=z) | mat("lionred", color=(0.88,0.19,0.19), roughness=0.4)
+# mane: a ring of fluffy puffs round the back of the head, plus the beard and the feet and tail pompoms
+_puff = sphere(0.24,segs=10,rings=6)
+festlion__mane = [_puff | scale(1,0.9,1) | move(0.82*ca(-35+19*k), 0.1, 0.22+0.72*sa(-35+19*k)) for k in range(14)]
+  | add([_puff | scale(0.85,0.85,0.85) | move(0.62*ca(-25+23*k), 0.32, 0.22+0.55*sa(-25+23*k)) for k in range(10)])
+  | add([_puff | scale(0.6,0.6,0.6) | move(0.17*(k-3), -0.52+0.05*abs(k-3), -0.47-0.03*abs(k-3)) for k in range(7)])
+  | remesh(voxel_size=0.045) | decimate(0.12)
+  | add(sphere(0.17,segs=12,rings=6) | move(0.32,-0.14,-0.84)) | add(sphere(0.17,segs=12,rings=6) | move(-0.32,-0.14,-0.84))
+  | add(sphere(0.17,segs=12,rings=6) | move(0.32,0.91,-0.84)) | add(sphere(0.17,segs=12,rings=6) | move(-0.32,0.91,-0.84))
+  | add(sphere(0.22,segs=12,rings=7) | move(0,1.3,-0.2)) | add(sphere(0.15,segs=10,rings=6) | move(0.05,1.42,0.02))
+  | smooth(50) | vcolor(low=(1,0.78,0.5), high=(1,1,0.9), axis=z) | mat("liongold", color=(1,0.83,0.23), roughness=0.55)
+# the fringe: a white fur brow hanging over the eyes, and white tufts on the cheeks
+# hy(x, z): the front of the head at (x, z)
+def hy(x, z) = -0.1-0.62*sqrt(max(0,1-(x/0.77)*(x/0.77)-((z-0.22)/0.64)*((z-0.22)/0.64)))
+_tuft = sphere(0.085,segs=8,rings=5) | scale(1,0.8,1.1)
+festlion__fringe = [_tuft | move(0.08+0.1*k, hy(0.08+0.1*k,0.64)-0.02, 0.64+0.05*sa(36*k)) for k in range(5)]
+  | add([_tuft | move(-0.08-0.1*k, hy(0.08+0.1*k,0.64)-0.02, 0.64+0.05*sa(36*k)) for k in range(5)])
+  | add([_tuft | scale(0.8,0.8,1.3) | move(0.6*ca(200+20*k), hy(0.6*ca(200+20*k),-0.05+0.25*sa(200+20*k))+0.03, -0.05+0.25*sa(200+20*k)) for k in range(8)])
+  | remesh(voxel_size=0.03) | decimate(0.25) | smooth(50) | mat("lionfur", color=(1,1,1), roughness=0.7)
+festlion__gold = cone(0.1,0.02,0.32,segs=10) | align_z0(0) | rot(-15,0,0) | move(0,-0.42,0.78)
+  | add(torus(0.14,0.03,segs=18,rings=5) | rot(78,0,0) | move(0,-0.66,0.58) | scale(1,1,1))
+  | add(sphere(0.15,segs=14,rings=8) | scale(1.25,0.9,0.85) | move(0,-0.82,0.2))
+  | add([sphere(0.07,segs=6,rings=4) | scale(1,0.5,1) | move(0.42*ca(0+36*k), 0.42+0.02*k, -0.15+0.42*sa(0+36*k)) | intersect(box(2,2,2,z0=-0.25)) for k in range(6)])
+  | add([sphere(0.07,segs=6,rings=4) | scale(1,0.5,1) | move(-0.42*ca(0+36*k), 0.42+0.02*k, -0.15+0.42*sa(0+36*k)) | intersect(box(2,2,2,z0=-0.25)) for k in range(6)])
+  | smooth(40) | mat("liontrim", color=(1,0.8,0.25), metallic=0.8, roughness=0.3)
+# the grin: a wide dark mouth with a row of teeth and a pink tongue
+festlion__mouth = sphere(0.3,segs=16,rings=8) | scale(1.35,0.4,0.45) | move(0,-0.7,-0.08) | mat("lionmouth", color=(0.3,0.05,0.08), roughness=0.5)
+festlion__teeth = [box(0.08,0.06,0.08) | move(-0.24+0.08*k, -0.79+0.012*abs(k-3)*abs(k-3), 0.0) for k in range(7)]
+  | add(sphere(0.12,segs=10,rings=6) | scale(1.3,0.6,0.45) | move(0,-0.76,-0.16) | intersect(box(1,1,1) | move(0,0,-0.7)) | scale(1,1,1))
+  | smooth(30) | mat("lionteeth", color=(1,1,0.96), roughness=0.4)
+festlion__tongue = sphere(0.12,segs=10,rings=6) | scale(1.3,0.6,0.45) | move(0,-0.8,-0.14) | mat("liontongue", color=(1,0.45,0.55), roughness=0.5)
+festlion__glow = cyl(0.1,0.03,segs=18) | rot(90,0,0) | rot(-25,0,0) | move(0,-0.67,0.58)
+  | add(sphere(0.12,segs=10,rings=6) | move(0,-0.1,1.02)) | add(sphere(0.1,segs=10,rings=6) | move(0.26,-0.05,0.96)) | add(sphere(0.1,segs=10,rings=6) | move(-0.26,-0.05,0.96))
+  | add(sphere(0.06,segs=8,rings=5) | move(0.5,0.12,0.86)) | add(sphere(0.06,segs=8,rings=5) | move(-0.5,0.12,0.86))
+  | mat("liongoldglow", color=(1,0.9,0.5), emissive=(1,0.75,0.2), roughness=0.3)
+festlion__eyes = eyes(0.27,-0.66,0.42,0.13) | mat("eyeblack", color=(0.05,0.03,0.04), roughness=0.15)
+festlion__shine = shines(0.27,-0.66,0.42,0.13) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+festlion__blush = blush(0.47,-0.56,0.2,0.08) | mat("blush", color=(1,0.55,0.6), roughness=0.6)

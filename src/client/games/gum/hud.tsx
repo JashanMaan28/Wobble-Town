@@ -1,5 +1,6 @@
 // The Wobble Gum HUD: coins, the bubble meter, what the next island takes, the sell button at a stand, and the
-// shop (flavors hold more, gum blows faster, islands you've reached). Built from the Wobble kit; icons, never emoji.
+// shop (flavors hold more, gum blows faster, islands you've reached), pets (levels, enchants bought with gems, fusing up
+// to divine) and trading. Built from the Wobble kit; icons, never emoji.
 
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
@@ -7,13 +8,18 @@ import { hudStore } from '../../state/hud';
 import { Icon } from '../../icons/Icon';
 import i_up from '@phosphor-icons/core/fill/arrow-fat-up-fill.svg?raw';
 import i_gum from '@phosphor-icons/core/fill/balloon-fill.svg?raw';
-import { FLAVORS, GUMS, PATH_HINT, W2, W2_REBIRTHS, ZONES, eggPrice, firstOf, lastOf, rebirthCoins, rebirthCost, rebirthPuff, rebirthZone, short, worldOf, type PathKind } from './data';
+import {
+    FLAVORS, GUMS, PATH_HINT, W2, W2_REBIRTHS, W3, W3_REBIRTHS, ZONES, eggPrice, firstOf, lastOf, openWorld, rebirthCoins, rebirthCost, rebirthPuff, rebirthZone, short, worldOf,
+    type PathKind, type WorldN,
+} from './data';
+import i_gem from '@phosphor-icons/core/fill/sketch-logo-fill.svg?raw';
 import i_egg from '@phosphor-icons/core/fill/egg-fill.svg?raw';
 import i_paw from '@phosphor-icons/core/fill/paw-print-fill.svg?raw';
 import i_star from '@phosphor-icons/core/fill/star-four-fill.svg?raw';
 import {
-    EGGS, FUSE, GUM_PASSES, MAX_EQUIPPED, PETS, RARITY, RARITY_ORDER, SLOT_PRICES, TOP_VARIANT, VARIANTS, chances, eggPets, fusable, instBubble, instCoins, multText, oneIn, pct, petById, rank,
-    readCode, secretOf, variantName, variantOdds, premiumPets, type Pet, type Variant,
+    ENCHANTS, ENCHANT_TIERS, EGGS, FUSE, GUM_PASSES, MAX_EQUIPPED, MAX_LEVEL, PETS, RARITY, RARITY_ORDER, ROMAN, SLOT_PRICES, TOP_HATCH, TOP_VARIANT, VARIANTS, chances,
+    eggPets, enchantCoinMult, enchantCost, enchantGemBonus, enchantInfo, enchantName, enchantXpMult, fusable, instBubble, instCoins, multText, oneIn, pct, petById, rank, readCode, readEnchant, secretOf, variantName,
+    variantOdds, premiumPets, xpToNext, type Pet, type PetInst, type Variant,
 } from './pets';
 import { eggAnchor, gumActions, gumHud, type GumHud, type PetsTab, type ShopTab } from './store';
 import { accountStore } from '../../state/account';
@@ -31,10 +37,15 @@ const hasPass = (passes: string[], id: string): boolean => passes.includes(id);
 
 function Purse() {
     const coins = use((s) => s.coins), gain = use((s) => s.gain), others = use((s) => s.players.length), mult = use((s) => s.boost), puff = use((s) => s.puff), rebirths = use((s) => s.rebirths);
+    const gems = use((s) => s.gems), gemGain = use((s) => s.gemGain), gemBoost = use((s) => s.gemBoost);
     return <div className="gum-purse">
-        <div className="gum-coins wk-plate"><Icon name="coins" tone="sun" /><b className="wk-num">{short(coins)}</b>
+        <div className="gum-wallet"><div className="gum-coins wk-plate"><Icon name="coins" tone="sun" /><b className="wk-num">{short(coins)}</b>
             {gain && <span key={gain.id} className="gum-gain">{gain.text}</span>}
         </div>
+        <div className="gum-gems wk-plate" title={`Gems: they lie about on every island, and enchant pets${gemBoost ? ` · your pets add +${Math.round(gemBoost * 100)}% to each` : ''}`}>
+            <Icon raw={i_gem} /><b className="wk-num">{short(gems)}</b>
+            {gemGain && <span key={gemGain.id} className="gum-gain gum-gain--gem">{gemGain.text}</span>}
+        </div></div>
         {mult > 1 && <span className="gum-mult wk-tag wk-tag--sun"><Icon name="coins" />{multText(mult)} coins</span>}
         {puff > 1 && <span className="gum-mult wk-tag wk-tag--sky"><Icon raw={i_gum} />{multText(puff)} bubble</span>}
         {rebirths > 0 && <span className="gum-mult wk-tag wk-tag--grape"><Icon name="repeat" />Rebirth {rebirths}</span>}
@@ -48,7 +59,7 @@ function Where() {
     // "Storm clouds blink out" (World 1's are all plain cloud hops, so it says nothing there)
     const how = next && next.path !== 'clouds' ? PATH_HINT[next.path as PathKind].charAt(0) + PATH_HINT[next.path as PathKind].slice(1).toLowerCase() : '';
     return <div className="gum-where">
-        <div className={'gum-zone wk-plate' + (w === 2 ? ' is-w2' : '')}><b>{Z.name}</b><span>World {w} · island {n} of {of} · sells ×{short(Z.mult)}</span></div>
+        <div className={'gum-zone wk-plate' + (w >= 2 ? ' is-w' + w : '')}><b>{Z.name}</b><span>World {w} · island {n} of {of} · sells ×{short(Z.mult)}</span></div>
         {next && <div className={'gum-next wk-plate' + (bubble >= next.need ? ' is-ready' : '')}>
             <Icon raw={i_up} />
             {bubble >= next.need ? <span>Ready! From the glowing pad up to <b>{next.name}</b></span>
@@ -57,7 +68,7 @@ function Where() {
         {how && <div className="gum-how wk-tag">{how}</div>}
         {portal && <div className={'gum-next wk-plate' + (portal.open ? ' is-ready' : '')}>
             <Icon name="star" />
-            {portal.open ? <span>The portal to <b>World 2</b> is open: walk into it</span> : <span><b>World 2</b> opens at rebirth {W2_REBIRTHS} · you have {portal.rebirths}</span>}
+            {portal.open ? <span>The portal to <b>World {portal.to}</b> is open: walk into it</span> : <span><b>World {portal.to}</b> opens at rebirth {portal.need} · you have {portal.rebirths}</span>}
         </div>}
         {gust !== 0 && <div className="gum-gust wk-tag wk-tag--sky">Gust!</div>}
     </div>;
@@ -197,18 +208,19 @@ function PremiumCard({ E, left, signedIn, wobux }: { E: PremiumEgg; left: string
     </div>;
 }
 
-/** a list split by world: World 2's part only once it's open */
-function WorldHead({ w, open }: { w: 1 | 2; open: boolean }) {
-    return <div className={'gum-whead' + (w === 2 ? ' is-w2' : '')}><b>World {w}</b>{!open && <span><Icon name="lock" />Rebirth {W2_REBIRTHS} and the portal on {ZONES[W2 - 1]!.name}</span>}</div>;
+/** a list split by world: each world's part only once it's open */
+function WorldHead({ w, open }: { w: WorldN; open: boolean }) {
+    const need = w === 3 ? W3_REBIRTHS : W2_REBIRTHS, at = ZONES[(w === 3 ? W3 : W2) - 1]!.name;
+    return <div className={'gum-whead' + (w >= 2 ? ' is-w' + w : '')}><b>World {w}</b>{!open && <span><Icon name="lock" />Rebirth {need} and the portal on {at}</span>}</div>;
 }
 
 function Shop() {
-    const tab = use((s) => s.shop), coins = use((s) => s.coins), flavor = use((s) => s.flavor), gum = use((s) => s.gum), top = use((s) => s.top), zone = use((s) => s.zone), rebirths = use((s) => s.rebirths), w2 = use((s) => s.w2), puff = use((s) => s.puff);
+    const tab = use((s) => s.shop), coins = use((s) => s.coins), flavor = use((s) => s.flavor), gum = use((s) => s.gum), top = use((s) => s.top), zone = use((s) => s.zone), rebirths = use((s) => s.rebirths), w2 = use((s) => s.w2), w3 = use((s) => s.w3), puff = use((s) => s.puff);
     if (!tab) return null;
     const tabs: [ShopTab, string][] = [['flavors', 'Flavors'], ['gum', 'Gum'], ['zones', 'Islands'], ['rebirth', 'Rebirth'], ['passes', 'Passes'], ['premium', 'Premium']];
-    const inW2 = !!w2, rz = rebirthZone(rebirths, inW2), rc = rebirthCost(rebirths, inW2), canRebirth = top >= rz && coins >= rc;
-    // World 1's rows while there; World 2's once it's open (World 1's flavors and gum are behind you by then)
-    const first = inW2 ? W2 : 0, last = inW2 ? FLAVORS.length - 1 : W2 - 1;
+    const ow = openWorld({ w2, w3 }), rz = rebirthZone(rebirths, ow), rc = rebirthCost(rebirths, ow), canRebirth = top >= rz && coins >= rc;
+    // the rows of the furthest world open (the flavors and gum of the ones before are behind you by then)
+    const first = firstOf(ow), last = lastOf(ow), nextW = ow < 3 ? (ow + 1) as WorldN : null;
     const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i).filter((i) => i >= first && i <= last);
     return <div className="gum-overlay" onClick={(e) => { if (e.target === e.currentTarget) gumActions.shop(null); }}>
         <div className="gum-shop wk-panel wk-pop-in" role="dialog" aria-label="Gum shop">
@@ -227,16 +239,16 @@ function Shop() {
                         : tab === 'premium' ? 'Premium eggs are bought with Wobux and on sale for a limited time. Their pets are the best of their world.'
                             : 'A rebirth starts the climb again, stronger. Your pets stay with you.'}</p>
             <div className="gum-list wk-scroll">
-                {tab === 'flavors' && <><WorldHead w={inW2 ? 2 : 1} open />{range(FLAVORS.length).map((i) => { const f = FLAVORS[i]!; return <Row key={i} col={f.col} name={f.name} sub={`Holds ${short(f.cap)}`} price={f.price}
+                {tab === 'flavors' && <><WorldHead w={ow} open />{range(FLAVORS.length).map((i) => { const f = FLAVORS[i]!; return <Row key={i} col={f.col} name={f.name} sub={`Holds ${short(f.cap)}`} price={f.price}
                     state={i <= flavor ? 'own' : i === flavor + 1 ? 'buy' : 'locked'} label={i === flavor ? 'Using' : undefined} can={coins >= f.price} act={() => gumActions.buyFlavor(i)} />; })}
-                    {!inW2 && <WorldHead w={2} open={false} />}</>}
-                {tab === 'gum' && <><WorldHead w={inW2 ? 2 : 1} open />{range(GUMS.length).map((i) => { const g = GUMS[i]!; return <Row key={i} name={g.name} sub={`+${short(Math.floor(g.power * puff))} a puff`} price={g.price}
+                    {nextW && <WorldHead w={nextW} open={false} />}</>}
+                {tab === 'gum' && <><WorldHead w={ow} open />{range(GUMS.length).map((i) => { const g = GUMS[i]!; return <Row key={i} name={g.name} sub={`+${short(Math.floor(g.power * puff))} a puff`} price={g.price}
                     state={i <= gum ? 'own' : i === gum + 1 ? 'buy' : 'locked'} label={i === gum ? 'Using' : undefined} can={coins >= g.price} act={() => gumActions.buyGum(i)} />; })}
-                    {!inW2 && <WorldHead w={2} open={false} />}</>}
-                {tab === 'zones' && ([1, 2] as const).map((w) => <div key={w} className="gum-list">
-                    <WorldHead w={w} open={w === 1 || inW2} />
-                    {(w === 1 || inW2) && ZONES.map((z, i) => ({ z, i })).filter(({ i }) => worldOf(i) === w).map(({ z, i }) => {
-                        const reached = i <= top || (inW2 && w === 1);
+                    {nextW && <WorldHead w={nextW} open={false} />}</>}
+                {tab === 'zones' && ([1, 2, 3] as const).map((w) => <div key={w} className="gum-list">
+                    <WorldHead w={w} open={w <= ow} />
+                    {w <= ow && ZONES.map((z, i) => ({ z, i })).filter(({ i }) => worldOf(i) === w).map(({ z, i }) => {
+                        const reached = i <= top || w < ow;
                         return <Row key={i} col={z.top} name={z.name} sub={`Sells ×${short(z.mult)} · ${short(z.y)} studs up`}
                             state={i === zone ? 'own' : reached ? 'buy' : 'locked'} label={i === zone ? 'You are here' : reached ? 'Go' : 'Not reached'} can act={() => gumActions.warp(i)} />;
                     })}
@@ -248,9 +260,10 @@ function Shop() {
                     <ul>
                         <li><Icon name="check" tone="leaf" />Coins <b>×{rebirthCoins(rebirths + 1)}</b> for good (now ×{rebirthCoins(rebirths)})</li>
                         <li><Icon name="check" tone="leaf" />Every puff <b>×{rebirthPuff(rebirths + 1)}</b> for good (now ×{rebirthPuff(rebirths)})</li>
-                        <li><Icon name="check" tone="leaf" />You keep every pet, your pet storage{inW2 ? ' and World 2' : ''}</li>
-                        <li><Icon name="warning" tone="tang" />Coins, flavor, gum and islands start over{inW2 ? ` from ${ZONES[W2]!.name}` : ''}</li>
-                        {!inW2 && rebirths < W2_REBIRTHS && <li><Icon name="star" tone="grape" />Rebirth {W2_REBIRTHS} opens the portal to World 2</li>}
+                        <li><Icon name="check" tone="leaf" />You keep every pet (their levels and enchants too), your gems, your pet storage{ow > 1 ? ` and World ${ow === 3 ? '2 and 3' : '2'}` : ''}</li>
+                        <li><Icon name="warning" tone="tang" />Coins, flavor, gum and islands start over{ow > 1 ? ` from ${ZONES[first]!.name}` : ''}</li>
+                        {ow === 1 && rebirths < W2_REBIRTHS && <li><Icon name="star" tone="grape" />Rebirth {W2_REBIRTHS} opens the portal to World 2</li>}
+                        {ow === 2 && rebirths < W3_REBIRTHS && <li><Icon name="star" tone="grape" />Rebirth {W3_REBIRTHS} opens the portal to World 3</li>}
                     </ul>
                     <p className={top >= rz ? 'is-ok' : ''}>{top >= rz ? 'Reached' : 'Reach'} <b>{ZONES[rz]!.name}</b> (world {worldOf(rz)}, island {rz - firstOf(worldOf(rz)) + 1})</p>
                     <p className={coins >= rc ? 'is-ok' : ''}>Costs <b>{short(rc)}</b> coins</p>
@@ -262,20 +275,25 @@ function Shop() {
 }
 
 /** a variant's class on cards, faces and the hatch caption */
-const VCLS = ['', ' is-shiny', ' is-rainbow', ' is-cosmic'] as const;
+const VCLS = ['', ' is-shiny', ' is-rainbow', ' is-cosmic', ' is-void', ' is-celestial', ' is-divine'] as const;
 /** a colour taken part of the way to another (#rrggbb) */
 function mix(a: string, b: string, t: number): string {
     const n = (h: string, i: number): number => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
     return '#' + [0, 1, 2].map((i) => Math.round(n(a, i) + (n(b, i) - n(a, i)) * t).toString(16).padStart(2, '0')).join('');
 }
 const NIGHT = '#140f3a';
-/** the sparkles on a face: gold for a shiny, every colour for a rainbow, white and violet stars for a cosmic */
-const SPARK: Record<1 | 2 | 3, [string, string]> = { 1: ['#fff7c2', '#ffffff'], 2: ['#ff5fd2', '#5c9dff'], 3: ['#ffffff', '#b197fc'] };
+/** the sparkles on a face: gold for a shiny, every colour for a rainbow, white and violet stars for a cosmic, embers for a
+ *  void, ice-blue stars for a celestial, gold for a divine */
+const SPARK: Record<Exclude<Variant, 0>, [string, string]> = {
+    1: ['#fff7c2', '#ffffff'], 2: ['#ff5fd2', '#5c9dff'], 3: ['#ffffff', '#b197fc'], 4: ['#ff4d8d', '#be4bdb'], 5: ['#ffffff', '#4dd4ff'], 6: ['#ffe066', '#fff9db'],
+};
+/** what a face is washed toward, cosmic and up: the night sky, the void, pale ice, gold */
+const WASH: Partial<Record<Variant, [string, number]>> = { 3: [NIGHT, 0.65], 4: ['#14000c', 0.72], 5: ['#e7f5ff', 0.45], 6: ['#ffd43b', 0.5] };
 
 /** a pet's face, drawn from its colours and the kind of ears it has; `hidden` = not found yet; `v` its variant */
 function PetFace({ pet, hidden, v = 0 }: { pet: Pet; hidden?: boolean; v?: Variant }) {
-    // a cosmic one has gone dark as the night sky
-    const dim = (c: string): string => (v === 3 ? mix(c, NIGHT, 0.65) : c);
+    // a cosmic one has gone dark as the night sky (a void one darker still, a celestial pale, a divine gold)
+    const W = WASH[v], dim = (c: string): string => (W ? mix(c, W[0], W[1]) : c);
     const a = hidden ? '#1d2350' : dim(pet.col), b = hidden ? '#1d2350' : dim(pet.col2), ink = '#1d2350', L = pet.look;
     const st = { fill: b, stroke: ink, strokeWidth: 2.5, strokeLinejoin: 'round' as const };
     if (L === 'hex' || L === 'window' || L === 'crab') return <CyberFace look={L} a={a} b={b} hidden={hidden} v={v} />;
@@ -302,9 +320,10 @@ function PetFace({ pet, hidden, v = 0 }: { pet: Pet; hidden?: boolean; v?: Varia
             <circle cx="18.6" cy="22.8" r="1.2" fill="#fff" /><circle cx="31.6" cy="22.8" r="1.2" fill="#fff" />
             <path d="M21 32 Q24 35 27 32" fill="none" stroke={ink} strokeWidth="2" strokeLinecap="round" />
         </>}
-        {v === 3 && !hidden && <g fill="#fff">{[[13, 17, 0.9], [35, 16, 0.7], [24, 15, 0.6], [12, 37, 0.7], [37, 36, 0.9]].map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} />)}</g>}
-        {v > 0 && <><path d="M41 2 l1.6 4.4 4.4 1.6 -4.4 1.6 -1.6 4.4 -1.6 -4.4 -4.4 -1.6 4.4 -1.6z" fill={SPARK[v as 1 | 2 | 3][0]} stroke={ink} strokeWidth="1.5" /><path d="M6 34 l1 2.8 2.8 1 -2.8 1 -1 2.8 -1 -2.8 -2.8 -1 2.8 -1z" fill={SPARK[v as 1 | 2 | 3][1]} stroke={ink} strokeWidth="1.2" /></>}
-        {v >= 2 && <path d="M4 4 l0.8 2.2 2.2 0.8 -2.2 0.8 -0.8 2.2 -0.8 -2.2 -2.2 -0.8 2.2 -0.8z" fill={v === 2 ? '#8ce04a' : '#ffd43b'} stroke={ink} strokeWidth="1" />}
+        {v >= 3 && !hidden && <g fill={v === 4 ? '#ff8cc6' : v === 6 ? '#fff9db' : '#fff'}>{[[13, 17, 0.9], [35, 16, 0.7], [24, 15, 0.6], [12, 37, 0.7], [37, 36, 0.9]].map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} />)}</g>}
+        {v > 0 && <><path d="M41 2 l1.6 4.4 4.4 1.6 -4.4 1.6 -1.6 4.4 -1.6 -4.4 -4.4 -1.6 4.4 -1.6z" fill={SPARK[v as Exclude<Variant, 0>][0]} stroke={ink} strokeWidth="1.5" /><path d="M6 34 l1 2.8 2.8 1 -2.8 1 -1 2.8 -1 -2.8 -2.8 -1 2.8 -1z" fill={SPARK[v as Exclude<Variant, 0>][1]} stroke={ink} strokeWidth="1.2" /></>}
+        {v >= 2 && <path d="M4 4 l0.8 2.2 2.2 0.8 -2.2 0.8 -0.8 2.2 -0.8 -2.2 -2.2 -0.8 2.2 -0.8z" fill={v === 2 ? '#8ce04a' : v === 6 ? '#ffffff' : '#ffd43b'} stroke={ink} strokeWidth="1" />}
+        {v === 6 && !hidden && <path d="M15 10 L17 4 L21 8 L24 2 L27 8 L31 4 L33 10 Z" fill="#ffe066" stroke={ink} strokeWidth="1.5" strokeLinejoin="round" />}
     </svg>;
 }
 
@@ -341,12 +360,16 @@ function CyberFace({ look, a, b, hidden, v }: { look: 'hex' | 'window' | 'crab';
     </svg>;
 }
 
-/** one pet I own, as a card: `mark` is the tick or cross in its corner */
-function PetCard(p: { k: string; s: Variant; on?: boolean; mark?: 'check' | 'close' | null; note?: string; act?: () => void; small?: boolean }) {
-    const pet = petById(p.k)!, R = RARITY[pet.rarity];
+/** one pet I own, as a card: `mark` is the tick or cross in its corner; its level along the bottom, its enchant under
+ *  its name */
+function PetCard(p: { k: string; s: Variant; lv?: number; xp?: number; e?: string; on?: boolean; mark?: 'check' | 'close' | null; note?: string; act?: () => void; small?: boolean }) {
+    const pet = petById(p.k)!, R = RARITY[pet.rarity], lv = p.lv ?? 0, en = readEnchant(p.e);
     return <button type="button" disabled={!p.act} className={'gum-pet' + (p.on ? ' is-on' : '') + VCLS[p.s] + (pet.rarity === 'secret' ? ' is-secret' : '') + (p.small ? ' is-small' : '')} style={{ '--rar': R.col } as React.CSSProperties} onClick={p.act}>
         <PetFace pet={pet} v={p.s} />
+        <span className={'gum-pet__lv' + (lv >= MAX_LEVEL ? ' is-max' : '')} title={lv >= MAX_LEVEL ? 'The top level' : `Level ${lv} · ${Math.floor(p.xp ?? 0)} / ${xpToNext(lv)} to the next`}>
+            Lv {lv}{!p.small && lv < MAX_LEVEL && <i style={{ '--v': Math.min(1, (p.xp ?? 0) / xpToNext(lv)) } as React.CSSProperties} />}</span>
         <b>{variantName(p.s, pet.name)}</b>
+        {en && <span className="gum-ench" style={{ '--ench': enchantInfo(en.kind).col } as React.CSSProperties} title={enchantInfo(en.kind).what(en.tier)}><Icon raw={i_gem} />{enchantName(p.e)}</span>}
         {!p.small ? <span className={'gum-rar' + (p.s ? ' gum-rar--v' + p.s : '')}>{p.s ? VARIANTS[p.s]!.name + ' · ' : ''}{R.name}</span> : p.s > 0 && <span className={'gum-rar gum-rar--v' + p.s}>{VARIANTS[p.s]!.name}</span>}
         {p.note ? <span className="gum-pet__bonus">{p.note}</span> : <span className="gum-pet__bonus"><span><Icon name="coins" />+{short1(instCoins(p))}×</span><span><Icon raw={i_gum} />+{short1(instBubble(p))}×</span></span>}
         {p.mark && <i className={'gum-pet__on' + (p.mark === 'close' ? ' is-x' : '')}><Icon name={p.mark} /></i>}
@@ -355,13 +378,13 @@ function PetCard(p: { k: string; s: Variant; on?: boolean; mark?: 'check' | 'clo
 
 function Inventory() {
     const inv = use((s) => s.inv), eq = use((s) => s.eq), seen = use((s) => s.seen), max = use((s) => s.maxPets), slots = use((s) => s.slots), coins = use((s) => s.coins), rolls = use((s) => s.rolls), luck = use((s) => hasPass(s.passes, 'gum_luck'));
-    const busy = use((s) => s.trade?.mine);
-    const [mode, setMode] = useState<'equip' | 'release'>('equip');
+    const busy = use((s) => s.trade?.mine), gems = use((s) => s.gems);
+    const [mode, setMode] = useState<'equip' | 'release' | 'enchant'>('equip');
     const [odds, setOdds] = useState(false);
     const sorted = [...inv].sort((a, b) => (eq.includes(b.id) ? 1 : 0) - (eq.includes(a.id) ? 1 : 0) || instCoins(b) - instCoins(a));
     const fuse = fusable(inv, busy ?? []), price = SLOT_PRICES[slots];
     // how many of each variant I have
-    const tally = ([1, 2, 3] as const).map((v) => [v, inv.filter((p) => p.s === v).length] as const).filter(([, n]) => n > 0);
+    const tally = VARIANTS.map((_, v) => v as Variant).filter((v) => v > 0).map((v) => [v, inv.filter((p) => p.s === v).length] as const).filter(([, n]) => n > 0);
     return <>
         <div className="gum-pets__bar">
             <span><b>{inv.length}</b> / {max} pets · found <b>{seen.length}</b> of {PETS.length} kinds · {short(rolls)} eggs opened
@@ -369,23 +392,39 @@ function Inventory() {
             {price !== undefined && <button type="button" className={'wk-btn wk-btn--sm ' + (coins >= price ? 'wk-btn--sun' : 'wk-btn--paper')} onClick={() => gumActions.buySlots()}>+10 room · {short(price)}</button>}
         </div>
         <div className="gum-pets__bar">
-            <span>{mode === 'equip' ? `Tap a pet to take it along (up to ${MAX_EQUIPPED})` : 'Tap a pet to let it go for good'}</span>
+            <span>{mode === 'equip' ? `Tap a pet to take it along (up to ${MAX_EQUIPPED}). They level up as you blow.` : mode === 'release' ? 'Tap a pet to let it go for good'
+                : <>Tap a pet to roll it a new enchant · you have <b className="gum-gemn"><Icon raw={i_gem} />{short(gems)}</b></>}</span>
             <span className="gum-pets__btns">
                 <button type="button" className="wk-btn wk-btn--sm wk-btn--leaf" onClick={() => gumActions.equipBest()}>Best</button>
+                <button type="button" className={'wk-btn wk-btn--sm ' + (mode === 'enchant' ? 'wk-btn--sky' : 'wk-btn--paper')} onClick={() => setMode(mode === 'enchant' ? 'equip' : 'enchant')}><Icon raw={i_gem} />{mode === 'enchant' ? 'Done' : 'Enchant'}</button>
                 <button type="button" className={'wk-btn wk-btn--sm ' + (mode === 'release' ? 'wk-btn--berry' : 'wk-btn--paper')} onClick={() => setMode(mode === 'release' ? 'equip' : 'release')}><Icon name="trash" />{mode === 'release' ? 'Done' : 'Release'}</button>
                 <button type="button" className="wk-btn wk-btn--sm wk-btn--paper" onClick={() => setOdds(!odds)}>Chances</button>
             </span>
         </div>
-        {odds && <div className="gum-odds">{[...RARITY_ORDER].reverse().map((k) => <span key={k} className="gum-rar" style={{ '--rar': RARITY[k].col } as React.CSSProperties}>{RARITY[k].name} · {oneIn(k, luck)}</span>)}{luck && <span className="wk-tag wk-tag--grape"><Icon name="star" />Extra Luck</span>}{([1, 2, 3] as const).map((v) => <span key={v} className={'gum-rar gum-rar--v' + v}>{VARIANTS[v]!.name} · {variantOdds(v)} · ×{VARIANTS[v]!.bonus}</span>)}</div>}
+        {odds && <div className="gum-odds">{[...RARITY_ORDER].reverse().map((k) => <span key={k} className="gum-rar" style={{ '--rar': RARITY[k].col } as React.CSSProperties}>{RARITY[k].name} · {oneIn(k, luck)}</span>)}{luck && <span className="wk-tag wk-tag--grape"><Icon name="star" />Extra Luck</span>}{VARIANTS.map((_, v) => v as Variant).filter((v) => v > 0).map((v) => <span key={v} className={'gum-rar gum-rar--v' + v}>{VARIANTS[v]!.name} · {variantOdds(v)} · ×{VARIANTS[v]!.bonus}</span>)}</div>}
+        {mode === 'enchant' && <div className="gum-odds gum-enchants">
+            {ENCHANTS.map((x) => <span key={x.kind} className="gum-ench" style={{ '--ench': x.col } as React.CSSProperties} title={x.what(5)}><Icon raw={i_gem} />{x.name} · {ENCH_RANGE[x.kind]} · {pct(x.w)} of rolls</span>)}
+            <span className="gum-ench-tiers">{ENCHANT_TIERS.map((p, t) => <span key={t}>{ROMAN[t + 1]} {pct(p)}</span>)}</span>
+            <span className="gum-ench-note">A roll replaces the enchant a pet has. It costs more for later worlds' pets.</span>
+        </div>}
         {fuse.length > 0 && <div className="gum-fuse">
-            <span><Icon raw={i_star} />{FUSE} of a kind fuse up a step: <b>shiny</b> ×{VARIANTS[1]!.bonus}, <b>rainbow</b> ×{VARIANTS[2]!.bonus}, <b>cosmic</b> ×{VARIANTS[TOP_VARIANT]!.bonus}:</span>
+            <span><Icon raw={i_star} />{FUSE} of a kind fuse up a step ({VARIANTS.slice(1).map((V, i) => <span key={i}>{i ? ', ' : ''}<b>{V.name.toLowerCase()}</b> ×{V.bonus}</span>)}); the new one keeps the best level and enchant of the five:</span>
             {fuse.map(({ k, s: v }) => <button key={v + k} type="button" className={'wk-btn wk-btn--sm wk-pulse gum-fusebtn gum-fusebtn--v' + (v + 1) + (v ? '' : ' wk-btn--sun')} onClick={() => gumActions.fuse(k, v)}>{variantName((v + 1) as Variant, petById(k)!.name)}</button>)}
         </div>}
         {inv.length === 0 ? <p className="gum-empty">No pets yet. Eggs stand on some islands: walk up to one and press E. The first is here on Gum Meadow.</p>
-            : <div className="gum-grid">{sorted.map((p) => <PetCard key={p.id} k={p.k} s={p.s} on={eq.includes(p.id)} mark={mode === 'release' ? 'close' : eq.includes(p.id) ? 'check' : null}
-                act={() => (mode === 'release' ? gumActions.release(p.id) : gumActions.equip(p.id))} />)}</div>}
+            : <div className="gum-grid">{sorted.map((p) => <PetCard key={p.id} {...p} on={eq.includes(p.id)} mark={mode === 'release' ? 'close' : eq.includes(p.id) ? 'check' : null}
+                note={mode === 'enchant' ? enchantNote(p, gems) : undefined}
+                act={() => (mode === 'release' ? gumActions.release(p.id) : mode === 'enchant' ? gumActions.enchant(p.id) : gumActions.equip(p.id))} />)}</div>}
     </>;
 }
+
+/** what each enchant does, from tier I to V */
+const ENCH_RANGE: Record<string, string> = {
+    c: `its coins ×${enchantCoinMult(1)} to ×${enchantCoinMult(5)}`, b: `its bubble ×${enchantCoinMult(1)} to ×${enchantCoinMult(5)}`,
+    g: `+${Math.round(enchantGemBonus(1) * 100)}% to +${Math.round(enchantGemBonus(5) * 100)}% gems`, x: `learns ×${enchantXpMult(1)} to ×${enchantXpMult(5)} as fast`,
+};
+/** a pet's card in enchant mode: what a roll costs it */
+const enchantNote = (p: PetInst, gems: number): string => { const c = enchantCost(p.k); return gems >= c ? `Roll · ${c} gems` : `${c} gems (${c - gems} more)`; };
 
 function TradeTab() {
     const T = use((s) => s.trade), players = use((s) => s.players), inv = use((s) => s.inv);
@@ -409,11 +448,11 @@ function TradeTab() {
         <div className="gum-table">
             <div className={'gum-tside' + (T.ready ? ' is-ready' : '')}>
                 <b>You give {T.ready && <span className="wk-tag wk-tag--leaf">Ready</span>}</b>
-                <div className="gum-tgrid">{mine.length ? mine.map((p) => <PetCard key={p.id} k={p.k} s={p.s} small mark="close" act={() => gumActions.tradeToggle(p.id)} />) : <span className="gum-tnone">Tap your pets below</span>}</div>
+                <div className="gum-tgrid">{mine.length ? mine.map((p) => <PetCard key={p.id} {...p} small mark="close" act={() => gumActions.tradeToggle(p.id)} />) : <span className="gum-tnone">Tap your pets below</span>}</div>
             </div>
             <div className={'gum-tside' + (T.theirReady ? ' is-ready' : '')}>
                 <b>{T.name} gives {T.theirReady && <span className="wk-tag wk-tag--leaf">Ready</span>}</b>
-                <div className="gum-tgrid">{T.theirs.length ? T.theirs.map((c, i) => { const p = readCode(c); return p ? <PetCard key={i} k={p.k} s={p.s} small /> : null; }) : <span className="gum-tnone">Nothing yet</span>}</div>
+                <div className="gum-tgrid">{T.theirs.length ? T.theirs.map((c, i) => { const p = readCode(c); return p ? <PetCard key={i} {...p} small /> : null; }) : <span className="gum-tnone">Nothing yet</span>}</div>
             </div>
         </div>
         <div className="gum-pets__bar">
@@ -423,12 +462,12 @@ function TradeTab() {
                 <button type="button" className="wk-btn wk-btn--sm wk-btn--berry" onClick={() => gumActions.tradeCancel()}>Cancel</button>
             </span>
         </div>
-        <div className="gum-grid">{rest.map((p) => <PetCard key={p.id} k={p.k} s={p.s} act={() => gumActions.tradeToggle(p.id)} />)}</div>
+        <div className="gum-grid">{rest.map((p) => <PetCard key={p.id} {...p} act={() => gumActions.tradeToggle(p.id)} />)}</div>
     </>;
 }
 
 function Pets() {
-    const tab = use((s) => s.petsOpen), coins = use((s) => s.coins), boost = use((s) => s.boost), asking = use((s) => s.trade?.phase === 'in');
+    const tab = use((s) => s.petsOpen), coins = use((s) => s.coins), boost = use((s) => s.boost), asking = use((s) => s.trade?.phase === 'in'), gems = use((s) => s.gems);
     if (!tab) return null;
     const tabs: [PetsTab, string][] = [['pets', 'My pets'], ['trade', 'Trade']];
     return <div className="gum-overlay" onClick={(e) => { if (e.target === e.currentTarget) gumActions.pets(null); }}>
@@ -436,6 +475,7 @@ function Pets() {
             <div className="gum-shop__head">
                 <div className="wk-tabs">{tabs.map(([k, label]) => <button key={k} type="button" className={'wk-tab' + (tab === k ? ' is-on' : '')} onClick={() => gumActions.pets(k)}>{label}{k === 'trade' && asking && <i className="gum-dotnew" />}</button>)}</div>
                 <span className="wk-tag wk-tag--sun">{multText(boost)} coins</span>
+                <span className="gum-shop__coins gum-shop__gems"><Icon raw={i_gem} /><b>{short(gems)}</b></span>
                 <span className="gum-shop__coins"><Icon name="coins" tone="sun" /><b>{short(coins)}</b></span>
                 <button type="button" className="wk-btn wk-btn--berry wk-btn--icon wk-btn--sm" aria-label="Close" onClick={() => gumActions.pets(null)}><Icon name="close" /></button>
             </div>
@@ -511,7 +551,7 @@ function EggCard() {
                     {bin && p.rarity !== 'secret' && <button type="button" className={'gum-epet__bin' + (binned ? ' is-on' : '')} aria-label={(binned ? 'Keep ' : 'Throw away ') + (known ? p.name : 'this pet')} aria-pressed={binned} onClick={() => gumActions.trash(p.id)}><Icon name="trash" /></button>}
                 </div>;
             })}</div>
-            <div className="gum-eggcard__vars">{([1, 2, 3] as const).map((v) => <span key={v} className={'gum-rar gum-rar--v' + v}>{VARIANTS[v]!.name} {variantOdds(v)}</span>)}</div>
+            <div className="gum-eggcard__vars">{VARIANTS.map((_, v) => v as Variant).filter((v) => v > 0 && v <= TOP_HATCH).map((v) => <span key={v} className={'gum-rar gum-rar--v' + v}>{VARIANTS[v]!.name} {variantOdds(v)}</span>)}</div>
             {!bin && trash.length === 0 && <span className="gum-eggcard__tip">Auto Pet Delete (a pass) adds a bin to each pet</span>}
         </div>
         <div className="gum-eggcard__price"><Icon name="coins" tone="sun" /><b>{short(price)}</b></div>

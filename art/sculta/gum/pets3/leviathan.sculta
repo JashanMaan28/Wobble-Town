@@ -1,0 +1,63 @@
+# Lollipop Leviathan (Taffy egg, mythic): a purple sea serpent coiled up in a tall spiral, wound with lilac and pink
+# lollipop swirl stripes, rising into a long neck and a round dragon head with a glowing yellow spiked crest, glowing
+# cheek frills and long glowing whiskers, a row of glowing yellow fins along the top of its coils, and its tail ending
+# in a big swirled lollipop with a glowing rim.
+# Z up, front faces -Y. Origin at the middle of the body, the bottom coil at Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+def smile(y=0, z=0, w=0.08) = torus(w,0.022,segs=14,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,y,z)
+def blush(x=0, y=0, z=0, r=0.08) = sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(x,y,z) | add(sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(-x,y,z))
+_c = [(0.14*cos(i*pi/7),0.14*sin(i*pi/7)) for i in range(14)]
+# the coil, from the tail (t = 0, low at the front right) up 1.6 turns to the neck (t = 1, on the left, heading forward):
+# centre line radius 0.62-0.1t round (0, 0.05), height -0.84+0.54t, body radius 0.14+0.1t
+def th(t) = (-756+576*t)*pi/180
+_coil = sweep(_c, [((0.62-0.1*i/39)*cos(th(i/39)), 0.05+(0.62-0.1*i/39)*sin(th(i/39)), -0.84+0.54*i/39) for i in range(40)], scale_end=1.71)
+_neck = sweep([(0.24*cos(i*pi/8),0.24*sin(i*pi/8)) for i in range(16)], [(-0.520,0.050,-0.300),(-0.519,-0.034,-0.290),(-0.518,-0.117,-0.281),(-0.500,-0.200,-0.260),(-0.457,-0.286,-0.221),(-0.397,-0.371,-0.172),(-0.330,-0.440,-0.120),(-0.253,-0.487,-0.072),(-0.169,-0.517,-0.021),(-0.100,-0.530,0.040),(-0.053,-0.522,0.121),(-0.021,-0.498,0.214),(0.000,-0.470,0.300),(0.007,-0.442,0.371),(0.004,-0.411,0.436),(0.000,-0.380,0.500)], scale_end=0.85)
+# a swirl stripe wound round the coil: angle f round the body
+def cx(t, f) = ((0.62-0.1*t)+(0.15+0.09*t)*cos(f))*cos((-756+576*t)*pi/180)
+def cy(t, f) = 0.05+((0.62-0.1*t)+(0.15+0.09*t)*cos(f))*sin((-756+576*t)*pi/180)
+def cz(t, f) = -0.84+0.54*t+(0.15+0.09*t)*sin(f)
+# (in six pieces: the coils overlap, so one long tube would cut itself)
+def spiece(f0, k) = tube([(cx((20*k+i)/120,f0+0.4*(20*k+i)), cy((20*k+i)/120,f0+0.4*(20*k+i)), cz((20*k+i)/120,f0+0.4*(20*k+i))) for i in range(21)], r=0.034)
+def stripe(f0) = [spiece(f0,k) for k in range(6)]
+# a fin standing on top of the coil at t
+_fin = cone(0.1,0.0,0.24,segs=8) | align_z0(0) | scale(0.3,1.7,1) | rot(-25,0,0)
+def fin(t) = _fin | scale(0.7+0.5*t,0.7+0.5*t,0.7+0.5*t) | rot(0,0,th(t)*180/pi) | move((0.62-0.1*t)*cos(th(t)), 0.05+(0.62-0.1*t)*sin(th(t)), -0.84+0.54*t+0.12+0.09*t)
+# a flat shape drawn in (y, z), given a little thickness across x
+def yz(pts, t=0.03) = extrude2d(pts, -t, t) | rot(90,0,0) | rot(0,0,90)
+_crest = yz([(-0.44,0.92),(-0.4,1.32),(-0.3,1.0),(-0.16,1.34),(-0.14,0.96),(0.06,1.18),(-0.04,0.84),(0.16,0.86),(-0.08,0.62),(-0.24,0.66)], 0.05)
+_frill = yz([(0,0),(0.36,0.04),(0.26,0.12),(0.42,0.24),(0.26,0.26),(0.32,0.42),(0.14,0.32),(0.08,0.44)], 0.025)
+# the lollipop: a disc facing the front-right with two swirls wound into each face
+def sp(s, a0, y) = (0.08+0.19*s)*cos(a0+s*5*pi)
+def sq(s, a0, y) = (0.08+0.19*s)*sin(a0+s*5*pi)
+def lswirl(a0, y) = tube([(sp(i/40,a0,y), y, sq(i/40,a0,y)) for i in range(41)], r=0.028)
+def lolly(m) = m | rot(0,0,-35) | move(0.78,-0.6,-0.6)
+_spark = sphere(0.05,segs=4,rings=2) | scale(1,0.35,2.4) | flat() | add(sphere(0.05,segs=4,rings=2) | scale(2.4,0.35,1) | flat())
+
+leviathan__body = _coil | add(_neck)
+  | add(sphere(0.24,segs=14,rings=8) | move(-0.52,0.05,-0.3))
+  | add(sphere(0.34,segs=24,rings=12) | scale(1,1.05,0.9) | move(0,-0.34,0.72))
+  | add(sphere(0.2,segs=16,rings=8) | scale(1,1.3,0.75) | move(0,-0.62,0.64))
+  | add(tube([(0.5,-0.31,-0.84),(0.64,-0.46,-0.74),(0.74,-0.56,-0.62)], r=0.11))
+  | decimate(0.6) | smooth(45) | vcolor(low=(0.75,0.7,0.85), high=(1,1,1), axis=z) | mat("leviathanpurple", color=(0.76,0.23,0.82), roughness=0.3)
+leviathan__swirl = stripe(0) | add(lolly(cyl(0.3,0.08,segs=28,axis=y)))
+  | decimate(0.28) | smooth(40) | mat("lollylilac", color=(1,0.86,1), roughness=0.2)
+leviathan__pink = stripe(pi) | add(lolly(lswirl(0,-0.045) | add(lswirl(pi,0.045))))
+  | add(sphere(0.1,segs=12,rings=6) | scale(1,0.5,1.2) | rot(-35,0,0) | move(0,-0.58,0.95))
+  | decimate(0.28) | smooth(40) | mat("lollypink", color=(1,0.42,0.78), roughness=0.2)
+leviathan__swirl2 = lolly(lswirl(pi,-0.045) | add(lswirl(0,0.045))) | decimate(0.28) | smooth(40) | mat("leviathanpurple", color=(0.76,0.23,0.82), roughness=0.3)
+leviathan__glow = [fin(0.12+0.1*k) for k in range(9)]
+  | add(_crest)
+  | add(_frill | rot(0,0,-30) | move(0.28,-0.28,0.62)) | add(_frill | rot(0,0,30) | move(-0.28,-0.28,0.62))
+  | add(tube([(0.13,-0.74,0.62),(0.32,-0.82,0.56),(0.44,-0.78,0.42),(0.5,-0.7,0.3)], r=0.025)) | add(tube([(-0.13,-0.74,0.62),(-0.32,-0.82,0.56),(-0.44,-0.78,0.42),(-0.5,-0.7,0.3)], r=0.025))
+  | add(sphere(0.04,segs=8,rings=5) | move(0.5,-0.7,0.3)) | add(sphere(0.04,segs=8,rings=5) | move(-0.5,-0.7,0.3))
+  | add(lolly(torus(0.3,0.04,segs=28,rings=6) | rot(90,0,0)))
+  | mat("leviathanglow", color=(1,0.88,0.4), emissive=(1,0.72,0.18), roughness=0.25)
+leviathan__stars = _spark | move(0.75,0.25,0.35) | add(_spark | scale(0.8,0.8,0.8) | rot(0,0,40) | move(-0.85,0.3,0.1)) | add(_spark | scale(0.7,0.7,0.7) | move(0.6,-0.2,1.1)) | add(_spark | scale(0.9,0.9,0.9) | rot(0,0,-30) | move(-0.6,-0.4,0.95)) | add(_spark | scale(0.6,0.6,0.6) | move(1.05,-0.6,-0.15))
+  | mat("stardust", color=(1,1,0.9), emissive=(1,0.95,0.7))
+leviathan__eyes = eyes(0.17,-0.62,0.82,0.1) | add(smile(-0.83,0.56,0.07))
+  | add(sphere(0.025,segs=6,rings=4) | move(0.07,-0.83,0.71)) | add(sphere(0.025,segs=6,rings=4) | move(-0.07,-0.83,0.71))
+  | mat("eyeblack", color=(0.05,0.03,0.06), roughness=0.15)
+leviathan__shine = shines(0.17,-0.62,0.82,0.1) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+leviathan__blush = blush(0.27,-0.55,0.6,0.07) | mat("blush", color=(1,0.4,0.7), roughness=0.6)

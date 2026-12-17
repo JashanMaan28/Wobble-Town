@@ -1,0 +1,37 @@
+# The Eternal Bubble (World 3 secret, 1 in 100,000): a radiant, puffy white star-spirit with a gold rim and a happy
+# face, glowing points of light on its five tips, floating inside a shimmering clear bubble (with pink and cyan sheen
+# arcs and a bright glint), circled by three orbiting gold rings studded with glowing beads, and twinkling four-pointed
+# sparkles in and around the bubble.
+# Z up, front faces -Y. Origin at the middle of the star, bubble bottom at Z = -1 (about 2.5 across with its rings).
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+def smile(y=0, z=0, w=0.08) = torus(w,0.022,segs=14,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,y,z)
+def blush(x=0, y=0, z=0, r=0.08) = sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(x,y,z) | add(sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(-x,y,z))
+# the star: a pillowy five-pointed star lofted from star outlines (fat in the middle, flat-faced front and back)
+def sp(s) = [(s*1.15*(0.34+0.41*(1+cos(k*pi))/2)*cos((90+36*k)*pi/180), s*1.15*(0.34+0.41*(1+cos(k*pi))/2)*sin((90+36*k)*pi/180)) for k in range(10)]
+_star = loft([(-0.26,sp(0.6)),(-0.19,sp(0.84)),(-0.09,sp(0.97)),(0,sp(1.0)),(0.09,sp(0.97)),(0.19,sp(0.84)),(0.26,sp(0.6))]) | rot(90,0,0) | move(0,0,-0.1)
+eternal__star = _star | smooth(50) | vcolor(low=(0.92,0.92,1), high=(1,1,1), axis=z) | mat("eternalwhite", color=(1,1,1), emissive=(0.8,0.8,0.78), roughness=0.3)
+eternal__rim = _star | scale(1.13,0.82,1.13) | move(0,0,-0.013) | smooth(50) | mat("eternalgold", color=(1,0.83,0.25), metallic=0.85, roughness=0.2, emissive=(0.6,0.42,0.08))
+# glowing points of light on the five tips, the beads on the rings and the sparkles
+_tw = extrude2d([((0.04+0.12*(1+cos(k*pi))/2)*cos(45*k*pi/180), (0.025+0.1*(1+cos(k*pi))/2)*sin(45*k*pi/180)) for k in range(8)], -0.015, 0.015) | rot(90,0,0)
+def bead(R, t) = sphere(0.045,segs=8,rings=5) | move(R*cos(t*pi/180), R*sin(t*pi/180), 0)
+eternal__glow = [sphere(0.075,segs=10,rings=6) | move(0.83*cos((90+72*k)*pi/180), 0, -0.1+0.83*sin((90+72*k)*pi/180)) for k in range(5)]
+  | add([bead(1.18, 30+90*k) | rot(58,0,28) for k in range(4)]) | add([bead(1.14, 75+90*k) | rot(-58,0,-28) for k in range(4)]) | add([bead(1.26, 10+60*k) | rot(12,0,0) for k in range(6)])
+  | add(_tw | move(0.5,-0.55,0.5)) | add(_tw | scale(0.7,0.7,0.7) | move(-0.55,-0.5,0.42)) | add(_tw | scale(0.8,0.8,0.8) | move(0.6,-0.45,-0.5)) | add(_tw | scale(0.6,0.6,0.6) | move(-0.45,-0.6,-0.55))
+  | add(_tw | scale(1.2,1.2,1.2) | move(1.18,-0.3,0.55)) | add(_tw | move(-1.15,-0.25,-0.5)) | add(_tw | scale(0.8,0.8,0.8) | move(-0.35,-0.4,1.02)) | add(_tw | scale(0.7,0.7,0.7) | move(0.95,-0.35,-0.85))
+  | mat("eternalglow", color=(1,0.95,0.75), emissive=(1,0.88,0.5), roughness=0.2)
+# the orbiting rings: two crossing tilted ones and a wide one round the middle
+eternal__rings = torus(1.18,0.032,segs=64,rings=6) | rot(58,0,28) | add(torus(1.14,0.03,segs=64,rings=6) | rot(-58,0,-28)) | add(torus(1.26,0.026,segs=64,rings=6) | rot(12,0,0))
+  | smooth(40) | mat("eternalring", color=(1,0.84,0.3), metallic=0.9, roughness=0.2, emissive=(0.7,0.5,0.12))
+# the bubble: clear, with a faint glow, two coloured sheen arcs and a bright glint on its upper left
+eternal__bubble = sphere(1.0,segs=36,rings=18) | smooth(60) | mat("eternalbubble", color=(0.92,0.95,1), emissive=(0.12,0.12,0.18), roughness=0.04, alpha=0.22)
+eternal__sheen = torus(1.008,0.022,segs=72,rings=4) | rot(0,90,0) | rot(0,0,-35) | intersect(box(2,2,0.9,z0=0.0) | move(-0.6,-1.0,0.3)) | add(torus(1.008,0.018,segs=72,rings=4) | rot(0,90,0) | rot(0,0,40) | intersect(box(2,2,0.7,z0=0.0) | move(0.85,-1.0,-0.95)))
+  | mat("eternalsheen", color=(1,0.7,0.95), emissive=(0.8,0.4,0.8), roughness=0.1, alpha=0.7)
+eternal__sheen2 = torus(1.008,0.016,segs=72,rings=4) | rot(0,90,0) | rot(0,0,-50) | intersect(box(2,2,0.6,z0=0.0) | move(-0.7,-1.0,-0.4))
+  | mat("eternalcyan", color=(0.6,0.95,1), emissive=(0.3,0.75,0.9), roughness=0.1, alpha=0.7)
+eternal__glint = sphere(0.1,segs=10,rings=6) | scale(0.6,0.3,1.4) | rot(0,35,0) | move(-0.5,-0.7,0.48) | add(sphere(0.045,segs=8,rings=5) | move(-0.38,-0.86,0.3))
+  | mat("eyeshine", color=(1,1,1), emissive=(0.9,0.9,0.9))
+eternal__eyes = eyes(0.13,-0.275,0.0,0.075) | add(smile(-0.28,-0.12,0.07)) | mat("eyeblack", color=(0.05,0.03,0.08), roughness=0.15)
+eternal__shine = shines(0.13,-0.275,0.0,0.075) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+eternal__blush = blush(0.24,-0.26,-0.1,0.06) | mat("blush", color=(1,0.55,0.72), roughness=0.6)

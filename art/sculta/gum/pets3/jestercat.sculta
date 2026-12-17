@@ -1,0 +1,40 @@
+# Jester Cat (Royal Bubble egg, uncommon): a round purple cat sitting up, with a cream muzzle and a curled tail, in a
+# two-pointed jester hat (one point gold, one deep violet) whose drooping points end in gold bells, and a gold
+# zig-zag jester collar with little bells.
+# Z up, front faces -Y. Origin at the middle of the body, paws at Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+def smile(y=0, z=0, w=0.08) = torus(w,0.022,segs=14,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,y,z)
+def blush(x=0, y=0, z=0, r=0.08) = sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(x,y,z) | add(sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(-x,y,z))
+jestercat__body = sphere(0.55,segs=22,rings=12) | scale(1,1.0,0.95) | move(0,0.1,-0.45)
+  | add(sphere(0.5,segs=22,rings=12) | scale(1.12,0.96,0.9) | move(0,-0.08,0.36))
+  | add(sphere(0.17,segs=12,rings=6) | scale(1,1.4,0.6) | move(0.26,-0.36,-0.9)) | add(sphere(0.17,segs=12,rings=6) | scale(1,1.4,0.6) | move(-0.26,-0.36,-0.9))
+  | add(sphere(0.24,segs=12,rings=6) | scale(0.85,1.35,0.7) | move(0.42,0.25,-0.8)) | add(sphere(0.24,segs=12,rings=6) | scale(0.85,1.35,0.7) | move(-0.42,0.25,-0.8))
+  | add(tube([(0,0.58,-0.75),(0.35,0.8,-0.7),(0.6,0.7,-0.4),(0.62,0.5,-0.1),(0.5,0.42,0.05)], r=0.07))
+  | decimate(0.7) | smooth(45) | vcolor(low=(0.8,0.78,0.88), high=(1,1,1), axis=z) | mat("jestpurple", color=(0.64,0.36,1), roughness=0.55)
+jestercat__muzzle = sphere(0.2,segs=14,rings=8) | scale(1.35,0.75,0.8) | move(0,-0.5,0.2)
+  | add(sphere(0.3,segs=16,rings=8) | scale(1,0.45,1.1) | move(0,-0.36,-0.45))
+  | add(sphere(0.075,segs=8,rings=5) | scale(1.2,0.8,0.6) | move(0.26,-0.6,-0.93)) | add(sphere(0.075,segs=8,rings=5) | scale(1.2,0.8,0.6) | move(-0.26,-0.6,-0.93))
+  | smooth(45) | mat("jestcream", color=(1,0.95,0.88), roughness=0.6)
+jestercat__nose = sphere(0.05,segs=8,rings=5) | scale(1.3,0.8,0.8) | move(0,-0.65,0.27) | add(smile(-0.64,0.17,0.06)) | mat("catnose", color=(0.95,0.35,0.55), roughness=0.4)
+_c = [(0.17*cos(k*pi/8), 0.17*sin(k*pi/8)) for k in range(16)]
+# the hat: a snug cap and two long horns that sweep out and droop; one point gold, one violet
+jestercat__hat = sphere(0.53,segs=20,rings=10) | scale(1.12,0.98,0.8) | move(0,-0.06,0.48) | intersect(box(2,2,1,z0=0.62))
+  | add(sweep(_c, bezier([(0.12,-0.04,0.72),(0.6,-0.02,1.18),(0.98,0.0,1.02),(1.02,0.02,0.68)], segs=16), scale_end=0.22))
+  | smooth(45) | mat("jestviolet", color=(0.37,0.24,0.77), roughness=0.5)
+jestercat__hat2 = sweep(_c, bezier([(-0.12,-0.04,0.72),(-0.6,-0.02,1.18),(-0.98,0.0,1.02),(-1.02,0.02,0.68)], segs=16), scale_end=0.22)
+  | add(torus(0.55,0.065,segs=28,rings=6) | scale(1.05,0.93,1) | move(0,-0.06,0.63))
+  | smooth(45) | mat("jestgold", color=(1,0.83,0.23), metallic=0.5, roughness=0.35)
+# bells on the points and on the collar's tips
+_bell = sphere(0.11,segs=12,rings=6) | add(torus(0.11,0.02,segs=12,rings=4) | move(0,0,-0.02))
+jestercat__bells = _bell | move(1.02,0.02,0.6) | add(_bell | move(-1.02,0.02,0.6))
+  | add([_bell | scale(0.55,0.55,0.55) | move(0.45*cos((-90+30*(k-2))*pi/180), 0.03+0.45*sin((-90+30*(k-2))*pi/180), -0.18) for k in range(5)])
+  | smooth(40) | mat("bellgold", color=(1,0.86,0.3), metallic=0.85, roughness=0.25, emissive=(0.25,0.18,0.02))
+_flap = cone(0.13,0.0,0.24,segs=4) | align_z0(0) | scale(1,0.4,1) | rot(180,0,0)
+jestercat__collar = torus(0.4,0.07,segs=24,rings=5) | move(0,0.03,-0.02)
+  | add([_flap | rot(0,0,-90+36*k) | move(0.4*cos((-90+36*k)*pi/180), 0.03+0.4*sin((-90+36*k)*pi/180), -0.02) for k in range(10)])
+  | smooth(40) | mat("jestgold", color=(1,0.83,0.23), metallic=0.5, roughness=0.35)
+jestercat__eyes = eyes(0.2,-0.53,0.44,0.09) | mat("eyeblack", color=(0.05,0.03,0.08), roughness=0.15)
+jestercat__shine = shines(0.2,-0.53,0.44,0.09) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+jestercat__blush = blush(0.36,-0.42,0.24,0.07) | mat("blush", color=(1,0.45,0.7), roughness=0.6)

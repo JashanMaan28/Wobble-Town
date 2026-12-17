@@ -1,0 +1,64 @@
+# Bubble Emperor (Royal Bubble egg, mythic): a big round glossy-pink creature in a royal purple robe trimmed with
+# spotted ermine and gold embroidery, a big gold crown (velvet cap, arches, points tipped with glowing pearls, glowing
+# gems round the band and a glowing bubble on top), a glowing medallion, and a gold sceptre topped with a big glowing
+# bubble in a gold cradle with a glowing ring round it, with little glowing bubbles floating about it.
+# Z up, front faces -Y. Origin at the middle of the body, feet at Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+def smile(y=0, z=0, w=0.08) = torus(w,0.022,segs=14,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,y,z)
+def blush(x=0, y=0, z=0, r=0.08) = sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(x,y,z) | add(sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(-x,y,z))
+emperor__body = sphere(0.75,segs=28,rings=14) | scale(1.05,0.95,0.95) | move(0,0,-0.25)
+  | add(tube([(0.6,-0.25,-0.2),(0.78,-0.45,-0.4),(0.66,-0.62,-0.5)], r=0.13)) | add(sphere(0.15,segs=12,rings=6) | move(0.63,-0.64,-0.5))
+  | add(tube([(-0.6,-0.25,-0.1),(-0.75,-0.45,-0.25),(-0.8,-0.55,-0.3)], r=0.13)) | add(sphere(0.15,segs=12,rings=6) | move(-0.8,-0.56,-0.3))
+  | add(sphere(0.2,segs=12,rings=6) | scale(1,1.35,0.55) | move(0.32,-0.38,-0.9)) | add(sphere(0.2,segs=12,rings=6) | scale(1,1.35,0.55) | move(-0.32,-0.38,-0.9))
+  | decimate(0.55) | smooth(45) | vcolor(low=(0.85,0.8,0.88), high=(1,1,1), axis=z) | mat("emppink", color=(1,0.42,0.84), roughness=0.15)
+# the robe: a flared mantle round the back and sides, open at the front
+emperor__robe = revolve([(0.6,0.32),(0.86,-0.25),(0.95,-0.97),(0.89,-0.97),(0.8,-0.25),(0.54,0.32)], segs=36)
+  | intersect(box(3,2.5,1.5) | move(0,0.95,-0.32))
+  | smooth(45) | vcolor(low=(0.75,0.72,0.8), high=(1,1,1), axis=z) | mat("empviolet", color=(0.47,0.2,0.88), roughness=0.45)
+# ermine: the collar, the front edges and the hem, dotted with little black tails
+def ex(r) = sqrt(r*r-0.09)
+_puff = sphere(0.12,segs=10,rings=6)
+emperor__ermine = [_puff | move(0.57*cos((-60+20*k)*pi/180), 0.02+0.57*sin((-60+20*k)*pi/180)*0.9, 0.36) for k in range(16)]
+  | add(tube([(ex(0.6),-0.3,0.32),(ex(0.86),-0.3,-0.25),(ex(0.95),-0.3,-0.97)], r=0.08))
+  | add(tube([(-ex(0.6),-0.3,0.32),(-ex(0.86),-0.3,-0.25),(-ex(0.95),-0.3,-0.97)], r=0.08))
+  | add(torus(0.93,0.075,segs=44,rings=5) | move(0,0,-0.93) | intersect(box(3,2.5,0.4) | move(0,0.95,-0.93)))
+  | smooth(50) | mat("ermine", color=(1,0.98,1), roughness=0.8)
+_tail = sphere(0.03,segs=6,rings=3) | scale(1,0.8,2.2)
+emperor__spots = [_tail | move(ex(0.947-0.031*k), -0.38, -0.82+0.25*k) for k in range(4)] | add([_tail | move(-ex(0.947-0.031*k), -0.38, -0.82+0.25*k) for k in range(4)])
+  | add([_tail | rot(0,0,-10+40*k) | rot(0,0,0) | move(1.0*cos((-10+40*k)*pi/180), 1.0*sin((-10+40*k)*pi/180), -0.93) for k in range(6)])
+  | add([_tail | rot(90,0,0) | move(0.57*cos((-40+45*k)*pi/180), 0.02+0.57*sin((-40+45*k)*pi/180)*0.9, 0.48) for k in range(7)])
+  | mat("eyeblack", color=(0.05,0.03,0.08), roughness=0.15)
+# gold: the crown's band, points and arches, the robe's embroidery, the medallion's setting and the sceptre
+_point = cone(0.075,0.0,0.2,segs=4) | align_z0(0) | scale(1,0.6,1)
+_fleck = sphere(0.035,segs=6,rings=3) | flat()
+emperor__gold = pipe(0.4,0.34,0.22,segs=32) | align_z0(0.3)
+  | add([_point | rot(0,0,90+45*k) | move(0.38*cos(45*k*pi/180), 0.38*sin(45*k*pi/180), 0.5) for k in range(8)])
+  | add(torus(0.36,0.035,segs=24,rings=5) | rot(90,0,0) | intersect(box(1,1,0.5,z0=0)) | move(0,0,0.52)) | add(torus(0.36,0.035,segs=24,rings=5) | rot(90,0,90) | intersect(box(1,1,0.5,z0=0)) | move(0,0,0.52))
+  | add([_fleck | move(0.91*cos((-15+23.3*k)*pi/180), 0.91*sin((-15+23.3*k)*pi/180), -0.6) for k in range(10)])
+  | add([_fleck | move(0.87*cos((-10+28.6*k)*pi/180), 0.87*sin((-10+28.6*k)*pi/180), -0.25) for k in range(8)])
+  | add(torus(0.12,0.03,segs=16,rings=4) | rot(90,0,0) | move(0,-0.72,-0.42))
+  | add(tube([(ex(0.6)-0.02,-0.35,0.28),(0.3,-0.62,0.0),(0.12,-0.7,-0.3)], r=0.02)) | add(tube([(-ex(0.6)+0.02,-0.35,0.28),(-0.3,-0.62,0.0),(-0.12,-0.7,-0.3)], r=0.02))
+  | add(cyl(0.045,1.55,segs=10) | align_z0(-0.95) | move(-0.82,-0.6,0))
+  | add(sphere(0.07,segs=10,rings=5) | move(-0.82,-0.6,-0.95)) | add(torus(0.07,0.03,segs=12,rings=4) | move(-0.82,-0.6,0.3))
+  | add([cone(0.03,0.015,0.24,segs=6) | align_z0(0) | rot(0,35,0) | rot(0,0,120*k) | move(-0.82,-0.6,0.55) for k in range(3)])
+  | smooth(35) | mat("empgold", color=(1,0.83,0.25), metallic=0.9, roughness=0.22)
+emperor__velvet = sphere(0.34,segs=20,rings=10) | scale(1,1,0.82) | intersect(box(1,1,0.5,z0=0)) | move(0,0,0.5) | smooth(45) | mat("empvelvet", color=(0.72,0.1,0.4), roughness=0.7)
+# glowing: the pearls on the crown's points, the gems round the band, the medallion, the sceptre's bubble
+emperor__glow = [sphere(0.045,segs=8,rings=4) | move(0.38*cos(45*k*pi/180), 0.38*sin(45*k*pi/180), 0.73) for k in range(8)]
+  | add([sphere(0.055,segs=6,rings=3) | scale(1,0.6,1.3) | flat() | move(0.415*cos((-90+90*k)*pi/180), 0.415*sin((-90+90*k)*pi/180), 0.41) for k in range(4)])
+  | add(sphere(0.09,segs=12,rings=6) | move(0,0,0.92))
+  | add(sphere(0.1,segs=12,rings=6) | scale(1,0.55,1) | move(0,-0.73,-0.42))
+  | mat("empglow", color=(1,0.6,0.92), emissive=(1,0.35,0.8), roughness=0.2)
+emperor__glow2 = [sphere(0.055,segs=6,rings=3) | scale(1,0.6,1.3) | flat() | move(0.415*cos((-45+90*k)*pi/180), 0.415*sin((-45+90*k)*pi/180), 0.41) for k in range(4)]
+  | add(torus(0.3,0.022,segs=28,rings=4) | rot(70,0,25) | move(-0.82,-0.6,0.82))
+  | mat("empcyan", color=(0.55,0.95,1), emissive=(0.3,0.85,1), roughness=0.2)
+emperor__orb = sphere(0.22,segs=22,rings=12) | move(-0.82,-0.6,0.82)
+  | add(sphere(0.07,segs=10,rings=6) | move(0.85,-0.35,0.42)) | add(sphere(0.055,segs=10,rings=6) | move(0.6,0.05,0.82))
+  | add(sphere(0.05,segs=10,rings=6) | move(-0.42,-0.55,0.78)) | add(sphere(0.05,segs=10,rings=6) | move(0.95,-0.15,0.05))
+  | smooth(45) | mat("empbubble", color=(1,0.62,0.9), emissive=(0.9,0.4,0.8), roughness=0.08, alpha=0.85)
+emperor__glint = sphere(0.05,segs=8,rings=5) | scale(1,0.5,1.4) | rot(0,-35,0) | move(-0.9,-0.8,0.92) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+emperor__eyes = eyes(0.24,-0.6,0.06,0.11) | add(smile(-0.71,-0.12,0.1)) | mat("eyeblack", color=(0.05,0.03,0.08), roughness=0.15)
+emperor__shine = shines(0.24,-0.6,0.06,0.11) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+emperor__blush = blush(0.42,-0.57,-0.08,0.09) | mat("blush", color=(1,0.3,0.6), roughness=0.6)

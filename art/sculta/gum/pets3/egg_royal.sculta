@@ -1,0 +1,41 @@
+# Royal Bubble egg: a shining gold egg set with faceted glowing violet jewels in gold bezels, wrapped in a royal violet
+# sash edged in pale gold with a jewelled medallion on the front, and a small pale-gold crown (glowing pearl tips and a
+# violet jewel) sitting on its top.
+# Z up, front faces -Y. Centred at the origin: 3.4 wide, Z from -2.2 to 2.2 (the shell to 1.84, the crown above it).
+units("m")
+# the egg: a little shorter than the other eggs (to leave room for the crown), fuller below the middle
+def tt(z) = (z+0.18)/2.02
+def er(z) = 1.7*sqrt(max(0,1-tt(z)*tt(z)))*(1-0.08*tt(z))
+def ox(az, z, d=0) = (er(z)+d)*cos(az*pi/180)
+def oy(az, z, d=0) = (er(z)+d)*sin(az*pi/180)
+# lay(m, az, z): turn a flat decal (lying in XY, facing +Z) to face out of the surface there and put it on
+def lay(m, az, z, d=0) = m | rot(0,90-asin(tt(z))*180/pi*0.85,0) | rot(0,0,az) | move(ox(az,z,d), oy(az,z,d), z)
+def shellp(s) = [(s*er(-2.2+4.04*i/24), -0.18+s*(-2.02+4.04*i/24)) for i in range(25)]
+egg_royal__shell = revolve(shellp(1.0), segs=40)
+  | smooth(50) | vcolor(low=(0.8,0.72,0.6), high=(1,1,1), axis=z) | mat("royalgold", color=(1,0.83,0.23), metallic=0.6, roughness=0.3)
+# the sash: a slice of a slightly bigger egg through a tilted slab, so it hugs the shell; pale gold edges just proud of it
+_slab = box(5,5,0.56) | rot(0,35,0) | move(0,0,0.1)
+egg_royal__sash = revolve(shellp(1.025), segs=40) | intersect(_slab)
+  | smooth(50) | vcolor(low=(0.75,0.75,0.85), high=(1,1,1), axis=z) | mat("sashviolet", color=(0.42,0.2,0.82), roughness=0.45)
+_ring = torus(0.17,0.045,segs=14,rings=5)
+egg_royal__trim = revolve(shellp(1.035), segs=40) | intersect(box(5,5,0.07) | move(0,0,0.29) | rot(0,35,0) | move(0,0,0.1))
+  | add(revolve(shellp(1.035), segs=40) | intersect(box(5,5,0.07) | move(0,0,-0.29) | rot(0,35,0) | move(0,0,0.1)))
+  | add(lay(cyl(0.3,0.08,segs=24), -90, 0.12, 0.05)) | add(lay(torus(0.3,0.05,segs=24,rings=5), -90, 0.12, 0.09))
+  | add(lay(_ring, -45, 0.9)) | add(lay(_ring, -135, -0.9)) | add(lay(_ring, -90, 1.15)) | add(lay(_ring, -90, -1.3)) | add(lay(_ring, 0, 0.3))
+  | add(lay(_ring, 180, -0.2)) | add(lay(_ring, 90, 1.0)) | add(lay(_ring, 90, -0.9)) | add(lay(_ring, 30, 1.35)) | add(lay(_ring, 150, -1.45))
+  | smooth(40) | mat("palegold", color=(1,0.92,0.55), metallic=0.9, roughness=0.18)
+# the crown: a band round the top of the shell, six points with glowing pearls, a violet jewel on its front
+_pt = cone(0.18,0.0,0.32,segs=4) | align_z0(0) | scale(1,0.55,1)
+egg_royal__crown = pipe(0.83,0.7,0.3,segs=36) | align_z0(1.55)
+  | add([_pt | rot(0,0,90+60*k) | move(0.77*cos((-90+60*k)*pi/180), 0.77*sin((-90+60*k)*pi/180), 1.84) for k in range(6)])
+  | add(torus(0.82,0.04,segs=36,rings=4) | move(0,0,1.57)) | add(torus(0.82,0.04,segs=36,rings=4) | move(0,0,1.84))
+  | smooth(35) | mat("palegold", color=(1,0.92,0.55), metallic=0.9, roughness=0.18)
+# glowing violet jewels: cut stones on the shell, the medallion's stone and the crown's
+_jewel = sphere(0.15,segs=6,rings=3) | scale(1,1,0.55) | flat()
+egg_royal__jewels = lay(_jewel, -45, 0.9, 0.03) | add(lay(_jewel, -135, -0.9, 0.03)) | add(lay(_jewel, -90, 1.15, 0.03)) | add(lay(_jewel, -90, -1.3, 0.03)) | add(lay(_jewel, 0, 0.3, 0.03))
+  | add(lay(_jewel, 180, -0.2, 0.03)) | add(lay(_jewel, 90, 1.0, 0.03)) | add(lay(_jewel, 90, -0.9, 0.03)) | add(lay(_jewel, 30, 1.35, 0.03)) | add(lay(_jewel, 150, -1.45, 0.03))
+  | add(lay(_jewel | scale(1.35,1.35,1.4), -90, 0.12, 0.14))
+  | add([sphere(0.1,segs=6,rings=3) | scale(1,0.6,1.2) | flat() | rot(0,0,60*k) | move(0.85*cos((-90+60*k)*pi/180), 0.85*sin((-90+60*k)*pi/180), 1.7) for k in range(6)])
+  | mat("royaljewel", color=(0.68,0.42,1), emissive=(0.5,0.2,0.95), roughness=0.15)
+egg_royal__glow = [sphere(0.055,segs=8,rings=5) | move(0.77*cos((-90+60*k)*pi/180), 0.77*sin((-90+60*k)*pi/180), 2.15) for k in range(6)]
+  | mat("pearlglow", color=(1,0.97,0.9), emissive=(0.95,0.88,0.7), roughness=0.2)

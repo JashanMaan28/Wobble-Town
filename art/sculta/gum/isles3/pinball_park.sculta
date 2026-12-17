@@ -1,0 +1,138 @@
+# Pinball Park (World 3, island 7): a chamfered pinball table. The three raised round pads are pop bumpers (chrome
+# skirts, red caps, rings of lights); flippers and slingshots guard the bottom end, rollover lanes and lane guides the
+# top, a drop-target bank, a spinner gate and a chrome wire ramp run along the sides, a plunger pokes out of the
+# bottom edge with a steel ball in its shooter lane, and lit arrows and inserts glow on the yellow playfield.
+# Underneath hangs the cabinet: red side panels, neon trim, a coin door and chrome legs. Also the spinning bumper disc.
+# Frame: pad point (u, v) is Sculta (u, -v); lawn top at Z = 0.
+units("m")
+P0 = [(-26,18),(-18,24),(18,24),(26,16),(26,-16),(18,-24),(-18,-24),(-26,-18)]
+P1 = [(-3.5,-7),(-3.83,-8.25),(-4.75,-9.17),(-6,-9.5),(-7.25,-9.17),(-8.17,-8.25),(-8.5,-7),(-8.17,-5.75),(-7.25,-4.83),(-6,-4.5),(-4.75,-4.83),(-3.83,-5.75)]
+P2 = [(8.5,7),(8.17,5.75),(7.25,4.83),(6,4.5),(4.75,4.83),(3.83,5.75),(3.5,7),(3.83,8.25),(4.75,9.17),(6,9.5),(7.25,9.17),(8.17,8.25)]
+P3 = [(-3.5,7),(-3.83,5.75),(-4.75,4.83),(-6,4.5),(-7.25,4.83),(-8.17,5.75),(-8.5,7),(-8.17,8.25),(-7.25,9.17),(-6,9.5),(-4.75,9.17),(-3.83,8.25)]
+def d2r(a) = a*pi/180
+def CR(a, b, c) = [(-a, b-c), (-a+c, b), (a-c, b), (a, b-c), (a, -b+c), (a-c, -b), (-a+c, -b), (-a, -b+c)]
+
+# ---- the table: yellow playfield, orange-gold side walls ----
+pinball_park__top = extrude2d(P0, -0.4, 0) | mat("playfield", color=(1,0.88,0.4), roughness=0.35)
+pinball_park__side = extrude2d(P0, -5, -0.4) | vcolor(low=(0.85,0.8,0.75), high=(1,1,1), axis=z) | mat("tableside", color=(0.98,0.69,0.02), roughness=0.5)
+pinball_park__sidetrim = [extrude2d(P0, -1.4, -1.0), extrude2d(P0, -4.6, -4.2)] | scale(1.008, 1.008, 1) | mat("tablered", color=(0.94,0.24,0.24), roughness=0.4)
+# the low rim wall round the playfield (knee-high), open at the launch end
+pinball_park__rimwall = extrude2d(P0, -0.1, 0.9) | cut(extrude2d(P0, -1, 2) | scale(0.972, 0.97, 1)) | cut(box(10, 14, 4) | move(26, 0, 0)) | mat("tablered", color=(0.94,0.24,0.24), roughness=0.4)
+pinball_park__rimrail = extrude2d(P0, 0.9, 1.08) | cut(extrude2d(P0, -1, 2) | scale(0.975, 0.973, 1)) | cut(box(10, 14, 4) | move(26, 0, 0)) | mat("chrome", color=(0.88,0.9,0.95), metallic=0.95, roughness=0.12)
+
+# ---- playfield art (flat): red stripes, lit arrows, round inserts, the name ----
+pinball_park__stripes = [extrude2d([(-22,-1.6),(9,-1.6),(9,1.6),(-22,1.6)], 0, 0.015), extrude2d([(-2,13),(16,13),(16,14.2),(-2,14.2)], 0, 0.015), extrude2d([(-2,-13),(16,-13),(16,-14.2),(-2,-14.2)], 0, 0.015)] | mat("tablered", color=(0.94,0.24,0.24), roughness=0.4)
+def arrow(x, y, a, s) = extrude2d([(-1.1,0.35),(0.1,0.35),(0.1,0.8),(1.1,0),(0.1,-0.8),(0.1,-0.35),(-1.1,-0.35)], 0, 0.03) | scale(s, s, 1) | rot(0, 0, a) | move(x, y, 0)
+pinball_park__inlays = [arrow(-8, 0, 0, 1.2), arrow(-2, 0, 0, 1.3), arrow(4, 0, 0, 1.4), arrow(1, 11, 30, 1.0), arrow(1, -11, -30, 1.0), arrow(-16, 4, 20, 0.9), arrow(-16, -4, -20, 0.9), arrow(10, 10, 0, 1.0), arrow(10, -10, 0, 1.0), arrow(-10, 17, -15, 1.0), arrow(-10, -11.5, 15, 1.0)] | mat("arrowglow", color=(1,0.3,0.25), emissive=(1,0.25,0.2), emissive_strength=1.5, roughness=0.3)
+pinball_park__spots = [cyl(0.55, 0.03, segs=14) | move(-12+3*i, 3.2, 0.015) for i in range(6)] | add([cyl(0.55, 0.03, segs=14) | move(-12+3*i, -3.2, 0.015) for i in range(6)]) | add([cyl(0.45, 0.03, segs=12) | move(20.5, -18.5+4*i, 0.015) for i in range(3)]) | add([cyl(0.45, 0.03, segs=12) | move(20.5, 10.5+4*i, 0.015) for i in range(3)]) | mat("insertglow", color=(1,0.92,0.5), emissive=(1,0.85,0.3), emissive_strength=1.5, roughness=0.3)
+pinball_park__stars = [extrude2d([(1.2*cos(d2r(90+36*i))*(1-0.55*(i%2)), 1.2*sin(d2r(90+36*i))*(1-0.55*(i%2))) for i in range(10)], 0, 0.03) | move(14, 0, 0), extrude2d([(0.8*cos(d2r(90+36*i))*(1-0.55*(i%2)), 0.8*sin(d2r(90+36*i))*(1-0.55*(i%2))) for i in range(10)], 0, 0.03) | move(-21, 13, 0), extrude2d([(0.8*cos(d2r(90+36*i))*(1-0.55*(i%2)), 0.8*sin(d2r(90+36*i))*(1-0.55*(i%2))) for i in range(10)], 0, 0.03) | move(-21, -13, 0)] | mat("starglow", color=(0.3,0.85,1), emissive=(0.2,0.75,1), emissive_strength=1.6, roughness=0.3)
+pinball_park__title = text3d("PINBALL PARK", height=1.6, depth=0.03) | move(-1, 18.5, 0.01) | mat("tablered", color=(0.94,0.24,0.24), roughness=0.4)
+
+# ---- the pop bumpers (the raised round pads, top at 2): chrome skirt, red body, lit band, red cap ----
+pinball_park__bumpchrome = [extrude2d(P1, -0.1, 0.8), extrude2d(P2, -0.1, 0.8), extrude2d(P3, -0.1, 0.8)] | mat("chrome", color=(0.88,0.9,0.95), metallic=0.95, roughness=0.12)
+pinball_park__bumpskirt = [revolve([(0,0),(3.1,0),(3.1,0.12),(2.6,0.75),(0,0.75)], segs=24) | move(-6, 7, -0.05), revolve([(0,0),(3.1,0),(3.1,0.12),(2.6,0.75),(0,0.75)], segs=24) | move(6, 7, -0.05), revolve([(0,0),(3.1,0),(3.1,0.12),(2.6,0.75),(0,0.75)], segs=24) | move(-6, -7, -0.05)] | smooth(40) | mat("chrome", color=(0.88,0.9,0.95), metallic=0.95, roughness=0.12)
+pinball_park__bumpbody = [extrude2d(P1, 0.8, 1.45), extrude2d(P2, 0.8, 1.45), extrude2d(P3, 0.8, 1.45), extrude2d(P1, 1.72, 2), extrude2d(P2, 1.72, 2), extrude2d(P3, 1.72, 2)] | mat("bumperred", color=(0.93,0.15,0.18), roughness=0.3)
+pinball_park__bumpband = [extrude2d(P1, 1.45, 1.72), extrude2d(P2, 1.45, 1.72), extrude2d(P3, 1.45, 1.72)] | mat("bumperlight", color=(1,0.95,0.7), emissive=(1,0.9,0.5), emissive_strength=1.8, roughness=0.3)
+def bulbs(cx, cy) = union([sphere(0.17, segs=8, rings=5) | move(cx+2.5*cos(d2r(30*i+15)), cy+2.5*sin(d2r(30*i+15)), 1.12) for i in range(12)])
+pinball_park__bumpbulbs = [bulbs(-6, 7), bulbs(6, 7), bulbs(-6, -7)] | mat("bulbglow", color=(1,1,0.85), emissive=(1,0.95,0.6), emissive_strength=2.2, roughness=0.2)
+def bstar(cx, cy) = extrude2d([(1.3*cos(d2r(90+36*i))*(1-0.55*(i%2)), 1.3*sin(d2r(90+36*i))*(1-0.55*(i%2))) for i in range(10)], 2, 2.02) | move(cx, cy, 0)
+pinball_park__bumpstars = [bstar(-6, 7), bstar(6, 7), bstar(-6, -7)] | mat("capwhite", color=(1,0.97,0.9), roughness=0.3)
+
+# ---- flippers (knee-high, red with white rubbers, chrome pivots) ----
+def fshape(l, r0, r1, z0, z1) = union([cyl(r0, z1-z0, segs=16) | align_z0(z0), cyl(r1, z1-z0, segs=12) | align_z0(z0) | move(l, 0, 0), extrude2d([(0,r0),(l,r1),(l,-r1),(0,-r0)], z0, z1)])
+def flipper(px, py, a) = fshape(6, 0.85, 0.42, 0.05, 0.75) | rot(0, 0, a) | move(px, py, 0)
+def frubber(px, py, a) = fshape(6, 0.97, 0.54, 0.22, 0.55) | rot(0, 0, a) | move(px, py, 0)
+pinball_park__flippers = [flipper(-19, 9, 231), flipper(-19, -9, 129)] | smooth(40) | mat("bumperred", color=(0.93,0.15,0.18), roughness=0.3)
+pinball_park__rubbers = [frubber(-19, 9, 231), frubber(-19, -9, 129)] | smooth(40) | mat("rubber", color=(0.97,0.97,0.95), roughness=0.6)
+pinball_park__pivots = [cyl(0.35, 0.95, segs=12) | align_z0(0) | move(-19, 9, 0), cyl(0.35, 0.95, segs=12) | align_z0(0) | move(-19, -9, 0)] | mat("chrome", color=(0.88,0.9,0.95), metallic=0.95, roughness=0.12)
+# inlane / outlane guides beside the flippers (low chrome rails on posts)
+def guide(x1, y1, x2, y2) = union([tube([(x1, y1, 0.75), (x2, y2, 0.75)], r=0.13), cyl(0.18, 0.8, segs=8) | align_z0(0) | move(x1, y1, 0), cyl(0.18, 0.8, segs=8) | align_z0(0) | move(x2, y2, 0)])
+pinball_park__guides = [guide(-19.5, 10.4, -14, 18.5), guide(-19.5, -10.4, -14, -13.6), guide(-22, 12, -17, 20), guide(18.5, 8.5, 23.5, 8.5), guide(18.5, -8.5, 23.5, -8.5), guide(18.5, 12.5, 23.5, 12.5), guide(18.5, -12.5, 23.5, -12.5), guide(18.5, 16.5, 22.2, 16.5), guide(18.5, -16.5, 22.2, -16.5)] | mat("chrome", color=(0.88,0.9,0.95), metallic=0.95, roughness=0.12)
+pinball_park__postrubbers = [torus(0.3, 0.1, segs=10, rings=5) | move(18.5, 8.5+4*i, 0.5) for i in range(3)] | add([torus(0.3, 0.1, segs=10, rings=5) | move(18.5, -8.5-4*i, 0.5) for i in range(3)]) | mat("rubber", color=(0.97,0.97,0.95), roughness=0.6)
+
+# ---- slingshots above the flippers: white triangles, red lit caps, rubber bands ----
+def sling(s) = extrude2d([(-16.5, 10.6*s), (-11.5, 13.4*s), (-16.5, 14.0*s)], 0, 1.1)
+def slingcap(s) = extrude2d([(-16.3, 10.9*s), (-11.9, 13.4*s), (-16.3, 13.8*s)], 1.1, 1.5)
+pinball_park__slings = [sling(1), sling(-1)] | mat("capwhite", color=(1,0.97,0.9), roughness=0.3)
+pinball_park__slingcaps = [slingcap(1), slingcap(-1)] | mat("slingglow", color=(1,0.35,0.3), emissive=(1,0.2,0.15), emissive_strength=1.2, roughness=0.3)
+pinball_park__slingbands = [tube([(-16.75, 10.35, 0.6), (-11.2, 13.45, 0.6), (-16.75, 14.25, 0.6), (-16.75, 10.35, 0.6)], r=0.14), tube([(-16.75, -10.35, 0.6), (-11.2, -13.45, 0.6), (-16.75, -14.25, 0.6), (-16.75, -10.35, 0.6)], r=0.14)] | mat("rubberblack", color=(0.12,0.12,0.14), roughness=0.7)
+
+# ---- drop-target bank on the far side ----
+pinball_park__dropbase = box(9.4, 1.2, 0.5) | move(4, 19.4, 0.25) | mat("chrome", color=(0.88,0.9,0.95), metallic=0.95, roughness=0.12)
+pinball_park__droptargets = [box(1.6, 0.35, 1.8) | bevel(top_rim, 0.12) | move(0.6+2.25*i, 19.2, 1.4) for i in range(4)] | mat("targetblue", color=(0.2,0.55,1), roughness=0.35)
+pinball_park__dropfaces = [box(1.0, 0.05, 0.9) | move(0.6+2.25*i, 19.0, 1.5) for i in range(4)] | mat("bulbglow", color=(1,1,0.85), emissive=(1,0.95,0.6), emissive_strength=2.2, roughness=0.2)
+
+# ---- spinner gate: two chrome posts, a bar, and a spinning red flag ----
+pinball_park__spinposts = [cyl(0.22, 3.2, segs=10) | align_z0(0) | move(13, -10.6, 0), cyl(0.22, 3.2, segs=10) | align_z0(0) | move(13, -13.4, 0), cyl(0.12, 3.2, segs=8) | rot(90, 0, 0) | move(13, -12, 3.05)] | mat("chrome", color=(0.88,0.9,0.95), metallic=0.95, roughness=0.12)
+pinball_park__spinflag = box(0.12, 2.2, 1.4) | move(13, -12, 2.15) | rot(0, 0, 0) | mat("bumperred", color=(0.93,0.15,0.18), roughness=0.3)
+
+# ---- the plunger out of the bottom edge, its shooter lane and a big steel ball ----
+pinball_park__plunger = [cyl(0.25, 7, segs=12, axis=x) | move(-25.5, -17, 0.75), cyl(0.55, 1.2, segs=14, axis=x) | move(-26.1, -17, 0.75), cyl(0.4, 0.3, segs=14, axis=x) | move(-22, -17, 0.75)] | mat("chrome", color=(0.88,0.9,0.95), metallic=0.95, roughness=0.12)
+pinball_park__spring = tube([(-28.4 + 0.1*j, -17 + 0.45*cos(d2r(60*j)), 0.75 + 0.45*sin(d2r(60*j))) for j in range(19)], r=0.07) | mat("chrome", color=(0.88,0.9,0.95), metallic=0.95, roughness=0.12)
+pinball_park__knob = sphere(0.75, segs=16, rings=10) | scale(1.2, 1, 1) | move(-29.2, -17, 0.75) | mat("bumperred", color=(0.93,0.15,0.18), roughness=0.3)
+pinball_park__lanerails = [tube([(-24.5, -15.4, 0.7), (-9, -15.4, 0.7)], r=0.13), tube([(-24.5, -18.6, 0.7), (-9, -18.6, 0.7)], r=0.13)] | add([cyl(0.16, 0.75, segs=8) | align_z0(0) | move(-24+5*i, -15.4, 0) for i in range(4)]) | add([cyl(0.16, 0.75, segs=8) | align_z0(0) | move(-24+5*i, -18.6, 0) for i in range(4)]) | mat("chrome", color=(0.88,0.9,0.95), metallic=0.95, roughness=0.12)
+pinball_park__balls = [sphere(1.2, segs=24, rings=14) | move(-19, -17, 1.2), sphere(1.5, segs=24, rings=14) | move(12, 16, 1.5)] | mat("steelball", color=(0.85,0.87,0.92), metallic=1, roughness=0.08)
+
+# ---- the chrome wire ramp along the far side (high overhead, on posts) ----
+def rpx(t) = -14 + 34*t
+def rpy(t) = 21.2 - 6*t*t*t*t
+def rpz(t) = 6.4 + 1.0*sin(pi*t)
+pinball_park__ramp = [tube([(rpx(j/20), rpy(j/20)+0.7, rpz(j/20)) for j in range(21)], r=0.12), tube([(rpx(j/20), rpy(j/20)-0.7, rpz(j/20)) for j in range(21)], r=0.12), tube([(rpx(j/20), rpy(j/20), rpz(j/20)-0.55) for j in range(21)], r=0.12)] | add([torus(0.75, 0.06, segs=14, rings=4) | rot(0, 90, 0) | move(rpx(j/10), rpy(j/10), rpz(j/10)-0.05) for j in range(11)]) | mat("chrome", color=(0.88,0.9,0.95), metallic=0.95, roughness=0.12)
+pinball_park__rampposts = [cyl(0.2, rpz(j/4)-0.6, segs=8) | align_z0(0) | move(rpx(j/4), rpy(j/4), 0) for j in range(5)] | mat("chrome", color=(0.88,0.9,0.95), metallic=0.95, roughness=0.12)
+
+# ---- underneath: the cabinet, with neon trim, a coin door and chrome legs ----
+pinball_park__cabinet = loft([(-4.9, CR(25.6, 23.6, 7.6)), (-6.2, CR(24.4, 22.4, 7)), (-14, CR(21, 19, 5.6)), (-17.5, CR(15, 13, 4))]) | flat() | vcolor(low=(0.65,0.6,0.62), high=(1,1,1), axis=z) | mat("cabinetred", color=(0.72,0.08,0.12), roughness=0.45)
+pinball_park__cabtrim = [loft([(-5.0, CR(25.9, 23.9, 7.8)), (-5.9, CR(25.0, 23.0, 7.4))]), loft([(-13.6, CR(21.6, 19.6, 5.9)), (-14.5, CR(20.6, 18.6, 5.5))])] | flat() | mat("cabblack", color=(0.08,0.07,0.1), roughness=0.4)
+def ring(a, b, c, z) = tube([(-a, b-c, z), (-a+c, b, z), (a-c, b, z), (a, b-c, z), (a, -b+c, z), (a-c, -b, z), (-a+c, -b, z), (-a, -b+c, z), (-a, b-c, z)], r=0.2)
+pinball_park__neonpink = [ring(25.6, 23.6, 7.65, -5.45), ring(21.75, 19.75, 6.0, -14.05)] | mat("neonpink", color=(1,0.3,0.8), emissive=(1,0.2,0.75), emissive_strength=2.4, roughness=0.3)
+pinball_park__neoncyan = [ring(23.1, 21.1, 6.45, -9.6), ring(15.3, 13.3, 4.1, -17.35), ring(9.5, 7.5, 2.6, -17.55)] | mat("neoncyan", color=(0.3,0.95,1), emissive=(0.2,0.9,1), emissive_strength=2.4, roughness=0.3)
+pinball_park__coindoor = [box(0.6, 6, 4.4) | rot(0, -23, 0) | move(-22.9, 0, -10.1)] | mat("cabblack", color=(0.08,0.07,0.1), roughness=0.4)
+pinball_park__coinslots = [box(0.3, 1.0, 1.6) | rot(0, -23, 0) | move(-23.15, -1.3, -9.6), box(0.3, 1.0, 1.6) | rot(0, -23, 0) | move(-23.15, 1.3, -9.6)] | mat("coinglow", color=(1,0.85,0.3), emissive=(1,0.75,0.2), emissive_strength=2.2, roughness=0.3)
+def leg(x, y) = union([tube([(x*0.8, y*0.8, -17.2), (x, y, -24)], r=0.55), cone(1.0, 0.5, 0.6, segs=12) | align_z0(-24.5) | move(x, y, 0)])
+pinball_park__legs = [leg(12, 10), leg(-12, 10), leg(12, -10), leg(-12, -10)] | smooth(40) | mat("chrome", color=(0.88,0.9,0.95), metallic=0.95, roughness=0.12)
+
+# ---- the backbox scoreboard on the near side, facing the playfield ----
+pinball_park__backbox = [box(9, 1.6, 1.0) | move(11, -21.6, 0.5), box(10, 1.3, 5.2) | rot(-6, 0, 0) | move(11, -21.7, 3.6)] | mat("cabinetred", color=(0.72,0.08,0.12), roughness=0.45)
+pinball_park__backtrim = [box(10.4, 1.5, 0.35) | rot(-6, 0, 0) | move(11, -21.45, 6.25), box(10.4, 1.5, 0.35) | rot(-6, 0, 0) | move(11, -21.95, 1.15), box(0.35, 1.5, 5.2) | rot(-6, 0, 0) | move(6.05, -21.7, 3.6), box(0.35, 1.5, 5.2) | rot(-6, 0, 0) | move(15.95, -21.7, 3.6)] | mat("chrome", color=(0.88,0.9,0.95), metallic=0.95, roughness=0.12)
+pinball_park__display = box(8.6, 0.2, 2.2) | rot(-6, 0, 0) | move(11, -20.95, 3.1) | mat("cabblack", color=(0.08,0.07,0.1), roughness=0.4)
+pinball_park__score = text3d("WOBBLE 9000", height=1.1, depth=0.06) | rot(90, 0, 0) | rot(0, 0, 180) | rot(-6, 0, 0) | move(11, -20.78, 3.0) | mat("scoreglow", color=(1,0.55,0.15), emissive=(1,0.5,0.1), emissive_strength=2.4, roughness=0.3)
+pinball_park__marquee = [sphere(0.2, segs=8, rings=5) | move(6.8+0.6*i, -21.1, 5.6) for i in range(15)] | add([sphere(0.2, segs=8, rings=5) | move(6.8+0.6*i, -21.25, 4.5) for i in range(15)]) | mat("bulbglow", color=(1,1,0.85), emissive=(1,0.95,0.6), emissive_strength=2.2, roughness=0.2)
+
+# ---- chase lights round the inside of the rim wall, and rubber posts on the playfield ----
+def chase(x1, y1, x2, y2, n, o) = [sphere(0.2, segs=8, rings=5) | move(x1+(x2-x1)*(2*i+o+0.5)/(2*n), y1+(y2-y1)*(2*i+o+0.5)/(2*n), 0.62) for i in range(n)]
+pinball_park__chasered = union(chase(-17.6, 23.2, 17.6, 23.2, 18, 0)) | add(union(chase(-17.6, -23.2, 17.6, -23.2, 18, 0))) | add(union(chase(-25.2, -17.6, -25.2, 17.6, 18, 0))) | add(union(chase(25.2, 15.6, 25.2, 7.2, 4, 0))) | add(union(chase(25.2, -15.6, 25.2, -7.2, 4, 0))) | mat("chasered", color=(1,0.3,0.3), emissive=(1,0.2,0.2), emissive_strength=2.2, roughness=0.3)
+pinball_park__chaseyellow = union(chase(-17.6, 23.2, 17.6, 23.2, 18, 1)) | add(union(chase(-17.6, -23.2, 17.6, -23.2, 18, 1))) | add(union(chase(-25.2, -17.6, -25.2, 17.6, 18, 1))) | add(union(chase(25.2, 15.6, 25.2, 7.2, 4, 1))) | add(union(chase(25.2, -15.6, 25.2, -7.2, 4, 1))) | mat("bulbglow", color=(1,1,0.85), emissive=(1,0.95,0.6), emissive_strength=2.2, roughness=0.2)
+def rpost(x, y) = union([cyl(0.22, 0.82, segs=10) | align_z0(0) | move(x, y, 0), sphere(0.26, segs=10, rings=6) | move(x, y, 0.84)])
+pinball_park__posts = [rpost(-1, 9), rpost(-1, -9), rpost(1.5, 15), rpost(-12, 6.5), rpost(-12, -6.5), rpost(15, 9), rpost(9, 13), rpost(9, -14), rpost(-3, -20), rpost(-20, 19), rpost(6, -19)] | mat("chrome", color=(0.88,0.9,0.95), metallic=0.95, roughness=0.12)
+pinball_park__postrings = [torus(0.34, 0.12, segs=12, rings=5) | move(-1, 9, 0.48), torus(0.34, 0.12, segs=12, rings=5) | move(-1, -9, 0.48), torus(0.34, 0.12, segs=12, rings=5) | move(1.5, 15, 0.48), torus(0.34, 0.12, segs=12, rings=5) | move(-12, 6.5, 0.48), torus(0.34, 0.12, segs=12, rings=5) | move(-12, -6.5, 0.48), torus(0.34, 0.12, segs=12, rings=5) | move(15, 9, 0.48), torus(0.34, 0.12, segs=12, rings=5) | move(9, 13, 0.48), torus(0.34, 0.12, segs=12, rings=5) | move(9, -14, 0.48), torus(0.34, 0.12, segs=12, rings=5) | move(-3, -20, 0.48), torus(0.34, 0.12, segs=12, rings=5) | move(-20, 19, 0.48), torus(0.34, 0.12, segs=12, rings=5) | move(6, -19, 0.48)] | mat("rubberblack", color=(0.12,0.12,0.14), roughness=0.7)
+# the cabinet's bottom: a black plate with a neon star
+pinball_park__cabbottom = extrude2d(CR(14.6, 12.6, 3.8), -17.62, -17.45) | mat("cabblack", color=(0.08,0.07,0.1), roughness=0.4)
+pinball_park__neonstar = tube([(6*cos(d2r(90+36*i))*(1-0.55*(i%2)), 6*sin(d2r(90+36*i))*(1-0.55*(i%2)), -17.7) for i in range(11)], r=0.2) | mat("neonyellow", color=(1,0.95,0.3), emissive=(1,0.9,0.2), emissive_strength=2.4, roughness=0.3)
+
+# ---- colliders ----
+def col(x, y, sx, sy, sz) = box(sx, sy, sz) | move(x, y, sz/2)
+pinball_park__col_1 = col(-14.2, 12.3, 5.4, 4.2, 1.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+pinball_park__col_2 = col(-14.2, -12.3, 5.4, 4.2, 1.6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+pinball_park__col_3 = col(4, 19.3, 9.6, 1.6, 2.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+pinball_park__col_4 = col(13, -12, 0.8, 3.6, 3.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+pinball_park__col_5 = col(-19, -17, 2.6, 2.6, 2.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+pinball_park__col_6 = col(12, 16, 3.2, 3.2, 3.1) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+pinball_park__col_7 = col(-26.5, -17, 3.4, 1.8, 1.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+pinball_park__col_8 = col(rpx(0), rpy(0), 0.7, 0.7, 6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+pinball_park__col_9 = col(rpx(0.25), rpy(0.25), 0.7, 0.7, 6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+pinball_park__col_10 = col(rpx(0.5), rpy(0.5), 0.7, 0.7, 6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+pinball_park__col_11 = col(rpx(0.75), rpy(0.75), 0.7, 0.7, 6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+pinball_park__col_12 = col(rpx(1), rpy(1), 0.7, 0.7, 6) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+pinball_park__col_13 = col(11, -21.6, 10.6, 2.0, 6.5) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+
+# ---- platform: a spinning pop-bumper disc (unit square top at Z = 0) ----
+def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]
+SQ = rsq(0.3)
+def circ(r, n) = [(r*cos((360*i/n)*pi/180), r*sin((360*i/n)*pi/180)) for i in range(n)]
+plat_pinball_park__top = extrude2d(SQ, -0.16, 0, holes=[circ(0.62, 32)]) | mat("bumperred", color=(0.93,0.15,0.18), roughness=0.3)
+plat_pinball_park__cap = extrude2d(circ(0.62, 32), -0.16, 0) | mat("capwhite", color=(1,0.97,0.9), roughness=0.3)
+plat_pinball_park__skirt = revolve([(0,-0.16),(0.98,-0.16),(0.98,-0.22),(0.7,-0.42),(0,-0.42)], segs=32) | add(extrude2d(SQ, -0.2, -0.16)) | smooth(40) | mat("chrome", color=(0.88,0.9,0.95), metallic=0.95, roughness=0.12)
+plat_pinball_park__band = cyl(0.66, 0.22, segs=32) | move(0, 0, -0.53) | mat("bumperlight", color=(1,0.95,0.7), emissive=(1,0.9,0.5), emissive_strength=1.8, roughness=0.3)
+plat_pinball_park__body = [cyl(0.6, 0.4, segs=28) | move(0, 0, -0.84), cone(0.14, 0.6, 0.3, segs=24) | align_z0(-1.34)] | mat("bumperred", color=(0.93,0.15,0.18), roughness=0.3)
+plat_pinball_park__bulbs = [sphere(0.07, segs=8, rings=5) | move(0.93*cos(d2r(30*i)), 0.93*sin(d2r(30*i)), -0.2) for i in range(12)] | mat("bulbglow", color=(1,1,0.85), emissive=(1,0.95,0.6), emissive_strength=2.2, roughness=0.2)
+plat_pinball_park__neon = torus(0.68, 0.035, segs=32, rings=5) | move(0, 0, -1.06) | mat("neonpink", color=(1,0.3,0.8), emissive=(1,0.2,0.75), emissive_strength=2.4, roughness=0.3)

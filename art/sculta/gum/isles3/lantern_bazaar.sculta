@@ -1,0 +1,146 @@
+# Lantern Bazaar (World 3, island 8): a diamond-shaped night market. Market stalls with striped awnings stand along the
+# edges, paper lanterns hang on strings between tall poles and from a red gate behind the round stage (the raised
+# octagon pad), rugs lie on the flagstones and goods are piled by the stalls, all in a warm orange glow. Underneath,
+# purple rock hangs in layers with lanterns dangling off it. Also the floating paper-lantern platform.
+# Frame: pad point (u, v) is Sculta (u, -v); lawn top at Z = 0.
+units("m")
+P0 = [(31,0),(0,-31),(-31,0),(0,31)]
+P1 = [(-4,8),(-5.17,5.17),(-8,4),(-10.83,5.17),(-12,8),(-10.83,10.83),(-8,12),(-5.17,10.83)]
+def d2r(a) = a*pi/180
+
+# ---- the market square: warm flagstone top, orange cliff ----
+lantern_bazaar__top = extrude2d(P0, -0.5, 0) | mat("plaza", color=(1,0.75,0.47), roughness=0.85)
+lantern_bazaar__cliff = extrude2d(P0, -6, -0.5) | vcolor(low=(0.75,0.7,0.7), high=(1,1,1), axis=z) | mat("bazaarside", color=(0.91,0.35,0.05), roughness=0.8)
+lantern_bazaar__cliffband = extrude2d(P0, -1.5, -1.0) | scale(1.006, 1.006, 1) | mat("trimgold", color=(1,0.78,0.3), metallic=0.5, roughness=0.35)
+# flagstones (flat, a shade darker)
+lantern_bazaar__inlays = [box(1.7+0.6*rand(i,1), 1.5+0.5*rand(i,2), 0.03) | rot(0, 0, 45+8*rand(i,3)) | move((3+21*rand(i,4))*cos(i*2.399), (3+21*rand(i,4))*sin(i*2.399), 0.005) for i in range(60)] | intersect(extrude2d(P0, -1, 1) | scale(0.93, 0.93, 1)) | mat("flagstone", color=(0.93,0.62,0.38), roughness=0.9)
+
+# ---- the stage (the raised octagon pad, top at 1.5): plank top, red skirt with gold trim, a step ----
+lantern_bazaar__stagetop = extrude2d(P1, 1.3, 1.5) | mat("planks", color=(0.72,0.45,0.25), roughness=0.8)
+lantern_bazaar__stageplanks = [box(0.06, 8.2, 0.02) | move(-8+1.0*i-3.5, 8, 1.5) | intersect(extrude2d(P1, 1.4, 1.6)) for i in range(8)] | mat("plankline", color=(0.45,0.26,0.13), roughness=0.9)
+lantern_bazaar__stageskirt = extrude2d(P1, -0.1, 1.05) | mat("drape", color=(0.78,0.1,0.12), roughness=0.7)
+lantern_bazaar__stagetrim = extrude2d(P1, 1.05, 1.3) | scale(1.02, 1.02, 1) | move(0.16, -0.16, 0) | mat("trimgold", color=(1,0.78,0.3), metallic=0.5, roughness=0.35)
+lantern_bazaar__stagestep = box(3.4, 1.4, 0.7) | move(0, 0, 0.35) | rot(0, 0, 45) | move(-8+4.1*0.7071, 8-4.1*0.7071, 0) | mat("planks", color=(0.72,0.45,0.25), roughness=0.8)
+# drape scallops round the skirt
+lantern_bazaar__scallops = [sphere(1, segs=10, rings=6) | scale(0.6, 0.12, 0.38) | rot(0, 0, 90+22.5*i+11.25) | move(-8+4.05*cos(d2r(22.5*i+11.25)), 8+4.05*sin(d2r(22.5*i+11.25)), 1.0) for i in range(16)] | mat("trimgold", color=(1,0.78,0.3), metallic=0.5, roughness=0.35)
+
+# ---- the gate behind the stage: two red posts, a curved top beam, lanterns ----
+GX1 = -9.42
+GY1 = 13.38
+GX2 = -13.38
+GY2 = 9.42
+lantern_bazaar__gate = [cyl(0.4, 7.6, segs=12) | align_z0(-0.1) | move(GX1, GY1, 0), cyl(0.4, 7.6, segs=12) | align_z0(-0.1) | move(GX2, GY2, 0), box(7.4, 0.6, 0.45) | rot(0, 0, 45) | move(-11.4, 11.4, 6.9)] | mat("lacquer", color=(0.8,0.12,0.1), roughness=0.4)
+lantern_bazaar__gatetop = tube([(-11.4+4.6*0.7071*(j/5-1), 11.4+4.6*0.7071*(j/5-1), 7.7+0.06*(j-5)*(j-5)) for j in range(11)], r=0.32) | add([cyl(0.6, 0.5, segs=12) | align_z0(-0.1) | move(GX1, GY1, 0), cyl(0.6, 0.5, segs=12) | align_z0(-0.1) | move(GX2, GY2, 0)]) | mat("lacquerdark", color=(0.22,0.08,0.07), roughness=0.5)
+
+# ---- market stalls along the edges (each faces the middle) ----
+def swood() = union([box(4.2, 1.0, 1.05) | move(0, -0.55, 0.52), box(4.5, 1.3, 0.14) | move(0, -0.55, 1.1), box(4.2, 0.2, 2.8) | move(0, 1.0, 1.4), cyl(0.13, 3.05, segs=8) | align_z0(0) | move(2.1, -1.25, 0), cyl(0.13, 3.05, segs=8) | align_z0(0) | move(-2.1, -1.25, 0), cyl(0.13, 3.8, segs=8) | align_z0(0) | move(2.1, 1.1, 0), cyl(0.13, 3.8, segs=8) | align_z0(0) | move(-2.1, 1.1, 0)])
+def sstripe(o) = union([box(4.8/6, 3.0, 0.09) | rot(15, 0, 0) | move(-2.4+4.8/12+(2*j+o)*4.8/6, -0.25, 3.45) for j in range(3)])
+def svalance(o) = union([cyl(0.4, 0.07, segs=12, axis=y) | cut(box(1, 1, 1) | move(0, 0, 0.5)) | move(-2.4+4.8/12+(2*j+o)*4.8/6, -1.7, 3.05) for j in range(3)])
+def sgoods() = union([sphere(0.22, segs=8, rings=5) | move(-1.6+0.42*j, -0.75, 1.38) for j in range(4)]) | add(cyl(0.32, 0.55, segs=10) | align_z0(1.17) | move(0.6, -0.5, 0)) | add(cone(0.36, 0.18, 0.4, segs=10) | align_z0(1.17) | move(1.4, -0.55, 0)) | add(box(0.7, 0.5, 0.35) | move(1.5, 0.6, 1.35))
+def scloth() = union([box(3.9, 0.06, 1.0) | move(0, 0.88, 2.2), box(0.9, 0.5, 0.25) | move(-0.2, -0.6, 1.3)])
+def pl(m, x, y, a) = m | rot(0, 0, a) | move(x, y, 0)
+lantern_bazaar__stallwood = [pl(swood(), 16.96, 9.52, -45), pl(swood(), 9.52, 16.96, -45), pl(swood(), -7.04, 19.44, 45), pl(swood(), -16.34, -10.14, 135), pl(swood(), -7.04, -19.44, 135), pl(swood(), 7.04, -19.44, -135), pl(swood(), 16.96, -9.52, -135)] | mat("stallwood", color=(0.55,0.33,0.18), roughness=0.85)
+lantern_bazaar__awningred = [pl(sstripe(0), 16.96, 9.52, -45), pl(sstripe(0), 9.52, 16.96, -45), pl(sstripe(0), -7.04, 19.44, 45), pl(sstripe(0), -16.34, -10.14, 135), pl(sstripe(0), -7.04, -19.44, 135), pl(sstripe(0), 7.04, -19.44, -135), pl(sstripe(0), 16.96, -9.52, -135), pl(svalance(1), 16.96, 9.52, -45), pl(svalance(1), 9.52, 16.96, -45), pl(svalance(1), -7.04, 19.44, 45), pl(svalance(1), -16.34, -10.14, 135), pl(svalance(1), -7.04, -19.44, 135), pl(svalance(1), 7.04, -19.44, -135), pl(svalance(1), 16.96, -9.52, -135)] | mat("awningred", color=(0.86,0.16,0.14), roughness=0.7)
+lantern_bazaar__awningcream = [pl(sstripe(1), 16.96, 9.52, -45), pl(sstripe(1), 9.52, 16.96, -45), pl(sstripe(1), -7.04, 19.44, 45), pl(sstripe(1), -16.34, -10.14, 135), pl(sstripe(1), -7.04, -19.44, 135), pl(sstripe(1), 7.04, -19.44, -135), pl(sstripe(1), 16.96, -9.52, -135), pl(svalance(0), 16.96, 9.52, -45), pl(svalance(0), 9.52, 16.96, -45), pl(svalance(0), -7.04, 19.44, 45), pl(svalance(0), -16.34, -10.14, 135), pl(svalance(0), -7.04, -19.44, 135), pl(svalance(0), 7.04, -19.44, -135), pl(svalance(0), 16.96, -9.52, -135)] | mat("awningcream", color=(1,0.93,0.78), roughness=0.7)
+lantern_bazaar__goods = [pl(sgoods(), 16.96, 9.52, -45), pl(sgoods(), 9.52, 16.96, -45), pl(sgoods(), -7.04, 19.44, 45), pl(sgoods(), -16.34, -10.14, 135), pl(sgoods(), -7.04, -19.44, 135), pl(sgoods(), 7.04, -19.44, -135), pl(sgoods(), 16.96, -9.52, -135)] | mat("goods", color=(1,0.55,0.15), roughness=0.6)
+lantern_bazaar__cloth = [pl(scloth(), 16.96, 9.52, -45), pl(scloth(), 9.52, 16.96, -45), pl(scloth(), -7.04, 19.44, 45), pl(scloth(), -16.34, -10.14, 135), pl(scloth(), -7.04, -19.44, 135), pl(scloth(), 7.04, -19.44, -135), pl(scloth(), 16.96, -9.52, -135)] | mat("silk", color=(0.45,0.2,0.65), roughness=0.5)
+
+# ---- lantern poles and the strings between them (all high overhead) ----
+def pole(x, y) = union([cyl(0.22, 9.2, segs=10) | align_z0(-0.1) | move(x, y, 0), cyl(0.45, 0.4, segs=10) | align_z0(-0.1) | move(x, y, 0), box(1.3, 0.16, 0.16) | move(x, y, 8.7), box(0.16, 1.3, 0.16) | move(x, y, 8.7)])
+lantern_bazaar__poles = [pole(0, 24.5), pole(0, -24.5), pole(-24.5, 0), pole(14.6, 14.6), pole(14.6, -14.6), pole(-14.6, 14.6), pole(-14.6, -14.6)] | mat("stallwood", color=(0.55,0.33,0.18), roughness=0.85)
+# a string from (x1, y1) to (x2, y2), from 7.9 up sagging to 6.9 in the middle
+def sx(x1, x2, t) = x1 + (x2-x1)*t
+def sz(t) = 8.9 - 4*t*(1-t)
+def strg(x1, y1, x2, y2) = tube([(sx(x1, x2, j/12), sx(y1, y2, j/12), sz(j/12)) for j in range(13)], r=0.04)
+lantern_bazaar__strings = [strg(0, 24.5, 14.6, 14.6), strg(0, 24.5, -14.6, 14.6), strg(-14.6, 14.6, -24.5, 0), strg(-24.5, 0, -14.6, -14.6), strg(-14.6, -14.6, 0, -24.5), strg(0, -24.5, 14.6, -14.6), strg(14.6, 14.6, -14.6, -14.6), strg(0, 24.5, 0, -24.5)] | mat("rope", color=(0.25,0.15,0.1), roughness=0.9)
+# paper lanterns: a ribbed glowing body, dark caps, hung at t = 1/6 .. 5/6 along each string
+def lbody(x, y, z, s) = sphere(0.55*s, segs=12, rings=8) | scale(1, 1, 1.2) | move(x, y, z)
+def lcaps(x, y, z, s) = union([cyl(0.28*s, 0.14*s, segs=10) | move(x, y, z+0.66*s), cyl(0.28*s, 0.14*s, segs=10) | move(x, y, z-0.66*s), cyl(0.02, 0.35, segs=4) | align_z0(z+0.7*s) | move(x, y, 0), cyl(0.05*s, 0.45*s, segs=5) | align_z0(z-1.15*s) | move(x, y, 0)])
+def lrow(x1, y1, x2, y2) = union([lbody(sx(x1, x2, k/6), sx(y1, y2, k/6), sz(k/6)-1.05, 1) for k in range(1, 6)])
+def lrowc(x1, y1, x2, y2) = union([lcaps(sx(x1, x2, k/6), sx(y1, y2, k/6), sz(k/6)-1.05, 1) for k in range(1, 6)])
+lantern_bazaar__lanterns = [lrow(0, 24.5, 14.6, 14.6), lrow(0, 24.5, -14.6, 14.6), lrow(-14.6, 14.6, -24.5, 0), lrow(-24.5, 0, -14.6, -14.6), lrow(-14.6, -14.6, 0, -24.5), lrow(0, -24.5, 14.6, -14.6), lrow(14.6, 14.6, -14.6, -14.6), lrow(0, 24.5, 0, -24.5)] | mat("lanternglow", color=(1,0.55,0.2), emissive=(1,0.45,0.12), emissive_strength=1.8, roughness=0.6)
+lantern_bazaar__lanternsred = [lbody(0, 24.5, 9.6, 1.1), lbody(0, -24.5, 9.6, 1.1), lbody(-24.5, 0, 9.6, 1.1), lbody(14.6, 14.6, 9.6, 1.1), lbody(14.6, -14.6, 9.6, 1.1), lbody(-14.6, 14.6, 9.6, 1.1), lbody(-14.6, -14.6, 9.6, 1.1), lbody(-11.4+0.7071*1.2, 11.4+0.7071*1.2, 6.5, 0.9), lbody(-11.4-0.7071*1.2, 11.4-0.7071*1.2, 6.5, 0.9)] | mat("lanternred", color=(1,0.28,0.18), emissive=(1,0.22,0.1), emissive_strength=1.8, roughness=0.6)
+lantern_bazaar__lanterncaps = [lrowc(0, 24.5, 14.6, 14.6), lrowc(0, 24.5, -14.6, 14.6), lrowc(-14.6, 14.6, -24.5, 0), lrowc(-24.5, 0, -14.6, -14.6), lrowc(-14.6, -14.6, 0, -24.5), lrowc(0, -24.5, 14.6, -14.6), lrowc(14.6, 14.6, -14.6, -14.6), lrowc(0, 24.5, 0, -24.5)] | add([lcaps(0, 24.5, 9.6, 1.1), lcaps(0, -24.5, 9.6, 1.1), lcaps(-24.5, 0, 9.6, 1.1), lcaps(14.6, 14.6, 9.6, 1.1), lcaps(14.6, -14.6, 9.6, 1.1), lcaps(-14.6, 14.6, 9.6, 1.1), lcaps(-14.6, -14.6, 9.6, 1.1), lcaps(-11.4+0.7071*1.2, 11.4+0.7071*1.2, 6.5, 0.9), lcaps(-11.4-0.7071*1.2, 11.4-0.7071*1.2, 6.5, 0.9)]) | mat("lacquerdark", color=(0.22,0.08,0.07), roughness=0.5)
+
+# ---- rugs (flat) ----
+def rug(x, y, a, w, l) = box(w, l, 0.04) | rot(0, 0, a) | move(x, y, 0.02)
+def rugb(x, y, a, w, l) = box(w-0.5, l-0.5, 0.04) | rot(0, 0, a) | move(x, y, 0.04)
+lantern_bazaar__rugs = [rug(4, -6, 45, 3.6, 5.2), rug(6, 7, -45, 3.2, 4.6), rug(-4, -9, -45, 3.4, 4.8), rug(-1, -1, 45, 4, 4)] | mat("rugred", color=(0.75,0.15,0.18), roughness=0.95)
+lantern_bazaar__rugmid = [rugb(4, -6, 45, 3.6, 5.2), rugb(6, 7, -45, 3.2, 4.6), rugb(-4, -9, -45, 3.4, 4.8), rugb(-1, -1, 45, 4, 4)] | mat("rugteal", color=(0.1,0.45,0.5), roughness=0.95)
+lantern_bazaar__rugdots = [cyl(0.5, 0.04, segs=12) | move(4, -6, 0.06), cyl(0.45, 0.04, segs=12) | move(6, 7, 0.06), cyl(0.45, 0.04, segs=12) | move(-4, -9, 0.06), extrude2d([(1.2*cos(d2r(45*i)), 1.2*sin(d2r(45*i))) for i in range(8)], 0.04, 0.08) | move(-1, -1, 0)] | mat("trimgold", color=(1,0.78,0.3), metallic=0.5, roughness=0.35)
+
+# ---- piles of goods: crates, sacks, jars, fruit baskets (low, or with colliders) ----
+def crate(x, y, z, a, s) = box(s, s, s) | bevel(all, 0.05) | rot(0, 0, a) | move(x, y, z+s/2)
+lantern_bazaar__crates = [crate(12, -12, 0, 20, 1.1), crate(12.9, -11.2, 0, 50, 1.0), crate(12.4, -11.6, 1.1, 35, 0.9), crate(11, 17.4, 0, -10, 1.0), crate(-11, -17, 0, 15, 1.1), crate(-11.6, -16.1, 1.1, 40, 0.9), crate(-23, 4, 0, 30, 1.0)] | flat() | mat("cratewood", color=(0.78,0.55,0.3), roughness=0.85)
+def sack(x, y, s) = sphere(0.55*s, segs=10, rings=6) | scale(1, 0.9, 1.0) | move(x, y, 0.5*s) | add(cone(0.18*s, 0.28*s, 0.22*s, segs=8) | align_z0(0.95*s) | move(x, y, 0))
+lantern_bazaar__sacks = [sack(13.4, -13.2, 0.9), sack(9.8, 17.8, 0.95), sack(-12.3, -17.9, 0.9), sack(-2.2, 21.7, 0.9), sack(3, 22.5, 0.9), sack(-22.2, 5.2, 0.85)] | smooth(40) | mat("burlap", color=(0.82,0.68,0.45), roughness=0.95)
+def jar(x, y, s) = revolve([(0,0),(0.35*s,0),(0.5*s,0.35*s),(0.45*s,0.75*s),(0.25*s,0.9*s),(0.3*s,1.0*s),(0,1.0*s)], segs=12) | move(x, y, 0)
+lantern_bazaar__jars = [jar(-3.4, 22.6, 1), jar(2.2, 21.2, 0.9), jar(10.8, -13.4, 1.0), jar(-10, -18.5, 0.95), jar(-23.4, 2.8, 0.9), jar(11.9, 18.6, 0.9)] | smooth(40) | mat("pottery", color=(0.2,0.45,0.75), roughness=0.4)
+lantern_bazaar__fruit = [sphere(0.17, segs=8, rings=5) | move(-3.4+0.2*cos(d2r(120*i)), 22.6+0.2*sin(d2r(120*i)), 0.85) for i in range(3)] | add([sphere(0.17, segs=8, rings=5) | move(10.8+0.2*cos(d2r(120*i)), -13.4+0.2*sin(d2r(120*i)), 0.85) for i in range(3)]) | mat("goods", color=(1,0.55,0.15), roughness=0.6)
+
+# ---- underneath: purple rock in layers, with lanterns dangling off it ----
+def DR(a) = 31/(abs(cos(d2r(a)))+abs(sin(d2r(a))))
+def layer(k, s, z1) = extrude2d([(31*s*(0.86+0.14*rand(i+16*k,3))*cos(i*pi/8)/(abs(cos(i*pi/8))+abs(sin(i*pi/8))), 31*s*(0.86+0.14*rand(i+16*k,3))*sin(i*pi/8)/(abs(cos(i*pi/8))+abs(sin(i*pi/8)))) for i in range(16)], z1-2.9, z1)
+_ly = [layer(0, 0.95, -5.6), layer(1, 0.8, -8.1), layer(2, 0.66, -10.6), layer(3, 0.53, -13.1), layer(4, 0.41, -15.6), layer(5, 0.3, -18.1), layer(6, 0.2, -20.6)]
+_hb = [box(3+3*rand(i,1), 3+2*rand(i,2), 3) | rot(20*rand(i,3), 25*rand(i,4), 90*rand(i,5)) | move((4+8*rand(i,6))*cos(i*1.7), (4+8*rand(i,6))*sin(i*1.7), -9-6*rand(i,7)) for i in range(10)]
+_sp = [cone(0.2, 2.4, 5.5, segs=7) | align_z0(-25.5) | move(0.4, -0.3, 0), cone(0.2, 1.4, 4, segs=6) | align_z0(-21) | move(-3.5, 2, 0), cone(0.2, 1.5, 4, segs=6) | align_z0(-20) | move(3, 3.4, 0)]
+_rk = union(_ly) | add(_hb) | add(_sp) | remesh(0.7) | decimate(0.2) | intersect(extrude2d(P0, -40, -5.6) | scale(0.97, 0.97, 1))
+lantern_bazaar__underA = [_rk | intersect(box(70, 70, 3) | move(0, 0, -5.587-1.5-6*k)) for k in range(4)] | flat() | vcolor(low=(0.7,0.7,0.75), high=(1,1,1), axis=z, ao=0.4) | mat("duskrock", color=(0.53,0.18,0.61), roughness=0.95)
+lantern_bazaar__underB = [_rk | intersect(box(70, 70, 3) | move(0, 0, -8.587-1.5-6*k)) for k in range(4)] | flat() | vcolor(low=(0.7,0.7,0.75), high=(1,1,1), axis=z, ao=0.4) | mat("duskrockdark", color=(0.36,0.12,0.44), roughness=0.95)
+# lanterns on cords hanging off the rock's steps (round the rim of the top layer and of the third)
+def hx(a, s) = DR(a)*s*cos(d2r(a))
+def hy(a, s) = DR(a)*s*sin(d2r(a))
+def hang(x, y, z, l) = cyl(0.03, l+0.3, segs=4) | align_z0(z-l) | move(x, y, 0)
+def hl(x, y, z, l, s) = lbody(x, y, z-l-0.6*s, s)
+def hc(x, y, z, l, s) = lcaps(x, y, z-l-0.6*s, s)
+lantern_bazaar__hangcords = [hang(hx(45*i, 0.82), hy(45*i, 0.82), -8.4, 1.6+2.2*rand(i,1)) for i in range(8)] | add([hang(hx(22.5+45*i, 0.56), hy(22.5+45*i, 0.56), -13.4, 1.2+2*rand(i,2)) for i in range(8)]) | mat("rope", color=(0.25,0.15,0.1), roughness=0.9)
+lantern_bazaar__hanglanterns = [hl(hx(45*i, 0.82), hy(45*i, 0.82), -8.4, 1.6+2.2*rand(i,1), 1.3) for i in range(8)] | add([hl(hx(22.5+45*i, 0.56), hy(22.5+45*i, 0.56), -13.4, 1.2+2*rand(i,2), 1.1) for i in range(8)]) | mat("lanternglow", color=(1,0.55,0.2), emissive=(1,0.45,0.12), emissive_strength=1.8, roughness=0.6)
+lantern_bazaar__hangcaps = [hc(hx(45*i, 0.82), hy(45*i, 0.82), -8.4, 1.6+2.2*rand(i,1), 1.3) for i in range(8)] | add([hc(hx(22.5+45*i, 0.56), hy(22.5+45*i, 0.56), -13.4, 1.2+2*rand(i,2), 1.1) for i in range(8)]) | mat("lacquerdark", color=(0.22,0.08,0.07), roughness=0.5)
+
+# ---- colliders ----
+def col(x, y, sx, sy, sz) = box(sx, sy, sz) | move(x, y, sz/2)
+# the stalls (three boxes each, along the counter)
+lantern_bazaar__col_1 = col(17.82, 8.19, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_2 = col(16.72, 9.28, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_3 = col(15.63, 10.38, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_4 = col(10.38, 15.63, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_5 = col(9.28, 16.72, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_6 = col(8.19, 17.82, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_7 = col(-5.71, 20.30, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_8 = col(-6.80, 19.20, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_9 = col(-7.90, 18.11, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_10 = col(-17.20, -8.81, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_11 = col(-16.10, -9.90, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_12 = col(-15.01, -11.00, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_13 = col(-7.90, -18.11, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_14 = col(-6.80, -19.20, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_15 = col(-5.71, -20.30, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_16 = col(5.71, -20.30, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_17 = col(6.80, -19.20, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_18 = col(7.90, -18.11, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_19 = col(15.63, -10.38, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_20 = col(16.72, -9.28, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_21 = col(17.82, -8.19, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+# the poles and the stage gate
+lantern_bazaar__col_22 = col(0, 24.5, 0.9, 0.9, 9.3) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_23 = col(0, -24.5, 0.9, 0.9, 9.3) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_24 = col(-24.5, 0, 0.9, 0.9, 9.3) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_25 = col(14.6, 14.6, 0.9, 0.9, 9.3) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_26 = col(14.6, -14.6, 0.9, 0.9, 9.3) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_27 = col(-14.6, 14.6, 0.9, 0.9, 9.3) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_28 = col(-14.6, -14.6, 0.9, 0.9, 9.3) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_29 = col(-9.42, 13.38, 1.3, 1.3, 7.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_30 = col(-13.38, 9.42, 1.3, 1.3, 7.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+# stacked crates
+lantern_bazaar__col_31 = col(12.5, -11.6, 2.6, 2.6, 2.1) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+lantern_bazaar__col_32 = col(-11.3, -16.6, 2.6, 2.6, 2.1) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+
+# ---- platform: a floating paper lantern with a plank deck (unit square top at Z = 0) ----
+def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]
+SQ = rsq(0.12)
+plat_lantern_bazaar__deck = extrude2d(SQ, -0.16, 0) | mat("planks", color=(0.72,0.45,0.25), roughness=0.8)
+plat_lantern_bazaar__frame = extrude2d(SQ, -0.3, -0.16) | scale(1.02, 1.02, 1) | mat("lacquer", color=(0.8,0.12,0.1), roughness=0.4)
+plat_lantern_bazaar__seams = [box(0.05, 1.9, 0.02) | move(-0.75+0.5*i, 0, -0.006) for i in range(4)] | mat("plankline", color=(0.45,0.26,0.13), roughness=0.9)
+plat_lantern_bazaar__paper = sphere(0.82, segs=20, rings=12) | scale(1, 1, 0.95) | move(0, 0, -1.15) | mat("lanternglow", color=(1,0.55,0.2), emissive=(1,0.45,0.12), emissive_strength=1.8, roughness=0.6)
+plat_lantern_bazaar__ribs = [torus(0.83*sqrt(1-(0.25*k-0.75)*(0.25*k-0.75)), 0.025, segs=24, rings=4) | move(0, 0, -1.15+0.78*(0.25*k-0.75)) for k in range(7)] | add([cyl(0.42, 0.16, segs=16) | move(0, 0, -0.33), cyl(0.38, 0.16, segs=16) | move(0, 0, -1.98)]) | mat("lacquerdark", color=(0.22,0.08,0.07), roughness=0.5)
+plat_lantern_bazaar__tassel = cyl(0.02, 0.3, segs=4) | align_z0(-2.36) | add(cone(0.02, 0.12, 0.4, segs=8) | rot(180, 0, 0) | align_z0(-2.75)) | mat("lacquer", color=(0.8,0.12,0.1), roughness=0.4)

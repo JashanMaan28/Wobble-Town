@@ -1,0 +1,111 @@
+# The Bubble Throne (World 3, island 15, the last island, egg island): a grand pink dodecagon of glossy gum. A royal
+# carpet runs from the spawn to the round raised dais, where a giant bubblegum throne (a blown bubble for a back, gold
+# frame studded with gumballs, a crown on top) faces back down the carpet. Gumball machines guard the carpet, a ring of
+# striped pillars topped with gumballs stands round the rim, and golden crowns and giant bubbles float overhead.
+# Underneath: glossy pink gum dripping down, wrapped in gold rings. No launch, no platform course.
+# Frame: pad point (u, v) is Sculta (u, -v); lawn top at Z = 0.
+units("m")
+P0 = [(32,0),(27.71,-16),(16,-27.71),(0,-32),(-16,-27.71),(-27.71,-16),(-32,0),(-27.71,16),(-16,27.71),(0,32),(16,27.71),(27.71,16)]
+P1 = [(24,0),(23.2,-3),(21,-5.2),(18,-6),(15,-5.2),(12.8,-3),(12,0),(12.8,3),(15,5.2),(18,6),(21,5.2),(23.2,3)]
+def dg(r) = [(r*cos(i*30*pi/180), r*sin(i*30*pi/180)) for i in range(12)]
+def quad(k, r0, r1) = [(r0*cos(k*30*pi/180), r0*sin(k*30*pi/180)), (r1*cos(k*30*pi/180), r1*sin(k*30*pi/180)), (r1*cos((k+1)*30*pi/180), r1*sin((k+1)*30*pi/180)), (r0*cos((k+1)*30*pi/180), r0*sin((k+1)*30*pi/180))]
+def tri(k, r) = [(0, 0), (r*cos(k*30*pi/180), r*sin(k*30*pi/180)), (r*cos((k+1)*30*pi/180), r*sin((k+1)*30*pi/180))]
+
+# ---- the lawn: a pale pink disc, a gold ring, a sunburst band of pink and white wedges ----
+bubble_throne__lawn = extrude2d(dg(21.2), -0.5, 0) | mat("gumlight", color=(1,0.88,0.93), roughness=0.4)
+bubble_throne__goldring = extrude2d(dg(22.2), -0.5, 0.0, holes=[dg(21.2)]) | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+bubble_throne__bandpink = [extrude2d(quad(2*k, 22.2, 32), -0.5, 0) for k in range(6)] | mat("gumpink", color=(1,0.68,0.84), roughness=0.4)
+bubble_throne__bandwhite = [extrude2d(quad(2*k+1, 22.2, 32), -0.5, 0) for k in range(6)] | mat("gumwhite", color=(1,0.96,0.98), roughness=0.4)
+# candy-striped cliff, gold bands top and bottom
+bubble_throne__cliffpink = [extrude2d(tri(2*k+1, 32), -7, -0.5) for k in range(6)] | mat("gumside", color=(1,0.55,0.78), roughness=0.35)
+bubble_throne__cliffwhite = [extrude2d(tri(2*k, 32), -7, -0.5) for k in range(6)] | mat("gumwhite", color=(1,0.96,0.98), roughness=0.4)
+bubble_throne__trim = [extrude2d(P0, -1.0, -0.5) | scale(1.01, 1.01, 1), extrude2d(P0, -7.2, -6.5) | scale(1.01, 1.01, 1)] | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+
+# ---- the royal carpet from the spawn to the dais (flat), gold edging and tassels ----
+bubble_throne__carpet = box(19.8, 4.4, 0.04) | move(2.1, 0, 0) | mat("carpet", color=(0.86,0.12,0.42), roughness=0.85)
+bubble_throne__carpettrim = [box(20.6, 0.3, 0.05) | move(2.5, 2.35, 0), box(20.6, 0.3, 0.05) | move(2.5, -2.35, 0), box(0.3, 5.0, 0.05) | move(-7.95, 0, 0)] | add([cyl(0.12, 0.05, segs=8) | move(-8.25, -2.2+0.55*k, 0) for k in range(9)]) | add([extrude2d([(0, 0.5), (0.18, 0.12), (0.55, 0.12), (0.25, -0.12), (0.36, -0.5), (0, -0.25), (-0.36, -0.5), (-0.25, -0.12), (-0.55, 0.12), (-0.18, 0.12)], -0.03, 0.03) | rot(0, 0, 90) | move(-5+4*k, 0, 0) for k in range(5)]) | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+# gold emblems on the lawn beside the carpet, and little gum hearts scattered about (flat)
+def emblem(x, y) = cyl(2.6, 0.04, segs=36) | cut(cyl(2.25, 1, segs=36)) | add(extrude2d([(0, 0.5), (0.18, 0.12), (0.55, 0.12), (0.25, -0.12), (0.36, -0.5), (0, -0.25), (-0.36, -0.5), (-0.25, -0.12), (-0.55, 0.12), (-0.18, 0.12)], -0.02, 0.02) | scale(2.6, 2.6, 1) | rot(0, 0, 90)) | move(x, y, 0)
+bubble_throne__inlays = [emblem(-1.5, 8.6), emblem(-1.5, -8.6), emblem(-14, 9.5), emblem(-14, -9.5)] | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+def heart(x, y, s, a) = union([cyl(0.5, 0.04, segs=14) | move(-0.35, 0.3, 0), cyl(0.5, 0.04, segs=14) | move(0.35, 0.3, 0), extrude2d([(-0.82, 0.15), (0.82, 0.15), (0, -0.9)], -0.02, 0.02)]) | scale(s, s, 1) | rot(0, 0, a) | move(x, y, 0)
+bubble_throne__spots = [heart((6+14*rand(i,1))*cos(i*2.39+0.7), (6+14*rand(i,1))*sin(i*2.39+0.7), 0.8+0.5*rand(i,2), 360*rand(i,3)) for i in range(18)] | mat("gumside", color=(1,0.55,0.78), roughness=0.35)
+# gold stanchions with velvet ropes along the carpet (below a step)
+bubble_throne__posts = [cyl(0.1, 0.9, segs=8) | align_z0(0) | add(sphere(0.15, segs=8, rings=5) | move(0, 0, 0.93)) | add(cyl(0.3, 0.08, segs=10) | align_z0(0)) | move(-6+4*(k%5), 3.1*(1-2*floor(k/5)), 0) for k in range(10)] | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+bubble_throne__ropes = [tube([(-6+4*j+(4*t/6), 3.1, 0.82-0.26*sin(pi*t/6)) for t in range(7)], r=0.06, segs=6) for j in range(4)] | add([tube([(-6+4*j+(4*t/6), -3.1, 0.82-0.26*sin(pi*t/6)) for t in range(7)], r=0.06, segs=6) for j in range(4)]) | mat("velvet", color=(0.75,0.08,0.35), roughness=0.9)
+
+# ---- the dais (round raised pad, top at Z 1.5): pink with gold bands ----
+bubble_throne__dais = extrude2d(P1, 0.2, 1.25) | mat("gumside", color=(1,0.55,0.78), roughness=0.35)
+bubble_throne__daisgold = extrude2d(P1, 0, 0.2) | add(extrude2d(P1, 1.25, 1.5)) | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+bubble_throne__daistop = cyl(5.4, 0.03, segs=48) | move(18, 0, 1.5) | mat("gumlight", color=(1,0.88,0.93), roughness=0.4)
+
+# ---- the throne, facing -X down the carpet ----
+TX = 19.0
+def big(m) = m | move(-TX, 0, -1.5) | scale(1.35, 1.35, 1.35) | move(TX, 0, 1.5)
+bubble_throne__seat = big(box(3.0, 4.4, 2.1) | bevel(all, 0.35, segs=2) | move(TX, 0, 2.55) | add(box(1.1, 4.6, 6.4) | bevel(all, 0.4, segs=2) | move(TX+1.4, 0, 4.7)) | add([box(2.8, 0.9, 1.5) | bevel(all, 0.3, segs=2) | move(TX-0.1, 2.5*s, 3.1) for s in range(-1, 2, 2)])) | smooth(35) | mat("throne", color=(1,0.42,0.7), roughness=0.22)
+bubble_throne__cushion = big(box(2.7, 3.6, 0.6) | bevel(all, 0.27, segs=2) | move(TX-0.15, 0, 3.85) | add(box(0.5, 3.6, 3.6) | bevel(all, 0.22, segs=2) | move(TX+0.75, 0, 5.6))) | smooth(35) | mat("velvet", color=(0.75,0.08,0.35), roughness=0.9)
+bubble_throne__arms = big([cyl(0.6, 3.2, segs=20, axis="x") | move(TX-0.1, 2.5*s, 4.05) for s in range(-1, 2, 2)]) | smooth(35) | mat("throne", color=(1,0.42,0.7), roughness=0.22)
+bubble_throne__bubbleback = big(sphere(3.7, segs=40, rings=24) | scale(0.42, 1, 1) | move(TX+1.7, 0, 10.2)) | smooth(40) | mat("bubbleback", color=(1,0.55,0.8), emissive=(0.5,0.12,0.3), emissive_strength=0.4, roughness=0.12)
+bubble_throne__shine = big(sphere(0.7, segs=14, rings=8) | scale(0.25, 1, 0.7) | move(TX+0.18, -1.4, 11.6) | add(sphere(0.35, segs=10, rings=6) | scale(0.25, 1, 1) | move(TX+0.22, -2.1, 10.8))) | mat("shine", color=(1,1,1), emissive=(1,1,1), emissive_strength=0.6, roughness=0.1)
+bubble_throne__frame = big(torus(3.75, 0.28, segs=48, rings=8) | rot(0, 90, 0) | move(TX+1.7, 0, 10.2)) | smooth(40) | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+def gb(k) = sphere(0.5, segs=12, rings=8) | move(TX+1.7-0.25, 3.75*cos((30*k+15)*pi/180), 10.2+3.75*sin((30*k+15)*pi/180))
+bubble_throne__gumballblue = big([gb(0), gb(3), gb(6), gb(9)] | add([sphere(0.68, segs=14, rings=8) | move(TX-1.75, 2.5, 4.05)])) | smooth(40) | mat("ballblue", color=(0.45,0.75,1), roughness=0.2)
+bubble_throne__gumballyellow = big([gb(1), gb(4), gb(7), gb(10)] | add([sphere(0.68, segs=14, rings=8) | move(TX-1.75, -2.5, 4.05)])) | smooth(40) | mat("ballyellow", color=(1,0.85,0.35), roughness=0.2)
+bubble_throne__gumballmint = big([gb(2), gb(5), gb(8), gb(11)]) | smooth(40) | mat("ballmint", color=(0.5,0.95,0.75), roughness=0.2)
+# the crown on top of the throne
+def crown(s) = pipe(1.0, 0.82, 0.7) | add([cone(0.28, 0.02, 0.9, segs=6) | align_z0(0.3) | move(0.92*cos(k*45*pi/180), 0.92*sin(k*45*pi/180), 0) for k in range(8)]) | add(torus(0.95, 0.1, segs=24, rings=5) | move(0, 0, -0.3)) | scale(s, s, s)
+def crowngems(s) = union([sphere(0.13, segs=8, rings=5) | move(0.98*cos(k*45*pi/180+0.39), 0.98*sin(k*45*pi/180+0.39), -0.05) for k in range(8)]) | add([sphere(0.12, segs=8, rings=5) | move(0.92*cos(k*45*pi/180), 0.92*sin(k*45*pi/180), 1.25) for k in range(8)]) | scale(s, s, s)
+bubble_throne__crown = big(crown(1.3) | move(TX+1.7, 0, 14.6)) | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+bubble_throne__crowngems = big(crowngems(1.3) | move(TX+1.7, 0, 14.6) | add(sphere(0.32, segs=12, rings=8) | move(TX+1.7, 0, 15.9))) | mat("gemruby", color=(1,0.2,0.5), emissive=(0.8,0.1,0.4), emissive_strength=1.0, metallic=0.3, roughness=0.15)
+bubble_throne__feet = big([sphere(0.38, segs=10, rings=6) | move(TX-1.3, 2.0*s, 1.7) for s in range(-1, 2, 2)]) | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+
+# ---- gumball machines guarding the carpet ----
+def gmbase(x, y) = cone(1.3, 0.95, 1.9, segs=16) | align_z0(0) | add(cyl(1.05, 0.35, segs=16) | align_z0(1.85)) | add(cyl(0.55, 0.3, segs=14) | align_z0(5.2)) | add(sphere(0.35, segs=10, rings=6) | move(0, 0, 5.6)) | move(x, y, 0)
+bubble_throne__machines = [gmbase(9, 7.6), gmbase(9, -7.6)] | smooth(35) | mat("machinered", color=(0.95,0.2,0.4), metallic=0.3, roughness=0.25)
+bubble_throne__machinegold = [cyl(0.45, 0.3, segs=12, axis="x") | move(7.75, 7.6, 1.1) | add(box(0.12, 0.5, 0.6) | move(7.62, 7.6, 1.1)), cyl(0.45, 0.3, segs=12, axis="x") | move(7.75, -7.6, 1.1) | add(box(0.12, 0.5, 0.6) | move(7.62, -7.6, 1.1)), torus(1.0, 0.1, segs=24, rings=5) | move(9, 7.6, 2.2), torus(1.0, 0.1, segs=24, rings=5) | move(9, -7.6, 2.2)] | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+bubble_throne__globes = [sphere(1.75, segs=28, rings=16) | move(9, 7.6, 3.65), sphere(1.75, segs=28, rings=16) | move(9, -7.6, 3.65)] | mat("glass", color=(0.9,0.95,1,0.3), alpha=0.3, roughness=0.05)
+def balls(x, y, c) = union([sphere(0.42, segs=8, rings=5) | move(x+1.1*rand(j+9*c,1)*cos(j*2.4), y+1.1*rand(j+9*c,1)*sin(j*2.4), 2.45+0.45*floor(j/5)+0.2*rand(j+9*c,2)) for j in range(15)])
+bubble_throne__machineballs = [balls(9, 7.6, 0), balls(9, -7.6, 1)] | smooth(40) | mat("ballpink", color=(1,0.4,0.7), roughness=0.25)
+bubble_throne__machineballs2 = [union([sphere(0.4, segs=8, rings=5) | move(9+1.0*cos(j*1.7+1), 7.6*s+1.0*sin(j*1.7+1), 2.6+0.5*floor(j/2)) for j in range(6)]) for s in range(-1, 2, 2)] | smooth(40) | mat("ballblue", color=(0.45,0.75,1), roughness=0.2)
+
+# ---- a ring of striped pillars topped with gumballs round the rim ----
+def pil(a) = cyl(1.0, 8.4, segs=14) | align_z0(0.5) | add(cyl(1.45, 0.7, segs=14) | align_z0(-0.1)) | add(cyl(1.4, 0.5, segs=14) | align_z0(8.7)) | move(28.4*cos(a*pi/180), 28.4*sin(a*pi/180), 0)
+def stripe(a, p) = tube([(28.4*cos(a*pi/180)+1.04*cos((j*50+p)*pi/180), 28.4*sin(a*pi/180)+1.04*sin((j*50+p)*pi/180), 0.75+j*0.55) for j in range(15)], r=0.22, segs=6)
+bubble_throne__pillars = [pil(15+30*k) for k in range(12)] | smooth(40) | mat("gumwhite", color=(1,0.96,0.98), roughness=0.4)
+bubble_throne__pillarstripes = [stripe(15+30*k, 0) for k in range(12)] | add([stripe(15+30*k, 180) for k in range(12)]) | smooth(40) | mat("gumside", color=(1,0.55,0.78), roughness=0.35)
+bubble_throne__pillargold = [torus(1.42, 0.12, segs=24, rings=5) | move(28.4*cos((15+30*k)*pi/180), 28.4*sin((15+30*k)*pi/180), 9.2) for k in range(12)] | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+def ball(a) = sphere(1.4, segs=16, rings=10) | move(28.4*cos(a*pi/180), 28.4*sin(a*pi/180), 10.6)
+bubble_throne__ballpink = [ball(15), ball(105), ball(195), ball(285)] | smooth(40) | mat("ballpink", color=(1,0.4,0.7), roughness=0.25)
+bubble_throne__ballblue = [ball(45), ball(135), ball(225), ball(315)] | smooth(40) | mat("ballblue", color=(0.45,0.75,1), roughness=0.2)
+bubble_throne__ballyellow = [ball(75), ball(165), ball(255), ball(345)] | smooth(40) | mat("ballyellow", color=(1,0.85,0.35), roughness=0.2)
+
+# ---- golden crowns and giant bubbles floating overhead ----
+bubble_throne__crowns = [crown(0.9) | rot(12, -8, 20) | move(-6, 12, 11), crown(1.1) | rot(-10, 14, 70) | move(4, -13, 12.5), crown(0.8) | rot(15, 10, 130) | move(-17, -9, 10.5), crown(1.0) | rot(-12, -10, 200) | move(-18, 15, 13), crown(0.85) | rot(8, 16, 260) | move(8, 20, 10), crown(1.0) | rot(-14, 6, 310) | move(12, -20, 14), crown(0.75) | rot(10, -12, 15) | move(-24, 1, 12)] | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+bubble_throne__crowngems2 = [crowngems(0.9) | rot(12, -8, 20) | move(-6, 12, 11), crowngems(1.1) | rot(-10, 14, 70) | move(4, -13, 12.5), crowngems(0.8) | rot(15, 10, 130) | move(-17, -9, 10.5), crowngems(1.0) | rot(-12, -10, 200) | move(-18, 15, 13), crowngems(0.85) | rot(8, 16, 260) | move(8, 20, 10), crowngems(1.0) | rot(-14, 6, 310) | move(12, -20, 14), crowngems(0.75) | rot(10, -12, 15) | move(-24, 1, 12)] | mat("gemruby", color=(1,0.2,0.5), emissive=(0.8,0.1,0.4), emissive_strength=1.0, metallic=0.3, roughness=0.15)
+bubble_throne__bubbles = [sphere(1.2+1.8*rand(i,1), segs=20, rings=12) | move((6+20*rand(i,2))*cos(i*2.39+0.4), (6+20*rand(i,2))*sin(i*2.39+0.4), 5.5+11*rand(i,3)) for i in range(14)] | mat("bubble", color=(1,0.7,0.88,0.4), alpha=0.4, roughness=0.05)
+
+# ---- underneath: glossy pink gum dripping down, wrapped in gold rings ----
+_g0 = revolve([(0, -6.8), (31, -6.8), (29.5, -9), (25.5, -12), (20.5, -15), (15.5, -18), (10.5, -21.5), (6.5, -25), (3.2, -29), (0.6, -33), (0, -33.4)], segs=48)
+_g1 = [sphere(3+2*rand(i,1), segs=14, rings=10) | scale(1, 1, 1.5) | move((18+8*rand(i,2))*cos(i*0.9), (18+8*rand(i,2))*sin(i*0.9), -12-3*rand(i,3)) for i in range(7)]
+_g2 = [cone(0.4, 1.8+1.2*rand(i,4), 6+4*rand(i,5), segs=12) | align_z0(-14-(6+4*rand(i,5))-6*rand(i,6)) | move((8+18*rand(i,7))*cos(i*1.7+0.3), (8+18*rand(i,7))*sin(i*1.7+0.3), 0) for i in range(10)]
+_g3 = [sphere(0.9+0.7*rand(i,8), segs=12, rings=8) | scale(1, 1, 1.4) | move((8+18*rand(i,7))*cos(i*1.7+0.3), (8+18*rand(i,7))*sin(i*1.7+0.3), -14-(6+4*rand(i,5))-6*rand(i,6)+0.4) for i in range(10)]
+bubble_throne__drips = _g0 | add(_g1) | add(_g2) | add(_g3) | remesh(0.7) | decimate(0.2) | intersect(extrude2d(dg(31.2), -45, -6.9)) | smooth(60) | vcolor(low=(0.72,0.66,0.74), high=(1,1,1), axis=z) | mat("gumdrip", color=(0.75,0.15,0.55), roughness=0.2)
+bubble_throne__goldrings = [torus(30.2, 0.55, segs=72, rings=10) | move(0, 0, -8.4), torus(21.7, 0.5, segs=64, rings=10) | move(0, 0, -14.3), torus(12.2, 0.45, segs=48, rings=10) | move(0, 0, -20.6), torus(5.3, 0.35, segs=36, rings=8) | move(0, 0, -26.5), torus(34.5, 0.28, segs=96, rings=6) | rot(9, -5, 0) | move(0, 0, -15)] | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+
+# ---- colliders ----
+def cmat(b) = b | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+bubble_throne__col_1 = cmat(box(5.7, 8.9, 5.0) | move(TX-0.4, 0, 4.0))
+bubble_throne__col_2 = cmat(box(4.3, 11.2, 18.4) | move(TX+2.16, 0, 10.7))
+bubble_throne__col_3 = cmat(box(3.6, 3.6, 6.0) | move(9, 7.6, 3.0))
+bubble_throne__col_4 = cmat(box(3.6, 3.6, 6.0) | move(9, -7.6, 3.0))
+bubble_throne__col_5 = cmat(box(3.0, 3.0, 12.0) | move(28.4*cos(15*pi/180), 28.4*sin(15*pi/180), 6.0))
+bubble_throne__col_6 = cmat(box(3.0, 3.0, 12.0) | move(28.4*cos(45*pi/180), 28.4*sin(45*pi/180), 6.0))
+bubble_throne__col_7 = cmat(box(3.0, 3.0, 12.0) | move(28.4*cos(75*pi/180), 28.4*sin(75*pi/180), 6.0))
+bubble_throne__col_8 = cmat(box(3.0, 3.0, 12.0) | move(28.4*cos(105*pi/180), 28.4*sin(105*pi/180), 6.0))
+bubble_throne__col_9 = cmat(box(3.0, 3.0, 12.0) | move(28.4*cos(135*pi/180), 28.4*sin(135*pi/180), 6.0))
+bubble_throne__col_10 = cmat(box(3.0, 3.0, 12.0) | move(28.4*cos(165*pi/180), 28.4*sin(165*pi/180), 6.0))
+bubble_throne__col_11 = cmat(box(3.0, 3.0, 12.0) | move(28.4*cos(195*pi/180), 28.4*sin(195*pi/180), 6.0))
+bubble_throne__col_12 = cmat(box(3.0, 3.0, 12.0) | move(28.4*cos(225*pi/180), 28.4*sin(225*pi/180), 6.0))
+bubble_throne__col_13 = cmat(box(3.0, 3.0, 12.0) | move(28.4*cos(255*pi/180), 28.4*sin(255*pi/180), 6.0))
+bubble_throne__col_14 = cmat(box(3.0, 3.0, 12.0) | move(28.4*cos(285*pi/180), 28.4*sin(285*pi/180), 6.0))
+bubble_throne__col_15 = cmat(box(3.0, 3.0, 12.0) | move(28.4*cos(315*pi/180), 28.4*sin(315*pi/180), 6.0))
+bubble_throne__col_16 = cmat(box(3.0, 3.0, 12.0) | move(28.4*cos(345*pi/180), 28.4*sin(345*pi/180), 6.0))

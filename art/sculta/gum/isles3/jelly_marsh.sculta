@@ -1,0 +1,95 @@
+# Jelly Marsh (World 3, island 2): wobbly green jelly ground on a lumpy blob outline, a glossy translucent jelly pond
+# in the hole (the lower pad) with jelly lily pads, gummy frogs and rising bubbles, a big wobbly jelly cube (the raised
+# wall pad), gummy reeds round the pond and sugared gumdrops round the rim. Underneath, the jelly sags into hanging
+# drips. Also the springy jelly lily-pad bounce platform.
+# Frame: pad point (u, v) is Sculta (u, -v); lawn top at Z = 0.
+units("m")
+P0 = [(25,0),(19.05,-11),(13,-22.52),(0,-23),(-12.5,-21.65),(-20.78,-12),(-26,0),(-19.05,11),(-12.5,21.65),(0,23),(13,22.52),(20.78,12)]
+H0 = [(3,0),(2.64,-2.05),(1.6,-3.86),(0,-5.2),(-1.96,-5.91),(-4.04,-5.91),(-6,-5.2),(-7.6,-3.86),(-8.64,-2.05),(-9,0),(-8.64,2.05),(-7.6,3.86),(-6,5.2),(-4.04,5.91),(-1.96,5.91),(0,5.2),(1.6,3.86),(2.64,2.05)]
+P1 = [(3.5,0),(3.11,-2.22),(1.98,-4.18),(0.25,-5.63),(-1.87,-6.4),(-4.13,-6.4),(-6.25,-5.63),(-7.98,-4.18),(-9.11,-2.22),(-9.5,0),(-9.11,2.22),(-7.98,4.18),(-6.25,5.63),(-4.13,6.4),(-1.87,6.4),(0.25,5.63),(1.98,4.18),(3.11,2.22)]
+P2 = [(12,-12),(16,-12),(16,-16),(12,-16)]
+def d2r(a) = a*pi/180
+
+# ---- the jelly ground: glossy lawn, a darker jelly lip round the pond, the cliff with wobbly bulges ----
+jelly_marsh__top = extrude2d(P0, -0.6, 0, holes=[H0]) | vcolor(low=(0.85,0.9,0.85), high=(1,1,1), axis=z) | mat("jellytop", color=(0.55,0.91,0.6), roughness=0.25)
+jelly_marsh__cliff = extrude2d(P0, -5, -0.6, holes=[H0]) | vcolor(low=(0.75,0.8,0.75), high=(1,1,1), axis=z) | mat("jellyside", color=(0.32,0.81,0.4), roughness=0.2)
+jelly_marsh__rim = tube([(25,0,-0.12),(19.05,-11,-0.12),(13,-22.52,-0.12),(0,-23,-0.12),(-12.5,-21.65,-0.12),(-20.78,-12,-0.12),(-26,0,-0.12),(-19.05,11,-0.12),(-12.5,21.65,-0.12),(0,23,-0.12),(13,22.52,-0.12),(20.78,12,-0.12)], r=0.3, segs=10, closed=true) | smooth(50) | mat("jellylip", color=(0.62,0.95,0.68), roughness=0.15)
+def jb(x, y, z, r) = sphere(r, segs=12, rings=8) | scale(1.5, 1.5, 0.85) | move(x, y, z)
+jelly_marsh__bulges = [jb(23.68,-1.70,-3.5,1.25), jb(21.72,-5.33,-1.7,1.05), jb(19.75,-8.96,-3.5,1.05), jb(17.71,-12.80,-1.7,1.25), jb(15.72,-16.60,-3.5,1.05), jb(13.72,-20.40,-1.7,1.05), jb(10.78,-22.25,-3.5,1.25), jb(6.49,-22.41,-1.7,1.05), jb(2.20,-22.57,-3.5,1.05), jb(-2.09,-22.42,-1.7,1.25), jb(-6.21,-21.98,-3.5,1.05), jb(-10.34,-21.53,-1.7,1.05), jb(-13.64,-19.78,-3.5,1.25), jb(-16.37,-16.60,-1.7,1.05), jb(-19.11,-13.41,-3.5,1.05), jb(-21.35,-9.82,-1.7,1.25), jb(-23.07,-5.86,-3.5,1.05), jb(-24.79,-1.90,-1.7,1.05), jb(-24.52,1.68,-3.5,1.25), jb(-22.23,5.31,-1.7,1.05), jb(-19.94,8.94,-3.5,1.05), jb(-17.64,12.63,-1.7,1.25), jb(-15.48,16.14,-3.5,1.05), jb(-13.32,19.66,-1.7,1.05), jb(-10.34,21.53,-3.5,1.25), jb(-6.21,21.98,-1.7,1.05), jb(-2.09,22.42,-3.5,1.05), jb(2.20,22.57,-1.7,1.25), jb(6.49,22.41,-3.5,1.05), jb(10.78,22.25,-1.7,1.05), jb(14.04,20.52,-3.5,1.25), jb(16.61,17.05,-1.7,1.05), jb(19.18,13.58,-3.5,1.05), jb(21.17,9.84,-1.7,1.25), jb(22.56,5.88,-3.5,1.05), jb(23.95,1.92,-1.7,1.05)] | smooth(50) | mat("jellyside", color=(0.32,0.81,0.4), roughness=0.2)
+
+# ---- the jelly pond (the lower pad, top at Z -1.2): a dark jelly bed under a glossy translucent jelly surface ----
+jelly_marsh__pondbed = extrude2d(P1, -2.7, -1.2) | mat("pondbed", color=(0.13,0.5,0.25), roughness=0.3)
+jelly_marsh__water = extrude2d(H0, -1.19, -0.45) | mat("pondjelly", color=(0.35,0.95,0.55,0.55), alpha=0.55, roughness=0.05)
+# lily pads floating on the jelly, a couple of gummy flowers, two gummy frogs
+_lily = cyl(1, 0.12, segs=24) | cut(extrude2d([(0,0),(1.6,-0.4),(1.6,0.4)], -1, 1))
+def lp(x, y, r, a) = _lily | scale(r, r, 1) | rot(0, 0, a) | move(x, y, -0.4)
+jelly_marsh__lilypads = [lp(-5, 2.5, 1.3, 20), lp(-1, -3, 1.05, 140), lp(0.8, 1.6, 0.8, 250), lp(-6.5, -2.2, 1.15, 300), lp(-3, 4.4, 0.7, 80), lp(-3.6, -0.6, 0.65, 200)] | smooth(30) | mat("lilyjelly", color=(0.2,0.72,0.35), roughness=0.2)
+def petal(x, y, k) = sphere(0.22, segs=10, rings=6) | scale(1.5, 0.8, 0.6) | move(0.28, 0, 0) | rot(0, 25, 60*k) | move(x, y, -0.27)
+jelly_marsh__flowers = [petal(-5.4, 2.0, k) for k in range(6)] | add([petal(-6.2, -2.6, k) for k in range(6)]) | smooth(40) | mat("gummypink", color=(1,0.5,0.7), roughness=0.25)
+jelly_marsh__flowermid = [sphere(0.14, segs=10, rings=6) | move(-5.4, 2.0, -0.22), sphere(0.14, segs=10, rings=6) | move(-6.2, -2.6, -0.22)] | mat("gummyyellow", color=(1,0.85,0.3), roughness=0.25)
+def frog(x, y, a) = union([sphere(0.5, segs=14, rings=9) | scale(1.1, 1.25, 0.7), sphere(0.2, segs=10, rings=6) | move(0.22, -0.38, 0.32), sphere(0.2, segs=10, rings=6) | move(-0.22, -0.38, 0.32), sphere(0.17, segs=8, rings=5) | scale(1.6, 1, 0.6) | move(0.42, 0.2, -0.18), sphere(0.17, segs=8, rings=5) | scale(1.6, 1, 0.6) | move(-0.42, 0.2, -0.18)]) | rot(0, 0, a) | move(x, y, -0.02)
+jelly_marsh__frogs = [frog(-4.8, 2.9, 200), frog(-0.9, -3.2, 30)] | smooth(45) | mat("gummyorange", color=(1,0.55,0.2,0.92), alpha=0.92, roughness=0.2)
+jelly_marsh__frogeyes = [sphere(0.09, segs=8, rings=5) | move(0.22, -0.55, 0.36) | rot(0, 0, 200) | move(-4.8, 2.9, -0.02), sphere(0.09, segs=8, rings=5) | move(-0.22, -0.55, 0.36) | rot(0, 0, 200) | move(-4.8, 2.9, -0.02), sphere(0.09, segs=8, rings=5) | move(0.22, -0.55, 0.36) | rot(0, 0, 30) | move(-0.9, -3.2, -0.02), sphere(0.09, segs=8, rings=5) | move(-0.22, -0.55, 0.36) | rot(0, 0, 30) | move(-0.9, -3.2, -0.02)] | mat("eyeblack", color=(0.08,0.08,0.1), roughness=0.3)
+jelly_marsh__bubbles = [sphere(0.18+0.3*rand(i,1), segs=10, rings=6) | move(-3+5*sqrt(rand(i,2))*cos(6.283*rand(i,3)), 5*sqrt(rand(i,2))*sin(6.283*rand(i,3)), -0.3+3.5*rand(i,4)) for i in range(14)] | mat("jellybubble", color=(0.8,1,0.85,0.4), alpha=0.4, roughness=0.05)
+
+# ---- the big jelly cube (the raised wall pad, top at Z 3) with fruit bits set inside ----
+jelly_marsh__cube = box(4, 4, 3.4) | bevel(all, 0.3, segs=2) | move(14, -14, 1.3) | mat("cubejelly", color=(0.35,0.88,0.5,0.78), alpha=0.78, roughness=0.05)
+jelly_marsh__cubetop = box(3.4, 3.4, 0.04) | move(14, -14, 2.975) | mat("cubeshine", color=(0.75,1,0.8,0.5), alpha=0.5, roughness=0.02)
+jelly_marsh__fruit = [box(0.6, 0.6, 0.6) | rot(20, 30, 10) | move(13.1, -13.2, 1.9), box(0.5, 0.5, 0.5) | rot(40, 10, 50) | move(15, -14.6, 0.9), sphere(0.35, segs=10, rings=6) | move(14.4, -12.9, 0.7), sphere(0.3, segs=10, rings=6) | move(13.2, -15, 2.2), box(0.45, 0.45, 0.45) | rot(10, 50, 20) | move(15, -13.1, 2.3)] | mat("fruitbits", color=(1,0.45,0.3), roughness=0.3)
+
+# ---- underneath: the jelly sags into hanging glossy drips ----
+_d0 = sphere(20, segs=28, rings=14) | scale(1.08, 1.0, 0.45) | move(0, 0, -4.8)
+_d1 = [sphere(3.5+2.5*rand(i,1), segs=14, rings=10) | scale(1, 1, 1.5) | move((9+9*rand(i,2))*cos(i*0.95), (9+9*rand(i,2))*sin(i*0.95), -10-3*rand(i,3)) for i in range(7)]
+_d2 = [sphere(1.3+0.9*rand(i,4), segs=12, rings=8) | scale(1, 1, 1.6) | move((5+14*rand(i,5))*cos(i*1.7+0.3), (5+14*rand(i,5))*sin(i*1.7+0.3), -15-6*rand(i,6)) for i in range(10)]
+_d3 = [cone(0.5, 2.0, 6, segs=10) | align_z0(-18-6*rand(i,6)) | move((5+14*rand(i,5))*cos(i*1.7+0.3), (5+14*rand(i,5))*sin(i*1.7+0.3), 0) for i in range(10)]
+_d4 = sphere(4.5, segs=16, rings=10) | scale(1, 1, 2.0) | move(-1, 0, -17)
+jelly_marsh__under = union([_d0, _d4]) | add(_d1) | add(_d2) | add(_d3) | bisect(normal=(0,0,1), offset=-4.7) | remesh(0.8) | decimate(0.12) | intersect(extrude2d(P0, -45, -4.8)) | smooth(60) | vcolor(low=(0.7,0.78,0.7), high=(1,1,1), axis=z) | mat("jellydeep", color=(0.22,0.66,0.32), roughness=0.15)
+def dr(x, y, z, l, r) = union([cone(0.3*r, r, l+0.4, segs=12) | align_z0(z-l) | move(x, y, 0), sphere(0.62*r, segs=12, rings=8) | scale(1, 1, 1.4) | move(x, y, z-l)])
+jelly_marsh__drips = [dr(19.5*cos(d2r(8+24*i)), 19.5*sin(d2r(8+24*i)), -4.9, 2.5+4*rand(i,8), 1.0+0.5*rand(i,9)) for i in range(15)] | add([dr(13*cos(d2r(30+45*i)), 13*sin(d2r(30+45*i)), -11, 3+4*rand(i,10), 1.1+0.4*rand(i,11)) for i in range(8)]) | add([dr(5*cos(d2r(60*i)), 5*sin(d2r(60*i)), -17, 3+3*rand(i,12), 1.0) for i in range(6)]) | smooth(50) | mat("jellydrip", color=(0.45,0.95,0.55,0.8), alpha=0.8, roughness=0.05)
+
+# ---- gummy reeds round the pond and the rim (walk-through: stems are grass, heads are tufts) ----
+def stem(x, y, k, s) = tube(bezier([(x+0.5*cos(k*2.1), y+0.5*sin(k*2.1), -0.2), (x+0.6*cos(k*2.1), y+0.6*sin(k*2.1), 1.4*s), (x+0.9*cos(k*2.1), y+0.9*sin(k*2.1), (2.3+0.5*(k%3))*s)], segs=6), r=0.15, segs=8)
+def head(x, y, k, s) = cyl(0.27, 0.85*s, segs=10) | bevel(all, 0.1, segs=2) | align_z0((2.3+0.5*(k%3))*s - 0.1) | move(x+0.9*cos(k*2.1), y+0.9*sin(k*2.1), 0)
+def reeds(x, y, s) = union([stem(x, y, k, s) for k in range(5)])
+def heads(x, y, s) = union([head(x, y, k, s) for k in range(5)])
+jelly_marsh__grass = [reeds(0.75, 6.5, 1.1), reeds(-6.75, 6.5, 1.0), reeds(0.75, -6.5, 1.2), reeds(-6.75, -6.5, 0.9), reeds(4.5, 0, 1.0), reeds(-6, -19.5, 1.3), reeds(6, -19, 1.1), reeds(-8.5, 18.5, 1.2), reeds(17, 14, 1.0), reeds(-20.5, -6.5, 1.1)] | smooth(40) | mat("gummystem", color=(0.62,0.9,0.35), roughness=0.3)
+jelly_marsh__tufts = [heads(0.75, 6.5, 1.1), heads(-6.75, 6.5, 1.0), heads(0.75, -6.5, 1.2), heads(-6.75, -6.5, 0.9), heads(4.5, 0, 1.0), heads(-6, -19.5, 1.3), heads(6, -19, 1.1), heads(-8.5, 18.5, 1.2), heads(17, 14, 1.0), heads(-20.5, -6.5, 1.1)] | smooth(40) | mat("gummyorange2", color=(0.85,0.42,0.2), roughness=0.3)
+
+# ---- jelly wobble ripples on the lawn (flat rings) and jelly beans lying about ----
+def rip(x, y, r) = union([torus(r*(0.45+0.3*k), 0.07, segs=32, rings=4) | scale(1, 1, 0.35) | move(x, y, 0.01) for k in range(3)])
+jelly_marsh__swirls = [rip(6, 6.5, 2.6), rip(-11.5, -12.5, 2.4), rip(6, 14, 2.8), rip(-14, 13, 2.2), rip(5, -9, 2.4)] | mat("jellylip", color=(0.62,0.95,0.68), roughness=0.15)
+_bean = sphere(0.34, segs=12, rings=8) | scale(1.5, 0.95, 0.85) | deform("bend", axis=x, angle=40)
+def bean(x, y, a) = _bean | rot(0, 0, a) | move(x, y, 0.26)
+jelly_marsh__beansred = [bean(5, -6, 20), bean(-10, 12, 140), bean(8, 10.5, 80), bean(-12, -11, 30)] | smooth(50) | mat("beanred", color=(0.95,0.25,0.35), roughness=0.2)
+jelly_marsh__beansyellow = [bean(6.3, -5.2, 110), bean(-3, 15, 60), bean(14, 17, 10), bean(-9, -9, 150)] | smooth(50) | mat("beanyellow", color=(1,0.85,0.3), roughness=0.2)
+jelly_marsh__beanspurple = [bean(4.4, -7, 170), bean(-9, -14, 90), bean(9, 9, 45), bean(-15, 9, 100)] | smooth(50) | mat("beanpurple", color=(0.62,0.4,0.92), roughness=0.2)
+
+# ---- sugared gumdrops: big ones round the rim (solid), small ones about the lawn ----
+def gd(x, y, r) = revolve([(0,-0.1),(r,-0.1),(r*0.98,0.3*r),(r*0.85,0.8*r),(r*0.6,1.2*r),(r*0.3,1.45*r),(0,1.52*r)], segs=20) | move(x, y, 0)
+jelly_marsh__gumred = [gd(11, -18.5, 1.4), gd(18, 9, 1.2), gd(8, -4, 0.55), gd(-4, 12, 0.5)] | smooth(50) | mat("gumdropred", color=(0.93,0.2,0.28), roughness=0.85)
+jelly_marsh__gumorange = [gd(-11, -18, 1.3), gd(18, -8, 1.2), gd(-12, -7, 0.55)] | smooth(50) | mat("gumdroporange", color=(1,0.58,0.15), roughness=0.85)
+jelly_marsh__gumyellow = [gd(11, 18.5, 1.3), gd(-17, 10, 1.2), gd(6, -11, 0.5)] | smooth(50) | mat("gumdropyellow", color=(1,0.86,0.25), roughness=0.85)
+jelly_marsh__gumpurple = [gd(-12, 18, 1.5), gd(2, 19.5, 1.2), gd(-11, 9, 0.55), gd(4, 12, 0.5)] | smooth(50) | mat("gumdroppurple", color=(0.66,0.36,0.9), roughness=0.85)
+jelly_marsh__gumpink = [gd(-19, -9, 1.2), gd(-15, -13, 0.6)] | smooth(50) | mat("gumdroppink", color=(1,0.5,0.72), roughness=0.85)
+
+# ---- colliders: the big gumdrops ----
+jelly_marsh__col_1 = box(2.6, 2.6, 2.2) | move(11, -18.5, 1.05) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+jelly_marsh__col_2 = box(2.2, 2.2, 1.9) | move(18, 9, 0.9) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+jelly_marsh__col_3 = box(2.4, 2.4, 2.0) | move(-11, -18, 0.95) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+jelly_marsh__col_4 = box(2.2, 2.2, 1.9) | move(18, -8, 0.9) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+jelly_marsh__col_5 = box(2.4, 2.4, 2.0) | move(11, 18.5, 0.95) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+jelly_marsh__col_6 = box(2.2, 2.2, 1.9) | move(-17, 10, 0.9) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+jelly_marsh__col_7 = box(2.8, 2.8, 2.3) | move(-12, 18, 1.1) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+jelly_marsh__col_8 = box(2.2, 2.2, 1.9) | move(2, 19.5, 0.9) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+jelly_marsh__col_9 = box(2.2, 2.2, 1.9) | move(-19, -9, 0.9) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+jelly_marsh__col_10 = box(1.3, 1.4, 1.8) | move(-4.8, 2.9, -0.3) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+jelly_marsh__col_11 = box(1.3, 1.4, 1.8) | move(-0.9, -3.2, -0.3) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+
+# ---- platform (bounce): a springy jelly lily pad on a gummy coil (unit square top at Z = 0) ----
+def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]
+SQ = rsq(0.3)
+plat_jelly_marsh__top = extrude2d(SQ, -0.14, 0) | bevel(top_rim, 0.04) | mat("lilyjelly", color=(0.2,0.72,0.35), roughness=0.2)
+plat_jelly_marsh__veins = [box(0.05, 0.9, 0.02) | move(0, 0.45, 0) | rot(0, 0, 45*k) | move(0, 0, 0.0) for k in range(8)] | add(cyl(0.16, 0.02, segs=16)) | mat("lilyvein", color=(0.55,0.92,0.55), roughness=0.3)
+plat_jelly_marsh__cushion = sphere(0.95, segs=24, rings=12) | scale(1.05, 1.05, 0.38) | bisect(normal=(0,0,1), offset=-0.13) | move(0, 0, -0.14) | smooth(50) | mat("pondjelly", color=(0.35,0.95,0.55,0.55), alpha=0.55, roughness=0.05)
+plat_jelly_marsh__coil = tube([(0.32*cos(j*40*pi/180), 0.32*sin(j*40*pi/180), -0.35-0.03*j) for j in range(28)], r=0.06, segs=8) | smooth(50) | mat("gummyorange2", color=(0.85,0.42,0.2), roughness=0.3)
+plat_jelly_marsh__foot = sphere(0.3, segs=14, rings=8) | scale(1, 1, 0.8) | move(0, 0, -1.22) | mat("gumdroppink", color=(1,0.5,0.72), roughness=0.85)

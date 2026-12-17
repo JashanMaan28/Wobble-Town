@@ -1,0 +1,30 @@
+# Bubble Pup (Royal Bubble egg, common): a round pale-blue pup sitting up, with long floppy ears, a white muzzle and
+# tummy, a little wagging tail, blowing a big glossy pink bubble from its mouth.
+# Z up, front faces -Y. Origin at the middle of the body, paws at Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+def blush(x=0, y=0, z=0, r=0.08) = sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(x,y,z) | add(sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(-x,y,z))
+bubblepup__body = sphere(0.58,segs=22,rings=12) | scale(1,1.05,0.92) | move(0,0.12,-0.46)
+  | add(sphere(0.5,segs=22,rings=12) | scale(1.08,0.98,0.95) | move(0,-0.1,0.4))
+  | add(sphere(0.2,segs=12,rings=6) | scale(1,1.5,0.6) | move(0.34,-0.3,-0.9)) | add(sphere(0.2,segs=12,rings=6) | scale(1,1.5,0.6) | move(-0.34,-0.3,-0.9))
+  | add(sphere(0.26,segs=12,rings=6) | scale(0.85,1.35,0.75) | move(0.44,0.3,-0.78)) | add(sphere(0.26,segs=12,rings=6) | scale(0.85,1.35,0.75) | move(-0.44,0.3,-0.78))
+  | add(tube([(0,0.62,-0.6),(0.05,0.85,-0.45),(0.1,0.92,-0.2)], r=0.08)) | add(sphere(0.1,segs=10,rings=6) | move(0.1,0.92,-0.18))
+  | decimate(0.7) | smooth(45) | vcolor(low=(0.8,0.84,0.9), high=(1,1,1), axis=z) | mat("pupblue", color=(0.82,0.92,1), roughness=0.6)
+bubblepup__tummy = sphere(0.4,segs=18,rings=10) | scale(1,0.5,1) | move(0,-0.36,-0.46)
+  | add(sphere(0.24,segs=16,rings=8) | scale(1.25,0.85,0.8) | move(0,-0.5,0.24))
+  | add(sphere(0.07,segs=8,rings=5) | scale(1.2,0.8,0.6) | move(0.36,-0.6,-0.93)) | add(sphere(0.07,segs=8,rings=5) | scale(1.2,0.8,0.6) | move(-0.36,-0.6,-0.93))
+  | smooth(45) | mat("pupwhite", color=(1,0.98,0.96), roughness=0.6)
+# floppy ears: long soft drops hanging from the top of the head down past the cheeks
+_ear = sphere(0.2,segs=14,rings=8) | scale(0.4,0.75,1.65) | align_z0(-0.62) | rot(0,-14,0)
+bubblepup__ears = _ear | move(0.46,-0.02,0.72) | mirror(x)
+  | smooth(45) | mat("pupear", color=(0.6,0.78,0.96), roughness=0.6)
+bubblepup__nose = sphere(0.075,segs=10,rings=6) | scale(1.3,0.8,0.9) | move(0,-0.73,0.34) | mat("pupnose", color=(0.15,0.12,0.2), roughness=0.3)
+# the bubble: blown from the mouth, a little below the nose, with a white glint
+bubblepup__bubble = sphere(0.28,segs=22,rings=12) | move(0,-0.96,0.04) | add(sphere(0.08,segs=10,rings=6) | scale(1,0.6,1) | move(0,-0.7,0.13))
+  | smooth(50) | mat("bubblepink", color=(1,0.55,0.78), roughness=0.12, emissive=(0.25,0.05,0.15))
+bubblepup__glint = sphere(0.07,segs=8,rings=5) | scale(1,0.5,1.4) | rot(0,-35,0) | move(-0.12,-1.2,0.16) | add(sphere(0.035,segs=6,rings=4) | move(-0.19,-1.17,0.04))
+  | mat("bubbleshine", color=(1,1,1), emissive=(0.8,0.8,0.8))
+bubblepup__eyes = eyes(0.19,-0.555,0.55,0.085) | mat("eyeblack", color=(0.05,0.03,0.08), roughness=0.15)
+bubblepup__shine = shines(0.19,-0.555,0.55,0.085) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+bubblepup__blush = blush(0.33,-0.48,0.33,0.07) | mat("blush", color=(1,0.5,0.7), roughness=0.6)

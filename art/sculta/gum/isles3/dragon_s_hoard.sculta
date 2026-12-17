@@ -1,0 +1,121 @@
+# Dragon's Hoard (World 3, island 10): a nonagonal volcanic island buried in treasure. The two raised pads are heaps
+# of gold coins; treasure chests spill gold, goblets, gems and a crown lie about, a sword stands in the coins, and a
+# giant sleeping dragon's tail (red, black-spined) comes up over the rim and coils round the far side. A dragon-skull
+# rock grins in one corner and lava cracks glow through the gold. Underneath, black volcanic rock hangs in layers with
+# glowing lava veins and drips. Also the big gold coin platform.
+# Frame: pad point (u, v) is Sculta (u, -v); lawn top at Z = 0.
+units("m")
+P0 = [(25.37,-9.23),(13.5,-23.38),(-4.69,-26.59),(-20.68,-17.36),(-27,0),(-20.68,17.36),(-4.69,26.59),(13.5,23.38),(25.37,9.23)]
+P1 = [(-6,10),(-6.76,7.65),(-8.76,6.2),(-11.24,6.2),(-13.24,7.65),(-14,10),(-13.24,12.35),(-11.24,13.8),(-8.76,13.8),(-6.76,12.35)]
+P2 = [(13,-12),(12.43,-13.76),(10.93,-14.85),(9.07,-14.85),(7.57,-13.76),(7,-12),(7.57,-10.24),(9.07,-9.15),(10.93,-9.15),(12.43,-10.24)]
+def d2r(a) = a*pi/180
+CL = [(0.965*27*cos(d2r(-20+40*i)), 0.965*27*sin(d2r(-20+40*i))) for i in range(9)]
+
+# ---- the island: a crust of gold coins over black volcanic rock ----
+dragon_s_hoard__top = extrude2d(P0, -0.5, 0) | mat("goldground", color=(1,0.83,0.23), metallic=0.6, roughness=0.35)
+dragon_s_hoard__goldband = extrude2d(P0, -1.3, -0.5) | mat("goldside", color=(0.94,0.55,0), metallic=0.4, roughness=0.4)
+dragon_s_hoard__cliff = extrude2d(P0, -7, -1.3) | vcolor(low=(0.7,0.7,0.7), high=(1,1,1), axis=z) | mat("basalt", color=(0.17,0.13,0.13), roughness=0.9)
+# lava seams down the cliff faces (thin glowing zigzags just proud of each face)
+def seam(a, k, r0=25.5) = tube([((r0+0.02*j)*cos(d2r(a+1.2*sin(j*1.9+k))), (r0+0.02*j)*sin(d2r(a+1.2*sin(j*1.9+k))), -1.4-0.7*j) for j in range(9)], r=0.16)
+dragon_s_hoard__lavaseams = [seam(0, 1), seam(40, 2), seam(80, 3), seam(120, 4), seam(160, 5), seam(200, 6), seam(240, 7), seam(280, 8), seam(320, 9), seam(8, 10, 25.75), seam(128, 11, 25.75), seam(248, 12, 25.75)] | mat("lava", color=(1,0.45,0.1), emissive=(1,0.38,0.05), emissive_strength=2.4, roughness=0.5)
+# coins lying all over the ground (flat), and lava cracks glowing through
+dragon_s_hoard__spots = [cyl(0.32+0.12*rand(i,1), 0.05, segs=10) | rot(4*rand(i,2), 4*rand(i,3), 0) | move((3+21*sqrt(rand(i,4)))*cos(i*2.399), (3+21*sqrt(rand(i,4)))*sin(i*2.399), 0.02) for i in range(170)] | mat("coin", color=(1,0.78,0.18), metallic=0.85, roughness=0.25)
+def crack(x, y, a, s) = tube([(x, y, 0), (x+1.4*s*cos(d2r(a)), y+1.4*s*sin(d2r(a)), 0), (x+2.2*s*cos(d2r(a+35)), y+2.2*s*sin(d2r(a+35)), 0), (x+3.6*s*cos(d2r(a+5)), y+3.6*s*sin(d2r(a+5)), 0), (x+4.6*s*cos(d2r(a+30)), y+4.6*s*sin(d2r(a+30)), 0)], r=0.16) | scale(1, 1, 0.3)
+dragon_s_hoard__glowcracks = [crack(2, 2, 20, 1.1), crack(-4, -10, 160, 1.0), crack(14, -2, 100, 0.9), crack(-20, -4, -70, 1.0), crack(6, -20, 30, 1.0), crack(-8, 18, -20, 1.0), crack(18, 6, 200, 0.8)] | mat("lava", color=(1,0.45,0.1), emissive=(1,0.38,0.05), emissive_strength=2.4, roughness=0.5)
+
+# ---- the two coin heaps (the raised pads): gold blocks, coins slipping down their sides, a low heap round the foot ----
+dragon_s_hoard__heaps = [extrude2d(P1, -0.1, 2.5), extrude2d(P2, -0.1, 1.8)] | mat("goldheap", color=(1,0.8,0.2), metallic=0.7, roughness=0.3)
+dragon_s_hoard__heapfoot = [revolve([(0,0),(5.7,0),(4.0,0.95),(0,0.95)], segs=20) | move(-10, 10, -0.02), revolve([(0,0),(4.6,0),(3.0,0.95),(0,0.95)], segs=18) | move(10, -12, -0.02)] | smooth(30) | mat("goldheap", color=(1,0.8,0.2), metallic=0.7, roughness=0.3)
+def sidecoins(cx, cy, rr, h, k, n) = union([cyl(0.38, 0.09, segs=10) | rot(60+30*rand(j+40*k,1), 0, 0) | rot(0, 0, 360*rand(j+40*k,2)) | move(cx+(rr+0.12)*cos(d2r(360*j/n+9*rand(j+40*k,3))), cy+(rr+0.12)*sin(d2r(360*j/n+9*rand(j+40*k,3))), 0.3+(h-0.5)*rand(j+40*k,4)) for j in range(n)])
+def topcoins(cx, cy, rr, h, k) = union([cyl(0.38, 0.05, segs=10) | move(cx+rr*sqrt(rand(j+30*k,5))*cos(j*2.399), cy+rr*sqrt(rand(j+30*k,5))*sin(j*2.399), h+0.02) for j in range(18)])
+def footcoins(cx, cy, r0, r1, k) = union([cyl(0.36, 0.08, segs=10) | rot(25*rand(j+50*k,6), 25*rand(j+50*k,7), 0) | move(cx+(r0+(r1-r0)*rand(j+50*k,8))*cos(j*2.399), cy+(r0+(r1-r0)*rand(j+50*k,8))*sin(j*2.399), 0.95*(r1-r0-(r0+(r1-r0)*rand(j+50*k,8))+r0)/(r1-r0)+0.02) for j in range(30)])
+dragon_s_hoard__heapcoins = [sidecoins(-10, 10, 3.5, 2.5, 1, 34), sidecoins(10, -12, 2.55, 1.8, 2, 24), topcoins(-10, 10, 3.2, 2.5, 3), topcoins(10, -12, 2.3, 1.8, 4), footcoins(-10, 10, 4.0, 5.6, 5), footcoins(10, -12, 3.0, 4.5, 6)] | mat("coin", color=(1,0.78,0.18), metallic=0.85, roughness=0.25)
+def gem(x, y, z, s, a) = sphere(s, segs=4, rings=3) | scale(1, 1, 1.3) | rot(0, 0, a) | move(x, y, z)
+dragon_s_hoard__gemred = [gem(-8.2, 7.8, 2.6, 0.35, 10), gem(-11.6, 12.4, 2.6, 0.3, 40), gem(11.2, -13.1, 1.9, 0.3, 20), gem(3, -7, 0.25, 0.35, 0), gem(-2, -9, 0.25, 0.3, 30), gem(17.5, -12.5, 0.25, 0.3, 15), gem(-6, 15.5, 0.25, 0.3, 50), gem(-17, 4, 0.25, 0.3, 5)] | mat("ruby", color=(0.95,0.1,0.2), emissive=(0.7,0.05,0.1), emissive_strength=0.8, roughness=0.1)
+dragon_s_hoard__gemgreen = [gem(-10.5, 8.2, 2.6, 0.3, 25), gem(9, -11, 1.9, 0.32, 0), gem(-3, 5, 0.25, 0.3, 10), gem(6, 4, 0.25, 0.32, 60), gem(13, -8, 0.25, 0.3, 35), gem(-19.5, -11, 0.25, 0.3, 0), gem(9, 17, 0.25, 0.3, 20)] | mat("emerald", color=(0.1,0.85,0.4), emissive=(0.05,0.6,0.25), emissive_strength=0.8, roughness=0.1)
+dragon_s_hoard__gemblue = [gem(-9, 11.8, 2.6, 0.32, 15), gem(0, 10, 0.25, 0.35, 0), gem(-6, -4, 0.25, 0.3, 45), gem(6, -22, 0.25, 0.3, 10), gem(-8, -20, 0.25, 0.32, 30), gem(20, 10.5, 0.25, 0.3, 0)] | mat("sapphire", color=(0.15,0.4,1), emissive=(0.1,0.25,0.8), emissive_strength=0.8, roughness=0.1)
+
+# ---- loose coin piles (knee-high) ----
+def pile(x, y, s) = sphere(1, segs=14, rings=7) | scale(1.4*s, 1.2*s, 0.75) | move(x, y, 0) | bisect(normal=(0,0,-1), offset=0.02)
+dragon_s_hoard__piles = [pile(3, -7, 1.0), pile(-3, 5, 0.9), pile(15, 9.5, 1.1), pile(-6, -4, 0.9), pile(-19.5, 6.5, 1.0), pile(6, 4, 0.85)] | smooth(40) | mat("goldheap", color=(1,0.8,0.2), metallic=0.7, roughness=0.3)
+
+# ---- goblets and a crown (knee-high) ----
+def goblet(x, y, s, t) = revolve([(0,0),(0.4*s,0),(0.4*s,0.06*s),(0.08*s,0.15*s),(0.08*s,0.55*s),(0.35*s,0.7*s),(0.42*s,1.05*s),(0.36*s,1.05*s),(0.3*s,0.78*s),(0,0.72*s)], segs=12) | rot(t, 0, 0) | move(x, y, 0)
+dragon_s_hoard__goblets = [goblet(0, 10.8, 0.9, 0), goblet(-2.4, -9, 0.85, 0), goblet(12, -5.2, 0.8, 75), goblet(-8, -20, 0.9, 0), goblet(18, -12, 0.85, 0), goblet(-4, 14, 0.9, 80), goblet(-20, -12, 0.8, 0), goblet(21, -9, 0.8, 0)] | smooth(40) | mat("gold", color=(1,0.8,0.25), metallic=0.95, roughness=0.18)
+dragon_s_hoard__crown = revolve([(0.55,0),(0.6,0),(0.6,0.35),(0.55,0.35)], segs=16) | add([cone(0.16, 0.02, 0.4, segs=4) | align_z0(0.3) | move(0.58*cos(d2r(45*i)), 0.58*sin(d2r(45*i)), 0) for i in range(8)]) | rot(14, 0, 0) | move(6, -22, 0.05) | mat("gold", color=(1,0.8,0.25), metallic=0.95, roughness=0.18)
+
+# ---- treasure chests, lids open, gold heaped inside ----
+def chestbox(x, y, a) = box(2.4, 1.6, 1.15) | bevel(all, 0.06) | move(0, 0, 0.58) | rot(0, 0, a) | move(x, y, 0)
+def chestlid(px, py, a) = cyl(0.8, 2.4, segs=14, axis=x) | cut(box(3, 2, 1) | move(0, 0, -0.5)) | move(0, -0.8, 0) | rot(-110, 0, 0) | move(0, 0.8, 1.15) | rot(0, 0, a) | move(px, py, 0)
+def chestbands(x, y, a) = union([box(0.18, 1.7, 1.2) | move(-0.8, 0, 0.6), box(0.18, 1.7, 1.2) | move(0.8, 0, 0.6), box(0.5, 0.12, 0.6) | move(0, -0.82, 0.85)]) | rot(0, 0, a) | move(x, y, 0)
+def chestgold(x, y, a) = sphere(1, segs=12, rings=6) | scale(1.1, 0.7, 0.45) | move(0, 0, 1.15) | add([cyl(0.35, 0.08, segs=10) | rot(70, 0, 20*j) | move(-0.6+0.4*j, -1.0-0.1*(j%2), 0.45+0.25*(j%3)) for j in range(4)]) | rot(0, 0, a) | move(x, y, 0)
+dragon_s_hoard__chests = [chestbox(10.5, -19, 0), chestbox(-21, -8, 90), chestbox(4, 15, 180), chestlid(10.5, -19, 0), chestlid(-21, -8, 90), chestlid(4, 15, 180)] | flat() | mat("chestwood", color=(0.5,0.25,0.12), roughness=0.8)
+dragon_s_hoard__chestbands = [chestbands(10.5, -19, 0), chestbands(-21, -8, 90), chestbands(4, 15, 180)] | mat("gold", color=(1,0.8,0.25), metallic=0.95, roughness=0.18)
+dragon_s_hoard__chestgold = [chestgold(10.5, -19, 0), chestgold(-21, -8, 90), chestgold(4, 15, 180)] | mat("coin", color=(1,0.78,0.18), metallic=0.85, roughness=0.25)
+
+# ---- a sword standing in the coins ----
+def tilt(m) = m | rot(8, 0, 0) | rot(0, 0, 30) | move(8, 13, 0)
+dragon_s_hoard__blade = tilt(extrude2d([(0,0),(0.24,0.5),(0.24,3.1),(-0.24,3.1),(-0.24,0.5)], -0.06, 0.06) | rot(90, 0, 0) | move(0, 0, -0.8)) | mat("steel", color=(0.8,0.83,0.9), metallic=0.95, roughness=0.15)
+dragon_s_hoard__hilt = tilt(union([box(1.5, 0.26, 0.22) | move(0, 0, 2.4), cyl(0.11, 0.95, segs=8) | align_z0(2.45), sphere(0.2, segs=10, rings=6) | move(0, 0, 3.45)])) | mat("gold", color=(1,0.8,0.25), metallic=0.95, roughness=0.18)
+dragon_s_hoard__hiltgem = tilt(sphere(0.13, segs=4, rings=3) | move(0, -0.14, 2.4)) | mat("ruby", color=(0.95,0.1,0.2), emissive=(0.7,0.05,0.1), emissive_strength=0.8, roughness=0.1)
+
+# ---- the dragon's tail: up over the rim, round the far side, a black spade at the tip ----
+dragon_s_hoard__tail = union([tube([(27.26,10.46,-4.50),(24.65,11.50,-0.60)], r=2.35), tube([(24.65,11.50,-0.60),(19.75,11.40,1.15)], r=2.30), tube([(19.75,11.40,1.15),(18.03,13.77,1.10)], r=2.19), tube([(18.03,13.77,1.10),(16.03,15.89,1.04)], r=2.09), tube([(16.03,15.89,1.04),(13.79,17.73,0.99)], r=1.98), tube([(13.79,17.73,0.99),(11.36,19.28,0.94)], r=1.87), tube([(11.36,19.28,0.94),(8.76,20.51,0.88)], r=1.77), tube([(8.76,20.51,0.88),(6.04,21.41,0.83)], r=1.66), tube([(6.04,21.41,0.83),(3.24,21.97,0.78)], r=1.56), tube([(3.24,21.97,0.78),(0.39,22.20,0.72)], r=1.45), tube([(0.39,22.20,0.72),(-2.47,22.07,0.67)], r=1.34), tube([(-2.47,22.07,0.67),(-5.29,21.61,0.62)], r=1.24), tube([(-5.29,21.61,0.62),(-8.04,20.80,0.57)], r=1.13), tube([(-8.04,20.80,0.57),(-10.68,19.66,0.51)], r=1.02), tube([(-10.68,19.66,0.51),(-13.17,18.20,0.46)], r=0.92), tube([(-13.17,18.20,0.46),(-15.46,16.44,0.41)], r=0.81), tube([(-15.46,16.44,0.41),(-17.53,14.39,0.35)], r=0.71), tube([(-17.53,14.39,0.35),(-19.34,12.08,0.30)], r=0.60), tube([(-19.34,12.08,0.30),(-19.77,9.64,0.27)], r=0.52), tube([(-19.77,9.64,0.27),(-19.89,7.63,0.24)], r=0.45), tube([(-19.89,7.63,0.24),(-19.65,6.19,0.22)], r=0.38)]) | add(union([sphere(2.40, segs=16, rings=10) | move(27.26,10.46,-4.50), sphere(2.35, segs=16, rings=10) | move(24.65,11.50,-0.60), sphere(2.30, segs=16, rings=10) | move(19.75,11.40,1.15), sphere(2.19, segs=16, rings=10) | move(18.03,13.77,1.10), sphere(2.09, segs=16, rings=10) | move(16.03,15.89,1.04), sphere(1.98, segs=16, rings=10) | move(13.79,17.73,0.99), sphere(1.87, segs=16, rings=10) | move(11.36,19.28,0.94), sphere(1.77, segs=16, rings=10) | move(8.76,20.51,0.88), sphere(1.66, segs=16, rings=10) | move(6.04,21.41,0.83), sphere(1.56, segs=16, rings=10) | move(3.24,21.97,0.78), sphere(1.45, segs=16, rings=10) | move(0.39,22.20,0.72), sphere(1.34, segs=16, rings=10) | move(-2.47,22.07,0.67), sphere(1.24, segs=16, rings=10) | move(-5.29,21.61,0.62), sphere(1.13, segs=16, rings=10) | move(-8.04,20.80,0.57), sphere(1.02, segs=16, rings=10) | move(-10.68,19.66,0.51), sphere(0.92, segs=16, rings=10) | move(-13.17,18.20,0.46), sphere(0.81, segs=16, rings=10) | move(-15.46,16.44,0.41), sphere(0.71, segs=16, rings=10) | move(-17.53,14.39,0.35), sphere(0.60, segs=16, rings=10) | move(-19.34,12.08,0.30), sphere(0.52, segs=16, rings=10) | move(-19.77,9.64,0.27), sphere(0.45, segs=16, rings=10) | move(-19.89,7.63,0.24), sphere(0.38, segs=16, rings=10) | move(-19.65,6.19,0.22)])) | smooth(40) | vcolor(low=(0.75,0.7,0.7), high=(1,1,1), axis=z) | mat("dragonred", color=(0.62,0.1,0.1), roughness=0.55)
+dragon_s_hoard__spines = [cone(1.18, 0.03, 2.35, segs=6) | align_z0(1.28) | move(24.65,11.50,0), cone(1.15, 0.03, 2.30, segs=6) | align_z0(2.99) | move(19.75,11.40,0), cone(1.10, 0.03, 2.19, segs=6) | align_z0(2.85) | move(18.03,13.77,0), cone(1.04, 0.03, 2.09, segs=6) | align_z0(2.71) | move(16.03,15.89,0), cone(0.99, 0.03, 1.98, segs=6) | align_z0(2.58) | move(13.79,17.73,0), cone(0.94, 0.03, 1.87, segs=6) | align_z0(2.44) | move(11.36,19.28,0), cone(0.88, 0.03, 1.77, segs=6) | align_z0(2.30) | move(8.76,20.51,0), cone(0.83, 0.03, 1.66, segs=6) | align_z0(2.16) | move(6.04,21.41,0), cone(0.78, 0.03, 1.56, segs=6) | align_z0(2.02) | move(3.24,21.97,0), cone(0.72, 0.03, 1.45, segs=6) | align_z0(1.88) | move(0.39,22.20,0), cone(0.67, 0.03, 1.34, segs=6) | align_z0(1.75) | move(-2.47,22.07,0), cone(0.62, 0.03, 1.24, segs=6) | align_z0(1.61) | move(-5.29,21.61,0), cone(0.57, 0.03, 1.13, segs=6) | align_z0(1.47) | move(-8.04,20.80,0), cone(0.51, 0.03, 1.02, segs=6) | align_z0(1.33) | move(-10.68,19.66,0), cone(0.46, 0.03, 0.92, segs=6) | align_z0(1.19) | move(-13.17,18.20,0), cone(0.41, 0.03, 0.81, segs=6) | align_z0(1.06) | move(-15.46,16.44,0), cone(0.35, 0.03, 0.71, segs=6) | align_z0(0.92) | move(-17.53,14.39,0), cone(0.30, 0.03, 0.60, segs=6) | align_z0(0.78) | move(-19.34,12.08,0), cone(0.26, 0.03, 0.52, segs=6) | align_z0(0.69) | move(-19.77,9.64,0), cone(0.23, 0.03, 0.45, segs=6) | align_z0(0.60) | move(-19.89,7.63,0)] | flat() | mat("dragonblack", color=(0.1,0.08,0.09), roughness=0.5)
+dragon_s_hoard__spade = extrude2d([(0,0),(0.9,0.75),(2.0,0),(0.9,-0.75)], -0.1, 0.1) | scale(0.8, 0.8, 1) | rot(0, 0, -80.58) | move(-19.65, 6.19, 0.22) | mat("dragonblack", color=(0.1,0.08,0.09), roughness=0.5)
+
+# ---- the dragon-skull rock (faces +Y) ----
+_cr = sphere(2.2, segs=18, rings=12) | scale(1.0, 1.2, 0.82) | move(0, 0, 1.85)
+_sn = box(2.0, 3.2, 1.5) | bevel(all, 0.35) | move(0, 2.6, 1.25)
+_br = [box(1.5, 0.7, 0.45) | rot(0, -14, 8) | move(0.95, 2.05, 3.1), box(1.5, 0.7, 0.45) | rot(0, 14, -8) | move(-0.95, 2.05, 3.1), box(0.6, 2.4, 0.9) | rot(0, 0, 4) | move(1.5, 1.2, 1.3), box(0.6, 2.4, 0.9) | rot(0, 0, -4) | move(-1.5, 1.2, 1.3)]
+_sk = union([_cr, _sn]) | add(_br) | cut([sphere(0.6, segs=12, rings=8) | move(0.95, 2.1, 2.5), sphere(0.6, segs=12, rings=8) | move(-0.95, 2.1, 2.5), sphere(0.22, segs=8, rings=5) | move(0.4, 4.2, 1.7), sphere(0.22, segs=8, rings=5) | move(-0.4, 4.2, 1.7)])
+dragon_s_hoard__skull = _sk | add(box(2.2, 3.0, 0.5) | bevel(all, 0.15) | move(0, 2.4, 0.15)) | flat() | vcolor(low=(0.7,0.68,0.65), high=(1,1,1), axis=z, ao=0.4) | move(-14, -16.5, 0) | mat("bonerock", color=(0.72,0.66,0.58), roughness=0.9)
+dragon_s_hoard__horns = [tube([(1.2, -0.6, 3.2), (1.9, -1.8, 3.9), (2.2, -3.2, 3.6), (1.9, -3.9, 2.8)], r=0.32), tube([(-1.2, -0.6, 3.2), (-1.9, -1.8, 3.9), (-2.2, -3.2, 3.6), (-1.9, -3.9, 2.8)], r=0.32), cone(0.4, 0.05, 1.2, segs=8) | rot(0, 30, 0) | move(1.4, -0.4, 3.0), cone(0.4, 0.05, 1.2, segs=8) | rot(0, -30, 0) | move(-1.4, -0.4, 3.0)] | move(-14, -16.5, 0) | smooth(40) | mat("dragonblack", color=(0.1,0.08,0.09), roughness=0.5)
+dragon_s_hoard__teeth = [cone(0.14, 0.02, 0.55, segs=5) | rot(180, 0, 0) | move(0.9, 1.6+0.5*j, 0.55) for j in range(5)] | add([cone(0.14, 0.02, 0.55, segs=5) | rot(180, 0, 0) | move(-0.9, 1.6+0.5*j, 0.55) for j in range(5)]) | move(-14, -16.5, 0) | mat("bone", color=(0.95,0.92,0.85), roughness=0.6)
+dragon_s_hoard__eyes = [sphere(0.4, segs=10, rings=6) | move(0.95, 1.85, 2.5), sphere(0.4, segs=10, rings=6) | move(-0.95, 1.85, 2.5)] | move(-14, -16.5, 0) | mat("lava", color=(1,0.45,0.1), emissive=(1,0.38,0.05), emissive_strength=2.4, roughness=0.5)
+
+# ---- volcanic boulders (knee-high) ----
+def boulder(x, y, s, k) = union([sphere(1, segs=8, rings=5) | scale(1.3, 1, 0.7), box(1.3, 1.0, 0.9) | rot(20, 15, 30+40*k) | move(0.4, 0.1, 0.15)]) | scale(s, s, s) | move(x, y, 0.2*s)
+dragon_s_hoard__boulders = [boulder(-22, 4, 0.9, 1), boulder(20.5, 13.5, 0.8, 2), boulder(-12, -22, 0.9, 3), boulder(16, -18, 0.8, 4), boulder(-23, -4, 0.8, 5), boulder(-1, -23, 0.9, 6)] | flat() | vcolor(low=(0.7,0.7,0.7), high=(1,1,1), axis=z, ao=0.4) | mat("basalt", color=(0.17,0.13,0.13), roughness=0.9)
+
+# ---- underneath: black volcanic rock in layers, lava veins, glowing drips ----
+def layer(k, s, z1) = extrude2d([(27*s*(0.8+0.2*rand(i+16*k,3))*cos(i*pi/8+0.1*k), 27*s*(0.8+0.2*rand(i+16*k,3))*sin(i*pi/8+0.1*k)) for i in range(16)], z1-2.9, z1)
+_ly = [layer(0, 0.97, -6.6), layer(1, 0.82, -9.1), layer(2, 0.69, -11.6), layer(3, 0.57, -14.1), layer(4, 0.45, -16.6), layer(5, 0.34, -19.1), layer(6, 0.24, -21.6)]
+_hb = [box(3+2*rand(i,1), 2.5+2*rand(i,2), 2.5) | rot(15*rand(i,3), 20*rand(i,4), 90*rand(i,5)) | move((8+9*rand(i,6))*cos(i*1.7), (8+9*rand(i,6))*sin(i*1.7), -9-3*rand(i,7)) for i in range(10)]
+_sp = [cone(0.2, 2.6, 6, segs=7) | align_z0(-28.6) | move(0.5, -0.4, 0), cone(0.2, 1.6, 4, segs=6) | align_z0(-26) | move(-2.5, 1.2, 0), cone(0.2, 1.4, 3.5, segs=6) | align_z0(-25) | move(2, 2.4, 0)]
+_ub = union(_ly) | add(_hb) | add(_sp) | remesh(0.7) | decimate(0.2) | intersect(extrude2d(CL, -40, -6.6))
+dragon_s_hoard__underA = [_ub | intersect(box(70, 70, 2.6) | move(0, 0, -6.587-1.3-5.2*k)) for k in range(5)] | flat() | vcolor(low=(0.75,0.75,0.75), high=(1,1,1), axis=z, ao=0.4) | mat("basalt", color=(0.17,0.13,0.13), roughness=0.9)
+dragon_s_hoard__underB = [_ub | intersect(box(70, 70, 2.6) | move(0, 0, -9.187-1.3-5.2*k)) for k in range(5)] | flat() | vcolor(low=(0.75,0.75,0.75), high=(1,1,1), axis=z, ao=0.4) | mat("emberrock", color=(0.42,0.1,0.1), roughness=0.9)
+# veins: thin near-vertical slabs through the rock, kept only where they break its (slightly grown) surface
+_vs = [box(0.3, 60, 40) | move(4+9*rand(i,2), 0, 0) | rot(25*rand(i,1)-12, 0, 0) | rot(0, 0, i*41+7) | move(0, 0, -17) for i in range(9)]
+dragon_s_hoard__lavaveins = _ub | scale(1.018, 1.018, 1.004) | move(0, 0, 0.06) | intersect(_vs) | intersect(box(70, 70, 30) | move(0, 0, -22.2)) | mat("lava", color=(1,0.45,0.1), emissive=(1,0.38,0.05), emissive_strength=2.4, roughness=0.5)
+dragon_s_hoard__drips = [cone(0.03, 0.35+0.3*rand(i,1), 1.5+2.5*rand(i,2), segs=6) | align_z0(-6.9-(1.5+2.5*rand(i,2))) | move(25.6*cos(d2r(12+40*i)), 25.6*sin(d2r(12+40*i)), 0) for i in range(9)] | mat("lava", color=(1,0.45,0.1), emissive=(1,0.38,0.05), emissive_strength=2.4, roughness=0.5)
+
+# ---- colliders ----
+def col(x, y, sx, sy, sz) = box(sx, sy, sz) | move(x, y, sz/2)
+dragon_s_hoard__col_1 = col(21.41, 12.54, 10.49, 6.19, 5.29) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+dragon_s_hoard__col_2 = col(16.00, 15.66, 7.78, 7.51, 5.05) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+dragon_s_hoard__col_3 = col(11.37, 19.03, 8.22, 5.96, 4.56) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+dragon_s_hoard__col_4 = col(6.09, 21.15, 8.35, 4.29, 4.07) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+dragon_s_hoard__col_5 = col(0.47, 22.04, 8.17, 2.78, 3.58) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+dragon_s_hoard__col_6 = col(-5.16, 21.53, 7.67, 3.38, 3.09) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+dragon_s_hoard__col_7 = col(-10.51, 19.59, 6.87, 4.34, 2.60) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+dragon_s_hoard__col_8 = col(-15.26, 16.39, 5.75, 5.20, 2.11) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+dragon_s_hoard__col_9 = col(-18.57, 12.10, 3.28, 5.79, 1.62) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+dragon_s_hoard__col_10 = col(-19.80, 8.67, 0.94, 2.84, 1.21) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+dragon_s_hoard__col_11 = col(10.5, -18.6, 2.8, 3.4, 3.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+dragon_s_hoard__col_12 = col(-21.4, -8, 3.4, 2.8, 3.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+dragon_s_hoard__col_13 = col(4, 14.6, 2.8, 3.4, 3.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+dragon_s_hoard__col_14 = col(-14, -16.5, 5.4, 8.8, 4.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+dragon_s_hoard__col_15 = col(8.2, 13.3, 1.8, 1.8, 3.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+
+# ---- platform: a big gold coin (unit square top at Z = 0) ----
+def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]
+SQ = rsq(0.42)
+def circ(r, n) = [(r*cos((360*i/n)*pi/180), r*sin((360*i/n)*pi/180)) for i in range(n)]
+plat_dragon_s_hoard__face = extrude2d(SQ, -0.22, 0, holes=[circ(0.78, 40)]) | mat("gold", color=(1,0.8,0.25), metallic=0.95, roughness=0.18)
+plat_dragon_s_hoard__inner = extrude2d(circ(0.78, 40), -0.22, 0, holes=[circ(0.7, 40)]) | mat("goldside", color=(0.94,0.55,0), metallic=0.4, roughness=0.4)
+plat_dragon_s_hoard__emblem = extrude2d(circ(0.7, 40), -0.22, 0) | mat("coin", color=(1,0.78,0.18), metallic=0.85, roughness=0.25)
+plat_dragon_s_hoard__edge = cyl(0.98, 0.3, segs=40) | move(0, 0, -0.37) | add([box(0.05, 0.08, 0.28) | move(0.99, 0, -0.37) | rot(0, 0, 9*i) for i in range(40)]) | mat("gold", color=(1,0.8,0.25), metallic=0.95, roughness=0.18)
+plat_dragon_s_hoard__stack = [cyl(0.7, 0.12, segs=24) | move(0.05, 0.03, -0.58), cyl(0.6, 0.12, segs=24) | move(-0.04, 0.05, -0.71), cyl(0.5, 0.12, segs=22) | move(0.03, -0.04, -0.84), cyl(0.38, 0.12, segs=20) | move(0, 0, -0.97)] | mat("coin", color=(1,0.78,0.18), metallic=0.85, roughness=0.25)
+plat_dragon_s_hoard__ruby = sphere(0.22, segs=6, rings=3) | scale(1, 1, 1.5) | move(0, 0, -1.3) | mat("ruby", color=(0.95,0.1,0.2), emissive=(0.7,0.05,0.1), emissive_strength=0.8, roughness=0.1)

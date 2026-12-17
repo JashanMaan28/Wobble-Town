@@ -1,0 +1,122 @@
+# Void Rift (World 3, island 14): a jagged shard of dark purple rock split by glowing magenta rifts (sunk channels in
+# the ground that break out through the cliffs). The two raised pads are void crystal shards standing on the ground,
+# more crystals grow in clusters, cracked rune obelisks lean over the rifts, crystal shards float overhead and wisps
+# drift about. Underneath: the rock is split in two along the rift and shattered into floating pieces. Also the
+# platform: a glowing void bounce ring.
+# Frame: pad point (u, v) is Sculta (u, -v); lawn top at Z = 0.
+units("m")
+P0 = [(27,0),(20.27,-9.76),(16.21,-20.33),(5.12,-22.42),(-6.12,-26.81),(-13.72,-17.2),(-23.88,-11.5),(-23,0),(-24.33,11.71),(-14.03,17.59),(-5.79,25.35),(5.23,22.91),(16.83,21.11),(19.82,9.55)]
+P1 = [(12.87,11.11),(10.04,9),(7.16,11.03),(8.2,14.4),(11.73,14.45)]
+P2 = [(-7.5,-12),(-9.23,-14.38),(-12.02,-13.47),(-12.02,-10.53),(-9.23,-9.62)]
+CL = [(26.19,0.00),(19.66,-9.47),(15.72,-19.72),(4.97,-21.75),(-5.94,-26.01),(-13.31,-16.68),(-23.16,-11.15),(-22.31,0.00),(-23.60,11.36),(-13.61,17.06),(-5.62,24.59),(5.07,22.22),(16.33,20.48),(19.23,9.26)]
+
+# ---- the rifts: sunk glowing channels (the main split and three branches), as paths ----
+_cut = [tube([(-9.9,23.2,0),(-9.2,22.14,0),(-6,15,0),(-3,8,0),(1,3,0),(3,-3,0),(2,-9,0),(6,-14,0),(9,-21.69,0),(9.4,-22.8,0)], r=0.5, segs=8), tube([(1,3,0),(5,7,0),(8.6,9.9,0)], r=0.4, segs=8), tube([(-3,8,0),(-9,6,0),(-14,9,0),(-20,8,0),(-23.85,7.5,0),(-25,7.6,0)], r=0.42, segs=8), tube([(3,-3,0),(-3,-7,0),(-7.9,-10.3,0)], r=0.36, segs=8)]
+void_rift__top = extrude2d(P0, -0.6, 0) | cut(_cut) | vcolor(low=(0.85,0.82,0.9), high=(1,1,1), axis=z) | mat("voidground", color=(0.27,0.19,0.48), roughness=0.85)
+void_rift__glowcracks = [tube([(-9.9,23.2,-0.2),(-9.2,22.14,-0.2),(-6,15,-0.2),(-3,8,-0.2),(1,3,-0.2),(3,-3,-0.2),(2,-9,-0.2),(6,-14,-0.2),(9,-21.69,-0.2),(9.4,-22.8,-0.2)], r=0.42, segs=8) | scale(1, 1, 1), tube([(1,3,-0.2),(5,7,-0.2),(8.6,9.9,-0.2)], r=0.33, segs=8), tube([(-3,8,-0.2),(-9,6,-0.2),(-14,9,-0.2),(-20,8,-0.2),(-23.85,7.5,-0.2),(-25,7.6,-0.2)], r=0.35, segs=8), tube([(3,-3,-0.2),(-3,-7,-0.2),(-7.9,-10.3,-0.2)], r=0.3, segs=8)] | intersect(box(80, 80, 0.5, at=(0, 0, -0.37))) | mat("riftglow", color=(1,0.35,0.9), emissive=(1,0.2,0.85), emissive_strength=2.6, roughness=0.3)
+# fine cracks branching off the rifts (flat decals)
+def crack(x, y, a, s) = tube([(x, y, 0), (x+1.4*s*cos(a*pi/180), y+1.4*s*sin(a*pi/180), 0), (x+2.2*s*cos((a+35)*pi/180), y+2.2*s*sin((a+35)*pi/180), 0), (x+3.6*s*cos((a+5)*pi/180), y+3.6*s*sin((a+5)*pi/180), 0), (x+4.6*s*cos((a+30)*pi/180), y+4.6*s*sin((a+30)*pi/180), 0)], r=0.11, segs=6) | scale(1, 1, 0.3)
+void_rift__cracks = [crack(-6, 15, 20, 1.1), crack(-3, 8, 100, 0.9), crack(2, -9, -10, 1.0), crack(6, -14, 190, 0.9), crack(-14, 9, 80, 0.8), crack(-20, 8, -60, 0.9), crack(5, 7, -40, 0.8), crack(-3, -7, 230, 0.8), crack(12, -8, 160, 1.0), crack(-17, -6, 210, 1.0), crack(14, 17, 200, 0.8), crack(-1, 20, 10, 0.9)] | mat("riftglow", color=(1,0.35,0.9), emissive=(1,0.2,0.85), emissive_strength=2.6, roughness=0.3)
+
+# ---- the cliff: dark rock in two bands, slit open where the rifts break out ----
+_slits = [box(1.0, 4.2, 7.2) | rot(0, 0, 33) | move(-9.4, 22.7, -3.2), box(1.0, 4.2, 7.2) | rot(0, 0, 21) | move(9.2, -22.2, -3.2), box(4.2, 1.0, 7.2) | rot(0, 0, 7) | move(-24.2, 7.6, -3.2)]
+void_rift__cliff = [extrude2d(P0, -2.6, -0.6), extrude2d(P0, -6, -3.8)] | cut(_slits) | vcolor(low=(0.75,0.72,0.82), high=(1,1,1), axis=z) | mat("voidrock", color=(0.15,0.09,0.3), roughness=0.9)
+void_rift__cliffband = extrude2d(P0, -3.8, -2.6) | cut(_slits) | mat("voidband", color=(0.24,0.14,0.42), roughness=0.9)
+void_rift__slitglow = [box(0.3, 4.0, 6.0) | rot(0, 0, 33) | move(-9.5, 22.6, -3.3), box(0.3, 4.0, 6.0) | rot(0, 0, 21) | move(9.2, -22.1, -3.3), box(4.0, 0.3, 6.0) | rot(0, 0, 7) | move(-24.1, 7.6, -3.3)] | intersect(extrude2d(P0, -6.2, -0.4)) | mat("riftglow", color=(1,0.35,0.9), emissive=(1,0.2,0.85), emissive_strength=2.6, roughness=0.3)
+
+# ---- the crystal shard pads (pentagons, tops at Z 3 and Z 2): faceted crystal with glowing edges ----
+void_rift__shards = [extrude2d(P1, 0, 3), extrude2d(P2, 0, 2)] | flat() | vcolor(low=(0.55,0.45,0.75), high=(1,1,1), axis=z) | mat("voidcrystal", color=(0.5,0.3,0.85), metallic=0.2, roughness=0.15)
+void_rift__shardedges = [tube([(12.87,11.11,0),(12.87,11.11,3)], r=0.09, segs=6), tube([(10.04,9,0),(10.04,9,3)], r=0.09, segs=6), tube([(7.16,11.03,0),(7.16,11.03,3)], r=0.09, segs=6), tube([(8.2,14.4,0),(8.2,14.4,3)], r=0.09, segs=6), tube([(11.73,14.45,0),(11.73,14.45,3)], r=0.09, segs=6), tube([(12.87,11.11,3),(10.04,9,3),(7.16,11.03,3),(8.2,14.4,3),(11.73,14.45,3),(12.87,11.11,3)], r=0.07, segs=6), tube([(-7.5,-12,0),(-7.5,-12,2)], r=0.09, segs=6), tube([(-9.23,-14.38,0),(-9.23,-14.38,2)], r=0.09, segs=6), tube([(-12.02,-13.47,0),(-12.02,-13.47,2)], r=0.09, segs=6), tube([(-12.02,-10.53,0),(-12.02,-10.53,2)], r=0.09, segs=6), tube([(-9.23,-9.62,0),(-9.23,-9.62,2)], r=0.09, segs=6), tube([(-7.5,-12,2),(-9.23,-14.38,2),(-12.02,-13.47,2),(-12.02,-10.53,2),(-9.23,-9.62,2),(-7.5,-12,2)], r=0.07, segs=6)] | intersect(box(80, 80, 3.04, at=(0, 0, 1.5))) | mat("riftglow", color=(1,0.35,0.9), emissive=(1,0.2,0.85), emissive_strength=2.6, roughness=0.3)
+void_rift__runes = [extrude2d([(0, 0.9), (0.25, 0), (0, -0.9), (-0.25, 0)], -0.01, 0.012) | move(10.0, 11.9, 3), extrude2d([(0.9, 0), (0, 0.25), (-0.9, 0), (0, -0.25)], -0.01, 0.012) | move(10.0, 11.9, 3), extrude2d([(0, 0.7), (0.2, 0), (0, -0.7), (-0.2, 0)], -0.01, 0.012) | move(-9.9, -12, 2), extrude2d([(0.7, 0), (0, 0.2), (-0.7, 0), (0, -0.2)], -0.01, 0.012) | move(-9.9, -12, 2)] | mat("riftglow", color=(1,0.35,0.9), emissive=(1,0.2,0.85), emissive_strength=2.6, roughness=0.3)
+
+# ---- crystal clusters on the ground, little crystals scattered about ----
+def xtal(x, y, h, w, tx, ty, k) = cone(w, w*0.75, h*0.75, segs=6) | align_z0(-0.2) | add(cone(w*0.75, 0.02, h*0.3, segs=6) | align_z0(h*0.55-0.2)) | rot(tx, ty, 37*k) | move(x, y, 0)
+def cluster(x, y, s, k) = union([xtal(x, y, 3.2*s, 0.5*s, 0, 0, k), xtal(x+0.6*s, y+0.3*s, 2.2*s, 0.38*s, 22, 10, k+1), xtal(x-0.5*s, y+0.4*s, 1.8*s, 0.32*s, -15, 20, k+2), xtal(x+0.1*s, y-0.6*s, 2.0*s, 0.34*s, 18, -20, k+3), xtal(x-0.4*s, y-0.3*s, 1.3*s, 0.26*s, -25, -15, k+4)])
+CX1 = -18
+CY1 = -12.5
+CX2 = 15
+CY2 = -14.5
+CX3 = -15.5
+CY3 = 13.8
+CX4 = 14.2
+CY4 = 17.2
+CX5 = -5
+CY5 = -22
+CX6 = 1
+CY6 = 13
+void_rift__crystals = [cluster(CX1, CY1, 1.3, 1), cluster(CX2, CY2, 1.1, 2), cluster(CX3, CY3, 1.2, 3), cluster(CX4, CY4, 1.0, 4), cluster(CX5, CY5, 1.0, 5), cluster(CX6, CY6, 0.9, 6)] | add([xtal((8+14*rand(i,1))*cos(i*2.39), (8+14*rand(i,1))*sin(i*2.39), 0.6+0.5*rand(i,2), 0.16+0.08*rand(i,3), 20*rand(i,4)-10, 20*rand(i,5)-10, i) for i in range(44)]) | flat() | vcolor(low=(0.55,0.45,0.75), high=(1,1,1), axis=z) | mat("voidcrystal", color=(0.5,0.3,0.85), metallic=0.2, roughness=0.15)
+void_rift__crystalcores = [sphere(0.5, segs=10, rings=6) | move(CX1, CY1, 0.3), sphere(0.45, segs=10, rings=6) | move(CX2, CY2, 0.3), sphere(0.48, segs=10, rings=6) | move(CX3, CY3, 0.3), sphere(0.42, segs=10, rings=6) | move(CX4, CY4, 0.3), sphere(0.42, segs=10, rings=6) | move(CX5, CY5, 0.3), sphere(0.4, segs=10, rings=6) | move(CX6, CY6, 0.3)] | mat("riftglow", color=(1,0.35,0.9), emissive=(1,0.2,0.85), emissive_strength=2.6, roughness=0.3)
+
+# ---- cracked rune obelisks leaning over the rifts ----
+def obelisk(x, y, h, tx, ty, a) = box(1.3, 1.3, h) | add(cone(0.92, 0.05, 1.2, segs=4) | rot(0, 0, 45) | align_z0(h/2)) | cut(box(2, 0.12, 2) | rot(0, 30, 0) | move(0, 0, h*0.15)) | move(0, 0, h/2-0.3) | rot(tx, ty, a) | move(x, y, 0)
+OX1 = -4.5
+OY1 = 19.5
+OX2 = 4.6
+OY2 = -20.2
+OX3 = -11
+OY3 = 15.5
+void_rift__obelisks = [obelisk(OX1, OY1, 5.2, 8, -6, 20), obelisk(OX2, OY2, 4.4, -7, 5, -35), obelisk(OX3, OY3, 3.8, 5, 9, 10)] | flat() | vcolor(low=(0.7,0.68,0.78), high=(1,1,1), axis=z) | mat("obsidian", color=(0.12,0.08,0.22), metallic=0.3, roughness=0.3)
+def runes(x, y, h, tx, ty, a) = union([box(0.5, 0.06, 0.12) | move(0, -0.66, h*(0.35+0.12*k)-0.3) for k in range(4)]) | add(box(0.12, 0.06, 0.9) | move(0, -0.66, h*0.52-0.3)) | add(union([box(0.06, 0.5, 0.12) | move(0.66, 0, h*(0.3+0.14*k)-0.3) for k in range(3)])) | rot(tx, ty, a) | move(x, y, 0)
+void_rift__runeglow = [runes(OX1, OY1, 5.2, 8, -6, 20), runes(OX2, OY2, 4.4, -7, 5, -35), runes(OX3, OY3, 3.8, 5, 9, 10)] | mat("riftglow", color=(1,0.35,0.9), emissive=(1,0.2,0.85), emissive_strength=2.6, roughness=0.3)
+
+# ---- crystal shards floating overhead (out of reach) and wisps drifting about (soft) ----
+def fshard(x, y, z, s, k) = cone(0.5*s, 0.02, 1.8*s, segs=6) | align_z0(0) | add(cone(0.5*s, 0.02, 1.1*s, segs=6) | rot(180, 0, 0) | align_z0(-1.1*s)) | rot(25*rand(k,1)-12, 30*rand(k,2)-15, 72*rand(k,3)) | move(x, y, z)
+void_rift__floaters = [fshard(-8, -4, 10, 1.6, 1), fshard(6, 12, 13.5, 1.3, 2), fshard(-12, 18, 11, 1.1, 3), fshard(17, -12, 10.5, 1.2, 4), fshard(-20, -8, 12.5, 1.4, 5), fshard(2, -18, 12, 1.0, 6), fshard(20, 8, 15, 1.2, 7), fshard(-2, 8, 15.5, 0.9, 8), fshard(10, -4, 8.5, 0.8, 9), fshard(-16, 2, 14, 1.0, 10), fshard(12, 20, 11.5, 0.9, 11), fshard(-4, -14, 9, 0.8, 12), fshard(22, -2, 12.5, 1.1, 13), fshard(-22, 14, 9.5, 0.9, 14), fshard(4, 24, 16, 1.3, 15)] | flat() | mat("voidcrystal", color=(0.5,0.3,0.85), metallic=0.2, roughness=0.15)
+void_rift__floatcores = [sphere(0.35, segs=10, rings=6) | move(-8, -4, 10), sphere(0.3, segs=10, rings=6) | move(6, 12, 13.5), sphere(0.32, segs=10, rings=6) | move(-20, -8, 12.5), sphere(0.3, segs=10, rings=6) | move(20, 8, 15)] | mat("riftglow", color=(1,0.35,0.9), emissive=(1,0.2,0.85), emissive_strength=2.6, roughness=0.3)
+def wisp(x, y, z, k) = sphere(0.32, segs=12, rings=8) | add(cone(0.24, 0.02, 1.1, segs=8) | rot(0, -100, 0) | move(-0.05, 0, 0)) | add(sphere(0.12, segs=8, rings=5) | move(-1.2, 0.1, -0.15)) | rot(0, 0, 360*rand(k,1)) | move(x, y, z)
+void_rift__orbs = [wisp(-7, 10, 3.4, 1), wisp(4, 15, 2.8, 2), wisp(9, -9, 3.8, 3), wisp(-14, -15, 3.0, 4), wisp(-18, 9, 4.2, 5), wisp(0, -6, 4.6, 6), wisp(18, 13, 3.2, 7), wisp(-6, -20, 3.6, 8), wisp(7, 3, 6.2, 9), wisp(-10, 1, 6.8, 10)] | mat("wisp", color=(0.95,0.75,1), emissive=(0.85,0.5,1), emissive_strength=2.2, roughness=0.3)
+
+# ---- underneath: the rock split in two along the rift, shattered pieces floating below ----
+def layer(k, s, z1) = extrude2d([(25*s*(0.75+0.25*rand(i+14*k,3))*cos((i*25.7+11*k)*pi/180), 25*s*(0.75+0.25*rand(i+14*k,3))*sin((i*25.7+11*k)*pi/180)) for i in range(14)], z1-3, z1)
+_ly = [layer(0, 1.0, -5.9), layer(1, 0.82, -8.6), layer(2, 0.66, -11.3), layer(3, 0.52, -14), layer(4, 0.38, -16.7), layer(5, 0.25, -19.4)]
+_sp = [cone(0.2, 2.2, 6, segs=5) | align_z0(-27) | move(1.5, 3, 0), cone(0.2, 1.8, 5, segs=5) | align_z0(-25) | move(-3, -2, 0)]
+_gap = box(1.6, 80, 60) | rot(0, 0, 22.6) | move(0, 0, -30)
+_ub = union(_ly) | add(_sp) | remesh(0.5) | decimate(0.3) | intersect(extrude2d(CL, -45, -5.9)) | cut(_gap)
+void_rift__under = _ub | flat() | vcolor(low=(0.6,0.55,0.7), high=(1,1,1), axis=z, ao=0.45) | mat("voidsoil", color=(0.13,0.08,0.26), roughness=0.95)
+void_rift__undercore = box(0.35, 60, 40) | rot(0, 0, 22.6) | move(0, 0, -25) | intersect(union(_ly) | intersect(extrude2d(CL, -45, -5.95))) | mat("riftglow", color=(1,0.35,0.9), emissive=(1,0.2,0.85), emissive_strength=2.6, roughness=0.3)
+def frag(x, y, z, s, k) = union([box(1.6, 1.2, 1.4) | rot(30*rand(k,1), 40*rand(k,2), 90*rand(k,3)), box(1.2, 1.5, 1.0) | rot(50*rand(k,4), 20*rand(k,5), 90*rand(k,6)) | move(0.5, 0.2, -0.3), cone(0.7, 0.05, 1.6, segs=5) | rot(180, 0, 0) | move(0.1, -0.1, -0.9)]) | scale(s, s, s) | move(x, y, z)
+void_rift__shatter = [frag((16+4*rand(i,14))*cos(i*1.1), (16+4*rand(i,14))*sin(i*1.1), -14-10*rand(i,7), 1.4+1.4*rand(i,8), i) for i in range(6)] | add([frag((27+4*rand(i,9))*cos(i*0.9+0.5), (27+4*rand(i,9))*sin(i*0.9+0.5), -7-6*rand(i,10), 0.8+1.0*rand(i,11), i+10) for i in range(7)]) | add([frag(4*cos(i*2.1), 4*sin(i*2.1), -30-4*rand(i,12), 1.0+0.8*rand(i,13), i+20) for i in range(3)]) | flat() | vcolor(low=(0.6,0.55,0.7), high=(1,1,1), axis=z, ao=0.3) | mat("voidsoil", color=(0.13,0.08,0.26), roughness=0.95)
+void_rift__motes = [sphere(0.18+0.15*rand(i,1), segs=8, rings=5) | move((3+20*rand(i,2))*cos(i*1.9), (3+20*rand(i,2))*sin(i*1.9), -8-22*rand(i,3)) for i in range(18)] | mat("riftglow", color=(1,0.35,0.9), emissive=(1,0.2,0.85), emissive_strength=2.6, roughness=0.3)
+
+# ---- jagged boulders on the rim ----
+def boulder(x, y, s, k) = union([box(1.8, 1.4, 1.3) | rot(20*rand(k,1), 25*rand(k,2), 90*rand(k,3)), box(1.4, 1.6, 1.1) | rot(30*rand(k,4), 15*rand(k,5), 90*rand(k,6)) | move(0.6, 0.3, 0.3), box(1.2, 1.1, 1.0) | rot(25*rand(k,7), 35*rand(k,8), 90*rand(k,9)) | move(-0.6, -0.3, 0.1), cone(0.55, 0.03, 1.6, segs=5) | rot(15, 10, 0) | move(0.2, 0.1, 0.4)]) | scale(s, s, s) | move(x, y, 0.35*s)
+BX1 = -21
+BY1 = -8.5
+BX2 = 12
+BY2 = -18.5
+BX3 = 9
+BY3 = 20.3
+BX4 = -19
+BY4 = 11.2
+void_rift__boulders = [boulder(BX1, BY1, 1.1, 1), boulder(BX2, BY2, 1.2, 2), boulder(BX3, BY3, 0.9, 3), boulder(BX4, BY4, 1.0, 4)] | flat() | vcolor(low=(0.65,0.6,0.75), high=(1,1,1), axis=z, ao=0.3) | mat("voidrock", color=(0.15,0.09,0.3), roughness=0.9)
+
+# ---- the ground broken into lighter and darker plates (flat) ----
+void_rift__drifts = [extrude2d([((1.6+1.4*rand(i*7+j,1))*cos((j*60+20*rand(i*7+j,2))*pi/180), (1.6+1.4*rand(i*7+j,1))*sin((j*60+20*rand(i*7+j,2))*pi/180)) for j in range(6)], -0.02, 0.02) | rot(0, 0, 50*i) | move((5+17*rand(i,3))*cos(i*2.39+1), (5+17*rand(i,3))*sin(i*2.39+1), 0) for i in range(16)] | intersect(extrude2d(CL, -1, 1)) | cut(_cut) | mat("voidplate", color=(0.36,0.26,0.6), roughness=0.8)
+void_rift__spots = [extrude2d([((1.2+1.2*rand(i*7+j,4))*cos((j*60+20*rand(i*7+j,5))*pi/180), (1.2+1.2*rand(i*7+j,4))*sin((j*60+20*rand(i*7+j,5))*pi/180)) for j in range(6)], -0.02, 0.025) | rot(0, 0, 30*i) | move((4+18*rand(i,6))*cos(i*2.39+2.5), (4+18*rand(i,6))*sin(i*2.39+2.5), 0) for i in range(14)] | intersect(extrude2d(CL, -1, 1)) | cut(_cut) | mat("voiddark", color=(0.17,0.11,0.32), roughness=0.9)
+# ---- crystals poking out of the floating pieces ----
+void_rift__fragcrystals = [xtal((16+4*rand(i,14))*cos(i*1.1), (16+4*rand(i,14))*sin(i*1.1), 1.6+1.2*rand(i,15), 0.3+0.2*rand(i,16), 30*rand(i,17)-15, 30*rand(i,18)-15, i) | move(0, 0, -14-10*rand(i,7)+0.4*(1.4+1.4*rand(i,8))) for i in range(6)] | add([xtal((27+4*rand(i,9))*cos(i*0.9+0.5), (27+4*rand(i,9))*sin(i*0.9+0.5), 1.2+1.0*rand(i,19), 0.25+0.15*rand(i,20), 25*rand(i,21)-12, 25*rand(i,22)-12, i) | move(0, 0, -7-6*rand(i,10)+0.4*(0.8+1.0*rand(i,11))) for i in range(7)]) | flat() | mat("voidcrystal", color=(0.5,0.3,0.85), metallic=0.2, roughness=0.15)
+
+# ---- colliders ----
+def cmat(b) = b | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+void_rift__col_1 = cmat(box(3.6, 3.4, 3.6) | move(CX1, CY1, 1.8))
+void_rift__col_2 = cmat(box(2.4, 2.4, 3.1) | move(CX2, CY2, 1.55))
+void_rift__col_3 = cmat(box(2.6, 2.6, 3.4) | move(CX3, CY3, 1.7))
+void_rift__col_4 = cmat(box(2.2, 2.2, 2.9) | move(CX4, CY4, 1.45))
+void_rift__col_5 = cmat(box(3.4, 3.4, 5.8) | move(OX1, OY1, 2.8))
+void_rift__col_6 = cmat(box(3.2, 3.2, 5.0) | move(OX2, OY2, 2.4))
+void_rift__col_7 = cmat(box(3.0, 3.0, 4.6) | move(OX3, OY3, 2.1))
+
+void_rift__col_8 = cmat(box(3.0, 2.8, 3.0) | move(CX5, CY5, 1.5))
+void_rift__col_9 = cmat(box(2.6, 2.6, 2.8) | move(CX6, CY6, 1.4))
+void_rift__col_10 = cmat(box(3.4, 3.4, 2.8) | move(BX1, BY1, 1.4))
+void_rift__col_11 = cmat(box(3.6, 3.6, 3.0) | move(BX2, BY2, 1.5))
+void_rift__col_12 = cmat(box(2.9, 2.9, 2.4) | move(BX3, BY3, 1.2))
+void_rift__col_13 = cmat(box(3.2, 3.2, 2.6) | move(BX4, BY4, 1.3))
+
+# ---- platform: a glowing void bounce ring (unit square top at Z = 0) ----
+def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]
+SQ = rsq(0.2)
+plat_void_rift__plate = extrude2d(SQ, -0.16, 0) | cut(cyl(0.82, 0.1, segs=40)) | mat("voidrock", color=(0.15,0.09,0.3), roughness=0.9)
+plat_void_rift__membrane = cyl(0.58, 0.05, segs=40) | move(0, 0, -0.025) | mat("voidpad", color=(0.62,0.3,0.95), emissive=(0.45,0.15,0.85), emissive_strength=1.2, roughness=0.2)
+plat_void_rift__ring = cyl(0.82, 0.05, segs=40) | cut(cyl(0.58, 1, segs=40)) | move(0, 0, -0.025) | add(torus(0.78, 0.14, segs=40, rings=10) | move(0, 0, -0.36)) | add(torus(0.6, 0.08, segs=36, rings=8) | move(0, 0, -0.62)) | mat("riftglow", color=(1,0.35,0.9), emissive=(1,0.2,0.85), emissive_strength=2.6, roughness=0.3)
+plat_void_rift__hub = cone(0.45, 0.02, 1.1, segs=6) | rot(180, 0, 0) | align_z0(-1.55) | add(cyl(0.5, 0.3, segs=6) | align_z0(-0.46)) | add([cone(0.12, 0.01, 0.5, segs=5) | rot(180, 0, 0) | align_z0(-0.75) | move(0.72*cos(i*2.094), 0.72*sin(i*2.094), 0) for i in range(3)]) | add([box(0.12, 0.12, 0.4) | move(0.78*cos(i*1.571+0.785), 0.78*sin(i*1.571+0.785), -0.3) for i in range(4)]) | flat() | mat("voidcrystal", color=(0.5,0.3,0.85), metallic=0.2, roughness=0.15)
