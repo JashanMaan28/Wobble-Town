@@ -453,8 +453,9 @@ export function cutSfx(s: Sound, a: Aura, plan: CutPlan): CutSfx {
                 sub = s.loop({ type: 'sine', freq: 41, gain: 0 });
                 hushed = false;
             } else if (to === 'crack') {
-                // the first crack is the big one; the rest come faster and faster (frame) under a rising swell
-                ring?.stop(); ring = null;
+                // the first crack is the big one; the rest come faster and faster (frame) under a rising swell.
+                // quiet() first: the scene's wind and sub are still running, and new loops over them would orphan them
+                quiet();
                 play(s, [...iceCrack(0.1), ...thump(120, 0.09, { dur: 0.2 }), ...creak(180, 0.5, 0.04, { rise: 1.6, res: 1400 }), ...hit(MAT.glass, 1500, 0.06)], { hall: 0.3 });
                 air = s.loop({ type: 'noise', filter: { type: 'bandpass', freq: 400, q: 0.8 }, gain: 0 });
                 saw = s.loop({ type: 'sine', freq: 200, gain: 0 });
