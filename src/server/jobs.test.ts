@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
 import { Client, account, api, freshWorld } from './testkit';
 import { encodeMove } from '../shared/townMove';
-import { JOBS, JOB_SHIFTS_DAY, JOB_SPOTS, pickStops } from '../shared/jobs';
+import { JOBS, JOB_SHIFTS_DAY, JOB_SPOTS, JOB_STEP_MS, JOB_TOP_SPEED, pickStops, type JobSpot } from '../shared/jobs';
 import { casinoDay } from '../shared/casino/bank';
 
 /** stand at (x, z) in town */
@@ -10,6 +10,9 @@ function standAt(c: Client, x: number, z: number): void {
     c.move([...encodeMove({ samples: [{ dt: 0, x, y: 0.5, z, yaw: 0, st: 'idle' }], veh: 0, seat: 0, spd: 0 })], true);
 }
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** how long the World makes you take to get to a stop from the one before (plus a little), as world.ts works it out */
+const travel = (prev: JobSpot | undefined, stop: JobSpot) =>
+    Math.max(JOB_STEP_MS, prev ? (Math.hypot(stop.x - prev.x, stop.z - prev.z) / JOB_TOP_SPEED) * 1000 : 0) + 300;
 /** the whole suite runs at once and can keep the World busy: give its replies room */
 const SLOW = 10_000;
 
@@ -32,7 +35,7 @@ describe('jobs around town', () => {
         expect((await c.next('job', () => true, SLOW)).s!.i).toBe(0);
 
         for (let i = 0; i < stops.length; i++) {
-            await wait(1300);
+            await wait(travel(stops[i - 1], stops[i]!));   // planters can be across the plaza: a fixed wait was sometimes too short
             standAt(c, stops[i]!.x + 1, stops[i]!.z);
             await wait(50);
             c.send({ t: 'job', k: 'hit', i });
@@ -57,7 +60,7 @@ describe('jobs around town', () => {
         // someone who joins now hears who's holding what
         const [late] = await Client.join(world);
         expect(await late.next('jtool', (m) => m.id === c.id, SLOW)).toMatchObject({ j: 'courier' });
-        await wait(1300);
+        await wait(travel(undefined, stops[0]!));
         standAt(c, stops[0]!.x, stops[0]!.z);
         await wait(50);
         c.send({ t: 'job', k: 'hit', i: 0 });
