@@ -8,7 +8,7 @@ import { useStore } from 'zustand';
 import { GAMES } from '../../../shared/games';
 import { supportStore } from '../../state/support';
 import { LEVEL_NAMES, LOCKABLE, needFor, type SupLevel } from '../../../shared/support';
-import { FUND_TITLE, RANK_DEFS, STAR_DAYS, fmtCents, rankFor, slotWhen, type AdminTicket, type MeetSlot } from '../../../shared/support';
+import { FUND_TITLE, RANK_DEFS, STAR_DAYS, fmtCents, rankFor, slotWhen, type AdminTicket, type FundView, type MeetSlot } from '../../../shared/support';
 import { Button, Icon, Panel, Seg, Spinner, Switch, Tag, cx } from '../kit';
 import { adminAct, adminStore, loadSupport } from './admin';
 
@@ -125,6 +125,51 @@ function FreeTimes({ slots, waiting }: { slots: MeetSlot[]; waiting: AdminTicket
     );
 }
 
+/** quick picks for the goal (USD) */
+const GOAL_PICKS = [100, 250, 500, 1000] as const;
+
+/**
+ * The New Server Fund's goal: what's raised so far, the goal (the box starts on it, ready to change), a few quick picks,
+ * and starting the fund again from $0. On the Supporters tab, and on the Events tab beside what the hologram shows.
+ */
+export function FundGoal({ fund, supporters }: { fund: FundView; supporters?: number }) {
+    const [goal, setGoal] = useState(String(fund.goal / 100));
+    const [sureReset, setSureReset] = useState(false);
+    // the box follows the goal when it changes (saved here, or by the other admin), unless I'm typing a new one
+    const [shown, setShown] = useState(fund.goal);
+    if (shown !== fund.goal) { setShown(fund.goal); setGoal(String(fund.goal / 100)); }
+    const c = toCents(goal), ok = c >= 100 && c <= 10_000_000, same = c === fund.goal;
+    const pct = fund.goal ? Math.min(100, Math.floor((fund.raised / fund.goal) * 100)) : 0;
+    const save = (cents: number) => { if (cents >= 100 && cents <= 10_000_000 && cents !== fund.goal) adminAct('sup', { k: 'goal', goal: cents }); };
+    return (
+        <Panel ribbon={`${FUND_TITLE} · goal`} icon="target" tone="sun" className="admsec admgoal" right={supporters !== undefined ? <Tag>{supporters} {supporters === 1 ? 'supporter' : 'supporters'}</Tag> : undefined}>
+            <div className="admsup__fund">
+                <b>{fmtCents(fund.raised)}</b><span>raised of a {fmtCents(fund.goal)} goal · {pct}% · {fund.backers} {fund.backers === 1 ? 'backer' : 'backers'}</span>
+                <div className="sp-mini"><i style={{ width: `${pct}%` }} /></div>
+            </div>
+            <form className="admsup__row" onSubmit={(e) => { e.preventDefault(); save(c); }}>
+                <label className="wt-field"><span className="wt-field__label">Goal (USD) <small>everyone sees it on the hologram and the banner</small></span>
+                    <input id="admGoal" className={cx('wk-input', !ok && goal && 'is-bad')} inputMode="decimal" value={goal} onChange={(e) => setGoal(e.currentTarget.value)} /></label>
+                <Button type="submit" id="admGoalGo" tone="sun" icon="target" disabled={!ok || same}>{same ? 'Saved' : `Make it ${ok ? fmtCents(c) : 'the goal'}`}</Button>
+            </form>
+            <div className="admsup__chips">
+                {GOAL_PICKS.map((d) => (
+                    <button key={d} type="button" className={cx('wk-btn wk-btn--sm wk-btn--paper', fund.goal === d * 100 && 'is-on')} onClick={() => { setGoal(String(d)); save(d * 100); }}>
+                        {fmtCents(d * 100)}
+                    </button>
+                ))}
+            </div>
+            <div className="admb">
+                {sureReset ? <>
+                    <Button size="sm" tone="berry" onClick={() => { adminAct('sup', { k: 'goal', reset: true }); setSureReset(false); }}>Yes, start from $0</Button>
+                    <Button size="sm" tone="paper" onClick={() => setSureReset(false)}>No</Button>
+                </> : <Button size="sm" tone="paper" icon="reset" onClick={() => setSureReset(true)}>Start the fund again from $0</Button>}
+            </div>
+            <p className="wk-muted">Starting again keeps everyone's ranks; only the fund's total goes back to $0.</p>
+        </Panel>
+    );
+}
+
 export function AdminSupport() {
     const sup = useStore(adminStore, (s) => s.sup);
     const [u, setU] = useState('');
@@ -135,8 +180,6 @@ export function AdminSupport() {
     const [from, setFrom] = useState('');
     const [anon, setAnon] = useState(false);
     const [note, setNote] = useState('');
-    const [goal, setGoal] = useState('');
-    const [sureReset, setSureReset] = useState(false);
     const [sureUndo, setSureUndo] = useState(0);
     useEffect(() => { loadSupport(); }, []);
     if (!sup) return <div className="admnone"><Spinner /></div>;
@@ -148,12 +191,13 @@ export function AdminSupport() {
         adminAct('sup', { k: 'add', u: u.trim(), c: cents, kind, months: Math.max(1, Math.min(12, Math.trunc(Number(months)) || 1)), from: gift ? from.trim() : '', anon: gift && anon, note: note.trim() });
         setNote('');
     };
-    const f = sup.fund, pct = f.goal ? Math.min(100, Math.floor((f.raised / f.goal) * 100)) : 0;
+    const f = sup.fund;
     const rankHint = kind === 'once' && okAmt ? `A total of ${fmtCents(cents)} on its own is ${rankFor(cents) ? RANK_DEFS[rankFor(cents)!].name : 'not a rank yet'} (it adds to what they gave before)` : kind === 'month' ? `MVP+ for ${STAR_DAYS} days a month, and it counts toward their permanent rank` : '';
     const waiting = sup.tickets.filter((t) => t.status === 'open'), closed = sup.tickets.filter((t) => t.status !== 'open');
     const due = waiting.reduce((n, t) => n + t.cents, 0);
     return (
         <div className="admcc admsup">
+            <FundGoal fund={f} supporters={sup.supporters} />
             <Panel ribbon="Tickets" icon="idCard" tone="leaf" className="admsec" right={<Tag>{waiting.length} waiting · {fmtCents(due)}</Tag>}>
                 <p className="wk-muted">Mark a ticket paid once you have the cash: they get their rank and a thank-you, the town hears, and the fund goes up. Soonest meeting first.</p>
                 <div id="admTickets">
@@ -208,24 +252,6 @@ export function AdminSupport() {
                 </Panel>
             </div>
             <div className="admgrid">
-                <Panel ribbon={FUND_TITLE} icon="server" tone="sun" className="admsec" right={<Tag>{sup.supporters} {sup.supporters === 1 ? 'supporter' : 'supporters'}</Tag>}>
-                    <div className="admsup__fund">
-                        <b>{fmtCents(f.raised)}</b><span>of {fmtCents(f.goal)} · {pct}% · {f.backers} {f.backers === 1 ? 'backer' : 'backers'}</span>
-                        <div className="sp-mini"><i style={{ width: `${pct}%` }} /></div>
-                    </div>
-                    <form className="admsup__row" onSubmit={(e) => { e.preventDefault(); const c = toCents(goal); if (c >= 100) { adminAct('sup', { k: 'goal', goal: c }); setGoal(''); } }}>
-                        <label className="wt-field"><span className="wt-field__label">New goal (USD)</span>
-                            <input className="wk-input" inputMode="decimal" value={goal} onChange={(e) => setGoal(e.currentTarget.value)} placeholder={String(f.goal / 100)} /></label>
-                        <Button type="submit" tone="sun" icon="target" disabled={!(toCents(goal) >= 100)}>Set goal</Button>
-                    </form>
-                    <div className="admb">
-                        {sureReset ? <>
-                            <Button size="sm" tone="berry" onClick={() => { adminAct('sup', { k: 'goal', reset: true }); setSureReset(false); }}>Yes, start from $0</Button>
-                            <Button size="sm" tone="paper" onClick={() => setSureReset(false)}>No</Button>
-                        </> : <Button size="sm" tone="paper" icon="reset" onClick={() => setSureReset(true)}>Start the fund again</Button>}
-                    </div>
-                    <p className="wk-muted">Starting again keeps everyone's ranks; only the fund's total goes back to $0.</p>
-                </Panel>
             <Panel ribbon="Recent gifts" icon="gift" tone="grape" className="admsec" right={<Tag>{sup.log.length}</Tag>}>
                 <p className="wk-muted">Taking back a paid ticket's record puts the ticket back in the waiting list.</p>
                 <div id="admSupLog">

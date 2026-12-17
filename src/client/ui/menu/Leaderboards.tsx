@@ -1,4 +1,4 @@
-// Leaderboards: the boards down the side (this week's showdown first, then the overall ones, then one per game), the
+// Leaderboards: the boards down the side (this season's showdown first, then the overall ones, then one per game), the
 // chosen board's top three on a podium, then the rest of the top 50, with my rank pinned below. On a phone the boards
 // are two scrolling rows. Games that are off (shelved) have no boards (shared/api.ts LB_KEYS).
 
@@ -86,9 +86,9 @@ function Body() {
     return (
         <div className="lbx">
             <aside className="lbside" aria-label="Boards">
-                <div className="wk-row wt-chips" role="radiogroup" aria-label="This week">
+                <div className="wk-row wt-chips" role="radiogroup" aria-label="This season">
                     <button type="button" role="radio" aria-checked={k === WEEK} className={cx('wk-chip', 'lb-week', k === WEEK && 'is-on')} onClick={() => setK(WEEK)}>
-                        <Icon name="shootingStar" /><span>This week · win Wobux</span>
+                        <Icon name="shootingStar" /><span>This season · win Wobux</span>
                     </button>
                 </div>
                 <div className="lbside__h">Overall</div>

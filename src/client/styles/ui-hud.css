@@ -59,12 +59,23 @@
 #hud #wobuxChip { top: calc(var(--aa-gap) + 58px); left: max(16px, env(safe-area-inset-left)); min-height: 38px; gap: 6px; padding: 0 14px 0 5px; font: 400 17px/1 var(--wk-font-d); letter-spacing: 0.02em; }
 #hud #wobuxChip .wbx-ico { width: 28px; height: 28px; margin: 0; }
 #hud #wobuxChip .wbx-chip__n { color: var(--aa-white); }
-/* casino credits under the Wobux */
-.wt-wobux { position: fixed; top: calc(var(--aa-gap) + 104px); left: max(16px, env(safe-area-inset-left)); z-index: var(--wk-z-hud); pointer-events: none; }
-#hud .wt-wobux { min-height: 36px; gap: 8px; padding: 0 14px 0 5px; }
-.wt-wobux b { font: 400 17px/1 var(--wk-font-d); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
-.wt-wobux__coin { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: var(--aa-ink); background: var(--aa-sun); }
-.wt-wobux__coin .wk-ico { width: 15px; height: 15px; }
+/* the wallet row: the Wobux, and my Gold Chips beside them (common/GoldChip.tsx) */
+#hud #hudWallet { position: fixed; top: calc(var(--aa-gap) + 58px); left: max(16px, env(safe-area-inset-left)); z-index: var(--wk-z-bar); display: flex; align-items: center; gap: 8px; pointer-events: none; }
+#hud #hudWallet > * { pointer-events: auto; }
+#hud #hudWallet #wobuxChip { position: relative; top: auto; left: auto; }
+#hud .gc-chip { position: relative; isolation: isolate; overflow: visible; min-height: 38px; gap: 6px; padding: 0 12px 0 5px; border: 1.5px solid transparent; cursor: default;
+    background: linear-gradient(180deg, rgba(58, 30, 6, 0.82), rgba(28, 14, 40, 0.82)) padding-box, linear-gradient(135deg, #fff2b0, #ffc23a 35%, #b86b00 65%, #ffe58a) border-box;
+    box-shadow: 0 0 14px rgba(255, 196, 60, 0.28), inset 0 1px 0 rgba(255, 240, 190, 0.25); }
+#hud .gc-chip::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(105deg, transparent 35%, rgba(255, 236, 160, 0.32) 50%, transparent 65%) -150% 0 / 250% 100% no-repeat; animation: gc-shine 5s ease-in-out infinite; }
+@keyframes gc-shine { 0%, 60% { background-position: 150% 0; } 100% { background-position: -150% 0; } }
+#hud .gc-chip .gc-ico { width: 28px; height: 28px; }
+.gc-chip__n { font: 400 17px/1 var(--wk-font-d); letter-spacing: 0.02em; font-variant-numeric: tabular-nums;
+    background: linear-gradient(180deg, #fff8d2, #ffd24a 55%, #f0a020); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 1px 0 rgba(60, 25, 0, 0.9)); }
+.gc-chip__unit { font: 800 10px/1 var(--wk-font); letter-spacing: 0.08em; color: #ffcf5a; opacity: 0.85; align-self: center; margin-top: 2px; }
+#hud.touch #hudWallet { top: calc(var(--aa-gap) + 56px); }
+#hud.touch .gc-chip { min-height: 36px; }
+/* a chip balance's "+75" as it changes (common/GoldChip.tsx) */
 .wt-wobux__d { position: absolute; right: -4px; top: -16px; padding: 2px 7px; border-radius: 99px; font: 700 12px/1.2 var(--wk-font); color: var(--aa-ink); animation: wt-wobux-up 1.8s ease-out both; }
 .wt-wobux__d.is-pos { background: var(--aa-mint); } .wt-wobux__d.is-neg { background: var(--aa-melon); }
 @keyframes wt-wobux-up { from { transform: translateY(8px); opacity: 0; } 15% { transform: none; opacity: 1; } 75% { opacity: 1; } to { transform: translateY(-12px); opacity: 0; } }
@@ -286,8 +297,7 @@ body:has(#hud.touch) .wt-touch .wt-knob { border: 0; background: var(--aa-white)
 #hud.touch .wt-ping { display: none; }
 #hud.touch #topbar .wt-roundbtn.wk-btn { width: 46px; min-width: 46px; height: 46px; }
 #hud.touch #netChip { min-height: 46px; }
-#hud.touch #wobuxChip { top: calc(var(--aa-gap) + 56px); min-height: 36px; font-size: 16px; }
-#hud.touch .wt-wobux { top: calc(var(--aa-gap) + 100px); }
+#hud.touch #wobuxChip { min-height: 36px; font-size: 16px; }
 #hud.touch #chat { top: calc(var(--aa-gap) + 104px); bottom: auto; width: 340px; max-width: calc(100vw - 100px); }
 #hud.touch #chat.open { padding: 8px; }
 #hud.touch #chatLog { max-height: 124px; }
@@ -335,7 +345,7 @@ body:has(#hud.touch) .wt-touch .wt-knob { border: 0; background: var(--aa-white)
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #chatLog p, .wt-prompt, .wt-prompt .key, .socnote, #socNotes .socnote.wk-panel, #tourBox, .tour__p, .wt-stam.low .wt-stam__icon, .wt-banners .wk-banner { animation: none; }
+    #chatLog p, .wt-prompt, .wt-prompt .key, .socnote, #socNotes .socnote.wk-panel, #tourBox, .tour__p, .wt-stam.low .wt-stam__icon, .wt-banners .wk-banner, #hud .gc-chip::after { animation: none; }
 }
 
 /* under a lobby screen the town HUD stays mounted but out of sight */

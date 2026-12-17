@@ -365,8 +365,8 @@ export function isSupTag(v: unknown): v is SupTag {
 // ---------- games locked to a rank ----------
 /** the rank a game needs (missing = open to everyone): the admin sets these in the panel's Supporters tab */
 export type GameLocks = Partial<Record<GameId, SupLevel>>;
-/** what's locked until an admin says otherwise */
-export const DEFAULT_LOCKS: GameLocks = { wilds: 1, defense: 2 };
+/** what's locked until an admin says otherwise: nothing (every game is open to everyone to start with) */
+export const DEFAULT_LOCKS: GameLocks = {};
 /** the rank each level stands for, to say what a game needs */
 export const LEVEL_NAMES: Record<SupLevel, string> = { 0: 'Everyone', 1: 'VIP', 2: 'VIP+', 3: 'MVP', 4: 'MVP+' };
 /** the rank card a level stands for (for its pill) */

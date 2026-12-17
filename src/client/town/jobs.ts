@@ -1,12 +1,13 @@
 // Jobs around town, in the world: the job board on the path east of the spawn pad (press E to open it), and while a
 // shift is on, a tall beam of the job's colour over the next stop with a bobbing badge and something to pick up
-// (litter for the sweeper, a parcel for the courier). The shift itself is the World's (state/jobs.ts).
+// (litter for the sweeper, a parcel for the courier), and a glowing arrow at my feet pointing the way to it. The
+// shift itself is the World's (state/jobs.ts).
 
 import * as THREE from 'three';
 import { canvasTex } from '../engine/textures';
 import type { TownBuildContext } from './build';
 import { JOBS, JOB_BOARD, JOB_IDS, jobChips, type JobId } from '../../shared/jobs';
-import { jobStore, openJobBoard } from '../state/jobs';
+import { jobStore, myJobPlace, openJobBoard } from '../state/jobs';
 import { setTool, setToolMaker, useTool, type ToolKind } from '../engine/avatar/tool';
 import { townMaterial, townSet, whenTownModels } from './models';
 import type { Character } from '../engine/character';
@@ -111,6 +112,35 @@ export function addJobs(c: TownBuildContext): () => void {
     parcel.add(inner);
     marker.add(parcel);
 
+    // ---------- the arrow at my feet, pointing to the next stop ----------
+    // a chevron in the job's colour on a dark outline, out in front of me the way I need to go; it nudges forward and
+    // back, and fades as I get to the stop (the beam takes over there)
+    const arrowShape = new THREE.Shape([[0, 1.5], [1.15, 0.15], [0.48, 0.15], [0.48, -1.05], [-0.48, -1.05], [-0.48, 0.15], [-1.15, 0.15]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const arrowGeo = own(new THREE.ExtrudeGeometry(arrowShape, { depth: 0.22, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.05, bevelSegments: 1 }));
+    const arrowM = own(new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, fog: false }));
+    const edgeM = own(new THREE.MeshBasicMaterial({ color: '#1d2350', transparent: true, fog: false }));
+    const arrow = new THREE.Group();
+    const face = new THREE.Mesh(arrowGeo, arrowM), edge = new THREE.Mesh(arrowGeo, edgeM);
+    // the shape's +y points along -z, its tip lifted a little so it faces the camera behind me rather than lying flat
+    for (const m of [face, edge]) { m.rotation.x = -Math.PI / 2 + 0.45; m.frustumCulled = false; arrow.add(m); }
+    edge.scale.set(1.16, 1.16, 1); edge.position.set(0, -0.04, 0.06); face.position.y = 0.04;
+    face.renderOrder = 3; edge.renderOrder = 2;
+    arrow.visible = false;
+    c.addMesh(arrow);
+    face.onBeforeRender = () => {
+        const s = jobStore.getState().shift, me = myJobPlace();
+        const stop = s && s.i < s.stops.length ? s.stops[s.i]! : null;
+        if (!stop || !me) { arrowM.opacity = edgeM.opacity = 0; return; }
+        const dx = stop.x - me.x, dz = stop.z - me.z, d = Math.hypot(dx, dz) || 1;
+        const t = performance.now() / 1000, out = 4.2 + Math.sin(t * 4) * 0.4;
+        arrow.position.set(me.x + (dx / d) * out, me.y + 0.9 + Math.sin(t * 2) * 0.1, me.z + (dz / d) * out);
+        arrow.rotation.y = Math.atan2(-dx, -dz);
+        // gone once I'm at the stop, faded in over the last few metres
+        const a = Math.min(1, Math.max(0, (d - stop.r - 1) / 5));
+        arrowM.opacity = 0.95 * a; edgeM.opacity = 0.7 * a;
+        arrow.scale.setScalar(1.55 + Math.sin(t * 4) * 0.07);
+    };
+
     let job: JobId | null = null;
     beam.onBeforeRender = () => {
         const t = performance.now() / 1000;
@@ -121,18 +151,19 @@ export function addJobs(c: TownBuildContext): () => void {
     };
     const show = () => {
         const s = jobStore.getState().shift;
-        if (!s || s.i >= s.stops.length) { marker.visible = false; return; }
+        if (!s || s.i >= s.stops.length) { marker.visible = false; arrow.visible = false; return; }
         const stop = s.stops[s.i]!;
         if (job !== s.j) {
             job = s.j;
             const col = new THREE.Color(JOBS[s.j].color);
-            beamM.color.copy(col); ringM.color.copy(col);
+            beamM.color.copy(col); ringM.color.copy(col); arrowM.color.copy(col);
             badge.material = badges[s.j];
         }
         marker.position.set(stop.x, Y, stop.z);
         litter.visible = s.j === 'sweeper';
         parcel.visible = s.j === 'courier';
         marker.visible = true;
+        arrow.visible = true;
     };
     show();
     const unsub = jobStore.subscribe(show);

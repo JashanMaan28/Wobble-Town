@@ -8,6 +8,10 @@
 .wbx-ico__spark { transform-origin: 54px 10px; animation: wbx-twinkle 2.2s ease-in-out infinite; }
 @keyframes wbx-gleam { 0%, 55% { translate: -30px 0; } 85%, 100% { translate: 34px 0; } }
 @keyframes wbx-twinkle { 0%, 100% { scale: 0.55; opacity: 0.6; } 50% { scale: 1.1; opacity: 1; } }
+/* Gold Chips' chip (common/GoldChip.tsx): the same glow, gleam and twinkle as the gem */
+.gc-ico { display: block; flex: none; width: 34px; height: 34px; overflow: visible; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--wk-sun) 60%, transparent)); }
+.gc-ico__gleam { animation: wbx-gleam 4.2s ease-in-out infinite; }
+.gc-ico__spark { transform-origin: 54px 10px; animation: wbx-twinkle 2.6s ease-in-out infinite 0.6s; }
 
 /* the balance: the gem hanging off the left end of a pill, the number in heavy letters */
 .wbx-chip { gap: 6px; min-height: 46px; padding: 4px 18px 6px 8px; font-size: 22px; letter-spacing: 0.5px;
@@ -43,7 +47,7 @@
     .wbx-info > .wk-btn--wide { margin-top: 10px; min-height: 48px; font-size: 22px; }
 }
 
-@media (prefers-reduced-motion: reduce) { .wbx-ico__gleam, .wbx-ico__spark, .wbx-info__gem.wbx-ico { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .wbx-ico__gleam, .wbx-ico__spark, .wbx-info__gem.wbx-ico, .gc-ico__gleam, .gc-ico__spark { animation: none; } }
 
 /* ---------- the Community Center screen (Afterglow: tokens in ui-menus.css) ---------- */
 .pane-community { display: flex; flex-direction: column; gap: 18px; }

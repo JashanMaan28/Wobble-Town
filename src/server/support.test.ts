@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { env } from 'cloudflare:workers';
 import { Client, account, api, freshWorld } from './testkit';
+import { SUPPORT_SCHEMA, gameLocksOf, setGameLock } from './support';
 import { STAR_MS } from '../shared/support';
 import type { AdminSupport } from '../shared/support';
 
@@ -304,11 +306,27 @@ describe('support tickets (cash, in person)', () => {
 });
 
 describe('supporter games', () => {
-    it('everyone hears which games are locked when they join', async () => {
+    it('everyone hears which games are locked when they join, and Wilds and Defense aren\'t', async () => {
         const [c] = await Client.join(freshWorld());
         const l = (await c.next('glock')).l;
-        expect(l.wilds).toBe(1);
-        expect(l.defense).toBe(2);
+        expect(l.wilds).toBeUndefined();
+        expect(l.defense).toBeUndefined();
+    });
+
+    it('the games that started out locked are opened once, and an admin can still lock them again', async () => {
+        const db = env.DB;
+        // as the first version left them
+        await db.batch([
+            db.prepare(`INSERT INTO support_lock (g, lv) VALUES ('wilds', 1), ('defense', 2) ON CONFLICT (g) DO UPDATE SET lv = excluded.lv`),
+            db.prepare(`DELETE FROM once_done WHERE k = 'openlocks'`),
+        ]);
+        await db.batch(SUPPORT_SCHEMA.map((q) => db.prepare(q)));
+        expect(await gameLocksOf(db)).toEqual({});
+        // an admin locks one again: it stays locked, the opening doesn't happen twice
+        await setGameLock(db, 'defense', 2);
+        await db.batch(SUPPORT_SCHEMA.map((q) => db.prepare(q)));
+        expect(await gameLocksOf(db)).toEqual({ defense: 2 });
+        await setGameLock(db, 'defense', 0);
     });
 
     it('a locked game turns away ranks below it, lets its rank in, and opens again when unlocked', async () => {

@@ -1,16 +1,17 @@
-// Weekly featured boards: every week three games are featured, each with its own board that starts from zero on
-// Monday (00:00 UTC, the same days as the daily rewards and challenges). When the week is over, the top five on each
-// featured board win Wobux (500, 300, 200, 100, 50) and everyone else who got on it wins a little (5).
+// The showdown's featured boards: every leaderboard season (3 days, LB_SEASON_DAYS) three games are featured, each
+// with its own board that starts from zero (00:00 UTC, the same days as the daily rewards and challenges). When the
+// season is over, the top five on each featured board win Wobux (500, 300, 200, 100, 50) and everyone else who got on
+// it wins a little (5). They began as weekly boards, hence the names here (WEEK_PRIZES, `wk` on the server).
 //
-// The games rotate by week number through every game that's on and has something to count (its wins, or Wobble
-// Gum's eggs). The server writes a week's three down the first time anyone asks (server/weekly.ts), leaving out games
-// locked to a supporter rank, so the week's games never change halfway through. Prizes are paid once, on the first
-// request after the week ends, whether or not the winners are online; they hear about it the next time they come by.
+// The games rotate by season number through every game that's on and has something to count (its wins, or Wobble
+// Gum's eggs). The server writes a season's three down the first time anyone asks (server/weekly.ts), leaving out
+// games locked to a supporter rank, so a season's games never change halfway through. Prizes are paid once, on the
+// first request after the season ends, whether or not the winners are online; they hear about it the next time they come by.
 
 import { CASINO_TABLES, GAMES, GAME_IDS, hasWins, isLive, type GameId } from './games';
 import { DAY_MS, dayOf } from './reward';
 
-/** featured games a week */
+/** featured games a season */
 export const FEATURED_PER_WEEK = 3;
 /** what places 1 to 5 win, in Wobux */
 export const WEEK_PRIZES = [500, 300, 200, 100, 50] as const;
@@ -19,12 +20,20 @@ export const WEEK_ALSO = 5;
 /** how many of each featured board the screen shows */
 export const WEEK_TOP = 10;
 
-/** the week a time falls in: weeks start on Monday (day 0, 1970-01-01, was a Thursday) */
-export const weekOf = (ms: number): number => Math.floor((dayOf(ms) + 3) / 7);
-/** when week `w` starts (ms) */
-export const weekStart = (w: number): number => (w * 7 - 3) * DAY_MS;
-/** when week `w` ends, and the next starts (ms) */
-export const weekEnd = (w: number): number => weekStart(w + 1);
+/** how long a leaderboard season lasts (days): its boards start from zero and pay out when it ends */
+export const LB_SEASON_DAYS = 3;
+/** lines the seasons up so one started at 00:00 UTC on 2026-12-17 (day 20804) */
+const LB_SHIFT = 1;
+/**
+ * The leaderboard season a time falls in. Seasons start at 00:00 UTC every LB_SEASON_DAYS days. They're numbered by
+ * the day count, so they come after every week number the boards used when they ran a week at a time (up to about
+ * 2972): the week that was running when seasons began is over by these numbers, and pays out on the next read.
+ */
+export const lbSeasonOf = (ms: number): number => Math.floor((dayOf(ms) + LB_SHIFT) / LB_SEASON_DAYS);
+/** when season `w` starts (ms) */
+export const lbSeasonStart = (w: number): number => (w * LB_SEASON_DAYS - LB_SHIFT) * DAY_MS;
+/** when season `w` ends, and the next starts (ms) */
+export const lbSeasonEnd = (w: number): number => lbSeasonStart(w + 1);
 
 /** what a game's weekly board counts: the stat key, and what to call it */
 export function weeklyStat(g: GameId): { k: string; unit: string } | null {
@@ -96,5 +105,5 @@ export const ordinal = (n: number): string => n + (n % 100 >= 11 && n % 100 <= 1
 
 /** a prize in words, for the toast */
 export const prizeText = (p: WeekPrize): string => p.place >= 1 && p.place <= WEEK_PRIZES.length
-    ? `You came ${ordinal(p.place)} in ${GAMES[p.g].name} last week: +${p.n} Wobux!`
-    : `You made the ${GAMES[p.g].name} weekly board: +${p.n} Wobux`;
+    ? `You came ${ordinal(p.place)} in ${GAMES[p.g].name} last season: +${p.n} Wobux!`
+    : `You made the ${GAMES[p.g].name} showdown board: +${p.n} Wobux`;

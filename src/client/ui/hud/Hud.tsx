@@ -1,5 +1,5 @@
 // The town HUD, kept to the corners so the town and your character have the middle: the round menu and chat buttons with
-// the online pill (top left) and your Wobux under them, a slim clock (top centre), the people box (top right, only when
+// the online pill (top left) and your Wobux and Gold Chips under them, a slim clock (top centre), the people box (top right, only when
 // someone else is online), the hotbar with the phone (bottom middle; the phone's apps are Games, Locker, Cars, Emotes,
 // the Map and the rest, see ui/phone), the chat (bottom left), the use prompt, stamina, the vehicle HUD, the Wobble RNG
 // roll bar (bottom right, see ui/rng) and the notices.
@@ -13,14 +13,13 @@ import { uiStore, ui } from '../store';
 import { Button, Icon, cx } from '../kit';
 import { Chat } from '../chat/Chat';
 import { PassButton } from '../pass/PassButton';
-import { Banners, Clock, CreditsPill, Fps, NetChip, Prompt, Stamina } from './bits';
-import { casinoStore } from '../../state/casino';
-import { creditStore } from '../../state/credits';
+import { Banners, Clock, Fps, NetChip, Prompt, Stamina } from './bits';
 import { PeopleBox } from './PeopleBox';
 import { VehicleHud } from './Vehicle';
 import { TrialHud } from './Trial';
 import { RngHud } from '../rng/RngHud';
 import { WobuxChip } from '../common/Wobux';
+import { GoldChipsChip } from '../common/GoldChip';
 import { PhoneHotbar, PhoneScreen } from '../phone/Phone';
 import { RainHud } from './RainHud';
 
@@ -55,8 +54,6 @@ const AT_TABLE = new Set<string>(['blackjack', 'poker', 'roulette', 'cards']);
 
 export function TownHud({ under = false }: { under?: boolean }) {
     const touch = useStore(hudStore, (s) => s.touch);
-    const inside = useStore(casinoStore, (s) => s.inside), credited = useStore(creditStore, (s) => s.ready);
-    const inCasino = inside && credited;
     const atTable = useStore(gameStore, (s) => s.phase === 'playing' && !!s.g && AT_TABLE.has(s.g));
     useEffect(() => {
         if (!atTable) return;
@@ -68,9 +65,9 @@ export function TownHud({ under = false }: { under?: boolean }) {
         <div id="hud" className={cx('wk', touch && 'touch', under && 'under', atTable && 'at-table')} inert={under}>
             <TopBar />
             {/* a table keeps the top of the screen for itself (each shows your credits there): only Menu and Chat stay */}
-            {!atTable && <WobuxChip id="wobuxChip" />}
-            {!atTable && inCasino && <CreditsPill />}
-            {!atTable && !under && <PassButton low={inCasino} />}
+            {/* my Wobux and, beside them, my Gold Chips (signed in) */}
+            {!atTable && <div id="hudWallet"><WobuxChip id="wobuxChip" /><GoldChipsChip id="gcChip" /></div>}
+            {!atTable && !under && <PassButton />}
             {!atTable && <Clock />}
             {!under && <Chat />}
             {!atTable && <PeopleBox />}

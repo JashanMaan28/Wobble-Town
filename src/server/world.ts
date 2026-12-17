@@ -21,8 +21,8 @@ import { PROTO, type AdminState, type AdminStats, type Avatar, type DeviceTier, 
 import { acctFromToken, adminAccount, adminAccountStats, adminResetPassword, ensureSchema, userBad } from './accounts';
 import { BUILT_IN_ADMINS, adminUsers } from './admins';
 import { deleteTownEvent, payWobux, saveTownEvent, townEventsOf } from './townEvents';
-import { COIN_FALL_MS, COIN_LIE_MS, COIN_SERVER_REACH, PAY_ALL_MAX, RAIN_MAX_SECS, RAIN_MAX_TOTAL, RAIN_MIN_SECS, RAIN_MIN_TOTAL, rainCoins, type RainCoin, type RainView, type TownEvent } from '../shared/townEvents';
-import { JOB_SHIFTS_DAY, JOB_SLACK, JOB_STEP_MS, JOB_TOP_SPEED, isJobId, pickStops, type JobId, type JobSpot } from '../shared/jobs';
+import { COIN_FALL_MS, COIN_LIE_MS, COIN_SERVER_REACH, PAY_ALL_MAX, RAIN_NEAR_SHARE, RAIN_MAX_SECS, RAIN_MAX_TOTAL, RAIN_MIN_SECS, RAIN_MIN_TOTAL, rainCoins, type RainCoin, type RainView, type TownEvent } from '../shared/townEvents';
+import { JOB_SHIFTS_DAY, JOB_SLACK, JOB_STEP_MS, JOB_TOP_SPEED, isJobId, pickStops, townSpot, type JobId, type JobSpot } from '../shared/jobs';
 import { payShift, shiftsLeft } from './jobs';
 import { decodeMove } from '../shared/townMove';
 import { nameDecide, nameDevice, nameRequeue, nameScan, namesWaiting, renameAccount, setLock } from './names';
@@ -530,7 +530,7 @@ export class World extends DurableObject<Env> {
         if (p.guest || !p.acct) { this.sendTo(p.id, { t: 'job', s: null, e: 'Make a free account to work jobs and earn Gold Chips' }); return; }
         if (m.k === 'start') {
             if (!isJobId(m.j)) return;
-            const left = await shiftsLeft(this.env.DB, p.acct, now);
+            const left = await shiftsLeft(this.env.DB, p.acct.toLowerCase(), now);
             if (p.gone) return;
             if (!left) { this.sendTo(p.id, { t: 'job', s: null, left: 0, e: `That's all ${JOB_SHIFTS_DAY} shifts for today. Come back tomorrow!` }); return; }
             const stops = pickStops(m.j, Math.random);
@@ -553,7 +553,7 @@ export class World extends DurableObject<Env> {
         // done: pay it (once: the shift is gone before the pay is asked for)
         this.shifts.delete(p.id);
         this.broadcast({ t: 'jtool', id: p.id, j: null });
-        const r = await payShift(this.env.DB, p.acct, S.j, now);
+        const r = await payShift(this.env.DB, p.acct.toLowerCase(), S.j, now);   // the account's key is lowercase (p.acct is the name as typed)
         if ('e' in r) { this.sendTo(p.id, { t: 'job', s: null, left: 0, e: r.e }); return; }
         this.sendTo(p.id, { t: 'jobpay', j: S.j, chips: r.chips, xp: r.xp, left: r.left });
     }
@@ -565,7 +565,7 @@ export class World extends DurableObject<Env> {
         return last && [last.x, last.y, last.z].every(Number.isFinite) ? { x: last.x, y: last.y, z: last.z } : null;
     }
 
-    /** a Wobux rain starts: `total` Wobux in coins, dropped evenly over `secs` around the players in town */
+    /** a Wobux rain starts: `total` Wobux in coins, dropped evenly over `secs` all over town (and around the players in it) */
     private startRain(total: number, secs: number, now: number): void {
         this.stopRain();
         const todo = rainCoins(total, secs), end = now + secs * 1000;
@@ -583,9 +583,17 @@ export class World extends DurableObject<Env> {
         if (R.todo.length) {
             const spots = this.helloed().map((q) => this.posOf(q)).filter((x): x is { x: number; y: number; z: number } => !!x);
             while (R.todo.length && now >= R.next && drop.length < 40) {
-                const at = spots.length ? spots[Math.floor(Math.random() * spots.length)]! : { x: 28, y: 0.5, z: 130 };   // nobody in town: the plaza
-                const a = Math.random() * Math.PI * 2, r = 3 + Math.random() * 14;
-                const c: RainCoin = { id: ++this.coinSeq, x: Math.round((at.x + Math.cos(a) * r) * 10) / 10, y: Math.round(at.y * 10) / 10, z: Math.round((at.z + Math.sin(a) * r) * 10) / 10, v: R.todo.shift()!, at: now };
+                // most land all over town, on open ground (a plaza path, the ring road's sidewalk, by a landmark); some
+                // around someone in town, so everyone has a few close by
+                let x: number, y: number, z: number;
+                if (spots.length && Math.random() < RAIN_NEAR_SHARE) {
+                    const at = spots[Math.floor(Math.random() * spots.length)]!, a = Math.random() * Math.PI * 2, r = 3 + Math.random() * 14;
+                    x = at.x + Math.cos(a) * r; y = at.y; z = at.z + Math.sin(a) * r;
+                } else {
+                    const at = townSpot(Math.random);
+                    x = at.x; y = 0.5; z = at.z;
+                }
+                const c: RainCoin = { id: ++this.coinSeq, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, z: Math.round(z * 10) / 10, v: R.todo.shift()!, at: now };
                 R.coins.set(c.id, c); drop.push(c);
                 R.next += R.gap;
             }

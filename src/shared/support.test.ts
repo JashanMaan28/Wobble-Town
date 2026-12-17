@@ -127,9 +127,11 @@ describe('rank names', () => {
 
 describe('supporter games', () => {
     it('a lock is a rank level; no lock (or nonsense) means everyone', () => {
-        expect(needFor(DEFAULT_LOCKS, 'wilds')).toBe(1);
-        expect(needFor(DEFAULT_LOCKS, 'defense')).toBe(2);
-        expect(needFor(DEFAULT_LOCKS, 'kart')).toBe(0);
+        expect(needFor({ wilds: 1, defense: 2 }, 'wilds')).toBe(1);
+        expect(needFor({ wilds: 1, defense: 2 }, 'defense')).toBe(2);
+        expect(needFor({ wilds: 1, defense: 2 }, 'kart')).toBe(0);
+        // nothing is locked to start with: Wobble Wilds and Wobble Defense are for everyone
+        expect(DEFAULT_LOCKS).toEqual({});
         expect(needFor(null, 'wilds')).toBe(0);
         expect(needFor({ wilds: 9 as never }, 'wilds')).toBe(0);
     });

@@ -76,10 +76,12 @@ export const RAIN_MIN_SECS = 15;
 export const RAIN_MAX_SECS = 15 * 60;
 /** how long a coin takes to fall, and lies on the ground after that before it fades */
 export const COIN_FALL_MS = 2500;
-export const COIN_LIE_MS = 25_000;
+export const COIN_LIE_MS = 40_000;   // long enough to run across town for one
 /** how close (m, across the ground) you must be to pick a coin up: the server allows a little more (it sees you late) */
 export const COIN_REACH = 2.2;
 export const COIN_SERVER_REACH = 7;
+/** the share of a rain's coins dropped around the players in town; the rest land all over town (shared/jobs.ts townSpot) */
+export const RAIN_NEAR_SHARE = 0.3;
 /** the most Wobux "pay everyone online" can give each */
 export const PAY_ALL_MAX = 10_000;
 
