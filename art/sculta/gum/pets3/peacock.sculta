@@ -1,0 +1,41 @@
+# Crown Peacock (Royal Bubble egg, rare): a round teal peacock with a pale-teal chest, folded wings, a gold beak and
+# legs and a little gold crown with a glowing jewel, in front of a big fanned tail of two rows of feathers, each with a
+# glowing gold-ringed sapphire eye.
+# Z up, front faces -Y. Origin at the middle of the body, feet at Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+def blush(x=0, y=0, z=0, r=0.08) = sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(x,y,z) | add(sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(-x,y,z))
+peacock__body = sphere(0.5,segs=22,rings=12) | scale(1,1.05,1.05) | move(0,0.08,-0.4)
+  | add(sphere(0.38,segs=22,rings=12) | scale(1.08,1,0.98) | move(0,-0.14,0.42))
+  | add(sphere(0.24,segs=14,rings=8) | move(0,-0.06,0.05))
+  | decimate(0.7) | smooth(45) | vcolor(low=(0.78,0.82,0.85), high=(1,1,1), axis=z) | mat("peateal", color=(0.07,0.71,0.63), roughness=0.45)
+peacock__chest = sphere(0.36,segs=16,rings=8) | scale(1,0.5,1.15) | move(0,-0.3,-0.38) | smooth(45) | mat("peachest", color=(0.55,0.9,0.85), roughness=0.5)
+_wing = sphere(0.3,segs=14,rings=8) | scale(0.4,1.25,0.95) | rot(-20,0,8) | move(0.46,0.12,-0.36)
+peacock__wings = _wing | mirror(x) | smooth(45) | vcolor(low=(0.8,0.85,0.9), high=(1,1,1), axis=z) | mat("peawing", color=(0.05,0.47,0.6), roughness=0.5)
+# beak, legs and the crown
+_spike = cone(0.05,0.0,0.13,segs=6) | align_z0(0)
+peacock__gold = cone(0.08,0.0,0.2,segs=10) | align_z0(0) | rot(90,0,0) | scale(1,1,0.7) | move(0,-0.48,0.36)
+  | add(cyl(0.035,0.32,segs=8) | move(0.17,-0.02,-0.86)) | add(cyl(0.035,0.32,segs=8) | move(-0.17,-0.02,-0.86))
+  | add([sphere(0.05,segs=8,rings=4) | scale(0.8,2.4,0.5) | rot(0,0,-35+35*k) | move(0.17+0.1*sin((-35+35*k)*pi/180),-0.02-0.1*cos((-35+35*k)*pi/180),-0.98) for k in range(3)])
+  | add([sphere(0.05,segs=8,rings=4) | scale(0.8,2.4,0.5) | rot(0,0,-35+35*k) | move(-0.17+0.1*sin((-35+35*k)*pi/180),-0.02-0.1*cos((-35+35*k)*pi/180),-0.98) for k in range(3)])
+  | add(pipe(0.17,0.13,0.1,segs=20) | align_z0(0.74) | move(0,-0.12,0))
+  | add([_spike | move(0.15*cos((-90+72*k)*pi/180), -0.12+0.15*sin((-90+72*k)*pi/180), 0.84) for k in range(5)])
+  | smooth(35) | mat("peagold", color=(1,0.83,0.23), metallic=0.85, roughness=0.3)
+# the tail fan: a back row of long feathers and a front row of short ones, tipped back a little behind the body
+_fe = sphere(0.12,segs=12,rings=6) | scale(1.35,0.3,5.6) | align_z0(-0.05)
+_fe2 = sphere(0.12,segs=12,rings=6) | scale(1.2,0.3,4.0) | align_z0(-0.05)
+def fan(m, a) = m | rot(0,a,0) | rot(-18,0,0) | move(0,0.55,-0.45)
+peacock__tail = union([fan(_fe, -72+14.4*k) for k in range(11)]) | add(union([fan(_fe2 | move(0,-0.05,0), -64.8+14.4*k) for k in range(10)]))
+  | smooth(40) | vcolor(low=(0.55,0.75,0.7), high=(1,1,1), axis=z) | mat("peafeather", color=(0.1,0.68,0.55), roughness=0.5)
+# the eyes on the feathers: a gold ring round a sapphire spot, on the front of each feather near its tip
+_ring = cyl(0.13,0.03,segs=14,axis=y)
+_spot = cyl(0.07,0.03,segs=12,axis=y)
+peacock__eyering = union([fan(_ring | move(0,-0.045,1.12), -72+14.4*k) for k in range(11)]) | add(union([fan(_ring | scale(0.8,1,0.8) | move(0,-0.095,0.76), -64.8+14.4*k) for k in range(10)]))
+  | mat("peaeyegold", color=(1,0.85,0.3), emissive=(0.55,0.4,0.05), roughness=0.3)
+peacock__glow = union([fan(_spot | move(0,-0.06,1.12), -72+14.4*k) for k in range(11)]) | add(union([fan(_spot | scale(0.8,1,0.8) | move(0,-0.11,0.76), -64.8+14.4*k) for k in range(10)]))
+  | add(sphere(0.05,segs=6,rings=3) | scale(1,0.6,1.3) | flat() | move(0,-0.29,0.79))
+  | mat("peasapphire", color=(0.25,0.4,1), emissive=(0.15,0.3,0.95), roughness=0.2)
+peacock__eyes = eyes(0.16,-0.47,0.5,0.08) | mat("eyeblack", color=(0.05,0.03,0.08), roughness=0.15)
+peacock__shine = shines(0.16,-0.47,0.5,0.08) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+peacock__blush = blush(0.27,-0.42,0.36,0.06) | mat("blush", color=(1,0.5,0.7), roughness=0.6)

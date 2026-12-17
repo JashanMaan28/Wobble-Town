@@ -156,25 +156,26 @@ describe('wobble gum trading', () => {
         expect(b.said).toContain('Not enough room in your pet storage for this trade');
     });
 
-    it('rainbows and cosmics change hands as they are; made-up variants never arrive', () => {
-        const a = new Side('a', ['fox**', 'owl***', 'pup']), b = new Side('b', ['cat*']);
+    it('rainbows, cosmics, levels and enchants change hands as they are; made-up variants never arrive', () => {
+        const a = new Side('a', ['fox**@40~c3', 'owl******', 'pup']), b = new Side('b', ['cat*']);
+        a.check = b.check = (code) => readCode(code) !== null;
         a.t.ask('b', 0); flush(a, b); b.t.answer(true, 0); flush(a, b);
         a.t.toggle(1); a.t.toggle(2); b.t.toggle(1); flush(a, b);
-        expect(b.t.state?.theirs).toEqual(['fox**', 'owl***']);
+        expect(b.t.state?.theirs).toEqual(['fox**@40~c3', 'owl******']);
         a.t.setReady(true, 0); b.t.setReady(true, 0); flush(a, b);
         expect(a.codes()).toEqual(['cat*', 'pup']);
-        expect(b.codes()).toEqual(['fox**', 'owl***']);
-        // an offer with a fifth star (or a kind that isn't) is dropped on arrival, so it can't be agreed to
+        expect(b.codes()).toEqual(['fox**@40~c3', 'owl******']);
+        // an offer with a seventh star (or a kind that isn't) is dropped on arrival, so it can't be agreed to
         const c = new Side('c', ['fox']), d = new Side('d', ['cat']);
-        // the match's own check: a real kind, plain, shiny, rainbow or cosmic
+        // the match's own check: a real kind, plain up to divine, a level to 100 and a real enchant
         d.check = (code) => readCode(code) !== null;
         c.t.ask('d', 0); flush(c, d); d.t.answer(true, 0); flush(c, d);
-        d.t.receive('c', { t: 'off', o: ['fox****', 'dragon***', 'nope*'] }, 0);
+        d.t.receive('c', { t: 'off', o: ['fox*******', 'dragon***', 'nope*', 'cat@101', 'cat~z1'] }, 0);
         expect(d.t.state?.theirs).toEqual(['dragon***']);
     });
 
     it('reads only well-formed messages off the wire', () => {
-        expect(readTradeMsg({ t: 'off', o: ['fox', 3, 'x'.repeat(40)] })).toEqual({ t: 'off', o: ['fox'] });
+        expect(readTradeMsg({ t: 'off', o: ['fox', 3, 'x'.repeat(41)] })).toEqual({ t: 'off', o: ['fox'] });
         expect(readTradeMsg({ t: 'rdy', on: 'yes', sig: 5 })).toEqual({ t: 'rdy', on: false, sig: '' });
         expect(readTradeMsg({ t: 'nope' })).toBeNull();
         expect(readTradeMsg(null)).toBeNull();

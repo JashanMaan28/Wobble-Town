@@ -1,9 +1,12 @@
-// Checks World 2's island colliders in public/gum/isles.glb: every bit of an island's model that stands in the way of a
+// Checks World 2's island colliders in public/gum/isles.glb (or, with -w3, World 3's in public/gum/isles3.glb): every bit of an island's model that stands in the way of a
 // walking player (between a step and a head above the pad below it) should be inside a collider ("<id>__col<n>") or a
 // pad's own block (the game makes a pad's sides solid to anyone walking or falling, see collide.ts). Prints, per island, its colliders and the places where
 // something solid-looking is left uncovered, and exits 1 if any island has some.
 //
-//   node art/sculta/gum/check_cols.mjs [isles.glb] [-v]
+//   node art/sculta/gum/check_cols.mjs [isles.glb] [-v] [-w3]
+//
+// An island with no nodes in the file is skipped, so one island's own GLB (from build.mjs's temp folder) can be checked
+// on its own.
 //
 // Thin things you can walk through on purpose (flat decals, grass tufts, flowers, flags up a pole) are left out by
 // name (SOFT) or because they are too small to matter.
@@ -11,12 +14,14 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readPlain } from './draco.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const verbose = args.includes('-v');
-const file = args.find((a) => !a.startsWith('-')) ?? join(HERE, '..', '..', '..', 'public', 'gum', 'isles.glb');
-const PADS = JSON.parse(readFileSync(join(HERE, 'isles', 'pads.json'), 'utf8'));
+const w3 = args.includes('-w3');
+const file = args.find((a) => !a.startsWith('-')) ?? join(HERE, '..', '..', '..', 'public', 'gum', w3 ? 'isles3.glb' : 'isles.glb');
+const PADS = JSON.parse(readFileSync(join(HERE, w3 ? 'isles3' : 'isles', 'pads.json'), 'utf8'));
 
 /** the game's humanoid: a step it walks up, its height, its radius */
 const STEP = 1.2, HGT = 5.3, RAD = 1.0;
@@ -25,8 +30,9 @@ const SOFT = /^(cracks|glowcracks|rays|pits|inlays|stars|starfish|shells|spots|d
 /** an uncovered patch smaller than this many vertices is noise (a pebble, a bit of trim) */
 const MIN_VERTS = 6;
 
-function readGlb(path) {
-    const b = readFileSync(path);
+/** the file's JSON and binary chunks (a Draco-compressed file is decoded first: the served files are) */
+async function readGlb(path) {
+    const b = await readPlain(path);
     let o = 12, json = null, bin = null;
     while (o < b.length) {
         const len = b.readUInt32LE(o), type = b.readUInt32LE(o + 4), data = b.subarray(o + 8, o + 8 + len);
@@ -85,8 +91,8 @@ function nearFloor(isle, u, v) {
     return null;
 }
 
-export function check(path = file) {
-    const { json: J, bin } = readGlb(path);
+export async function check(path = file) {
+    const { json: J, bin } = await readGlb(path);
     const byIsle = new Map();
     for (const n of J.nodes) {
         if (n.mesh === undefined || !n.name?.includes('__')) continue;
@@ -101,7 +107,8 @@ export function check(path = file) {
     }
     const report = [];
     for (const isle of PADS.islands) {
-        const e = byIsle.get(isle.id) ?? { cols: [], parts: [] };
+        const e = byIsle.get(isle.id);
+        if (!e) continue;
         const near = [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4], [0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]];
         const covered = (x, y, z) => e.cols.some((c) => x >= c.lo[0] - 0.35 && x <= c.hi[0] + 0.35 && y >= c.lo[1] - 0.35 && y <= c.hi[1] + 0.35 && z >= c.lo[2] - 0.35 && z <= c.hi[2] + 0.35)
             || isle.pads.some((p) => y <= p.y + 0.35 && y >= p.y - p.depth - 0.35 && near.some(([a, b]) => onPad(p, x + a, z + b)));
@@ -154,7 +161,7 @@ export function check(path = file) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     let bad = 0;
-    for (const r of check()) {
+    for (const r of await check()) {
         const tag = r.patches.length ? 'UNCOVERED' : r.blocked.length ? 'IN THE WAY' : 'ok';
         console.log(`${r.id}: ${r.cols.length} colliders, ${tag}${r.patches.length ? ` (${r.patches.length} patch${r.patches.length > 1 ? 'es' : ''})` : ''}`);
         if (verbose) for (const c of r.cols) console.log(`    ${c.name}: u ${c.lo[0].toFixed(1)}..${c.hi[0].toFixed(1)}, y ${c.lo[1].toFixed(1)}..${c.hi[1].toFixed(1)}, v ${c.lo[2].toFixed(1)}..${c.hi[2].toFixed(1)}`);

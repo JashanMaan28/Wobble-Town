@@ -225,7 +225,7 @@ export function readTradeMsg(d: unknown): TradeMsg | null {
     const m = d as Record<string, unknown>, str = (v: unknown): string => typeof v === 'string' ? v.slice(0, 400) : '';
     switch (m.t) {
         case 'req': case 'yes': case 'no': case 'end': case 'abort': return { t: m.t };
-        case 'off': return Array.isArray(m.o) ? { t: 'off', o: m.o.slice(0, MAX_OFFER).filter((c): c is string => typeof c === 'string' && c.length <= 24) } : null;
+        case 'off': return Array.isArray(m.o) ? { t: 'off', o: m.o.slice(0, MAX_OFFER).filter((c): c is string => typeof c === 'string' && c.length <= 40) } : null;
         case 'rdy': return { t: 'rdy', on: m.on === true, sig: str(m.sig) };
         case 'go': case 'done': return { t: m.t, sig: str(m.sig) };
         default: return null;

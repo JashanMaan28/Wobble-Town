@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     EGGS, FUSE, LUCK, PETS, PREMIUM_PETS, premiumPets, RARITY, RARITY_ORDER, SECRET, SECRETS, SHINY_BONUS, SHINY_CHANCE, TOP_VARIANT, VARIANTS, asVariant, bestPets, chances, eggPets, fusable, instBubble, instCoins, maxPets, multText,
+    MAX_LEVEL, addXp, enchantCoinMult, enchantCost, enchantName, levelMult, readEnchant, rollEnchant, xpToNext,
     oneIn, pct, petCode, petMult, petPuff, readCode, rollPet, rollVariant, variantName, variantOdds, type PetInst,
 } from './pets';
 
@@ -72,8 +73,12 @@ describe('wobble gum pets', () => {
         expect(fusable(inv('pup', 'pup', 'pup', 'pup', 'pup*', 'cat'))).toEqual([]);
         expect(fusable(inv('pup', 'pup', 'pup', 'pup', 'pup', 'cat'))).toEqual([{ k: 'pup', s: 0 }]);
         expect(fusable(inv('pup*', 'pup*', 'pup*', 'pup*', 'pup*', 'cat**', 'cat**', 'cat**', 'cat**', 'cat**'))).toEqual([{ k: 'cat', s: 2 }, { k: 'pup', s: 1 }]);
-        // cosmic is the top: five of those fuse into nothing
-        expect(fusable(inv('pup***', 'pup***', 'pup***', 'pup***', 'pup***'))).toEqual([]);
+        // past cosmic there are three more that only fusing makes, and divine is the top: five of those fuse into nothing
+        expect(fusable(inv('pup***', 'pup***', 'pup***', 'pup***', 'pup***'))).toEqual([{ k: 'pup', s: 3 }]);
+        expect(fusable(inv('pup*****', 'pup*****', 'pup*****', 'pup*****', 'pup*****'))).toEqual([{ k: 'pup', s: 5 }]);
+        expect(fusable(inv('pup******', 'pup******', 'pup******', 'pup******', 'pup******'))).toEqual([]);
+        // levels and enchants don't stop a fuse
+        expect(fusable(inv('pup@4', 'pup~c1', 'pup@99~g5', 'pup', 'pup'))).toEqual([{ k: 'pup', s: 0 }]);
         // pets on the trading table are not to hand
         expect(fusable(inv('pup', 'pup', 'pup', 'pup', 'pup'), [3])).toEqual([]);
     });
@@ -85,11 +90,20 @@ describe('wobble gum pets', () => {
         expect(readCode('fox**')).toEqual({ k: 'fox', s: 2 });
         expect(readCode('fox***')).toEqual({ k: 'fox', s: 3 });
         expect(readCode('fox')).toEqual({ k: 'fox', s: 0 });
-        expect(readCode('fox****')).toBeNull();
+        expect(readCode('fox******')).toEqual({ k: 'fox', s: 6 });
+        expect(readCode('fox*******')).toBeNull();
+        // a level and an enchant ride along
+        expect(petCode({ k: 'fox', s: 2, lv: 37, e: 'b3' })).toBe('fox**@37~b3');
+        expect(petCode({ k: 'fox', s: 0, lv: 0 })).toBe('fox');
+        expect(readCode('fox**@37~b3')).toEqual({ k: 'fox', s: 2, lv: 37, e: 'b3' });
+        expect(readCode('fox@100')).toEqual({ k: 'fox', s: 0, lv: 100 });
+        expect(readCode('fox@101')).toBeNull();
+        expect(readCode('fox~q3')).toBeNull();
+        expect(readCode('fox~c6')).toBeNull();
         expect(readCode('*fox')).toBeNull();
         expect(readCode('nope')).toBeNull();
         expect(readCode(5)).toBeNull();
-        for (const p of PETS) for (const s of [0, 1, 2, 3] as const) expect(readCode(petCode({ k: p.id, s }))).toEqual({ k: p.id, s });
+        for (const p of PETS) for (const s of [0, 1, 2, 3, 4, 5, 6] as const) expect(readCode(petCode({ k: p.id, s }))).toEqual({ k: p.id, s });
     });
 
     it('variants: each step far rarer and much stronger than the last', () => {
@@ -104,7 +118,9 @@ describe('wobble gum pets', () => {
         expect(variantOdds(3)).toBe('1 in 100,000');
         expect(variantName(0, 'Gum Pup')).toBe('Gum Pup');
         expect(variantName(3, 'Gum Pup')).toBe('Cosmic Gum Pup');
-        expect([asVariant(2), asVariant(4), asVariant('3'), asVariant(undefined), asVariant(-1)]).toEqual([2, 0, 0, 0, 0]);
+        expect([asVariant(2), asVariant(4), asVariant(6), asVariant(7), asVariant('3'), asVariant(undefined), asVariant(-1)]).toEqual([2, 4, 6, 0, 0, 0, 0]);
+        expect(variantOdds(4)).toBe('fuse only');
+        expect(VARIANTS[TOP_VARIANT]!.name).toBe('Divine');
     });
 
     it('rolls variants where the chances say, the rarest first', () => {
@@ -135,7 +151,7 @@ describe('wobble gum pets', () => {
     it('storage grows by ten a time, to a limit', () => {
         expect(maxPets(0)).toBe(30);
         expect(maxPets(2)).toBe(50);
-        expect(maxPets(99)).toBe(130);
+        expect(maxPets(99)).toBe(180);
     });
 
     describe('premium eggs', () => {
@@ -150,14 +166,51 @@ describe('wobble gum pets', () => {
                 expect(p, `world ${w} ${r}`).toBeLessThan(n * 1.5);
             }
         });
-        it('their secrets are the best pets in the game: World 2\'s first, then World 1\'s', () => {
-            const [w1, w2] = [premiumPets('cyber1').at(-1)!, premiumPets('cyber2').at(-1)!];
-            for (const p of PETS) if (p !== w2) expect(w2.coins, p.id).toBeGreaterThan(p.coins);
-            for (const p of PETS) if (p !== w1 && p !== w2) expect(w1.coins, p.id).toBeGreaterThan(p.coins);
+        it('their secrets are the best pets of Worlds 1 and 2: World 2\'s first, then World 1\'s', () => {
+            const [w1, w2] = [premiumPets('cyber1').at(-1)!, premiumPets('cyber2').at(-1)!], old = PETS.filter((p) => p.world < 3);
+            for (const p of old) if (p !== w2) expect(w2.coins, p.id).toBeGreaterThan(p.coins);
+            for (const p of old) if (p !== w1 && p !== w2) expect(w1.coins, p.id).toBeGreaterThan(p.coins);
             for (const p of [w1, w2]) expect(p.bubble).toBeLessThan(p.coins);
         });
         it('the shared tables agree with these', () => {
-            expect(VARIANTS.slice(1).map((v) => v.p)).toEqual([1 / 100, 1 / 2500, 1 / 100000]);
+            expect(VARIANTS.slice(1).filter((v) => v.p).map((v) => v.p)).toEqual([1 / 100, 1 / 2500, 1 / 100000]);
+        });
+    });
+
+    describe('levels and enchants', () => {
+        it('pets level from 0 to 100, each level a little more to learn, about 120 thousand puffs in all', () => {
+            let all = 0;
+            for (let lv = 0; lv < MAX_LEVEL; lv++) { expect(xpToNext(lv + 1)).toBeGreaterThan(xpToNext(lv)); all += xpToNext(lv); }
+            expect(all).toBeGreaterThan(90000); expect(all).toBeLessThan(160000);
+            expect(levelMult(0)).toBe(1); expect(levelMult(MAX_LEVEL)).toBeCloseTo(3, 5);
+        });
+        it('xp goes into levels, and stops at the top', () => {
+            const p: PetInst = { id: 1, k: 'pup', s: 0 };
+            expect(addXp(p, xpToNext(0) - 1)).toBe(0); expect(p.lv ?? 0).toBe(0);
+            expect(addXp(p, 1)).toBe(1); expect(p.lv).toBe(1); expect(p.xp ?? 0).toBe(0);
+            addXp(p, 1e9);
+            expect(p.lv).toBe(MAX_LEVEL); expect(p.xp ?? 0).toBe(0);
+            expect(addXp(p, 50)).toBe(0);
+        });
+        it('a level and an enchant make a pet stronger, by what they say', () => {
+            const plain = inv('fox')[0]!, lv50: PetInst = { ...plain, lv: 50 }, ench: PetInst = { ...plain, e: 'c3' };
+            expect(instCoins(lv50)).toBeCloseTo(instCoins(plain) * levelMult(50), 5);
+            expect(instCoins(ench)).toBeCloseTo(instCoins(plain) * enchantCoinMult(3), 5);
+            expect(instBubble(ench)).toBeCloseTo(instBubble(plain), 5);
+            expect(enchantName('b2')).toBe('Big Lungs II'); expect(enchantName(undefined)).toBe('');
+            expect(readEnchant('x5')).toEqual({ kind: 'x', tier: 5 });
+            expect(readEnchant('x6')).toBeNull(); expect(readEnchant('c0')).toBeNull(); expect(readEnchant(3)).toBeNull();
+        });
+        it('enchant rolls land on every kind and tier, the top tiers rarely, and cost more for later worlds', () => {
+            const tiers = [0, 0, 0, 0, 0, 0], kinds = new Set<string>();
+            let s = 3;
+            const r = (): number => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+            for (let i = 0; i < 100000; i++) { const e = readEnchant(rollEnchant(r(), r()))!; tiers[e.tier]!++; kinds.add(e.kind); }
+            expect(kinds.size).toBe(4);
+            for (let t = 2; t <= 5; t++) expect(tiers[t]!).toBeLessThan(tiers[t - 1]!);
+            expect(tiers[5]! / 100000).toBeLessThan(0.05); expect(tiers[5]!).toBeGreaterThan(0);
+            expect(enchantCost('pup')).toBeLessThan(enchantCost(PETS.find((p) => p.world === 2)!.id));
+            expect(enchantCost(PETS.find((p) => p.world === 2)!.id)).toBeLessThan(enchantCost(PETS.find((p) => p.world === 3)!.id));
         });
     });
 });

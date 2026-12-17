@@ -1,0 +1,33 @@
+# Fizz Beetle (Fizz egg, common): a round cyan beetle whose shell is a big blue crimped bottle cap with a white ring
+# and star on top, six stubby dark-blue legs, and two antennae tipped with fizzy soda bubbles.
+# Z up, front faces -Y. Origin at the middle of the body, feet at Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+def smile(y=0, z=0, w=0.08) = torus(w,0.022,segs=14,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,y,z)
+def blush(x=0, y=0, z=0, r=0.08) = sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(x,y,z) | add(sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(-x,y,z))
+# the cap, made level at the origin then tipped back a little onto the beetle's back
+def onback(m) = m | rot(-10,0,0) | move(0,0.16,-0.22)
+_flute = sphere(0.08,segs=6,rings=4) | scale(1,0.85,2.2) | rot(0,-14,0)
+_star = extrude2d([((0.17+0.1*cos(k*pi))*cos((90+36*k)*pi/180), (0.17+0.1*cos(k*pi))*sin((90+36*k)*pi/180)) for k in range(10)], 0, 0.04)
+_leg = tube([(0,0,0),(0.16,0,-0.12),(0.2,0,-0.36)], r=0.075) | add(sphere(0.09,segs=8,rings=5) | scale(1,1.2,0.55) | move(0.21,-0.02,-0.38))
+
+fizzbug__body = sphere(0.68,segs=24,rings=12) | scale(1,1.08,0.6) | move(0,0.12,-0.52)
+  | add(sphere(0.4,segs=22,rings=12) | scale(1.08,0.95,0.92) | move(0,-0.62,-0.4))
+  | add(tube([(0.13,-0.8,-0.08),(0.2,-0.95,0.2),(0.3,-0.98,0.38)], r=0.035)) | add(tube([(-0.13,-0.8,-0.08),(-0.2,-0.95,0.2),(-0.3,-0.98,0.38)], r=0.035))
+  | decimate(0.7) | smooth(45) | vcolor(low=(0.75,0.8,0.85), high=(1,1,1), axis=z) | mat("fizzbugcyan", color=(0.45,0.94,1), roughness=0.35)
+fizzbug__cap = onback(revolve([(0.0,0.2),(0.74,0.2),(0.8,0.12),(0.86,-0.2),(0.8,-0.24),(0.72,0.05),(0.0,0.05)], segs=42)
+  | add(sphere(0.74,segs=36,rings=10) | scale(1,1,0.1) | move(0,0,0.2))
+  | add([_flute | move(0.83,0,-0.04) | rot(0,0,k*360/21) for k in range(21)]))
+  | mat("capblue", color=(0.11,0.49,0.84), metallic=0.5, roughness=0.3)
+fizzbug__logo = onback(torus(0.5,0.035,segs=36,rings=5) | scale(1,1,0.6) | move(0,0,0.27) | add(_star | move(0,0,0.25)))
+  | mat("capwhite", color=(1,1,1), roughness=0.3)
+fizzbug__legs = _leg | move(0.5,-0.2,-0.6) | add(_leg | rot(0,0,25) | move(0.48,0.25,-0.6)) | add(_leg | rot(0,0,-30) | move(0.38,-0.5,-0.62))
+  | add(_leg | rot(0,0,180) | move(-0.5,-0.2,-0.6)) | add(_leg | rot(0,0,155) | move(-0.48,0.25,-0.6)) | add(_leg | rot(0,0,210) | move(-0.38,-0.5,-0.62))
+  | smooth(40) | mat("fizzbugleg", color=(0.07,0.3,0.6), roughness=0.4)
+fizzbug__bubbles = sphere(0.1,segs=12,rings=6) | move(0.3,-0.98,0.42) | add(sphere(0.1,segs=12,rings=6) | move(-0.3,-0.98,0.42))
+  | add(sphere(0.06,segs=10,rings=5) | move(0.42,-0.9,0.62)) | add(sphere(0.045,segs=8,rings=5) | move(-0.38,-0.85,0.66)) | add(sphere(0.035,segs=8,rings=5) | move(0.32,-0.8,0.8))
+  | mat("fizzbubble", color=(0.85,0.98,1), roughness=0.05)
+fizzbug__eyes = eyes(0.17,-0.97,-0.3,0.095) | add(smile(-0.99,-0.5,0.06)) | mat("eyeblack", color=(0.05,0.03,0.04), roughness=0.15)
+fizzbug__shine = shines(0.17,-0.97,-0.3,0.095) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+fizzbug__blush = blush(0.3,-0.9,-0.47,0.07) | mat("blush", color=(1,0.5,0.6), roughness=0.6)

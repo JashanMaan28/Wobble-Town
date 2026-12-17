@@ -127,7 +127,7 @@
 .gum-reveal__name { margin: 0; font: 400 38px/1.05 var(--wk-font-d); -webkit-text-stroke: 8px var(--wk-ink); paint-order: stroke fill; }
 .gum-reveal__sub { margin: 0; font-size: var(--wk-fs-lg); font-weight: 600; color: var(--wk-sun-l); -webkit-text-stroke: 4px var(--wk-ink); paint-order: stroke fill; }
 .gum-hatch.is-r4 .gum-reveal__name, .gum-hatch.is-r5 .gum-reveal__name, .gum-hatch.is-r6 .gum-reveal__name, .gum-hatch.is-shiny .gum-reveal__name { animation: wk-pulse 0.8s ease-in-out infinite; color: var(--wk-sun-l); }
-.gum-hatch.is-r6 .gum-rar--big:not(.gum-rar--v2):not(.gum-rar--v3), .gum-hatch.is-shiny .gum-rar--big { background: linear-gradient(90deg, #ffd43b, #ff5fd2, #5c9dff); }
+.gum-hatch.is-r6 .gum-rar--big:not(.gum-rar--v2):not(.gum-rar--v3):not(.gum-rar--v4):not(.gum-rar--v5):not(.gum-rar--v6), .gum-hatch.is-shiny .gum-rar--big { background: linear-gradient(90deg, #ffd43b, #ff5fd2, #5c9dff); }
 .gum-hatch.is-rainbow .gum-reveal__name { animation: wk-pulse 0.8s ease-in-out infinite, gum-hue 2.5s linear infinite; color: #ff8fd0; }
 .gum-hatch.is-cosmic .gum-reveal__name { animation: wk-pulse 1.1s ease-in-out infinite; color: #d0bfff; text-shadow: 0 0 18px #8a5cff; }
 .gum-hatch.is-r6::before { background: radial-gradient(circle at 50% 50%, transparent 20%, #ffd43b 70%, #ff5fd2 110%); }
@@ -262,3 +262,55 @@
 }
 /* at a premium stand */
 .gum-prembtn { color: #e7f5ff; background: linear-gradient(180deg, color-mix(in srgb, var(--egg) 70%, #0b1f3a), #0b1f3a); box-shadow: 0 4px 0 var(--wk-ink), 0 0 12px 2px var(--egg2); }
+
+/* ---------- World 3, gems, pet levels and enchants ---------- */
+/* gems sit beside the coins, a little smaller: what's just come in floats out past both (gems a little lower) */
+.gum-wallet { position: relative; display: flex; align-items: center; gap: 6px; }
+.gum-wallet .gum-coins, .gum-wallet .gum-gems { position: static; }
+.gum-gems { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px 6px 8px; border-radius: var(--wk-r-pill); font-size: var(--wk-fs-lg); }
+/* the same violet-pink as the gems lying about */
+.gum-gems .wk-ico, .gum-gemn .wk-ico, .gum-shop__gems .wk-ico { fill: #e599f7; filter: drop-shadow(0 0 4px rgba(190, 75, 219, 0.7)); }
+.gum-gems .wk-num { font-size: 20px; line-height: 1; }
+.gum-gain--gem { top: 30px; color: #f3c4fb; font-size: 20px; }
+.gum-gemn { display: inline-flex; align-items: center; gap: 3px; color: #862e9c; }
+.gum-shop__gems { margin-left: 0; color: #862e9c; }
+
+.gum-zone.is-w3 { background: linear-gradient(180deg, #7a4a00, #3b1d00 70%, #1d2350); }
+.gum-whead.is-w3 { background: linear-gradient(90deg, #fff3bf, #ffe8cc); }
+
+/* a pet's level, its bar, and its enchant */
+.gum-pet__lv { position: absolute; top: 3px; left: 4px; display: inline-flex; flex-direction: column; align-items: stretch; gap: 1px; padding: 1px 5px 2px; border-radius: 6px; background: var(--wk-ink); color: #fff; font: 700 10px/1.2 var(--wk-font); letter-spacing: 0.3px; }
+.gum-pet__lv i { display: block; height: 3px; border-radius: 2px; background: linear-gradient(90deg, #8ce99a calc(var(--v) * 100%), rgba(255, 255, 255, 0.25) 0); }
+.gum-pet__lv.is-max { background: linear-gradient(90deg, #f59f00, #ffd43b); color: var(--wk-ink); }
+.gum-ench { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px 2px; border-radius: var(--wk-r-pill); font: 700 10.5px/1.3 var(--wk-font); color: var(--wk-ink); background: color-mix(in srgb, var(--ench) 55%, white); border: 2px solid var(--wk-ink); white-space: nowrap; }
+.gum-pet.is-small .gum-ench { font-size: 9px; padding: 0 5px 1px; }
+.gum-enchants { flex-direction: column; align-items: flex-start; }
+.gum-enchants .gum-ench { font-size: 11.5px; }
+.gum-ench-tiers { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; font-size: var(--wk-fs-xs); font-weight: 700; color: var(--wk-ink-2); }
+.gum-ench-note { font-size: var(--wk-fs-xs); color: var(--wk-ink-2); }
+
+/* the variants only fusing makes: void (black, with a magenta pulse), celestial (pale ice, ringed in light), divine (gold) */
+.gum-rar--v4 { background: radial-gradient(circle at 25% 40%, #ff8cc6 0 1px, transparent 1.5px), radial-gradient(circle at 72% 60%, #be4bdb 0 1px, transparent 1.5px), linear-gradient(90deg, #0d0008, #5c0b33 55%, #0d0008); box-shadow: 0 0 8px #c2255c; }
+.gum-rar--v5 { color: #0b3a52; background: linear-gradient(90deg, #e3fafc, #a5d8ff 45%, #e7f5ff 70%, #99e9f2); box-shadow: 0 0 8px #4dd4ff; }
+.gum-rar--v6 { color: var(--wk-ink); background: linear-gradient(90deg, #f59f00, #ffe066, #fff9db, #ffd43b, #f59f00) 0 0 / 200% 100%; animation: gum-slide 2.5s linear infinite; box-shadow: 0 0 10px #ffc300; }
+.gum-pet.is-void { color: #fff; background: radial-gradient(circle at 20% 25%, #ff8cc6 0 1px, transparent 1.6px), radial-gradient(circle at 78% 70%, #be4bdb 0 1px, transparent 1.6px), radial-gradient(circle at 50% 120%, #862e9c, transparent 60%), linear-gradient(160deg, #1a0010, #0d0008 60%, #3d0a26); border-color: #0d0008; box-shadow: 0 4px 0 var(--wk-ink), 0 0 14px #c2255c; }
+.gum-pet.is-void .gum-pet__bonus { color: #ffa8d2; }
+.gum-pet.is-celestial { background: radial-gradient(circle at 20% 22%, #fff 0 1px, transparent 1.6px), radial-gradient(circle at 82% 34%, #fff 0 1.2px, transparent 1.8px), linear-gradient(160deg, #ffffff, #e3fafc 50%, #a5d8ff); border-color: #1c7ed6; box-shadow: 0 4px 0 var(--wk-ink), 0 0 14px #4dd4ff; }
+.gum-pet.is-divine { background: linear-gradient(135deg, #fff9db, #ffe066 40%, #ffd43b 60%, #fff3bf) 0 0 / 200% 200%; animation: gum-slide 5s linear infinite; border-color: #b8860b; box-shadow: 0 4px 0 var(--wk-ink), 0 0 16px #ffc300; }
+.gum-face.is-void { filter: drop-shadow(0 0 6px #c2255c) drop-shadow(0 0 2px #ff8cc6); }
+.gum-face.is-celestial { filter: drop-shadow(0 0 6px #4dd4ff) drop-shadow(0 0 2px #fff) brightness(1.05); }
+.gum-face.is-divine { filter: drop-shadow(0 0 7px #ffc300) drop-shadow(0 0 2px #fff9db); }
+.gum-fusebtn--v4 { color: #fff; background: linear-gradient(90deg, #0d0008, #5c0b33, #0d0008); box-shadow: 0 3px 0 var(--wk-ink), 0 0 10px #c2255c; }
+.gum-fusebtn--v5 { color: #0b3a52; background: linear-gradient(90deg, #e3fafc, #a5d8ff, #e3fafc); box-shadow: 0 3px 0 var(--wk-ink), 0 0 10px #4dd4ff; }
+.gum-fusebtn--v6 { color: var(--wk-ink); background: linear-gradient(90deg, #f59f00, #ffe066, #f59f00) 0 0 / 200% 100%; animation: gum-slide 2.5s linear infinite; box-shadow: 0 3px 0 var(--wk-ink), 0 0 12px #ffc300; }
+.gum-hatch.is-void .gum-reveal__name { animation: wk-pulse 1.4s ease-in-out infinite; color: #ff8cc6; text-shadow: 0 0 18px #c2255c; }
+.gum-hatch.is-celestial .gum-reveal__name { animation: wk-pulse 1s ease-in-out infinite; color: #e3fafc; text-shadow: 0 0 18px #4dd4ff; }
+.gum-hatch.is-divine .gum-reveal__name { animation: wk-pulse 0.9s ease-in-out infinite; color: #ffe066; text-shadow: 0 0 22px #ffc300; }
+.gum-hatch.is-void::before { background: radial-gradient(circle at 50% 50%, transparent 15%, #5c0b33 65%, #0d0008 110%); }
+.gum-hatch.is-celestial::before { background: radial-gradient(circle at 50% 50%, transparent 20%, #4dd4ff 70%, #e3fafc 110%); }
+.gum-hatch.is-divine::before { background: radial-gradient(circle at 50% 50%, transparent 20%, #ffd43b 65%, #fff9db 110%); }
+@media (prefers-reduced-motion: reduce) { .gum-rar--v6, .gum-pet.is-divine, .gum-fusebtn--v6 { animation: none !important; } }
+@media (max-width: 720px), (max-height: 480px) {
+    .gum-gems { padding: 4px 10px 5px 6px; }
+    .gum-gems .wk-num { font-size: 16px; }
+}

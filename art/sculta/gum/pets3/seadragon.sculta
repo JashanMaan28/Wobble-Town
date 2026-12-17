@@ -1,0 +1,47 @@
+# Taffy Sea Dragon (Taffy egg, legendary): a hot-pink sea dragon standing up like a seahorse, its tail curled into a
+# spiral underneath, a cream striped belly, a scalloped glowing cyan fin down its back, glowing cyan fan fins at its
+# cheeks and sides, a rounded snout and a glowing twisted pearl horn.
+# Z up, front faces -Y. Origin at the middle of the body, the tail's curl at Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+def smile(y=0, z=0, w=0.08) = torus(w,0.022,segs=14,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,y,z)
+def blush(x=0, y=0, z=0, r=0.08) = sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(x,y,z) | add(sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(-x,y,z))
+_c = [(0.2*cos(i*pi/6),0.2*sin(i*pi/6)) for i in range(12)]
+# the tail: a shrinking spiral in the back plane, centre (y 0.38, z -0.55), drifting a little to +x so it never cuts itself
+def ta(t) = (200+400*t)*pi/180
+def tr(t) = 0.32*(1-0.6*t)
+_tail = sweep(_c, [(0.16*i/23, 0.38+tr(i/23)*cos(ta(i/23)), -0.55+tr(i/23)*sin(ta(i/23))) for i in range(24)], scale_end=0.32)
+# a flat shape drawn in (y, z) and given a little thickness across x
+def yz(pts, t=0.03) = extrude2d(pts, -t, t) | rot(90,0,0) | rot(0,0,90)
+_dorsal = yz([(0.12,0.9),(0.34,1.06),(0.3,0.82),(0.52,0.74),(0.42,0.52),(0.64,0.4),(0.52,0.2),(0.72,0.04),(0.56,-0.1),(0.7,-0.3),(0.5,-0.36),(0.54,-0.56),(0.34,-0.5),(0.4,-0.25),(0.38,0.05),(0.3,0.35),(0.2,0.6)])
+_fan = yz([(0,0),(0.34,0.06),(0.25,0.14),(0.38,0.26),(0.22,0.28),(0.28,0.42),(0.12,0.32),(0.06,0.4)], 0.025)
+# a pair of glowing spots on the sides of the tail at t
+def ts(t, r=0.05) = sphere(r,segs=8,rings=5) | scale(0.5,1,1) | move(0.16*t+0.19*(1-0.68*t), 0.38+tr(t)*cos(ta(t)), -0.55+tr(t)*sin(ta(t))) | add(sphere(r,segs=8,rings=5) | scale(0.5,1,1) | move(0.16*t-0.19*(1-0.68*t), 0.38+tr(t)*cos(ta(t)), -0.55+tr(t)*sin(ta(t))))
+_plate = sphere(0.2,segs=14,rings=6) | scale(1.35,0.45,0.42)
+
+seadragon__body = sphere(0.45,segs=24,rings=12) | scale(1,0.9,1.15) | move(0,-0.05,-0.15)
+  | add(sphere(0.33,segs=20,rings=10) | move(0,-0.02,0.35))
+  | add(sphere(0.36,segs=24,rings=12) | scale(1,1,0.92) | move(0,-0.1,0.74))
+  | add(sphere(0.2,segs=16,rings=8) | scale(0.95,1.35,0.78) | move(0,-0.44,0.62))
+  | add(_tail)
+  | add(tube([(0.3,-0.25,0.08),(0.34,-0.42,-0.06)], r=0.06)) | add(tube([(-0.3,-0.25,0.08),(-0.34,-0.42,-0.06)], r=0.06))
+  | add(sphere(0.075,segs=8,rings=5) | move(0.34,-0.44,-0.08)) | add(sphere(0.075,segs=8,rings=5) | move(-0.34,-0.44,-0.08))
+  | decimate(0.6) | smooth(45) | vcolor(low=(0.8,0.72,0.85), high=(1,1,1), axis=z) | mat("seadragonpink", color=(1,0.42,0.84), roughness=0.35)
+seadragon__belly = _plate | move(0,-0.33,0.14) | add(_plate | scale(1.08,1,1) | move(0,-0.4,-0.05)) | add(_plate | scale(1.08,1,1) | move(0,-0.41,-0.25)) | add(_plate | scale(0.95,1,1) | move(0,-0.35,-0.44)) | add(_plate | scale(0.75,1,1) | move(0,-0.24,-0.6))
+  | smooth(40) | mat("seadragoncream", color=(1,0.8,0.93), roughness=0.4)
+seadragon__fins = _dorsal
+  | add(_fan | rot(0,0,-28) | move(0.3,-0.05,0.78)) | add(_fan | rot(0,0,28) | move(-0.3,-0.05,0.78))
+  | add(_fan | scale(1,0.8,0.8) | rot(0,0,-35) | move(0.38,0.05,-0.12)) | add(_fan | scale(1,0.8,0.8) | rot(0,0,35) | move(-0.38,0.05,-0.12))
+  | add(_fan | scale(1,0.7,0.7) | rot(0,0,180) | rot(0,0,-20) | move(0.14,0.68,-0.42))
+  | add(ts(0.05,0.06)) | add(ts(0.17,0.06)) | add(ts(0.29,0.055)) | add(ts(0.41,0.05)) | add(ts(0.53,0.045))
+  | mat("seadragonfin", color=(0.45,0.94,1), emissive=(0.18,0.75,0.85), roughness=0.25)
+seadragon__horn = cone(0.1,0.0,0.46,segs=12) | align_z0(0)
+  | add([torus(0.085-0.017*k,0.024,segs=12,rings=4) | rot(12,0,0) | move(0,0,0.06+0.08*k) for k in range(4)])
+  | rot(-18,0,0) | move(0,-0.18,1.0)
+  | mat("pearlglow", color=(1,0.92,0.75), emissive=(0.95,0.75,0.5), roughness=0.2)
+seadragon__eyes = eyes(0.18,-0.38,0.84,0.1) | add(smile(-0.68,0.56,0.07))
+  | add(sphere(0.025,segs=6,rings=4) | move(0.07,-0.66,0.73)) | add(sphere(0.025,segs=6,rings=4) | move(-0.07,-0.66,0.73))
+  | mat("eyeblack", color=(0.05,0.03,0.06), roughness=0.15)
+seadragon__shine = shines(0.18,-0.38,0.84,0.1) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+seadragon__blush = blush(0.27,-0.38,0.62,0.07) | mat("blush", color=(1,0.3,0.6), roughness=0.6)

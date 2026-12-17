@@ -17,20 +17,9 @@ export interface ChangeEntry {
 
 export const CHANGELOG: readonly ChangeEntry[] = [
     {
-        date: '2026-12-17', title: 'Fixes for the Big Update',
+        date: '2026-12-17', title: 'The Big Update: the Wobble Pass, Wobble Gum World 3, supporters and Gold Chips', big: true,
         items: [
-            "Jobs now pay! Finished shifts weren't giving Gold Chips or Wobble Pass XP to anyone with a capital letter in their username. That's fixed, and every shift you already worked has been paid to you",
-            'A glowing arrow at your feet now points the way to your next job stop',
-            'Your Gold Chips now show next to your Wobux everywhere in town, with their own golden chip',
-            'Wobux rain now falls all over town, not just around you: follow the beams of light to grab them',
-            'Wobble Wilds and Wobble Defense are open to everyone, not just supporters',
-            'The showdown leaderboards now run in 3-day seasons instead of a week, so prizes come round faster. Last week\'s leaders have been paid',
-        ],
-    },
-    {
-        date: '2026-12-17', title: 'The Big Update: the Wobble Pass, supporters and Gold Chips', big: true,
-        items: [
-            "Our biggest update yet: a battle pass, jobs around town, a new casino currency, supporter ranks, weekly prizes, custom keybinds, town events and Wobux rain",
+            "Our biggest update yet: a battle pass, a third world in Wobble Gum, jobs around town, a new casino currency, supporter ranks, weekly prizes, custom keybinds, town events and Wobux rain",
         ],
         parts: [
             {
@@ -40,6 +29,22 @@ export const CHANGELOG: readonly ChangeEntry[] = [
                     'Free items at levels 10, 20, 30, 40 and 50, ending with Butterfly Wings',
                     'The supporter track pays much bigger Wobux rewards and 10 exclusive items, from the Fox Mask to the Gilded Cowl',
                     'Season 1, Wobble Rush, runs four weeks. Claim rewards one by one, or all at once',
+                ],
+            },
+            {
+                head: 'Wobble Gum: World 3', items: [
+                    'Fifteen new islands, from Taffy Shores up to The Bubble Throne, with new flavors, gum and five new eggs',
+                    'Two new ways up: drifting stepping stones and platforms that orbit in rings',
+                    'A portal on The Gum Core opens at rebirth 12. World 3 is the long one: it takes days of play to reach its top',
+                    'Prices in Worlds 1 and 2 were rebalanced for the new boosts below',
+                ],
+            },
+            {
+                head: 'Wobble Gum: gems, enchants and pet levels', items: [
+                    'Gems lie about on every island (and now and then a big one). Pick them up and spend them on enchants',
+                    'An enchant is a random roll for a pet: Golden Touch (coins), Big Lungs (bubble), Gem Sense (more gems) or Fast Learner (more XP), tiers I to V',
+                    'Every puff gives the pets walking with you XP. They level from 0 to 100, and a level 100 pet is worth three times as much',
+                    'Past cosmic come void, celestial and divine. They only come from fusing: five of a kind fuse up a step, keeping the best level and enchant',
                 ],
             },
             {
@@ -81,8 +86,20 @@ export const CHANGELOG: readonly ChangeEntry[] = [
                     'Custom keybinds: rebind any key or mouse button in Settings → Keys (right click can become K). Every hint shows your keys',
                     "Daily challenges no longer ask for wins in games without winners, or for games that aren't around",
                     'Hidden games are gone from the leaderboards',
+                    'Your Wobux are now the bold, coloured pill in the corner, with Gold Chips smaller beside them',
                 ],
             },
+        ],
+    },
+    {
+        date: '2026-12-17', title: 'Fixes for the Big Update',
+        items: [
+            "Jobs now pay! Finished shifts weren't giving Gold Chips or Wobble Pass XP to anyone with a capital letter in their username. That's fixed, and every shift you already worked has been paid to you",
+            'A glowing arrow at your feet now points the way to your next job stop',
+            'Your Gold Chips now show next to your Wobux everywhere in town, with their own golden chip',
+            'Wobux rain now falls all over town, not just around you: follow the beams of light to grab them',
+            'Wobble Wilds and Wobble Defense are open to everyone, not just supporters',
+            'The showdown leaderboards now run in 3-day seasons instead of a week, so prizes come round faster. Last week\'s leaders have been paid',
         ],
     },
     {

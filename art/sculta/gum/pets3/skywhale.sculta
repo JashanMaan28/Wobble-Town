@@ -1,0 +1,55 @@
+# Lantern Sky Whale (Lantern egg, mythic): a big chubby orange whale floating through the night sky, with a violet belly
+# lined with glowing violet grooves, flowing flippers and a big tail fluke tipped in violet, glowing golden spots down its
+# sides and a little red festival saddle on its back carrying two bamboo poles strung with five glowing paper lanterns.
+# Z up, front faces -Y. Origin at the middle of the body, the flippers reach down to Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+def smile(y=0, z=0, w=0.08) = torus(w,0.022,segs=14,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,y,z)
+def blush(x=0, y=0, z=0, r=0.08) = sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(x,y,z) | add(sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(-x,y,z))
+# body: centre (0,-0.1,-0.15), radii (0.7,1.015,0.63)
+def bs(s=1) = sphere(0.7,segs=28,rings=16) | scale(1.0*s,1.45*s,0.9*s) | move(0,-0.1,-0.15)
+# a point on the body's surface at angle a round the Y axis (0 = +X side, 90 = top), at fraction t along it
+def sx(a, t) = 0.7*sqrt(max(0,1-t*t))*cos(a*pi/180)
+def sz(a, t) = -0.15+0.63*sqrt(max(0,1-t*t))*sin(a*pi/180)
+def sy(t) = -0.1+1.015*t
+_c = [(0.36*cos(i*pi/8),0.36*sin(i*pi/8)) for i in range(16)]
+_fluke = sphere(0.42,segs=16,rings=8) | scale(1,0.5,0.09) | move(0.36,0,0) | rot(0,0,-22) | rot(0,-12,0)
+_flip = sphere(0.42,segs=16,rings=8) | scale(1,0.48,0.13) | move(0.32,0,0) | rot(0,0,-30) | rot(-10,0,0) | rot(0,42,0) | move(0.54,-0.42,-0.55)
+skywhale__body = bs()
+  | add(sweep(_c, [(0,0.55,-0.12),(0,0.85,-0.05),(0,1.15,0.1),(0,1.38,0.3),(0,1.48,0.4)], scale_end=0.32))
+  | add(_fluke | move(0,1.45,0.42)) | add(_fluke | mirror(x) | move(0,1.45,0.42))
+  | add(_flip) | add(_flip | mirror(x))
+  | decimate(0.65) | smooth(45) | vcolor(low=(0.85,0.75,0.78), high=(1,1,1), axis=z) | mat("whaleorange", color=(1,0.66,0.3), roughness=0.45)
+skywhale__belly = bs(1.02) | intersect(box(2,3,1,z0=-1.2) | move(0,0,-0.67+0.5)) | intersect(box(2,1.9,2) | move(0,-0.3,0))
+  | add(_fluke | scale(1.02,1.04,1.3) | intersect(box(1,0.6,1) | move(0.45,0.25,0)) | move(0,1.45,0.42)) | add(_fluke | mirror(x) | scale(1.02,1.04,1.3) | intersect(box(1,0.6,1) | move(-0.45,0.25,0)) | move(0,1.45,0.42))
+  | smooth(45) | mat("whaleviolet", color=(0.37,0.24,0.77), roughness=0.45)
+# the glowing grooves under the belly: the body's skin cut into thin strips
+skywhale__grooves = bs(1.035) | intersect([box(0.05,3,1.2) | move(0.12*(k-3),0,-0.85) for k in range(7)]) | intersect(box(2,1.2,1) | move(0,-0.25,-1.08))
+  | mat("whalevioletglow", color=(0.75,0.6,1), emissive=(0.55,0.35,1), roughness=0.3)
+skywhale__glow = [sphere(0.045+0.025*rand(k,3),segs=8,rings=5) | scale(0.4,1,1) | move(sx(25+40*rand(k,1),-0.55+1.1*rand(k,2))+0.01, sy(-0.55+1.1*rand(k,2)), sz(25+40*rand(k,1),-0.55+1.1*rand(k,2))) for k in range(7)]
+  | add([sphere(0.045+0.025*rand(k,4),segs=8,rings=5) | scale(0.4,1,1) | move(-sx(25+40*rand(k,5),-0.55+1.1*rand(k,6))-0.01, sy(-0.55+1.1*rand(k,6)), sz(25+40*rand(k,5),-0.55+1.1*rand(k,6))) for k in range(7)])
+  | add(sphere(0.07,segs=8,rings=5) | move(0,sy(-0.35),sz(90,-0.35)+0.01))
+  | mat("whalespots", color=(1,0.85,0.4), emissive=(1,0.75,0.25), roughness=0.3)
+# the saddle and the lantern poles
+skywhale__saddle = bs(1.04) | intersect(box(0.9,0.75,1,z0=0.2) | move(0,-0.02,0))
+  | mat("saddlered", color=(0.88,0.19,0.19), roughness=0.5)
+skywhale__trim = torus(0.35,0.03,segs=24,rings=4) | scale(1,1.15,1) | move(0,-0.02,0.34) | intersect(bs(1.08))
+  | add(cyl(0.035,0.72,segs=8) | move(0,-0.42,0.36)) | add(cyl(0.035,0.72,segs=8) | move(0,0.38,0.36))
+  | add(sphere(0.055,segs=8,rings=5) | move(0,-0.42,1.08)) | add(sphere(0.055,segs=8,rings=5) | move(0,0.38,1.08))
+  | add(tube([(0,-0.42,1.02),(0,-0.22,0.93),(0,-0.02,0.9),(0,0.18,0.93),(0,0.38,1.02)], r=0.015))
+  | mat("whalegold", color=(1,0.8,0.3), metallic=0.7, roughness=0.35)
+# lanterns: ribbed glowing paper balls with dark caps and a little tassel
+def lan(y, z, s) = sphere(0.13,segs=14,rings=8) | scale(1,1,1.12) | scale(s,s,s) | move(0,y,z)
+def ribs(y, z, s) = [torus(0.13*sqrt(1-(0.4*(k-1))*(0.4*(k-1)))+0.003,0.006,segs=16,rings=3) | move(0,0,0.146*0.4*(k-1)) for k in range(3)] | scale(s,s,s) | move(0,y,z)
+def caps(y, z, s) = cyl(0.06,0.035,segs=10) | move(0,0,0.13) | add(cyl(0.06,0.035,segs=10) | move(0,0,-0.165)) | add(cyl(0.012,0.09,segs=5) | move(0,0,-0.26)) | add(sphere(0.03,segs=6,rings=4) | scale(1,1,1.6) | move(0,0,-0.27)) | scale(s,s,s) | move(0,y,z)
+skywhale__lanterns = lan(-0.42,1.28,1.2) | add(lan(0.38,1.28,1.2)) | add(lan(-0.21,0.78,0.9)) | add(lan(0.17,0.78,0.9))
+  | smooth(40) | vcolor(low=(1,0.6,0.4), high=(1,1,0.85), axis=z) | mat("lanternorange", color=(1,0.7,0.35), emissive=(1,0.5,0.12), roughness=0.4)
+skywhale__lanterns2 = lan(-0.02,0.75,1.0)
+  | smooth(40) | vcolor(low=(1,0.6,0.6), high=(1,0.95,0.85), axis=z) | mat("lanternred", color=(1,0.4,0.35), emissive=(1,0.22,0.15), roughness=0.4)
+skywhale__ribs = ribs(-0.42,1.28,1.2) | add(ribs(0.38,1.28,1.2)) | add(ribs(-0.21,0.78,0.9)) | add(ribs(0.17,0.78,0.9)) | add(ribs(-0.02,0.75,1.0))
+  | add(caps(-0.42,1.28,1.2)) | add(caps(0.38,1.28,1.2)) | add(caps(-0.21,0.78,0.9)) | add(caps(0.17,0.78,0.9)) | add(caps(-0.02,0.75,1.0))
+  | mat("lanterncap", color=(0.55,0.12,0.1), roughness=0.5)
+skywhale__eyes = eyes(0.37,-0.92,-0.06,0.11) | add(smile(-1.09,-0.3,0.1)) | mat("eyeblack", color=(0.05,0.03,0.08), roughness=0.15)
+skywhale__shine = shines(0.37,-0.92,-0.06,0.11) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+skywhale__blush = blush(0.5,-0.82,-0.28,0.08) | mat("blush", color=(1,0.5,0.6), roughness=0.6)

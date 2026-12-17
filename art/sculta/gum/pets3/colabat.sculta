@@ -1,0 +1,42 @@
+# Cola Bat (Fizz egg, rare): a round cola-brown bat with big pointed ears, a caramel belly and two little fangs, its
+# scalloped wings spread wide with shining golden tips and claws, and a foamy cola fizz piled on its head with glinting
+# golden bubbles rising off it.
+# Z up, front faces -Y. Origin at the middle of the body, feet at Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+def smile(y=0, z=0, w=0.08) = torus(w,0.022,segs=14,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,y,z)
+def blush(x=0, y=0, z=0, r=0.08) = sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(x,y,z) | add(sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(-x,y,z))
+# the right wing, drawn in (x, z) with a little thickness across y: shoulder, up to the tip, scalloped back underneath
+_wpts = [(0.3,0.15),(0.7,0.42),(1.08,0.6),(1.36,0.52),(1.22,0.2),(1.2,-0.08),(1.02,0.02),(0.92,-0.32),(0.72,-0.16),(0.56,-0.4),(0.38,-0.22)]
+_wing = extrude2d(_wpts, -0.035, 0.035) | rot(90,0,0)
+_tip = extrude2d(_wpts, -0.045, 0.045) | rot(90,0,0) | intersect(box(0.6,0.4,1.4) | rot(0,-38,0) | move(1.36,0,0.6))
+_bones = tube([(0.32,0,0.12),(0.72,0,0.42),(1.08,0,0.6),(1.36,0,0.52)], r=0.035) | add(tube([(0.72,0,0.42),(1.2,0,-0.08)], r=0.03)) | add(tube([(0.62,0,0.36),(0.92,0,-0.32)], r=0.03)) | add(tube([(0.5,0,0.26),(0.56,0,-0.4)], r=0.028))
+_claw = cone(0.05,0.0,0.14,segs=8) | align_z0(0) | rot(0,25,0) | move(1.08,0,0.6)
+  | add(cone(0.04,0.0,0.12,segs=6) | align_z0(0) | rot(180,0,0) | move(1.2,0,-0.06)) | add(cone(0.04,0.0,0.12,segs=6) | align_z0(0) | rot(180,0,0) | move(0.92,0,-0.3)) | add(cone(0.04,0.0,0.12,segs=6) | align_z0(0) | rot(180,0,0) | move(0.56,0,-0.38))
+def right(m) = m | rot(0,0,14) | move(0.1,0.12,-0.1)
+def left(m) = m | rot(0,0,180) | rot(0,0,-14) | move(-0.1,0.12,-0.1)
+_ear = cone(0.2,0.0,0.48,segs=10) | align_z0(0) | scale(1,0.5,1)
+_foam = sphere(0.15,segs=12,rings=6)
+
+colabat__body = sphere(0.6,segs=26,rings=14) | scale(1,0.92,0.95) | move(0,0,-0.25)
+  | add(_ear | rot(-5,28,0) | move(0.3,0.0,0.18)) | add(_ear | rot(-5,-28,0) | move(-0.3,0.0,0.18))
+  | add(tube([(0.18,-0.1,-0.75),(0.2,-0.12,-0.95)], r=0.06)) | add(tube([(-0.18,-0.1,-0.75),(-0.2,-0.12,-0.95)], r=0.06))
+  | add(sphere(0.08,segs=8,rings=5) | scale(1.2,1.4,0.6) | move(0.2,-0.16,-0.96)) | add(sphere(0.08,segs=8,rings=5) | scale(1.2,1.4,0.6) | move(-0.2,-0.16,-0.96))
+  | decimate(0.65) | smooth(45) | vcolor(low=(0.75,0.72,0.75), high=(1,1,1), axis=z) | mat("colabrown", color=(0.48,0.24,0.11), roughness=0.4)
+colabat__wings = right(_wing) | add(left(_wing)) | mat("colawing", color=(0.32,0.15,0.07), roughness=0.5, double_sided=true)
+colabat__bones = right(_bones) | add(left(_bones)) | smooth(40) | mat("colabrown", color=(0.48,0.24,0.11), roughness=0.4)
+colabat__belly = sphere(0.42,segs=18,rings=10) | scale(1,0.5,1.05) | move(0,-0.36,-0.38)
+  | add(sphere(0.2,segs=14,rings=8) | scale(1.3,0.45,0.7) | move(0,-0.47,-0.2))
+  | add(cone(0.11,0.0,0.3,segs=8) | align_z0(0) | scale(1,0.4,1) | rot(-5,28,0) | move(0.3,-0.06,0.22)) | add(cone(0.11,0.0,0.3,segs=8) | align_z0(0) | scale(1,0.4,1) | rot(-5,-28,0) | move(-0.3,-0.06,0.22))
+  | smooth(45) | mat("colacaramel", color=(0.78,0.48,0.24), roughness=0.4)
+colabat__gold = right(_tip | add(_claw)) | add(left(_tip | add(_claw)))
+  | mat("colagold", color=(1,0.83,0.23), metallic=0.6, emissive=(0.35,0.25,0.03), roughness=0.25)
+colabat__foam = _foam | move(0,0.02,0.33) | add(_foam | scale(0.9,0.9,0.9) | move(0.14,0.06,0.3)) | add(_foam | scale(0.9,0.9,0.9) | move(-0.14,0.06,0.3)) | add(_foam | scale(0.85,0.85,0.85) | move(0.06,-0.1,0.3)) | add(_foam | scale(0.8,0.8,0.8) | move(-0.08,0.14,0.42)) | add(_foam | scale(0.75,0.75,0.75) | move(0.05,0.0,0.47))
+  | add(cone(0.035,0.0,0.07,segs=6) | rot(180,0,0) | move(0.07,-0.58,-0.26)) | add(cone(0.035,0.0,0.07,segs=6) | rot(180,0,0) | move(-0.07,-0.58,-0.26))
+  | smooth(40) | mat("colafoam", color=(1,0.95,0.84), roughness=0.5)
+colabat__fizz = sphere(0.06,segs=10,rings=5) | move(0.1,0.0,0.68) | add(sphere(0.045,segs=8,rings=5) | move(-0.06,0.05,0.82)) | add(sphere(0.035,segs=8,rings=5) | move(0.04,-0.02,0.95)) | add(sphere(0.03,segs=8,rings=4) | move(-0.12,0.1,0.62))
+  | mat("colafizz", color=(1,0.92,0.6), emissive=(0.6,0.45,0.1), roughness=0.1)
+colabat__eyes = eyes(0.2,-0.49,-0.04,0.1) | add(smile(-0.6,-0.24,0.08)) | mat("eyeblack", color=(0.05,0.03,0.04), roughness=0.15)
+colabat__shine = shines(0.2,-0.49,-0.04,0.1) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+colabat__blush = blush(0.36,-0.46,-0.18,0.07) | mat("blush", color=(1,0.45,0.45), roughness=0.6)

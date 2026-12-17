@@ -1,0 +1,113 @@
+# Aurora Tundra (World 3, island 9): an eight-pointed star of blue ice with a snowy crust. Snowy pines stand on the
+# star's points, clusters of ice crystals between them, a snowdrift is the raised pad, a frozen pond glints in the
+# ice, and green-and-violet aurora ribbons arch high overhead. Underneath hangs a faceted blue iceberg fringed with
+# icicles. Also the ice-floe platform with an aurora glow under it.
+# Frame: pad point (u, v) is Sculta (u, -v); lawn top at Z = 0.
+units("m")
+P0 = [(28,0),(21.16,-8.74),(19.88,-19.88),(8.74,-21.16),(0,-28),(-8.74,-21.16),(-19.88,-19.88),(-21.16,-8.74),(-28,0),(-21.16,8.74),(-19.88,19.88),(-8.74,21.16),(0,28),(8.74,21.16),(19.88,19.88),(21.16,8.74)]
+P1 = [(13,11),(12.3,9.07),(10.52,8.05),(8.5,8.4),(7.18,9.97),(7.18,12.03),(8.5,13.6),(10.52,13.95),(12.3,12.93)]
+def d2r(a) = a*pi/180
+
+# ---- the star: glossy ice top, packed-snow band, blue ice cliffs ----
+aurora_tundra__ice = extrude2d(P0, -0.4, 0) | mat("icetop", color=(0.93,0.97,1), roughness=0.12, metallic=0.05)
+aurora_tundra__snowband = extrude2d(P0, -1.4, -0.4) | mat("snow", color=(0.97,0.99,1), roughness=0.9)
+aurora_tundra__cliff = extrude2d(P0, -8, -1.4) | vcolor(low=(0.75,0.85,0.95), high=(1,1,1), axis=z) | mat("iceside", color=(0.65,0.85,1), roughness=0.25)
+# a snow cornice lipping over every edge, and ice columns down the cliffs
+def corn(x1, y1, x2, y2, k) = union([sphere(1, segs=10, rings=6) | scale(1.5+0.5*rand(j+5*k,1), 0.9, 0.42) | rot(0, 0, atan2(y2-y1, x2-x1)*180/pi) | move(x1+(x2-x1)*(0.1+0.2*j), y1+(y2-y1)*(0.1+0.2*j), -0.55) for j in range(5)])
+def icol(x1, y1, x2, y2, k) = union([union([cyl(0.55+0.25*rand(j+5*k,2), 5+2*rand(j+5*k,3), segs=6) | align_z0(-1.3-(5+2*rand(j+5*k,3))), cone(0.55+0.25*rand(j+5*k,2), 0.05, 1.4, segs=6) | rot(180, 0, 0) | align_z0(-2.7-(5+2*rand(j+5*k,3)))]) | move(1.005*(x1+(x2-x1)*(0.2+0.3*j)), 1.005*(y1+(y2-y1)*(0.2+0.3*j)), 0) for j in range(3)])
+aurora_tundra__cornice = [corn(28,0,21.16,-8.74,0), corn(21.16,-8.74,19.88,-19.88,1), corn(19.88,-19.88,8.74,-21.16,2), corn(8.74,-21.16,0,-28,3), corn(0,-28,-8.74,-21.16,4), corn(-8.74,-21.16,-19.88,-19.88,5), corn(-19.88,-19.88,-21.16,-8.74,6), corn(-21.16,-8.74,-28,0,7), corn(-28,0,-21.16,8.74,8), corn(-21.16,8.74,-19.88,19.88,9), corn(-19.88,19.88,-8.74,21.16,10), corn(-8.74,21.16,0,28,11), corn(0,28,8.74,21.16,12), corn(8.74,21.16,19.88,19.88,13), corn(19.88,19.88,21.16,8.74,14), corn(21.16,8.74,28,0,15)] | intersect(box(80, 80, 2) | move(0, 0, -1.45)) | smooth(50) | mat("snow", color=(0.97,0.99,1), roughness=0.9)
+aurora_tundra__icecols = [icol(28,0,21.16,-8.74,0), icol(21.16,-8.74,19.88,-19.88,1), icol(19.88,-19.88,8.74,-21.16,2), icol(8.74,-21.16,0,-28,3), icol(0,-28,-8.74,-21.16,4), icol(-8.74,-21.16,-19.88,-19.88,5), icol(-19.88,-19.88,-21.16,-8.74,6), icol(-21.16,-8.74,-28,0,7), icol(-28,0,-21.16,8.74,8), icol(-21.16,8.74,-19.88,19.88,9), icol(-19.88,19.88,-8.74,21.16,10), icol(-8.74,21.16,0,28,11), icol(0,28,8.74,21.16,12), icol(8.74,21.16,19.88,19.88,13), icol(19.88,19.88,21.16,8.74,14), icol(21.16,8.74,28,0,15)] | flat() | vcolor(low=(0.8,0.9,1), high=(1,1,1), axis=z) | mat("icecol", color=(0.78,0.92,1,0.9), alpha=0.9, roughness=0.1)
+# snow lying on the ice (flat patches) and frosty cracks
+aurora_tundra__drifts = [cyl(1, 0.06, segs=10) | scale(2+1.8*rand(i,1), 1.2+1.2*rand(i,2), 1) | rot(0, 0, 50*i) | move((7+15*rand(i,3))*cos(i*2.399+0.3), (7+15*rand(i,3))*sin(i*2.399+0.3), 0.02) for i in range(16)] | mat("snow", color=(0.97,0.99,1), roughness=0.9)
+def crack(x, y, a, s) = tube([(x, y, 0), (x+1.6*s*cos(d2r(a)), y+1.6*s*sin(d2r(a)), 0), (x+2.5*s*cos(d2r(a+30)), y+2.5*s*sin(d2r(a+30)), 0), (x+4*s*cos(d2r(a+8)), y+4*s*sin(d2r(a+8)), 0)], r=0.1) | scale(1, 1, 0.3)
+aurora_tundra__icecracks = [crack(-6, -3, 30, 1.3), crack(5, 3, 200, 1.1), crack(-9, 10, -60, 1.0), crack(12, -5, 120, 1.0), crack(-14, -10, 80, 0.9), crack(3, -11, -20, 1.0), crack(-3, 16, 10, 1.0)] | mat("icecrack", color=(0.55,0.78,0.95), roughness=0.2)
+
+# ---- the frozen pond (flat): deep blue ice in a ring of snow, with fish frozen under it ----
+def blob(r, k) = [(r*(0.85+0.15*rand(i+20*k,1))*cos(d2r(i*20)), r*(0.85+0.15*rand(i+20*k,1))*sin(d2r(i*20))) for i in range(18)]
+aurora_tundra__water = [extrude2d(blob(4.6, 1), 0.005, 0.04) | move(0, 7, 0), extrude2d(blob(2.8, 2), 0.005, 0.04) | move(-5, -8, 0)] | mat("pondice", color=(0.35,0.65,0.9), roughness=0.05, metallic=0.1)
+aurora_tundra__pondrim = [extrude2d(blob(5.3, 1), 0, 0.03) | move(0, 7, 0), extrude2d(blob(3.4, 2), 0, 0.03) | move(-5, -8, 0)] | mat("snow", color=(0.97,0.99,1), roughness=0.9)
+def fish(x, y, a) = union([sphere(0.35, segs=10, rings=6) | scale(1.6, 0.6, 0.25), cone(0.02, 0.3, 0.4, segs=6) | rot(0, 90, 0) | move(-0.75, 0, 0)]) | rot(0, 0, a) | move(x, y, 0.035)
+aurora_tundra__spots = [fish(-1.5, 6, 30), fish(1.8, 8.5, 200), fish(0.5, 4.5, 120), fish(-5.5, -7.5, -40)] | mat("fishorange", color=(1,0.55,0.25), roughness=0.4)
+
+# ---- the snowdrift (the raised pad, top at 1.2) with soft snow heaped round its foot ----
+aurora_tundra__driftpad = extrude2d(P1, -0.1, 1.2) | mat("snow", color=(0.97,0.99,1), roughness=0.9)
+aurora_tundra__driftshade = extrude2d(P1, -0.1, 0.5) | scale(1.04, 1.04, 1) | move(-0.4, -0.44, 0) | vcolor(low=(0.85,0.9,1), high=(1,1,1), axis=z) | mat("snowshade", color=(0.86,0.92,1), roughness=0.9)
+aurora_tundra__tufts = [sphere(1, segs=14, rings=7) | scale(1.5+0.6*rand(i,1), 1.1, 0.75) | rot(0, 0, 40*i+20) | move(10+3.0*cos(d2r(40*i+20)), 11+3.0*sin(d2r(40*i+20)), 0) | bisect(normal=(0,0,-1), offset=0.05) for i in range(9)] | smooth(60) | mat("snow", color=(0.97,0.99,1), roughness=0.9)
+
+# ---- snowy pines on the star's points ----
+def pine(x, y, s) = revolve([(0,0.9*s),(2.0*s,0.9*s),(1.7*s,1.2*s),(1.0*s,2.6*s),(1.6*s,2.7*s),(1.3*s,3.0*s),(0.7*s,4.2*s),(1.1*s,4.3*s),(0.9*s,4.5*s),(0,5.8*s)], segs=10) | move(x, y, 0)
+def pinesnow(x, y, s) = union([revolve([(0,2.3*s),(1.3*s,2.3*s),(1.05*s,2.75*s),(0,3.0*s)], segs=8) | move(x, y, 0), revolve([(0,3.9*s),(0.8*s,3.9*s),(0.66*s,4.3*s),(0,4.5*s)], segs=8) | move(x, y, 0), cone(0.45*s, 0.02, 0.9*s, segs=8) | align_z0(5.0*s) | move(x, y, 0), revolve([(0,0.95*s),(1.9*s,0.95*s),(1.6*s,1.25*s),(0,1.35*s)], segs=8) | move(x, y, 0)])
+def ptrunk(x, y, s) = cyl(0.4*s, 1.1*s, segs=8) | align_z0(-0.1) | move(x, y, 0)
+aurora_tundra__pines = [pine(15.9, 15.9, 1.2), pine(0, 23, 1.2), pine(-15.9, 15.9, 1.15), pine(-25.2, 0, 0.8), pine(-15.9, -15.9, 1.2), pine(0, -23, 1.15), pine(15.9, -15.9, 1.2), pine(18.6, 12.6, 0.8), pine(-2.5, 24, 0.8), pine(-18.6, 12.6, 0.8), pine(-18.6, -12.6, 0.8), pine(2.5, -24, 0.8), pine(12.6, -18.6, 0.8), pine(2.5, 24, 0.75), pine(-12.6, 18.6, 0.75), pine(-12.6, -18.6, 0.75), pine(-2.5, -24, 0.75), pine(18.6, -12.6, 0.75), pine(13.5, 18.8, 0.75)] | flat() | vcolor(low=(0.7,0.7,0.7), high=(1,1,1), axis=z) | mat("pine", color=(0.13,0.4,0.36), roughness=0.9)
+aurora_tundra__pinesnow = [pinesnow(15.9, 15.9, 1.2), pinesnow(0, 23, 1.2), pinesnow(-15.9, 15.9, 1.15), pinesnow(-25.2, 0, 0.8), pinesnow(-15.9, -15.9, 1.2), pinesnow(0, -23, 1.15), pinesnow(15.9, -15.9, 1.2), pinesnow(18.6, 12.6, 0.8), pinesnow(-2.5, 24, 0.8), pinesnow(-18.6, 12.6, 0.8), pinesnow(-18.6, -12.6, 0.8), pinesnow(2.5, -24, 0.8), pinesnow(12.6, -18.6, 0.8), pinesnow(2.5, 24, 0.75), pinesnow(-12.6, 18.6, 0.75), pinesnow(-12.6, -18.6, 0.75), pinesnow(-2.5, -24, 0.75), pinesnow(18.6, -12.6, 0.75), pinesnow(13.5, 18.8, 0.75)] | flat() | mat("snow", color=(0.97,0.99,1), roughness=0.9)
+aurora_tundra__pinetrunk = [ptrunk(15.9, 15.9, 1.2), ptrunk(0, 23, 1.2), ptrunk(-15.9, 15.9, 1.15), ptrunk(-25.2, 0, 0.8), ptrunk(-15.9, -15.9, 1.2), ptrunk(0, -23, 1.15), ptrunk(15.9, -15.9, 1.2), ptrunk(18.6, 12.6, 0.8), ptrunk(-2.5, 24, 0.8), ptrunk(-18.6, 12.6, 0.8), ptrunk(-18.6, -12.6, 0.8), ptrunk(2.5, -24, 0.8), ptrunk(12.6, -18.6, 0.8), ptrunk(2.5, 24, 0.75), ptrunk(-12.6, 18.6, 0.75), ptrunk(-12.6, -18.6, 0.75), ptrunk(-2.5, -24, 0.75), ptrunk(18.6, -12.6, 0.75), ptrunk(13.5, 18.8, 0.75)] | mat("bark", color=(0.42,0.3,0.22), roughness=0.95)
+
+# ---- ice crystal clusters between the points ----
+def ix(r, h, tilt, az, d) = union([cyl(r, h*0.72, segs=6) | align_z0(-0.2), cone(r, 0.03, h*0.28+0.2, segs=6) | align_z0(h*0.72-0.2)]) | rot(0, tilt, 0) | rot(0, 0, az) | move(d*cos(d2r(az)), d*sin(d2r(az)), 0)
+def icl(x, y, s, k) = union([ix(0.55*s, 4.6*s, 4, 30*k, 0)]) | add([ix(0.35*s, (2+1.4*rand(j+6*k,1))*s, 16+12*rand(j+6*k,2), 72*j+25*k, 0.6*s) for j in range(5)]) | move(x, y, 0)
+aurora_tundra__crystals = [icl(6.9, 16.6, 1.0, 1), icl(-6.9, 16.6, 0.9, 2), icl(-16.6, 6.9, 0.85, 3), icl(-16.6, -6.9, 0.85, 4), icl(-6.9, -16.6, 0.9, 5), icl(6.9, -16.6, 1.0, 6), icl(17.5, -9, 0.9, 7)] | flat() | vcolor(low=(0.78,0.88,0.98), high=(1,1,1), axis=z) | mat("icespike", color=(0.72,0.9,1,0.88), alpha=0.88, roughness=0.08)
+
+# ---- snow-capped boulders and little ice shards (knee-high: you step over them) ----
+def bould(x, y, s, k) = union([sphere(1, segs=9, rings=6) | scale(1.2, 0.95, 0.7), box(1.0, 0.9, 0.8) | rot(15, 20, 35*k) | move(0.35, 0.1, 0.1)]) | scale(s, s, s) | move(x, y, 0.15*s)
+def bcap(x, y, s, k) = sphere(1, segs=10, rings=5) | scale(1.05, 0.85, 0.35) | scale(s, s, s) | move(x, y, 0.62*s)
+aurora_tundra__rocks = [bould(5, 12, 0.85, 1), bould(-8, 5.5, 0.8, 2), bould(-6, -14, 0.85, 3), bould(8, -9, 0.75, 4), bould(-21, 6, 0.85, 5), bould(-10, 19, 0.8, 6), bould(13, -19.5, 0.8, 7), bould(18.5, -17, 0.75, 8), bould(-18.5, -17, 0.85, 9), bould(5.5, -21, 0.8, 10)] | flat() | vcolor(low=(0.7,0.7,0.75), high=(1,1,1), axis=z, ao=0.4) | mat("stone", color=(0.55,0.6,0.68), roughness=0.95)
+aurora_tundra__rockcaps = [bcap(5, 12, 0.85, 1), bcap(-8, 5.5, 0.8, 2), bcap(-6, -14, 0.85, 3), bcap(8, -9, 0.75, 4), bcap(-21, 6, 0.85, 5), bcap(-10, 19, 0.8, 6), bcap(13, -19.5, 0.8, 7), bcap(18.5, -17, 0.75, 8), bcap(-18.5, -17, 0.85, 9), bcap(5.5, -21, 0.8, 10)] | smooth(50) | mat("snow", color=(0.97,0.99,1), roughness=0.9)
+def shard(x, y, k) = union([cone(0.25, 0.02, 0.7+0.35*rand(j+4*k,1), segs=5) | rot(0, 18+14*rand(j+4*k,2), 120*j+40*k) | move(x, y, -0.05) for j in range(3)])
+aurora_tundra__shards = [shard(-3, 11, 1), shard(-11, -6, 2), shard(2, -5, 3), shard(6, 2, 4), shard(-8, 14, 5), shard(13, 7, 6), shard(-20, -10, 7), shard(9, 19.5, 8), shard(-11, 9, 9), shard(3, 18, 10), shard(-4, -21, 11), shard(10, -13, 12)] | flat() | mat("icespike", color=(0.72,0.9,1,0.88), alpha=0.88, roughness=0.08)
+
+# ---- aurora ribbons arching high overhead (out of reach) ----
+# a ribbon k: along X, waving in Y, arching up in the middle; lo and hi are its bottom and top above the arch
+def rib(k, lo, hi) = sheet([[(-26+52*j/40, 10*k-10+4*sin(2*pi*j/40+1.7*k), 15+2*k+5*sin(pi*j/40)+lo) for j in range(41)], [(-25.4+52*j/40, 10*k-9.1+4*sin(2*pi*j/40+1.7*k), 15+2*k+5*sin(pi*j/40)+hi) for j in range(41)]], t=0.06)
+def rays(k) = union([box(0.12, 0.12, 1.4+1.2*rand(j+30*k,1)) | move(-26+52*(j/30+0.01), 10*k-10+4*sin(2*pi*(j/30+0.01)+1.7*k), 15+2*k+5*sin(pi*(j/30+0.01))-0.4) for j in range(30)])
+aurora_tundra__auroragreen = [rib(0, 0, 2.6), rib(1, 0, 3.0), rib(2, 0, 2.4)] | mat("auroragreen", color=(0.3,1,0.65,0.75), alpha=0.75, emissive=(0.2,1,0.55), emissive_strength=1.8, roughness=0.3, double_sided=true)
+aurora_tundra__auroraviolet = [rib(0, 2.6, 4.6), rib(1, 3.0, 5.4), rib(2, 2.4, 4.2)] | mat("auroraviolet", color=(0.65,0.4,1,0.6), alpha=0.6, emissive=(0.55,0.3,1), emissive_strength=1.6, roughness=0.3, double_sided=true)
+
+aurora_tundra__rays = [rays(0), rays(1), rays(2)] | mat("auroralight", color=(0.75,1,0.85,0.7), alpha=0.7, emissive=(0.5,1,0.7), emissive_strength=2.0, roughness=0.3)
+
+# ---- underneath: a faceted blue iceberg fringed with icicles ----
+CL = [(0.95*28,0),(0.95*21.16,-0.95*8.74),(0.95*19.88,-0.95*19.88),(0.95*8.74,-0.95*21.16),(0,-0.95*28),(-0.95*8.74,-0.95*21.16),(-0.95*19.88,-0.95*19.88),(-0.95*21.16,-0.95*8.74),(-0.95*28,0),(-0.95*21.16,0.95*8.74),(-0.95*19.88,0.95*19.88),(-0.95*8.74,0.95*21.16),(0,0.95*28),(0.95*8.74,0.95*21.16),(0.95*19.88,0.95*19.88),(0.95*21.16,0.95*8.74)]
+_b0 = cone(1.5, 22, 19, segs=8) | align_z0(-26.8) | rot(0, 0, 22.5)
+_bc = [cone(0.4, 3+3*rand(i,1), 7+9*rand(i,2), segs=5+floor(3*rand(i,4))) | align_z0(-7.8-(7+9*rand(i,2))) | rot(0, 0, 70*rand(i,5)) | move((8+11*rand(i,3))*cos(d2r(45*i)), (8+11*rand(i,3))*sin(d2r(45*i)), 0) for i in range(8)]
+_bd = [cone(0.3, 2.5+2*rand(i,6), 5+6*rand(i,7), segs=5) | align_z0(-7.8-(5+6*rand(i,7))) | move(20*cos(d2r(45*i)), 20*sin(d2r(45*i)), 0) for i in range(8)]
+_b1 = cone(0.3, 3, 9, segs=6) | align_z0(-34) | move(1, -1, 0)
+aurora_tundra__berg = union([_b0, _b1]) | add(_bc) | add(_bd) | intersect(extrude2d(CL, -40, -7.6)) | flat() | vcolor(low=(0.75,0.84,0.95), high=(1,1,1), axis=z) | mat("deepice", color=(0.3,0.67,0.97), roughness=0.2)
+def icl2(x1, y1, x2, y2, k) = union([cone(0.03, 0.3+0.35*rand(j+7*k,1), 1.4+3.4*rand(j+7*k,2), segs=6) | align_z0(-7.9-(1.4+3.4*rand(j+7*k,2))) | move(0.95*(x1+(x2-x1)*(0.15+0.23*j)), 0.95*(y1+(y2-y1)*(0.15+0.23*j)), 0) for j in range(4)]) | add([cone(0.03, 0.2+0.25*rand(j+9*k,3), 0.8+1.8*rand(j+9*k,4), segs=5) | align_z0(-7.9-(0.8+1.8*rand(j+9*k,4))) | move(0.97*(x1+(x2-x1)*(0.27+0.23*j)), 0.97*(y1+(y2-y1)*(0.27+0.23*j)), 0) for j in range(3)])
+aurora_tundra__icicles = [icl2(28,0,21.16,-8.74,0), icl2(21.16,-8.74,19.88,-19.88,1), icl2(19.88,-19.88,8.74,-21.16,2), icl2(8.74,-21.16,0,-28,3), icl2(0,-28,-8.74,-21.16,4), icl2(-8.74,-21.16,-19.88,-19.88,5), icl2(-19.88,-19.88,-21.16,-8.74,6), icl2(-21.16,-8.74,-28,0,7), icl2(-28,0,-21.16,8.74,8), icl2(-21.16,8.74,-19.88,19.88,9), icl2(-19.88,19.88,-8.74,21.16,10), icl2(-8.74,21.16,0,28,11), icl2(0,28,8.74,21.16,12), icl2(8.74,21.16,19.88,19.88,13), icl2(19.88,19.88,21.16,8.74,14), icl2(21.16,8.74,28,0,15)] | flat() | mat("icicle", color=(0.8,0.93,1,0.85), alpha=0.85, roughness=0.1)
+
+# ---- colliders ----
+def col(x, y, sx, sy, sz) = box(sx, sy, sz) | move(x, y, sz/2)
+aurora_tundra__col_1 = col(15.9, 15.9, 3.6, 3.6, 7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_2 = col(0, 23, 3.6, 3.6, 7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_3 = col(-15.9, 15.9, 3.5, 3.5, 6.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_4 = col(-25.2, 0, 2.6, 2.6, 4.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_5 = col(-15.9, -15.9, 3.6, 3.6, 7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_6 = col(0, -23, 3.5, 3.5, 6.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_7 = col(15.9, -15.9, 3.6, 3.6, 7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_8 = col(18.6, 12.6, 2.6, 2.6, 4.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_9 = col(-2.5, 24, 2.6, 2.6, 4.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_10 = col(-18.6, 12.6, 2.6, 2.6, 4.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_11 = col(-18.6, -12.6, 2.6, 2.6, 4.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_12 = col(2.5, -24, 2.6, 2.6, 4.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_13 = col(12.6, -18.6, 2.6, 2.6, 4.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_14 = col(6.9, 16.6, 3.6, 3.6, 4.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_15 = col(-6.9, 16.6, 3.3, 3.3, 4.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_16 = col(-16.6, 6.9, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_17 = col(-16.6, -6.9, 3.1, 3.1, 4.0) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_18 = col(-6.9, -16.6, 3.3, 3.3, 4.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_19 = col(6.9, -16.6, 3.6, 3.6, 4.7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_20 = col(17.5, -9, 3.3, 3.3, 4.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_21 = col(2.5, 24, 2.4, 2.4, 4.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_22 = col(-12.6, 18.6, 2.4, 2.4, 4.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_23 = col(-12.6, -18.6, 2.4, 2.4, 4.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_24 = col(-2.5, -24, 2.4, 2.4, 4.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_25 = col(18.6, -12.6, 2.4, 2.4, 4.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+aurora_tundra__col_26 = col(13.5, 18.8, 2.4, 2.4, 4.4) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+
+# ---- platform: an ice floe with a snowy crust and an aurora glow under it (unit square top at Z = 0) ----
+def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]
+SQ = rsq(0.12)
+plat_aurora_tundra__ice = extrude2d(SQ, -0.14, 0) | mat("icetop", color=(0.93,0.97,1), roughness=0.12, metallic=0.05)
+_fl = [cone(0.05, 0.5+0.3*rand(i,1), 0.7+0.5*rand(i,2), segs=5) | rot(180, 0, 0) | align_z0(-1.5+0.3*rand(i,3)) | move(0.55*cos(i*1.3), 0.55*sin(i*1.3), 0) for i in range(6)] | add(cone(0.1, 0.8, 1.1, segs=6) | rot(180, 0, 0) | align_z0(-1.55))
+plat_aurora_tundra__floe = extrude2d(SQ, -0.5, -0.14) | bevel(bottom_rim, 0.08) | add(_fl) | intersect(extrude2d(SQ, -2, -0.14)) | flat() | vcolor(low=(0.6,0.75,0.9), high=(1,1,1), axis=z) | mat("deepice", color=(0.3,0.67,0.97), roughness=0.2)
+plat_aurora_tundra__glowgreen = extrude2d(SQ, -0.34, -0.26) | scale(1.025, 1.025, 1) | cut(extrude2d(SQ, -1, 1) | scale(0.99, 0.99, 1)) | mat("auroragreen", color=(0.3,1,0.65,0.75), alpha=0.75, emissive=(0.2,1,0.55), emissive_strength=1.8, roughness=0.3, double_sided=true)
+plat_aurora_tundra__glowviolet = extrude2d(SQ, -0.46, -0.4) | scale(1.025, 1.025, 1) | cut(extrude2d(SQ, -1, 1) | scale(0.99, 0.99, 1)) | add(sphere(0.16, segs=12, rings=8) | move(0, 0, -1.68)) | mat("auroraviolet", color=(0.65,0.4,1,0.6), alpha=0.6, emissive=(0.55,0.3,1), emissive_strength=1.6, roughness=0.3, double_sided=true)

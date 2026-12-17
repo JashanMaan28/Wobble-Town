@@ -1,0 +1,129 @@
+# Sunken Temple (World 3, island 12): the top of an ancient temple risen from under the sea. A notched-square court of
+# mossy teal flagstones with a sun mosaic in the middle, four carved stone pillars on the corners (the raised pads, top
+# at Z 4) with glowing glyph stones, a headless sea-king statue holding a trident (his crowned head lies beside him),
+# fallen and broken columns, coral, swaying seaweed, shells, starfish and rising bubbles. The court's sides step down in
+# temple tiers, with grand stairs going down off the two notches. Underneath: barnacled stone. Also the platform: a
+# drifting carved temple slab trailing seaweed.
+# Frame: pad point (u, v) is Sculta (u, -v); lawn top at Z = 0.
+units("m")
+P0 = [(-25,23),(-8,23),(-8,26),(8,26),(8,23),(25,23),(25,-23),(8,-23),(8,-26),(-8,-26),(-8,-23),(-25,-23)]
+P1 = [(-22,20),(-19,20),(-19,17),(-22,17)]
+P2 = [(19,20),(22,20),(22,17),(19,17)]
+P3 = [(-22,-17),(-19,-17),(-19,-20),(-22,-20)]
+P4 = [(19,-17),(22,-17),(22,-20),(19,-20)]
+def d2r(a) = a*pi/180
+# the court's outline, grown or shrunk by d (the tiers)
+def nsq(d) = [(-25-d,23+d),(-8-d,23+d),(-8-d,26+d),(8+d,26+d),(8+d,23+d),(25+d,23+d),(25+d,-23-d),(8+d,-23-d),(8+d,-26-d),(-8-d,-26-d),(-8-d,-23-d),(-25-d,-23-d)]
+
+# ---- the court: flagstones (grooved), grout showing in the joints ----
+_grooves = [box(0.16, 60, 0.2) | move(-25+2.5*k, 0, 0) for k in range(21)] | add([box(60, 0.16, 0.2) | move(0, -26+2.6*k, 0) for k in range(21)])
+sunken_temple__flags = extrude2d(P0, -0.6, 0) | cut(_grooves) | vcolor(low=(0.85,0.88,0.86), high=(1,1,1), axis=z) | mat("flagstone", color=(0.6,0.86,0.78), roughness=0.9)
+sunken_temple__grout = extrude2d(nsq(-0.02), -0.6, -0.08) | mat("grout", color=(0.24,0.45,0.4), roughness=1)
+# a few flagstones a shade darker or greener (flat tints), and moss creeping over them (flat)
+sunken_temple__tints = [box(2.3, 2.4, 0.03) | move(-25+1.25+2.5*floor(rand(i,1)*20), -26+1.3+2.6*floor(1+rand(i,2)*18), 0.0) for i in range(36)] | intersect(extrude2d(nsq(-0.2), -1, 1)) | mat("flagdark", color=(0.45,0.72,0.66), roughness=0.9)
+sunken_temple__moss = [cyl(0.9+1.3*rand(i,3), 0.05, segs=9) | scale(1.5, 0.9, 1) | rot(0, 0, 47*i) | move(-23+46*rand(i,4), -22+44*rand(i,5), 0.0) for i in range(26)] | intersect(extrude2d(nsq(-0.3), -1, 1)) | mat("moss", color=(0.36,0.6,0.26), roughness=1)
+# the sun mosaic in the middle (flat)
+sunken_temple__inlays = cyl(4.8, 0.05, segs=40) | cut(cyl(4.3, 1, segs=40)) | add(cyl(1.6, 0.05, segs=24)) | add([extrude2d([(1.9, -0.45), (4.0, 0), (1.9, 0.45)], -0.025, 0.025) | rot(0, 0, 30*k) for k in range(12)]) | mat("mosaicgold", color=(0.95,0.78,0.38), metallic=0.5, roughness=0.4)
+sunken_temple__inlaysblue = cyl(4.3, 0.03, segs=40) | cut(cyl(1.6, 1, segs=24)) | mat("mosaicblue", color=(0.1,0.45,0.6), roughness=0.6)
+
+# ---- temple tiers stepping down, each with a cornice; grand stairs off the two notches ----
+sunken_temple__tiers = [extrude2d(nsq(0), -2.6, -0.6), extrude2d(nsq(-1.6), -4.8, -2.6), extrude2d(nsq(-3.2), -7.0, -4.8), extrude2d(nsq(-4.8), -9.2, -7.0)] | vcolor(low=(0.78,0.8,0.8), high=(1,1,1), axis=z) | mat("templestone", color=(0.33,0.66,0.6), roughness=0.95)
+sunken_temple__cornice = [extrude2d(nsq(0.15), -0.95, -0.6), extrude2d(nsq(-1.45), -2.95, -2.6), extrude2d(nsq(-3.05), -5.15, -4.8), extrude2d(nsq(-4.65), -7.35, -7.0)] | mat("stonedark", color=(0.2,0.46,0.42), roughness=0.95)
+# carved panels along the tiers (sunk squares)
+sunken_temple__panels = [box(1.6, 0.2, 1.0) | move(-21+3*k, 23.02, -1.75) for k in range(15)] | add([box(1.6, 0.2, 1.0) | move(-21+3*k, -23.02, -1.75) for k in range(15)]) | add([box(0.2, 1.6, 1.0) | move(25.02, -19.5+3*k, -1.75) for k in range(14)]) | add([box(0.2, 1.6, 1.0) | move(-25.02, -19.5+3*k, -1.75) for k in range(14)]) | cut(box(17, 60, 10)) | mat("stonedark", color=(0.2,0.46,0.42), roughness=0.95)
+def stairs(sg) = union([box(14, 0.82, 9.2-0.7*(j+1)) | move(0, sg*(26+0.4+0.8*j), -0.7*(j+1)-(9.2-0.7*(j+1))/2) for j in range(10)])
+sunken_temple__stairs = [stairs(1), stairs(-1)] | intersect(box(60, 80, 9.25, at=(0, 0, -4.6))) | vcolor(low=(0.78,0.8,0.8), high=(1,1,1), axis=z) | mat("flagstone", color=(0.6,0.86,0.78), roughness=0.9)
+_swall = extrude2d([(25.9, 0.85), (26.6, 0.85), (34.2, -6.4), (34.2, -9.2), (25.9, -9.2)], -0.6, 0.6) | rot(90, 0, 0) | rot(0, 0, 90)
+sunken_temple__stairwalls = [_swall | move(7.6, 0, 0), _swall | move(-7.6, 0, 0), _swall | move(7.6, 0, 0) | rot(0, 0, 180), _swall | move(-7.6, 0, 0) | rot(0, 0, 180)] | vcolor(low=(0.78,0.8,0.8), high=(1,1,1), axis=z) | mat("templestone", color=(0.33,0.66,0.6), roughness=0.95)
+
+# ---- underneath: a rough stepped mass of old stone, thick with barnacles ----
+_u0 = cone(1.6, 27, 19, segs=4) | rot(0, 0, 45) | scale(1.04, 0.94, 1) | align_z0(-28.2)
+_u1 = [box(4+3*rand(i,1), 3.5+2*rand(i,2), 3) | rot(10*rand(i,3), 15*rand(i,4), 90*rand(i,5)) | move((6+9*rand(i,6))*cos(i*1.3), (6+8*rand(i,6))*sin(i*1.3), -11-6*rand(i,7)) for i in range(12)]
+_u2 = [cone(0.3, 2.2+1.4*rand(i,8), 5+3*rand(i,9), segs=6) | align_z0(-31-3*rand(i,10)) | move(5*cos(i*2.1), 5*sin(i*2.1), 0) for i in range(4)]
+sunken_temple__under = union([_u0]) | add(_u1) | add(_u2) | remesh(0.8) | decimate(0.16) | intersect(extrude2d(nsq(-4.9), -40, -9.1)) | flat() | vcolor(low=(0.6,0.65,0.66), high=(1,1,1), axis=z, ao=0.45) | mat("underrock", color=(0.42,0.58,0.58), roughness=1)
+def barn(f, t, l, s) = cone(0.42*s, 0.16*s, 0.38*s, segs=7) | cut(cyl(0.12*s, 1, segs=6) | align_z0(0.15*s)) | rot(0, 135, 0) | move((19.85-1.95*(f%2))*t+1.2*(1-t)+0.2*s, l*(17.9+1.95*(f%2))*t, -28.2+19*t) | rot(0, 0, 90*f)
+sunken_temple__barnacles = [barn(i%4, 0.25+0.7*rand(i,11), 1.6*rand(i,12)-0.8, 0.7+0.8*rand(i,13)) for i in range(80)] | flat() | vcolor(low=(0.75,0.72,0.66), high=(1,1,1), axis=z) | mat("barnacle", color=(0.86,0.83,0.74), roughness=0.9)
+def drape(x, y, z, l, k) = tube([(x, y, z), (x+0.4*sin(k), y+0.3*cos(k), z-l*0.3), (x-0.3*sin(k), y-0.2, z-l*0.6), (x+0.3*cos(k), y+0.2*sin(k), z-l)], r=0.12, segs=6)
+sunken_temple__drapes = [drape(25.4, -20+3.4*k, -0.9, 3+2*rand(k,14), k) for k in range(12)] | add([drape(-25.4, -20+3.4*k, -0.9, 3+2*rand(k,15), k+3) for k in range(12)]) | add([drape(-22+4.2*k, 23.4, -0.9, 3+2*rand(k,16), k+5) | cut(box(17, 10, 30)) for k in range(11)]) | add([drape(-22+4.2*k, -23.4, -0.9, 3+2*rand(k,17), k+7) | cut(box(17, 10, 30)) for k in range(11)]) | smooth(50) | mat("kelp", color=(0.3,0.55,0.22), roughness=0.8)
+
+# ---- the four carved pillars (raised pads, 3 x 3, top at Z 4): base, carved shaft, capital ----
+def pillar(cx, cy) = box(3, 3, 0.7) | move(cx, cy, 0.35) | add(box(2.5, 2.5, 2.7) | move(cx, cy, 2.0)) | add(box(2.8, 2.8, 0.35) | move(cx, cy, 3.25)) | add(box(3, 3, 0.4) | move(cx, cy, 3.8)) | cut([box(1.7, 0.3, 0.32) | move(cx, cy+1.25, 1.2+0.6*k) for k in range(3)]) | cut([box(1.7, 0.3, 0.32) | move(cx, cy-1.25, 1.2+0.6*k) for k in range(3)]) | cut([box(0.3, 1.7, 0.32) | move(cx+1.25, cy, 1.2+0.6*k) for k in range(3)]) | cut([box(0.3, 1.7, 0.32) | move(cx-1.25, cy, 1.2+0.6*k) for k in range(3)])
+sunken_temple__pillars = [pillar(-20.5, 18.5), pillar(20.5, 18.5), pillar(-20.5, -18.5), pillar(20.5, -18.5)] | flat() | vcolor(low=(0.75,0.8,0.78), high=(1,1,1), axis=z, ao=0.3) | mat("pillarstone", color=(0.55,0.8,0.74), roughness=0.9)
+def glyph(cx, cy) = union([sphere(0.32, segs=10, rings=6) | scale(1, 0.4, 1) | move(cx, cy-1.27, 2.95), sphere(0.32, segs=10, rings=6) | scale(1, 0.4, 1) | move(cx, cy+1.27, 2.95), sphere(0.32, segs=10, rings=6) | scale(0.4, 1, 1) | move(cx+1.27, cy, 2.95), sphere(0.32, segs=10, rings=6) | scale(0.4, 1, 1) | move(cx-1.27, cy, 2.95)])
+sunken_temple__glyphs = [glyph(-20.5, 18.5), glyph(20.5, 18.5), glyph(-20.5, -18.5), glyph(20.5, -18.5)] | mat("glyphglow", color=(0.35,1,0.9), emissive=(0.2,0.95,0.85), emissive_strength=1.8, roughness=0.3)
+sunken_temple__pillarmoss = [cyl(1.1, 0.04, segs=9) | scale(1.2, 0.9, 1) | move(-20.9, 18.2, 4.0), cyl(0.9, 0.04, segs=9) | move(20.2, -18.9, 4.0), box(3.04, 1.2, 0.9) | move(20.5, 18.5+0.9, 0.45) | intersect(box(3.04, 3.04, 0.9, at=(20.5, 18.5, 0.45))), box(1.44, 3.04, 1.4) | move(-21.3, -18.5, 0.7)] | mat("moss", color=(0.36,0.6,0.26), roughness=1)
+
+# ---- the sea-king statue (headless) on its plinth, holding a trident; his crowned head lies beside it ----
+SX = 0
+SY = 17.5
+_torso = cone(1.25, 0.9, 2.4, segs=14) | scale(1, 0.75, 1) | align_z0(2.4) | add(sphere(0.95, segs=14, rings=8) | scale(1.5, 0.85, 0.7) | move(0, 0, 4.8)) | add(cone(1.5, 1.2, 2.2, segs=14) | scale(1, 0.8, 1) | align_z0(0.6)) | add(sphere(0.55, segs=10, rings=6) | move(0, 0, 5.15))
+_arms = tube([(-1.3, 0, 4.9), (-1.75, -0.4, 3.9), (-1.6, -0.9, 3.1)], r=0.36) | add(tube([(1.3, 0, 4.9), (1.85, -0.2, 4.2), (2.05, -0.5, 5.2)], r=0.36)) | add(sphere(0.42, segs=10, rings=6) | move(2.05, -0.5, 5.3))
+_neck = cyl(0.42, 0.5, segs=10) | align_z0(5.35) | cut(box(2, 2, 0.6, at=(0.2, 0, 5.95)) | rot(14, 0, 0))
+sunken_temple__statue = _torso | add(_arms) | add(_neck) | move(SX, SY, 0) | smooth(40) | vcolor(low=(0.75,0.78,0.76), high=(1,1,1), axis=z, ao=0.3) | mat("statuestone", color=(0.8,0.88,0.84), roughness=0.85)
+sunken_temple__plinth = box(3.6, 3.0, 0.7) | bevel(all, 0.08) | move(SX, SY, 0.35) | add(box(3.2, 2.6, 0.1) | move(SX, SY, 0.75)) | flat() | mat("pillarstone", color=(0.55,0.8,0.74), roughness=0.9)
+sunken_temple__trident = cyl(0.11, 7.4, segs=8) | align_z0(0.75) | add(box(1.5, 0.18, 0.18) | move(0, 0, 7.6)) | add([cone(0.14, 0.02, 1.2, segs=6) | align_z0(7.6) | move(0.62*k, 0, 0) for k in range(-1, 2)]) | add(cone(0.22, 0.02, 0.5, segs=6) | rot(0, 0, 0) | align_z0(-0.0) | move(0, 0, 0.75)) | move(2.05, -0.5, 0) | move(SX, SY, 0) | mat("verdigris", color=(0.42,0.72,0.6), metallic=0.6, roughness=0.45)
+HX = 4.6
+HY = 13.8
+sunken_temple__head = sphere(0.95, segs=16, rings=10) | scale(0.92, 1, 1.12) | add(cone(0.18, 0.04, 0.5, segs=6) | rot(90, 0, 0) | move(0, -0.95, 0.05)) | add(sphere(1.0, segs=14, rings=8) | scale(0.9, 0.55, 0.9) | move(0, 0.3, -0.85)) | rot(70, 0, 35) | move(HX, HY, 0.75) | smooth(40) | vcolor(low=(0.75,0.78,0.76), high=(1,1,1), axis=z, ao=0.3) | mat("statuestone", color=(0.8,0.88,0.84), roughness=0.85)
+sunken_temple__crown = pipe(0.85, 0.7, 0.45) | add([cone(0.2, 0.02, 0.6, segs=5) | align_z0(0.2) | move(0.78*cos(d2r(72*k)), 0.78*sin(d2r(72*k)), 0) for k in range(5)]) | move(0, 0, 0.9) | rot(70, 0, 35) | move(HX, HY, 0.75) | mat("verdigris", color=(0.42,0.72,0.6), metallic=0.6, roughness=0.45)
+
+# ---- fallen and broken columns ----
+def drum(l) = cyl(0.9, l, segs=14) | cut([box(0.18, 0.18, l+1) | move(0.9*cos(d2r(30*k)), 0.9*sin(d2r(30*k)), 0) | rot(0, 0, 0) for k in range(12)])
+def stump(x, y, h, k) = drum(h) | align_z0(0) | cut(box(3, 3, 1.5) | rot(18+8*k, 10, 40*k) | move(0, 0, h)) | add(box(2.2, 2.2, 0.4) | move(0, 0, 0.2)) | move(x, y, 0)
+sunken_temple__ruins = [drum(2.4) | rot(0, 90, 0) | move(-13.2, 13.4, 0.9), drum(2.2) | rot(0, 90, 8) | move(-10.6, 13.7, 0.9), drum(1.8) | rot(0, 90, -6) | move(-8.2, 13.3, 0.9), drum(2.4) | rot(90, 0, 0) | move(10.4, -16.6, 0.9), drum(2.0) | rot(90, 0, 4) | move(10.5, -14.2, 0.9), stump(-6.5, -21, 2.6, 1), stump(14.5, 19.5, 3.2, 2), stump(-16, 9.5, 1.8, 3), stump(17, 11, 2.2, 4), stump(-4.5, 21.5, 3.6, 5), stump(-13.5, -20, 2.8, 6)] | flat() | vcolor(low=(0.8,0.85,0.83), high=(1,1,1), axis=z) | mat("pillarstone", color=(0.55,0.8,0.74), roughness=0.9)
+sunken_temple__capital = box(2.3, 2.3, 0.5) | add(box(1.9, 1.9, 0.4) | move(0, 0, -0.4)) | rot(25, 8, 30) | move(10.4, -11.6, 0.6) | add(box(2.3, 2.3, 0.5) | add(box(1.9, 1.9, 0.4) | move(0, 0, -0.4)) | rot(-12, 30, -20) | move(-5.4, 14.0, 0.5)) | flat() | mat("pillarstone", color=(0.55,0.8,0.74), roughness=0.9)
+
+# ---- coral ----
+def bush(x, y, s) = union([tube([(x,y,-0.2),(x,y,1.2*s),(x+0.2*s,y,2.4*s)], r=0.28*s), tube([(x,y,0.7*s),(x+0.9*s,y+0.2*s,1.5*s),(x+1.1*s,y+0.1*s,2.5*s)], r=0.22*s), tube([(x,y,0.9*s),(x-0.8*s,y+0.4*s,1.7*s),(x-1.0*s,y+0.5*s,2.3*s)], r=0.22*s), tube([(x,y,1.1*s),(x+0.1*s,y-0.9*s,1.9*s),(x+0.2*s,y-1.0*s,2.7*s)], r=0.2*s), tube([(x,y,0.5*s),(x-0.4*s,y-0.7*s,1.2*s),(x-0.6*s,y-0.9*s,1.8*s)], r=0.18*s)])
+sunken_temple__coralpink = [bush(-21.5, 8.5, 1.2), bush(21.5, -10, 1.1), bush(-9, -20.5, 1.0)] | smooth(50) | mat("coralpink", color=(1,0.48,0.55), roughness=0.7)
+sunken_temple__coralorange = [bush(12, 21, 1.15), bush(-21.5, -9.5, 1.0), bush(22, 9.5, 0.9)] | smooth(50) | mat("coralorange", color=(1,0.62,0.3), roughness=0.7)
+_fan = sphere(1, segs=16, rings=10) | scale(1.5, 0.14, 1.3) | move(0, 0, 1.4)
+sunken_temple__coralfan = [_fan | rot(0, 0, 30) | move(-18.2, 15.4, 0), _fan | rot(0, 0, -30) | move(18, -15.2, 0), _fan | rot(0, 0, 70) | move(5.5, -21.5, 0)] | smooth(50) | mat("coralpurple", color=(0.66,0.42,0.86), roughness=0.75)
+_brain = sphere(1, segs=12, rings=7) | scale(1.0, 1.0, 0.6)
+sunken_temple__braincoral = [_brain | move(-17, -14.5, 0), _brain | scale(0.8, 0.8, 0.8) | move(8.5, 19.5, 0), _brain | scale(0.9, 0.9, 0.9) | move(15, -20.5, 0), _brain | scale(0.7, 0.7, 0.7) | move(-23, 14, 0), _brain | scale(0.8, 0.8, 0.8) | move(23, 14.5, 0)] | smooth(50) | mat("coralyellow", color=(0.98,0.8,0.36), roughness=0.75)
+
+# ---- seaweed (soft, sways in the game's eyes only): tall wavy kelp blades ----
+def kelp(x, y, h, k) = tube([(x, y, -0.1), (x+0.35*sin(k), y+0.3*cos(k), h*0.3), (x-0.3*sin(k+1), y-0.25*cos(k+1), h*0.6), (x+0.3*sin(k+2), y+0.3*cos(k+2), h)], r=0.13, segs=6) | add(sphere(0.5, segs=8, rings=4) | scale(0.35, 1.0, 0.15) | rot(0, -60, 80*k) | move(x+0.2*sin(k), y, h*0.45)) | add(sphere(0.5, segs=8, rings=4) | scale(0.35, 1.0, 0.15) | rot(0, 60, 80*k+90) | move(x-0.2*sin(k), y, h*0.75))
+def kclump(x, y, s, k) = union([kelp(x+0.6*cos(k+j*2.1), y+0.6*sin(k+j*2.1), s*(3+1.8*rand(j+5*k,1)), k+j) for j in range(3)])
+sunken_temple__fronds = [kclump(-22.6, 21.8, 1.3, 1), kclump(22.8, 21.6, 1.2, 2), kclump(-22.8, -21.8, 1.2, 3), kclump(22.6, -21.8, 1.3, 4), kclump(-23, 3.5, 1.0, 5), kclump(-23.2, -4.5, 1.1, 6), kclump(23.2, 13, 1.0, 7), kclump(23.2, -13.5, 1.1, 8), kclump(-1.5, 24.6, 1.2, 9), kclump(6, 24.4, 1.0, 10), kclump(-3, -24.6, 1.1, 11), kclump(5.5, -24.4, 1.3, 12), kclump(-12.5, 21.5, 1.0, 13), kclump(-15, -21.8, 0.9, 14), kclump(2.6, 14.6, 0.8, 15), kclump(-2.8, 15.2, 0.7, 16)] | smooth(50) | vcolor(low=(0.65,0.75,0.6), high=(1,1,1), axis=z) | mat("kelp", color=(0.3,0.55,0.22), roughness=0.8)
+
+# ---- shells, starfish (flat), bubbles rising (soft) ----
+_star = [box(0.95, 0.3, 0.14) | move(0.45, 0, 0.05) | rot(0, 0, k*72) for k in range(5)] | add(cyl(0.25, 0.14, segs=10) | move(0, 0, 0.05))
+sunken_temple__starfish = [_star | rot(0, 0, 10) | move(-6, 9, 0), _star | rot(0, 0, 40) | move(8, -8.5, 0), _star | rot(0, 0, 70) | move(-19, -6.5, 0), _star | scale(0.8, 0.8, 1) | move(13, 7.5, 0), _star | rot(0, 0, 20) | move(3, 20, 0)] | smooth(40) | mat("starfish", color=(1,0.45,0.32), roughness=0.7)
+_shell = sphere(0.5, segs=12, rings=6) | scale(1, 0.8, 0.4) | cut(box(4, 4, 2, at=(0, 0, -1)))
+sunken_temple__shells = [_shell | move(-9, 6.5, 0), _shell | rot(0, 0, 60) | move(12, 12, 0), _shell | rot(0, 0, -30) | move(-11, -16, 0), _shell | rot(0, 0, 100) | move(6.5, -19, 0), _shell | move(-20, 12.5, 0), _shell | rot(0, 0, 45) | move(19.5, -6.5, 0)] | smooth(40) | mat("shell", color=(1,0.86,0.86), roughness=0.5)
+sunken_temple__bubbles = [sphere(0.18+0.3*rand(i,1), segs=10, rings=6) | move(-22.6+45.4*floor(rand(i,2)*2)+0.8*rand(i,3), (21.8-43.6*floor(rand(i,4)*2))+0.8*rand(i,5), 1.5+9*rand(i,6)) for i in range(16)] | add([sphere(0.2+0.25*rand(i,7), segs=10, rings=6) | move(0.5*sin(i), 17.5+0.4*cos(i), 7.5+1.1*i) for i in range(5)]) | mat("bubble", color=(0.8,1,0.98,0.4), alpha=0.4, roughness=0.05)
+
+# ---- colliders ----
+def cmat(b) = b | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+sunken_temple__col_1 = cmat(box(4.4, 3.6, 8.6) | move(SX, SY, 4.3))
+sunken_temple__col_2 = cmat(box(2.6, 2.6, 1.9) | move(HX, HY, 0.95))
+sunken_temple__col_3 = cmat(box(7.6, 2.3, 1.9) | move(-10.6, 13.5, 0.95))
+sunken_temple__col_4 = cmat(box(2.3, 5.4, 1.9) | move(10.45, -15.4, 0.95))
+sunken_temple__col_5 = cmat(box(2.4, 2.4, 2.7) | move(-6.5, -21, 1.35))
+sunken_temple__col_6 = cmat(box(2.4, 2.4, 3.3) | move(14.5, 19.5, 1.65))
+sunken_temple__col_7 = cmat(box(2.4, 2.4, 1.9) | move(-16, 9.5, 0.95))
+sunken_temple__col_8 = cmat(box(2.4, 2.4, 2.3) | move(17, 11, 1.15))
+sunken_temple__col_9 = cmat(box(2.4, 2.4, 3.7) | move(-4.5, 21.5, 1.85))
+sunken_temple__col_10 = cmat(box(2.4, 2.4, 2.9) | move(-13.5, -20, 1.45))
+sunken_temple__col_11 = cmat(box(2.8, 2.8, 1.3) | move(10.4, -11.6, 0.65))
+sunken_temple__col_12 = cmat(box(2.8, 2.8, 1.2) | move(-5.4, 14.0, 0.6))
+sunken_temple__col_13 = cmat(box(2.8, 2.8, 3.4) | move(-21.4, 8.8, 1.7))
+sunken_temple__col_14 = cmat(box(2.6, 2.6, 3.1) | move(21.6, -9.8, 1.55))
+sunken_temple__col_15 = cmat(box(2.4, 2.4, 2.8) | move(-9.0, -20.3, 1.4))
+sunken_temple__col_16 = cmat(box(2.8, 2.8, 3.3) | move(12.1, 21.1, 1.65))
+sunken_temple__col_17 = cmat(box(2.4, 2.4, 2.6) | move(-21.6, -9.4, 1.3))
+sunken_temple__col_18 = cmat(box(2.2, 2.2, 2.5) | move(22.1, 9.6, 1.25))
+sunken_temple__col_19 = cmat(box(2.8, 2.8, 2.8) | move(-18.2, 15.4, 1.4))
+sunken_temple__col_20 = cmat(box(2.8, 2.8, 2.8) | move(18, -15.2, 1.4))
+sunken_temple__col_21 = cmat(box(2.0, 3.2, 2.8) | move(5.5, -21.5, 1.4))
+
+# ---- platform: a drifting carved temple slab with a glyph, moss and trailing seaweed (unit square top at Z = 0) ----
+def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]
+SQ = rsq(0.06)
+plat_sunken_temple__slab = extrude2d(SQ, -0.42, 0) | cut([box(0.05, 2.4, 0.2) | move(-0.5+0.5*k, 0, 0) for k in range(3)]) | cut(box(2.4, 0.05, 0.2) | move(0, 0.1, 0)) | cut(box(0.6, 0.6, 1) | rot(0, 0, 45) | move(1.0, -1.0, -0.6)) | add(extrude2d(rsq(0.1), -0.62, -0.42) | scale(0.9, 0.9, 1)) | vcolor(low=(0.78,0.8,0.8), high=(1,1,1), axis=z) | mat("pillarstone", color=(0.55,0.8,0.74), roughness=0.9)
+plat_sunken_temple__glyph = pipe(0.3, 0.22, 0.04) | move(0, 0, -0.01) | add([box(0.05, 0.22, 0.04) | move(0, 0.4, -0.01) | rot(0, 0, 90*k) for k in range(4)]) | move(-0.5, 0.55, 0) | mat("glyphglow", color=(0.35,1,0.9), emissive=(0.2,0.95,0.85), emissive_strength=1.8, roughness=0.3)
+plat_sunken_temple__moss = cyl(0.42, 0.03, segs=9) | scale(1.3, 0.8, 1) | move(0.45, -0.5, 0) | add(box(0.7, 0.06, 0.3) | move(0.5, -1.0, -0.12)) | mat("moss", color=(0.36,0.6,0.26), roughness=1)
+plat_sunken_temple__under = sphere(0.85, segs=16, rings=8) | scale(1, 1, 0.5) | move(0, 0, -0.62) | intersect(box(3, 3, 2, at=(0, 0, -1.6))) | remesh(0.07) | decimate(0.25) | flat() | vcolor(low=(0.6,0.65,0.66), high=(1,1,1), axis=z, ao=0.4) | mat("underrock", color=(0.42,0.58,0.58), roughness=1)
+plat_sunken_temple__barnacles = [cone(0.08, 0.03, 0.07, segs=6) | rot(0, 180, 0) | move(0.6*cos(i*1.3), 0.6*sin(i*1.3), -0.78-0.1*rand(i,1)) for i in range(7)] | mat("barnacle", color=(0.86,0.83,0.74), roughness=0.9)
+plat_sunken_temple__kelp = [tube([(0.75*cos(i*1.7), 0.75*sin(i*1.7), -0.5), (0.8*cos(i*1.7)+0.12, 0.8*sin(i*1.7), -0.9), (0.75*cos(i*1.7)-0.1, 0.75*sin(i*1.7)+0.08, -1.3-0.3*rand(i,2))], r=0.035) for i in range(5)] | smooth(50) | mat("kelp", color=(0.3,0.55,0.22), roughness=0.8)

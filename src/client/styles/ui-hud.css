@@ -55,26 +55,31 @@
 #netChip.net-off .wt-net__icon, #netChip.net-retry .wt-net__icon { color: var(--aa-melon-l); }
 #netChip .wt-ping { padding: 3px 7px; border-radius: 99px; font: 700 11px/1 var(--wk-font); color: var(--aa-ink); background: var(--aa-sun); }
 #netChip.net-off, #netChip.net-retry { background: rgba(120, 24, 56, 0.66); }
-/* your Wobux under them */
-#hud #wobuxChip { top: calc(var(--aa-gap) + 58px); left: max(16px, env(safe-area-inset-left)); min-height: 38px; gap: 6px; padding: 0 14px 0 5px; font: 400 17px/1 var(--wk-font-d); letter-spacing: 0.02em; }
-#hud #wobuxChip .wbx-ico { width: 28px; height: 28px; margin: 0; }
-#hud #wobuxChip .wbx-chip__n { color: var(--aa-white); }
-/* the wallet row: the Wobux, and my Gold Chips beside them (common/GoldChip.tsx) */
-#hud #hudWallet { position: fixed; top: calc(var(--aa-gap) + 58px); left: max(16px, env(safe-area-inset-left)); z-index: var(--wk-z-bar); display: flex; align-items: center; gap: 8px; pointer-events: none; }
-#hud #hudWallet > * { pointer-events: auto; }
-#hud #hudWallet #wobuxChip { position: relative; top: auto; left: auto; }
-#hud .gc-chip { position: relative; isolation: isolate; overflow: visible; min-height: 38px; gap: 6px; padding: 0 12px 0 5px; border: 1.5px solid transparent; cursor: default;
-    background: linear-gradient(180deg, rgba(58, 30, 6, 0.82), rgba(28, 14, 40, 0.82)) padding-box, linear-gradient(135deg, #fff2b0, #ffc23a 35%, #b86b00 65%, #ffe58a) border-box;
-    box-shadow: 0 0 14px rgba(255, 196, 60, 0.28), inset 0 1px 0 rgba(255, 240, 190, 0.25); }
-#hud .gc-chip::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-    background: linear-gradient(105deg, transparent 35%, rgba(255, 236, 160, 0.32) 50%, transparent 65%) -150% 0 / 250% 100% no-repeat; animation: gc-shine 5s ease-in-out infinite; }
+/* your Wobux under them: the premium currency, so the coloured, bold pill (a violet jewel in a gold rim, like its gem) */
+#hud #wobuxChip { position: relative; isolation: isolate; overflow: visible; top: calc(var(--aa-gap) + 58px); left: max(16px, env(safe-area-inset-left));
+    min-height: 40px; gap: 7px; padding: 0 16px 0 5px; border: 1.5px solid transparent;
+    background: linear-gradient(180deg, rgba(118, 52, 230, 0.92), rgba(58, 20, 140, 0.92)) padding-box, linear-gradient(135deg, #fff2b0, #ffc23a 35%, #b86b00 65%, #ffe58a) border-box;
+    box-shadow: 0 0 16px rgba(166, 77, 255, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.28); }
+#hud #wobuxChip::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.26) 50%, transparent 65%) -150% 0 / 250% 100% no-repeat; animation: gc-shine 5s ease-in-out infinite; }
 @keyframes gc-shine { 0%, 60% { background-position: 150% 0; } 100% { background-position: -150% 0; } }
-#hud .gc-chip .gc-ico { width: 28px; height: 28px; }
-.gc-chip__n { font: 400 17px/1 var(--wk-font-d); letter-spacing: 0.02em; font-variant-numeric: tabular-nums;
-    background: linear-gradient(180deg, #fff8d2, #ffd24a 55%, #f0a020); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 1px 0 rgba(60, 25, 0, 0.9)); }
-.gc-chip__unit { font: 800 10px/1 var(--wk-font); letter-spacing: 0.08em; color: #ffcf5a; opacity: 0.85; align-self: center; margin-top: 2px; }
+@media (hover: hover) { #hud #wobuxChip.wt-pill--btn:hover { background: linear-gradient(180deg, rgba(134, 68, 244, 0.95), rgba(70, 28, 160, 0.95)) padding-box, linear-gradient(135deg, #fff2b0, #ffc23a 35%, #b86b00 65%, #ffe58a) border-box; } }
+#hud #wobuxChip .wbx-ico { width: 30px; height: 30px; margin: 0; }
+#hud #wobuxChip .wbx-chip__n { font: 400 19px/1 var(--wk-font-d); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; color: var(--aa-white);
+    text-shadow: 0 1px 0 rgba(29, 10, 92, 0.9), 0 0 10px rgba(231, 166, 255, 0.45); }
+/* the wallet row: the Wobux, and my Gold Chips beside them (common/GoldChip.tsx) */
+#hud #hudWallet { position: fixed; top: calc(var(--aa-gap) + 58px); left: max(16px, env(safe-area-inset-left)); z-index: var(--wk-z-bar); display: flex; align-items: center; gap: 6px; pointer-events: none; }
+#hud #hudWallet > * { pointer-events: auto; }
+#hud #hudWallet #wobuxChip { top: auto; left: auto; }
+/* Gold Chips are a sub-currency (earned, only for the casino): a smaller, plain glass pill beside the Wobux */
+#hud .gc-chip { position: relative; overflow: visible; min-height: 30px; gap: 4px; padding: 0 10px 0 4px; cursor: default; }
+#hud .gc-chip .gc-ico { width: 20px; height: 20px; }
+.gc-chip__n { font: 600 13px/1 var(--wk-font); font-variant-numeric: tabular-nums; color: #ffe08a; }
+.gc-chip__unit { font: 700 9px/1 var(--wk-font); letter-spacing: 0.08em; color: rgba(255, 255, 255, 0.6); align-self: center; margin-top: 1px; }
 #hud.touch #hudWallet { top: calc(var(--aa-gap) + 56px); }
-#hud.touch .gc-chip { min-height: 36px; }
+#hud.touch #hudWallet #wobuxChip { min-height: 38px; padding: 0 14px 0 5px; }
+#hud.touch #hudWallet #wobuxChip .wbx-ico { width: 28px; height: 28px; }
+#hud.touch .gc-chip { min-height: 28px; }
 /* a chip balance's "+75" as it changes (common/GoldChip.tsx) */
 .wt-wobux__d { position: absolute; right: -4px; top: -16px; padding: 2px 7px; border-radius: 99px; font: 700 12px/1.2 var(--wk-font); color: var(--aa-ink); animation: wt-wobux-up 1.8s ease-out both; }
 .wt-wobux__d.is-pos { background: var(--aa-mint); } .wt-wobux__d.is-neg { background: var(--aa-melon); }
@@ -345,7 +350,7 @@ body:has(#hud.touch) .wt-touch .wt-knob { border: 0; background: var(--aa-white)
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #chatLog p, .wt-prompt, .wt-prompt .key, .socnote, #socNotes .socnote.wk-panel, #tourBox, .tour__p, .wt-stam.low .wt-stam__icon, .wt-banners .wk-banner, #hud .gc-chip::after { animation: none; }
+    #chatLog p, .wt-prompt, .wt-prompt .key, .socnote, #socNotes .socnote.wk-panel, #tourBox, .tour__p, .wt-stam.low .wt-stam__icon, .wt-banners .wk-banner, #hud #wobuxChip::after { animation: none; }
 }
 
 /* under a lobby screen the town HUD stays mounted but out of sight */

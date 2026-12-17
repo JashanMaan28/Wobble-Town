@@ -13,7 +13,7 @@ export interface Hatch { id: number; items: { code: string; isNew: boolean; gone
 /** an island on the elevation bar */
 export interface ElevMark { i: number; name: string; y: number; col: string; reached: boolean; here: boolean }
 /** the elevation bar: the world I'm in, how high I am, its top, and its islands */
-export interface Elev { world: 1 | 2; y: number; top: number; marks: ElevMark[] }
+export interface Elev { world: 1 | 2 | 3; y: number; top: number; marks: ElevMark[] }
 
 /** where the egg I'm standing at is on screen (px from the canvas's top left), for its odds card. Written every frame
  *  by the match, read by the card each frame: not React state, so a moving camera doesn't re-render the HUD. */
@@ -45,10 +45,15 @@ export interface GumHud {
     jump: number;
     /** the island above: its name, the bubble each hop takes, whether my flavor can hold that much, and the way up */
     next: { name: string; need: number; fits: boolean; path: string } | null;
-    /** on World 1's last island: whether the portal to World 2 is open */
-    portal: { open: boolean; rebirths: number } | null;
-    /** 1 once World 2 is open */
+    /** on the last island of World 1 or 2: the portal to the next world, whether it's open, and the rebirths it takes */
+    portal: { open: boolean; rebirths: number; to: 2 | 3; need: number } | null;
+    /** 1 once World 2 is open, and World 3 */
     w2: 0 | 1;
+    w3: 0 | 1;
+    /** gems (for enchanting pets), what my pets add to each one I pick up (0.5 = +50%), and gems just picked up */
+    gems: number;
+    gemBoost: number;
+    gemGain: { id: number; text: string } | null;
     /** standing at the sell stand: what the bubble is worth here */
     sell: { value: number; mult: number } | null;
     /** standing at an egg: which, and whether a hatch is going on */
@@ -89,7 +94,7 @@ export interface GumHud {
 }
 
 export const initialHud = (): GumHud => ({
-    on: false, coins: 0, bubble: 0, cap: 25, flavor: 0, gum: 0, zone: 0, top: 0, jump: 0, next: null, portal: null, w2: 0, sell: null, egg: null, hatch: null, shop: null, msg: null, gain: null,
+    on: false, coins: 0, bubble: 0, cap: 25, flavor: 0, gum: 0, zone: 0, top: 0, jump: 0, next: null, portal: null, w2: 0, w3: 0, gems: 0, gemBoost: 0, gemGain: null, sell: null, egg: null, hatch: null, shop: null, msg: null, gain: null,
     players: [], inv: [], eq: [], seen: [], rolls: 0, slots: 0, maxPets: 30, boost: 1, puff: 1, rebirths: 0, passes: [], auto: false, trash: [], elev: null, elevOn: true, gust: 0,
     petsOpen: null, trade: null, premNear: null, premBusy: false, premWait: 0,
 });
@@ -118,6 +123,8 @@ export const gumActions = {
     /** five of a kind in one variant become one of the next */
     fuse: none as (kind: string, from: Variant) => void,
     buySlots: none as () => void,
+    /** spend gems on a new (random) enchant for a pet */
+    enchant: none as (id: number) => void,
     tradeAsk: none as (peer: string) => void,
     tradeAnswer: none as (yes: boolean) => void,
     tradeToggle: none as (id: number) => void,

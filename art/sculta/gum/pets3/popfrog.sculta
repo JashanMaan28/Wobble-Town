@@ -1,0 +1,33 @@
+# Pop Frog (Fizz egg, uncommon): a chubby lime frog sitting with its big eyes up on bumps, a wide smile and a huge
+# glossy pale bubble puffed out under its chin, darker green spots on its back, webbed feet, and soda bubbles drifting up.
+# Z up, front faces -Y. Origin at the middle of the body, feet at Z = -1.
+units("m")
+def eyes(x=0, y=0, z=0, r=0.1) = sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(x,y,z) | add(sphere(r,segs=14,rings=8) | scale(1,0.6,1.25) | move(-x,y,z))
+def shines(x=0, y=0, z=0, r=0.1) = sphere(0.35*r,segs=8,rings=5) | move(x+0.3*r,y-0.5*r,z+0.45*r) | add(sphere(0.35*r,segs=8,rings=5) | move(-x+0.3*r,y-0.5*r,z+0.45*r))
+def smile(y=0, z=0, w=0.08) = torus(w,0.022,segs=14,rings=5) | rot(90,0,0) | bisect(normal=(0,0,1), offset=0) | move(0,y,z)
+def blush(x=0, y=0, z=0, r=0.08) = sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(x,y,z) | add(sphere(r,segs=10,rings=6) | scale(1,0.4,0.6) | move(-x,y,z))
+_toe = sphere(0.07,segs=8,rings=5) | scale(0.9,2.0,0.5) | move(0,-0.1,0)
+_foot = _toe | add(_toe | rot(0,0,35)) | add(_toe | rot(0,0,-35))
+# a spot on the back: body centre (0,0.08,-0.35), radii (0.77,0.7,0.53), at azimuth az (90 = back) and elevation el
+def spot(az, el, r=0.1) = sphere(r,segs=10,rings=5) | scale(1,1,0.3) | rot(0,90-el,0) | rot(0,0,az) | move(0.76*cos(el*pi/180)*cos(az*pi/180), 0.08+0.69*cos(el*pi/180)*sin(az*pi/180), -0.35+0.52*sin(el*pi/180))
+
+popfrog__body = sphere(0.7,segs=26,rings=14) | scale(1.1,1,0.75) | move(0,0.08,-0.35)
+  | add(sphere(0.55,segs=24,rings=12) | scale(1.2,0.95,0.72) | move(0,-0.2,0.1))
+  | add(sphere(0.21,segs=16,rings=8) | move(0.3,-0.32,0.38)) | add(sphere(0.21,segs=16,rings=8) | move(-0.3,-0.32,0.38))
+  | add(sphere(0.3,segs=14,rings=8) | scale(0.85,1.5,0.75) | move(0.66,0.18,-0.66)) | add(sphere(0.3,segs=14,rings=8) | scale(0.85,1.5,0.75) | move(-0.66,0.18,-0.66))
+  | add(tube([(0.38,-0.3,-0.45),(0.4,-0.45,-0.8),(0.38,-0.5,-0.92)], r=0.09)) | add(tube([(-0.38,-0.3,-0.45),(-0.4,-0.45,-0.8),(-0.38,-0.5,-0.92)], r=0.09))
+  | add(_foot | move(0.38,-0.52,-0.96)) | add(_foot | move(-0.38,-0.52,-0.96)) | add(_foot | scale(1.2,1.2,1) | move(0.72,-0.28,-0.96)) | add(_foot | scale(1.2,1.2,1) | move(-0.72,-0.28,-0.96))
+  | decimate(0.6) | smooth(45) | vcolor(low=(0.75,0.82,0.7), high=(1,1,1), axis=z) | mat("popfroglime", color=(0.55,0.88,0.29), roughness=0.4)
+popfrog__spots = spot(70,40) | add(spot(110,40)) | add(spot(90,15,0.13)) | add(spot(40,10,0.08)) | add(spot(140,10,0.08)) | add(spot(60,-10,0.07)) | add(spot(120,-10,0.07)) | add(spot(90,60,0.08))
+  | mat("popfrogspot", color=(0.3,0.66,0.16), roughness=0.45)
+popfrog__belly = sphere(0.5,segs=18,rings=10) | scale(1.05,0.5,0.7) | move(0,-0.42,-0.5)
+  | smooth(45) | mat("popfrogpale", color=(0.91,0.98,0.78), roughness=0.45)
+popfrog__bubble = sphere(0.28,segs=24,rings=12) | scale(1.1,1,0.85) | move(0,-0.64,-0.3)
+  | add(sphere(0.12,segs=12,rings=6) | move(0.38,-0.3,0.95)) | add(sphere(0.08,segs=10,rings=5) | move(-0.42,-0.2,1.05)) | add(sphere(0.06,segs=8,rings=5) | move(0.22,-0.1,1.22)) | add(sphere(0.05,segs=8,rings=5) | move(-0.2,0.0,1.3))
+  | mat("popbubble", color=(0.93,1,0.85), roughness=0.05)
+popfrog__glint = sphere(0.07,segs=8,rings=5) | scale(1,0.5,1.3) | move(-0.14,-0.9,-0.18) | add(sphere(0.03,segs=6,rings=4) | move(0.38-0.04,-0.4,1.0))
+  | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+popfrog__eyes = eyes(0.3,-0.48,0.42,0.1) | add(smile(-0.71,0.17,0.15))
+  | mat("eyeblack", color=(0.05,0.03,0.04), roughness=0.15)
+popfrog__shine = shines(0.3,-0.48,0.42,0.1) | mat("eyeshine", color=(1,1,1), emissive=(0.6,0.6,0.6))
+popfrog__blush = blush(0.42,-0.56,0.14,0.08) | mat("blush", color=(1,0.5,0.55), roughness=0.6)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-    AIR_SPEED, BASE_JUMP, FLAVORS, GUMS, ISLE, SPOTS, W2, W2_REBIRTHS, W2_X, ZONES, bubbleFor, canEnterW2, cloudPose, cloudsOf, eggPrice, gustAt, jumpArc, jumpHeight,
-    lastOf, readSave, reach, rebirthCoins, rebirthCost, rebirthZone, sellValue, short, worldOf, zonePos, type CloudPose,
+    AIR_SPEED, BASE_JUMP, FIRSTS, FLAVORS, GUMS, ISLE, SPOTS, W2, W2_REBIRTHS, W2_X, W3, W3_REBIRTHS, W3_X, ZONES, bubbleFor, canEnterW2, canEnterW3, cloudPose, cloudsOf, eggPrice, gustAt, jumpArc, jumpHeight,
+    firstOf, lastOf, openWorld, readSave, reach, rebirthCoins, rebirthCost, rebirthZone, sellValue, short, worldOf, zonePos, type CloudPose,
 } from './data';
 import { onPad, padArea, padStrips } from './isles';
 import { EGGS } from './pets';
@@ -16,6 +16,7 @@ describe('wobble gum numbers', () => {
     it('the arc reaches the height it promises, in both worlds and off a bounce pad', () => {
         for (const b of [1, 25, 400, 15000, 4000000]) { const a = jumpArc(b); expect(a.v * a.v / (2 * a.g)).toBeCloseTo(a.h, 3); }
         for (const b of [1e7, 4e10]) { const a = jumpArc(b, 2); expect(a.v * a.v / (2 * a.g)).toBeCloseTo(a.h, 3); }
+        for (const b of [1e11, 1.6e15]) { const a = jumpArc(b, 3); expect(a.v * a.v / (2 * a.g)).toBeCloseTo(a.h, 3); }
         expect(jumpArc(400, 1, 2).h).toBeCloseTo(jumpHeight(400) * 2, 5);
     });
 
@@ -24,12 +25,13 @@ describe('wobble gum numbers', () => {
         expect(GUMS.length).toBe(ZONES.length);
         for (let i = 1; i < FLAVORS.length; i++) {
             expect(FLAVORS[i]!.cap).toBeGreaterThan(FLAVORS[i - 1]!.cap);
-            if (i === W2) { expect(FLAVORS[i]!.price).toBe(0); expect(GUMS[i]!.price).toBe(0); continue; }
+            if (FIRSTS.has(i)) { expect(FLAVORS[i]!.price).toBe(0); expect(GUMS[i]!.price).toBe(0); continue; }
             expect(FLAVORS[i]!.price).toBeGreaterThan(FLAVORS[i - 1]!.price);
             expect(GUMS[i]!.price).toBeLessThan(FLAVORS[i]!.price);
             if (worldOf(i) === worldOf(i - 1)) expect(ZONES[i]!.y).toBeGreaterThan(ZONES[i - 1]!.y);
         }
         expect(ZONES[W2]!.y).toBe(0);
+        expect(ZONES[W3]!.y).toBe(0);
         expect(new Set(FLAVORS.map((f) => f.name)).size).toBe(FLAVORS.length);
     });
 
@@ -43,7 +45,7 @@ describe('wobble gum numbers', () => {
             expect(need).toBeGreaterThan(FLAVORS[i]!.cap * 0.4);
             expect(jumpHeight(need, w)).toBeGreaterThan(hop + 2);
             expect(BASE_JUMP).toBeLessThan(hop);
-            if (i > 0 && i !== W2) expect(need, 'the flavor before must not be enough').toBeGreaterThan(FLAVORS[i - 1]!.cap);
+            if (i > 0 && !FIRSTS.has(i)) expect(need, 'the flavor before must not be enough').toBeGreaterThan(FLAVORS[i - 1]!.cap);
         }
     });
 
@@ -73,7 +75,7 @@ describe('wobble gum numbers', () => {
                     worst = Math.max(worst, gap); best = Math.min(best, gap);
                 }
                 // moving ones: you can wait for the right moment, so it's the best moment that must be in reach
-                const moves = q.kind === 'slide' || q.kind === 'spin' || q.kind === 'pulse';
+                const moves = q.kind === 'slide' || q.kind === 'spin' || q.kind === 'pulse' || q.kind === 'drift' || q.kind === 'orbit';
                 expect(moves ? best : worst, `hop ${k} from ${Z.name}`).toBeLessThan(over * AIR_SPEED - 3);
                 expect(best).toBeGreaterThan(-6);
             }
@@ -91,16 +93,22 @@ describe('wobble gum numbers', () => {
         expect(Math.max(...g)).toBeGreaterThan(0.9); expect(Math.min(...g)).toBeLessThan(-0.9); expect(g.filter((x) => x === 0).length).toBeGreaterThan(5);
     });
 
-    it('World 2 is far from World 1, and its islands are all different shapes', () => {
-        for (let i = W2; i < ZONES.length; i++) expect(Math.abs(zonePos(i).x - W2_X)).toBeLessThan(400);
+    it('each world is far from the others, and the islands of Worlds 2 and 3 are all different shapes', () => {
         for (let i = 0; i < W2; i++) expect(Math.abs(zonePos(i).x)).toBeLessThan(400);
+        for (let i = W2; i < W3; i++) expect(Math.abs(zonePos(i).x - W2_X)).toBeLessThan(400);
+        for (let i = W3; i < ZONES.length; i++) expect(Math.abs(zonePos(i).x - W3_X)).toBeLessThan(400);
         const looks = new Set(ZONES.slice(W2).map((z) => JSON.stringify(z.pads)));
         expect(looks.size).toBe(ZONES.length - W2);
-        const paths = ZONES.slice(W2, ZONES.length - 1).map((z) => z.path);
+        // World 2 has a different way up from every island; World 3 uses each at most twice, and brings two new ones
+        const paths = ZONES.slice(W2, W3 - 1).map((z) => z.path);
         expect(new Set(paths).size).toBe(paths.length);
+        const p3 = ZONES.slice(W3, ZONES.length - 1).map((z) => z.path);
+        for (const p of new Set(p3)) expect(p3.filter((q) => q === p).length, p).toBeLessThanOrEqual(2);
+        expect(p3).toContain('drift'); expect(p3).toContain('orbit');
+        expect(firstOf(3)).toBe(W3); expect(lastOf(3)).toBe(ZONES.length - 1); expect(lastOf(2)).toBe(W3 - 1);
     });
 
-    it('every World 2 island has room for its spawn, sign, stall, egg and launch on its lawn', () => {
+    it('every World 2 and 3 island has room for its spawn, sign, stall, egg and launch on its lawn', () => {
         for (let i = W2; i < ZONES.length; i++) {
             const Z = ZONES[i]!, lawn = Z.pads[0]!;
             for (const [name, [u, v]] of Object.entries(SPOTS)) {
@@ -136,8 +144,16 @@ describe('wobble gum numbers', () => {
         expect(rebirthZone(0)).toBe(6);
         expect(rebirthZone(99)).toBe(W2 - 1);
         expect(rebirthZone(W2_REBIRTHS, true)).toBeGreaterThan(W2);
-        expect(rebirthZone(99, true)).toBe(ZONES.length - 1);
-        for (let r = 1; r < 40; r++) expect(rebirthCost(r, r >= W2_REBIRTHS)).toBeGreaterThan(rebirthCost(r - 1, r - 1 >= W2_REBIRTHS));
+        expect(rebirthZone(99, true)).toBe(W3 - 1);
+        expect(rebirthZone(99, 2)).toBe(W3 - 1);
+        expect(rebirthZone(W3_REBIRTHS, 3)).toBeGreaterThan(W3);
+        expect(rebirthZone(99, 3)).toBe(ZONES.length - 1);
+        const wOf = (r: number): 1 | 2 | 3 => r >= W3_REBIRTHS ? 3 : r >= W2_REBIRTHS ? 2 : 1;
+        for (let r = 1; r < 50; r++) expect(rebirthCost(r, wOf(r))).toBeGreaterThan(rebirthCost(r - 1, wOf(r - 1)));
+        expect(canEnterW3({ top: W3 - 1, rebirths: W3_REBIRTHS, w2: 1, w3: 0 })).toBe(true);
+        expect(canEnterW3({ top: W3 - 1, rebirths: W3_REBIRTHS - 1, w2: 1, w3: 0 })).toBe(false);
+        expect(canEnterW3({ top: W3 - 1, rebirths: 99, w2: 0, w3: 0 })).toBe(false);
+        expect(openWorld({ w2: 1, w3: 1 })).toBe(3); expect(openWorld({ w2: 1, w3: 0 })).toBe(2); expect(openWorld({ w2: 0, w3: 0 })).toBe(1);
         expect(rebirthCoins(2)).toBe(2);
         expect(canEnterW2({ top: W2 - 1, rebirths: W2_REBIRTHS, w2: 0 })).toBe(true);
         expect(canEnterW2({ top: W2 - 1, rebirths: W2_REBIRTHS - 1, w2: 0 })).toBe(false);
@@ -159,6 +175,16 @@ describe('wobble gum numbers', () => {
         expect(readSave(JSON.stringify({ top: 20, at: 20, flavor: 20 })).top).toBe(W2 - 1);
         const w2 = readSave(JSON.stringify({ w2: 1, top: 20, at: 18, flavor: 20, gum: 16 }));
         expect([w2.top, w2.at, w2.flavor, w2.gum]).toEqual([20, 18, 20, 16]);
+        // World 3 only once it's open, and only after World 2
+        expect(readSave(JSON.stringify({ w2: 1, top: 30, at: 30, flavor: 30 })).top).toBe(W3 - 1);
+        expect(readSave(JSON.stringify({ w3: 1, top: 30 })).w3).toBe(0);
+        const w3 = readSave(JSON.stringify({ w2: 1, w3: 1, top: 30, at: 28, flavor: 30, gum: 29, gems: 41.9 }));
+        expect([w3.top, w3.at, w3.flavor, w3.gum, w3.gems]).toEqual([30, 28, 30, 29, 41]);
+        expect(readSave(JSON.stringify({ gems: -5 })).gems).toBe(0);
+        // levels and enchants keep; odd ones go
+        const lv = readSave(JSON.stringify({ inv: [{ id: 1, k: 'fox', s: 0, lv: 12, xp: 30, e: 'c2' }, { id: 2, k: 'fox', s: 0, lv: 500, e: 'z9' }] }));
+        expect(lv.inv[0]).toEqual({ id: 1, k: 'fox', s: 0, lv: 12, xp: 30, e: 'c2' });
+        expect(lv.inv[1]!.lv ?? 0).toBeLessThanOrEqual(100); expect(lv.inv[1]!.e).toBeUndefined();
         // the first version kept pets as counts, and the ones taken along by kind
         const old = readSave(JSON.stringify({ pets: { pup: 3, nope: 2, cat: 1 }, eq: ['cat', 'pup', 'pup', 'fox'], rolls: 9 }));
         expect(old.inv.map((p) => p.k)).toEqual(['pup', 'pup', 'pup', 'cat']);
@@ -195,5 +221,6 @@ describe('wobble gum numbers', () => {
         expect(short(1250000)).toBe('1.25M');
         expect(short(4.5e9)).toBe('4.5B');
         expect(short(2e15)).toBe('2Qa');
+        expect(short(3e30)).toBe('3No');
     });
 });

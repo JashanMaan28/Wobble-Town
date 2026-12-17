@@ -1,0 +1,20 @@
+# Taffy egg: a glossy pink egg wrapped like a piece of saltwater taffy, with creamy white stripes twisting round it
+# and a waxed-paper wrapper twisted shut at the top and the bottom into pleated, flared ends.
+# Z up, front faces -Y. Centred at the origin, Z from -2.2 to 2.2 (the wrapper ends), 3.4 wide.
+units("m")
+# the egg inside the wrapper: r(z) = 1.52*sqrt(1-(z/1.8)^2)*(1-0.07*z/1.8), a little fuller below the middle
+def er(z) = 1.52*sqrt(max(0,1-(z/1.8)*(z/1.8)))*(1-0.07*z/1.8)
+egg_taffy__shell = revolve([(er(-1.8+3.6*i/24), -1.8+3.6*i/24) for i in range(25)], segs=28)
+  | smooth(50) | vcolor(low=(0.85,0.8,0.85), high=(1,1,1), axis=z) | mat("taffyeggpink", color=(1,0.62,0.82), roughness=0.2)
+# a stripe twisting round the egg like pulled taffy (half sunk in, so it reads as a painted band)
+def stripe(a0) = tube([((er(-1.6+0.1*i)-0.05)*cos((a0+38*(-1.6+0.1*i))*pi/180), (er(-1.6+0.1*i)-0.05)*sin((a0+38*(-1.6+0.1*i))*pi/180), -1.6+0.1*i) for i in range(33)], r=0.13)
+egg_taffy__stripes = [stripe(60*k) for k in range(6)]
+  | decimate(0.3) | smooth(40) | mat("taffyeggwhite", color=(1,0.94,0.96), roughness=0.25)
+# a wrapper end: the paper pinched into a neck (tied with a band) and fanning out in a ruffled crown of twisted folds
+_neck = revolve([(0.0,1.6),(0.36,1.62),(0.22,1.8),(0.26,1.9),(0.0,1.92)], segs=24)
+def fold(k) = sphere(0.28,segs=8,rings=5) | scale(0.14,0.95,1.0) | move(0,0,0.26) | rot(0,0,14) | rot(0,30+14*(k-2*floor(k/2)),0) | move(0.2,0,0) | rot(0,0,30*k) | move(0,0,1.78)
+_end = _neck | add([fold(k) for k in range(12)])
+egg_taffy__wrapper = _end | mirror(z)
+  | smooth(35) | mat("taffywrap", color=(1,0.97,0.99), roughness=0.35)
+egg_taffy__tie = torus(0.27,0.08,segs=20,rings=6) | move(0,0,1.79) | add(torus(0.27,0.08,segs=20,rings=6) | move(0,0,-1.79))
+  | mat("taffytie", color=(1,0.4,0.7), roughness=0.3)

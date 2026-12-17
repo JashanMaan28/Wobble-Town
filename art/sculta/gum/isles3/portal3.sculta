@@ -1,0 +1,33 @@
+# The portal to World 3: the same size and frame as World 2's (a round arch on two feet, the opening facing -Y,
+# centred on the origin, standing on Z = 0, the opening's middle at Z 7.2, inner radius about 4.5), made grander: a gold
+# ring banded in royal violet, gold stars round its face, a jewelled crown on top, violet feet capped in gold, and a
+# starry violet swirl (portal3__swirl, which the game spins) with sparkles in front of and behind it.
+units("m")
+def star2d(r, k=0.42) = [((r*(1-(1-k)*(i%2)))*cos((90+36*i)*pi/180), (r*(1-(1-k)*(i%2)))*sin((90+36*i)*pi/180)) for i in range(10)]
+def spark(r) = [((r*(1-0.75*(i%2)))*cos((90+45*i)*pi/180), (r*(1-0.75*(i%2)))*sin((90+45*i)*pi/180)) for i in range(8)]
+
+# ---- the ring and its bands ----
+portal3__arch = torus(5.25, 0.8, segs=56, rings=14) | rot(90, 0, 0) | move(0, 0, 7.2) | smooth(40) | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.22)
+portal3__bands = [torus(4.5, 0.24, segs=48, rings=8) | rot(90, 0, 0) | move(0, -0.62, 7.2), torus(4.5, 0.24, segs=48, rings=8) | rot(90, 0, 0) | move(0, 0.62, 7.2), torus(6.05, 0.26, segs=56, rings=8) | rot(90, 0, 0) | move(0, -0.62, 7.2), torus(6.05, 0.26, segs=56, rings=8) | rot(90, 0, 0) | move(0, 0.62, 7.2)] | smooth(40) | mat("royalviolet", color=(0.42,0.18,0.72), metallic=0.4, roughness=0.3)
+# gold stars round the face (front and back), violet gems between them
+portal3__stars = [extrude2d(star2d(0.5), -0.1, 0.1) | rot(90, 0, 0) | move(5.25*cos((20*k-10)*pi/180), -0.98, 7.2+5.25*sin((20*k-10)*pi/180)) for k in range(10)] | add([extrude2d(star2d(0.5), -0.1, 0.1) | rot(90, 0, 0) | move(5.25*cos((20*k-10)*pi/180), 0.98, 7.2+5.25*sin((20*k-10)*pi/180)) for k in range(10)]) | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.22)
+portal3__gems = [sphere(0.26, segs=10, rings=6) | scale(1, 0.6, 1) | move(6.05*cos((20*k)*pi/180), -0.85, 7.2+6.05*sin((20*k)*pi/180)) for k in range(10)] | add([sphere(0.26, segs=10, rings=6) | scale(1, 0.6, 1) | move(6.05*cos((20*k)*pi/180), 0.85, 7.2+6.05*sin((20*k)*pi/180)) for k in range(10)]) | mat("archgem", color=(0.7,0.4,1), emissive=(0.55,0.25,1), emissive_strength=1.4, roughness=0.15)
+
+# ---- the crown on top ----
+portal3__crown = pipe(1.35, 1.1, 0.9) | move(0, 0, 13.95) | add([cone(0.34, 0.03, 1.2, segs=6) | align_z0(14.2) | move(1.22*cos((45*k+22.5)*pi/180), 1.22*sin((45*k+22.5)*pi/180), 0) for k in range(8)]) | add([sphere(0.18, segs=8, rings=5) | move(1.22*cos((45*k+22.5)*pi/180), 1.22*sin((45*k+22.5)*pi/180), 15.45) for k in range(8)]) | add(torus(1.3, 0.13, segs=28, rings=6) | move(0, 0, 13.55)) | smooth(40) | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.22)
+portal3__crowngems = [sphere(0.2, segs=10, rings=6) | move(1.36*cos((45*k)*pi/180), 1.36*sin((45*k)*pi/180), 14.0) for k in range(8)] | add(cone(0.4, 0.02, 0.9, segs=6) | align_z0(13.9)) | add(sphere(0.42, segs=14, rings=8) | move(0, 0, 15.2)) | mat("archgem", color=(0.7,0.4,1), emissive=(0.55,0.25,1), emissive_strength=1.4, roughness=0.15)
+portal3__crownvelvet = sphere(1.1, segs=18, rings=10) | scale(1, 1, 0.75) | move(0, 0, 14.3) | mat("royalviolet", color=(0.42,0.18,0.72), metallic=0.4, roughness=0.3)
+
+# ---- the feet: violet plinths with gold bases and caps, a gold star on each face ----
+portal3__feet = [box(2.2, 2.2, 3.2) | bevel(vertical, 0.25) | move(5.25*s, 0, 1.8) for s in range(-1, 2, 2)] | flat() | mat("royalviolet", color=(0.42,0.18,0.72), metallic=0.4, roughness=0.3)
+portal3__footgold = [box(2.7, 2.7, 0.45) | bevel(vertical, 0.3) | move(5.25*s, 0, 0.22) for s in range(-1, 2, 2)] | add([box(2.55, 2.55, 0.35) | bevel(vertical, 0.3) | move(5.25*s, 0, 3.45) for s in range(-1, 2, 2)]) | add([extrude2d(star2d(0.55), -0.06, 0.06) | rot(90, 0, 0) | move(5.25*s, -1.12, 1.9) for s in range(-1, 2, 2)]) | add([extrude2d(star2d(0.55), -0.06, 0.06) | rot(90, 0, 0) | move(5.25*s, 1.12, 1.9) for s in range(-1, 2, 2)]) | add([sphere(0.32, segs=10, rings=6) | move(6.55*s, 0, 4.1) for s in range(-1, 2, 2)]) | flat() | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.22)
+
+# ---- the swirl (spins in the game): a violet disc with spiral arms on both faces ----
+portal3__swirl = cyl(4.5, 0.16, segs=56, axis="y") | move(0, 0, 7.2) | add(tube([(0.28*j*cos((j*34)*pi/180), -0.12, 7.2+0.28*j*sin((j*34)*pi/180)) for j in range(1, 16)], r=0.13)) | add(tube([(0.28*j*cos((j*34+120)*pi/180), -0.12, 7.2+0.28*j*sin((j*34+120)*pi/180)) for j in range(1, 16)], r=0.13)) | add(tube([(0.28*j*cos((j*34+240)*pi/180), -0.12, 7.2+0.28*j*sin((j*34+240)*pi/180)) for j in range(1, 16)], r=0.13)) | add(tube([(0.28*j*cos((-j*34)*pi/180), 0.12, 7.2+0.28*j*sin((-j*34)*pi/180)) for j in range(1, 16)], r=0.13)) | add(tube([(0.28*j*cos((-j*34+120)*pi/180), 0.12, 7.2+0.28*j*sin((-j*34+120)*pi/180)) for j in range(1, 16)], r=0.13)) | add(tube([(0.28*j*cos((-j*34+240)*pi/180), 0.12, 7.2+0.28*j*sin((-j*34+240)*pi/180)) for j in range(1, 16)], r=0.13)) | add([extrude2d(spark(0.3), -0.1, 0.1) | rot(90, 0, 0) | move((1+3.2*rand(k,1))*cos(k*2.4), -0.1, 7.2+(1+3.2*rand(k,1))*sin(k*2.4)) for k in range(12)]) | add([extrude2d(spark(0.3), -0.1, 0.1) | rot(90, 0, 0) | move((1+3.2*rand(k,2))*cos(k*2.4+1.2), 0.1, 7.2+(1+3.2*rand(k,2))*sin(k*2.4+1.2)) for k in range(12)]) | smooth(40) | mat("starswirl", color=(0.46,0.22,0.9), emissive=(0.42,0.16,0.92), emissive_strength=1.6, roughness=0.3)
+portal3__swirlcore = sphere(0.55, segs=16, rings=10) | scale(1, 0.5, 1) | move(0, 0, 7.2) | mat("starglow", color=(1,0.96,0.8), emissive=(1,0.9,0.6), emissive_strength=2.4, roughness=0.3)
+# sparkles hanging in the opening, in front of and behind the swirl
+portal3__sparkles = [extrude2d(spark(0.22+0.2*rand(k,3)), -0.04, 0.04) | rot(90, 0, 0) | move((0.8+3.4*rand(k,4))*cos(k*2.1+0.5), -0.45+0.9*(k%2), 7.2+(0.8+3.4*rand(k,4))*sin(k*2.1+0.5)) for k in range(18)] | mat("starglow", color=(1,0.96,0.8), emissive=(1,0.9,0.6), emissive_strength=2.4, roughness=0.3)
+
+# ---- colliders over the feet ----
+portal3__col_1 = box(2.4, 2.4, 14) | move(-5.4, 0, 7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+portal3__col_2 = box(2.4, 2.4, 14) | move(5.4, 0, 7) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)

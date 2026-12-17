@@ -3,7 +3,10 @@
 // to shiny, shiny to rainbow, rainbow to cosmic), and pets can be traded; a rebirth starts the climb again with a
 // lasting boost. At the top of World 1, with enough rebirths, a portal opens to World 2: shaped islands, each with its
 // own way up (bobbing shells, blinking storm clouds, bounce pads, sliding ice, wind, cogs, crumbling moon rocks...),
-// new pets and eggs. There is no winner and no end: it's a place you drop into, alone or with whoever else is there.
+// new pets and eggs. At the top of World 2 a second portal opens to World 3, fifteen more islands with two new ways up
+// (drifting rafts, orbiting rings). Gems lie on every island: they enchant pets, and pets level up as you blow (every
+// puff teaches the ones walking with you). There is no winner and no end: it's a place you drop into, alone or with
+// whoever else is there.
 // Everyone simulates only themselves and tells the others where they are, how big their bubble is and which pets
 // follow them.
 
@@ -14,16 +17,18 @@ import type { Json } from '../../../shared/protocol';
 import { gumCoinScore } from '../../../shared/api';
 import { accountStore } from '../../state/account';
 import {
-    AIR_SPEED, CRUMBLE_AFTER, CRUMBLE_BACK, FLAVORS, GUMS, GUST, ISLE, PATH_HINT, PUFF, SPOTS, THICK, W2, W2_REBIRTHS, W2_X, ZONES, bubbleFor, bubbleRadius, canEnterW2, cloudPose,
-    cloudsOf, eggPrice, firstOf, firstVisit, frameOf, gustAt, isleAt, jumpArc, jumpHeight, lastOf, pickupValue, readSave, rebirthCoins, rebirthCost, rebirthPuff, rebirthZone,
-    sellValue, short, worldOf, zonePos, PH_KEEP, type Cloud, type CloudPose, type Save,
+    AIR_SPEED, BIG_GEM, BIG_GEM_ODDS, CRUMBLE_AFTER, CRUMBLE_BACK, FLAVORS, GEM_BACK, GEMS_PER_ISLE, GUMS, GUST, ISLE, PATH_HINT, PUFF, SPOTS, THICK, W2, W2_REBIRTHS, W2_X, W3,
+    W3_REBIRTHS, W3_X, ZONES, bubbleFor, bubbleRadius, canEnterW2, canEnterW3, cloudPose, cloudsOf, eggPrice, firstOf, firstVisit, frameOf, gemValue, gustAt, isleAt, jumpArc,
+    jumpHeight, lastOf, openWorld, pickupValue, readSave, rebirthCoins, rebirthCost, rebirthPuff, rebirthZone, sellValue, short, worldOf, zonePos, PH_KEEP, type Cloud,
+    type CloudPose, type Save, type WorldN,
 } from './data';
 import { colBox, isleId, isleYaw, onPad, padStrips, stripBox } from './isles';
 import { passable, pushOut, sweep, type Query } from './collide';
-import { gumModel, loadGumModels, placeModel, whenGumModels } from './models';
+import { gumModel, loadGumIsles3, loadGumModels, placeModel, whenGumModels } from './models';
 import {
-    EGGS, FUSE, MAX_EQUIPPED, PETS, RARITY, SLOT_PRICES, TOP_VARIANT, VARIANTS, bestPets, hatchTimes, maxPets, petById, petCode, petMult, petPuff, rank, readCode, rollPet,
-    rollVariant, variantName, asVariant, type GumPass, type Pet, type PetInst, type Variant,
+    EGGS, FUSE, MAX_EQUIPPED, MAX_LEVEL, PETS, RARITY, SLOT_PRICES, TOP_VARIANT, VARIANTS, XP_PER_PUFF, addXp, bestPets, enchantCost, enchantName, gemBonus, hatchTimes,
+    instXp, maxPets, petById, petCode, petMult, petPuff, rank, readCode, readEnchant, rollEnchant, rollPet, rollVariant, variantName, asVariant, type GumPass, type Pet,
+    type PetInst, type Variant,
 } from './pets';
 import { PetTrail, animatePet, freePet, makePet } from './petMesh';
 import { eggAnchor, gumActions, gumHud, initialHud, resetActions, type ElevMark, type PetsTab, type ShopTab } from './store';
@@ -36,8 +41,12 @@ import { eventStore, eventView, serverNow } from '../../state/events';
 import { flushSave, refreshAccount, serverCall, signedIn } from '../../state/server';
 
 /** someone else in the world */
-interface Remote { ch: Character; trail: PetTrail; ball: THREE.Mesh; mat: THREE.MeshStandardMaterial; x: number; y: number; z: number; yaw: number; bubble: number; world: 1 | 2; r: number; seen: number }
+interface Remote { ch: Character; trail: PetTrail; ball: THREE.Mesh; mat: THREE.MeshStandardMaterial; x: number; y: number; z: number; yaw: number; bubble: number; world: WorldN; r: number; seen: number }
 interface Coin { m: THREE.Mesh; x: number; y: number; z: number; zone: number; back: number }
+/** a gem lying on an island: a small one or (now and then) a big one, back a while after it's picked up */
+interface Gem { g: THREE.Group; x: number; y: number; z: number; zone: number; back: number; big: boolean }
+/** a portal at the top of a world, to the next */
+interface Portal { to: 2 | 3; x: number; y: number; z: number; mesh: THREE.Group; swirl: THREE.Object3D | null }
 /** where things stand on an island: where you appear, and the sell stand */
 interface Isle { x: number; y: number; z: number; stall: { x: number; z: number } }
 /** something to stand on: solid only from above */
@@ -99,6 +108,8 @@ export class GumMatch implements Scene {
     private bouncy = new Set<Solid>();
     /** World 2's islands as drawn: the stand-in shapes until the models come */
     private isleArt = new Map<number, THREE.Group>();
+    /** stops swapping models in as files arrive */
+    private stopModels: () => void = () => {};
     eggs: EggStand[] = [];
     private prem: PremStand[] = [];
     /** the premium stand I'm at, a purchase going through, the shows' eggs (one per premium egg, made once), and the
@@ -108,8 +119,9 @@ export class GumMatch implements Scene {
     private premShow = new Map<string, THREE.Group>();
     private premAfter = false;
     private premT = 0;
-    private portal: { x: number; y: number; z: number; mesh: THREE.Group; swirl: THREE.Object3D | null } | null = null;
+    private portals: Portal[] = [];
     private coins: Coin[] = [];
+    private gems: Gem[] = [];
     remotes = new Map<string, Remote>();
     private trail = new PetTrail(this.scene);
     private wind: THREE.LineSegments | null = null;
@@ -204,6 +216,7 @@ export class GumMatch implements Scene {
         A.tradeReady = (on) => { this.trader.setReady(on, this.t); this.engine?.sound.click(); this.sync(); };
         A.tradeCancel = () => { if (this.trader.cancel()) this.say('You cancelled the trade'); this.sync(); };
         A.buyPremium = (egg, n) => this.buyPremium(egg, n);
+        A.enchant = (id) => this.enchant(id);
         this.offs.push(eventStore.subscribe(() => this.premRefresh()));
     }
 
@@ -218,7 +231,7 @@ export class GumMatch implements Scene {
         this.world.flush(this.scene);
         this.onQuality(engine.quality, engine.spec);
         void loadGumModels();
-        whenGumModels(() => { if (!this.gone) this.useModels(); });
+        this.stopModels = whenGumModels(() => { if (!this.gone) this.useModels(); });
 
         this.me = new Character({
             parent: this.scene, world: this.world, avatar: this.ctx.myAvatar, name: this.ctx.nameOf(this.ctx.me),
@@ -286,22 +299,62 @@ export class GumMatch implements Scene {
         const coinGeo = L.own(new THREE.CylinderGeometry(1.1, 1.1, 0.3, 14)); coinGeo.rotateX(Math.PI / 2);
         const coinMat = L.own(new THREE.MeshStandardMaterial({ color: '#ffd43b', emissive: '#ff9f1a', emissiveIntensity: 0.5, roughness: 0.3, metalness: 0.6 }));
         for (let i = 0; i < ZONES.length; i++) {
-            if (worldOf(i) === 1) this.buildW1(i); else this.buildW2(i);
+            if (worldOf(i) === 1) this.buildW1(i); else this.buildShaped(i);
             // coins lying about, on the lawn and clear of everything
             const Z = ZONES[i]!, c = zonePos(i), lawn = Z.pads[0]!;
             for (let k = 0, tries = 0; k < 6 && tries < 60; tries++) {
                 const u = (this.rnd() * 2 - 1) * (ISLE - 9), v = (this.rnd() * 2 - 1) * (ISLE - 6);
                 if (Math.hypot(u, v) < 5 || !onPad(lawn, u, v)) continue;
-                if (worldOf(i) === 2 && (Object.values(SPOTS).some(([a, b]) => Math.hypot(u - a, v - b) < 5) || Z.pads.slice(1).some((p) => onPad(p, u, v)))) continue;
+                if (!this.clear(i, u, v)) continue;
                 const p = isleAt(i, u, v), m = new THREE.Mesh(coinGeo, coinMat);
                 m.position.set(p.x, c.y + 2.4, p.z);
                 this.scene.add(m);
                 this.coins.push({ m, x: p.x, y: c.y, z: p.z, zone: i, back: 0 });
                 k++;
             }
+            // and gems, further out
+            for (let k = 0, tries = 0; k < GEMS_PER_ISLE && tries < 80; tries++) {
+                const u = (this.rnd() * 2 - 1) * (ISLE - 5), v = (this.rnd() * 2 - 1) * (ISLE - 4);
+                if (Math.hypot(u, v) < 9 || !onPad(lawn, u, v) || !this.clear(i, u, v)) continue;
+                if (this.coins.some((q) => q.zone === i && Math.hypot(q.x - isleAt(i, u, v).x, q.z - isleAt(i, u, v).z) < 4)) continue;
+                const p = isleAt(i, u, v), g = new THREE.Group();
+                g.add(this.gemLook(false), this.gemLook(true));
+                g.position.set(p.x, c.y + 2.2, p.z);
+                this.scene.add(g);
+                const gem: Gem = { g, x: p.x, y: c.y, z: p.z, zone: i, back: 0, big: false };
+                this.rollGem(gem);
+                this.gems.push(gem);
+                k++;
+            }
         }
         this.windStreaks();
         for (const E of PREMIUM_EGGS) this.premStand(E);
+    }
+
+    /** is (u, v) on island i clear of its stands and raised pads (World 1's square lawns have nothing in the way)? */
+    private clear(i: number, u: number, v: number): boolean {
+        // World 1: the stall, the egg, the way up, the name board, and the trees in the corners
+        if (worldOf(i) === 1) return ![[0, ISLE - 6], [-3, -(ISLE - 8)], [ISLE - 5, 0], [-ISLE + 3, 0]].some(([a, b]) => Math.hypot(u - a!, v - b!) < 5) && !(Math.abs(u) > ISLE - 8 && Math.abs(v) > ISLE - 8);
+        return !(Object.values(SPOTS).some(([a, b]) => Math.hypot(u - a, v - b) < 5) || ZONES[i]!.pads.slice(1).some((p) => onPad(p, u, v)));
+    }
+
+    /** a gem's look: its model, or a cut crystal in its colours (a big one is bigger, and deeper violet) */
+    private gemLook(big: boolean): THREE.Object3D {
+        const m = placeModel(big ? 'biggem' : 'gem');
+        if (m) { m.userData.big = big; return m; }
+        const L = this.lib, col = big ? '#be4bdb' : '#e599f7';
+        const g = new THREE.Group(), r = big ? 1.25 : 0.8;
+        const top = new THREE.Mesh(L.own(new THREE.OctahedronGeometry(r, 0)), L.get(col, { emissive: col, ei: 0.55, rough: 0.15, metal: 0.2 }));
+        top.scale.set(1, 1.4, 1); top.castShadow = true; g.add(top);
+        g.userData.standIn = true; g.userData.big = big;
+        return g;
+    }
+
+    /** a gem comes back: a big one one time in BIG_GEM_ODDS */
+    private rollGem(gem: Gem): void {
+        gem.big = Math.random() * BIG_GEM_ODDS < 1;
+        for (const ch of gem.g.children) ch.visible = !!ch.userData.big === gem.big;
+        gem.g.visible = true;
     }
 
     /** a premium egg's stand: a glowing plinth with the egg turning on it and a sign, hidden while its event is off */
@@ -362,7 +415,7 @@ export class GumMatch implements Scene {
         // the island's name, on the far side from the way up
         for (const b of [-7, 7]) box(-ISLE + 2.2, 0, b - 0.3, -ISLE + 2.8, 9, b + 0.3, post, true);
         const np = isleAt(i, -ISLE + 2.9, 0);
-        this.sign(np.x, y + 8.2, np.z, 16, 3, Z.name.toUpperCase(), `ISLAND ${i + 1} OF ${W2} · WORLD 1`, Z.sign, ax.x, ax.z);
+        this.sign(np.x, y + 8.2, np.z, 16, 3, Z.name.toUpperCase(), `ISLAND ${i + 1} OF ${lastOf(1) + 1} · WORLD 1`, Z.sign, ax.x, ax.z);
 
         if (!last) {
             const N = ZONES[i + 1]!;
@@ -378,7 +431,7 @@ export class GumMatch implements Scene {
                 W.deco(cl.x - h * 1.25, cl.y - 1.3, cl.z - h * 0.5, cl.x + h * 1.25, cl.y - 0.3, cl.z + h * 0.5, puffM);
                 this.plat(cl.x - h, cl.z - h, cl.x + h, cl.z + h, cl.y, 1.6, cl.rest ? 'r' : 'c');
             }
-        } else this.buildPortal(i, ISLE - 9, 0);
+        } else this.buildPortal(i, ISLE - 9, 0, 2);
 
         this.eggStand(i, -3, -(ISLE - 8));
 
@@ -394,9 +447,9 @@ export class GumMatch implements Scene {
         this.isles.push({ x: c.x, y, z: c.z, stall });
     }
 
-    /** World 2: a shaped island (its pads), its stands, and a course of its own up to the next */
-    private buildW2(i: number): void {
-        const L = this.lib, Z = ZONES[i]!, c = zonePos(i), y = c.y, last = i === lastOf(2);
+    /** Worlds 2 and 3: a shaped island (its pads), its stands, and a course of its own up to the next */
+    private buildShaped(i: number): void {
+        const L = this.lib, Z = ZONES[i]!, c = zonePos(i), y = c.y, w = worldOf(i), last = i === lastOf(w);
         const white = L.get('#ffffff'), post = L.get('#e9ecef');
         const f = isleAt(i, 1, 0), ax = { x: f.x - c.x, z: f.z - c.z };
 
@@ -415,16 +468,16 @@ export class GumMatch implements Scene {
         // high enough that the camera, behind you as you arrive, looks under it
         for (const b of [-5.5, 5.5]) this.box(i, nu - 0.3, 0, b - 0.3, nu + 0.3, 12.4, b + 0.3, post, true);
         const np = isleAt(i, nu + 0.1, 0);
-        this.sign(np.x, y + 11.6, np.z, 12.5, 2.8, Z.name.toUpperCase(), `ISLAND ${i - W2 + 1} OF ${ZONES.length - W2} · WORLD 2`, Z.sign, ax.x, ax.z);
+        this.sign(np.x, y + 11.6, np.z, 12.5, 2.8, Z.name.toUpperCase(), `ISLAND ${i - firstOf(w) + 1} OF ${lastOf(w) - firstOf(w) + 1} · WORLD ${w}`, Z.sign, ax.x, ax.z);
 
         if (!last) {
             const N = ZONES[i + 1]!, [lu] = SPOTS.launch, hop = Z.path === 'bounce' ? Z.rise / 2 : Z.rise;
             this.box(i, lu - 3.5, 0, -4, lu + 2.5, 0.14, 4, L.get(N.top, { emissive: N.top, ei: 0.35, noShadow: true }));
             this.box(i, lu + 0.2, 0, -6.8, lu + 0.8, 7, -6.2, post, true);
             const q = isleAt(i, lu + 0.5, -6.5);
-            this.sign(q.x, y + 8, q.z, 13, 2.6, `UP: ${N.name.toUpperCase()}`, `${PATH_HINT[Z.path]} · BUBBLE OF ${short(bubbleFor(hop, 2))}`, N.sign, -ax.x, -ax.z);
+            this.sign(q.x, y + 8, q.z, 13, 2.6, `UP: ${N.name.toUpperCase()}`, `${PATH_HINT[Z.path]} · BUBBLE OF ${short(bubbleFor(hop, w))}`, N.sign, -ax.x, -ax.z);
             for (const cl of cloudsOf(i)) this.addCourse(i, cl);
-        }
+        } else if (w === 2) this.buildPortal(i, SPOTS.launch[0], SPOTS.launch[1], 3);
         const [eu, ev] = SPOTS.egg;
         this.eggStand(i, eu, ev);
         const [pu, pv] = SPOTS.spawn, sp = isleAt(i, pu, pv);
@@ -508,10 +561,10 @@ export class GumMatch implements Scene {
         this.eggs.push({ tier, zone: i, x: ep.x, y: y + 3.7, z: ep.z, mesh: g });
     }
 
-    /** an egg's shell: its model for World 2's, else a spotted egg in its colours */
+    /** an egg's shell: its model for World 2's and 3's, else a spotted egg in its colours */
     private eggLook(tier: number): THREE.Object3D {
         const E = EGGS[tier]!, L = this.lib;
-        const m = E.world === 2 ? placeModel('egg_' + E.id) : null;
+        const m = E.world >= 2 ? placeModel('egg_' + E.id) : null;
         if (m) return m;
         const g = new THREE.Group();
         const shell = new THREE.Mesh(L.own(new THREE.SphereGeometry(1, 18, 14)), L.get(E.col, { rough: 0.3, emissive: E.col, ei: 0.15 }));
@@ -525,15 +578,16 @@ export class GumMatch implements Scene {
         return g;
     }
 
-    /** the portal to World 2, at (u, v) on island i, facing the middle */
-    private buildPortal(i: number, u: number, v: number): void {
+    /** the portal to World `to`, at (u, v) on island i, facing the middle */
+    private buildPortal(i: number, u: number, v: number, to: 2 | 3): void {
         const c = zonePos(i), p = isleAt(i, u, v), mesh = new THREE.Group();
         mesh.position.set(p.x, c.y, p.z);
         // its opening (the model's +z) faces back across the island
         mesh.rotation.y = isleYaw(i) - Math.PI / 2;
         this.scene.add(mesh);
-        this.portal = { x: p.x, y: c.y, z: p.z, mesh, swirl: null };
-        this.portalLook();
+        const P: Portal = { to, x: p.x, y: c.y, z: p.z, mesh, swirl: null };
+        this.portals.push(P);
+        this.portalLook(P);
         // its sides are solid
         const f = isleAt(i, 0, 1), o = isleAt(i, 0, 0), side = { x: f.x - o.x, z: f.z - o.z };
         for (const k of [-1, 1]) {
@@ -541,20 +595,19 @@ export class GumMatch implements Scene {
             this.world.solid(q.x - 1, c.y, q.z - 1, q.x + 1, c.y + 12, q.z + 1, null);
         }
         const sg = isleAt(i, u - 2, 8.5), ux = isleAt(i, 1, 0).x - o.x, uz = isleAt(i, 1, 0).z - o.z;
-        this.sign(sg.x, c.y + 3.2, sg.z, 9, 2.2, 'WORLD 2', `REBIRTH ${W2_REBIRTHS} OPENS IT`, '#e64980', -ux, -uz);
+        this.sign(sg.x, c.y + 3.2, sg.z, 9, 2.2, `WORLD ${to}`, `REBIRTH ${to === 2 ? W2_REBIRTHS : W3_REBIRTHS} OPENS IT`, to === 2 ? '#e64980' : '#f59f00', -ux, -uz);
     }
 
-    /** the portal's look: its model, or a ring with a swirling disc */
-    private portalLook(): void {
-        const P = this.portal; if (!P) return;
+    /** a portal's look: its model, or a ring with a swirling disc */
+    private portalLook(P: Portal): void {
         P.mesh.clear();
-        const m = placeModel('portal');
+        const m = placeModel(P.to === 2 ? 'portal' : 'portal3');
         P.mesh.userData.standIn = !m;
         if (m) { P.mesh.add(m); P.swirl = m.getObjectByName('swirl') ?? null; return; }
-        const L = this.lib;
-        const ring = new THREE.Mesh(L.own(new THREE.TorusGeometry(5.6, 0.9, 12, 40)), L.get('#ffd6f5', { emissive: '#ff6bd6', ei: 0.4 }));
+        const L = this.lib, [rc, re, dc] = P.to === 2 ? ['#ffd6f5', '#ff6bd6', '#c13bd0'] : ['#fff3bf', '#fcc419', '#f08c00'];
+        const ring = new THREE.Mesh(L.own(new THREE.TorusGeometry(5.6, 0.9, 12, 40)), L.get(rc, { emissive: re, ei: 0.4 }));
         ring.position.y = 6.4; P.mesh.add(ring);
-        const disc = new THREE.Mesh(L.own(new THREE.CircleGeometry(5, 40)), L.own(new THREE.MeshBasicMaterial({ color: '#c13bd0', transparent: true, opacity: 0.75, side: THREE.DoubleSide })));
+        const disc = new THREE.Mesh(L.own(new THREE.CircleGeometry(5, 40)), L.own(new THREE.MeshBasicMaterial({ color: dc, transparent: true, opacity: 0.75, side: THREE.DoubleSide })));
         disc.position.y = 6.4; P.mesh.add(disc);
         P.swirl = disc;
     }
@@ -562,8 +615,9 @@ export class GumMatch implements Scene {
     /** the models have come: swap the stand-ins (islands, their colliders, platforms, eggs, the portal) */
     private useModels(): void {
         for (const [i, art] of this.isleArt) {
-            const md = gumModel(isleId(i)); if (!md) continue;
-            const m = placeModel(isleId(i))!;
+            // models come a file at a time: an island already swapped has its colliders
+            const md = gumModel(isleId(i)); if (!md || art.userData.model) continue;
+            const m = placeModel(isleId(i))!; m.userData.model = true;
             m.position.copy(art.position); m.rotation.copy(art.rotation);
             art.removeFromParent(); this.scene.add(m); this.isleArt.set(i, m);
             // its colliders: boxes in the island's frame (it only turns by quarter turns, so they stay boxes)
@@ -574,8 +628,12 @@ export class GumMatch implements Scene {
             m.position.copy(co.mesh.position); m.scale.copy(co.mesh.scale); m.rotation.copy(co.mesh.rotation); m.visible = co.mesh.visible;
             co.mesh.removeFromParent(); this.scene.add(m); co.mesh = m;
         }
-        for (const e of this.eggs) if (EGGS[e.tier]!.world === 2 && e.mesh.children[0]?.userData.standIn) { const m = this.eggLook(e.tier); if (!m.userData.standIn) { e.mesh.clear(); e.mesh.add(m); } }
-        if (this.portal?.mesh.userData.standIn && gumModel('portal')) this.portalLook();
+        for (const e of this.eggs) if (EGGS[e.tier]!.world >= 2 && e.mesh.children[0]?.userData.standIn) { const m = this.eggLook(e.tier); if (!m.userData.standIn) { e.mesh.clear(); e.mesh.add(m); } }
+        for (const P of this.portals) if (P.mesh.userData.standIn && gumModel(P.to === 2 ? 'portal' : 'portal3')) this.portalLook(P);
+        if (gumModel('gem')) for (const gem of this.gems) if (gem.g.children.some((c) => c.userData.standIn)) {
+            gem.g.clear(); gem.g.add(this.gemLook(false), this.gemLook(true));
+            for (const ch of gem.g.children) ch.visible = !!ch.userData.big === gem.big;
+        }
     }
 
     /** a board with words on its front, facing (fx, fz) */
@@ -619,11 +677,12 @@ export class GumMatch implements Scene {
     }
 
     // ---------- the rules ----------
-    private curWorld(): 1 | 2 { return worldOf(this.save.at); }
+    private curWorld(): WorldN { return worldOf(this.save.at); }
     setArc(): void { this.arc = jumpArc(this.save.bubble, this.curWorld()); }
     private coinBoost(): number { return petMult(this.save.inv, this.save.eq) * rebirthCoins(this.save.rebirths); }
     private puffBoost(): number { return petPuff(this.save.inv, this.save.eq) * rebirthPuff(this.save.rebirths); }
-    private eqCodes(): string[] { const s = this.save; return s.eq.map((id) => s.inv.find((p) => p.id === id)).filter((p): p is PetInst => !!p).map(petCode); }
+    /** the pets walking with me, as codes of kind and variant only (so a level up doesn't make them anew) */
+    private eqCodes(): string[] { const s = this.save; return s.eq.map((id) => s.inv.find((p) => p.id === id)).filter((p): p is PetInst => !!p).map((p) => petCode({ k: p.k, s: p.s })); }
     /** do I own this pass? (bought with Wobux on my account) */
     private has(p: GumPass): boolean { return this.cheatPasses || (accountStore.getState().acct?.owned ?? []).includes(p); }
     private passes(): GumPass[] { return (['gum_fast', 'gum_x10', 'gum_luck', 'gum_trash', 'gum_auto'] as const).filter((p) => this.has(p)); }
@@ -638,13 +697,16 @@ export class GumMatch implements Scene {
     }
 
     sync(): void {
+        // World 3's islands (the biggest file) once World 2 is open: its last island has the portal to World 3
+        if (this.save.w2) void loadGumIsles3();
         const s = this.save, f = FLAVORS[s.flavor]!, here = ZONES[s.at]!, w = this.curWorld(), last = s.at === lastOf(w), T = this.trader.state;
         const hop = here.path === 'bounce' ? here.rise / 2 : here.rise, need = last ? 0 : bubbleFor(hop, w);
         const nz = last ? null : ZONES[s.at + 1]!;
         gumHud.setState({
-            coins: s.coins, bubble: s.bubble, cap: f.cap, flavor: s.flavor, gum: s.gum, zone: s.at, top: s.top, jump: Math.round(jumpHeight(s.bubble, w)), w2: s.w2,
+            coins: s.coins, bubble: s.bubble, cap: f.cap, flavor: s.flavor, gum: s.gum, zone: s.at, top: s.top, jump: Math.round(jumpHeight(s.bubble, w)), w2: s.w2, w3: s.w3,
+            gems: s.gems, gemBoost: gemBonus(s.inv, s.eq),
             next: nz ? { name: nz.name, need, fits: f.cap >= need, path: here.path } : null,
-            portal: last && w === 1 ? { open: canEnterW2(s), rebirths: s.rebirths } : null,
+            portal: last && w < 3 ? { open: w === 1 ? canEnterW2(s) : canEnterW3(s), rebirths: s.rebirths, to: w === 1 ? 2 : 3, need: w === 1 ? W2_REBIRTHS : W3_REBIRTHS } : null,
             sell: this.near ? { value: sellValue(s.bubble, s.at, this.coinBoost()), mult: here.mult } : null,
             egg: this.nearEgg ? { tier: this.nearEgg.tier } : null,
             players: [...this.remotes.keys()].map((id) => ({ id, name: this.ctx.nameOf(id) })),
@@ -661,7 +723,7 @@ export class GumMatch implements Scene {
         const s = this.save, w = this.curWorld(), y = Math.round(this.me.y);
         if (!all) { if (gumHud.getState().elev?.y !== y) gumHud.setState({ elev: { ...gumHud.getState().elev!, y } }); return; }
         const marks: ElevMark[] = [];
-        for (let i = firstOf(w); i <= lastOf(w); i++) marks.push({ i, name: ZONES[i]!.name, y: ZONES[i]!.y, col: ZONES[i]!.sign, reached: i <= s.top || (s.w2 === 1 && w === 1), here: i === s.at });
+        for (let i = firstOf(w); i <= lastOf(w); i++) marks.push({ i, name: ZONES[i]!.name, y: ZONES[i]!.y, col: ZONES[i]!.sign, reached: i <= s.top || w < openWorld(s), here: i === s.at });
         gumHud.setState({ elev: { world: w, y, top: ZONES[lastOf(w)]!.y + 40, marks } });
     }
 
@@ -694,7 +756,7 @@ export class GumMatch implements Scene {
         const was = this.curWorld();
         s.at = i; this.dirty = true;
         if (worldOf(i) !== was) this.setArc();
-        if (i > s.top && (worldOf(i) === 1 || s.w2)) {
+        if (i > s.top && worldOf(i) <= openWorld(s)) {
             s.top = i;
             const Z = ZONES[i]!;
             this.earn(Math.floor(firstVisit(i) * rebirthCoins(s.rebirths)));
@@ -715,6 +777,7 @@ export class GumMatch implements Scene {
         }
         s.bubble = Math.min(cap, s.bubble + Math.max(1, Math.floor(GUMS[s.gum]!.power * this.puffBoost())));
         this.fullSaid = false; this.dirty = true;
+        this.teach();
         const f = s.bubble / cap;
         const sound = this.engine?.sound;
         sound?.noise(0.13, 0.04, 640 + f * 460, 0.8);
@@ -722,6 +785,24 @@ export class GumMatch implements Scene {
         if (s.bubble >= cap) sound?.tone(490, 0.18, 'sine', 0.035, 740, 0.085);
         this.ballR *= 1.08;
         this.setArc(); this.sync();
+    }
+
+    /** every puff teaches the pets walking with me: each a little, more with Fast Learner. Every tenth level (and the
+     *  first few) is worth a word. */
+    private teach(): void {
+        const s = this.save;
+        let said = false;
+        for (const id of s.eq) {
+            const p = s.inv.find((q) => q.id === id); if (!p || (p.lv ?? 0) >= MAX_LEVEL) continue;
+            if (!addXp(p, XP_PER_PUFF * instXp(p))) continue;
+            const lv = p.lv ?? 0, pet = petById(p.k);
+            this.engine?.sound.tone(880 + lv * 6, 0.12, 'triangle', 0.03, 1320 + lv * 8);
+            if (!said && pet && (lv <= 3 || lv % 10 === 0 || lv === MAX_LEVEL)) {
+                said = true;
+                this.say(lv === MAX_LEVEL ? `${variantName(p.s, pet.name)} reached level ${MAX_LEVEL}, the top!` : `${variantName(p.s, pet.name)} is level ${lv}`);
+                if (lv % 10 === 0) this.fx?.confetti(this.me.x, this.me.y, this.me.z, 30 + lv / 2);
+            }
+        }
     }
 
     private sell(): void {
@@ -746,6 +827,7 @@ export class GumMatch implements Scene {
         const s = this.save, f = FLAVORS[i];
         if (!f || i !== s.flavor + 1) return;
         if (i >= W2 && !s.w2) { this.no('World 2\'s flavors come with World 2'); return; }
+        if (i >= W3 && !s.w3) { this.no('World 3\'s flavors come with World 3'); return; }
         if (s.coins < f.price) { this.no(`You need ${short(f.price - s.coins)} more coins`); return; }
         s.coins -= f.price; s.flavor = i; this.fullSaid = false;
         this.paint();
@@ -758,6 +840,7 @@ export class GumMatch implements Scene {
         const s = this.save, g = GUMS[i];
         if (!g || i !== s.gum + 1) return;
         if (i >= W2 && !s.w2) { this.no('World 2\'s gum comes with World 2'); return; }
+        if (i >= W3 && !s.w3) { this.no('World 3\'s gum comes with World 3'); return; }
         if (s.coins < g.price) { this.no(`You need ${short(g.price - s.coins)} more coins`); return; }
         s.coins -= g.price; s.gum = i;
         this.say(`${g.name}! Every puff adds ${short(Math.floor(g.power * this.puffBoost()))}`);
@@ -767,7 +850,7 @@ export class GumMatch implements Scene {
 
     private warp(i: number): void {
         const s = this.save;
-        if (!this.isles[i] || !(i <= s.top || (s.w2 && i < W2))) return;
+        if (!this.isles[i] || !(i <= s.top || (s.w2 && i < W2) || (s.w3 && i < W3))) return;
         s.at = i; this.dirty = true;
         this.goTo(i);
         this.setArc();
@@ -776,18 +859,19 @@ export class GumMatch implements Scene {
         this.sync();
     }
 
-    /** through the portal: World 2 opens for good, with its first flavor and gum */
-    private enterW2(): void {
-        const s = this.save;
-        if (!canEnterW2(s)) {
-            if (this.t - this.portalSaid > 4) { this.portalSaid = this.t; this.no(`World 2 opens at rebirth ${W2_REBIRTHS} · you have ${s.rebirths}`); }
+    /** through a portal: World 2 (or 3) opens for good, with its first flavor and gum */
+    private enterWorld(to: 2 | 3): void {
+        const s = this.save, ok = to === 2 ? canEnterW2(s) : canEnterW3(s), need = to === 2 ? W2_REBIRTHS : W3_REBIRTHS, base = firstOf(to);
+        if (!ok) {
+            if (this.t - this.portalSaid > 4) { this.portalSaid = this.t; this.no(`World ${to} opens at rebirth ${need} · you have ${s.rebirths}`); }
             return;
         }
-        const first = !s.w2;
-        s.w2 = 1; s.flavor = Math.max(s.flavor, W2); s.gum = Math.max(s.gum, W2); s.top = Math.max(s.top, W2); s.at = W2; s.bubble = 0;
+        const first = to === 2 ? !s.w2 : !s.w3;
+        if (to === 2) s.w2 = 1; else s.w3 = 1;
+        s.flavor = Math.max(s.flavor, base); s.gum = Math.max(s.gum, base); s.top = Math.max(s.top, base); s.at = base; s.bubble = 0;
         this.fullSaid = false; this.paint();
-        this.goTo(W2); this.setArc();
-        this.say(first ? `World 2! ${FLAVORS[W2]!.name} and ${GUMS[W2]!.name} are yours` : `Back to ${ZONES[W2]!.name}`);
+        this.goTo(base); this.setArc();
+        this.say(first ? `World ${to}! ${FLAVORS[base]!.name} and ${GUMS[base]!.name} are yours` : `Back to ${ZONES[base]!.name}`);
         this.fx?.confetti(this.me.x, this.me.y, this.me.z, 160);
         this.rig.shake = 0.8;
         if (first) this.engine?.sound.win(); else this.engine?.sound.spawn();
@@ -796,10 +880,10 @@ export class GumMatch implements Scene {
 
     /** start the climb again: coins, flavor, gum and islands go; pets stay; coins and puffs are boosted for good */
     private rebirth(): void {
-        const s = this.save, w2 = s.w2 === 1, z = rebirthZone(s.rebirths, w2), cost = rebirthCost(s.rebirths, w2);
+        const s = this.save, ow = openWorld(s), z = rebirthZone(s.rebirths, ow), cost = rebirthCost(s.rebirths, ow);
         if (s.top < z) { this.no(`Reach ${ZONES[z]!.name} to rebirth`); return; }
         if (s.coins < cost) { this.no(`You need ${short(cost - s.coins)} more coins`); return; }
-        const home = w2 ? W2 : 0;
+        const home = firstOf(ow);
         s.rebirths++; s.coins = 0; s.bubble = 0; s.flavor = home; s.gum = home; s.top = home; s.at = home; this.fullSaid = false;
         this.paint();
         this.goTo(home);
@@ -857,24 +941,45 @@ export class GumMatch implements Scene {
         this.petsChanged();
     }
 
-    /** five pets of one kind in one variant become one of the next: plain to shiny, shiny to rainbow, rainbow to cosmic */
+    /** five pets of one kind in one variant become one of the next: plain to shiny, shiny to rainbow, rainbow to cosmic,
+     *  and on to void, celestial and divine. The new one keeps the highest level and the best enchant of the five. */
     private fuse(k: string, from: Variant): void {
         const s = this.save, busy = this.busy();
         if (from >= TOP_VARIANT) return;
         const same = s.inv.filter((p) => p.k === k && p.s === from && !busy.includes(p.id));
         const pet = petById(k), to = (from + 1) as Variant;
         if (!pet || same.length < FUSE) return;
-        // the ones left at home go first
-        same.sort((a, b) => (s.eq.includes(a.id) ? 1 : 0) - (s.eq.includes(b.id) ? 1 : 0));
-        const used = new Set(same.slice(0, FUSE).map((p) => p.id));
+        // the ones left at home go first, then the least grown
+        const tier = (p: PetInst): number => readEnchant(p.e)?.tier ?? 0;
+        same.sort((a, b) => (s.eq.includes(a.id) ? 1 : 0) - (s.eq.includes(b.id) ? 1 : 0) || (a.lv ?? 0) - (b.lv ?? 0) || tier(a) - tier(b));
+        const five = same.slice(0, FUSE), used = new Set(five.map((p) => p.id));
         s.inv = s.inv.filter((p) => !used.has(p.id));
-        this.addPet(k, to);
+        const made = this.addPet(k, to), lv = Math.max(...five.map((p) => p.lv ?? 0)), best = five.reduce((a, p) => (tier(p) > tier(a) ? p : a), five[0]!);
+        if (lv) { made.lv = lv; const xp = Math.max(...five.filter((p) => (p.lv ?? 0) === lv).map((p) => p.xp ?? 0)); if (xp && lv < MAX_LEVEL) made.xp = xp; }
+        if (readEnchant(best.e)) made.e = best.e;
         s.eq = bestPets(s.inv);
         this.say(`${variantName(to, pet.name)}! Worth ${VARIANTS[to]!.bonus} times a plain one`);
         const snd = this.engine?.sound;
-        if (snd) [784, 988, 1318, 1568, 2093, 2637, 3136].slice(0, 4 + to).forEach((f, i) => snd.tone(f, 0.2, 'triangle', 0.07, null, i * 0.08));
+        if (snd) [784, 988, 1318, 1568, 2093, 2637, 3136, 3520, 4186].slice(0, 3 + to).forEach((f, i) => snd.tone(f, 0.2, 'triangle', 0.07, null, i * 0.08));
         this.fx?.confetti(this.me.x, this.me.y, this.me.z, 50 + 40 * to);
-        if (to >= 2) { this.rig.shake = Math.max(this.rig.shake, 0.4 * to); this.ctx.mesh?.send({ w: petCode({ k, s: to }) }, { reliable: true }); }
+        if (to >= 2) { this.rig.shake = Math.max(this.rig.shake, Math.min(1.6, 0.4 * to)); this.ctx.mesh?.send({ w: petCode({ k, s: to }) }, { reliable: true }); }
+        this.petsChanged(); this.writeSave(true);
+    }
+
+    /** spend gems on a pet: a new enchant, rolled (it replaces the one it had) */
+    private enchant(id: number): void {
+        const s = this.save, p = s.inv.find((q) => q.id === id), pet = p && petById(p.k);
+        if (!p || !pet) return;
+        if (this.busy().includes(id)) { this.no('That pet is on the trading table'); return; }
+        const cost = enchantCost(p.k);
+        if (s.gems < cost) { this.no(`You need ${cost - s.gems} more gems · they lie about on every island`); return; }
+        s.gems -= cost;
+        p.e = rollEnchant(Math.random(), Math.random());
+        const tier = readEnchant(p.e)!.tier;
+        this.say(`${variantName(p.s, pet.name)}: ${enchantName(p.e)}!`);
+        const snd = this.engine?.sound;
+        if (snd) [659, 880, 1175, 1568, 2093].slice(0, tier).forEach((f, i) => snd.tone(f, 0.18, 'sine', 0.06, null, i * 0.07));
+        if (tier >= 4) { this.fx?.confetti(this.me.x, this.me.y, this.me.z, 40 * tier); this.rig.shake = Math.max(this.rig.shake, 0.3 * tier); }
         this.petsChanged(); this.writeSave(true);
     }
 
@@ -1093,7 +1198,12 @@ export class GumMatch implements Scene {
     private tradeDo(give: number[], get: string[]): void {
         const s = this.save, out = new Set(give);
         s.inv = s.inv.filter((p) => !out.has(p.id));
-        for (const c of get) { const p = readCode(c); if (p) this.addPet(p.k, p.s); }
+        for (const c of get) {
+            const p = readCode(c); if (!p) continue;
+            const got = this.addPet(p.k, p.s);
+            if (p.lv) got.lv = p.lv;
+            if (p.e) got.e = p.e;
+        }
         s.eq = bestPets(s.inv);
         this.say('Trade done!');
         this.engine?.sound.tone(392, 0.14, 'triangle', 0.045, null, 0, -0.3);
@@ -1120,14 +1230,15 @@ export class GumMatch implements Scene {
     /** the admin panel's powers. Everyone in Wobble Gum runs only themselves, so they all work alone and online. */
     cheats(): Cheat[] {
         if (this.ctx.watching || this.gone || !this.me) return [];
-        const s = this.save, last = s.w2 ? ZONES.length - 1 : W2 - 1;
+        const s = this.save, ow = openWorld(s), last = lastOf(ow);
         const done = (msg: string) => { this.say(msg); this.engine?.sound.spawn(); this.sync(); this.writeSave(true); };
         return [
-            { id: 'coins', label: 'Lots of coins', hint: 'Adds a lot of coins for where you are', act: () => { this.earn(rebirthCost(s.rebirths + 3, true)); done('Coins!'); } },
+            { id: 'coins', label: 'Lots of coins', hint: 'Adds a lot of coins for where you are', act: () => { this.earn(rebirthCost(s.rebirths + 3, openWorld(s))); done('Coins!'); } },
+            { id: 'gems', label: 'Lots of gems', hint: 'Adds 5,000 gems, for enchanting', act: () => { s.gems += 5000; done('Gems!'); } },
             {
                 id: 'gear', label: 'Best flavor and gum', hint: 'The best of the world you are in',
                 act: () => {
-                    const top = s.w2 ? FLAVORS.length - 1 : W2 - 1;
+                    const top = lastOf(openWorld(s));
                     s.flavor = top; s.gum = top; this.fullSaid = false;
                     this.paint(); this.setArc();
                     done('The best flavor and gum');
@@ -1139,7 +1250,11 @@ export class GumMatch implements Scene {
             { id: 'top', label: 'Warp to the top island', hint: `Opens and goes to ${ZONES[last]!.name}`, act: () => { s.top = last; this.warp(last); done(ZONES[last]!.name); } },
             {
                 id: 'w2', label: 'Open World 2', hint: `Rebirth ${W2_REBIRTHS}, The Wobbleverse reached, and through the portal`,
-                act: () => { s.rebirths = Math.max(s.rebirths, W2_REBIRTHS); s.top = Math.max(s.top, W2 - 1); this.enterW2(); done('World 2'); },
+                act: () => { s.rebirths = Math.max(s.rebirths, W2_REBIRTHS); s.top = Math.max(s.top, W2 - 1); this.enterWorld(2); done('World 2'); },
+            },
+            {
+                id: 'w3', label: 'Open World 3', hint: `World 2, rebirth ${W3_REBIRTHS}, The Gum Core reached, and through the portal`,
+                act: () => { s.w2 = 1; s.rebirths = Math.max(s.rebirths, W3_REBIRTHS); s.top = Math.max(s.top, W3 - 1); this.enterWorld(3); done('World 3'); },
             },
             { id: 'passes', label: 'Every pass (this visit)', hint: 'Fast Summon, Summon 10x, Extra Luck, Auto Pet Delete and Auto Summon, until you leave', on: () => this.cheatPasses, act: () => { this.cheatPasses = !this.cheatPasses; this.sync(); } },
             {
@@ -1154,15 +1269,19 @@ export class GumMatch implements Scene {
                 },
             },
             {
-                id: 'tiers', label: 'Rainbow and cosmic pets', hint: 'A rainbow and a cosmic of the best kind of pet you have (or a Gum Pup)',
+                id: 'tiers', label: 'Rainbow to divine pets', hint: 'One of each variant from rainbow to divine, of the best kind of pet you have (or a Gum Pup)',
                 act: () => {
                     const k = [...s.inv].sort((a, b) => (petById(b.k)?.coins ?? 0) - (petById(a.k)?.coins ?? 0))[0]?.k ?? 'pup';
-                    if (s.inv.length + 2 > maxPets(s.slots)) { done('No room for more pets'); return; }
-                    this.addPet(k, 2); this.addPet(k, 3);
+                    if (s.inv.length + 5 > maxPets(s.slots)) { done('No room for more pets'); return; }
+                    for (let v = 2; v <= TOP_VARIANT; v++) this.addPet(k, v as Variant);
                     s.eq = bestPets(s.inv);
                     this.petsChanged();
-                    done(`${variantName(2, petById(k)!.name)} and ${variantName(3, petById(k)!.name)}`);
+                    done(`${variantName(2, petById(k)!.name)} to ${variantName(TOP_VARIANT, petById(k)!.name)}`);
                 },
+            },
+            {
+                id: 'levels', label: 'Pets to level 100', hint: 'The pets walking with you go to the top level',
+                act: () => { for (const id of s.eq) { const p = s.inv.find((q) => q.id === id); if (p) { p.lv = MAX_LEVEL; delete p.xp; } } this.petsChanged(); done(`Level ${MAX_LEVEL}`); },
             },
             { id: 'rebirth', label: 'Add a rebirth', hint: 'One more rebirth boost, keeping everything else', act: () => { s.rebirths++; this.setArc(); done(`Rebirth ${s.rebirths}: coins ×${rebirthCoins(s.rebirths)}, puffs ×${rebirthPuff(s.rebirths)}`); } },
         ];
@@ -1270,8 +1389,7 @@ export class GumMatch implements Scene {
             if (!egg && this.auto) { this.auto = false; this.say('Auto Summon off'); }
             this.sync();
         }
-        const P = this.portal;
-        if (P && s.at === lastOf(1) && Math.hypot(me.x - P.x, me.z - P.z) < PORTAL_R && Math.abs(me.y - P.y) < 8) this.enterW2();
+        for (const P of this.portals) if (s.at === lastOf((P.to - 1) as WorldN) && Math.hypot(me.x - P.x, me.z - P.z) < PORTAL_R && Math.abs(me.y - P.y) < 8) this.enterWorld(P.to);
         this.useT = inp.held('use') ? this.useT + dt : 0;
         if (this.hatching) this.stepHatch(dt);
         else if (egg && !menu) {
@@ -1292,6 +1410,18 @@ export class GumMatch implements Scene {
             c.back = 25; c.m.visible = false;
             this.earn(Math.floor(pickupValue(c.zone) * rebirthCoins(s.rebirths)));
             eng.sound.tone(1320, 0.1, 'triangle', 0.05, 1760);
+            this.sync();
+        }
+        // gems
+        for (const g of this.gems) {
+            if (g.back > 0) { g.back -= dt; if (g.back <= 0) this.rollGem(g); continue; }
+            if (g.zone !== s.at || Math.abs(me.x - g.x) > 2.6 || Math.abs(me.z - g.z) > 2.6 || me.y - g.y > 5 || me.y < g.y - 1) continue;
+            g.back = GEM_BACK * (0.8 + Math.random() * 0.4); g.g.visible = false;
+            const n = Math.max(1, Math.round(gemValue(g.zone) * (g.big ? BIG_GEM : 1) * (1 + gemBonus(s.inv, s.eq))));
+            s.gems += n; this.dirty = true;
+            gumHud.setState({ gemGain: { id: ++this.msgId, text: `+${n}` } });
+            eng.sound.tone(g.big ? 1568 : 1975, 0.14, 'sine', 0.05, g.big ? 2637 : 2960);
+            if (g.big) { eng.sound.tone(2093, 0.2, 'triangle', 0.04, null, 0.08); this.fx?.confetti(g.x, g.y + 2, g.z, 24); }
             this.sync();
         }
 
@@ -1338,10 +1468,11 @@ export class GumMatch implements Scene {
             r.r = this.poseBall(r.ball, r.r, bubbleRadius(r.bubble, r.world), dt);
         }
         for (const c of this.coins) if (c.m.visible) { c.m.rotation.y += dt * 2.4; c.m.position.y = c.y + 2.4 + Math.sin(this.t * 2 + c.x) * 0.3; }
+        for (const g of this.gems) if (g.g.visible) { g.g.rotation.y += dt * 1.6; g.g.position.y = g.y + 2.2 + Math.sin(this.t * 2.4 + g.z) * 0.35; }
         for (const e of this.eggs) if (e !== this.hatching?.egg) { e.mesh.position.y = e.y + Math.sin(this.t * 1.6 + e.x) * 0.25; e.mesh.rotation.y += dt * 0.5; }
         for (const P of this.prem) if (P.root.visible && P.mesh !== this.hatching?.egg.mesh) { P.mesh.position.y = P.y + Math.sin(this.t * 1.6) * 0.3; P.mesh.rotation.y += dt * 0.5; animateCyber(P.mesh, this.t); }
         if (this.hatching?.egg.temp) animateCyber(this.hatching.egg.mesh, this.t);
-        if (this.portal?.swirl) this.portal.swirl.rotation.z += dt * 1.4;
+        for (const P of this.portals) if (P.swirl) P.swirl.rotation.z += dt * (P.to === 3 ? -1.8 : 1.4);
         this.updateWind(dt, feet);
         this.fx?.update(dt);
 
@@ -1427,7 +1558,7 @@ export class GumMatch implements Scene {
         const p = m.p;
         if (!Array.isArray(p) || p.length < 4 || !p.every(num)) return;
         const [x, y, z, yaw] = p as [number, number, number, number];
-        if (x < -3000 || x > W2_X + 3000 || Math.abs(z) > 3000 || y < -500 || y > 50000) return;
+        if (x < W3_X - 3000 || x > W2_X + 3000 || Math.abs(z) > 3000 || y < -500 || y > 50000) return;
         let r = this.remotes.get(from);
         if (!r) {
             if (this.remotes.size >= MAX_REMOTES) return;
@@ -1461,6 +1592,7 @@ export class GumMatch implements Scene {
         this.endHatch();
         if (this.me) this.report();
         this.gone = true;
+        this.stopModels();
         this.cheatFull = false; this.cheatPasses = false;
         if (this.me) this.writeSave(true);
         for (const off of this.offs) off();
@@ -1476,7 +1608,8 @@ export class GumMatch implements Scene {
         for (const g of this.premShow.values()) g.removeFromParent();
         for (const co of this.courses) co.mesh.removeFromParent();
         for (const a of this.isleArt.values()) a.removeFromParent();
-        this.portal?.mesh.removeFromParent();
+        for (const P of this.portals) P.mesh.removeFromParent();
+        for (const g of this.gems) g.g.removeFromParent();
         if (this.wind) { this.wind.removeFromParent(); this.wind.geometry.dispose(); (this.wind.material as THREE.Material).dispose(); }
         this.ballGeo.dispose(); this.beamGeo.dispose(); this.boxGeo.dispose();
         this.fx?.dispose(); this.sky?.dispose();

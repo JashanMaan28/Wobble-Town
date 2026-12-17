@@ -45,7 +45,7 @@ export function padStrips(pad: Pad, band?: number): Strip[] {
     let lo = Infinity, hi = -Infinity;
     for (const [, v] of pad.pts) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
     // small pads in thinner strips, so their round edges aren't cut off
-    band ??= hi - lo < 20 ? 1 : 2;
+    band ??= hi - lo < 10 ? 0.5 : hi - lo < 20 ? 1 : 2;
     const out: Strip[] = [];
     let open: Strip[] = [];
     const e = 1e-4;

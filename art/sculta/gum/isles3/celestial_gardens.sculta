@@ -1,0 +1,161 @@
+# Celestial Gardens (World 3, island 13): a five-petal flower of white marble trimmed in gold, floating among the stars.
+# Golden hedges curve round four of the petals with beds of star-shaped flowers inside them, a crescent-moon gate
+# stands on the round raised dais, a brass orrery turns over a star bed, gold star lamps line the launch petal and
+# constellations are traced on the ground. Underneath: tiers of white marble with gold trim stepping down to a point,
+# glowing stars hanging from them on chains. Also the platform: a golden star set in a marble tile.
+# Frame: pad point (u, v) is Sculta (u, -v); lawn top at Z = 0.
+units("m")
+P0 = [(27.5,0),(26.15,-4.14),(22.83,-7.42),(19.18,-9.77),(16.58,-12.05),(15.22,-15.22),(14.11,-19.42),(12.02,-23.59),(8.5,-26.15),(4.14,-26.15),(0,-24),(-3.37,-21.26),(-6.33,-19.5),(-9.77,-19.18),(-14.11,-19.42),(-18.72,-18.72),(-22.25,-16.16),(-23.59,-12.02),(-22.83,-7.42),(-21.26,-3.37),(-20.5,0),(-21.26,3.37),(-22.83,7.42),(-23.59,12.02),(-22.25,16.16),(-18.72,18.72),(-14.11,19.42),(-9.77,19.18),(-6.33,19.5),(-3.37,21.26),(0,24),(4.14,26.15),(8.5,26.15),(12.02,23.59),(14.11,19.42),(15.22,15.22),(16.58,12.05),(19.18,9.77),(22.83,7.42),(26.15,4.14)]
+P1 = [(-4,-10),(-4.2,-11.24),(-4.76,-12.35),(-5.65,-13.24),(-6.76,-13.8),(-8,-14),(-9.24,-13.8),(-10.35,-13.24),(-11.24,-12.35),(-11.8,-11.24),(-12,-10),(-11.8,-8.76),(-11.24,-7.65),(-10.35,-6.76),(-9.24,-6.2),(-8,-6),(-6.76,-6.2),(-5.65,-6.76),(-4.76,-7.65),(-4.2,-8.76)]
+DX = -8
+DY = -10
+def d2r(a) = a*pi/180
+def star2d(r, k=0.45) = [((r*(1-(1-k)*(i%2)))*cos(((90+36*i)*pi/180)), (r*(1-(1-k)*(i%2)))*sin(((90+36*i)*pi/180))) for i in range(10)]
+def gold(m) = m | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+def marble(m) = m | mat("marble", color=(0.97,0.97,1), roughness=0.35)
+
+# ---- the marble lawn, a gold border, gold-trimmed marble cliffs ----
+celestial_gardens__lawn = extrude2d(P0, -0.6, 0) | scale(0.97, 0.97, 1) | mat("marble", color=(0.97,0.97,1), roughness=0.35)
+celestial_gardens__border = extrude2d(P0, -0.6, 0) | cut(extrude2d(P0, -1, 1) | scale(0.97, 0.97, 1)) | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+celestial_gardens__cliff = extrude2d(P0, -6, -0.6) | vcolor(low=(0.86,0.87,0.92), high=(1,1,1), axis=z) | mat("marble", color=(0.97,0.97,1), roughness=0.35)
+celestial_gardens__trim = [extrude2d(P0, -1.05, -0.75) | scale(1.012, 1.012, 1), extrude2d(P0, -5.9, -5.55) | scale(1.012, 1.012, 1)] | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+# a ring path round the middle and paths out to each petal (flat, pale gold)
+celestial_gardens__rays = cyl(8.2, 0.03, segs=48) | cut(cyl(7.3, 1, segs=48)) | add([box(9, 0.9, 0.03) | move(13.2, 0, 0) | rot(0, 0, 72*k+72) for k in range(4)]) | add(box(4.2, 0.9, 0.03) | move(10.4, 0, 0)) | mat("palegold", color=(1,0.92,0.68), roughness=0.5)
+# the middle: a big inlaid compass star (flat)
+celestial_gardens__inlays = extrude2d(star2d(4.6, 0.38), -0.02, 0.02) | add(extrude2d(star2d(3.2, 0.38), -0.02, 0.02) | rot(0, 0, 36)) | cut(cyl(1.1, 1, segs=24)) | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+celestial_gardens__inlaysblue = cyl(1.1, 0.03, segs=24) | add(cyl(5.4, 0.024, segs=48) | cut(cyl(5.0, 1, segs=48))) | mat("nightblue", color=(0.16,0.2,0.48), emissive=(0.1,0.15,0.5), emissive_strength=0.6, roughness=0.3)
+
+# ---- constellations traced on the ground (flat): gold lines between glowing star dots ----
+def seg(x0, y0, x1, y1) = tube([(x0, y0, 0), (x1, y1, 0)], r=0.07, segs=6) | scale(1, 1, 0.3)
+def dot(x, y, s) = extrude2d(star2d(0.36*s, 0.5), -0.02, 0.025) | move(x, y, 0)
+# the Dipper by the stall path, the Crown by the orrery, the Kite on the launch petal
+celestial_gardens__lines = [seg(-1, -6.5, 1.8, -5.5), seg(1.8, -5.5, 4.2, -6.2), seg(4.2, -6.2, 6.8, -5.4), seg(6.8, -5.4, 7.6, -8), seg(7.6, -8, 10.4, -8.6), seg(10.4, -8.6, 10, -5.8), seg(10, -5.8, 6.8, -5.4), seg(-8, 6, -6.6, 8.3), seg(-6.6, 8.3, -4.4, 9.3), seg(-4.4, 9.3, -2.2, 8.9), seg(-2.2, 8.9, -0.8, 7.1), seg(12, -7, 14.4, -8.6), seg(14.4, -8.6, 13.4, -11.4), seg(13.4, -11.4, 10.8, -10.4), seg(10.8, -10.4, 12, -7), seg(13.4, -11.4, 14.8, -12.4)] | mat("palegold", color=(1,0.92,0.68), roughness=0.5)
+celestial_gardens__stars = [dot(-1, -6.5, 1), dot(1.8, -5.5, 0.8), dot(4.2, -6.2, 0.9), dot(6.8, -5.4, 1.1), dot(7.6, -8, 0.8), dot(10.4, -8.6, 1), dot(10, -5.8, 0.9), dot(-8, 6, 0.9), dot(-6.6, 8.3, 1), dot(-4.4, 9.3, 1.2), dot(-2.2, 8.9, 0.9), dot(-0.8, 7.1, 0.8), dot(12, -7, 1), dot(14.4, -8.6, 0.9), dot(13.4, -11.4, 1.2), dot(10.8, -10.4, 0.8), dot(14.8, -12.4, 0.8)] | add([extrude2d(star2d(0.4, 0.45), -0.2, 0.2) | rot(90*rand(i,1), 90*rand(i,2), 0) | move((8+16*rand(i,3))*cos(((i*47)*pi/180)), (8+16*rand(i,3))*sin(((i*47)*pi/180)), 6.5+6*rand(i,4)) for i in range(18)]) | mat("starglow", color=(1,0.96,0.75), emissive=(1,0.9,0.55), emissive_strength=1.8, roughness=0.3)
+
+# ---- the dais (round raised pad, top at Z 1): marble with a gold band and a star on top ----
+celestial_gardens__dais = extrude2d(P1, 0, 0.84) | add(extrude2d(P1, 0.98, 1.0)) | mat("marble", color=(0.97,0.97,1), roughness=0.35)
+celestial_gardens__daisband = cyl(4.0, 0.14, segs=20) | move(DX, DY, 0.91) | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+celestial_gardens__daisstar = extrude2d(star2d(2.8, 0.42), 0.99, 1.02) | rot(0, 0, 0) | move(DX, DY, 0) | mat("nightblue", color=(0.16,0.2,0.48), emissive=(0.1,0.15,0.5), emissive_strength=0.6, roughness=0.3)
+
+# ---- the crescent-moon gate on the dais, opening facing the middle of the island ----
+GA = 141.34
+_crescent = cyl(3.9, 0.6, segs=56, axis="y") | move(0, 0, 6.2) | cut(cyl(3.3, 1, segs=56, axis="y") | move(0, 0, 5.2))
+_posts = [box(0.7, 0.7, 3.4) | move(3.2*s, 0, 2.7) for s in range(-1, 2, 2)]
+_bases = [box(1.1, 1.1, 0.4) | move(3.2*s, 0, 1.2) for s in range(-1, 2, 2)] | add([box(0.95, 0.95, 0.25) | move(3.2*s, 0, 4.4) for s in range(-1, 2, 2)])
+celestial_gardens__moon = _crescent | rot(0, 0, GA) | move(DX, DY, 0) | smooth(30) | mat("moonglow", color=(1,0.88,0.5), emissive=(1,0.78,0.35), emissive_strength=0.9, metallic=0.6, roughness=0.3)
+celestial_gardens__gateposts = union(_posts) | bevel(vertical, 0.08) | rot(0, 0, GA) | move(DX, DY, 0) | flat() | mat("marble", color=(0.97,0.97,1), roughness=0.35)
+celestial_gardens__gatebases = _bases | rot(0, 0, GA) | move(DX, DY, 0) | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+celestial_gardens__gatestar = extrude2d(star2d(0.6, 0.45), -0.12, 0.12) | rot(90, 0, 0) | move(0, 0, 7.4) | add(cyl(0.03, 1.1, segs=6) | align_z0(7.9)) | rot(0, 0, GA) | move(DX, DY, 0) | mat("starglow", color=(1,0.96,0.75), emissive=(1,0.9,0.55), emissive_strength=1.8, roughness=0.3)
+
+# ---- golden hedges curving round the petals, gold topiary balls at their ends ----
+def hedge(x, y, l, a) = box(l, 1.0, 1.5) | bevel(all, 0.4, segs=2) | move(0, 0, 0.75) | rot(0, 0, a) | move(x, y, 0)
+_H = [hedge(11.29, 16.99, 2.81, 97.7), hedge(10.57, 19.13, 2.81, 119.1), hedge(9.12, 20.87, 2.81, 140.6), hedge(7.14, 21.96, 2.81, 162.0), hedge(4.89, 22.25, 2.81, -176.6), hedge(2.69, 21.70, 2.81, -155.1), hedge(0.85, 20.38, 2.81, -133.7), hedge(-13.71, 16.09, 2.78, 179.6), hedge(-15.91, 15.69, 2.78, -159.3), hedge(-17.82, 14.53, 2.78, -138.1), hedge(-19.19, 12.75, 2.78, -116.9), hedge(-19.82, 10.60, 2.78, -95.7), hedge(-19.63, 8.37, 2.78, -74.6), hedge(-19.44, -8.42, 2.70, -105.4), hedge(-19.62, -10.58, 2.70, -84.3), hedge(-19.01, -12.66, 2.70, -63.1), hedge(-17.69, -14.38, 2.70, -41.9), hedge(-15.84, -15.51, 2.70, -20.8), hedge(-13.71, -15.89, 2.70, 0.4), hedge(2.48, -21.61, 2.65, -27.0), hedge(4.51, -22.23, 2.65, -7.0), hedge(6.63, -22.12, 2.65, 13.0), hedge(8.58, -21.29, 2.65, 33.0), hedge(10.13, -19.84, 2.65, 53.0), hedge(11.09, -17.95, 2.65, 73.0)]
+celestial_gardens__hedges = _H | flat() | vcolor(low=(0.72,0.62,0.4), high=(1,1,1), axis=z) | mat("goldleaf", color=(1,0.82,0.36), roughness=0.6)
+def topi(x, y) = sphere(0.85, segs=14, rings=8) | move(x, y, 1.75) | add(cone(0.45, 0.3, 0.9, segs=10) | align_z0(0) | move(x, y, 0))
+celestial_gardens__topiary = [topi(11.6, 15.7), topi(-0.2, 19.4), topi(-12.4, 16.1), topi(-19.3, 7.0), topi(-19.0, -7.1), topi(-12.4, -15.9), topi(1.25, -21.2), topi(11.5, -16.6)] | smooth(40) | vcolor(low=(0.72,0.62,0.4), high=(1,1,1), axis=z) | mat("goldleaf", color=(1,0.82,0.36), roughness=0.6)
+
+# ---- beds of star-shaped flowers inside the hedges (short) ----
+def pa(p) = 72*(p+1) - 6*floor(p/2)*(1-floor(p/3)) + 6*floor(p/3)
+def pr(p) = 17.2 + 1.3*floor(p/2)*(1-floor(p/3)) + 1.8*floor(p/3)
+def fx(i) = pr(floor(i/21))*cos(((pa(floor(i/21)))*pi/180)) + (0.3+2.4*rand(i,1))*cos(((360*rand(i,2))*pi/180))
+def fy(i) = pr(floor(i/21))*sin(((pa(floor(i/21)))*pi/180)) + (0.3+2.4*rand(i,1))*sin(((360*rand(i,2))*pi/180))
+celestial_gardens__beds = [cyl(3.3, 0.04, segs=24) | scale(1.1, 0.85, 1) | rot(0, 0, pa(p)) | move(pr(p)*cos(((pa(p))*pi/180)), pr(p)*sin(((pa(p))*pi/180)), 0) for p in range(4)] | mat("bedblue", color=(0.55,0.6,0.85), roughness=0.9)
+def stem(x, y, h) = tube([(x, y, -0.05), (x+0.05, y, h*0.5), (x, y+0.05, h)], r=0.045, segs=5) | add(sphere(0.25, segs=6, rings=3) | scale(1, 0.4, 0.12) | rot(0, -20, 0) | move(x+0.22, y, h*0.35))
+def head(x, y, h, i) = extrude2d(star2d(0.42+0.18*rand(i,4), 0.45), -0.05, 0.05) | rot(25*rand(i,5)-12, 25*rand(i,6)-12, 360*rand(i,7)) | move(x, y, h)
+celestial_gardens__leaves = [stem(fx(i), fy(i), 0.55+0.4*rand(i,3)) for i in range(84)] | mat("silverleaf", color=(0.62,0.82,0.66), roughness=0.7)
+celestial_gardens__starflowers = [head(fx(i), fy(i), 0.55+0.4*rand(i,3), i) for i in range(0, 84, 2)] | mat("starglow", color=(1,0.96,0.75), emissive=(1,0.9,0.55), emissive_strength=1.8, roughness=0.3)
+celestial_gardens__starflowersb = [head(fx(i), fy(i), 0.55+0.4*rand(i,3), i) for i in range(1, 84, 2)] | mat("starblue", color=(0.65,0.78,1), emissive=(0.4,0.55,1), emissive_strength=1.2, roughness=0.3)
+
+# ---- the orrery: a brass pedestal with gold rings round a glowing sun, planets on the rings ----
+OX = -1.5
+OY = 13.2
+celestial_gardens__pedestal = cone(1.0, 0.55, 0.6, segs=16) | align_z0(0) | add(cyl(0.3, 4.0, segs=12) | align_z0(0.55)) | add(cone(0.3, 0.75, 0.5, segs=16) | align_z0(4.4)) | add(torus(0.5, 0.08, segs=16, rings=6) | move(0, 0, 2.6)) | move(OX, OY, 0) | smooth(40) | mat("marble", color=(0.97,0.97,1), roughness=0.35)
+celestial_gardens__orbits = [torus(1.7, 0.07, segs=40, rings=5), torus(1.7, 0.07, segs=40, rings=5) | rot(90, 0, 30), torus(1.7, 0.07, segs=40, rings=5) | rot(60, 0, -40), torus(2.3, 0.05, segs=40, rings=5) | rot(18, 10, 0), cyl(0.05, 3.6, segs=6) | rot(25, 0, 0)] | move(OX, OY, 6.4) | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+celestial_gardens__sun = sphere(0.6, segs=18, rings=10) | move(OX, OY, 6.4) | mat("sunglow", color=(1,0.85,0.4), emissive=(1,0.72,0.25), emissive_strength=2.5, roughness=0.3)
+celestial_gardens__planets = [sphere(0.24, segs=10, rings=6) | move(OX+1.7, OY, 6.4), sphere(0.3, segs=10, rings=6) | move(OX-1.7*cos(((30)*pi/180)), OY-1.7*sin(((30)*pi/180))*0, 6.4+0.85), sphere(0.2, segs=10, rings=6) | move(OX, OY+2.25, 6.4+0.7)] | mat("planetblue", color=(0.45,0.6,1), emissive=(0.2,0.35,0.9), emissive_strength=0.8, roughness=0.3)
+
+# ---- gold star lamps along the launch petal ----
+def lamp(x, y) = cone(0.42, 0.22, 0.5, segs=10) | align_z0(0) | add(cyl(0.12, 3.6, segs=8) | align_z0(0.4)) | add(torus(0.22, 0.05, segs=10, rings=4) | move(0, 0, 1.6)) | add(cone(0.28, 0.12, 0.25, segs=10) | align_z0(3.95)) | move(x, y, 0)
+celestial_gardens__lamps = [lamp(11.5, 8.8), lamp(11.5, -8.8), lamp(19.5, 8.4), lamp(19.5, -8.4)] | smooth(40) | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+def lstar(x, y) = extrude2d(star2d(0.5, 0.45), -0.12, 0.12) | rot(90, 0, 90) | move(x, y, 4.75)
+celestial_gardens__lampstars = [lstar(11.5, 8.8), lstar(11.5, -8.8), lstar(19.5, 8.4), lstar(19.5, -8.4)] | mat("starglow", color=(1,0.96,0.75), emissive=(1,0.9,0.55), emissive_strength=1.8, roughness=0.3)
+
+# ---- gold arches over the paths (posts to 5.4, the arch above a head), star vines on them ----
+def arch(a) = union([cyl(0.15, 5.4, segs=10) | align_z0(0) | move(9.2*cos(a*pi/180)+1.6*s*sin(a*pi/180), 9.2*sin(a*pi/180)-1.6*s*cos(a*pi/180), 0) for s in range(-1, 2, 2)]) | add(torus(1.6, 0.13, segs=28, rings=6) | rot(90, 0, 0) | cut(box(4, 4, 4, at=(0, 0, -2))) | rot(0, 0, a+90) | move(9.2*cos(a*pi/180), 9.2*sin(a*pi/180), 5.4)) | add(extrude2d(star2d(0.45, 0.45), -0.08, 0.08) | rot(90, 0, a+90) | move(9.2*cos(a*pi/180), 9.2*sin(a*pi/180), 7.3))
+celestial_gardens__arches = [arch(72), arch(144), arch(288)] | smooth(40) | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+def vine(a, s, k) = extrude2d(star2d(0.2, 0.45), -0.03, 0.03) | rot(90*rand(k,1), 0, 360*rand(k,2)) | move(9.2*cos(a*pi/180)+1.6*s*sin(a*pi/180)+0.2*cos(k*2.4), 9.2*sin(a*pi/180)-1.6*s*cos(a*pi/180)+0.2*sin(k*2.4), 0.6+0.75*(k%7))
+celestial_gardens__vinestars = [vine(72*(1+floor(k/14))+72*floor(k/28), 1-2*(floor(k/7)%2), k) for k in range(42)] | mat("starblue", color=(0.65,0.78,1), emissive=(0.4,0.55,1), emissive_strength=1.2, roughness=0.3)
+
+# ---- marble benches by the hedges (low), floating ringed planets high over the garden (soft) ----
+def bench(x, y, a) = box(2.4, 0.8, 0.16) | move(0, 0, 0.62) | add(box(0.3, 0.7, 0.55) | move(0.9, 0, 0.27)) | add(box(0.3, 0.7, 0.55) | move(-0.9, 0, 0.27)) | rot(0, 0, a) | move(x, y, 0)
+celestial_gardens__benches = [bench(-11.5, 4.5, 125), bench(7.0, 12.5, 65), bench(9.5, -12.2, 120), bench(-4.5, -16.5, 160)] | bevel(all, 0.04) | flat() | mat("marble", color=(0.97,0.97,1), roughness=0.35)
+celestial_gardens__orbs = [sphere(1.4, segs=20, rings=12) | move(-14, -2, 12.5), sphere(0.9, segs=16, rings=10) | move(10, 12, 14), sphere(1.1, segs=18, rings=10) | move(6, -14, 11)] | mat("planetpink", color=(1,0.72,0.86), emissive=(0.6,0.3,0.5), emissive_strength=0.5, roughness=0.4)
+celestial_gardens__orbring = [torus(2.3, 0.09, segs=36, rings=4) | rot(25, 10, 0) | move(-14, -2, 12.5), torus(1.8, 0.07, segs=32, rings=4) | rot(-20, 15, 40) | move(6, -14, 11)] | mat("palegold", color=(1,0.92,0.68), roughness=0.5)
+
+# ---- underneath: tiers of white marble with gold trim stepping down to a point, stars hanging on chains ----
+celestial_gardens__under = [extrude2d(P0, -9, -6) | scale(0.9, 0.9, 1), extrude2d(P0, -12, -9) | scale(0.76, 0.76, 1), extrude2d(P0, -15, -12) | scale(0.6, 0.6, 1), extrude2d(P0, -18, -15) | scale(0.44, 0.44, 1), extrude2d(P0, -21, -18) | scale(0.28, 0.28, 1), cone(0.15, 3.8, 6.5, segs=10) | rot(0, 0, 0) | align_z0(-27.4)] | vcolor(low=(0.8,0.81,0.88), high=(1,1,1), axis=z) | mat("marble", color=(0.97,0.97,1), roughness=0.35)
+celestial_gardens__undertrim = [extrude2d(P0, -6.35, -6) | scale(0.915, 0.915, 1), extrude2d(P0, -9.35, -9) | scale(0.775, 0.775, 1), extrude2d(P0, -12.35, -12) | scale(0.615, 0.615, 1), extrude2d(P0, -15.35, -15) | scale(0.455, 0.455, 1), extrude2d(P0, -18.35, -18) | scale(0.295, 0.295, 1), sphere(0.7, segs=14, rings=8) | move(0, 0, -27.6)] | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+def hang(a, r, z, l) = cyl(0.03, l, segs=5) | align_z0(z-l) | move(r*cos(((a)*pi/180)), r*sin(((a)*pi/180)), 0)
+def hstar(a, r, z, l, s) = extrude2d(star2d(1.0*s, 0.45), -0.2*s, 0.2*s) | rot(90, 0, a+90) | move(r*cos(((a)*pi/180)), r*sin(((a)*pi/180)), z-l-0.9*s)
+celestial_gardens__chains = [hang(36*k+18, 20, -9, 2+2.5*rand(k,1)) for k in range(10)] | add([hang(72*floor(k/2)+14*(2*(k%2)-1), 22.5, -6, 2.5+3*rand(k,4)) for k in range(10)]) | add([hang(72*k+54, 15, -12, 1.5+2*rand(k,2)) for k in range(5)]) | add([hang(72*k+18, 10.5, -15, 1.5+2*rand(k,3)) for k in range(5)]) | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+celestial_gardens__hangstars = [hstar(36*k+18, 20, -9, 2+2.5*rand(k,1), 1.0) for k in range(10)] | add([hstar(72*floor(k/2)+14*(2*(k%2)-1), 22.5, -6, 2.5+3*rand(k,4), 0.8) for k in range(10)]) | add([hstar(72*k+54, 15, -12, 1.5+2*rand(k,2), 0.9) for k in range(5)]) | add([hstar(72*k+18, 10.5, -15, 1.5+2*rand(k,3), 0.8) for k in range(5)]) | add(extrude2d(star2d(1.1, 0.45), -0.25, 0.25) | rot(90, 0, 0) | move(0, 0, -29.6)) | mat("starglow", color=(1,0.96,0.75), emissive=(1,0.9,0.55), emissive_strength=1.8, roughness=0.3)
+
+# ---- colliders ----
+def cmat(b) = b | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+celestial_gardens__col_1 = cmat(box(1.47, 2.93, 1.8) | move(11.29, 16.99, 0.9))
+celestial_gardens__col_2 = cmat(box(2.33, 2.99, 1.8) | move(10.57, 19.13, 0.9))
+celestial_gardens__col_3 = cmat(box(2.87, 2.63, 1.8) | move(9.12, 20.87, 0.9))
+celestial_gardens__col_4 = cmat(box(3.01, 1.91, 1.8) | move(7.14, 21.96, 0.9))
+celestial_gardens__col_5 = cmat(box(2.87, 1.27, 1.8) | move(4.89, 22.25, 0.9))
+celestial_gardens__col_6 = cmat(box(3.01, 2.18, 1.8) | move(2.69, 21.70, 0.9))
+celestial_gardens__col_7 = cmat(box(2.73, 2.79, 1.8) | move(0.85, 20.38, 0.9))
+celestial_gardens__col_8 = cmat(box(2.79, 1.12, 1.8) | move(-13.71, 16.09, 0.9))
+celestial_gardens__col_9 = cmat(box(2.99, 2.01, 1.8) | move(-15.91, 15.69, 0.9))
+celestial_gardens__col_10 = cmat(box(2.80, 2.67, 1.8) | move(-17.82, 14.53, 0.9))
+celestial_gardens__col_11 = cmat(box(2.24, 2.97, 1.8) | move(-19.19, 12.75, 0.9))
+celestial_gardens__col_12 = cmat(box(1.37, 2.87, 1.8) | move(-19.82, 10.60, 0.9))
+celestial_gardens__col_13 = cmat(box(1.80, 2.97, 1.8) | move(-19.63, 8.37, 0.9))
+celestial_gardens__col_14 = cmat(box(1.78, 2.90, 1.8) | move(-19.44, -8.42, 0.9))
+celestial_gardens__col_15 = cmat(box(1.37, 2.80, 1.8) | move(-19.62, -10.58, 0.9))
+celestial_gardens__col_16 = cmat(box(2.20, 2.91, 1.8) | move(-19.01, -12.66, 0.9))
+celestial_gardens__col_17 = cmat(box(2.75, 2.62, 1.8) | move(-17.69, -14.38, 0.9))
+celestial_gardens__col_18 = cmat(box(2.92, 1.99, 1.8) | move(-15.84, -15.51, 0.9))
+celestial_gardens__col_19 = cmat(box(2.71, 1.12, 1.8) | move(-13.71, -15.89, 0.9))
+celestial_gardens__col_20 = cmat(box(2.86, 2.18, 1.8) | move(2.48, -21.61, 0.9))
+celestial_gardens__col_21 = cmat(box(2.77, 1.42, 1.8) | move(4.51, -22.23, 0.9))
+celestial_gardens__col_22 = cmat(box(2.83, 1.67, 1.8) | move(6.63, -22.12, 0.9))
+celestial_gardens__col_23 = cmat(box(2.82, 2.37, 1.8) | move(8.58, -21.29, 0.9))
+celestial_gardens__col_24 = cmat(box(2.48, 2.78, 1.8) | move(10.13, -19.84, 0.9))
+celestial_gardens__col_25 = cmat(box(1.83, 2.86, 1.8) | move(11.09, -17.95, 0.9))
+# topiary balls at the hedge ends
+celestial_gardens__col_26 = cmat(box(1.9, 1.9, 2.7) | move(11.6, 15.7, 1.35))
+celestial_gardens__col_27 = cmat(box(1.9, 1.9, 2.7) | move(-0.2, 19.4, 1.35))
+celestial_gardens__col_28 = cmat(box(1.9, 1.9, 2.7) | move(-12.4, 16.1, 1.35))
+celestial_gardens__col_29 = cmat(box(1.9, 1.9, 2.7) | move(-19.3, 7.0, 1.35))
+celestial_gardens__col_30 = cmat(box(1.9, 1.9, 2.7) | move(-19.0, -7.1, 1.35))
+celestial_gardens__col_31 = cmat(box(1.9, 1.9, 2.7) | move(-12.4, -15.9, 1.35))
+celestial_gardens__col_32 = cmat(box(1.9, 1.9, 2.7) | move(1.25, -21.2, 1.35))
+celestial_gardens__col_33 = cmat(box(1.9, 1.9, 2.7) | move(11.5, -16.6, 1.35))
+# the gate's posts and the crescent's horns, the orrery, the lamps
+celestial_gardens__col_34 = cmat(box(1.7, 1.7, 5.5) | move(DX+3.2*cos(((GA)*pi/180)), DY+3.2*sin(((GA)*pi/180)), 3.75))
+celestial_gardens__col_35 = cmat(box(1.7, 1.7, 5.5) | move(DX-3.2*cos(((GA)*pi/180)), DY-3.2*sin(((GA)*pi/180)), 3.75))
+celestial_gardens__col_36 = cmat(box(4.4, 4.4, 8.8) | move(OX, OY, 4.4))
+celestial_gardens__col_37 = cmat(box(0.9, 0.9, 5.3) | move(11.5, 8.8, 2.65))
+celestial_gardens__col_38 = cmat(box(0.9, 0.9, 5.3) | move(11.5, -8.8, 2.65))
+celestial_gardens__col_39 = cmat(box(0.9, 0.9, 5.3) | move(19.5, 8.4, 2.65))
+celestial_gardens__col_40 = cmat(box(0.9, 0.9, 5.3) | move(19.5, -8.4, 2.65))
+
+celestial_gardens__col_41 = cmat(box(0.8, 0.8, 5.6) | move(9.2*cos(72*pi/180)+1.6*sin(72*pi/180), 9.2*sin(72*pi/180)-1.6*cos(72*pi/180), 2.8))
+celestial_gardens__col_42 = cmat(box(0.8, 0.8, 5.6) | move(9.2*cos(72*pi/180)-1.6*sin(72*pi/180), 9.2*sin(72*pi/180)+1.6*cos(72*pi/180), 2.8))
+celestial_gardens__col_43 = cmat(box(0.8, 0.8, 5.6) | move(9.2*cos(144*pi/180)+1.6*sin(144*pi/180), 9.2*sin(144*pi/180)-1.6*cos(144*pi/180), 2.8))
+celestial_gardens__col_44 = cmat(box(0.8, 0.8, 5.6) | move(9.2*cos(144*pi/180)-1.6*sin(144*pi/180), 9.2*sin(144*pi/180)+1.6*cos(144*pi/180), 2.8))
+celestial_gardens__col_45 = cmat(box(0.8, 0.8, 5.6) | move(9.2*cos(288*pi/180)+1.6*sin(288*pi/180), 9.2*sin(288*pi/180)-1.6*cos(288*pi/180), 2.8))
+celestial_gardens__col_46 = cmat(box(0.8, 0.8, 5.6) | move(9.2*cos(288*pi/180)-1.6*sin(288*pi/180), 9.2*sin(288*pi/180)+1.6*cos(288*pi/180), 2.8))
+
+# ---- platform: a golden star set in a marble tile, a little sun orbiting under it (unit square top at Z = 0) ----
+def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]
+SQ = rsq(0.16)
+plat_celestial_gardens__tile = extrude2d(SQ, -0.14, 0) | cut(extrude2d(star2d(0.86, 0.45), -0.02, 0.5)) | mat("marble", color=(0.97,0.97,1), roughness=0.35)
+plat_celestial_gardens__star = extrude2d(star2d(0.86, 0.45), -0.13, 0) | add(extrude2d(star2d(1.0, 0.45), -0.36, -0.12)) | add(extrude2d(star2d(0.7, 0.45), -0.56, -0.34)) | add(extrude2d(SQ, -0.2, -0.12) | scale(1.01, 1.01, 1) | cut(extrude2d(SQ, -1, 1) | scale(0.93, 0.93, 1))) | mat("gold", color=(1,0.8,0.32), metallic=0.9, roughness=0.25)
+plat_celestial_gardens__core = sphere(0.2, segs=14, rings=8) | move(0, 0, -0.95) | add(cyl(0.03, 0.4, segs=6) | align_z0(-0.95)) | mat("sunglow", color=(1,0.85,0.4), emissive=(1,0.72,0.25), emissive_strength=2.5, roughness=0.3)
+plat_celestial_gardens__ring = torus(0.45, 0.025, segs=32, rings=5) | rot(20, 0, 0) | move(0, 0, -0.95) | add(sphere(0.07, segs=8, rings=5) | move(0.45, 0, -0.95)) | mat("planetblue", color=(0.45,0.6,1), emissive=(0.2,0.35,0.9), emissive_strength=0.8, roughness=0.3)

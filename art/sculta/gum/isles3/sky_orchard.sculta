@@ -1,0 +1,103 @@
+# Sky Orchard (World 3, island 5): a plus-shaped grassy orchard with four round raised groves filling its corners (tops
+# at Z 1, 1.5, 2 and 3), peach trees heavy with fruit (their crowns above head height), white picket fences along the
+# arms, wicker baskets of fruit and a little windmill turning on the highest grove. Underneath, soil and stones with
+# roots hanging out of it. Also the leafy floating hedge-block platform (wind).
+# Frame: pad point (u, v) is Sculta (u, -v); lawn top at Z = 0.
+units("m")
+P0 = [(-12,26),(12,26),(12,12),(26,12),(26,-12),(12,-12),(12,-26),(-12,-26),(-12,-12),(-26,-12),(-26,12),(-12,12)]
+P1 = [(-10,-17),(-11.34,-21.11),(-14.84,-23.66),(-19.16,-23.66),(-22.66,-21.11),(-24,-17),(-22.66,-12.89),(-19.16,-10.34),(-14.84,-10.34),(-11.34,-12.89)]
+P2 = [(24,17),(22.66,12.89),(19.16,10.34),(14.84,10.34),(11.34,12.89),(10,17),(11.34,21.11),(14.84,23.66),(19.16,23.66),(22.66,21.11)]
+P3 = [(-10,17),(-11.34,12.89),(-14.84,10.34),(-19.16,10.34),(-22.66,12.89),(-24,17),(-22.66,21.11),(-19.16,23.66),(-14.84,23.66),(-11.34,21.11)]
+P4 = [(24,-17),(22.66,-21.11),(19.16,-23.66),(14.84,-23.66),(11.34,-21.11),(10,-17),(11.34,-12.89),(14.84,-10.34),(19.16,-10.34),(22.66,-12.89)]
+def d2r(a) = a*pi/180
+
+# ---- the lawn: grass top, a grassy lip, soil cliff ----
+sky_orchard__lawn = extrude2d(P0, -0.6, 0) | vcolor(low=(0.9,0.92,0.88), high=(1,1,1), axis=z) | mat("orchardgrass", color=(0.66,0.89,0.29), roughness=0.85)
+sky_orchard__grassside = [extrude2d(P0, -1.4, -0.6), extrude2d(P1, 0.2, 0.4), extrude2d(P4, 0.7, 0.9), extrude2d(P2, 1.2, 1.4), extrude2d(P3, 2.2, 2.4)] | mat("orchardside", color=(0.45,0.72,0.09), roughness=0.85)
+sky_orchard__soil = [extrude2d(P0, -6, -1.4), extrude2d(P1, -6, 0.2), extrude2d(P4, -6, 0.7), extrude2d(P2, -6, 1.2), extrude2d(P3, -6, 2.2)] | vcolor(low=(0.7,0.68,0.66), high=(1,1,1), axis=z) | mat("orchardsoil", color=(0.49,0.35,0.23), roughness=1)
+# ---- the four groves (raised pads): grass tops at their heights ----
+sky_orchard__grovetops = [extrude2d(P1, 0.4, 1), extrude2d(P4, 0.9, 1.5), extrude2d(P2, 1.4, 2), extrude2d(P3, 2.4, 3)] | bevel(top_rim, 0.12) | mat("orchardgrass", color=(0.66,0.89,0.29), roughness=0.85)
+# little flowers dotted in the grass (flat)
+def flw(i, s) = cyl(0.16, 0.05, segs=6) | move((2+22*rand(i, s))*(1-2*floor(2*rand(i, s+1))), (2+9*rand(i, s+2))*(1-2*floor(2*rand(i, s+3))), 0.02)
+sky_orchard__spots = [flw(i, 10) for i in range(30)] | add([flw(i, 20) | rot(0, 0, 90) for i in range(30)]) | mat("daisy", color=(1,1,0.95), roughness=0.6)
+sky_orchard__stars = [flw(i, 30) for i in range(20)] | add([flw(i, 40) | rot(0, 0, 90) for i in range(20)]) | mat("buttercup", color=(1,0.85,0.25), roughness=0.6)
+
+# ---- underneath: soil and stones tapering down, with roots hanging out ----
+_u0 = cone(3, 18, 15, segs=24) | align_z0(-20)
+_arms = [sphere(1, segs=16, rings=10) | scale(9, 12, 5.5) | rot(0, 0, 90*k) | move(19*cos(k*pi/2), 19*sin(k*pi/2), -6.5) for k in range(4)]
+_gro = [cone(1.5, 6, 8, segs=14) | align_z0(-13.5) | move(17*(1-2*(k%2)), 17*(1-2*floor(k/2)), 0) for k in range(4)]
+_stones = [box(2.5+2*rand(i,1), 2+2*rand(i,2), 2) | rot(30*rand(i,3), 30*rand(i,4), 90*rand(i,5)) | move((6+14*rand(i,6))*cos(i*1.3), (6+14*rand(i,6))*sin(i*1.3), -7-5*rand(i,7)) for i in range(12)]
+_tip = cone(0.4, 2.5, 7, segs=10) | align_z0(-26) | move(1, -1, 0)
+_clip = extrude2d(P0, -40, -5.95) | add(extrude2d(P1, -40, -5.95)) | add(extrude2d(P2, -40, -5.95)) | add(extrude2d(P3, -40, -5.95)) | add(extrude2d(P4, -40, -5.95))
+sky_orchard__under = union([_u0, _tip]) | add(_arms) | add(_gro) | add(_stones) | remesh(0.8) | decimate(0.15) | intersect(_clip) | flat() | vcolor(low=(0.6,0.55,0.5), high=(1,1,1), axis=z, ao=0.45) | mat("orchardsoil", color=(0.49,0.35,0.23), roughness=1)
+sky_orchard__understones = [sphere(1.2+0.8*rand(i,8), segs=8, rings=5) | scale(1.3, 1, 0.8) | move((5+13*rand(i,9))*cos(i*2.2+0.5), (5+13*rand(i,9))*sin(i*2.2+0.5), -8-6*rand(i,10)) for i in range(10)] | flat() | vcolor(low=(0.7,0.7,0.7), high=(1,1,1), axis=z) | mat("orchardstone", color=(0.62,0.6,0.56), roughness=0.95)
+def root(x, y, z, l, a) = tube(bezier([(x, y, z+0.6), (x+0.9*cos(a*pi/180), y+0.9*sin(a*pi/180), z-0.5*l), (x+0.2*cos(a*pi/180), y+0.2*sin(a*pi/180), z-l)], segs=8), r=0.32, segs=7) | add(tube([(x+0.6*cos(a*pi/180), y+0.6*sin(a*pi/180), z-0.4*l), (x+1.3*cos((a+50)*pi/180), y+1.3*sin((a+50)*pi/180), z-0.6*l), (x+1.5*cos((a+60)*pi/180), y+1.5*sin((a+60)*pi/180), z-0.8*l)], r=0.18, segs=6))
+sky_orchard__roots = [root(24, -8+5.3*i, -6, 4+4*rand(i,11), 40*i) for i in range(4)] | add([root(-24, -8+5.3*i, -6, 4+4*rand(i,12), 70*i+20) for i in range(4)]) | add([root(-8+5.3*i, 24, -6, 4+4*rand(i,13), 50*i+10) for i in range(4)]) | add([root(-8+5.3*i, -24, -6, 4+4*rand(i,14), 80*i+30) for i in range(4)]) | add([root(17*(1-2*(k%2))+3*cos(k*1.9), 17*(1-2*floor(k/2))+3*sin(k*1.9), -7, 3+3*rand(k,15), 60*k) for k in range(4)]) | add([root(10*cos(i*1.2), 10*sin(i*1.2), -12, 3+2*rand(i,16), 90*i) for i in range(5)]) | smooth(45) | mat("root", color=(0.55,0.4,0.27), roughness=0.95)
+
+# ---- peach trees: a bent trunk, three boughs, a round leafy crown (above head height) dotted with peaches ----
+def trunk(x, y, z0, s, a) = tube(bezier([(x, y, z0-0.2), (x+0.5*cos(a*pi/180), y+0.5*sin(a*pi/180), z0+2.6*s), (x, y, z0+5.4*s)], segs=8), r=0.32*s, segs=10) | add(cone(0.7*s, 0.32*s, 0.8, segs=10) | align_z0(z0-0.1) | move(x, y, 0)) | add(union([tube([(x, y, z0+4.4*s), (x+1.1*s*cos((a+120*k)*pi/180), y+1.1*s*sin((a+120*k)*pi/180), z0+5.6*s), (x+1.6*s*cos((a+120*k)*pi/180), y+1.6*s*sin((a+120*k)*pi/180), z0+6.3*s)], r=0.13*s, segs=6) for k in range(3)]))
+def crown(x, y, z0, s) = union([sphere(1.5*s, segs=12, rings=8) | scale(1, 1, 0.8) | move(x+1.55*s*cos(k*72*pi/180), y+1.55*s*sin(k*72*pi/180), z0+6.7*s+0.25*s*(k%2)) for k in range(5)]) | add(sphere(1.75*s, segs=14, rings=9) | scale(1, 1, 0.85) | move(x, y, z0+7.4*s))
+def peaches(x, y, z0, s) = union([sphere(0.34*s, segs=10, rings=7) | move(x+2.15*s*cos((10+60*k)*pi/180), y+2.15*s*sin((10+60*k)*pi/180), z0+7.65*s) for k in range(6)]) | add(union([sphere(0.36*s, segs=10, rings=7) | scale(1, 1, 0.95) | move(x+2.6*s*cos((36+45*k)*pi/180), y+2.6*s*sin((36+45*k)*pi/180), z0+(6.25+0.45*(k%3))*s) for k in range(8)])) | add(sphere(0.36*s, segs=10, rings=7) | move(x+0.6*s, y-0.5*s, z0+8.8*s))
+sky_orchard__trunks = [trunk(-19, -19, 1, 1.0, 30), trunk(-15, -14.5, 1, 0.9, 200), trunk(19, -19, 1.5, 1.05, 120), trunk(15, -15, 1.5, 0.92, 300), trunk(19, 15, 2, 1.0, 60), trunk(15.5, 19.5, 2, 0.95, 240), trunk(-13.5, 14.5, 3, 0.9, 150), trunk(-6, 20, 0, 1.05, 10), trunk(6, -21, 0, 1.0, 100), trunk(6, 20, 0, 0.95, 280), trunk(-6, -21, 0, 1.1, 190)] | smooth(45) | mat("bark", color=(0.48,0.33,0.22), roughness=0.9)
+sky_orchard__leaves = [crown(-19, -19, 1, 1.0), crown(-15, -14.5, 1, 0.9), crown(19, -19, 1.5, 1.05), crown(15, -15, 1.5, 0.92), crown(19, 15, 2, 1.0), crown(15.5, 19.5, 2, 0.95), crown(-13.5, 14.5, 3, 0.9), crown(-6, 20, 0, 1.05), crown(6, -21, 0, 1.0), crown(6, 20, 0, 0.95), crown(-6, -21, 0, 1.1)] | smooth(50) | vcolor(low=(0.7,0.75,0.7), high=(1,1,1), axis=z) | mat("peachleaf", color=(0.36,0.68,0.2), roughness=0.8)
+sky_orchard__peaches = [peaches(-19, -19, 1, 1.0), peaches(-15, -14.5, 1, 0.9), peaches(19, -19, 1.5, 1.05), peaches(15, -15, 1.5, 0.92), peaches(19, 15, 2, 1.0), peaches(15.5, 19.5, 2, 0.95), peaches(-13.5, 14.5, 3, 0.9), peaches(-6, 20, 0, 1.05), peaches(6, -21, 0, 1.0), peaches(6, 20, 0, 0.95), peaches(-6, -21, 0, 1.1)] | smooth(45) | vcolor(low=(1,0.75,0.6), high=(1,1,1), axis=x) | mat("peach", color=(1,0.62,0.42), roughness=0.6)
+
+# ---- white picket fences along the arms (axis-aligned runs of 3) ----
+def pick(o) = box(0.26, 0.1, 1.3) | move(o, 0, 0.65) | add(extrude2d([(-0.13,0),(0.13,0),(0,0.22)], -0.05, 0.05) | rot(90, 0, 0) | move(o, 0, 1.3))
+def fence() = union([pick(-1.3+0.52*k) for k in range(6)]) | add(box(3.1, 0.08, 0.14) | move(0, 0.09, 0.4)) | add(box(3.1, 0.08, 0.14) | move(0, 0.09, 1.0)) | add(box(0.22, 0.22, 1.5) | move(-1.5, 0, 0.75)) | add(box(0.22, 0.22, 1.5) | move(1.5, 0, 0.75))
+_f = fence()
+sky_orchard__fences = [_f | move(-7.5, 25.2, -0.05), _f | move(-4.5, 25.2, -0.05), _f | move(4.5, 25.2, -0.05), _f | move(7.5, 25.2, -0.05), _f | move(-7.5, -25.2, -0.05), _f | move(-4.5, -25.2, -0.05), _f | move(4.5, -25.2, -0.05), _f | move(7.5, -25.2, -0.05), _f | rot(0, 0, 90) | move(-25.2, -7.5, -0.05), _f | rot(0, 0, 90) | move(-25.2, -4.5, -0.05), _f | rot(0, 0, 90) | move(-25.2, 4.5, -0.05), _f | rot(0, 0, 90) | move(-25.2, 7.5, -0.05), _f | rot(0, 0, 90) | move(25.2, -8.5, -0.05), _f | rot(0, 0, 90) | move(25.2, 8.5, -0.05)] | mat("picket", color=(0.98,0.97,0.93), roughness=0.6)
+
+# ---- wicker baskets heaped with peaches and red apples ----
+def bask(x, y, z0) = revolve([(0,0),(0.72,0),(0.82,0.3),(0.92,0.75),(0.86,0.8),(0.78,0.35),(0.7,0.1),(0,0.1)], segs=18) | move(x, y, z0-0.02)
+def weave(x, y, z0) = union([torus(0.78+0.1*k, 0.05, segs=18, rings=4) | move(x, y, z0+0.18+0.2*k) for k in range(3)]) | add(torus(0.9, 0.08, segs=18, rings=5) | move(x, y, z0+0.8))
+def fruit(x, y, z0, s) = union([sphere(0.27, segs=10, rings=6) | move(x+(0.4-0.15*(k%2))*cos((k*72+s*20)*pi/180), y+(0.4-0.15*(k%2))*sin((k*72+s*20)*pi/180), z0+0.82+0.05*(k%2)) for k in range(5)]) | add(sphere(0.28, segs=10, rings=6) | move(x, y, z0+1.05))
+sky_orchard__baskets = [bask(-14, -20.5, 1), bask(4, 22, 0), bask(20, -9, 0), bask(-22, 8, 0), bask(8, -22, 0), bask(-21, -7, 0)] | smooth(40) | mat("wicker", color=(0.78,0.58,0.33), roughness=0.9)
+sky_orchard__weave = [weave(-14, -20.5, 1), weave(4, 22, 0), weave(20, -9, 0), weave(-22, 8, 0), weave(8, -22, 0), weave(-21, -7, 0)] | mat("wickerdark", color=(0.6,0.42,0.22), roughness=0.9)
+sky_orchard__fruitpeach = [fruit(-14, -20.5, 1, 1), fruit(20, -9, 0, 2), fruit(8, -22, 0, 3)] | smooth(40) | mat("peach", color=(1,0.62,0.42), roughness=0.6)
+sky_orchard__fruitapple = [fruit(4, 22, 0, 4), fruit(-22, 8, 0, 5), fruit(-21, -7, 0, 6)] | smooth(40) | mat("apple", color=(0.9,0.2,0.2), roughness=0.4)
+
+# ---- the little windmill on the highest grove (floor at Z 3), sails facing the island's middle ----
+sky_orchard__windmill = cone(1.8, 1.15, 6.1, segs=8) | align_z0(2.9) | add(cyl(1.35, 0.25, segs=8) | move(0, 0, 9.05)) | move(-19, 19, 0) | mat("millwhite", color=(0.97,0.94,0.88), roughness=0.7)
+sky_orchard__millroof = cone(1.6, 0.05, 2.0, segs=8) | align_z0(9.15) | move(-19, 19, 0) | add(box(0.9, 0.2, 1.4) | rot(0, 0, 45) | move(-19+1.22, 19-1.22, 3.7)) | add(box(0.7, 0.2, 0.7) | rot(0, 0, 45) | move(-19+1.0, 19-1.0, 6.5)) | mat("millroof", color=(0.85,0.35,0.25), roughness=0.7)
+_sails = union([box(3.8, 0.12, 0.14) | move(1.9, 0, 0) | rot(0, 45+90*k, 0) for k in range(4)]) | add(union([box(2.7, 0.05, 0.85) | move(2.25, 0.07, 0.5) | rot(0, 45+90*k, 0) for k in range(4)]))
+sky_orchard__sails = _sails | rot(0, 0, 45) | move(-19+1.55, 19-1.55, 8.2) | mat("sailcloth", color=(1,0.98,0.92), roughness=0.8)
+sky_orchard__millhub = sphere(0.35, segs=12, rings=8) | move(-19+1.5, 19-1.5, 8.2) | add(cyl(0.15, 0.9, segs=8) | rot(0, 90, -45) | move(-19+1.2, 19-1.2, 8.2)) | mat("millroof", color=(0.85,0.35,0.25), roughness=0.7)
+
+# ---- colliders: tree trunks, the windmill, fences, baskets ----
+def colat(x, y, z0, sx, sy, sz) = box(sx, sy, sz) | move(x, y, z0 + sz/2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+sky_orchard__col_1 = colat(-19, -19, 1, 1.6, 1.6, 5.4)
+sky_orchard__col_2 = colat(-15, -14.5, 1, 1.5, 1.5, 5.4)
+sky_orchard__col_3 = colat(19, -19, 1.5, 1.6, 1.6, 5.4)
+sky_orchard__col_4 = colat(15, -15, 1.5, 1.5, 1.5, 5.4)
+sky_orchard__col_5 = colat(19, 15, 2, 1.6, 1.6, 5.4)
+sky_orchard__col_6 = colat(15.5, 19.5, 2, 1.6, 1.6, 5.4)
+sky_orchard__col_7 = colat(-13.5, 14.5, 3, 1.5, 1.5, 5.4)
+sky_orchard__col_8 = colat(-6, 20, 0, 1.7, 1.7, 5.4)
+sky_orchard__col_9 = colat(6, -21, 0, 1.6, 1.6, 5.4)
+sky_orchard__col_10 = colat(6, 20, 0, 1.6, 1.6, 5.4)
+sky_orchard__col_11 = colat(-6, -21, 0, 1.7, 1.7, 5.4)
+sky_orchard__col_12 = colat(-19, 19, 3, 3.8, 3.8, 6.4)
+sky_orchard__col_13 = colat(-6, 25.2, 0, 6.2, 0.5, 1.6)
+sky_orchard__col_14 = colat(6, 25.2, 0, 6.2, 0.5, 1.6)
+sky_orchard__col_15 = colat(-6, -25.2, 0, 6.2, 0.5, 1.6)
+sky_orchard__col_16 = colat(6, -25.2, 0, 6.2, 0.5, 1.6)
+sky_orchard__col_17 = colat(-25.2, -6, 0, 0.5, 6.2, 1.6)
+sky_orchard__col_18 = colat(-25.2, 6, 0, 0.5, 6.2, 1.6)
+sky_orchard__col_19 = colat(25.2, -8.5, 0, 0.5, 3.2, 1.6)
+sky_orchard__col_20 = colat(25.2, 8.5, 0, 0.5, 3.2, 1.6)
+sky_orchard__col_21 = colat(-14, -20.5, 1, 1.9, 1.9, 1.4)
+sky_orchard__col_22 = colat(4, 22, 0, 1.9, 1.9, 1.4)
+sky_orchard__col_23 = colat(20, -9, 0, 1.9, 1.9, 1.4)
+sky_orchard__col_24 = colat(-22, 8, 0, 1.9, 1.9, 1.4)
+sky_orchard__col_25 = colat(8, -22, 0, 1.9, 1.9, 1.4)
+sky_orchard__col_26 = colat(-21, -7, 0, 1.9, 1.9, 1.4)
+
+# ---- platform (wind): a leafy floating hedge block, leaves blowing off it (unit square top at Z = 0) ----
+def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]
+SQ = rsq(0.15)
+plat_sky_orchard__top = extrude2d(SQ, -0.1, 0) | mat("orchardgrass", color=(0.66,0.89,0.29), roughness=0.85)
+plat_sky_orchard__hedge = extrude2d(SQ, -0.75, -0.09) | scale(0.97, 0.97, 1) | add([sphere(0.2, segs=8, rings=5) | move(-0.8+0.4*(k%5), 0.93*(1-2*(floor(k/5)%2)), -0.25-0.3*floor(k/10)) for k in range(20)]) | add([sphere(0.2, segs=8, rings=5) | move(0.93*(1-2*(floor(k/5)%2)), -0.8+0.4*(k%5), -0.25-0.3*floor(k/10)) for k in range(20)]) | smooth(50) | vcolor(low=(0.65,0.7,0.6), high=(1,1,1), axis=z) | mat("peachleaf", color=(0.36,0.68,0.2), roughness=0.8)
+plat_sky_orchard__roots = [tube([(0.5*cos(k*1.6), 0.5*sin(k*1.6), -0.7), (0.6*cos(k*1.6+0.4), 0.6*sin(k*1.6+0.4), -1.0), (0.45*cos(k*1.6+0.8), 0.45*sin(k*1.6+0.8), -1.3)], r=0.04, segs=6) for k in range(4)] | add(sphere(0.45, segs=12, rings=8) | scale(1.4, 1.4, 0.6) | move(0, 0, -0.75)) | mat("orchardsoil", color=(0.49,0.35,0.23), roughness=1)
+plat_sky_orchard__leaves = [sphere(0.12, segs=8, rings=5) | scale(1.4, 0.7, 0.15) | rot(20*k, 30, 40*k) | move(1.15+0.3*k, -0.5+0.35*k, 0.15+0.12*(k%2)) for k in range(4)] | mat("peachleaf", color=(0.36,0.68,0.2), roughness=0.8)
+plat_sky_orchard__gust = [tube([(1.05, -0.3+0.5*k, 0.1+0.06*k), (1.4, -0.2+0.5*k, 0.18+0.06*k), (1.7, -0.32+0.5*k, 0.12+0.06*k)], r=0.022, segs=6) for k in range(3)] | mat("gust", color=(1,1,1,0.7), alpha=0.7, roughness=0.5)

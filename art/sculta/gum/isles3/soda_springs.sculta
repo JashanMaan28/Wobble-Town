@@ -1,0 +1,99 @@
+# Soda Springs (World 3, island 4, egg island): a round fizzy island of pale icy soda stone. A fizzing blue soda pool
+# in the hole (the lower pad), a soda geyser on stepped mineral terraces (the small raised wall pad) shooting a jet of
+# fizz, giant bottle caps standing in the ground, bendy striped straws, a tipped-over giant soda bottle and fizz bubbles
+# drifting everywhere. Underneath, an icy soda-crystal underside bristling with crystals. Also the bottle-cap platform
+# (pulse) with its fizz.
+# Frame: pad point (u, v) is Sculta (u, -v); lawn top at Z = 0.
+units("m")
+P0 = [(25,0),(24.52,-4.88),(23.1,-9.57),(20.79,-13.89),(17.68,-17.68),(13.89,-20.79),(9.57,-23.1),(4.88,-24.52),(0,-25),(-4.88,-24.52),(-9.57,-23.1),(-13.89,-20.79),(-17.68,-17.68),(-20.79,-13.89),(-23.1,-9.57),(-24.52,-4.88),(-25,0),(-24.52,4.88),(-23.1,9.57),(-20.79,13.89),(-17.68,17.68),(-13.89,20.79),(-9.57,23.1),(-4.88,24.52),(0,25),(4.88,24.52),(9.57,23.1),(13.89,20.79),(17.68,17.68),(20.79,13.89),(23.1,9.57),(24.52,4.88)]
+H0 = [(-0.5,5),(-0.84,3.28),(-1.82,1.82),(-3.28,0.84),(-5,0.5),(-6.72,0.84),(-8.18,1.82),(-9.16,3.28),(-9.5,5),(-9.16,6.72),(-8.18,8.18),(-6.72,9.16),(-5,9.5),(-3.28,9.16),(-1.82,8.18),(-0.84,6.72)]
+P1 = [(0,5),(-0.38,3.09),(-1.46,1.46),(-3.09,0.38),(-5,0),(-6.91,0.38),(-8.54,1.46),(-9.62,3.09),(-10,5),(-9.62,6.91),(-8.54,8.54),(-6.91,9.62),(-5,10),(-3.09,9.62),(-1.46,8.54),(-0.38,6.91)]
+P2 = [(12,-12),(11.41,-13.41),(10,-14),(8.59,-13.41),(8,-12),(8.59,-10.59),(10,-10),(11.41,-10.59)]
+def d2r(a) = a*pi/180
+def circ(cx, cy, r, n) = [(cx + r*cos(360*i/n*pi/180), cy + r*sin(360*i/n*pi/180)) for i in range(n)]
+
+# ---- the island: icy soda stone top, a fizz-pitted cliff ----
+soda_springs__top = extrude2d(P0, -0.5, 0, holes=[H0]) | vcolor(low=(0.9,0.94,0.96), high=(1,1,1), axis=z) | mat("sodatop", color=(0.75,0.95,1), roughness=0.5)
+soda_springs__cliff = extrude2d(P0, -5, -0.5, holes=[H0]) | vcolor(low=(0.75,0.82,0.85), high=(1,1,1), axis=z) | mat("sodaside", color=(0.4,0.85,0.91), roughness=0.35)
+soda_springs__bubbles = [sphere(0.3+0.35*rand(i,1), segs=10, rings=6) | move(25.05*cos((i*9.7+4)*pi/180), 25.05*sin((i*9.7+4)*pi/180), -0.9-3.6*rand(i,2)) for i in range(37)] | add([sphere(0.15+0.3*rand(i,3), segs=10, rings=6) | move(-5+(3+6*rand(i,4))*cos(6.283*rand(i,5)), 5+(3+6*rand(i,4))*sin(6.283*rand(i,5)), 0.5+7*rand(i,6)) for i in range(18)]) | add([sphere(0.25+0.45*rand(i,7), segs=10, rings=6) | move((8+14*sqrt(rand(i,8)))*cos(6.283*rand(i,9)), (8+14*sqrt(rand(i,8)))*sin(6.283*rand(i,9)), 3+6*rand(i,10)) for i in range(22)]) | mat("fizz", color=(0.92,1,1,0.45), alpha=0.45, roughness=0.05)
+# little fizz rings on the ground (flat)
+def fring(i) = torus(0.22+0.25*rand(i,21), 0.05, segs=14, rings=4) | scale(1, 1, 0.4) | move((6+16*sqrt(rand(i,22)))*cos(6.283*rand(i,23)), (6+16*sqrt(rand(i,22)))*sin(6.283*rand(i,23)), 0.01)
+soda_springs__spots = [fring(i) for i in range(40)] | mat("fizzring", color=(1,1,1), roughness=0.4)
+
+# ---- the soda pool (the lower pad, top at Z -1.2): dark blue bed, fizzing translucent soda, a foam ring ----
+soda_springs__poolbed = extrude2d(P1, -2.7, -1.2) | mat("poolbed", color=(0.06,0.45,0.6), roughness=0.4)
+soda_springs__water = extrude2d(H0, -1.19, -0.35) | mat("sodapool", color=(0.25,0.72,0.95,0.6), alpha=0.6, roughness=0.03)
+soda_springs__foam = [torus(4.5, 0.28, segs=40, rings=6) | scale(1, 1, 0.45) | move(-5, 5, -0.05)] | add([sphere(0.3+0.2*rand(i,30), segs=8, rings=5) | scale(1, 1, 0.5) | move(-5+4.55*cos(i*24*pi/180), 5+4.55*sin(i*24*pi/180), 0.02) for i in range(15)]) | smooth(40) | mat("foam", color=(1,1,1), roughness=0.6)
+soda_springs__orbs = [sphere(0.12+0.18*rand(i,31), segs=8, rings=5) | move(-5+4*sqrt(rand(i,32))*cos(6.283*rand(i,33)), 5+4*sqrt(rand(i,32))*sin(6.283*rand(i,33)), -1.1+0.7*rand(i,34)) for i in range(26)] | mat("fizz", color=(0.92,1,1,0.45), alpha=0.45, roughness=0.05)
+
+# ---- the soda geyser: stepped mineral terraces round the raised pad (top at Z 1.5), a fizzing jet ----
+soda_springs__terraces = [extrude2d(circ(10, -12, 3.0, 20), -0.2, 0.45), extrude2d(circ(10, -12, 2.5, 20), 0.4, 0.95)] | bevel(top_rim, 0.12) | vcolor(low=(0.85,0.9,0.92), high=(1,1,1), axis=z) | mat("mineral", color=(0.9,0.97,1), roughness=0.4)
+soda_springs__geyser = extrude2d(P2, -0.2, 1.5) | bevel(top_rim, 0.08) | mat("sodaside", color=(0.4,0.85,0.91), roughness=0.35)
+soda_springs__vent = cyl(0.75, 0.04, segs=20) | move(10, -12, 1.5) | mat("ventdark", color=(0.05,0.35,0.5), roughness=0.3)
+soda_springs__water2 = cone(0.75, 0.35, 6.5, segs=16) | align_z0(1.45) | move(10, -12, 0) | add(sphere(1.1, segs=14, rings=8) | scale(1, 1, 0.8) | move(10, -12, 8.1)) | add([sphere(0.6, segs=10, rings=6) | move(10+1.1*cos(k*72*pi/180), -12+1.1*sin(k*72*pi/180), 7.5) for k in range(5)]) | smooth(40) | mat("geyserjet", color=(0.7,0.95,1,0.55), alpha=0.55, roughness=0.03, emissive=(0.3,0.7,0.9), emissive_strength=0.4)
+
+# ---- giant bottle caps standing in the ground (crimped edges) and a few lying flat ----
+_capP = [((1.5 + 0.09*cos(i*pi/2))*cos(i*pi/42), (1.5 + 0.09*cos(i*pi/2))*sin(i*pi/42)) for i in range(84)]
+_cap = extrude2d(_capP, 0, 0.42) | add(cyl(1.32, 0.08, segs=36) | move(0, 0, 0.44))
+def capu(x, y, a, t) = _cap | move(0, 0, -0.21) | rot(t, 0, 0) | rot(0, 0, a) | move(x, y, 1.15)
+def capf(x, y, s) = _cap | scale(s, s, 1) | move(x, y, -0.05)
+soda_springs__capsred = [capu(-11, -19, 40, 78), capu(-20, 8.5, -70, 82), capf(5, -7, 0.55), capf(-22, 3.5, 0.5)] | smooth(25) | mat("capred", color=(0.9,0.15,0.2), metallic=0.6, roughness=0.3)
+soda_springs__capsblue = [capu(12, 18.5, 120, 80), capf(4, 9, 0.55), capf(15, 8.5, 0.45)] | smooth(25) | mat("capblue", color=(0.15,0.45,0.9), metallic=0.6, roughness=0.3)
+soda_springs__capsgold = [capu(3, -21, 10, 76), capf(-9, -4.5, 0.5), capf(-1, -21, 0.5)] | smooth(25) | mat("capgold", color=(1,0.78,0.2), metallic=0.75, roughness=0.25)
+_star = extrude2d([((0.8-0.42*(i%2))*cos((90+36*i)*pi/180), (0.8-0.42*(i%2))*sin((90+36*i)*pi/180)) for i in range(10)], 0.5, 0.57)
+def cstar(x, y, a, t) = _star | move(0, 0, -0.21) | rot(t, 0, 0) | rot(0, 0, a) | move(x, y, 1.15)
+soda_springs__capstars = [cstar(-11, -19, 40, 78), cstar(-20, 8.5, -70, 82), cstar(12, 18.5, 120, 80), cstar(3, -21, 10, 76)] | mat("capwhite", color=(1,1,1), roughness=0.4)
+
+# ---- bendy striped straws (the bend is above head height) ----
+def strawp(x, y, a) = [(x, y, -0.2), (x, y, 2.2), (x, y, 4.3), (x+0.25*cos(a*pi/180), y+0.25*sin(a*pi/180), 5.0), (x+0.9*cos(a*pi/180), y+0.9*sin(a*pi/180), 5.6), (x+2.4*cos(a*pi/180), y+2.4*sin(a*pi/180), 6.4)]
+def straw(x, y, a) = tube(strawp(x, y, a), r=0.3, segs=12)
+def sstripe(x, y, k) = tube([(x+0.31*cos((j*40+180*k)*pi/180), y+0.31*sin((j*40+180*k)*pi/180), -0.1+0.14*j) for j in range(31)], r=0.07, segs=6)
+def scorr(x, y) = union([torus(0.33, 0.06, segs=14, rings=4) | move(x, y, 4.15+0.18*j) for j in range(3)])
+soda_springs__straws = [straw(-17, -15, 40), straw(17, 15, 210), straw(-8, 21.5, -60), straw(19, -12, 150), scorr(-17, -15), scorr(17, 15), scorr(-8, 21.5), scorr(19, -12)] | smooth(40) | mat("strawwhite", color=(1,1,1), roughness=0.35)
+soda_springs__strawpink = [sstripe(-17, -15, 0), sstripe(-17, -15, 1), sstripe(-8, 21.5, 0), sstripe(-8, 21.5, 1)] | smooth(40) | mat("strawpink", color=(1,0.35,0.6), roughness=0.35)
+soda_springs__strawblue = [sstripe(17, 15, 0), sstripe(17, 15, 1), sstripe(19, -12, 0), sstripe(19, -12, 1)] | smooth(40) | mat("strawblue", color=(0.2,0.55,1), roughness=0.35)
+
+# ---- a giant soda bottle tipped over, a spill of soda from its neck ----
+_bot = revolve([(0,0),(1.3,0),(1.36,0.25),(1.36,3.2),(1.05,4.0),(0.55,4.8),(0.5,5.5),(0.62,5.6),(0.62,5.85),(0,5.85)], segs=24) | rot(0, 90, 0) | move(-17.4, 15, 1.12)
+soda_springs__bottle = _bot | smooth(40) | mat("bottleglass", color=(0.4,0.8,0.5,0.72), alpha=0.72, roughness=0.03)
+soda_springs__bottlelabel = cyl(1.4, 1.5, segs=24) | rot(0, 90, 0) | move(-15.4, 15, 1.12) | mat("labelred", color=(0.9,0.15,0.2), roughness=0.5)
+soda_springs__bottlecap = _cap | scale(0.48, 0.48, 1.2) | rot(0, 90, 0) | move(-11.6, 15, 1.12) | smooth(25) | mat("capgold", color=(1,0.78,0.2), metallic=0.75, roughness=0.25)
+soda_springs__spill = extrude2d(circ(-10.3, 14.6, 1.4, 18), 0.0, 0.05) | add(extrude2d(circ(-9.2, 13.8, 0.9, 14), 0.0, 0.05)) | mat("sodagreen", color=(0.45,0.85,0.35), roughness=0.1)
+
+# ---- soda crystal clusters on the rim ----
+def xtal(x, y, h, r, tx, ty) = union([cyl(r, h, segs=6) | align_z0(-0.3), cone(r, 0.02, 0.9*r+0.4, segs=6) | align_z0(h-0.3)]) | rot(tx, ty, 0) | move(x, y, 0)
+def xcl(x, y, s) = union([xtal(x, y, 2.6*s, 0.45*s, 0, 0), xtal(x+0.6*s, y+0.3*s, 1.7*s, 0.35*s, 18, 22), xtal(x-0.5*s, y+0.4*s, 1.4*s, 0.3*s, -20, 10), xtal(x+0.1*s, y-0.6*s, 1.9*s, 0.32*s, 15, -25), xtal(x-0.6*s, y-0.4*s, 1.1*s, 0.28*s, -10, -30)])
+soda_springs__crystals = [xcl(21, -9, 1.3), xcl(-21, -8, 1.2), xcl(21, 10, 0.9), xcl(-19.5, -12.5, 0.8)] | flat() | mat("sodacrystal", color=(0.6,0.92,1,0.85), alpha=0.85, roughness=0.08, emissive=(0.2,0.55,0.7), emissive_strength=0.4)
+
+# ---- underneath: icy soda stone tapering down, bristling with crystals ----
+_u0 = cone(2.5, 21, 15, segs=20) | align_z0(-19.5)
+_u1 = sphere(10, segs=20, rings=12) | scale(2.1, 2.1, 0.6) | move(0, 0, -6)
+_lumps = [cone(0.8, 3.5+3*rand(i,1), 6+6*rand(i,2), segs=10) | align_z0(-5-(6+6*rand(i,2))) | move((8+9*rand(i,3))*cos(i*0.9), (8+9*rand(i,3))*sin(i*0.9), 0) for i in range(9)]
+_u2 = cone(0.5, 3, 8, segs=10) | align_z0(-27) | move(1, -1, 0)
+soda_springs__under = union([_u0, _u1, _u2]) | add(_lumps) | remesh(0.8) | decimate(0.15) | intersect(extrude2d(circ(0, 0, 24.6, 40), -40, -4.95)) | flat() | vcolor(low=(0.55,0.65,0.75), high=(1,1,1), axis=z, ao=0.4) | mat("sodadeep", color=(0.06,0.6,0.68), roughness=0.4)
+def dx(x, y, z, l, r, tx, ty) = union([cyl(r, l, segs=6) | align_z0(-l), cone(0.02, r, 1.6*r+0.3, segs=6) | align_z0(-l-1.6*r-0.28)]) | rot(tx, ty, 0) | move(x, y, z)
+soda_springs__undercrystals = [dx(20*cos(i*30*pi/180), 20*sin(i*30*pi/180), -5.5, 2+2.5*rand(i,40), 0.7+0.4*rand(i,41), 25*cos(i*30*pi/180+1.57), -25*sin(i*30*pi/180+1.57)) for i in range(12)] | add([dx(12*cos((i*45+20)*pi/180), 12*sin((i*45+20)*pi/180), -11, 2.5+3*rand(i,42), 0.8+0.5*rand(i,43), 20*cos((i*45+20)*pi/180+1.57), -20*sin((i*45+20)*pi/180+1.57)) for i in range(8)]) | add([dx(5*cos((i*72+10)*pi/180), 5*sin((i*72+10)*pi/180), -17, 3+3*rand(i,44), 0.9, 12*cos((i*72+10)*pi/180+1.57), -12*sin((i*72+10)*pi/180+1.57)) for i in range(5)]) | flat() | mat("sodacrystal", color=(0.6,0.92,1,0.85), alpha=0.85, roughness=0.08, emissive=(0.2,0.55,0.7), emissive_strength=0.4)
+
+# ---- colliders: standing caps, straws, the bottle, crystal clusters ----
+def colat(x, y, sx, sy, sz) = box(sx, sy, sz) | move(x, y, sz/2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+soda_springs__col_1 = colat(-11, -19, 2.6, 2.6, 2.7)
+soda_springs__col_2 = colat(-20, 8.5, 2.6, 2.6, 2.7)
+soda_springs__col_3 = colat(12, 18.5, 2.6, 2.6, 2.7)
+soda_springs__col_4 = colat(3, -21, 2.4, 2.4, 2.7)
+soda_springs__col_5 = box(1.6, 1.6, 5.6) | move(-17+0.3*cos(40*pi/180), -15+0.3*sin(40*pi/180), 2.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+soda_springs__col_6 = box(1.6, 1.6, 5.6) | move(17+0.3*cos(210*pi/180), 15+0.3*sin(210*pi/180), 2.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+soda_springs__col_7 = box(1.6, 1.6, 5.6) | move(-8+0.3*cos(-60*pi/180), 21.5+0.3*sin(-60*pi/180), 2.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+soda_springs__col_8 = box(1.6, 1.6, 5.6) | move(19+0.3*cos(150*pi/180), -12+0.3*sin(150*pi/180), 2.8) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+soda_springs__col_9 = box(6.6, 2.8, 2.5) | move(-14.15, 15, 1.2) | mat("collider", color=(1,0.2,0.2,0.12), alpha=0.12)
+soda_springs__col_10 = colat(21, -9, 3.6, 3.6, 4.2)
+soda_springs__col_11 = colat(-21, -8, 3.4, 3.4, 3.9)
+soda_springs__col_12 = colat(21, 10, 2.5, 2.5, 2.9)
+soda_springs__col_13 = colat(-19.5, -12.5, 2.3, 2.3, 2.6)
+
+# ---- platform (pulse): a bottle cap, crimped round the edge, fizzing underneath (unit square top at Z = 0) ----
+def rsq(r=0.12) = [((1-r)*(1-2*(floor((floor(i/4)+1)/2)%2)) + r*cos((floor(i/4)*90 + (i%4)*30)*pi/180), (1-r)*(1-2*floor(floor(i/4)/2)) + r*sin((floor(i/4)*90 + (i%4)*30)*pi/180)) for i in range(16)]
+SQ = rsq(0.4)
+plat_soda_springs__top = extrude2d(SQ, -0.12, 0) | mat("capred", color=(0.9,0.15,0.2), metallic=0.6, roughness=0.3)
+plat_soda_springs__ring = torus(0.62, 0.05, segs=36, rings=4) | scale(1, 1, 0.3) | add(extrude2d([((0.42-0.22*(i%2))*cos((90+36*i)*pi/180), (0.42-0.22*(i%2))*sin((90+36*i)*pi/180)) for i in range(10)], -0.01, 0.003)) | mat("capwhite", color=(1,1,1), roughness=0.4)
+plat_soda_springs__crimp = [box(0.16, 0.1, 0.3) | bevel(all, 0.03) | move(-0.84+0.24*k, 0.985, -0.22) for k in range(8)] | add([box(0.16, 0.1, 0.3) | bevel(all, 0.03) | move(-0.84+0.24*k, -0.985, -0.22) for k in range(8)]) | add([box(0.1, 0.16, 0.3) | bevel(all, 0.03) | move(0.985, -0.84+0.24*k, -0.22) for k in range(8)]) | add([box(0.1, 0.16, 0.3) | bevel(all, 0.03) | move(-0.985, -0.84+0.24*k, -0.22) for k in range(8)]) | add(extrude2d(SQ, -0.36, -0.11) | scale(0.96, 0.96, 1)) | mat("capred", color=(0.9,0.15,0.2), metallic=0.6, roughness=0.3)
+plat_soda_springs__bubbles = [sphere(0.1+0.16*rand(i,1), segs=10, rings=6) | move(0.7*sqrt(rand(i,2))*cos(6.283*rand(i,3)), 0.7*sqrt(rand(i,2))*sin(6.283*rand(i,3)), -0.5-0.9*rand(i,4)) for i in range(16)] | add(sphere(0.42, segs=16, rings=10) | scale(1.4, 1.4, 0.7) | move(0, 0, -0.5)) | mat("fizz", color=(0.92,1,1,0.45), alpha=0.45, roughness=0.05)
