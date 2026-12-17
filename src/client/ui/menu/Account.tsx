@@ -6,7 +6,7 @@ import { useStore } from 'zustand';
 import { accountStore } from '../../state/account';
 import { sessionStore } from '../../state/session';
 import { NAME_MSG } from '../../../shared/rules';
-import { GAME_IDS, GAMES } from '../../../shared/games';
+import { GAME_IDS, GAMES, hasWins } from '../../../shared/games';
 import { gumCoinsOfScore } from '../../../shared/api';
 import { gameDef } from '../../games/registry';
 import { useApp } from '../app';
@@ -114,7 +114,8 @@ export function AccountScreen() {
     if (!acct) return <SubScreen tab="account"><Guest /></SubScreen>;
     const s = acct.stats ?? {};
     const lv = levelOf(s);
-    const games = GAME_IDS.filter((g) => gameDef(g) || s['w_' + g]);
+    // games that are on and have winners (not Wobble Gum, Wobble Wilds, the casino tables or shelved games)
+    const games = GAME_IDS.filter((g) => hasWins(g) && !!gameDef(g));
     return (
         <SubScreen tab="account">
             <div className="acgrid">

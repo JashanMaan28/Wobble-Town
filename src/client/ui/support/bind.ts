@@ -7,11 +7,11 @@ import type { Off } from '../../net/types';
 import { gameStore } from '../../state/game';
 import { toast } from '../../state/hud';
 import { pushChat } from '../../state/session';
-import { pushMoment, supportStore } from '../../state/support';
+import { loadSupport, pushMoment, supportStore } from '../../state/support';
 import { uiStore } from '../store';
 import { badgeOf, fireworkOf, tagNameColor } from '../../town/suptag';
 import { PLAZA, SPAWN_AT } from '../../town/layout';
-import { FW_GAP_MS, FUND_TITLE, JOIN_FW_LEVEL, levelOf, shownRank, type SupEvent, type SupTag } from '../../../shared/support';
+import { FW_GAP_MS, FUND_TITLE, aRank, JOIN_FW_LEVEL, levelOf, shownRank, type SupEvent, type SupTag } from '../../../shared/support';
 
 const inTown = (): boolean => gameStore.getState().phase === 'town';
 
@@ -24,8 +24,8 @@ function supLine(text: string, sup?: SupTag | null): void {
 export function eventText(e: SupEvent): string {
     const rank = shownRank(e.sup)?.name ?? 'supporter';
     switch (e.k) {
-        case 'rank': return `${e.name} became a ${rank}! Thank you for helping fund the new server`;
-        case 'star': return `${e.name} is a Festival Star! Thank you for keeping the lights on`;
+        case 'rank': return `${e.name} became ${aRank(rank)}! Thank you for helping fund the new server`;
+        case 'star': return `${e.name} is MVP+! Thank you for keeping the lights on`;
         case 'gift': return `${e.from || 'A kind stranger'} gifted ${rank} to ${e.name}!`;
         case 'fund': return `${e.name || 'Someone'} chipped in to the ${FUND_TITLE}. Thank you!`;
     }
@@ -72,6 +72,7 @@ export function bindSupport(app: App): Off {
     offs.push(
         net.on('welcome', () => { syncMine(); myTag(); }),
         net.on('status', (st) => { if (st !== 'on') supportStore.setState({ mine: null, me: null }); }),
+        net.on('glock', (m) => { supportStore.setState({ locks: m.l }); }),
         net.on('fund', (m) => {
             supportStore.setState({ fund: m.f });
             if (!m.ms) return;
@@ -85,6 +86,7 @@ export function bindSupport(app: App): Off {
             syncMine();
             if (m.me) supportStore.setState({ me: m.me });
             if (m.e) toast(m.e, 2600);
+            if (m.tk) { toast(m.tk, 4200); void loadSupport(net); }   // one of my tickets was paid or cancelled
             if (m.thx) {
                 supportStore.setState({ thanks: m.thx });
                 uiStore.setState({ supThanks: true });
@@ -121,6 +123,7 @@ export function bindSupport(app: App): Off {
     if (net.status === 'on') {
         syncMine(); myTag();
         if (net.fund) supportStore.setState({ fund: net.fund });
+        supportStore.setState({ locks: net.locks });
         if (net.supMe) supportStore.setState({ me: net.supMe });
     }
     return () => { for (const f of offs) f(); };

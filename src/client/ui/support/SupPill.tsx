@@ -38,10 +38,17 @@ export function RankPill({ r, size = 'md' }: { r: SupRank | 'star'; size?: 'sm' 
     return <SupPill tag={tag} size={size} />;
 }
 
-/** a supporter's name colour in chat and lists: their glow from Lantern up ('' = the usual colour) */
+/** a supporter's name colour in chat and lists: their glow from VIP+ up ('' = the usual colour) */
 export function supNameColor(t: SupTag | null | undefined): string {
     if (levelOf(t) < 2) return '';
     return tagColors(t)?.name ?? '';
+}
+
+/** a supporter's card or row in a list: a glow round the whole box in their colour (brighter the higher the rank) */
+export function supGlow(t: SupTag | null | undefined): { className: string; style: CSSProperties } | null {
+    const c = tagColors(t), lv = levelOf(t);
+    if (!c || lv < 1) return null;
+    return { className: `sup-glow sup-glow--${lv}`, style: { '--sup-glow': c.glow, '--sup-glow2': c.bg2 } as CSSProperties };
 }
 
 export const RANK_ORDER = ['sparkler', 'lantern', 'beacon', 'star'] as const;

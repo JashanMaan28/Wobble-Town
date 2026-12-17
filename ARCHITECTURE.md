@@ -74,22 +74,43 @@ table keyed by `lu` moves, the old name stays taken) or rename a player from Man
 
 ### Supporters and the New Server Fund
 
-Supporter ranks come from what an account has given in all (`src/shared/support.ts`): Sparkler from $3, Lantern
-from $5, Beacon from $10, kept for good. Festival Star is $5 a month (30 days for each payment, stacked) and shows
+Supporter ranks come from what an account has given in all (`src/shared/support.ts`): VIP from $3, VIP+
+from $5, MVP from $10, kept for good. MVP+ is $5 a month (30 days for each payment, stacked) and shows
 above every other rank while it lasts; those payments count toward the permanent rank too. Ranks are for show only:
 a badge on the name tag and in chat, glow colours, fireworks (`/fw`, a wait between launches that shortens with rank),
 a join message and a place on the Wall of Thanks. They never give Wobux, credits, luck or anything that turns into
 them, because the casino swaps Wobux for credits and selling those would be gambling for money.
 
 D1 holds it (`src/server/support.ts`): `supporters` (each account's total, Star end, gifts, glow, join message),
-`support_log` (every payment, one row each; `ref` is unique, for a payment provider's id later) and `fund` (the
-goal and what's been raised since it last started). Ko-fi isn't connected yet, so an admin records each payment in the
-panel's Supporters tab (`sup` with `k: add | undo | goal | list`). Recording one updates the fund and the account in
+`support_log` (every payment, one row each; `ref` is unique) and `fund` (the goal and what's been raised since it
+last started). Payment is cash, in person (the game is played at one school): there is no online payment. A player
+makes a ticket (`support_ticket`, over HTTP: `/api/supTicket`, `/api/supTicketSet` to change its time or cancel it)
+for a rank or months of MVP+, for themselves or a friend, and must pick one of the times an admin said they're
+free (players always come to the admin; there's no "some other time") (`support_slot`: a day, a time range and a place, typed in school time, with `end_at` worked out in the admin's
+browser so past times drop off). A permanent rank's ticket asks for what's still to go to it from the person's total.
+In the panel's Supporters tab (`sup` with `k: tdone | tno | slotadd | slotdel | add | undo | goal | list`) the admin
+marks a ticket paid once the cash is in hand, which records it with `ticket:<id>` as `ref` (so it never counts twice);
+taking that record back puts the ticket back in the waiting list. Cash without a ticket can be recorded by hand
+(`add`). The ticket's maker hears when it's paid or cancelled (`sup.tk`). Recording one updates the fund and the account in
 one batch, gives the player their tag at once (`psup` to everyone), sends them a thank-you (`sup.thx`), tells the town
 (`supev`, never with an amount) and moves the fund (`fund`, with `ms` when it passes 25, 50, 75 or 100%). A gift
 counts for the person it's for; the giver's name shows unless they chose to be a kind stranger. A username still
 waiting for review is never shown. The Supporters screen reads the wall over HTTP (`/api/support`). In town the fund
-has a banner by the spawn pad (`src/client/town/fundBanner.ts`).
+has a banner beside the Community Center's steps (`src/client/town/fundBanner.ts`) and a hologram over the Community Center's dome
+(`src/client/town/fundHolo.ts`).
+
+Supporter games: `support_lock` holds a rank level (1 VIP to 4 MVP+) for each locked game, seeded from
+`DEFAULT_LOCKS` (Wobble Wilds VIP, Wobble Defense VIP+). The world sends them on hello and whenever an admin changes
+one (`glock`; `sup` with `k: lock`), and `roomJoin` turns away anyone below the game's rank (admins aside) with a
+`rerr` that says what it needs. Solo games run in the browser, so `GameRunner.playSolo` checks the same locks; the
+game list shows a rank badge and the lobby a lock screen pointing at the Supporters screen.
+
+Wobble Premium (`src/client/town/premium.ts`, models in `art/sculta/premium.sculta`) is a lounge floating high over
+the airfield, reached by a gold portal left of the Community Center's steps. The portal checks the rank in the
+browser (it's only a place to stand); the daily present is the server's: `/api/supGift` shows whether today's is
+ready and, with `open`, opens it (`openPresent`): VIP and up only, once a day (`sup_gift`: the day, the streak
+of days in a row, the total), and it gives a random findable avatar item the account doesn't own (`owned`), never
+Wobux. The claim and the item go in one batch, and the item only lands if that day's claim was the one written.
 
 ### Daily challenges
 
@@ -99,13 +120,50 @@ everyone, rotating through the games). Progress comes from the stats reports mat
 what it accepted to `src/server/challenges.ts`, which keeps today's progress (`challenge_days`) and the streak
 (`streaks`) and pays a finished challenge in the same transaction, guarded so it pays only once. 50 Wobux a
 challenge, +10 for each day of streak (up to 100), +50 for all three, +150 every 7th day in a row.
+`challengesFor(day, skip)` only picks live games (`CHALLENGE_GAMES`), asks for wins only in games that have them
+(`hasWins`), and skips games locked to a supporter rank; the server rebuilds a day's set when it reads it.
 
-### The Wobble Casino and its credits
+### Weekly showdown
+
+Each week (Monday 00:00 UTC) three games are picked and kept in `lb_weeks` (`src/shared/weekly.ts`,
+`src/server/weekly.ts`). The `stat` request adds to `lb_week_score` as it goes. The first read after the week ends
+settles it in one batch, guarded by a tag in `lb_prize` so it pays once: 500/300/200/100/50 Wobux to each board's top
+five and 5 to everyone else who played. `/api/lbweek` reads the boards and `/api/lbprizes` tells a winner what they
+won (at login, at rollover and when the boards open). `LB_KEYS` only lists live games.
+
+### The Wobble Pass
+
+`src/shared/pass.ts` has the seasons (28 days from 2026-12-14), the 50 levels (500 XP each), the XP for each thing and
+both tracks' rewards; `src/server/pass.ts` keeps XP (`pass`) and claims (`pass_claim`). `addXp` adds 25% for
+supporters and caps at level 50. XP comes from the `stat` request (`xpForStats` on what it accepted, plus 100 per
+challenge finished, returned as `px`), the daily login reward and a paid job shift. `/api/pass` reads the pass or
+claims one level or everything ready, in one batch where each payout is guarded by its own claim id, so a double
+click never pays twice. An item already owned pays Wobux instead. The supporter track needs a rank now, and opens every
+level already reached. Supporters' daily login reward is doubled (`SUPPORTER_DAILY_X`, `rewardState(…, x)`).
+
+### Jobs
+
+`src/shared/jobs.ts` has the three jobs, their stops (litter spots, the plaza planters, named addresses) and the Job
+Board's spot. The World runs a shift (`World.job`): `start` picks the stops, `hit` counts the next one only when the
+player's last move puts them within the stop's radius and enough time has passed to walk there
+(`JOB_TOP_SPEED`). The last stop pays through `payShift` (`src/server/jobs.ts`): the day's count in `job_day` (12 paid
+shifts), then chips with `addChips` and pass XP. Shifts live in World memory and end when the player leaves.
+`client/state/jobs.ts` sends `hit` when the player stands at the stop; `client/town/jobs.ts` draws the board and the beam.
+The World also tells everyone what a worker is holding (`jtool`: picked up at the start, `null` when the shift ends or
+they leave; sent to anyone who joins) and when they use it (`jact`, each stop). `engine/avatar/tool.ts` poses the
+tool (`Character.tool`) and plays the stop's action: the broom sweeps and kicks up dust, the can tips and pours, the
+parcel is handed over. The meshes are Sculta's `jobtools.glb`, handed to the engine by `town/jobs.ts` (`setToolMaker`).
+
+### The Wobble Casino and its Gold Chips
 
 The casino (`src/client/town/casino/`, the machine screens in `src/client/ui/casino/`, the tables in
-`src/client/games/{blackjack,poker,roulette,cards}` on the shared `casinokit`) plays for credits,
-never for Wobux directly. Penny the cashier swaps whole Wobux for credits and back (1 for 1); credits
-are kept in cents, so a bet can be 0.01. The server keeps them (`casino` table, `src/server/casino.ts`,
+`src/client/games/{blackjack,poker,roulette,cards}` on the shared `casinokit`) plays for Gold Chips
+(still called credits in the code and the `casino.credits` column), never for Wobux. Chips are only earned
+(job shifts, the pass's free track) and can't be bought with Wobux, so nothing bought with real money can be bet.
+Penny cashes chips out at 10 GC to 1 Wobux, up to `CASHOUT_DAY` (50) Wobux a UTC day, counted in `casino_cash`
+with a claim id so the count and the payout happen together or not at all. Chips are kept in cents, so a bet can
+be 0.01. A one-time migration (`once_done` row `chips`) refunded everyone's old credits, seated stacks and open
+Mines bets as Wobux. The server keeps them (`casino` table, `src/server/casino.ts`,
 reached over `/api/cz*`; the rules are in `src/shared/casino/`): it rolls every slot spin and Plinko
 ball itself, and hides the mines of every Mines round (`mines` table) until the round ends. The table games are dealt by the server too: each game's dealer (`casinokit/host.ts`)
 runs inside the World (`src/server/tables.ts`) with crypto randomness. Sitting down moves all your
@@ -167,8 +225,9 @@ World banks a player's time whenever rooms change (`reindex`), their zone change
 
 ### Admin powers
 
-Type `/admin` in chat and log in with the password; the panel opens on **Powers**. Accounts named in the
-`ADMIN_USERS` secret skip that: the World makes them admin as soon as they log in (`hello`; `server/admins.ts` reads the names), and says so
+Type `/admin` in chat and log in with the password; the panel opens on **Powers**. The owners
+(`BUILT_IN_ADMINS`, once their usernames are approved) and accounts named in the `ADMIN_USERS` secret skip that,
+and get an Admin app on the phone: the World makes them admin as soon as they log in (`hello`; `server/admins.ts` reads the names), and says so
 with `{t:'admin', ok:true, auto:true}`. The password stays as the way in for anyone else. The switches an admin
 flips for themselves (fly, noclip, god mode, speed, jump, gravity, size, game speed, the free camera, hide
 the HUD, collision boxes) live in `client/state/powers.ts`; the town reads them every step, the engine has
@@ -199,6 +258,13 @@ one row per account and machine, with the outcome and how many spins or balls ar
 `slotSpin` and `plinkoDrop` use it up with a guarded UPDATE (`rigSpin`: three of a symbol or a losing spin, on
 real stops; `rigDrop`: a shuffled path into the chosen bin), and give it back if the play then fails for want
 of credits. It costs every spin one more D1 read.
+
+Town events (`src/shared/townEvents.ts`, kept in `town_event`; not the code-defined game events in
+`src/shared/events.ts`) go through the World as admin action `tev` (`list`, `save`, `del`) and reach everyone as `tevs`;
+the hologram (`town/fundHolo.ts`) shows the fund and then each event every 9 s, with no cycling when there are none.
+`payall` pays each online account once. `rain` splits a total into coins (at most 2 a second) that drop near players
+in town; `coin` picks one up within 7 m of the player's last decoded move, and the coin is removed before the wallet
+write, so none pays twice. The rain lives in World memory only: a restart ends it.
 
 ### Why it's shaped this way (free-plan budget)
 
@@ -234,7 +300,9 @@ server. Game code only sees `mesh.send(data, { to, reliable })` and `mesh.on('me
 - **Scenes:** the engine runs one active `Scene` (`enter`, `exit`, `fixedUpdate(dt)`, `update(dt, alpha)`,
   owning a `THREE.Scene` and camera). The town is one scene; a minigame brings its own, or plays inside the town.
 - **Input:** game code reads actions (`move` axis, `look` delta, `jump`, `use`, `sprint`, ...), never raw
-  keys. Keyboard + mouse and touch (virtual stick, look-drag, buttons) both feed the same actions.
+  keys. Keyboard + mouse and touch (virtual stick, look-drag, buttons) both feed the same actions. Players rebind
+  any action in Settings → Keys (`engine/keys.ts` has the defaults; the choice is kept in this browser's settings
+  as `keys`, and mouse buttons are codes `Mouse0`–`Mouse4`), and every on-screen hint reads the current key.
 - **Quality:** tiers `low | medium | high` set pixel-ratio cap, shadows, bloom, draw distance and bot
   count. Auto-detect on first run, adapt down on low frame rates, and let the player override.
 - **Characters:** the blocky avatar builder and humanoid controller are reusable. A character is added

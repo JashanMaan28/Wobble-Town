@@ -194,9 +194,14 @@ function watchStores(): void {
     settingsStore.subscribe((s, p) => {
         if (s.quality !== p.quality && s.qualityMode === 'auto' && p.qualityMode === 'auto') { track('quality_lowered_auto', { quality: s.quality }); return; }
         for (const k of Object.keys(s) as (keyof Settings)[]) {
-            if (s[k] === p[k] || AUTO_SETTINGS.has(k)) continue;
+            // the keybinds are a fresh object on every change: compare what's in them, and say which actions are rebound
+            if ((k === 'keys' ? JSON.stringify(s.keys) === JSON.stringify(p.keys) : s[k] === p[k]) || AUTO_SETTINGS.has(k)) continue;
             clearTimeout(timers.get(k));
-            timers.set(k, setTimeout(() => { timers.delete(k); const v = settingsStore.getState()[k]; track('setting_changed', { setting: k, value: typeof v === 'number' ? Math.round(v * 100) / 100 : v }); }, 1500));
+            timers.set(k, setTimeout(() => {
+                timers.delete(k);
+                const v = settingsStore.getState()[k];
+                track('setting_changed', { setting: k, value: typeof v === 'number' ? Math.round(v * 100) / 100 : typeof v === 'object' ? Object.keys(v).join(',') || 'defaults' : v });
+            }, 1500));
         }
     });
 }

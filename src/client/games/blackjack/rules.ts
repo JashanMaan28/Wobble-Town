@@ -28,9 +28,9 @@ export interface BlackjackRig { dealer?: 'bust' | 'blackjack'; bj?: string }
 export const RIG_CARDS = { aceS: 12, kingH: 24, aceC: 51, kingD: 37, sixH: 17, tenS: 8, kingC: 50 } as const;
 /** reshuffle once this much of the shoe has been dealt */
 export const PENETRATION = 0.75;
-/** the smallest bet: CR 0.01 */
+/** the smallest bet: GC 0.01 */
 export const MIN_BET = 1;
-/** a bot's pretend chips (CR 2,500), topped up when they run low */
+/** a bot's pretend chips (GC 2,500), topped up when they run low */
 export const BOT_STACK = 250_000;
 /** how long things take, in ms */
 export const TIMES = {

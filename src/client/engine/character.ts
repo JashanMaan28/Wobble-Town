@@ -8,6 +8,7 @@ import { HGT, WALK } from './constants';
 import { angLerp, lerp } from './math';
 import { animateAvatar, STRIDE_RATE, type AnimState, type Emote } from './avatar/animate';
 import { poseHeld } from './avatar/held';
+import { clearTool, poseTool, type ToolState } from './avatar/tool';
 import { buildAvatar, disposeAvatar, type AvatarMesh } from './avatar/build';
 import { TALL_HATS, type AvatarConfig } from './avatar/items';
 import { bubbleSprite, disposeSprite, nameTag, type TagBadge } from './sprites';
@@ -77,6 +78,8 @@ export class Character {
     netSpeed = 0;
     /** what's in the right hand: 0 nothing, 1 the phone (avatar/held.ts) */
     held = 0;
+    /** a job's tool in their hands while they work a shift (avatar/tool.ts) */
+    tool: ToolState | null = null;
     /** hide it (another zone, first person, a minigame took over) */
     hidden = false;
     /** seconds of spawn protection left (minigames) */
@@ -273,6 +276,7 @@ export class Character {
         }
         animateAvatar(this.av, st, dt, this.phase, hs, t);
         poseHeld(this.av, this.held, st, dt);
+        poseTool(this, st, dt, this.held === 1);
         if (this.tag) this.tag.position.y = this.tagY + Math.min(0, this.av.body.position.y);
         this.render(alpha);
     }
@@ -299,6 +303,7 @@ export class Character {
         this.debris = [];
         if (this.bubble) { disposeSprite(this.bubble); this.bubble = null; }
         if (this.tag) { disposeSprite(this.tag); this.tag = null; }
+        clearTool(this);
         disposeAvatar(this.av);
     }
 }

@@ -18,7 +18,7 @@ export const LESSON: Lesson = [
     {
         t: 'Place your bet',
         say: 'First, everyone bets.',
-        p: 'Type an amount in the bet box or click the chips, then press Bet. Repeat bets your last amount again. The smallest bet is CR 0.01 and the biggest is the table limit. When someone bets, the rest have 12 seconds.',
+        p: 'Type an amount in the bet box or click the chips, then press Bet. Repeat bets your last amount again. The smallest bet is GC 0.01 and the biggest is the table limit. When someone bets, the rest have 12 seconds.',
         keys: [['Enter', 'Bet (again: your last bet)']],
         hi: 'limit',
     },
@@ -49,12 +49,12 @@ export const LESSON: Lesson = [
     {
         t: 'What you win',
         say: 'Blackjack pays 3 to 2!',
-        p: 'Beat me and you win as much as you bet. Blackjack (an ace and a 10, J, Q or K as your first two cards) pays 3 to 2: bet CR 10.00, win CR 15.00. A tie is a push: you get your bet back.',
+        p: 'Beat me and you win as much as you bet. Blackjack (an ace and a 10, J, Q or K as your first two cards) pays 3 to 2: bet GC 10.00, win GC 15.00. A tie is a push: you get your bet back.',
     },
     {
         t: 'Ready to play',
         say: 'That\'s it! Good luck, everyone.',
-        p: 'Your bets are your credits. Stand up leaves the table (with a bet out, press it twice and the bet is lost). Scroll to zoom out. Press Teach me between rounds to see this again.',
+        p: 'Your bets are your Gold Chips. Stand up leaves the table (with a bet out, press it twice and the bet is lost). Scroll to zoom out. Press Teach me between rounds to see this again.',
         keys: [['Space', 'Stand up'], ['T', 'Teach me']],
         hi: 'stand',
     },

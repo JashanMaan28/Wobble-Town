@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
-import { BOARD_WINS, TABLE_DAY_CAP } from '../shared/casino/bank';
+import { BOARD_WINS, CASHOUT_DAY, TABLE_DAY_CAP } from '../shared/casino/bank';
 import { payOf } from '../shared/casino/mines';
 import { api, freshUser } from './testkit';
 
@@ -12,6 +12,10 @@ async function player(wobux: number): Promise<{ tok: string; lu: string }> {
     const lu = u.toLowerCase();
     if (wobux) await env.DB.prepare('INSERT INTO wallet (lu, wobux) VALUES (?, ?)').bind(lu, wobux).run();
     return { tok: s.tok, lu };
+}
+/** give an account chips (cents), the way a job does */
+async function chips(lu: string, cents: number): Promise<void> {
+    await env.DB.prepare('INSERT INTO casino (lu, credits) VALUES (?1, ?2) ON CONFLICT (lu) DO UPDATE SET credits = credits + ?2').bind(lu, cents).run();
 }
 async function view(tok: string) {
     const r = await api('cz', { tok });
@@ -25,23 +29,38 @@ describe('casino credits', () => {
         expect(r.ok).toBe(false);
     });
 
-    it('swaps whole Wobux for credits and back', async () => {
+    it('chips can\'t be bought; whole chips cash out into Wobux, 10 GC each, a few a day', async () => {
         const p = await player(50);
-        const a = await api('czx', { tok: p.tok, dir: 'in', n: 20 });
-        expect(a.ok && a.v).toMatchObject({ wobux: 30, credits: 2000 });
-        // not more than I have, and not part of a Wobux
-        expect((await api('czx', { tok: p.tok, dir: 'in', n: 31 })).ok).toBe(false);
-        expect((await api('czx', { tok: p.tok, dir: 'in', n: 1.5 })).ok).toBe(false);
-        expect((await api('czx', { tok: p.tok, dir: 'out', n: 21 })).ok).toBe(false);
+        const buy = await api('czx', { tok: p.tok, dir: 'in', n: 20 });
+        expect(!buy.ok && buy.e).toMatch(/can't be bought/);
+        expect(await view(p.tok)).toMatchObject({ wobux: 50, credits: 0, outLeft: CASHOUT_DAY });
+
+        await chips(p.lu, 100_000);   // GC 1,000
+        // not part of a Wobux, not more than I have
+        expect((await api('czx', { tok: p.tok, dir: 'out', n: 1.5 })).ok).toBe(false);
         const b = await api('czx', { tok: p.tok, dir: 'out', n: 5 });
-        expect(b.ok && b.v).toMatchObject({ wobux: 35, credits: 1500 });
-        // nothing changed by the refused ones
-        expect(await view(p.tok)).toMatchObject({ wobux: 35, credits: 1500 });
+        expect(b.ok && b.v).toMatchObject({ wobux: 55, credits: 95_000, outLeft: CASHOUT_DAY - 5 });
+        // the day's limit: no more than CASHOUT_DAY Wobux, all told
+        const over = await api('czx', { tok: p.tok, dir: 'out', n: CASHOUT_DAY });
+        expect(!over.ok && over.e).toMatch(/more Wobux today/);
+        const rest = await api('czx', { tok: p.tok, dir: 'out', n: CASHOUT_DAY - 5 });
+        expect(rest.ok && rest.v).toMatchObject({ wobux: 50 + CASHOUT_DAY, outLeft: 0 });
+        const done = await api('czx', { tok: p.tok, dir: 'out', n: 1 });
+        expect(!done.ok && done.e).toMatch(/Come back tomorrow/);
+        expect(await view(p.tok)).toMatchObject({ wobux: 50 + CASHOUT_DAY, credits: 100_000 - CASHOUT_DAY * 1000 });
+    });
+
+    it('cash-out needs the chips', async () => {
+        const p = await player(0);
+        await chips(p.lu, 1500);   // GC 15: one Wobux's worth and a bit
+        const two = await api('czx', { tok: p.tok, dir: 'out', n: 2 });
+        expect(!two.ok && two.e).toBe('Not enough chips');
+        expect(await view(p.tok)).toMatchObject({ wobux: 0, credits: 1500, outLeft: CASHOUT_DAY });
     });
 
     it('rolls the slots on the server and keeps the books straight', async () => {
         const p = await player(10);
-        await api('czx', { tok: p.tok, dir: 'in', n: 10 });
+        await chips(p.lu, 10 * 100);
         let credits = 1000;
         for (let i = 0; i < 20; i++) {
             const r = await api('czslot', { tok: p.tok, m: 3, bet: 7 });
@@ -56,7 +75,7 @@ describe('casino credits', () => {
 
     it('drops Plinko balls on the server', async () => {
         const p = await player(5);
-        await api('czx', { tok: p.tok, dir: 'in', n: 5 });
+        await chips(p.lu, 5 * 100);
         const r = await api('czplinko', { tok: p.tok, risk: 'mid', bet: 10, n: 4 });
         if (!r.ok) throw new Error(r.e);
         expect(r.drops).toHaveLength(4);
@@ -67,7 +86,7 @@ describe('casino credits', () => {
 
     it('a table holds my credits; a stack a browser names is never paid (the server deals: tables.test.ts)', async () => {
         const p = await player(100);
-        await api('czx', { tok: p.tok, dir: 'in', n: 100 });
+        await chips(p.lu, 100 * 100);
         const s = await api('czsit', { tok: p.tok, g: 'blackjack' });
         expect(s.ok && s.v).toMatchObject({ credits: 0, table: 'blackjack', esc: 10000 });
         // no machines while seated
@@ -86,7 +105,7 @@ describe('casino credits', () => {
 
     it('a page closed at a table the World lost pays back the last stack the World kept', async () => {
         const p = await player(10);
-        await api('czx', { tok: p.tok, dir: 'in', n: 10 });
+        await chips(p.lu, 10 * 100);
         await api('czsit', { tok: p.tok, g: 'poker' });
         // what the World writes every few seconds while dealing (keepStack)
         await env.DB.prepare('UPDATE casino SET last = 640 WHERE lu = ?').bind(p.lu).run();
@@ -99,7 +118,7 @@ describe('casino credits', () => {
         const board = async () => { const r = await api('casinoboard', {}); if (!r.ok) throw new Error(r.e); return r.b; };
         const before = await board();
         const p = await player(100);
-        await api('czx', { tok: p.tok, dir: 'in', n: 100 });
+        await chips(p.lu, 100 * 100);
         let won = 0, lost = 0, best = 0;
         for (let i = 0; i < 25; i++) {
             const r = await api('czslot', { tok: p.tok, m: 1, bet: 20 });
@@ -133,7 +152,7 @@ describe('casino credits', () => {
         const board = async () => { const r = await api('casinoboard', {}); if (!r.ok) throw new Error(r.e); return r.b; };
         const before = await board();
         const p = await player(10);
-        await api('czx', { tok: p.tok, dir: 'in', n: 10 });
+        await chips(p.lu, 10 * 100);
         // a mine: the bet is lost
         await api('czmines', { tok: p.tok, a: 'start', bet: 300, n: 24 });
         const lay = (await env.DB.prepare('SELECT layout FROM mines WHERE lu = ?').bind(p.lu).first<{ layout: number }>())!.layout;
@@ -160,7 +179,7 @@ describe('Wobble Mines', () => {
 
     it('takes the bet, keeps the mines on the server, and pays a cash-out', async () => {
         const p = await player(10);
-        await api('czx', { tok: p.tok, dir: 'in', n: 10 });
+        await chips(p.lu, 10 * 100);
         const s = await mines(p.tok, 'start', { bet: 200, n: 3 });
         expect(s.ok && s.r).toEqual({ bet: 200, mines: 3, picks: 0 });
         expect(s.ok && s.v.credits).toBe(800);
@@ -188,7 +207,7 @@ describe('Wobble Mines', () => {
 
     it('a mine ends the round and pays nothing', async () => {
         const p = await player(10);
-        await api('czx', { tok: p.tok, dir: 'in', n: 10 });
+        await chips(p.lu, 10 * 100);
         await mines(p.tok, 'start', { bet: 500, n: 24 });
         const lay = await layoutOf(p.lu);
         const boom = Array.from({ length: 25 }, (_, i) => i).find((i) => (lay >>> i) & 1)!;
@@ -201,7 +220,7 @@ describe('Wobble Mines', () => {
 
     it('finding every gem cashes out by itself', async () => {
         const p = await player(10);
-        await api('czx', { tok: p.tok, dir: 'in', n: 10 });
+        await chips(p.lu, 10 * 100);
         await mines(p.tok, 'start', { bet: 100, n: 24 });
         const lay = await layoutOf(p.lu);
         const gem = Array.from({ length: 25 }, (_, i) => i).find((i) => !((lay >>> i) & 1))!;
@@ -213,7 +232,7 @@ describe('Wobble Mines', () => {
 
     it('refuses bad bets', async () => {
         const p = await player(1);
-        await api('czx', { tok: p.tok, dir: 'in', n: 1 });
+        await chips(p.lu, 1 * 100);
         expect((await mines(p.tok, 'start', { bet: 101, n: 3 })).ok).toBe(false);
         expect((await mines(p.tok, 'start', { bet: 10, n: 0 })).ok).toBe(false);
         expect((await mines(p.tok, 'start', { bet: 10, n: 25 })).ok).toBe(false);

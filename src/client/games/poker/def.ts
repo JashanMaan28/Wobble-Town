@@ -15,7 +15,7 @@ export const def: MinigameDef = {
     art: '/art/poker.webp',
     blurb: 'No-Limit Texas Hold\'em at the casino: bluff, raise, take the pot',
     controls: [
-        ['Sit at the Hold\'em table in the Wobble Casino. Two cards each, five shared on the board: make the best five-card hand, or make everyone else fold. Your chips are your credits: the buy-in is the most you can lose at once. New to poker? Press Teach me at the table and Vivienne the dealer shows you how to play.', '', ''],
+        ['Sit at the Hold\'em table in the Wobble Casino. Two cards each, five shared on the board: make the best five-card hand, or make everyone else fold. You play with Gold Chips: the buy-in is the most you can lose at once. New to poker? Press Teach me at the table and Vivienne the dealer shows you how to play.', '', ''],
         ['Fold', 'F', 'FOLD'],
         ['Check or call', 'C', 'CHECK / CALL'],
         ['Bet or raise (the amount in the bet box)', 'R', 'BET / RAISE'],
@@ -38,7 +38,7 @@ export const def: MinigameDef = {
     ],
     picks: [
         {
-            key: 'buy', label: 'Buy-in', type: 'select', default: 100, hint: 'Your stack: never more than your credits',
+            key: 'buy', label: 'Buy-in', type: 'select', default: 100, hint: 'Your stack: never more than your Gold Chips',
             choices: [{ value: 20, label: '20 big blinds' }, { value: 50, label: '50 big blinds' }, { value: 100, label: '100 big blinds' }, { value: 0, label: 'All my credits' }],
         },
     ],

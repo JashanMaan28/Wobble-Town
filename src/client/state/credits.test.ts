@@ -4,20 +4,20 @@ import { tablePayback } from '../../shared/casino/bank';
 
 describe('writing amounts', () => {
     it('formats cents as credits', () => {
-        expect(fmtC(0)).toBe('CR 0.00');
-        expect(fmtC(1)).toBe('CR 0.01');
-        expect(fmtC(123456)).toBe('CR 1,234.56');
-        expect(fmtC(-300)).toBe('-CR 3.00');
-        expect(fmtC(250, { sign: true })).toBe('+CR 2.50');
-        expect(fmtC(100000, { short: true })).toBe('CR 1,000');
-        expect(fmtC(250_000_000, { short: true })).toBe('CR 2.5M');
+        expect(fmtC(0)).toBe('GC 0.00');
+        expect(fmtC(1)).toBe('GC 0.01');
+        expect(fmtC(123456)).toBe('GC 1,234.56');
+        expect(fmtC(-300)).toBe('-GC 3.00');
+        expect(fmtC(250, { sign: true })).toBe('+GC 2.50');
+        expect(fmtC(100000, { short: true })).toBe('GC 1,000');
+        expect(fmtC(250_000_000, { short: true })).toBe('GC 2.5M');
     });
     it('reads what people type, down to the cent', () => {
         expect(parseC('12')).toBe(1200);
         expect(parseC('12.5')).toBe(1250);
         expect(parseC('0.01')).toBe(1);
         expect(parseC('.5')).toBe(50);
-        expect(parseC('CR 1,000.25')).toBe(100025);
+        expect(parseC('GC 1,000.25')).toBe(100025);
         expect(parseC('1.999')).toBe(199);   // cut, never rounded up
         expect(parseC('')).toBeNull();
         expect(parseC('abc')).toBeNull();

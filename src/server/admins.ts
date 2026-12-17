@@ -4,6 +4,10 @@
 // new lines, and whatever a copy and paste brings along (quote marks, an @ in front, invisible characters). A setting
 // pasted as "wobbler, @Someone" still means the accounts wobbler and someone.
 
+/** the server's owners: admin as soon as they log in, like ADMIN_USERS, but only once their username has been approved
+ *  (world.ts hello), so nobody can take one of these names before its owner signs up and walk in as admin */
+export const BUILT_IN_ADMINS: ReadonlySet<string> = new Set(['wobblebloxowner', 'the_goat_jashan']);
+
 /** ADMIN_USERS as a set of lower-case usernames */
 export function parseAdminUsers(raw: string | undefined): ReadonlySet<string> {
     return new Set((raw ?? '').toLowerCase().split(/[^a-z0-9_]+/).filter((u) => u.length >= 3 && u.length <= 16));

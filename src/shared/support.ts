@@ -3,27 +3,31 @@
 // name tags, chat, the Supporters screen and the fund's banner in town).
 //
 // Ranks are worked out from the total an account has ever given (one-time gifts and monthly payments alike), so
-// everything given counts toward the next rank and a rank is never lost. Festival Star is the monthly one: while it's
-// paid up it gives everything Beacon does and more on top, and each month also adds to the permanent total.
+// everything given counts toward the next rank and a rank is never lost. MVP+ is the monthly one: while it's
+// paid up it gives everything MVP does and more on top, and each month also adds to the permanent total.
 //
-// Nothing here can be bought with real money and turned into Wobux, casino credits or luck: the casino swaps Wobux
-// for credits, so selling either would make it real-money gambling. Every perk is something you show, not something
-// that helps you win.
+// Nothing a supporter gets is ever casino Gold Chips or luck. Chips are only earned (jobs, the free pass track) and
+// Wobux can never become chips (shared/casino/bank.ts), so Wobux from the supporter pass track, the double daily
+// reward or the lounge present can't be bet. Every other perk is something you show or somewhere you can go (a game
+// locked to a rank, the Wobble Premium lounge), never something that helps you win.
 //
-// Ko-fi isn't connected yet: an admin records each gift from the admin panel's Supporters tab. When the webhook
-// comes, it calls the same recordSupport() (server/support.ts) with the Ko-fi transaction id as `ref`.
+// Payment is cash, in person (at school): a player makes a support ticket for a rank and picks one of the times an
+// admin said they're free. When the admin has the cash they mark the ticket paid, and that records it like any other
+// gift (recordSupport() in server/support.ts, with `ticket:<id>` as its `ref`). There is no online payment.
+
+import { GAMES, GAME_IDS, isLive, type GameId } from './games';
 
 /** the permanent ranks, lowest first */
 export type SupRank = 'sparkler' | 'lantern' | 'beacon';
 export const SUP_RANKS: readonly SupRank[] = ['sparkler', 'lantern', 'beacon'];
 
-/** how strong a supporter's perks are: 0 none, 1 Sparkler, 2 Lantern, 3 Beacon, 4 Festival Star */
+/** how strong a supporter's perks are: 0 none, 1 VIP, 2 VIP+, 3 MVP, 4 MVP+ */
 export type SupLevel = 0 | 1 | 2 | 3 | 4;
 
-/** what a player shows (on PublicPlayer as `sup`): their rank, Festival Star, and the glow they picked */
+/** what a player shows (on PublicPlayer as `sup`): their rank, MVP+, and the glow they picked */
 export interface SupTag {
     r?: SupRank;
-    /** Festival Star is paid up */
+    /** MVP+ is paid up */
     s?: 1;
     /** a glow colour from GLOWS ('' or missing = the rank's own) */
     g?: string;
@@ -32,7 +36,7 @@ export interface SupTag {
 export interface RankDef {
     id: SupRank | 'star';
     name: string;
-    /** what it costs in US cents: a total given for the permanent ranks, a month for Festival Star */
+    /** what it costs in US cents: a total given for the permanent ranks, a month for MVP+ */
     cents: number;
     level: SupLevel;
     /** the short word on the name tag */
@@ -44,13 +48,21 @@ export interface RankDef {
 }
 
 export const RANK_DEFS: Record<SupRank | 'star', RankDef> = {
-    sparkler: { id: 'sparkler', name: 'Sparkler', cents: 300, level: 1, tag: 'SPARKLER', bg: '#ff9a3c', bg2: '#ff6b5a', ink: '#ffffff', glow: '#ffb35c', blurb: 'Light up the festival' },
-    lantern: { id: 'lantern', name: 'Lantern', cents: 500, level: 2, tag: 'LANTERN', bg: '#38c6ff', bg2: '#5b7bff', ink: '#ffffff', glow: '#7fdcff', blurb: 'A warm glow everyone sees' },
-    beacon: { id: 'beacon', name: 'Beacon', cents: 1000, level: 3, tag: 'BEACON', bg: '#c45bff', bg2: '#ff4fa8', ink: '#ffffff', glow: '#e08bff', blurb: 'The brightest light in town' },
-    star: { id: 'star', name: 'Festival Star', cents: 500, level: 4, tag: 'STAR', bg: '#ffe066', bg2: '#ffae00', ink: '#4a2a00', glow: '#ffd23f', blurb: 'Every Beacon perk, plus the gold' },
+    sparkler: { id: 'sparkler', name: 'VIP', cents: 300, level: 1, tag: 'VIP', bg: '#ff9a3c', bg2: '#ff6b5a', ink: '#ffffff', glow: '#ffb35c', blurb: 'Your first step into the ranks' },
+    lantern: { id: 'lantern', name: 'VIP+', cents: 500, level: 2, tag: 'VIP+', bg: '#38c6ff', bg2: '#5b7bff', ink: '#ffffff', glow: '#7fdcff', blurb: 'Shine in a colour of your own' },
+    beacon: { id: 'beacon', name: 'MVP', cents: 1000, level: 3, tag: 'MVP', bg: '#c45bff', bg2: '#ff4fa8', ink: '#ffffff', glow: '#e08bff', blurb: 'The top rank, yours for good' },
+    star: { id: 'star', name: 'MVP+', cents: 500, level: 4, tag: 'MVP+', bg: '#ffe066', bg2: '#ffae00', ink: '#4a2a00', glow: '#ffd23f', blurb: 'Every MVP perk, plus the gold' },
 };
 
-/** how long one Festival Star payment lasts */
+/** "a VIP", "an MVP", "a supporter": the name with the word in front that goes with it (letters said one by one,
+ *  like MVP, sound like "em") */
+export function aRank(name: string): string {
+    const spelled = /^[A-Z+]+$/.test(name);
+    const an = spelled ? /^[AEFHILMNORSX]/.test(name) : /^[aeiou]/i.test(name);
+    return `${an ? 'an' : 'a'} ${name}`;
+}
+
+/** how long one MVP+ payment lasts */
 export const STAR_DAYS = 30;
 export const STAR_MS = STAR_DAYS * 24 * 3600 * 1000;
 
@@ -62,7 +74,7 @@ export function rankFor(cents: number): SupRank | null {
     return null;
 }
 
-/** the next permanent rank after a total, and how many cents are still to go (null at Beacon) */
+/** the next permanent rank after a total, and how many cents are still to go (null at MVP) */
 export function nextRank(cents: number): { r: SupRank; left: number } | null {
     for (const r of SUP_RANKS) if (cents < RANK_DEFS[r].cents) return { r, left: RANK_DEFS[r].cents - cents };
     return null;
@@ -74,7 +86,7 @@ export function levelOf(t: SupTag | null | undefined): SupLevel {
     return t.r ? RANK_DEFS[t.r].level : 0;
 }
 
-/** the rank a tag shows: Festival Star over the permanent one */
+/** the rank a tag shows: MVP+ over the permanent one */
 export function shownRank(t: SupTag | null | undefined): RankDef | null {
     if (!t) return null;
     if (t.s) return RANK_DEFS.star;
@@ -84,7 +96,7 @@ export function shownRank(t: SupTag | null | undefined): RankDef | null {
 /** a glow a supporter can pick for their tag, their fireworks and their name in chat */
 export interface GlowDef { id: string; name: string; col: string; col2: string; min: SupLevel }
 
-/** Lantern picks from the first eight; Beacon adds four more; Festival Star adds Gold Leaf */
+/** VIP+ picks from the first eight; MVP adds four more; MVP+ adds Gold Leaf */
 export const GLOWS: readonly GlowDef[] = [
     { id: 'coral', name: 'Coral', col: '#ff7a6b', col2: '#ff4f7b', min: 2 },
     { id: 'tang', name: 'Tangerine', col: '#ffa23c', col2: '#ff7a1a', min: 2 },
@@ -111,7 +123,7 @@ export function tagColors(t: SupTag | null | undefined): { bg: string; bg2: stri
     return { bg: r.bg, bg2: r.bg2, ink: r.ink, glow: r.glow, name: r.glow };
 }
 
-/** fireworks (/fw) wait this long between launches, by level (none below Sparkler) */
+/** fireworks (/fw) wait this long between launches, by level (none below VIP) */
 export const FW_GAP_MS: Record<SupLevel, number> = { 0: Infinity, 1: 60_000, 2: 30_000, 3: 15_000, 4: 10_000 };
 /** how many bursts one launch makes, by level */
 export const FW_BURSTS: Record<SupLevel, number> = { 0: 0, 1: 1, 2: 1, 3: 3, 4: 5 };
@@ -127,31 +139,34 @@ export type PerkIcon = 'tag' | 'chat' | 'firework' | 'wall' | 'shout' | 'glow' |
 /** what each rank adds on top of the one below it */
 export const PERKS: Record<SupRank | 'star', readonly Perk[]> = {
     sparkler: [
-        { icon: 'tag', text: 'A Sparkler badge on your name tag, seen by everyone in town' },
+        { icon: 'tag', text: 'A VIP badge on your name tag, seen by everyone in town' },
         { icon: 'chat', text: 'Your rank next to your name in chat' },
         { icon: 'firework', text: 'Launch fireworks wherever you stand with /fw (every minute)' },
         { icon: 'wall', text: 'Your name on the Wall of Thanks, for good' },
         { icon: 'shout', text: 'A shout-out to the whole town the moment you join the ranks' },
+        { icon: 'crown', text: 'The Wobble Pass supporter track: 50 levels of bigger Wobux rewards and 10 exclusive avatar items' },
+        { icon: 'calendar', text: 'Double daily login rewards, every day' },
+        { icon: 'stack', text: '+25% Wobble Pass XP from everything you do' },
     ],
     lantern: [
-        { icon: 'glow', text: 'A glowing Lantern badge' },
+        { icon: 'glow', text: 'A glowing VIP+ badge' },
         { icon: 'palette', text: 'Pick your glow from 8 colours: badge, chat name and fireworks' },
         { icon: 'arrive', text: 'A join message that tells the town you\'ve arrived' },
         { icon: 'firework', text: 'Fireworks twice as often (every 30 seconds), in your colour' },
         { icon: 'chat', text: 'Your name in chat shines in your glow colour' },
     ],
     beacon: [
-        { icon: 'crown', text: 'The Beacon badge, with a bright outline' },
+        { icon: 'crown', text: 'The MVP badge, with a bright outline' },
         { icon: 'firework', text: 'Triple-burst fireworks, every 15 seconds' },
         { icon: 'arrive', text: 'A grand arrival: fireworks burst where you appear' },
         { icon: 'palette', text: '4 more glows: Aurora, Sunset, Frost and Ember' },
         { icon: 'wall', text: 'A place in the top row of the Wall of Thanks' },
     ],
     star: [
-        { icon: 'stack', text: 'Every Beacon perk while you\'re a Festival Star' },
-        { icon: 'crown', text: 'A gold STAR badge that outshines every other' },
+        { icon: 'stack', text: 'Every MVP perk while you\'re MVP+' },
+        { icon: 'crown', text: 'A gold MVP+ badge with a star, outshining every other' },
         { icon: 'firework', text: 'Five-burst golden finales, every 10 seconds' },
-        { icon: 'palette', text: 'The Gold Leaf glow, only for Festival Stars' },
+        { icon: 'palette', text: 'The Gold Leaf glow, only for MVP+ members' },
         { icon: 'calendar', text: 'Every month also counts toward your permanent rank' },
     ],
 };
@@ -177,14 +192,89 @@ export interface FundView {
     backers: number;
 }
 
-/** the Ko-fi page (blank until it's connected: the screen then says it's coming soon) */
-export const KOFI_URL = '';
+// ---------- support tickets: paid in cash, in person ----------
+/** what a ticket is for: a permanent rank, or months of MVP+ */
+export type TicketTier = SupRank | 'star';
+export const TICKET_TIERS: readonly TicketTier[] = ['sparkler', 'lantern', 'beacon', 'star'];
+export type TicketStatus = 'open' | 'done' | 'cancelled';
+/** tickets one account may have waiting at once */
+export const MAX_OPEN_TICKETS = 3;
+/** the most months of MVP+ one ticket may be for */
+export const MAX_TICKET_MONTHS = 3;
+export const MAX_TICKET_NOTE = 200;
+/** the smallest a ticket can be (a top-up to the next rank costs the difference, but never less than this) */
+export const MIN_TICKET_CENTS = 100;
+
+/**
+ * What a ticket asks for, in cents. A permanent rank costs what's still to go from the total the person it's for has
+ * given already (so a VIP moving up to VIP+ brings $2, not $5); MVP+ is its price per month.
+ * Null when they already have that rank.
+ */
+export function ticketCents(tier: TicketTier, months: number, total: number): number | null {
+    if (tier === 'star') return RANK_DEFS.star.cents * Math.max(1, Math.min(MAX_TICKET_MONTHS, Math.trunc(months) || 1));
+    const left = RANK_DEFS[tier].cents - Math.max(0, total);
+    return left > 0 ? Math.max(MIN_TICKET_CENTS, left) : null;
+}
+
+/** a time an admin is free to take cash: a day, a time range and a place (all as they typed them, in school time) */
+export interface MeetSlot {
+    id: number;
+    /** YYYY-MM-DD */
+    day: string;
+    /** HH:MM, 24-hour */
+    from: string; to: string;
+    place: string;
+    note: string;
+    /** when it ends (ms): past this, nobody can pick it */
+    end: number;
+}
+
+const two = (n: number) => String(n).padStart(2, '0');
+/** "12:10" → "12:10 pm" */
+export function clock12(hm: string): string {
+    const [h = 0, m = 0] = hm.split(':').map(Number);
+    return `${((h + 11) % 12) + 1}:${two(m)} ${h < 12 ? 'am' : 'pm'}`;
+}
+/** "2026-12-18" → "Fri, Dec 18" */
+export function dayLabel(day: string): string {
+    const d = new Date(`${day}T12:00:00`);
+    return Number.isNaN(d.getTime()) ? day : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+/** "Fri, Dec 18 · 12:10 pm to 12:40 pm" */
+export const slotWhen = (s: MeetSlot): string => `${dayLabel(s.day)} · ${clock12(s.from)} to ${clock12(s.to)}`;
+
+export const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+export const isClock = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+
+/** a ticket as its maker sees it */
+export interface TicketView {
+    id: number;
+    tier: TicketTier;
+    /** months of MVP+ (0 for a permanent rank) */
+    months: number;
+    /** the cash to bring */
+    cents: number;
+    /** who it's for ('' = me) and whether I'm shown as a kind stranger */
+    for: string; anon: boolean;
+    /** the time I picked (null: none, or the admin took that time away: pick another) */
+    slot: MeetSlot | null;
+    note: string;
+    status: TicketStatus;
+    at: number;
+    /** when it was paid or cancelled */
+    closed: number;
+    /** why it was cancelled */
+    why: string;
+}
+
+/** a ticket in the admin panel: who made it, too */
+export interface AdminTicket extends TicketView { u: string }
 
 /** what I see of my own support (accounts only) */
 export interface SupMe {
     /** everything I've given, in cents (monthly payments too) */
     cents: number;
-    /** Festival Star is paid up until this time (0 = never was) */
+    /** MVP+ is paid up until this time (0 = never was) */
     star: number;
     /** what I've given to other people as gifts, and how many gifts */
     gifted: number; gifts: number;
@@ -205,11 +295,15 @@ export interface SupportView {
     /** the people who gave the most gifts */
     gifters: { u: string; gifts: number }[];
     me: SupMe | null;
+    /** the times to meet that are still to come */
+    slots: MeetSlot[];
+    /** my tickets, newest first (with a token) */
+    tickets: TicketView[];
 }
 
 /** a public moment the whole town sees (S2C 'supev') */
 export interface SupEvent {
-    /** 'rank': someone joined the ranks or moved up; 'star': became a Festival Star (or renewed); 'gift': someone was
+    /** 'rank': someone joined the ranks or moved up; 'star': became MVP+ (or renewed); 'gift': someone was
      *  gifted support; 'fund': a gift to the fund with nobody to rank up */
     k: 'rank' | 'star' | 'gift' | 'fund';
     /** who it's for ('' for a fund-only gift) */
@@ -235,6 +329,10 @@ export interface AdminSupport {
     /** the newest records first */
     log: { id: number; u: string; from: string; cents: number; kind: 'once' | 'month'; months: number; anon: boolean; src: string; note: string; at: number }[];
     supporters: number;
+    /** every ticket still waiting, then the latest closed ones */
+    tickets: AdminTicket[];
+    /** the times I said I'm free, still to come */
+    slots: MeetSlot[];
 }
 
 /** "$5", "$4.50" */
@@ -263,3 +361,45 @@ export function isSupTag(v: unknown): v is SupTag {
     const t = v as Record<string, unknown>;
     return (t.r === undefined || (SUP_RANKS as readonly unknown[]).includes(t.r)) && (t.s === undefined || t.s === 1) && (t.g === undefined || typeof t.g === 'string');
 }
+
+// ---------- games locked to a rank ----------
+/** the rank a game needs (missing = open to everyone): the admin sets these in the panel's Supporters tab */
+export type GameLocks = Partial<Record<GameId, SupLevel>>;
+/** what's locked until an admin says otherwise */
+export const DEFAULT_LOCKS: GameLocks = { wilds: 1, defense: 2 };
+/** the rank each level stands for, to say what a game needs */
+export const LEVEL_NAMES: Record<SupLevel, string> = { 0: 'Everyone', 1: 'VIP', 2: 'VIP+', 3: 'MVP', 4: 'MVP+' };
+/** the rank card a level stands for (for its pill) */
+export const rankOfLevel = (lv: SupLevel): SupRank | 'star' => (lv >= 4 ? 'star' : lv === 3 ? 'beacon' : lv === 2 ? 'lantern' : 'sparkler');
+/** the games a rank can be asked for: every live one */
+export const LOCKABLE: readonly GameId[] = GAME_IDS.filter(isLive);
+
+/** the level a game needs (0 = everyone) */
+export function needFor(locks: GameLocks | null | undefined, g: GameId): SupLevel {
+    const lv = locks?.[g] ?? 0;
+    return lv >= 1 && lv <= 4 ? lv : 0;
+}
+
+/** "Wobble Wilds is for VIP and up" */
+export function lockedText(g: GameId, need: SupLevel): string {
+    return `${GAMES[g].name} is for ${LEVEL_NAMES[need]}${need < 4 ? ' and up' : ''}`;
+}
+
+/** a clean set of locks from anything (a stored row set, an admin's message) */
+export function cleanLocks(v: unknown): GameLocks {
+    const out: GameLocks = {};
+    if (!v || typeof v !== 'object') return out;
+    for (const g of LOCKABLE) {
+        const lv = Math.trunc(Number((v as Record<string, unknown>)[g]));
+        if (lv >= 1 && lv <= 4) out[g] = lv as SupLevel;
+    }
+    return out;
+}
+
+// ---------- Wobble Premium: the supporters' sky lounge, and its daily present ----------
+/** the level the lounge and its present need: every supporter rank */
+export const PREMIUM_LEVEL: SupLevel = 1;
+/** where my daily present stands: ready to open, my streak of days in a row, how many I've opened, and ms until the next */
+export interface PresentView { ready: boolean; streak: number; total: number; next: number }
+/** what a present held: an avatar item (a shop id) I didn't have, or nothing when I own every one it could be */
+export interface PresentGot { item: string | null }

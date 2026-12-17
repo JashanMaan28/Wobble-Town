@@ -10,6 +10,7 @@ import type { Json } from '../../shared/protocol';
 import { defaults, gameDef } from '../games/registry';
 import { uiStore } from './store';
 import { isTouchDevice } from '../engine';
+import { keyCap } from './common/keys';
 
 export const TOUR_KEY = 'wobbleTown.tour.v1';
 
@@ -32,7 +33,7 @@ export function play(app: App, opts: { tour?: boolean } = {}): void {
     if (touch) app.engine.input.touch.show(true);
     systemLine(touch
         ? 'Welcome to Wobble Town! Tap the chat button to chat · the menu button pauses · Games to play'
-        : 'Welcome to Wobble Town! Press / to chat · Esc to pause · G for games · type /help for emotes');
+        : `Welcome to Wobble Town! Press ${keyCap('chat')} to chat · Esc to pause · ${keyCap('games')} for games · type /help for emotes`);
     app.engine.canvas.focus({ preventScroll: true });
     if (opts.tour !== false && !tourDone(app)) uiStore.setState({ tour: 0 });
 }

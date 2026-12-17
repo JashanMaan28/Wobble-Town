@@ -12,6 +12,7 @@ import { installInstancedShadowDepth } from './shadowdepth';
 import { Sound } from './sound';
 import { Thumbnails } from './avatar/thumbnails';
 import { settingsStore, updateSettings, type CameraMode, type Settings } from '../state/settings';
+import { KEY_ACTIONS, keysFor, type KeyMap } from './keys';
 import { setHud, toast } from '../state/hud';
 
 /** one screen of the game: the town, or a minigame's own map */
@@ -105,6 +106,10 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
     renderer.autoClear = false;
     const bloom = new Bloom(renderer);
     const input = new Input(canvas, { sens: () => settings().sens, leftDrag: () => settings().leftDrag }, opts.touchRoot);
+    // the player's own keys (Settings → Keys)
+    const applyKeys = (k: KeyMap) => { for (const a of KEY_ACTIONS) input.setBase(a.id, keysFor(k, a.id)); };
+    let keysNow = JSON.stringify(settings().keys);
+    applyKeys(settings().keys);
     input.touch.sens = () => settings().sens;
     input.touch.onShow = (on) => setHud({ touch: on });
     if (isTouchDevice()) input.touch.show(true);
@@ -225,6 +230,8 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
         if (s.volume !== prev.volume) sound.setVolume(s.volume);
         sound.ambienceVolume = s.ambienceVolume;
         if (s.autoRes !== prev.autoRes) { governor.resetRes(); applyPixelRatio(); }
+        const k = JSON.stringify(s.keys);
+        if (k !== keysNow) { keysNow = k; applyKeys(s.keys); }
         if (s.camMode !== prev.camMode || s.shiftLock !== prev.shiftLock || s.dayCycle !== prev.dayCycle) active?.onSettings?.(s);
         prev = s;
     });

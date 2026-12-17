@@ -7,7 +7,8 @@
 import { PROTO, type Avatar, type C2S, type DeviceTier, type IceServer, type Json, type PartyView, type PlayerId, type PublicPlayer, type RoomSummary, type RoomView, type S2C, type YouInfo } from '../../shared/protocol';
 import { decodeMoveDown, encodeMoveUp } from '../../shared/frames';
 import type { NetClient, NetEvents, NetStatus, Off, Party, Rooms } from './types';
-import type { FundView, SupMe } from '../../shared/support';
+import type { FundView, GameLocks, SupMe } from '../../shared/support';
+import type { RainCoin, RainView, TownEvent } from '../../shared/townEvents';
 import { TypedEmitter } from './emitter';
 import { defaultStorage, defaultTimers, randomHex, safeGet, safeSet, type StorageLike, type Timers } from './env';
 import { createAccounts, type AccountsControl } from './accounts';
@@ -87,7 +88,11 @@ export function createNet(options: NetOptions = {}): NetClientControl {
     let hello: (() => { name: string; av: Avatar | null; tier: DeviceTier }) | null = null;
     let retryN = 0, retryTimer: unknown = null, pingTimer: unknown = null, pingSent = 0;
     let id: PlayerId | null = null, you: YouInfo | null = null, myAv: Avatar | null = null;
-    let fund: FundView | null = null, supMe: SupMe | null = null;
+    let fund: FundView | null = null, supMe: SupMe | null = null, locks: GameLocks = {};
+    let townEvents: TownEvent[] = [];
+    /** a Wobux rain and its coins, kept for a UI that starts listening after the World said them */
+    let rain: RainView | null = null;
+    const coins = new Map<number, RainCoin>();
     const players = new Map<PlayerId, PublicPlayer>();
     const byN = new Map<number, PlayerId>();
     let motd = '', ice: IceServer[] = [], ping = 0, clockOffset = 0;
@@ -100,6 +105,7 @@ export function createNet(options: NetOptions = {}): NetClientControl {
         changed: a => ev.emit('account', a),
         identity: () => { if (want) reconnectNow(); },
         daily: (d, got) => ev.emit('daily', d, got),
+        px: (xp) => ev.emit('px', xp),
     });
     const offHide = (options.onHide ?? defaultOnHide)(() => { void accounts.flush(true); });
 
@@ -232,7 +238,7 @@ export function createNet(options: NetOptions = {}): NetClientControl {
     function handle(m: S2C): void {
         switch (m.t) {
             case 'welcome': {
-                id = m.id; you = m.you; motd = m.motd ?? ''; ice = m.ice ?? []; supMe = null;   // the World says mine next, if I have an account
+                id = m.id; you = m.you; motd = m.motd ?? ''; ice = m.ice ?? []; supMe = null; rain = null; coins.clear();   // the World says mine next, if I have an account
                 clockOffset = m.now - timers.now();
                 players.clear(); byN.clear();
                 for (const p of m.players) if (p.id !== m.id) addPlayer(p);
@@ -283,6 +289,14 @@ export function createNet(options: NetOptions = {}): NetClientControl {
             }
             case 'biome': ev.emit('biome', m); break;
             case 'fund': fund = m.f; ev.emit('fund', m); break;
+            case 'glock': locks = m.l; ev.emit('glock', m); break;
+            case 'job': case 'jobpay': ev.emit('job', m); break;
+            case 'jtool': case 'jact': ev.emit('jtool', m); break;
+            case 'tevs': townEvents = m.l; ev.emit('tevs', m.l); break;
+            case 'wbx': ev.emit('live', m); break;
+            case 'rain': rain = m.r; ev.emit('live', m); break;
+            case 'coin': for (const c of m.c) coins.set(c.id, c); ev.emit('live', m); break;
+            case 'coinx': coins.delete(m.id); ev.emit('live', m); break;
             case 'sup': if (m.me) supMe = m.me; ev.emit('sup', m); break;
             case 'supjoin': ev.emit('supJoin', m); break;
             case 'supfw': ev.emit('supFw', m); break;
@@ -378,6 +392,9 @@ export function createNet(options: NetOptions = {}): NetClientControl {
         get id() { return id; },
         get you() { return you; },
         get fund() { return fund; },
+        get locks() { return locks; },
+        get townEvents() { return townEvents; },
+        get rain() { return { r: rain, coins: [...coins.values()] }; },
         get supMe() { return supMe; },
         get players() { return players; },
         get motd() { return motd; },
@@ -420,6 +437,8 @@ export function createNet(options: NetOptions = {}): NetClientControl {
         table(k, d) { send({ t: 'tbl', k, d }); },
         rng(k, id, n) { send({ t: 'rng', k, ...(id !== undefined ? { id } : {}), ...(n !== undefined ? { n } : {}) }); },
         sup(k, args) { send({ t: 'sup', k, ...args }); },
+        coinPick(id) { send({ t: 'coin', id }); },
+        job(m) { send({ t: 'job', ...m } as C2S); },
         rooms,
         party: partyApi,
         accounts,

@@ -1,0 +1,60 @@
+/* Jobs around town: the job board and the tracker (ui/jobs/Jobs.tsx). Gold Chips are the casino's gold. */
+
+.jb-back { position: fixed; inset: 0; z-index: 60; pointer-events: auto; display: grid; place-items: center; padding: 16px; background: rgba(8, 10, 30, 0.55); backdrop-filter: blur(4px); }
+.jb { position: relative; width: min(640px, 100%); max-height: calc(100vh - 32px); overflow: auto; scrollbar-width: thin; display: grid; gap: 14px; padding: 22px 22px 20px; border-radius: 26px; color: #fff;
+    background: radial-gradient(80% 50% at 50% 0%, rgba(255, 205, 80, 0.22), transparent 70%), linear-gradient(180deg, #24305e, #161b3f);
+    border: 1.5px solid rgba(255, 210, 100, 0.55); box-shadow: 0 0 50px -12px rgba(255, 200, 70, 0.55), 0 30px 70px -30px #000; animation: jb-pop 0.4s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes jb-pop { from { opacity: 0; transform: translateY(12px) scale(0.96); } }
+.jb__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.jb__head h2 { margin: 4px 0 0; font: 800 30px/1 var(--wk-font-display, var(--wk-font)); letter-spacing: 0.5px; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.35); }
+.jb__kicker { display: inline-flex; align-items: center; gap: 6px; font: 800 12px/1 var(--wk-font); letter-spacing: 1.2px; text-transform: uppercase; color: #ffd76a; }
+.jb__kicker .wk-ico { width: 16px; height: 16px; fill: #ffcd4a; }
+.jb__lead { margin: 0; color: #d9def7; font: 600 14.5px/1.45 var(--wk-font); }
+.jb__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 16px; background: rgba(255, 255, 255, 0.06); }
+.jb__bal { display: inline-flex; align-items: center; gap: 8px; font: 800 20px/1 var(--wk-font); color: #ffe18a; }
+.jb__left { font: 700 13px/1 var(--wk-font); color: #c8cff0; }
+.jb-coin { width: 24px; height: 24px; border-radius: 50%; flex: none;
+    background: radial-gradient(circle at 50% 50%, #fff3b8 0 22%, transparent 23%), repeating-conic-gradient(#ffcf3d 0 22.5deg, #fff 22.5deg 45deg);
+    box-shadow: 0 0 0 2px #b8860b, 0 0 12px rgba(255, 210, 70, 0.8); }
+.jb__list { display: grid; gap: 10px; }
+.jb-card { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 14px; padding: 14px; border-radius: 18px;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--jb-c) 22%, transparent), rgba(255, 255, 255, 0.04) 60%);
+    border: 1.5px solid color-mix(in srgb, var(--jb-c) 45%, transparent); transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.jb-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -14px var(--jb-c); }
+.jb-card__ico { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: var(--jb-c); box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.2); }
+.jb-card__ico .wk-ico { width: 28px; height: 28px; fill: #14213d; }
+.jb-card__txt h3 { margin: 0 0 3px; font: 800 17px/1.1 var(--wk-font); }
+.jb-card__txt p { margin: 0; font: 600 13px/1.35 var(--wk-font); color: #cfd5f2; }
+.jb-card__meta { display: inline-block; margin-top: 5px; font: 700 11.5px/1 var(--wk-font); color: #9aa4d6; text-transform: uppercase; letter-spacing: 0.6px; }
+.jb-card__pay { display: grid; justify-items: end; gap: 5px; }
+.jb-chip { display: inline-flex; align-items: center; padding: 6px 10px; border-radius: 999px; font: 800 14px/1 var(--wk-font); color: #3a2400;
+    background: linear-gradient(180deg, #ffe58a, #ffc23d); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.15), 0 0 14px rgba(255, 200, 60, 0.45); white-space: nowrap; }
+.jb-chip--big { font-size: 18px; padding: 8px 14px; }
+.jb-xp { font: 800 12px/1 var(--wk-font); color: #b7a4ff; white-space: nowrap; }
+.jb__guest { display: grid; justify-items: center; gap: 10px; padding: 14px; text-align: center; border-radius: 16px; background: rgba(255, 255, 255, 0.05); }
+.jb__guest p { margin: 0; font: 600 14px/1.4 var(--wk-font); color: #d9def7; }
+.jb__note { margin: 0; font: 600 12.5px/1.3 var(--wk-font); color: #aab3e0; text-align: center; }
+@media (max-width: 560px) {
+    .jb-card { grid-template-columns: auto 1fr; }
+    .jb-card__pay { grid-column: 2; justify-items: start; grid-auto-flow: column; align-items: center; }
+    .jb-card > .wk-btn { grid-column: 1 / -1; }
+}
+
+/* the tracker, top middle while working */
+.jt { position: fixed; top: 76px; left: 50%; z-index: 30; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 10px; max-width: calc(100vw - 24px);
+    border-radius: 20px; color: #fff; background: linear-gradient(90deg, color-mix(in srgb, var(--jb-c) 30%, #1b2148), #1b2148 70%);
+    border: 1.5px solid color-mix(in srgb, var(--jb-c) 70%, transparent); box-shadow: 0 0 24px -6px var(--jb-c), 0 12px 30px -14px #000; animation: jt-in 0.35s cubic-bezier(.2, 1.4, .4, 1) both; pointer-events: auto; }
+@keyframes jt-in { from { opacity: 0; transform: translate(-50%, -12px); } }
+.jt__ico { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: var(--jb-c); flex: none; }
+.jt__ico .wk-ico { width: 24px; height: 24px; fill: #14213d; }
+.jt__txt { display: grid; gap: 3px; min-width: 0; }
+.jt__txt b { font: 800 15px/1.1 var(--wk-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jt__txt span { font: 700 12px/1.1 var(--wk-font); color: #cdd3f2; }
+.jt__dots { display: flex; gap: 5px; }
+.jt__dots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
+.jt__dots i.is-done { background: var(--jb-c); }
+.jt__dots i.is-now { background: #fff; box-shadow: 0 0 8px var(--jb-c); animation: jt-pulse 1s ease-in-out infinite alternate; }
+@keyframes jt-pulse { to { transform: scale(1.35); } }
+.jt--paid { animation: jt-in 0.35s cubic-bezier(.2, 1.4, .4, 1) both, jt-out 0.4s ease 3.8s forwards; }
+@keyframes jt-out { to { opacity: 0; transform: translate(-50%, -10px); } }
+@media (prefers-reduced-motion: reduce) { .jb, .jt, .jt--paid, .jt__dots i.is-now { animation: none; } .jb-card:hover { transform: none; } }

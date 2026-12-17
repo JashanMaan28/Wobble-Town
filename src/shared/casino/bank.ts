@@ -1,15 +1,21 @@
-// The casino's money: credits, which players get for Wobux at the cashier and swap back for Wobux when they're done.
-// Wobux are whole numbers on the account (the wallet table); credits are kept in cents (1 credit = 100), so a bet can
-// be 0.01. One Wobux buys one credit, and one credit buys one Wobux back; cents left over stay as credits.
+// The casino's money: Gold Chips (GC), the casino's own currency. Chips are earned by working jobs around town (and on
+// the free track of the Wobble Pass), never bought: not with cash, and not with Wobux. Wobux are the town's premium
+// currency (supporters' perks pay them), so if Wobux could buy chips, cash would turn into bets. Chips go one way only:
+// whole chips cash out into Wobux at the cashier, 10 GC for 1 Wobux, up to CASHOUT_DAY Wobux a day.
+// Chips are kept in cents (1 GC = 100, the `credits` column), so a bet can be GC 0.01.
 //
 // The server keeps both. It rolls the slots and Plinko itself. A table game runs in the players' browsers, so a seat
 // takes all your credits onto the table (escrow) and the server pays back what you stand up with, checked against
 // what you sat down with and a daily cap on table winnings.
 
-/** credits (in cents) one Wobux buys */
-export const CENTS_PER_WOBUX = 100;
+/** the casino's currency, by name */
+export const CHIP_NAME = 'Gold Chips';
+/** chips (in cents) one Wobux costs when cashing out: 10 GC */
+export const CENTS_PER_WOBUX = 1000;
 /** the most Wobux one exchange may move */
 export const MAX_EXCHANGE = 1_000_000;
+/** the most Wobux anyone can cash out of the casino in a day (UTC) */
+export const CASHOUT_DAY = 50;
 /** the most credits (cents) anyone can hold: keeps every sum a safe integer */
 export const MAX_CREDITS = 100_000_000_000;
 /** the most (cents) the tables may pay out above what you sat down with, per account per day (10,000 credits) */
@@ -33,6 +39,8 @@ export interface CasinoView {
     esc: number;
     /** how much more (cents) the tables may still pay me today above what I sat down with */
     capLeft: number;
+    /** how many more Wobux I can cash out today */
+    outLeft: number;
 }
 
 /** today, for the daily cap (UTC) */

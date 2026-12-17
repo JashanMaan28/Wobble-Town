@@ -1,0 +1,28 @@
+# Wobble Premium: the sky lounge's modelled pieces (town/premium.ts places them). Z-up, studs, each group on its own
+# origin. Material names are looked up by the town (models.ts townMaterial): giftwrap, ribbon, midnight, velvet, premglow.
+#
+#   present_*  the huge daily present: 10 x 10 body, lid to z 10.2, bow to z 15 (its front, with the bow's tails, is -y)
+#   plinth_*   the round stage the present stands on: r 8.6, top at z 1.2
+#   sofa_*     a lounge sofa: 8 wide, seat top at z 2.2, facing -y (its back at +y)
+#   portal_*   the gold arch the lounge is reached through: pad r 5 (top z 0.6), arch opening 8 wide, 12.6 tall, facing -y
+
+# ---------- the present ----------
+present_body = box(10, 10, 8, at=(0,0,4)) | bevel("all", 0.35) | mat("giftwrap", color=(0.48,0.25,0.9))
+present_lid = box(10.9, 10.9, 2.2, at=(0,0,9.1)) | bevel("all", 0.4) | mat("giftwrap", color=(0.48,0.25,0.9))
+present_ribbon = union([box(1.8, 10.25, 8.05, at=(0,0,4)), box(10.25, 1.8, 8.05, at=(0,0,4)), box(1.8, 11.15, 2.3, at=(0,0,9.1)), box(11.15, 1.8, 2.3, at=(0,0,9.1))]) | mat("ribbon", color=(1,0.78,0.25), metallic=1, roughness=0.3)
+present_bow = union([torus(2.3, 0.55, at=(-2.2,0,12.2), rot=(90,28,0)) | scale(1, 0.4, 1), torus(2.3, 0.55, at=(2.2,0,12.2), rot=(90,-28,0)) | scale(1, 0.4, 1), sphere(1.05, at=(0,0,10.9)) | scale(1,0.7,1), box(1.6, 0.35, 3.2, at=(-1.4,-5.6,8.9), rot=(0,22,0)), box(1.6, 0.35, 3.2, at=(1.4,-5.6,8.9), rot=(0,-22,0))]) | mat("ribbon", color=(1,0.78,0.25), metallic=1, roughness=0.3)
+
+# ---------- its stage ----------
+plinth_base = cyl(8.6, 1.2, segs=48, at=(0,0,0.6)) | mat("midnight", color=(0.19,0.14,0.37))
+plinth_rim = torus(8.6, 0.32, segs=64, at=(0,0,1.2)) | mat("ribbon", color=(1,0.78,0.25), metallic=1, roughness=0.3)
+
+# ---------- a sofa ----------
+sofa_seat = box(8, 3.4, 1.4, at=(0,0,1.5)) | bevel("all", 0.3) | mat("velvet", color=(0.55,0.2,0.75))
+sofa_back = box(8, 0.9, 2.8, at=(0,1.4,3.2)) | bevel("all", 0.35) | mat("velvet", color=(0.55,0.2,0.75))
+sofa_arms = union([box(0.9, 3.4, 2.4, at=(-3.7,0,2.2)) | bevel("all", 0.3), box(0.9, 3.4, 2.4, at=(3.7,0,2.2)) | bevel("all", 0.3)]) | mat("velvet", color=(0.55,0.2,0.75))
+sofa_legs = union([cyl(0.25, 0.8, at=(-3.4,-1.3,0.4)), cyl(0.25, 0.8, at=(3.4,-1.3,0.4)), cyl(0.25, 0.8, at=(-3.4,1.3,0.4)), cyl(0.25, 0.8, at=(3.4,1.3,0.4))]) | mat("ribbon", color=(1,0.78,0.25), metallic=1, roughness=0.3)
+
+# ---------- the portal ----------
+portal_pad = cyl(5, 0.6, segs=48, at=(0,0,0.3)) | mat("midnight", color=(0.19,0.14,0.37))
+portal_frame = union([box(1.4, 1.4, 8, at=(-4.7,0,4.6)) | bevel("vertical", 0.25), box(1.4, 1.4, 8, at=(4.7,0,4.6)) | bevel("vertical", 0.25), arc_tube(center=(0,0,8.6), rx=4.7, rz=4.7, start=0, end=180, r=0.75), sphere(1.1, at=(0,0,14.0)), cone(0.7, 0, 2.2, at=(0,0,15.0))]) | mat("ribbon", color=(1,0.78,0.25), metallic=1, roughness=0.3)
+portal_rim = torus(5, 0.28, segs=64, at=(0,0,0.6)) | mat("premglow", color=(0.75,0.45,1), emissive=(0.6,0.3,1))

@@ -24,6 +24,7 @@ import { Emitter } from '../engine/emitter';
 import type { Engine, Scene } from '../engine/engine';
 import { Effects } from '../engine/fx';
 import type { Input } from '../engine/input';
+import { keyLabel } from '../engine/keys';
 import { MaterialLib, type MatOpts } from '../engine/materials';
 import { seededRng } from '../engine/math';
 import { QUALITY, type QualitySpec, type QualityTier } from '../engine/quality';
@@ -657,7 +658,7 @@ export class TownScene implements Scene {
             const p = this.proj.set(this.prompt.x, this.prompt.y, this.prompt.z).project(this.camera);
             if (p.z < 1) {
                 shown = true;
-                const x = Math.round((p.x + 1) / 2 * eng.width), y = Math.round((1 - p.y) / 2 * eng.height), key = input.touch.visible ? '' : 'E';
+                const x = Math.round((p.x + 1) / 2 * eng.width), y = Math.round((1 - p.y) / 2 * eng.height), key = input.touch.visible ? '' : keyLabel(input.keysOf('use')[0] ?? '');
                 const h = hudStore.getState().prompt;
                 if (!h || h.x !== x || h.y !== y || h.text !== this.prompt.text || h.obj !== this.prompt.obj || h.key !== key) hudStore.setState({ prompt: { text: this.prompt.text, obj: this.prompt.obj, x, y, key } });
             }

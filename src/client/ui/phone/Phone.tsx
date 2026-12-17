@@ -23,8 +23,11 @@ import { MapApp } from './MapApp';
 import { claimReward, rewardStore, loadReward, untilText } from './reward';
 import { DAILY_REWARDS } from '../../../shared/reward';
 import { WobuxIcon } from '../common/Wobux';
+import { keyCap, useKeyCap } from '../common/keys';
 import gift from '@phosphor-icons/core/fill/gift-fill.svg?raw';
 import { track } from '../../analytics';
+import { adminStore, openAdmin } from '../admin/admin';
+import { openPass } from '../../state/pass';
 import './phone.css';
 
 type Tone = 'sun' | 'sky' | 'leaf' | 'berry' | 'grape' | 'tang' | 'ink';
@@ -37,6 +40,7 @@ const APPS: AppDef[] = [
     { id: 'emotes', name: 'Emotes', icon: 'cheer', tone: 'grape', app: 'emotes' },
     { id: 'map', name: 'Map', icon: 'map', tone: 'sky', app: 'map' },
     { id: 'rewards', name: 'Rewards', icon: { raw: gift }, tone: 'tang', app: 'rewards' },
+    { id: 'pass', name: 'Pass', icon: 'starFour', tone: 'grape' },
     { id: 'friends', name: 'Friends', icon: 'friends', tone: 'berry', menu: 'friends' },
     { id: 'lb', name: 'Trophies', icon: 'trophy', tone: 'sun', menu: 'lb' },
     { id: 'community', name: 'Community', icon: 'house', tone: 'sky', menu: 'community' },
@@ -44,6 +48,8 @@ const APPS: AppDef[] = [
     { id: 'settings', name: 'Settings', icon: 'settings', tone: 'ink', menu: 'settings' },
     { id: 'help', name: 'Help', icon: 'help', tone: 'leaf', menu: 'help' },
 ];
+/** only for admins (an admin account is admin as soon as it logs in): opens the admin panel, no password to type */
+const ADMIN_APP: AppDef = { id: 'admin', name: 'Admin', icon: 'shield', tone: 'ink' };
 const TITLE: Record<PhoneApp, string> = { cars: 'Cars', emotes: 'Emotes', map: 'Map', rewards: 'Daily Rewards' };
 
 const appIcon = (a: AppDef) => (typeof a.icon === 'string' ? <Icon name={a.icon} /> : <Icon raw={a.icon.raw} />);
@@ -57,14 +63,15 @@ export function PhoneHotbar() {
     const out = useStore(phoneStore, (s) => s.out);
     const hi = useStore(uiStore, (s) => s.tourHi === 'games' || s.tourHi === 'avatar');
     const waiting = useRewardWaiting();
+    const phoneKey = useKeyCap('phone');
     // read my daily reward when I log in (and pop its card up if one's waiting)
     const user = useStore(accountStore, (s) => s.acct?.u ?? '');
     useEffect(() => { void loadReward(app, true); }, [app, user]);
     return (
         <div id="hotbar" className="ph-bar" role="toolbar" aria-label="Hotbar">
             <button type="button" id="phoneSlot" className={cx('ph-slot', out && 'is-on', hi && 'tourHi')} onClick={() => phone.toggle()}
-                aria-pressed={out} aria-label={out ? 'Put the phone away' : 'Take out your phone'} title="Phone (P)">
-                <span className="ph-slot__key wt-keyhint" aria-hidden="true">P</span>
+                aria-pressed={out} aria-label={out ? 'Put the phone away' : 'Take out your phone'} title={phoneKey === '—' ? 'Phone' : `Phone (${phoneKey})`}>
+                {phoneKey !== '—' && <span className="ph-slot__key wt-keyhint" aria-hidden="true">{phoneKey}</span>}
                 <Icon name="phone" />
                 <span className="ph-slot__label">Phone</span>
                 {waiting && <span className="wk-badge ph-slot__badge" aria-label="A reward is waiting">!</span>}
@@ -124,7 +131,11 @@ function StatusBar() {
 function Home() {
     const waiting = useRewardWaiting();
     const name = useStore(accountStore, (s) => s.acct?.u ?? '');
+    const admin = useStore(adminStore, (s) => s.on);
+    const apps = admin ? [...APPS, ADMIN_APP] : APPS;
     const open = (a: AppDef) => {
+        if (a === ADMIN_APP) { phone.away(); openAdmin(); return; }
+        if (a.id === 'pass') { phone.away(); openPass(); return; }
         if (a.app) { phone.open(a.app); return; }
         if (a.menu) {
             if (gameStore.getState().phase !== 'town' && a.menu === 'games') { toast('Leave your game first (Esc, then Leave)', 2200); return; }
@@ -138,7 +149,7 @@ function Home() {
                 <span>{name ? `Hi, ${name}!` : 'Hi there!'}</span>
             </div>
             <div className="ph-home__grid">
-                {APPS.map((a) => (
+                {apps.map((a) => (
                     <button type="button" key={a.id} id={'app-' + a.id} className="ph-icon" onClick={() => open(a)}>
                         <span className={cx('ph-icon__tile', `ph-tone--${a.tone}`)}>{appIcon(a)}{a.id === 'rewards' && waiting && <span className="wk-badge">!</span>}</span>
                         <span className="ph-icon__name">{a.name}</span>
@@ -199,7 +210,7 @@ function EmotesApp() {
         <div className="ph-list" id="phoneEmotes">
             {EMOTES.map((e, i) => (
                 <button type="button" key={e} className="ph-row" onClick={() => { town.playEmote(e); phone.away(); }}>
-                    <Icon name={EMOTE_ICON[e] ?? 'emote'} tone="grape" /> {e[0]!.toUpperCase() + e.slice(1)}<kbd className="wk-key wk-key--sm wt-keyhint">{i + 1}</kbd>
+                    <Icon name={EMOTE_ICON[e] ?? 'emote'} tone="grape" /> {e[0]!.toUpperCase() + e.slice(1)}{keyCap('emote' + (i + 1)) !== '—' && <kbd className="wk-key wk-key--sm wt-keyhint">{keyCap('emote' + (i + 1))}</kbd>}
                 </button>
             ))}
         </div>
@@ -207,7 +218,7 @@ function EmotesApp() {
 }
 
 /** the seven days of the streak, today's lit up */
-function Days({ day, claimed }: { day: number; claimed: boolean }) {
+function Days({ day, claimed, x = 1 }: { day: number; claimed: boolean; x?: number }) {
     return (
         <ol className="ph-days">
             {DAILY_REWARDS.map((w, i) => {
@@ -216,7 +227,7 @@ function Days({ day, claimed }: { day: number; claimed: boolean }) {
                     <li key={n} className={cx(done && 'done', today && 'today', n === DAILY_REWARDS.length && 'big')}>
                         <small>Day {n}</small>
                         <WobuxIcon sparkle={n === DAILY_REWARDS.length} />
-                        <b>{w}</b>
+                        <b>{w * x}</b>
                         {done && <span className="ph-days__tick"><Icon name="check" /></span>}
                     </li>
                 );
@@ -249,9 +260,10 @@ function RewardBody({ after }: { after?: () => void }) {
     return (
         <div className="ph-reward">
             <p className="ph-app__lead">{v.claimed ? `Collected! The next one is in ${untilText(v.next)}.` : `Day ${v.day} of your streak: collect it before the day ends. Miss a day and it starts again.`}</p>
-            <Days day={v.day} claimed={v.claimed} />
+            {(v.x ?? 1) > 1 && <p className="ph-x2"><Icon name="crown" /> Supporter bonus: every day's reward is doubled</p>}
+            <Days day={v.day} claimed={v.claimed} x={v.x ?? 1} />
             <Button tone="sun" size="lg" wide disabled={v.claimed || busy} onClick={() => void claim()}>
-                {v.claimed ? 'Come back tomorrow' : `Collect ${DAILY_REWARDS[v.day - 1]} Wobux`}
+                {v.claimed ? 'Come back tomorrow' : `Collect ${DAILY_REWARDS[v.day - 1]! * (v.x ?? 1)} Wobux`}
             </Button>
         </div>
     );

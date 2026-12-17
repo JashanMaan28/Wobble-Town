@@ -18,15 +18,15 @@ function claimId(): number {
 const untilTomorrow = (now: number): number => (dayOf(now) + 1) * DAY_MS - now;
 
 /** where my streak stands today */
-export async function rewardState(db: D1Database, lu: string, now = Date.now()): Promise<RewardView> {
+export async function rewardState(db: D1Database, lu: string, now = Date.now(), x = 1): Promise<RewardView> {
     const r = await db.prepare('SELECT day, streak FROM daily WHERE lu = ?').bind(lu).first<{ day: number; streak: number }>();
     const today = dayOf(now), claimed = !!r && r.day === today;
-    return { day: claimed ? r!.streak : nextStreak(r ? r.day : null, r ? r.streak : 0, today), claimed, next: untilTomorrow(now) };
+    return { day: claimed ? r!.streak : nextStreak(r ? r.day : null, r ? r.streak : 0, today), claimed, next: untilTomorrow(now), x };
 }
 
-/** claim today's reward: what it paid (0 if it was claimed already) and the state afterwards */
-export async function claimReward(db: D1Database, lu: string, now = Date.now()): Promise<{ got: number; v: RewardView }> {
-    const today = dayOf(now), N = DAILY_REWARDS.length, last = DAILY_REWARDS[N - 1]!, each = DAILY_REWARDS[0]!;
+/** claim today's reward (times `x`: supporters get double): what it paid (0 if it was claimed already) and the state afterwards */
+export async function claimReward(db: D1Database, lu: string, now = Date.now(), x = 1): Promise<{ got: number; v: RewardView }> {
+    const today = dayOf(now), N = DAILY_REWARDS.length, last = DAILY_REWARDS[N - 1]! * x, each = DAILY_REWARDS[0]! * x;
     const id = claimId();
     const rs = await db.batch([
         db.prepare(`INSERT INTO daily (lu, day, streak, at) VALUES (?1, ?2, 1, ?3)
@@ -36,6 +36,6 @@ export async function claimReward(db: D1Database, lu: string, now = Date.now()):
             ON CONFLICT (lu) DO UPDATE SET wobux = MIN(1000000000, wallet.wobux + excluded.wobux)`).bind(lu, id, N, last, each),
     ]);
     const paid = rs[0]!.meta.changes > 0 && rs[1]!.meta.changes > 0;
-    const v = await rewardState(db, lu, now);
+    const v = await rewardState(db, lu, now, x);
     return { got: paid ? (v.day === N ? last : each) : 0, v };
 }

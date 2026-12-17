@@ -241,7 +241,7 @@ export class PokerMatch {
     private rebuy(): void {
         const q = this.P?.seats[this.mySeat];
         if (!q || q.stack > 0) return;
-        if (balance() <= 0) { toast('No credits left: swap some Wobux for credits at the cashier', 2600); return; }
+        if (balance() <= 0) { toast('No chips left. Work a job around town for more', 2600); return; }
         this.send({ k: 'rebuy', w: balance() });
     }
 

@@ -33,6 +33,8 @@ export interface AccountsOptions {
     identity: () => void;
     /** today's challenges moved (a stats report answered with them); `got`: what finishing some paid */
     daily?: (d: DailyView, got: Payout | null) => void;
+    /** a stat report earned Wobble Pass XP: my XP now */
+    px?: (xp: number) => void;
 }
 
 export interface AccountsControl extends Accounts {
@@ -174,6 +176,7 @@ export function createAccounts(o: AccountsOptions): AccountsControl {
                     stats.shift();
                     if (current) setAccount({ ...current, stats: r.stats, ...(typeof r.wobux === 'number' ? { wobux: r.wobux } : {}) });
                     if (r.daily) o.daily?.(r.daily, r.got ?? null);
+                    if (typeof r.px === 'number') o.px?.(r.px);
                     continue;
                 }
                 if (off) { scheduleStats(15000); return; }

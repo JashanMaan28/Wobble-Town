@@ -138,7 +138,7 @@ function Mine() {
             <div className="poker-rebuy wk-plate cz-plate">
                 {rebuy === 'can'
                     ? <><span>Out of chips.</span><button type="button" id="pokerRebuy" className="wk-btn wk-btn--sun" onClick={() => pokerActions.rebuy()}>Rebuy</button></>
-                    : <span>Out of credits: swap some Wobux at the cashier, then sit down again.</span>}
+                    : <span>Out of chips: work a job around town for more, then sit down again.</span>}
             </div>
         );
     }

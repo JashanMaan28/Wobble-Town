@@ -15,7 +15,7 @@ const C = (r: string): number => RANKS.indexOf(r) + 13 * (suit++ % 4);
 const cs = (s: string): number[] => s.replace(/ /g, '').split('').map(C);
 const hand = (s: string, b = 1000, o: Partial<Hand> = {}): Hand => ({ c: cs(s), b, ...o });
 
-/** a table with these people seated (stack CR 1,000 each), at time 0 */
+/** a table with these people seated (stack GC 1,000 each), at time 0 */
 function table(n = 1, max = 1_000_000): Table {
     const T = new Table({ max, rng: seededRng(5) });
     for (let i = 0; i < n; i++) T.sitDown(i, 'p' + i, 'P' + i, 100_000);
@@ -99,7 +99,7 @@ describe('the dealer', () => {
 describe('settling in cents', () => {
     it('pays blackjack 3 to 2, cut down to the cent', () => {
         expect(blackjackWin(1000)).toBe(1500);
-        expect(blackjackWin(1)).toBe(1);       // CR 0.01 wins CR 0.01 (1.5 cents rounds down)
+        expect(blackjackWin(1)).toBe(1);       // GC 0.01 wins GC 0.01 (1.5 cents rounds down)
         expect(blackjackWin(3)).toBe(4);
         expect(blackjackWin(333)).toBe(499);
         expect(settleHand(hand('AK', 5), cs('T9'))).toEqual({ r: 'bj', w: 12 });

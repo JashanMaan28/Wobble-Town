@@ -1,4 +1,5 @@
-// The New Server Fund's banner on the plaza, beside the spawn pad: a festival banner between two lantern posts with
+// The New Server Fund's banner on the promenade, beside the Community Center's steps (under the fund's hologram): a
+// festival banner between two lantern posts with
 // how much has been raised, a big progress bar with its milestones, and the number of backers. Press E at it to open
 // the Supporters screen. It redraws whenever the fund moves (state/support.ts) and turns gold when the goal is met.
 
@@ -7,7 +8,7 @@ import { canvasTex } from '../engine/textures';
 import { supportStore } from '../state/support';
 import { FUND_MILESTONES, FUND_TITLE, fmtCents, type FundView } from '../../shared/support';
 import type { TownBuildContext } from './build';
-import { PLAZA, SPAWN_AT } from './layout';
+import { COMMUNITY_HALL } from './community';
 
 const TW = 1024, TH = 512;
 const DISPLAY = '"Lilita One", "Fredoka Variable", "Segoe UI", Arial, sans-serif';
@@ -74,11 +75,10 @@ function draw(g: CanvasRenderingContext2D, f: FundView | null): void {
 /** put the banner up on the plaza; `open` shows the Supporters screen */
 export function addFundBanner(c: TownBuildContext, open: () => void): () => void {
     const own = <T extends { dispose(): void }>(x: T): T => c.lib.own(x);
-    // between the spawn pad and the fountain, on the right as you arrive, turned to face the pad
-    const x = PLAZA.x + 24, z = PLAZA.z - 20, W = 12, H = 6, Y = 2.6;
+    // on the promenade to the right of the hall's steps, square to the street (a plane faces +z, the street's way)
+    const x = COMMUNITY_HALL.x + 20, z = COMMUNITY_HALL.front + 21, W = 12, H = 6, Y = 2.6;
     const root = c.addMesh(new THREE.Group());
-    root.position.set(x, 0, z);
-    root.rotation.y = Math.atan2(SPAWN_AT.x - x, SPAWN_AT.z - z);   // a plane faces +z: turn it toward the pad
+    root.position.set(x, 0.5, z);
     const tex = own(canvasTex(TW, TH, () => {}, false));
     const canvas = tex.image as HTMLCanvasElement;
     const face = new THREE.Mesh(own(new THREE.PlaneGeometry(W, H)), own(new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })));

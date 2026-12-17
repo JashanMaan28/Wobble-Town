@@ -1,15 +1,17 @@
 // The HTTP API for accounts (POST /api/<name> with a JSON body; GET works for config and lb).
 // Every answer is JSON: { ok: true, ... } or { ok: false, e: 'what went wrong, in plain words' }.
 
+import type { PassGot, PassTrack, PassView } from './pass';
 import type { CasinoBoard, CasinoView } from './casino/bank';
 import type { Risk } from './casino/plinko';
 import type { MinesEnd, MinesRound } from './casino/mines';
 import type { RewardView } from './reward';
 import type { DailyView, Payout } from './challenges';
-import { GAME_IDS } from './games';
+import { GAME_IDS, hasWins, isLive, type GameId } from './games';
 import type { EventView } from './events';
+import type { WeekPrize, WeekView } from './weekly';
 import type { PremiumHatch } from './premium';
-import type { SupportView } from './support';
+import type { PresentView, SupportView, TicketTier, TicketView } from './support';
 
 export const USER_RE = /^[A-Za-z0-9_]{3,16}$/;
 /** saved progress: a flat map of key -> JSON text, like localStorage. Keys must match this. */
@@ -28,8 +30,18 @@ export const STAT_CAP: Record<string, number> = {
 /** Wobble Gum's coins run past what a stat can count, so its board keeps 100 x log10 of them (to within 2.3%) */
 export const gumCoinScore = (coins: number): number => coins >= 1 ? Math.floor(100 * Math.log10(coins)) : 0;
 export const gumCoinsOfScore = (v: number): number => v > 0 ? Math.pow(10, v / 100) : 0;
-/** the leaderboards: Wobux first (read from the wallet; players never report it), then the stats */
-export const LB_KEYS = ['wobux', ...Object.keys(STAT_CAP).filter(k => !k.startsWith('p_'))];
+/** the game a stat belongs to: its wins (w_kart) or a game's own stat (gum_coins); null for the overall ones */
+export function statGame(k: string): GameId | null {
+    const id = k.startsWith('w_') ? k.slice(2) : k.startsWith('gum_') ? 'gum' : null;
+    return id && (GAME_IDS as readonly string[]).includes(id) ? id as GameId : null;
+}
+/** a stat that has a board: overall ones always; a game's only while it's on, and wins only for games that have winners */
+const shownStat = (k: string): boolean => {
+    const g = statGame(k);
+    return !g || (k.startsWith('w_') ? hasWins(g) : isLive(g));
+};
+/** the leaderboards: Wobux first (read from the wallet; players never report it), then the stats (none for hidden games) */
+export const LB_KEYS = ['wobux', ...Object.keys(STAT_CAP).filter(k => !k.startsWith('p_') && shownStat(k))];
 export const LB_SIZE = 50;
 
 export interface AccountView {
@@ -91,10 +103,14 @@ export interface Api {
     logout: { req: { tok: string }; res: {} };
     save: { req: { tok: string; save: Record<string, string> }; res: { rev: number } };
     /** report stats. It also moves today's challenges along: `daily` is where they stand, `got` what finishing some paid and `wobux` my balance after */
-    stat: { req: { tok: string; add: Record<string, number> }; res: { stats: Record<string, number>; daily?: DailyView; got?: Payout; wobux?: number } };
+    stat: { req: { tok: string; add: Record<string, number> }; res: { stats: Record<string, number>; daily?: DailyView; got?: Payout; wobux?: number; /** my Wobble Pass XP, when this report earned some */ px?: number } };
     /** today's challenges and my streak (shared/challenges.ts) */
     daily: { req: { tok: string }; res: { d: DailyView } };
     lb: { req: { k: string; tok?: string }; res: { k: string; list: [string, number][]; mine: { u: string; v: number; rank: number } | null } };
+    /** this week's featured boards (shared/weekly.ts), my place on each, and last week's winners */
+    lbweek: { req: { tok?: string }; res: { v: WeekView } };
+    /** weekly prizes I won and haven't heard about yet (they're in the wallet already); reading them marks them heard */
+    lbprizes: { req: { tok: string }; res: { got: WeekPrize[]; wobux: number } };
     password: { req: { tok: string; old: string; p: string }; res: {} };
     /** set, verify (cred = a Google sign-in token) or remove (neither field) the recovery Gmail */
     email: { req: { tok: string; em?: string; cred?: string }; res: { acct: AccountView } };
@@ -138,5 +154,13 @@ export interface Api {
     casinoboard: { req: {}; res: { b: CasinoBoard } };
     /** the Supporters screen (shared/support.ts): the New Server Fund, the Wall of Thanks, and with a token my own support */
     support: { req: { tok?: string }; res: { v: SupportView } };
+    /** make a support ticket: a rank (or months of MVP+) for me or a friend, paid in cash at the time picked */
+    supTicket: { req: { tok: string; tier: TicketTier; months?: number; for?: string; anon?: boolean; slot?: number; note?: string }; res: { t: TicketView } };
+    /** pick another time for my waiting ticket (slot), or cancel it */
+    supTicketSet: { req: { tok: string; id: number; slot?: number; cancel?: boolean }; res: { t: TicketView } };
+    /** Wobble Premium's daily present: where it stands, or (open) open it: the avatar item it held (null: I own them all) */
+    supGift: { req: { tok: string; open?: boolean }; res: { v: PresentView; item?: string | null; acct?: AccountView } };
+    /** the Wobble Pass (server/pass.ts): where it stands, or (claim) claim one level's reward (lv, track) or everything ready */
+    pass: { req: { tok: string; claim?: boolean; lv?: number; track?: PassTrack }; res: { v: PassView; got?: PassGot[]; acct?: AccountView } };
 }
 export type ApiName = keyof Api;

@@ -12,6 +12,7 @@ import {
     CHALLENGES_PER_DAY, DAY_MS, addStats, challengesFor, dayKey, isDone, parseProgress, payFor, progressOf, rewardFor,
     streakNow, streakToday, type DailyView, type DayProgress, type Payout,
 } from '../shared/challenges';
+import type { GameId } from '../shared/games';
 import { randHex } from './util';
 
 /** days of progress kept (only today's is used; a few more help when someone asks what happened) */
@@ -35,16 +36,18 @@ interface StreakRow { day: string; n: number; best: number }
 const doneBits = (list: ReturnType<typeof challengesFor>, p: DayProgress): number => list.reduce((m, c, i) => (isDone(c, p) ? m | (1 << i) : m), 0);
 const bitCount = (m: number): number => { let n = 0; for (; m; m &= m - 1) n++; return n; };
 
-async function load(db: D1Database, lu: string, day: string): Promise<[DayRow | null, StreakRow | null]> {
-    const [d, s] = await db.batch([
+/** the day's row, the streak, and the games locked to a supporter rank (support.ts: left out of challenges) */
+async function load(db: D1Database, lu: string, day: string): Promise<[DayRow | null, StreakRow | null, Set<GameId>]> {
+    const [d, s, l] = await db.batch([
         db.prepare('SELECT prog, done, earned, tag FROM challenge_days WHERE lu = ? AND day = ?').bind(lu, day),
         db.prepare('SELECT day, n, best FROM streaks WHERE lu = ?').bind(lu),
-    ]) as [D1Result<DayRow>, D1Result<StreakRow>];
-    return [d.results[0] ?? null, s.results[0] ?? null];
+        db.prepare('SELECT g FROM support_lock WHERE lv > 0'),
+    ]) as [D1Result<DayRow>, D1Result<StreakRow>, D1Result<{ g: GameId }>];
+    return [d.results[0] ?? null, s.results[0] ?? null, new Set(l.results.map((r) => r.g))];
 }
 
-function view(day: string, row: DayRow | null, st: StreakRow | null): DailyView {
-    const list = challengesFor(day), p = parseProgress(row?.prog);
+function view(day: string, row: DayRow | null, st: StreakRow | null, skip: ReadonlySet<GameId>): DailyView {
+    const list = challengesFor(day, skip), p = parseProgress(row?.prog);
     const done = row?.done ?? 0;
     const today = !!st && st.day === day;
     const streak = st ? streakNow(day, st.day, st.n) : 0;
@@ -60,8 +63,8 @@ function view(day: string, row: DayRow | null, st: StreakRow | null): DailyView 
 /** today's challenges for an account */
 export async function dailyState(db: D1Database, lu: string, now = Date.now()): Promise<DailyView> {
     const day = dayKey(now);
-    const [row, st] = await load(db, lu, day);
-    return view(day, row, st);
+    const [row, st, skip] = await load(db, lu, day);
+    return view(day, row, st, skip);
 }
 
 /**
@@ -69,13 +72,14 @@ export async function dailyState(db: D1Database, lu: string, now = Date.now()): 
  * the ones it finishes. Returns where they stand and what was paid (null when nothing was).
  */
 export async function advance(db: D1Database, lu: string, accepted: Record<string, number>, now = Date.now()): Promise<{ d: DailyView; got: Payout | null }> {
-    const day = dayKey(now), list = challengesFor(day);
+    const day = dayKey(now);
     for (let tries = 0; ; tries++) {
-        const [row, st] = await load(db, lu, day);
+        const [row, st, skip] = await load(db, lu, day);
+        const list = challengesFor(day, skip);
         const before = parseProgress(row?.prog), after = addStats(before, accepted);
         const was = row?.done ?? 0, done = was | doneBits(list, after);
         const prog = JSON.stringify(after);
-        if (prog === JSON.stringify(before)) return { d: view(day, row, st), got: null };   // nothing a challenge counts
+        if (prog === JSON.stringify(before)) return { d: view(day, row, st, skip), got: null };   // nothing a challenge counts
 
         const fresh = bitCount(done & ~was), firstToday = fresh > 0 && (!st || st.day !== day);
         const streak = st ? streakToday(day, st.day, st.n) : 1;
@@ -99,7 +103,7 @@ export async function advance(db: D1Database, lu: string, accepted: Record<strin
         if (rs[0]!.meta.changes) {
             if (Math.random() < 0.02) await db.prepare('DELETE FROM challenge_days WHERE day < ?').bind(dayKey(now - KEEP_DAYS * DAY_MS)).run();
             const nst: StreakRow | null = firstToday ? { day, n: streak, best: Math.max(st?.best ?? 0, streak) } : st;
-            return { d: view(day, { prog, done, earned: (row?.earned ?? 0) + pay.n, tag }, nst), got: pay.n > 0 ? pay : null };
+            return { d: view(day, { prog, done, earned: (row?.earned ?? 0) + pay.n, tag }, nst, skip), got: pay.n > 0 ? pay : null };
         }
         // someone else's report changed the row first: read it again and add ours on top
         if (tries >= 3) return { d: await dailyState(db, lu, now), got: null };

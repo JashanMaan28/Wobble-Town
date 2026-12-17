@@ -60,7 +60,7 @@ export const LESSON: Lesson = [
     {
         t: 'Your chips',
         say: 'That\'s it! Good luck at the table.',
-        p: 'Your chips are your credits; your buy-in is the most you can lose at once. Out of chips? Press Rebuy. Stand up leaves (in a hand, press twice: your bets stay in the pot).',
+        p: 'Your chips are your Gold Chips; your buy-in is the most you can lose at once. Out of chips? Press Rebuy. Stand up leaves (in a hand, press twice: your bets stay in the pot).',
         keys: [['Space', 'Stand up'], ['T', 'Teach me']],
         hi: 'stand',
     },

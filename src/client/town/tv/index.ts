@@ -19,6 +19,7 @@ import { CHANNELS, Idle, SOFA_SEATS, SOFA_Z, TV, loadChannel, saveChannel, stepC
 import type { TvRuntime } from './runtime';
 import { svgIcon } from '../../icons/svg';
 import tvIcon from '@phosphor-icons/core/fill/television-simple-fill.svg?raw';
+import { keyLabel } from '../../engine/keys';
 
 const store = (): Storage | null => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
 
@@ -140,7 +141,7 @@ export class WobbleTv {
             this.offUp ??= input.onPress('tvUp', () => { if (this.seated) this.openZoom(); });
             this.upBtn ??= input.touch.addButton({ action: 'tvUp', svg: svgIcon(tvIcon) });
             this.upBtn.show(true);
-            toast(input.touch.visible ? 'Wobble TV · tap for the next channel · the TV button watches up close' : 'Wobble TV · E next channel · F watch up close', 2600);
+            toast(input.touch.visible ? 'Wobble TV · tap for the next channel · the TV button watches up close' : `Wobble TV · ${keyLabel(input.keysOf('use')[0] ?? '') || 'Interact'} next channel · F watch up close`, 2600);
         } else {
             input.unbind('tvUp');
             this.upBtn?.show(false);

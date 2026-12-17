@@ -13,6 +13,7 @@ import { GUEST_CHAT, inParty, sendChat, setChan } from './send';
 import { MAX_CHAT } from '../../../shared/games';
 import { Icon, cx } from '../kit';
 import { SupPill, supNameColor } from '../support/SupPill';
+import { useKeyCap } from '../common/keys';
 
 const time = (t: number) => { const d = new Date(t); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const history: string[] = [];
@@ -116,10 +117,11 @@ export function Chat({ docked = false }: { docked?: boolean }) {
         }
     };
 
+    const chatKey = useKeyCap('chat');
     const placeholder = chan === 'party' ? 'Message your party · Tab: everyone'
         : guest ? 'Log in to chat'
         : partyOn ? 'Chat · Tab: party chat'
-        : touch ? 'Say something' : 'Press / to chat';
+        : touch ? 'Say something' : chatKey === '—' ? 'Click to chat' : `Press ${chatKey} to chat`;
     const showInput = open || !touch || docked;
     if (!shown && !open && !docked) return null;
     return (

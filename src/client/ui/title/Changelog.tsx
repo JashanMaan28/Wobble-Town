@@ -8,12 +8,19 @@ function List() {
     return (
         <ol className="cl-list">
             {CHANGELOG.map((e, i) => (
-                <li key={e.date + e.title} className={cx('cl-entry', i === 0 && 'is-latest')}>
+                <li key={e.date + e.title} className={cx('cl-entry', i === 0 && 'is-latest', e.big && 'is-big')}>
                     <div className="cl-entry__head">
                         <Tag tone={i === 0 ? 'berry' : undefined} className="cl-entry__date">{i === 0 ? 'New · ' : ''}{fmtDay(e.date)}</Tag>
+                        {e.big && <span className="cl-entry__big"><Icon name="sparkle" tone="flat" />Big update</span>}
                         <b className="cl-entry__title">{e.title}</b>
                     </div>
                     <ul className="cl-entry__items">{e.items.map((t) => <li key={t}>{t}</li>)}</ul>
+                    {e.parts?.map((p) => (
+                        <section key={p.head} className="cl-part">
+                            <h4 className="cl-part__head">{p.head}</h4>
+                            <ul className="cl-entry__items">{p.items.map((t) => <li key={t}>{t}</li>)}</ul>
+                        </section>
+                    ))}
                 </li>
             ))}
         </ol>

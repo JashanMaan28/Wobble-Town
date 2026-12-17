@@ -12,7 +12,7 @@ export const def: MinigameDef = {
     icon,
     tone: 'berry',
     art: '/art/roulette.webp',
-    blurb: 'Bet your credits on the wheel at the casino\'s grand roulette table',
+    blurb: 'Bet your Gold Chips on the wheel at the casino\'s grand roulette table',
     controls: [
         ['Sit at the roulette table in the middle of the Wobble Casino. Put chips on the layout: a number pays 35 to 1, a split 17, a street 11, a corner 8, a six line 5, a column or dozen 2, red/black, odd/even, 1-18/19-36 pay evens (they lose on zero). Bets close when the countdown ends or everyone presses Spin; the ball decides. New to roulette? Press Teach me at the table and Marco the croupier shows you how to play.', '', ''],
         ['Bet the chip amount on a number, a line between two (split), a crossing (corner) or the bottom edge (street, six line)', 'Click', 'tap'],
@@ -31,8 +31,8 @@ export const def: MinigameDef = {
             key: 'max', label: 'Table maximum', type: 'select', default: 1_000_000,
             hint: 'The most each player can have on the layout in one spin',
             choices: [
-                { value: 10_000, label: 'CR 100' }, { value: 100_000, label: 'CR 1,000' },
-                { value: 1_000_000, label: 'CR 10,000' }, { value: 10_000_000, label: 'CR 100,000' },
+                { value: 10_000, label: 'GC 100' }, { value: 100_000, label: 'GC 1,000' },
+                { value: 1_000_000, label: 'GC 10,000' }, { value: 10_000_000, label: 'GC 100,000' },
             ],
         },
     ],

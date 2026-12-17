@@ -12,7 +12,7 @@ export function badgeOf(t: SupTag | null | undefined): TagBadge | undefined {
     return { text: r.tag, bg: c.bg, bg2: c.bg2, ink: c.ink, glow: c.glow, glowAmt: lv >= 2 ? lv - 1 : 0, star: lv >= 4, shine: lv >= 3 };
 }
 
-/** a supporter's name colour on their tag: white for a Sparkler, their glow from Lantern up */
+/** a supporter's name colour on their tag: white for a VIP, their glow from VIP+ up */
 export function tagNameColor(t: SupTag | null | undefined): string {
     if (levelOf(t) < 2) return '#ffffff';
     return tagColors(t)?.name ?? '#ffffff';

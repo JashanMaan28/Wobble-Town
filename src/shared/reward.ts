@@ -27,4 +27,9 @@ export interface RewardView {
     claimed: boolean;
     /** ms until the next UTC day starts (the next claim) */
     next: number;
+    /** what each day's reward is multiplied by: 2 for supporters (SUPPORTER_DAILY_X), 1 for everyone else */
+    x?: number;
 }
+
+/** supporters' daily login rewards are worth this many times more */
+export const SUPPORTER_DAILY_X = 2;

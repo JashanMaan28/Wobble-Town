@@ -23,6 +23,11 @@ import { visibleOptions } from './OptionField';
 import { countText, gameFacts, roomsOf, sortRooms } from './facts';
 import { Ticket } from './Ticket';
 import { gameArt } from './meta';
+import { lockedFor, supportStore } from '../../state/support';
+import { adminStore } from '../admin/admin';
+import { LEVEL_NAMES, rankOfLevel } from '../../../shared/support';
+import { RankPill } from '../support/SupPill';
+import { ui } from '../store';
 
 function Setup({ def }: { def: MinigameDef }) {
     const app = useApp();
@@ -105,6 +110,23 @@ export function Lobby() {
     const g = useStore(gameStore, (s) => s.lobby)!;
     const inRoom = useStore(sessionStore, (s) => s.room?.g === g);
     const def = gameDef(g);
+    // a game locked to a rank I don't have: what it needs and where to get it (the server refuses the room anyway)
+    const need = useStore(supportStore, (s) => lockedFor(g, s));
+    useStore(adminStore, (s) => s.on);
+    if (need && !inRoom) {
+        const r = rankOfLevel(need);
+        return (
+            <LobbyFrame g={g} back={() => leaveLobby(app)} backLabel="Back">
+                <div className="lb-rank">
+                    <Icon name="lock" className="lb-rank__lock" />
+                    <RankPill r={r} size="lg" />
+                    <b>{GAMES[g].name} is a supporter game</b>
+                    <span>It's for {LEVEL_NAMES[need]}{need < 4 ? ' and up' : ''}. Supporting chips in to the New Server Fund, and you get this game and every other supporter perk.</span>
+                    <Button tone="sun" icon="handHeart" onClick={() => { leaveLobby(app); ui.openMenu('support'); }}>See supporter ranks</Button>
+                </div>
+            </LobbyFrame>
+        );
+    }
     if (!def) {
         return (
             <LobbyFrame g={g} back={() => leaveLobby(app)} backLabel="Back">

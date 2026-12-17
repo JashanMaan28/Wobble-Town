@@ -340,7 +340,7 @@ export class BlackjackMatch {
         if (this.ctx.watching) status = 'Watching the table';
         else if (me < 0) status = full ? 'The table is full. Watching until a chair is free.' : 'Finding you a seat…';
         else if (lesson) status = 'Lesson time! The cards wait until it\'s over.';
-        else if (p.ph === 'bet') status = S!.bet > 0 ? 'Bet placed. Waiting for the others…' : betMax >= 1 ? 'Place your bet' : 'You\'re out of credits. The cashier can help.';
+        else if (p.ph === 'bet') status = S!.bet > 0 ? 'Bet placed. Waiting for the others…' : betMax >= 1 ? 'Place your bet' : 'You\'re out of chips. Work a job around town for more.';
         else if (!S!.hands.length) status = 'Sitting this one out. Bet in the next round.';
         else if (p.ph === 'deal') status = 'Dealing…';
         else if (p.ph === 'play') status = cur ? (S!.hands.length > 1 ? `Your turn: hand ${p.t![1] + 1} of 2` : 'Your turn') : `${turnName}'s turn`;

@@ -48,9 +48,9 @@ export interface TagBadge {
     bg: string; bg2: string; ink: string; glow: string;
     /** how strongly it glows (0 = not at all) */
     glowAmt: number;
-    /** a star in front of the word (Festival Star) */
+    /** a star in front of the word (MVP+) */
     star?: boolean;
-    /** a bright edge and a shine across it (Beacon and Festival Star) */
+    /** a bright edge and a shine across it (MVP and MVP+) */
     shine?: boolean;
 }
 

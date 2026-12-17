@@ -1,4 +1,5 @@
-// Settings: every setting in the settings store, as chunky switches, segmented choices and sliders, in three groups.
+// Settings: every setting in the settings store, as chunky switches, segmented choices and sliders, in three groups,
+// and the player's keys under them (Keybinds.tsx).
 // Saved in this browser as you change them.
 
 import { useId, type ReactNode } from 'react';
@@ -8,6 +9,8 @@ import { hudStore } from '../../state/hud';
 import { useApp } from '../app';
 import { Panel, Seg, Slider, Switch } from '../kit';
 import { SubScreen } from './SubScreen';
+import { KeybindsPanel } from './Keybinds';
+import { useKeyCap } from '../common/keys';
 
 /** one setting: its name and a hint on the left, the control on the right */
 function Row({ title, hint, children }: { title: string; hint?: string; children: (labelId: string) => ReactNode }) {
@@ -33,6 +36,7 @@ export function SettingsScreen() {
     const quality = s.qualityMode === 'auto' ? 'auto' : s.quality;
     const set = (p: Partial<Settings>) => engine.commands.applySettings(p);
     const sens = Math.round(s.sens * 100) / 100;
+    const lockKey = useKeyCap('shiftLock'), dragKey = useKeyCap('camDrag');
     return (
         <SubScreen tab="settings">
             <div className="setgrid">
@@ -50,8 +54,8 @@ export function SettingsScreen() {
                     <Row title="Camera mode" hint="Follow swings the camera behind you as you walk">
                         {() => <Seg label="Camera mode" value={s.camMode} onChange={(v) => engine.commands.setCameraMode(v)} options={[{ value: 'classic', label: 'Classic' }, { value: 'follow', label: 'Follow' }]} />}
                     </Row>
-                    <Toggle k="shiftLock" title="Shift Lock" hint="Tap Ctrl to lock the mouse and face forward" />
-                    <Toggle k="leftDrag" title="Left-drag turns camera" hint="Right-drag always works" />
+                    <Toggle k="shiftLock" title="Shift Lock" hint={`Tap ${lockKey} to lock the mouse and face forward`} />
+                    <Toggle k="leftDrag" title="Left-drag turns camera" hint={dragKey === '—' ? 'Turn camera has no key' : `Holding ${dragKey} always works`} />
                 </Panel>
                 <Panel ribbon="Graphics" icon="sparkle" tone="grape">
                     <Row title="Quality" hint={quality === 'auto' ? `Auto picks for this device · now ${s.quality[0]!.toUpperCase() + s.quality.slice(1)}` : 'Lower it if things feel slow'}>
@@ -73,6 +77,7 @@ export function SettingsScreen() {
                         {(id) => <Slider labelledBy={id} min={0} max={1} step={0.05} value={s.ambienceVolume} onChange={(value) => set({ ambienceVolume: value })} show={(value) => `${Math.round(value * 100)}%`} />}
                     </Row>
                 </Panel>
+                <KeybindsPanel />
             </div>
         </SubScreen>
     );

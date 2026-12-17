@@ -27,7 +27,9 @@ import { RngPanel } from './rng/RngPanel';
 const CasinoLayer = lazy(() => import('./casino/Casino'));
 import { WobuxInfo } from './common/Wobux';
 import { DailyPopup } from './phone/Phone';
-import { Moments, Thanks } from './support/Moments';
+import { Moments, PresentReveal, Thanks } from './support/Moments';
+import { JobBoard, JobTracker } from './jobs/Jobs';
+import { PassScreen } from './pass/Pass';
 
 /** kicked or banned */
 function Boot() {
@@ -85,6 +87,10 @@ export function Root() {
             {boot && <Boot />}
             {!title && <Moments />}
             {thanks && !title && <Thanks />}
+            {!title && <PresentReveal />}
+            {!title && <JobBoard />}
+            {!title && <JobTracker />}
+            {!title && <PassScreen />}
             <Toasts />
         </>
     );

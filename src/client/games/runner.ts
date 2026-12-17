@@ -13,6 +13,8 @@ import { gameStore } from '../state/game';
 import { toast } from '../state/hud';
 import { isTableGame } from '../../shared/casino/bank';
 import { sitAt, standUp } from '../state/credits';
+import { lockedFor } from '../state/support';
+import { lockedText } from '../../shared/support';
 import { defaults, gameDef } from './registry';
 import { holdMesh, type HeldMesh } from './heldMesh';
 import type { Cheat, LobbyPlayer, Match, MatchContext, MinigameDef, MinigameModule, RosterEntry } from './types';
@@ -90,6 +92,9 @@ export class GameRunner {
     /** play alone against bots: no server involved */
     async playSolo(g: GameId, cfg: Record<string, Json> = {}, pick: Record<string, Json> = {}): Promise<void> {
         const def = gameDef(g); if (!def || this.cur) return;
+        // a game locked to a rank stays locked solo and offline too
+        const need = lockedFor(g);
+        if (need) { toast(`${lockedText(g, need)}. See Supporters in the menu`, 2600); return; }
         // a casino table plays with real credits, and only the server's dealer may move them (server/tables.ts): a
         // table dealt in this browser would show wins and losses the server never pays out. So "solo" at a table is
         // the table opened on the server, with the dealer and bots for company.

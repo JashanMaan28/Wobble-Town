@@ -1,0 +1,28 @@
+# Jobs around town: the tools a worker holds on a shift (engine/avatar/tool.ts poses them, town/jobs.ts hands them the
+# meshes). Z-up, studs; each tool's origin is where the right hand grips it, and its front is -y (the avatar's front).
+# Material names are looked up by the town (models.ts townMaterial): broomwood, broomband, bristle, canpaint, canbrass,
+# cardboard, parceltape, parcellabel.
+#
+#   broom_*   the Street Sweeper's broom: grip at the origin, handle to z 2, bristles down to z -5.35 (1.9 wide)
+#   can_*     the Plaza Gardener's watering can: grip on top of its handle, body z -2.1..-0.8, spout and rose out to -y
+#   parcel_*  the Wobble Post Courier's parcel: 1.5 x 1.1 x 1.05, centred on the origin, label and stamp on -y
+
+# ---------- the broom ----------
+broom_handle = cyl(0.13, 5.6, segs=16, at=(0,0,-1.0)) | mat("broomwood", color=(0.72,0.48,0.27))
+broom_cap = sphere(0.2, segs=16, at=(0,0,1.85)) | mat("broomband", color=(0.95,0.3,0.25))
+broom_band = union([cyl(0.36, 0.35, segs=20, at=(0,0,-3.75)), box(1.05, 0.5, 0.28, at=(0,0,-4.05)) | bevel("all", 0.08)]) | mat("broomband", color=(0.95,0.3,0.25))
+broom_head = loft([(-4.15, [(-0.5,-0.22),(0.5,-0.22),(0.5,0.22),(-0.5,0.22)]), (-5.35, [(-0.95,-0.32),(0.95,-0.32),(0.95,0.32),(-0.95,0.32)])]) | mat("bristle", color=(0.93,0.78,0.42))
+broom_ties = union([box(1.02, 0.5, 0.09, at=(0,0,-4.45)), box(1.12, 0.56, 0.09, at=(0,0,-4.75))]) | mat("broomband", color=(0.95,0.3,0.25))
+
+# ---------- the watering can (modelled with the spout along +x, then turned to face -y) ----------
+can_body = union([cyl(0.78, 1.25, segs=28, at=(0,0,-1.45)), torus(0.78, 0.09, segs=28, at=(0,0,-0.83)), torus(0.78, 0.09, segs=28, at=(0,0,-2.07))]) | rot(0,0,-90) | mat("canpaint", color=(0.2,0.7,0.62))
+can_handle = arc_tube(center=(0,0,-0.75), rx=0.62, rz=0.75, start=0, end=180, r=0.1) | rot(0,0,-90) | mat("canbrass", color=(1,0.78,0.3), metallic=1, roughness=0.3)
+can_spout = tube([(0.55,0,-1.85), (1.15,0,-1.35), (1.75,0,-0.75)], r=0.12) | rot(0,0,-90) | mat("canpaint", color=(0.2,0.7,0.62))
+can_rose = cone(0.12, 0.3, 0.36, segs=20, at=(1.82,0,-0.68), rot=(0,45,0)) | rot(0,0,-90) | mat("canbrass", color=(1,0.78,0.3), metallic=1, roughness=0.3)
+can_lid = cyl(0.62, 0.08, segs=28, at=(0,0,-0.8)) | rot(0,0,-90) | mat("canbrass", color=(1,0.78,0.3), metallic=1, roughness=0.3)
+
+# ---------- the parcel ----------
+parcel_box = box(1.5, 1.1, 1.05) | bevel("all", 0.06) | mat("cardboard", color=(0.78,0.56,0.33))
+parcel_tape = union([box(1.53, 0.26, 1.08), box(0.26, 1.13, 1.08)]) | mat("parceltape", color=(0.96,0.88,0.62))
+parcel_label = union([box(0.62, 0.02, 0.42, at=(0.38,-0.56,0.14)), box(0.5, 0.42, 0.02, at=(-0.45,-0.25,0.53))]) | mat("parcellabel", color=(1,1,1))
+parcel_stamp = box(0.18, 0.025, 0.2, at=(0.56,-0.57,0.2)) | mat("broomband", color=(0.95,0.3,0.25))

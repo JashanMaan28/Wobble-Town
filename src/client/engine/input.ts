@@ -6,20 +6,17 @@
 //   zoom      wheel / pinch / I-O keys since the last frame (steps, + = out)  input.zoom
 //   buttons   named actions (built in: see DEFAULT_BINDINGS; minigames add their own with bind())
 //
+// Mouse buttons are keys like any other ('Mouse0' left, 'Mouse2' right; keys.ts), so a player can move the right-click
+// action to K, or Jump to a side button (Settings → Keys, applied with setBase).
+//
 // Pressed edges (`pressed('use')`) are kept until the next fixed step reads them, so a quick tap is never lost.
 
+import { DEFAULT_BINDINGS } from './keys';
 import { TouchControls } from './touch';
 
 export type Action = string;
 
-export const DEFAULT_BINDINGS: Record<Action, string[]> = {
-    forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA'], right: ['KeyD'],
-    turnLeft: ['ArrowLeft'], turnRight: ['ArrowRight'],
-    jump: ['Space'], use: ['KeyE'], sprint: ['ShiftLeft', 'ShiftRight'], shiftLock: ['ControlLeft', 'ControlRight'],
-    zoomIn: ['KeyI'], zoomOut: ['KeyO'],
-    emote1: ['Digit1'], emote2: ['Digit2'], emote3: ['Digit3'], emote4: ['Digit4'], emote5: ['Digit5'],
-    chat: ['Slash', 'Enter'], menu: ['Escape'], players: ['Tab'], horn: ['KeyH'],
-};
+export { DEFAULT_BINDINGS };
 
 /** keys whose browser default (scrolling, focus moves) the game stops */
 const PREVENT = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Slash']);
@@ -53,7 +50,10 @@ export class Input {
     private heldExtra = new Map<Action, number>();   // touch buttons and gamepad, by action
     private pressedSet = new Set<Action>();
     private listeners = new Map<Action, Set<() => void>>();
-    private dragBtn = -1;
+    /** the key or mouse button (a code) holding a camera drag, or null */
+    private dragCode: string | null = null;
+    /** pushBindings frames still out: each action's binding from before it, to put back */
+    private frames: Map<Action, string[] | undefined>[] = [];
     private dragMoved = 0;
     private dragLocked = false;
     private padPrev = new Map<number, boolean>();
@@ -70,7 +70,7 @@ export class Input {
             this.offs.push(() => t.removeEventListener(ev, fn as EventListener, o));
         };
         on(window, 'keydown', (e) => this.keyDown(e));
-        on(window, 'keyup', (e) => { this.keys.delete(e.code); });
+        on(window, 'keyup', (e) => { this.keys.delete(e.code); if (e.code === this.dragCode) this.endDrag(); });
         on(window, 'blur', () => this.clear());
         on(canvas, 'contextmenu', (e) => e.preventDefault());
         on(canvas, 'mousedown', (e) => this.mouseDown(e));
@@ -106,7 +106,22 @@ export class Input {
     pushBindings(map: Record<Action, string[]>): () => void {
         const before = new Map<Action, string[] | undefined>();
         for (const [a, codes] of Object.entries(map)) { before.set(a, this.bindings.get(a)?.slice()); this.bind(a, codes); }
-        return () => { for (const [a, codes] of before) { if (codes) this.bind(a, codes); else this.unbind(a); } };
+        this.frames.push(before);
+        return () => {
+            const i = this.frames.indexOf(before);
+            if (i >= 0) this.frames.splice(i, 1);
+            for (const [a, codes] of before) { if (codes) this.bind(a, codes); else this.unbind(a); }
+        };
+    }
+
+    /**
+     * The player's own keys for an action (Settings → Keys). If a game has the action pushed right now, the new keys
+     * wait and come back when it gives the action back; otherwise they work at once.
+     */
+    setBase(action: Action, codes: string[]): void {
+        const frame = this.frames.find((f) => f.has(action));
+        if (frame) frame.set(action, codes.slice());
+        else this.bind(action, codes);
     }
 
     /**
@@ -223,7 +238,7 @@ export class Input {
 
     /** forget everything held (window lost focus, a menu opened) */
     clear(): void {
-        this.keys.clear(); this.heldExtra.clear(); this.pressedSet.clear(); this.dragBtn = -1;
+        this.keys.clear(); this.heldExtra.clear(); this.pressedSet.clear(); this.dragCode = null;
         this.touch.release();
     }
 
@@ -253,26 +268,33 @@ export class Input {
     private keyDown(e: KeyboardEvent): void {
         if (!this.enabled || this.typing()) return;
         if (PREVENT.has(e.code)) e.preventDefault();
-        const first = !this.keys.has(e.code);
-        this.keys.add(e.code);
-        if (e.repeat || !first) return;
-        const acts = this.codeTo.get(e.code);
-        if (acts) for (const a of acts) this.press(a);
+        if (e.repeat || this.keys.has(e.code)) { this.keys.add(e.code); return; }
+        this.codeDown(e.code);
+    }
+
+    /** a key or mouse button went down: hold it, press its actions, and maybe start a camera drag */
+    private codeDown(code: string): void {
+        this.keys.add(code);
+        if (this.dragCode === null && (this.bindings.get('camDrag')?.includes(code) || (code === 'Mouse0' && this.opts.leftDrag()))) { this.dragCode = code; this.dragMoved = 0; }
+        const acts = this.codeTo.get(code);
+        if (acts) for (const a of [...acts]) this.press(a);
     }
 
     private mouseDown(e: MouseEvent): void {
         this.canvas.focus?.();
         if (!this.enabled) return;
-        if (e.button === 2 || (e.button === 0 && this.opts.leftDrag())) { this.dragBtn = e.button; this.dragMoved = 0; }
         if (this.wantLock && !this.locked) this.lockPointer();
-        this.press(e.button === 0 ? 'mouse0' : e.button === 2 ? 'mouse2' : 'mouse' + e.button);
-        this.setHeld(e.button === 0 ? 'mouse0' : e.button === 2 ? 'mouse2' : 'mouse' + e.button, true, 4);
+        this.codeDown('Mouse' + e.button);
     }
 
     private mouseUp(e: MouseEvent): void {
-        this.setHeld(e.button === 0 ? 'mouse0' : e.button === 2 ? 'mouse2' : 'mouse' + e.button, false, 4);
-        if (e.button !== this.dragBtn) return;
-        this.dragBtn = -1;
+        const code = 'Mouse' + e.button;
+        this.keys.delete(code);
+        if (code === this.dragCode) this.endDrag();
+    }
+
+    private endDrag(): void {
+        this.dragCode = null;
         // the drag is over: give the cursor back where it was
         if (this.dragLocked && !this.wantLock && this.locked) document.exitPointerLock();
         this.dragLocked = false;
@@ -282,12 +304,12 @@ export class Input {
         if (!this.enabled) return;
         if (Math.abs(e.movementX) > 200 || Math.abs(e.movementY) > 200) return;
         const locked = this.locked;
-        if (this.dragBtn >= 0 && !locked && !this.dragLocked) {
+        if (this.dragCode !== null && !locked && !this.dragLocked) {
             // the start of a camera drag: hide the cursor and pin it (a plain click doesn't lock)
             this.dragMoved += Math.abs(e.movementX) + Math.abs(e.movementY);
             if (this.dragMoved > 3) { this.dragLocked = true; this.lockPointer(); }
         }
-        if (locked || this.dragBtn >= 0) {
+        if (locked || this.dragCode !== null) {
             const s = this.opts.sens();
             this.look.x -= e.movementX * 0.0045 * s;
             this.look.y += e.movementY * 0.0035 * s;

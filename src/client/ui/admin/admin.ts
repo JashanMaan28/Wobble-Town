@@ -5,6 +5,7 @@ import { createStore } from 'zustand/vanilla';
 import type { NetClient, Off } from '../../net/types';
 import type { AdminBoard, AdminState, AdminStats, NameWaiting } from '../../../shared/protocol';
 import type { AdminSupport } from '../../../shared/support';
+import type { RainView, TownEvent } from '../../../shared/townEvents';
 import { systemLine } from '../../state/session';
 import { toast } from '../../state/hud';
 import { uiStore } from '../store';
@@ -26,9 +27,12 @@ export interface Admin {
     names: NameWaiting[] | null;
     /** the supporters tab: the New Server Fund and the gifts recorded, as last fetched */
     sup: AdminSupport | null;
+    /** the events tab: the town events, as last fetched, and a Wobux rain that's falling */
+    tev: TownEvent[] | null;
+    rain: RainView | null;
 }
 
-export const adminStore = createStore<Admin>(() => ({ on: false, state: null, msg: '', busy: false, note: '', stats: null, board: null, names: null, sup: null }));
+export const adminStore = createStore<Admin>(() => ({ on: false, state: null, msg: '', busy: false, note: '', stats: null, board: null, names: null, sup: null, tev: null, rain: null }));
 
 let pw: string | null = null;
 let trying: string | null = null;
@@ -65,6 +69,9 @@ export function loadNames(): void { net?.adminAct('names'); }
 /** ask the server for the supporters tab (the fund and the recent gifts) */
 export function loadSupport(): void { net?.adminAct('sup', { k: 'list' }); }
 
+/** ask the server for the events tab (the town events, and whether a Wobux rain is falling) */
+export function loadEvents(): void { net?.adminAct('tev', { k: 'list' }); }
+
 export function closeAdmin(): void { uiStore.setState({ admin: null }); }
 
 export function bindAdmin(n: NetClient): Off {
@@ -75,11 +82,11 @@ export function bindAdmin(n: NetClient): Off {
                 const first = !adminStore.getState().on;
                 if (trying) { pw = trying; trying = null; }
                 if (!powersStore.getState().on) powersStore.setState({ on: true });
-                adminStore.setState({ on: true, busy: false, msg: '', ...(m.state ? { state: m.state } : {}), ...(m.stats ? { stats: m.stats } : {}), ...(m.board ? { board: m.board } : {}), ...(m.names ? { names: m.names } : {}), ...(m.sup ? { sup: m.sup } : {}) });
+                adminStore.setState({ on: true, busy: false, msg: '', ...(m.state ? { state: m.state } : {}), ...(m.stats ? { stats: m.stats } : {}), ...(m.board ? { board: m.board } : {}), ...(m.names ? { names: m.names } : {}), ...(m.sup ? { sup: m.sup } : {}), ...(m.tev ? { tev: m.tev } : {}), ...(m.rain !== undefined ? { rain: m.rain } : {}) });
                 if (first && uiStore.getState().admin === 'login') { uiStore.setState({ admin: 'panel' }); toast('Logged in as admin', 2000); }
                 // an admin account: the server made us admin as we logged in (said once a page, not on every reconnect)
                 else if (first && m.auto && !autoSaid) { autoSaid = true; toast('Signed in as admin · press ` or type /admin for the panel', 3200); }
-                if (first) n.adminAct('names');   // so the Names tab shows how many usernames are waiting
+                if (first) { n.adminAct('names'); n.adminAct('sup', { k: 'list' }); }   // so the Names and Supporters tabs show how many are waiting
                 if (m.note) { adminStore.setState({ note: m.note }); toast(m.note, 2200); }
                 return;
             }

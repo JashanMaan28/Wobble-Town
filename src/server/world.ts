@@ -16,10 +16,15 @@
 import { DurableObject } from 'cloudflare:workers';
 import { cleanName, cleanText, nameIsBad } from '../shared/filter';
 import { decodeMoveUp, encodeMoveDown } from '../shared/frames';
-import { GAMES, GAME_IDS, MAX_AVATAR_JSON, MAX_CHAT, MAX_MSG_BYTES, MAX_NAME, MAX_PARTY, MAX_PLAYERS, MAX_RATE, MAX_ROOMS_PER_GAME, MAX_ROOM_PEERS, TOWN_FLUSH_MS, isGameId, type GameId } from '../shared/games';
+import { GAMES, GAME_IDS, MAX_AVATAR_JSON, MAX_CHAT, MAX_MSG_BYTES, MAX_NAME, MAX_PARTY, MAX_PLAYERS, MAX_RATE, MAX_ROOMS_PER_GAME, MAX_ROOM_PEERS, TOWN_FLUSH_MS, isGameId, isLive, type GameId } from '../shared/games';
 import { PROTO, type AdminState, type AdminStats, type Avatar, type DeviceTier, type Json, type PartyView, type PlayerId, type PublicPlayer, type RoomSummary, type RoomView, type S2C, type Zone } from '../shared/protocol';
 import { acctFromToken, adminAccount, adminAccountStats, adminResetPassword, ensureSchema, userBad } from './accounts';
-import { adminUsers } from './admins';
+import { BUILT_IN_ADMINS, adminUsers } from './admins';
+import { deleteTownEvent, payWobux, saveTownEvent, townEventsOf } from './townEvents';
+import { COIN_FALL_MS, COIN_LIE_MS, COIN_SERVER_REACH, PAY_ALL_MAX, RAIN_MAX_SECS, RAIN_MAX_TOTAL, RAIN_MIN_SECS, RAIN_MIN_TOTAL, rainCoins, type RainCoin, type RainView, type TownEvent } from '../shared/townEvents';
+import { JOB_SHIFTS_DAY, JOB_SLACK, JOB_STEP_MS, JOB_TOP_SPEED, isJobId, pickStops, type JobId, type JobSpot } from '../shared/jobs';
+import { payShift, shiftsLeft } from './jobs';
+import { decodeMove } from '../shared/townMove';
 import { nameDecide, nameDevice, nameRequeue, nameScan, namesWaiting, renameAccount, setLock } from './names';
 import { NAME_MSG } from '../shared/rules';
 import { adminBoard, approve, giveWobux, postAd, removeAd, removeSuggestion } from './community';
@@ -39,8 +44,8 @@ import { isPlinkoBin, ROWS as PLINKO_ROWS } from '../shared/casino/plinko';
 import { isSlotRig, SYM_NAMES } from '../shared/casino/slots';
 import { isMachineGame, MAX_RIG_N, setRig, type MachineGame } from './casino';
 import { CORS, ipOf, isObj, jsonLen, randHex, str } from './util';
-import { adminSupport, fundOf, recordSupport, setFund, setSupPrefs, shownName, supMeOf, supRowOf, supTagOf, supportBad, undoSupport, MAX_GIFT_CENTS, MAX_MONTHS, type SupportIn, type SupportOut } from './support';
-import { FW_GAP_MS, JOIN_MSG_GAP_MS, JOIN_MSG_LEVEL, fmtCents, levelOf, milestoneOf, sameTag, type FundView, type SupTag } from '../shared/support';
+import { addSlot, adminSupport, gameLocksOf, setGameLock, closeTicket, dropSlot, fundOf, recordSupport, setFund, setSupPrefs, shownName, supMeOf, supRowOf, supTagOf, supportBad, ticketById, undoSupport, MAX_GIFT_CENTS, MAX_MONTHS, type SupportIn, type SupportOut } from './support';
+import { FW_GAP_MS, JOIN_MSG_GAP_MS, JOIN_MSG_LEVEL, LEVEL_NAMES, fmtCents, levelOf, lockedText, milestoneOf, needFor, sameTag, type FundView, type GameLocks, type SupLevel, type SupTag } from '../shared/support';
 
 const ADMIN_TRIES = 5, ADMIN_LOCK = 10 * 60 * 1000;   // wrong admin passwords per address before a 10 minute lock
 const CHAT_GAP = 400;
@@ -142,6 +147,14 @@ export class World extends DurableObject<Env> {
     private onlineN = 0;
     /** the New Server Fund, read from D1 once and kept in step with every gift (support.ts) */
     private fund: FundView | null = null;
+    /** the games locked to a rank (read from D1 the first time someone joins) */
+    private locks: GameLocks | null = null;
+    /** the admins' town events still to come or on (townEvents.ts): read once, then kept here */
+    private tevs: TownEvent[] | null = null;
+    /** a Wobux rain (shared/townEvents.ts): the coin values still to drop and when the next one goes, the coins lying
+     *  about, and its timer. Only in memory: if the World restarts, the rain just ends (it never pays more than its total). */
+    private rain: { v: RainView; start: number; todo: number[]; gap: number; next: number; coins: Map<number, RainCoin>; timer: ReturnType<typeof setInterval> } | null = null;
+    private coinSeq = 0;
     /** when each account last had its join message said (so reconnecting doesn't say it again) */
     private joinSaid = new Map<string, number>();
     /** the casino's tables, dealt here (tables.ts), and the timer that runs their clocks while any is open */
@@ -338,7 +351,7 @@ export class World extends DurableObject<Env> {
         const was = p.hello;
         p.gone = true; p.hello = false;
         this.saveAtt(p);
-        this.players.delete(p.id); this.bySock.delete(p.ws); this.pending.delete(p.id);
+        this.players.delete(p.id); this.bySock.delete(p.ws); this.pending.delete(p.id); if (this.shifts.delete(p.id)) this.broadcast({ t: 'jtool', id: p.id, j: null }, p);
         if (was) {
             this.onlineN = this.helloed().length;
             this.settle(p, Date.now());
@@ -406,9 +419,11 @@ export class World extends DurableObject<Env> {
             return;
         }
         // their supporter rank, and the fund (read once, then kept here)
-        const [supRow, fund] = await Promise.all([
+        const [supRow, fund, locks, tevs] = await Promise.all([
             acct ? supRowOf(this.env.DB, acct.lu).catch((e: unknown) => { console.warn('supporter read failed', e); return null; }) : Promise.resolve(null),
             this.fundNow(),
+            this.locksNow(),
+            this.tevsNow(),
         ]);
         if (p.gone) return;
         p.sup = supTagOf(supRow, Date.now()); p.sj = supRow ? !!supRow.joinmsg : true;
@@ -451,12 +466,21 @@ export class World extends DurableObject<Env> {
         if (!p.guest && !p.pend && nameIsBad(p.user)) { p.user = p.name = p.lockn || guestName(); this.saveAtt(p); }   // never show a bad username
         if (p.pend) this.send(p, { t: 'sys', text: NAME_MSG.waiting });
         if (fund) this.send(p, { t: 'fund', f: fund });
+        this.send(p, { t: 'glock', l: locks });
+        this.send(p, { t: 'tevs', l: tevs });
+        // who's on a shift, holding their job's tool
+        for (const [id, S] of this.shifts) if (id !== p.id) this.send(p, { t: 'jtool', id, j: S.j });
+        if (this.rain) {
+            if (this.rain.todo.length) this.send(p, { t: 'rain', r: this.rain.v });
+            if (this.rain.coins.size) this.send(p, { t: 'coin', c: [...this.rain.coins.values()] });
+        }
         if (!p.guest) this.send(p, { t: 'sup', me: supMeOf(supRow) });
         this.broadcast({ t: 'join', p: this.pub(p) }, p);
         this.joinMessage(p);
         // an admin account (ADMIN_USERS) is admin as soon as it logs in: no password to type
         // (even with its username still waiting for review: it was named by whoever runs the server, and can approve it)
-        if (acct && adminUsers(this.env).has(acct.lu)) {
+        // the server's owners (BUILT_IN_ADMINS) too, but only once their username is approved
+        if (acct && (adminUsers(this.env).has(acct.lu) || (BUILT_IN_ADMINS.has(acct.lu) && !p.pend))) {
             p.admin = true; this.saveAtt(p);
             console.log(`ADMIN_USERS: ${acct.u} logged in as admin${p.pend ? ' (username still waiting for review)' : ''}`);
             this.send(p, { t: 'admin', ok: true, auto: true, state: this.adminState(p) });
@@ -487,7 +511,125 @@ export class World extends DurableObject<Env> {
         return this.fund;
     }
 
-    /** a Lantern or better arrived: the town hears (once in a while per account, so reconnecting doesn't repeat it) */
+    /** the games locked to a rank, read from D1 the first time they're needed (none if that fails) */
+    private async tevsNow(): Promise<TownEvent[]> {
+        if (this.tevs) return this.tevs.filter((e) => e.end > Date.now());
+        try { await ensureSchema(this.env.DB); this.tevs = await townEventsOf(this.env.DB); } catch (e) { console.warn('town events read failed', e); }
+        return this.tevs ?? [];
+    }
+
+    /** where a player in town last said they were (their newest move), or null */
+    // ---------- jobs around town (shared/jobs.ts, paid by jobs.ts) ----------
+    /** each player's shift: the stops, the one they're on, and when the last one counted */
+    private shifts = new Map<string, { j: JobId; stops: JobSpot[]; i: number; t: number }>();
+
+    /** start a shift, count a stop (the World checks you're standing there), or quit */
+    private async job(p: Player, m: Msg): Promise<void> {
+        const now = Date.now();
+        if (m.k === 'quit') { if (this.shifts.delete(p.id)) this.broadcast({ t: 'jtool', id: p.id, j: null }); this.sendTo(p.id, { t: 'job', s: null }); return; }
+        if (p.guest || !p.acct) { this.sendTo(p.id, { t: 'job', s: null, e: 'Make a free account to work jobs and earn Gold Chips' }); return; }
+        if (m.k === 'start') {
+            if (!isJobId(m.j)) return;
+            const left = await shiftsLeft(this.env.DB, p.acct, now);
+            if (p.gone) return;
+            if (!left) { this.sendTo(p.id, { t: 'job', s: null, left: 0, e: `That's all ${JOB_SHIFTS_DAY} shifts for today. Come back tomorrow!` }); return; }
+            const stops = pickStops(m.j, Math.random);
+            this.shifts.set(p.id, { j: m.j, stops, i: 0, t: now });
+            this.sendTo(p.id, { t: 'job', s: { j: m.j, stops, i: 0 }, left });
+            // everyone sees the job's tool in my hands (a broom, a watering can, a parcel) until the shift ends
+            this.broadcast({ t: 'jtool', id: p.id, j: m.j });
+            return;
+        }
+        // a stop: the one I'm on, with me standing there, not sooner than I could have got there
+        const S = this.shifts.get(p.id);
+        if (!S || m.k !== 'hit' || m.i !== S.i) return;
+        const stop = S.stops[S.i]!, at = this.posOf(p), prev = S.i ? S.stops[S.i - 1]! : null;
+        if (!at || Math.hypot(at.x - stop.x, at.z - stop.z) > stop.r + JOB_SLACK) { this.sendTo(p.id, { t: 'job', s: { j: S.j, stops: S.stops, i: S.i } }); return; }
+        const soonest = Math.max(JOB_STEP_MS, prev ? (Math.hypot(stop.x - prev.x, stop.z - prev.z) / JOB_TOP_SPEED) * 1000 : 0);
+        if (now - S.t < soonest) return;
+        S.i++; S.t = now;
+        this.broadcast({ t: 'jact', id: p.id, j: S.j });   // sweep, water or hand over the parcel, where everyone sees
+        if (S.i < S.stops.length) { this.sendTo(p.id, { t: 'job', s: { j: S.j, stops: S.stops, i: S.i } }); return; }
+        // done: pay it (once: the shift is gone before the pay is asked for)
+        this.shifts.delete(p.id);
+        this.broadcast({ t: 'jtool', id: p.id, j: null });
+        const r = await payShift(this.env.DB, p.acct, S.j, now);
+        if ('e' in r) { this.sendTo(p.id, { t: 'job', s: null, left: 0, e: r.e }); return; }
+        this.sendTo(p.id, { t: 'jobpay', j: S.j, chips: r.chips, xp: r.xp, left: r.left });
+    }
+
+    private posOf(p: Player): { x: number; y: number; z: number } | null {
+        if (!p.mv || p.zone !== 'town') return null;
+        const s = decodeMove(p.mv)?.samples;
+        const last = s?.[s.length - 1];
+        return last && [last.x, last.y, last.z].every(Number.isFinite) ? { x: last.x, y: last.y, z: last.z } : null;
+    }
+
+    /** a Wobux rain starts: `total` Wobux in coins, dropped evenly over `secs` around the players in town */
+    private startRain(total: number, secs: number, now: number): void {
+        this.stopRain();
+        const todo = rainCoins(total, secs), end = now + secs * 1000;
+        const v: RainView = { id: randHex(4), end, total };
+        this.rain = { v, start: now, todo, gap: (secs * 1000) / todo.length, next: now, coins: new Map(), timer: setInterval(() => this.rainTick(), 250) };
+        this.broadcast({ t: 'rain', r: v });
+        this.rainTick();
+    }
+
+    /** the rain's clock: drop the coins that are due, take away the ones that have lain too long, and end it when
+     *  everything has dropped and nothing is left lying about */
+    private rainTick(): void {
+        const R = this.rain; if (!R) return;
+        const now = Date.now(), drop: RainCoin[] = [];
+        if (R.todo.length) {
+            const spots = this.helloed().map((q) => this.posOf(q)).filter((x): x is { x: number; y: number; z: number } => !!x);
+            while (R.todo.length && now >= R.next && drop.length < 40) {
+                const at = spots.length ? spots[Math.floor(Math.random() * spots.length)]! : { x: 28, y: 0.5, z: 130 };   // nobody in town: the plaza
+                const a = Math.random() * Math.PI * 2, r = 3 + Math.random() * 14;
+                const c: RainCoin = { id: ++this.coinSeq, x: Math.round((at.x + Math.cos(a) * r) * 10) / 10, y: Math.round(at.y * 10) / 10, z: Math.round((at.z + Math.sin(a) * r) * 10) / 10, v: R.todo.shift()!, at: now };
+                R.coins.set(c.id, c); drop.push(c);
+                R.next += R.gap;
+            }
+            if (drop.length) this.broadcast({ t: 'coin', c: drop });
+            if (!R.todo.length) this.broadcast({ t: 'rain', r: null });   // the last coin is down: the banner goes, the coins stay a while
+        }
+        for (const c of R.coins.values()) {
+            if (now - c.at > COIN_FALL_MS + COIN_LIE_MS) { R.coins.delete(c.id); this.broadcast({ t: 'coinx', id: c.id, by: '' }); }
+        }
+        if (!R.todo.length && !R.coins.size) { clearInterval(R.timer); this.rain = null; }
+    }
+
+    /** stop a rain now: no more coins, and the ones lying about go (what nobody picked up is never paid) */
+    private stopRain(): void {
+        const R = this.rain; if (!R) return;
+        clearInterval(R.timer); this.rain = null;
+        if (R.todo.length) this.broadcast({ t: 'rain', r: null });
+        for (const id of R.coins.keys()) this.broadcast({ t: 'coinx', id, by: '' });
+    }
+
+    /** someone walked into a rain coin: theirs if it's still there, they're near it and they have an account */
+    private async coinPick(p: Player, idIn: unknown, now: number): Promise<void> {
+        const R = this.rain, id = Math.trunc(Number(idIn));
+        const c = R?.coins.get(id);
+        if (!R || !c || p.zone !== 'town') return;   // gone already: someone was quicker
+        if (p.guest || !p.acct) { this.send(p, { t: 'rerr', e: 'Make an account to keep Wobux' }); return; }
+        if (now - c.at < 300) return;
+        const at = this.posOf(p);
+        if (!at || Math.hypot(at.x - c.x, at.z - c.z) > COIN_SERVER_REACH) return;
+        R.coins.delete(id);   // taken now, before D1 answers, so it can never be paid twice
+        this.broadcast({ t: 'coinx', id, by: p.id });
+        const lu = p.acct.toLowerCase();
+        const w = (await payWobux(this.env.DB, [{ lu, n: c.v }]).catch((e: unknown) => { console.warn('rain coin pay failed', e); return new Map<string, number>(); })).get(lu);
+        if (w === undefined) return;
+        for (const q of this.helloed()) if (!q.guest && q.acct.toLowerCase() === lu) this.send(q, { t: 'wbx', n: c.v, w, why: 'coin' });
+    }
+
+    private async locksNow(): Promise<GameLocks> {
+        if (this.locks) return this.locks;
+        try { await ensureSchema(this.env.DB); this.locks = await gameLocksOf(this.env.DB); } catch (e) { console.warn('locks read failed', e); }
+        return this.locks ?? {};
+    }
+
+    /** a VIP+ or better arrived: the town hears (once in a while per account, so reconnecting doesn't repeat it) */
     private joinMessage(p: Player): void {
         if (p.guest || p.pend || p.hid || !p.sup || !p.sj || levelOf(p.sup) < JOIN_MSG_LEVEL) return;
         const lu = p.acct.toLowerCase(), now = Date.now();
@@ -551,6 +693,14 @@ export class World extends DurableObject<Env> {
         const acctLu = async (u: string): Promise<string | null> => { if (!u) return ''; const a = await adminAccount(db, u); return a ? a.u.toLowerCase() : null; };
         switch (m.k) {
             case 'list': return '';
+            case 'lock': {   // lock a game to a rank (lv 0 opens it)
+                const g = m.g;
+                if (!isGameId(g) || !isLive(g)) return 'Pick a game';
+                const lv = Math.max(0, Math.min(4, Math.trunc(Number(m.lv)) || 0));
+                this.locks = await setGameLock(db, g, lv);
+                this.broadcast({ t: 'glock', l: this.locks ?? {} });
+                return lv ? `${GAMES[g].name} is now for ${LEVEL_NAMES[lv as SupLevel]}${lv < 4 ? ' and up' : ''}` : `${GAMES[g].name} is open to everyone`;
+            }
             case 'goal': {
                 const goal = m.goal === undefined ? null : Math.round(Number(m.goal));
                 if (goal !== null && (!Number.isFinite(goal) || goal < 100 || goal > 10_000_000)) return 'A goal from $1';
@@ -573,6 +723,32 @@ export class World extends DurableObject<Env> {
                 }
                 return 'Taken back';
             }
+            case 'tdone': {   // a ticket's cash is in hand: it counts like any other gift (once only: its ref is ticket:<id>)
+                const t = await ticketById(db, Math.trunc(Number(m.id)));
+                if (!t) return 'That ticket is gone';
+                if (t.status !== 'open') return t.status === 'done' ? 'That ticket is paid already' : 'That ticket was cancelled';
+                const s: SupportIn = {
+                    lu: t.forLu || t.lu, fromLu: t.forLu ? t.lu : '', cents: t.cents, kind: t.tier === 'star' ? 'month' : 'once',
+                    months: t.tier === 'star' ? t.months : 0, anon: t.anon, src: 'cash', ref: `ticket:${t.id}`, note: `Ticket #${t.id}`, now,
+                };
+                const why = supportBad(s); if (why) return why;
+                const out = await recordSupport(db, s);
+                if (!out.id) { await closeTicket(db, t.id, 'done', '', 0, now); return 'That ticket was counted already'; }
+                await closeTicket(db, t.id, 'done', '', out.id, now);
+                await this.supported(s, out);
+                const amt = fmtCents(t.cents);
+                this.sendAcct(t.lu, { t: 'sup', tk: t.forLu ? `Ticket #${t.id} is paid: ${t.for} has their rank now. Thank you!` : `Ticket #${t.id} is paid. Thank you!` });
+                return `Ticket #${t.id} paid: ${amt} from @${t.u}${t.forLu ? ` for @${t.for}` : ''}`;
+            }
+            case 'tno': {   // a ticket that won't be paid (they changed their mind, never came...)
+                const id = Math.trunc(Number(m.id)), why = str(m.why, 200) || 'Cancelled by an admin';
+                const t = await ticketById(db, id);
+                if (!t || !(await closeTicket(db, id, 'cancelled', why, 0, now))) return 'That ticket isn\'t waiting';
+                this.sendAcct(t.lu, { t: 'sup', tk: `Ticket #${id} was cancelled: ${why}` });
+                return `Ticket #${id} cancelled`;
+            }
+            case 'slotadd': return (await addSlot(db, { day: m.day, from: m.from, to: m.to, place: m.place, note: m.note, end: m.end }, now)) || 'Time added';
+            case 'slotdel': { await dropSlot(db, Math.trunc(Number(m.id))); return 'Time taken away'; }
             case 'add': {
                 const u = str(m.u, 16), from = str(m.from, 16);
                 const [lu, fromLu] = await Promise.all([acctLu(u), acctLu(from)]);
@@ -590,7 +766,7 @@ export class World extends DurableObject<Env> {
                 await this.supported(s, out);
                 const amt = fmtCents(s.cents);
                 if (!lu) return `Recorded ${amt} for the fund`;
-                return `Recorded ${amt}${kind === 'month' ? ` (${s.months} month${s.months === 1 ? '' : 's'} of Festival Star)` : ''} for @${u}${fromLu ? `, gifted by @${from}${s.anon ? ' (shown as a kind stranger)' : ''}` : ''}`;
+                return `Recorded ${amt}${kind === 'month' ? ` (${s.months} month${s.months === 1 ? '' : 's'} of MVP+)` : ''} for @${u}${fromLu ? `, gifted by @${from}${s.anon ? ' (shown as a kind stranger)' : ''}` : ''}`;
             }
         }
         return '';
@@ -602,7 +778,7 @@ export class World extends DurableObject<Env> {
     }
 
     /**
-     * A gift was recorded (by an admin now; by Ko-fi's webhook later): ranks change on everyone's screen, the person it's
+     * A gift was recorded (a ticket marked paid, or cash an admin recorded by hand): ranks change on everyone's screen, the person it's
      * for gets a thank-you, the town hears, and the fund moves (with fireworks for everyone at each milestone).
      */
     private async supported(s: SupportIn, out: SupportOut): Promise<void> {
@@ -675,6 +851,7 @@ export class World extends DurableObject<Env> {
             case 'av': void this.setAvatar(p, m.av); return;
             case 'rng': void this.rng.msg(this.rngWho(p), m, now); return;
             case 'sup': void this.supMsg(p, m, now); return;
+            case 'coin': void this.coinPick(p, m.id, now); return;
             case 'zone': {
                 const z = m.z;
                 if (z !== 'town' && !isGameId(z)) return;
@@ -710,6 +887,7 @@ export class World extends DurableObject<Env> {
             }
             // rooms
             case 'rjoin': return this.roomJoin(p, m);
+            case 'job': return void this.job(p, m).catch((e) => console.warn('job', e));
             case 'rwatch': return this.roomWatch(p, m);
             case 'rleave': return this.leaveRoom(p.id);
             case 'rready': {
@@ -1012,6 +1190,9 @@ export class World extends DurableObject<Env> {
     private roomJoin(p: Player, m: Msg): void {
         const g = m.g; if (!isGameId(g)) return;
         if (GAMES[g].shelved) { this.send(p, { t: 'rerr', e: 'That game is not available right now' }); return; }
+        // a game locked to a rank: only that rank and up (admins too, to check on it)
+        const need = needFor(this.locks, g);
+        if (need && levelOf(p.sup) < need && !p.admin) { this.send(p, { t: 'rerr', e: `${lockedText(g, need)}. See Supporters in the menu` }); return; }
         const info = GAMES[g];
         const want = typeof m.room === 'string' ? str(m.room, 12) : '';
         const cur = this.roomIdx.get(p.id) ?? null;
@@ -1446,7 +1627,47 @@ export class World extends DurableObject<Env> {
                 reply(note);
                 return;
             }
-            case 'sup': {   // supporters (support.ts): the list ('list'), record a gift ('add'), take one back ('undo'), the fund's goal ('goal')
+            case 'tev': {   // town events (townEvents.ts): 'list', 'save' (a new one, or id to change one), 'del'
+                const db = this.env.DB;
+                await ensureSchema(db);
+                const r = m.k === 'save' ? await saveTownEvent(db, m as Record<string, unknown>, now)
+                    : m.k === 'del' ? await deleteTownEvent(db, Number(m.id), now)
+                        : { note: '', list: await townEventsOf(db, now) };
+                if (m.k === 'save' || m.k === 'del') { this.tevs = r.list; this.broadcast({ t: 'tevs', l: r.list }); }
+                this.send(me, { t: 'admin', ok: true, note: r.note, tev: r.list, rain: this.rain?.todo.length ? this.rain.v : null, state: this.adminState(me) });
+                return;
+            }
+            case 'payall': {   // Wobux to everyone online with an account (once per account, however many tabs it has open)
+                const n = Math.floor(Number(m.n));
+                if (!(n >= 1 && n <= PAY_ALL_MAX)) { reply(`Pay 1 to ${PAY_ALL_MAX.toLocaleString('en-US')} Wobux each`); return; }
+                const byLu = new Map<string, Player[]>();
+                for (const q of this.helloed()) {
+                    if (q.guest || !q.acct) continue;
+                    const lu = q.acct.toLowerCase(), list = byLu.get(lu);
+                    if (list) list.push(q); else byLu.set(lu, [q]);
+                }
+                if (!byLu.size) { reply('Nobody with an account is online'); return; }
+                await ensureSchema(this.env.DB);
+                const got = await payWobux(this.env.DB, [...byLu.keys()].map((lu) => ({ lu, n })));
+                for (const [lu, list] of byLu) { const w = got.get(lu); if (w !== undefined) for (const q of list) this.send(q, { t: 'wbx', n, w, why: 'pay' }); }
+                this.capture(me, 'admin_paid_everyone', { wobux: n, players: got.size });
+                reply(`Paid ${n.toLocaleString('en-US')} Wobux to ${got.size} ${got.size === 1 ? 'player' : 'players'}`);
+                return;
+            }
+            case 'rain': {   // a Wobux rain (stop: true ends one)
+                const rainNote = (): void => { this.send(me, { t: 'admin', ok: true, note: '', rain: this.rain?.todo.length ? this.rain.v : null, state: this.adminState(me) }); };
+                if (m.stop === true) { const on = !!this.rain; this.stopRain(); reply(on ? 'The rain stopped' : 'There\'s no rain going on'); rainNote(); return; }
+                if (this.rain?.todo.length) { reply('A rain is already falling · stop it first'); return; }
+                const total = Math.floor(Number(m.total)), secs = Math.floor(Number(m.secs));
+                if (!(total >= RAIN_MIN_TOTAL && total <= RAIN_MAX_TOTAL)) { reply(`Drop ${RAIN_MIN_TOTAL} to ${RAIN_MAX_TOTAL.toLocaleString('en-US')} Wobux`); return; }
+                if (!(secs >= RAIN_MIN_SECS && secs <= RAIN_MAX_SECS)) { reply(`Make it last ${RAIN_MIN_SECS} seconds to ${RAIN_MAX_SECS / 60} minutes`); return; }
+                this.startRain(total, secs, now);
+                this.capture(me, 'admin_wobux_rain', { wobux: total, secs });
+                reply(`Wobux rain! ${total.toLocaleString('en-US')} Wobux over ${secs >= 60 ? `${Math.round(secs / 6) / 10} minutes` : `${secs} seconds`}`);
+                rainNote();
+                return;
+            }
+            case 'sup': {   // supporters (support.ts): the list ('list'), tickets ('tdone' paid, 'tno' cancel), my free times ('slotadd', 'slotdel'), cash by hand ('add'), take one back ('undo'), the fund's goal ('goal')
                 const note = await this.adminSup(m, now).catch((e: unknown) => { console.warn('admin sup', e); return e instanceof Error && e.message ? e.message : 'That didn\'t work · try again'; });
                 this.send(me, { t: 'admin', ok: true, note, sup: await adminSupport(this.env.DB), state: this.adminState(me) });
                 return;

@@ -27,7 +27,7 @@ export function CreditsPill() {
         return () => clearTimeout(t);
     }, [flash]);
     return (
-        <div className="wt-wobux wt-pill" aria-label={`${fmtC(cents)} casino credits`} title="Casino credits: swap Wobux for them at the cashier">
+        <div className="wt-wobux wt-pill" aria-label={`${fmtC(cents)} Gold Chips`} title="Gold Chips: the casino's money. Earn them working jobs around town">
             <span className="wt-wobux__coin" aria-hidden="true"><Icon name="coins" tone="flat" /></span>
             <b>{fmtC(cents, { short: true })}</b>
             {shown && <span key={shown.n} className={cx('wt-wobux__d', shown.d > 0 ? 'is-pos' : 'is-neg')}>{fmtC(shown.d, { sign: true, short: true })}</span>}
