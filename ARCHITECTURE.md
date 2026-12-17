@@ -100,7 +100,8 @@ has a banner beside the Community Center's steps (`src/client/town/fundBanner.ts
 (`src/client/town/fundHolo.ts`).
 
 Supporter games: `support_lock` holds a rank level (1 VIP to 4 MVP+) for each locked game, seeded from
-`DEFAULT_LOCKS` (Wobble Wilds VIP, Wobble Defense VIP+). The world sends them on hello and whenever an admin changes
+`DEFAULT_LOCKS` (nothing now; Wobble Wilds and Wobble Defense started out locked and a one-time `openlocks` step in
+`SUPPORT_SCHEMA` opened them, leaving admins free to lock them again). The world sends them on hello and whenever an admin changes
 one (`glock`; `sup` with `k: lock`), and `roomJoin` turns away anyone below the game's rank (admins aside) with a
 `rerr` that says what it needs. Solo games run in the browser, so `GameRunner.playSolo` checks the same locks; the
 game list shows a rank badge and the lobby a lock screen pointing at the Supporters screen.
@@ -123,10 +124,12 @@ challenge, +10 for each day of streak (up to 100), +50 for all three, +150 every
 `challengesFor(day, skip)` only picks live games (`CHALLENGE_GAMES`), asks for wins only in games that have them
 (`hasWins`), and skips games locked to a supporter rank; the server rebuilds a day's set when it reads it.
 
-### Weekly showdown
+### The showdown
 
-Each week (Monday 00:00 UTC) three games are picked and kept in `lb_weeks` (`src/shared/weekly.ts`,
-`src/server/weekly.ts`). The `stat` request adds to `lb_week_score` as it goes. The first read after the week ends
+Each leaderboard season (`LB_SEASON_DAYS`, 3 days from 00:00 UTC, numbered by `lbSeasonOf`) three games are picked
+and kept in `lb_weeks` (`src/shared/weekly.ts`, `src/server/weekly.ts`; the table names are from when it ran weekly).
+Season numbers count days, so they come after every old week number: the week running at the switch settled on the
+next read. The `stat` request adds to `lb_week_score` as it goes. The first read after the season ends
 settles it in one batch, guarded by a tag in `lb_prize` so it pays once: 500/300/200/100/50 Wobux to each board's top
 five and 5 to everyone else who played. `/api/lbweek` reads the boards and `/api/lbprizes` tells a winner what they
 won (at login, at rollover and when the boards open). `LB_KEYS` only lists live games.
@@ -147,7 +150,9 @@ level already reached. Supporters' daily login reward is doubled (`SUPPORTER_DAI
 Board's spot. The World runs a shift (`World.job`): `start` picks the stops, `hit` counts the next one only when the
 player's last move puts them within the stop's radius and enough time has passed to walk there
 (`JOB_TOP_SPEED`). The last stop pays through `payShift` (`src/server/jobs.ts`): the day's count in `job_day` (12 paid
-shifts), then chips with `addChips` and pass XP. Shifts live in World memory and end when the player leaves.
+shifts), then chips with `addChips` and pass XP, all keyed by the lowercase username (`p.acct` is the name as typed;
+the first release paid under that, and the one-time `jobcase` step in `JOB_SCHEMA` moved it onto the accounts).
+Shifts live in World memory and end when the player leaves.
 `client/state/jobs.ts` sends `hit` when the player stands at the stop; `client/town/jobs.ts` draws the board and the beam.
 The World also tells everyone what a worker is holding (`jtool`: picked up at the start, `null` when the shift ends or
 they leave; sent to anyone who joins) and when they use it (`jact`, each stop). `engine/avatar/tool.ts` poses the
@@ -262,8 +267,9 @@ of credits. It costs every spin one more D1 read.
 Town events (`src/shared/townEvents.ts`, kept in `town_event`; not the code-defined game events in
 `src/shared/events.ts`) go through the World as admin action `tev` (`list`, `save`, `del`) and reach everyone as `tevs`;
 the hologram (`town/fundHolo.ts`) shows the fund and then each event every 9 s, with no cycling when there are none.
-`payall` pays each online account once. `rain` splits a total into coins (at most 2 a second) that drop near players
-in town; `coin` picks one up within 7 m of the player's last decoded move, and the coin is removed before the wallet
+`payall` pays each online account once. `rain` splits a total into coins (at most 2 a second) that drop all over town
+(`townSpot` in `src/shared/jobs.ts`: open ground on the plaza paths, the ring road's sidewalk and by the landmarks) and,
+`RAIN_NEAR_SHARE` of them, near players in town; `coin` picks one up within 7 m of the player's last decoded move, and the coin is removed before the wallet
 write, so none pays twice. The rain lives in World memory only: a restart ends it.
 
 ### Why it's shaped this way (free-plan budget)

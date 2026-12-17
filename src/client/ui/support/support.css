@@ -292,6 +292,9 @@
 .admsup__fund { display: grid; gap: 6px; margin-bottom: 14px; }
 .admsup__fund b { font: 400 34px/1 var(--wk-font-d); }
 .admsup__fund .sp-mini { height: 10px; }
+/* the goal card: the quick pick that's the goal now is lit */
+.admgoal .admsup__chips .is-on { background: linear-gradient(180deg, #ffe58a, #ffc94a); border-color: #e0a420; color: #5a3a00; }
+.admgoal .admb { margin-top: 10px; }
 .admsup__fund .sp-mini { background: rgba(21, 25, 53, 0.12); }
 
 /* ---------- donating in person: tickets ---------- */

@@ -1,6 +1,6 @@
 // The admin panel's Events tab: town events (title, a few lines about it, when it starts and ends) that the hologram
 // over the Community Center shows with a countdown, taking turns with the New Server Fund; and Wobux for everyone:
-// paying everyone online, and a Wobux rain (coins falling around the players for them to grab). The server checks it all
+// paying everyone online, and a Wobux rain (coins falling all over town for the players to grab). The server checks it all
 // (world.ts: 'tev', 'payall', 'rain').
 
 import { useEffect, useState, type FormEvent } from 'react';
@@ -10,6 +10,8 @@ import { Button, Panel, Spinner, Switch, Tag, cx } from '../kit';
 import { adminAct, adminStore, loadEvents } from './admin';
 import { useApp } from '../app';
 import { liveStore } from '../../state/townLive';
+import { supportStore } from '../../state/support';
+import { FundGoal } from './AdminSupport';
 import './events.css';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -127,7 +129,7 @@ function WobuxPanel() {
                 </div>
             ) : (
                 <form className="admsup__form" onSubmit={(e) => { e.preventDefault(); if (okRain) adminAct('rain', { total: tot, secs }); }}>
-                    <p className="wk-muted">Wobux coins fall around everyone in town over the time you pick, and whoever runs into one first keeps it. Coins nobody grabs fade, so it never pays more than the total.</p>
+                    <p className="wk-muted">Wobux coins fall all over town over the time you pick (some right by each player), and whoever runs into one first keeps it. Coins nobody grabs fade, so it never pays more than the total.</p>
                     <div className="admsup__row">
                         <label className="wt-field"><span className="wt-field__label">Total Wobux</span>
                             <input id="admRainTotal" className={cx('wk-input', !(tot >= RAIN_MIN_TOTAL && tot <= RAIN_MAX_TOTAL) && total && 'is-bad')} type="number" min={RAIN_MIN_TOTAL} max={RAIN_MAX_TOTAL} value={total} onChange={(e) => setTotal(e.currentTarget.value)} /></label>
@@ -143,11 +145,15 @@ function WobuxPanel() {
 
 export function AdminEvents() {
     const list = useStore(adminStore, (s) => s.tev);
+    // the hologram takes turns between the events and the New Server Fund: its goal is set here too
+    const pub = useStore(supportStore, (s) => s.fund), adm = useStore(adminStore, (s) => s.sup?.fund ?? null);
+    const fund = adm ?? pub;
     useEffect(() => { loadEvents(); }, []);
     if (!list) return <div className="admnone"><Spinner /></div>;
     return (
         <div className="admcc admev">
             <EventsPanel list={list} />
+            {fund && <FundGoal fund={fund} />}
             <WobuxPanel />
         </div>
     );

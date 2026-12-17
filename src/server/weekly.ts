@@ -12,7 +12,7 @@
 
 import { GAME_IDS, type GameId } from '../shared/games';
 import {
-    WEEK_ALSO, WEEK_PRIZES, WEEK_TOP, featuredFor, weekEnd, weekOf, weeklyStat,
+    WEEK_ALSO, WEEK_PRIZES, WEEK_TOP, featuredFor, lbSeasonEnd, lbSeasonOf, weeklyStat,
     type WeekBoard, type WeekPrize, type WeekView, type WeekWinners,
 } from '../shared/weekly';
 import { NAME_SHOWN } from './names';
@@ -53,7 +53,7 @@ export async function weekGames(db: D1Database, wk: number): Promise<GameId[]> {
 
 /** adds what a stats report had accepted to this week's featured boards */
 export async function recordWeekly(db: D1Database, lu: string, accepted: Record<string, number>, now = Date.now()): Promise<void> {
-    const wk = weekOf(now);
+    const wk = lbSeasonOf(now);
     const q: D1PreparedStatement[] = [];
     for (const g of await weekGames(db, wk)) {
         const st = weeklyStat(g); if (!st) continue;
@@ -69,7 +69,7 @@ const PRIZE_SQL = `CASE r.place ${WEEK_PRIZES.map((n, i) => `WHEN ${i + 1} THEN 
 
 /** pays every week that's over and not paid yet (at most a few at a time). Safe to call from anywhere, any time. */
 export async function settleWeeks(db: D1Database, now = Date.now()): Promise<void> {
-    const { results } = await db.prepare(`SELECT wk FROM lb_weeks WHERE wk < ? AND settled = '' ORDER BY wk LIMIT 4`).bind(weekOf(now)).all<{ wk: number }>();
+    const { results } = await db.prepare(`SELECT wk FROM lb_weeks WHERE wk < ? AND settled = '' ORDER BY wk LIMIT 4`).bind(lbSeasonOf(now)).all<{ wk: number }>();
     for (const { wk } of results) {
         const tag = randHex(8);
         const mine = `(SELECT settled FROM lb_weeks WHERE wk = ?1) = ?2`;
@@ -88,13 +88,13 @@ export async function settleWeeks(db: D1Database, now = Date.now()): Promise<voi
                 WHERE lu IN (SELECT lu FROM lb_prize WHERE wk = ?1) AND ${mine}`).bind(wk, tag),
         ]);
     }
-    if (results.length && Math.random() < 0.1) await db.prepare('DELETE FROM lb_week_score WHERE wk < ?').bind(weekOf(now) - 4).run();
+    if (results.length && Math.random() < 0.1) await db.prepare('DELETE FROM lb_week_score WHERE wk < ?').bind(lbSeasonOf(now) - 4).run();
 }
 
 /** this week's boards, my place on each, and last week's winners */
 export async function weekView(db: D1Database, lu: string | null, now = Date.now()): Promise<WeekView> {
     await settleWeeks(db, now);
-    const wk = weekOf(now), games = await weekGames(db, wk);
+    const wk = lbSeasonOf(now), games = await weekGames(db, wk);
     const q: D1PreparedStatement[] = [];
     for (const g of games) {
         q.push(db.prepare(`SELECT a.u AS u, s.v AS v FROM lb_week_score s JOIN accounts a ON a.lu = s.lu LEFT JOIN name_review n ON n.lu = s.lu
@@ -132,7 +132,7 @@ export async function weekView(db: D1Database, lu: string | null, now = Date.now
         }));
         last = { wk: lastWk, boards: lb };
     }
-    return { wk, ends: weekEnd(wk), boards, last };
+    return { wk, ends: lbSeasonEnd(wk), boards, last };
 }
 
 /** prizes I won and haven't heard about: read once (the next read won't have them) */

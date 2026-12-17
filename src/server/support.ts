@@ -53,6 +53,10 @@ export const SUPPORT_SCHEMA = [
     // games locked to a rank: g a GameId, lv the level it needs (0 = open, kept so a default stays turned off)
     `CREATE TABLE IF NOT EXISTS support_lock (g TEXT PRIMARY KEY, lv INTEGER NOT NULL)`,
     ...Object.entries(DEFAULT_LOCKS).map(([g, lv]) => `INSERT OR IGNORE INTO support_lock (g, lv) VALUES ('${g}', ${lv})`),
+    // once: Wobble Wilds and Wobble Defense started out locked (VIP and VIP+) and are open to everyone now. Only once,
+    // so an admin can still lock them again in the panel afterwards. (once_done is the casino's, made before this.)
+    `UPDATE support_lock SET lv = 0 WHERE g IN ('wilds', 'defense') AND NOT EXISTS (SELECT 1 FROM once_done WHERE k = 'openlocks')`,
+    `INSERT OR IGNORE INTO once_done (k) VALUES ('openlocks')`,
     // Wobble Premium's daily present: the UTC day it was last opened, days in a row, how many in all, and the id of the
     // claim that opened it (random, so two opens at once give one item)
     `CREATE TABLE IF NOT EXISTS sup_gift (lu TEXT PRIMARY KEY, day INTEGER NOT NULL, streak INTEGER NOT NULL, total INTEGER NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID`,

@@ -1,12 +1,12 @@
-// The weekly showdown on the leaderboard screen: this week's three featured games, each with its own board that
-// started from zero on Monday, the Wobux the top five win, how long is left, how far I am from a prize, and who won
-// last week.
+// The showdown on the leaderboard screen (a season every 3 days): this season's three featured games, each with its
+// own board that started from zero, the Wobux the top five win, how long is left, how far I am from a prize, and who
+// won last season.
 
 import { useEffect, useState } from 'react';
 import { useStore } from 'zustand';
 import { accountStore } from '../../state/account';
 import { GAMES } from '../../../shared/games';
-import { WEEK_ALSO, WEEK_PRIZES, ordinal, untilText, type WeekBoard } from '../../../shared/weekly';
+import { LB_SEASON_DAYS, WEEK_ALSO, WEEK_PRIZES, ordinal, untilText, type WeekBoard } from '../../../shared/weekly';
 import { useApp } from '../app';
 import { ui } from '../store';
 import { Button, Icon, Note, Spinner, cx } from '../kit';
@@ -49,7 +49,7 @@ function Board({ b, i, me, signedIn }: { b: WeekBoard; i: number; me: string; si
         <section className="wkb-card" style={{ animationDelay: `${i * 90}ms` }}>
             <header className="wkb-card__head">
                 <span className="wkb-card__icon"><Icon raw={gameIcon(b.g)} /></span>
-                <div><b>{GAMES[b.g].name}</b><small>Most {b.unit.toLowerCase()} this week · {b.n} on the board</small></div>
+                <div><b>{GAMES[b.g].name}</b><small>Most {b.unit.toLowerCase()} this season · {b.n} on the board</small></div>
                 {canPlay && <Button size="sm" tone="leaf" icon="play" onClick={() => { ui.closeMenu(); openLobby(b.g); }}>Play</Button>}
             </header>
             <ol className="wkb-list">
@@ -83,9 +83,9 @@ export function WeekBoards() {
             <div className="wkb-hero">
                 <div className="wkb-hero__glow" aria-hidden="true" />
                 <div className="wkb-hero__text">
-                    <span className="wkb-kicker"><Icon name="shootingStar" /> Weekly showdown</span>
+                    <span className="wkb-kicker"><Icon name="shootingStar" /> {LB_SEASON_DAYS}-day showdown</span>
                     <h3>Top 5 win Wobux</h3>
-                    <p>Three games are featured each week, each with its own board that starts from zero. When the week ends the top five on each win big, and everyone else on a board gets <b>{WEEK_ALSO}</b>.</p>
+                    <p>Three games are featured each season, every {LB_SEASON_DAYS} days, each with its own board that starts from zero. When the season ends the top five on each win big, and everyone else on a board gets <b>{WEEK_ALSO}</b>.</p>
                 </div>
                 <div className="wkb-hero__side">
                     <div className="wkb-clock"><Icon name="timer" /><span>Ends in</span><b>{left}</b></div>
@@ -94,11 +94,11 @@ export function WeekBoards() {
                     </div>
                 </div>
             </div>
-            {v.boards.length === 0 ? <Note icon="info">No games are featured this week.</Note>
+            {v.boards.length === 0 ? <Note icon="info">No games are featured this season.</Note>
                 : <div className="wkb-grid">{v.boards.map((b, i) => <Board key={b.g} b={b} i={i} me={me} signedIn={!!acct} />)}</div>}
             {v.last && v.last.boards.some((b) => b.top.length) && (
                 <div className="wkb-last">
-                    <div className="wkb-last__h"><Icon name="trophy" tone="sun" /> Last week's winners</div>
+                    <div className="wkb-last__h"><Icon name="trophy" tone="sun" /> Last season's winners</div>
                     <div className="wkb-last__grid">
                         {v.last.boards.map((b) => (
                             <div key={b.g} className="wkb-last__card">

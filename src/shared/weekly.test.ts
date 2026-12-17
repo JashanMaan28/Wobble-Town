@@ -1,16 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { FEATURED_PER_WEEK, featuredFor, ordinal, prizeFor, untilText, weekEnd, weekOf, weekStart, weeklyPool, weeklyStat } from './weekly';
+import { FEATURED_PER_WEEK, LB_SEASON_DAYS, featuredFor, ordinal, prizeFor, untilText, lbSeasonEnd, lbSeasonOf, lbSeasonStart, weeklyPool, weeklyStat } from './weekly';
 import { LB_KEYS } from './api';
 import { DAY_MS } from './reward';
 
 describe('weekly featured boards', () => {
-    it('weeks start on Monday, 00:00 UTC', () => {
-        const mon = Date.UTC(2026, 11, 14), sun = Date.UTC(2026, 11, 20, 23, 59);
-        expect(new Date(mon).getUTCDay()).toBe(1);
-        expect(weekOf(mon)).toBe(weekOf(sun));
-        expect(weekOf(mon - 1)).toBe(weekOf(mon) - 1);
-        expect(weekStart(weekOf(sun))).toBe(mon);
-        expect(weekEnd(weekOf(mon))).toBe(mon + 7 * DAY_MS);
+    it('a season is 3 days, 00:00 UTC to 00:00 UTC, and one started on 2026-12-17', () => {
+        expect(LB_SEASON_DAYS).toBe(3);
+        const start = Date.UTC(2026, 11, 17), last = Date.UTC(2026, 11, 19, 23, 59);
+        expect(lbSeasonOf(start)).toBe(lbSeasonOf(last));
+        expect(lbSeasonOf(start - 1)).toBe(lbSeasonOf(start) - 1);
+        expect(lbSeasonStart(lbSeasonOf(last))).toBe(start);
+        expect(lbSeasonEnd(lbSeasonOf(start))).toBe(start + 3 * DAY_MS);
+        expect(lbSeasonOf(Date.UTC(2026, 11, 20))).toBe(lbSeasonOf(start) + 1);
+        // every season is exactly 3 days, whatever the date
+        for (let s = lbSeasonOf(Date.UTC(2025, 0, 1)); s < lbSeasonOf(Date.UTC(2028, 0, 1)); s += 37) {
+            expect(lbSeasonEnd(s) - lbSeasonStart(s)).toBe(3 * DAY_MS);
+            expect(lbSeasonOf(lbSeasonStart(s))).toBe(s);
+            expect(lbSeasonOf(lbSeasonEnd(s) - 1)).toBe(s);
+        }
+    });
+
+    it('season numbers come after the week numbers the boards used before, so they never clash', () => {
+        // the last week the boards ran weekly (Monday 2026-12-14) was week 2972: every season since is far past it
+        const oldWeek = Math.floor((Date.UTC(2026, 11, 14) / DAY_MS + 3) / 7);
+        expect(oldWeek).toBe(2972);
+        expect(lbSeasonOf(Date.UTC(2026, 11, 17))).toBeGreaterThan(oldWeek + 1);
     });
 
     it('feature three games a week that count something, and get round to all of them', () => {

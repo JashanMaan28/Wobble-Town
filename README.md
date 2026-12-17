@@ -33,16 +33,17 @@ Drops tab, or open `/lineup.html?cat=back&rng=1&view=back` on the dev server. Mo
 ## Supporters
 
 Players can back the game for supporter ranks: VIP ($3), VIP+ ($5), MVP ($10), all kept for good, or MVP+
-($5 a month). Everything goes toward the New Server Fund, whose goal ($100) shows as a hologram over the Community
+($5 a month). Everything goes toward the New Server Fund, whose goal ($100 to start; admins change it in the panel) shows as a hologram over the Community
 Center, on a banner beside its steps and in the Supporters screen (pause menu, or `/support` in chat). The perks: a
 name-tag badge and a glow in the player list, glow colours, fireworks (`/fw`), a join message, the Wall of Thanks,
-supporter games (an admin can lock any game to a rank; Wobble Wilds starts at VIP and Wobble Defense at VIP+) and
+supporter games (an admin can lock any game to a rank; every game starts open to everyone) and
 Wobble Premium, a floating lounge reached by the gold portal left of the Community Center's steps, with a huge present
 to open once a day for an avatar item. Any rank also unlocks the Wobble Pass supporter track, doubles the daily login
 reward and adds 25% to Wobble Pass XP. Nothing a supporter gets is ever casino Gold Chips or luck. Donations are cash, in
 person: a player makes a support ticket for a rank (for themselves or a friend) and picks one of the times you're free.
 In the admin panel's Supporters tab, add the times and places you're free, then mark each ticket paid once you have the
-cash: that gives the rank and moves the fund. The same tab sets which games are locked to which rank.
+cash: that gives the rank and moves the fund. The same tab sets which games are locked to which rank, and the fund's
+goal (its Server goal card is first in the tab, and also in the Events tab).
 
 ## Gold Chips and jobs
 
@@ -62,9 +63,10 @@ Gold Chips and five avatar items; the supporter track pays more Wobux and ten ex
 supporter rank, levels already reached included. Supporters also get +25% XP. Open it from the HUD's pass button or
 the phone's Pass app.
 
-## Weekly showdown
+## The showdown
 
-Three games are worth Wobux each week (Monday 00:00 UTC to the next). The top five on each one's weekly board win
+Three games are worth Wobux each leaderboard season: 3 days, from 00:00 UTC (one started on 2026-12-17). The top five
+on each one's season board win
 500, 300, 200, 100 and 50 Wobux, and everyone else who played wins 5. Winners hear about it when they next log in.
 Leaderboards only show live games, and daily challenges only ask for wins in games that have wins.
 
@@ -74,7 +76,8 @@ The two owner accounts (WobbleBloxOwner and the_goat_jashan, `BUILT_IN_ADMINS` i
 soon as they log in, once their usernames are approved, and get an Admin app on the phone. The admin panel's Events
 tab writes town events (title, description, start and end) that the hologram over the Community Center shows in turn
 with the fund, with a countdown; with no events it just shows the fund. The same tab pays everyone online some Wobux,
-or starts a Wobux rain: pick the total and how long, and coins fall around the players in town for them to grab.
+or starts a Wobux rain: pick the total and how long, and coins fall all over town (the plaza paths, the ring road's
+sidewalk, in front of the landmarks), with some around each player, for them to grab.
 Coins nobody grabs fade, so a rain never pays more than its total.
 
 ## Controls

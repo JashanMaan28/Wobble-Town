@@ -79,6 +79,27 @@ const ADDRESSES: JobSpot[] = [
 
 export const JOB_SPOTS: Record<JobId, readonly JobSpot[]> = { sweeper: LITTER, gardener: PLANTERS, courier: ADDRESSES };
 
+/**
+ * Somewhere open to stand, anywhere in town (rnd in [0, 1)): along one of the plaza's four paths, round the ring road's
+ * sidewalk, or in front of a landmark (the parcel addresses, from the Community Center to the Kart start line). For a
+ * Wobux rain to drop coins all over town on ground you can walk to, never inside a building or in the fountain.
+ */
+export function townSpot(rnd: () => number): { x: number; z: number } {
+    const k = rnd();
+    if (k < 0.3) {   // a plaza path, past the fountain's ring, either side of its middle
+        const [dx, dz] = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const)[Math.floor(rnd() * 4)]!;
+        const r = 34 + rnd() * 42, side = (rnd() * 2 - 1) * 2.5;
+        return { x: round1(CX + dx * r + dz * side), z: round1(CZ + dz * r + dx * side) };
+    }
+    if (k < 0.65) {   // the ring road's sidewalk, all the way round
+        const a = rnd() * Math.PI * 2, r = RING.outer + 1.5 + rnd() * (RING.walk - RING.outer - 3);
+        return { x: round1(CX + Math.cos(a) * r), z: round1(CZ + Math.sin(a) * r) };
+    }
+    // in front of a landmark, somewhere on its patch
+    const s = ADDRESSES[Math.floor(rnd() * ADDRESSES.length)]!, a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * s.r;
+    return { x: round1(s.x + Math.cos(a) * r), z: round1(s.z + Math.sin(a) * r) };
+}
+
 /** the job board: on the path east of the spawn pad, facing the path (+z) */
 export const JOB_BOARD = { x: CX + 54, z: CZ - 9.5 } as const;
 

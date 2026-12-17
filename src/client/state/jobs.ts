@@ -21,8 +21,10 @@ export interface JobState {
 export const jobStore = createStore<JobState>(() => ({ board: false, shift: null, left: null, paid: null }));
 
 let net: NetClient | null = null;
-/** my position in town, from the app (null when I'm not walking around town) */
-let whereAmI: (() => { x: number; z: number } | null) | null = null;
+/** where I am in town (y at my feet), from the app (null when I'm not walking around town) */
+let whereAmI: (() => { x: number; y: number; z: number } | null) | null = null;
+/** where I am in town, for the arrow to my next stop (town/jobs.ts) */
+export const myJobPlace = (): { x: number; y: number; z: number } | null => whereAmI?.() ?? null;
 /** listeners for a paid shift (the Wobble Pass adds the XP) */
 const onPaid = new Set<(xp: number) => void>();
 
@@ -42,7 +44,7 @@ export function quitJob(): void {
 }
 
 /** app wiring: listen to the World, and check every so often whether I'm standing at the next stop */
-export function bindJobs(n: NetClient, where: () => { x: number; z: number } | null): () => void {
+export function bindJobs(n: NetClient, where: () => { x: number; y: number; z: number } | null): () => void {
     net = n; whereAmI = where;
     const offs = [
         n.on('job', (m) => {

@@ -17,6 +17,17 @@ export interface ChangeEntry {
 
 export const CHANGELOG: readonly ChangeEntry[] = [
     {
+        date: '2026-12-17', title: 'Fixes for the Big Update',
+        items: [
+            "Jobs now pay! Finished shifts weren't giving Gold Chips or Wobble Pass XP to anyone with a capital letter in their username. That's fixed, and every shift you already worked has been paid to you",
+            'A glowing arrow at your feet now points the way to your next job stop',
+            'Your Gold Chips now show next to your Wobux everywhere in town, with their own golden chip',
+            'Wobux rain now falls all over town, not just around you: follow the beams of light to grab them',
+            'Wobble Wilds and Wobble Defense are open to everyone, not just supporters',
+            'The showdown leaderboards now run in 3-day seasons instead of a week, so prizes come round faster. Last week\'s leaders have been paid',
+        ],
+    },
+    {
         date: '2026-12-17', title: 'The Big Update: the Wobble Pass, supporters and Gold Chips', big: true,
         items: [
             "Our biggest update yet: a battle pass, jobs around town, a new casino currency, supporter ranks, weekly prizes, custom keybinds, town events and Wobux rain",
