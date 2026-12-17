@@ -207,7 +207,7 @@ function Everyone() {
                 <Switch on={!!S?.you.hid} labelledBy="admvan" onChange={(v) => adminAct('vanish', { on: v })} />
             </div>
             <div className="admpow">
-                <span className="admpow__t" id="admbadge"><b>Admin badge</b><small>A gold [Admin] name tag everyone sees</small></span>
+                <span className="admpow__t" id="admbadge"><b>Admin badge</b><small>An ADMIN badge in the player list and chat, and a gold [Admin] name tag in town. On when you log in, unless you turned it off</small></span>
                 <Switch on={!!S?.you.badge} labelledBy="admbadge" onChange={(v) => adminAct('badge', { on: v })} />
             </div>
             <h4 className="admh">World event <small className="wk-muted">(everyone, in town, until you set it back)</small></h4>

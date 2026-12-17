@@ -1,5 +1,5 @@
 // A supporter's rank as a little pill (chat, the Wall of Thanks, the Supporters screen): the same colours as the pill
-// on their name tag in town (town/suptag.ts).
+// on their name tag in town (town/suptag.ts). Admins showing the admin badge get an ADMIN pill of their own.
 
 import type { CSSProperties } from 'react';
 import { RANK_DEFS, levelOf, shownRank, tagColors, type SupRank, type SupTag } from '../../../shared/support';
@@ -28,6 +28,25 @@ export function SupPill({ tag, size = 'sm', className }: { tag: SupTag | null | 
     return (
         <span className={cx('sup-pill', `sup-pill--${size}`, `sup-pill--l${lv}`, className)} style={pillVars(tag)} title={`${r.name} supporter`}>
             {lv >= 4 && <StarMark />}{r.tag}
+        </span>
+    );
+}
+
+/** a shield drawn in the pill's lettering colour (the admin pill's mark) */
+function ShieldMark() {
+    return (
+        <svg className="sup-star" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 1.6l8.6 3.2v6.3c0 5.3-3.6 9.8-8.6 11.3-5-1.5-8.6-6-8.6-11.3V4.8z" fill="currentColor" />
+        </svg>
+    );
+}
+
+/** an admin's pill, next to (in front of) any rank pill: shown while the admin badge is on (the admin panel's Powers).
+ *  compact: the shield alone, for the narrow player list when a rank pill sits beside it */
+export function AdminPill({ size = 'sm', compact = false, className }: { size?: 'xs' | 'sm' | 'md' | 'lg'; compact?: boolean; className?: string }) {
+    return (
+        <span className={cx('sup-pill', `sup-pill--${size}`, 'sup-pill--admin', compact && 'sup-pill--icon', className)} title="Admin" {...(compact ? { role: 'img', 'aria-label': 'Admin' } : {})}>
+            <ShieldMark />{!compact && 'ADMIN'}
         </span>
     );
 }

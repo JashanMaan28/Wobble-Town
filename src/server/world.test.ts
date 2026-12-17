@@ -457,7 +457,9 @@ describe('admin', () => {
         const [g] = await Client.join(w, {});
         adm.send({ t: 'alogin', pw: 'test-admin-pw' });
         const ok = await adm.next('admin');
-        expect(ok.state!.you).toEqual({ hid: false, badge: false });
+        // the admin badge goes on as they log in, and everyone else hears
+        expect(ok.state!.you).toEqual({ hid: false, badge: true });
+        expect(await t.next('pflag')).toEqual({ t: 'pflag', id: wadm.id, hid: false, adm: true });
         expect(ok.state!.world).toEqual({ grav: 1, speed: 1, jump: 1 });
         expect(ok.state!.clock).toBeNull();
 
@@ -501,6 +503,8 @@ describe('admin', () => {
 
         // vanish: others hear, my movement stops reaching them, newcomers see the flag; the badge too
         adm.send({ t: 'a', a: 'vanish', on: true });
+        expect(await t.next('pflag')).toEqual({ t: 'pflag', id: wadm.id, hid: true, adm: true });
+        adm.send({ t: 'a', a: 'badge', on: false });
         expect(await t.next('pflag')).toEqual({ t: 'pflag', id: wadm.id, hid: true, adm: false });
         adm.send({ t: 'a', a: 'badge', on: true });
         expect(await t.next('pflag')).toEqual({ t: 'pflag', id: wadm.id, hid: true, adm: true });
@@ -522,6 +526,38 @@ describe('admin', () => {
         // logging out drops the vanish and the badge
         adm.send({ t: 'a', a: 'logout' });
         expect(await t.next('pflag')).toEqual({ t: 'pflag', id: wadm.id, hid: false, adm: false });
+    });
+
+    it('the admin badge: on when an admin logs in, and kept off next time once they turn it off', async () => {
+        const w = freshWorld();
+        const A = await account(), T = await account();
+        const [t] = await Client.join(w, { tok: T.tok });
+        const [adm, wadm] = await Client.join(w, { tok: A.tok });
+        expect((await t.next('join')).p.adm).toBeUndefined();   // not an admin yet
+        adm.send({ t: 'alogin', pw: 'test-admin-pw' });
+        expect((await adm.next('admin')).state!.you.badge).toBe(true);
+        expect(await t.next('pflag')).toEqual({ t: 'pflag', id: wadm.id, hid: false, adm: true });
+        adm.send({ t: 'a', a: 'badge', on: false });
+        expect(await t.next('pflag')).toEqual({ t: 'pflag', id: wadm.id, hid: false, adm: false });
+        await adm.next('admin', m => m.note === 'Admin badge off');
+        adm.close();
+        await t.next('leave');
+
+        // a new connection, the password again: the badge stays off, and nobody hears a thing
+        const [adm2, wadm2] = await Client.join(w, { tok: A.tok });
+        adm2.send({ t: 'alogin', pw: 'test-admin-pw' });
+        expect((await adm2.next('admin')).state!.you.badge).toBe(false);
+        await t.none('pflag', 200);
+        // switched back on: it's on again the time after
+        adm2.send({ t: 'a', a: 'badge', on: true });
+        expect(await t.next('pflag')).toEqual({ t: 'pflag', id: wadm2.id, hid: false, adm: true });
+        await adm2.next('admin', m => m.note === 'Admin badge on');
+        adm2.close();
+        await t.next('leave');
+        const [adm3] = await Client.join(w, { tok: A.tok });
+        adm3.send({ t: 'alogin', pw: 'test-admin-pw' });
+        expect((await adm3.next('admin')).state!.you.badge).toBe(true);
+        adm3.close(); t.close();
     });
 });
 

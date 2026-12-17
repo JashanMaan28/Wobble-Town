@@ -19,6 +19,8 @@ export interface ChatLine {
     at: number;
     /** the speaker's supporter rank when they said it (or, on a 'support' line, whose moment it is) */
     sup?: SupTag;
+    /** the speaker was an admin showing the admin badge when they said it */
+    adm?: true;
 }
 
 export interface PartyInvite { from: PlayerId; party: string; size: number; at: number }
@@ -149,7 +151,7 @@ export function bindNetToStores(net: NetClient): Off {
             if (net.status === 'on') systemLine(`${p.name} left`);
         }),
         net.on('player', players),
-        net.on('chat', (from, text, party) => { const sup = net.players.get(from)?.sup; pushChat({ from, name: net.nameOf(from), text, kind: party ? 'party' : 'chat', ...(sup ? { sup } : {}) }); }),
+        net.on('chat', (from, text, party) => { const p = net.players.get(from), sup = p?.sup; pushChat({ from, name: net.nameOf(from), text, kind: party ? 'party' : 'chat', ...(sup ? { sup } : {}), ...(p?.adm ? { adm: true as const } : {}) }); }),
         net.on('system', text => systemLine(text)),
         net.on('clearChat', () => sessionStore.setState({ chat: [] })),
         net.on('announce', (text, secs) => {

@@ -233,7 +233,11 @@ World banks a player's time whenever rooms change (`reindex`), their zone change
 Type `/admin` in chat and log in with the password; the panel opens on **Powers**. The owners
 (`BUILT_IN_ADMINS`, once their usernames are approved) and accounts named in the `ADMIN_USERS` secret skip that,
 and get an Admin app on the phone: the World makes them admin as soon as they log in (`hello`; `server/admins.ts` reads the names), and says so
-with `{t:'admin', ok:true, auto:true}`. The password stays as the way in for anyone else. The switches an admin
+with `{t:'admin', ok:true, auto:true}`. The page connects before the UI is loaded, so that message can come before the
+admin panel listens: the net client keeps it (`net.admin`) and `ui/admin/admin.ts` starts from it when it binds. The
+password stays as the way in for anyone else. Becoming admin either way turns the admin badge on (`World.makeAdmin`;
+`adm` on `PublicPlayer`): an ADMIN pill in the player list, People and chat, and a gold `[Admin]` name tag in town. An
+admin who switches the badge off keeps it off next time (`nobadge` in storage, by player key). The switches an admin
 flips for themselves (fly, noclip, god mode, speed, jump, gravity, size, game speed, the free camera, hide
 the HUD, collision boxes) live in `client/state/powers.ts`; the town reads them every step, the engine has
 `timeScale` and `freecam`, and `ui/admin/powers.ts` holds the glue and the admin keys (` panel, F fly,

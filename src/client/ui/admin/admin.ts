@@ -2,7 +2,7 @@
 // state. The password stays in memory for this tab (to log back in after a reconnect), never saved.
 
 import { createStore } from 'zustand/vanilla';
-import type { NetClient, Off } from '../../net/types';
+import type { AdminMsg, NetClient, Off } from '../../net/types';
 import type { AdminBoard, AdminState, AdminStats, NameWaiting } from '../../../shared/protocol';
 import type { AdminSupport } from '../../../shared/support';
 import type { RainView, TownEvent } from '../../../shared/townEvents';
@@ -76,32 +76,33 @@ export function closeAdmin(): void { uiStore.setState({ admin: null }); }
 
 export function bindAdmin(n: NetClient): Off {
     net = n;
+    const onAdmin = (m: AdminMsg): void => {
+        if (m.ok) {
+            const first = !adminStore.getState().on;
+            if (trying) { pw = trying; trying = null; }
+            if (!powersStore.getState().on) powersStore.setState({ on: true });
+            adminStore.setState({ on: true, busy: false, msg: '', ...(m.state ? { state: m.state } : {}), ...(m.stats ? { stats: m.stats } : {}), ...(m.board ? { board: m.board } : {}), ...(m.names ? { names: m.names } : {}), ...(m.sup ? { sup: m.sup } : {}), ...(m.tev ? { tev: m.tev } : {}), ...(m.rain !== undefined ? { rain: m.rain } : {}) });
+            if (first && uiStore.getState().admin === 'login') { uiStore.setState({ admin: 'panel' }); toast('Logged in as admin', 2000); }
+            // an admin account: the server made us admin as we logged in (said once a page, not on every reconnect)
+            else if (first && m.auto && !autoSaid) { autoSaid = true; toast('Signed in as admin · press ` or type /admin for the panel', 3200); }
+            if (first) { n.adminAct('names'); n.adminAct('sup', { k: 'list' }); }   // so the Names and Supporters tabs show how many are waiting
+            if (m.note) { adminStore.setState({ note: m.note }); toast(m.note, 2200); }
+            return;
+        }
+        if (m.out) {
+            pw = null;
+            powersStore.setState({ ...NO_POWERS, on: false });
+            adminStore.setState({ on: false, state: null, stats: null, board: null, names: null });
+            if (uiStore.getState().admin) closeAdmin();
+            toast('Logged out of admin');
+            return;
+        }
+        trying = null;
+        if (pw && !adminStore.getState().on) { pw = null; powersStore.setState({ ...NO_POWERS, on: false }); systemLine('Admin: couldn\'t log back in · ' + (m.e ?? '')); return; }
+        adminStore.setState({ msg: m.e || 'Wrong password', busy: false });
+    };
     const offs = [
-        n.on('admin', (m) => {
-            if (m.ok) {
-                const first = !adminStore.getState().on;
-                if (trying) { pw = trying; trying = null; }
-                if (!powersStore.getState().on) powersStore.setState({ on: true });
-                adminStore.setState({ on: true, busy: false, msg: '', ...(m.state ? { state: m.state } : {}), ...(m.stats ? { stats: m.stats } : {}), ...(m.board ? { board: m.board } : {}), ...(m.names ? { names: m.names } : {}), ...(m.sup ? { sup: m.sup } : {}), ...(m.tev ? { tev: m.tev } : {}), ...(m.rain !== undefined ? { rain: m.rain } : {}) });
-                if (first && uiStore.getState().admin === 'login') { uiStore.setState({ admin: 'panel' }); toast('Logged in as admin', 2000); }
-                // an admin account: the server made us admin as we logged in (said once a page, not on every reconnect)
-                else if (first && m.auto && !autoSaid) { autoSaid = true; toast('Signed in as admin · press ` or type /admin for the panel', 3200); }
-                if (first) { n.adminAct('names'); n.adminAct('sup', { k: 'list' }); }   // so the Names and Supporters tabs show how many are waiting
-                if (m.note) { adminStore.setState({ note: m.note }); toast(m.note, 2200); }
-                return;
-            }
-            if (m.out) {
-                pw = null;
-                powersStore.setState({ ...NO_POWERS, on: false });
-                adminStore.setState({ on: false, state: null, stats: null, board: null, names: null });
-                if (uiStore.getState().admin) closeAdmin();
-                toast('Logged out of admin');
-                return;
-            }
-            trying = null;
-            if (pw && !adminStore.getState().on) { pw = null; powersStore.setState({ ...NO_POWERS, on: false }); systemLine('Admin: couldn\'t log back in · ' + (m.e ?? '')); return; }
-            adminStore.setState({ msg: m.e || 'Wrong password', busy: false });
-        }),
+        n.on('admin', onAdmin),
         // logged in before the connection dropped: log back in
         n.on('welcome', () => { if (pw) { trying = pw; n.adminLogin(pw); } }),
         n.on('status', (s) => {
@@ -110,5 +111,8 @@ export function bindAdmin(n: NetClient): Off {
             if (uiStore.getState().admin) closeAdmin();
         }),
     ];
+    // already signed in on an admin account: the World made this connection admin right after the welcome, which can come
+    // before the UI is wired (the page connects first, then loads the UI), so start from what the connection kept
+    if (n.admin && n.status === 'on' && !adminStore.getState().on) onAdmin(n.admin);
     return () => { for (const f of offs) f(); net = null; };
 }

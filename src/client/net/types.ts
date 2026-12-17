@@ -57,7 +57,7 @@ export interface NetEvents {
     teleport: (x: number, y: number, z: number, by: string) => void;
     /** an admin power acting on me (frozen, launched, the clock, a world event, fireworks...) */
     adminFx: (fx: AdminFx) => void;
-    admin: (m: { ok: boolean; auto?: true; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard; names?: NameWaiting[]; sup?: AdminSupport; tev?: TownEvent[]; rain?: RainView | null }) => void;
+    admin: (m: AdminMsg) => void;
     account: (acct: AccountView | null) => void;
     /** today's challenges moved (a stats report, or I asked); `got`: what finishing some just paid */
     daily: (d: DailyView, got: Payout | null) => void;
@@ -177,6 +177,9 @@ export interface Accounts {
     addStats(add: Record<string, number>): void;
 }
 
+/** the World's answer to an admin login or action (S2C 'admin' without its t) */
+export interface AdminMsg { ok: boolean; auto?: true; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard; names?: NameWaiting[]; sup?: AdminSupport; tev?: TownEvent[]; rain?: RainView | null }
+
 export interface NetClient extends Emitter<NetEvents> {
     readonly status: NetStatus;
     /** my connection id, or null when offline */
@@ -191,6 +194,9 @@ export interface NetClient extends Emitter<NetEvents> {
     /** a Wobux rain still dropping coins, and the coins lying about, as the World last said */
     readonly rain: { r: RainView | null; coins: RainCoin[] };
     readonly supMe: SupMe | null;
+    /** this connection is admin: the World's last word on it (auto when an admin account logged in), or null. The World
+     *  says it right after the welcome, which can be before the admin panel listens, so the panel starts from this. */
+    readonly admin: AdminMsg | null;
     /** everyone else online, by id */
     readonly players: ReadonlyMap<PlayerId, PublicPlayer>;
     readonly motd: string;
