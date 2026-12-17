@@ -122,7 +122,7 @@ describe('a rare roll\'s moment', () => {
                 const f = fake(), cs = cutSfx(f.s, a, plan);
                 let ph: CutPhase = 'charge', st = -1;
                 for (let t = 0; t <= plan.ms && t < skipAt; t += 16) {
-                    const np: CutPhase = t >= plan.burst ? 'reveal' : plan.blackout && t >= plan.blackout[1] ? 'crack' : plan.blackout && t >= plan.blackout[0] ? 'blackout'
+                    const np: CutPhase = t >= plan.burst ? 'reveal' : plan.crack !== null && t >= plan.crack ? 'crack' : plan.scene && t >= plan.scene[0] ? 'scene' : plan.blackout && t >= plan.blackout[0] ? 'blackout'
                         : plan.fizzle && t >= plan.fizzle[0] && t < plan.fizzle[1] ? 'fizzle' : 'charge';
                     if (np !== ph) { cs.phase(np, ph); ph = np; }
                     if (ph === 'charge' || ph === 'fizzle') { let k = -1; plan.steps.forEach((s2, i) => { if (t >= s2.t) k = i; }); if (k !== st) { st = k; if (k >= 0) cs.step(k); } }
@@ -155,9 +155,12 @@ describe('a rare roll\'s moment', () => {
         let n = f.calls.length;
         for (let t = b0; t < b1; t += 16) cs.frame(t);
         expect(f.calls.length - n).toBeGreaterThanOrEqual(3);
-        cs.phase('crack', 'blackout');
+        cs.phase('scene', 'blackout');
+        const [s0, s1] = plan.scene!;
+        for (let t = s0; t < s1; t += 16) cs.frame(t);
+        cs.phase('crack', 'scene');
         n = f.calls.length;
-        for (let t = b1; t < plan.burst - 270; t += 16) cs.frame(t);
+        for (let t = s1; t < plan.burst - 270; t += 16) cs.frame(t);
         expect(f.calls.length - n).toBeGreaterThanOrEqual(5);
         const live = () => f.loops.filter((l) => !l.stopped).length;
         expect(live()).toBe(2);
