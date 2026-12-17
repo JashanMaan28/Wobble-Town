@@ -21,7 +21,16 @@
 .sup-pill--l4 { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 0 14px 0 var(--sp-glow, #ffd23f); }
 .sup-star { width: 1em; height: 1em; flex: none; margin-left: -1px; }
 @keyframes sp-sweep { 0%, 60% { left: -40%; } 100% { left: 130%; } }
-@media (prefers-reduced-motion: reduce) { .sup-pill--l3::after, .sup-pill--l4::after { animation: none; display: none; } }
+/* an admin: crimson with a gold edge and the same shine as MVP, so it never reads as one of the ranks */
+.sup-pill--admin { position: relative; overflow: hidden; --sp-glow: #ff5a6e; color: #fff; background: linear-gradient(180deg, #ff4f64, #b3123a);
+    border-color: #ffd23f; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 0 10px -1px var(--sp-glow); }
+.sup-pill--admin::after { content: ''; position: absolute; inset: -2px auto -2px -40%; width: 30%;
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.7), transparent); transform: skewX(-18deg);
+    animation: sp-sweep 3.6s ease-in-out infinite; }
+/* the shield alone (the narrow player list, beside a rank pill) */
+.sup-pill--icon { padding-left: 4px; padding-right: 4px; }
+.sup-pill--icon .sup-star { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .sup-pill--l3::after, .sup-pill--l4::after, .sup-pill--admin::after { animation: none; display: none; } }
 
 /* ---------- chat ---------- */
 .chat-sup { margin-right: 5px; transform: translateY(-1px); }

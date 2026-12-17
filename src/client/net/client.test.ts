@@ -279,6 +279,30 @@ describe('connection', () => {
         ]);
     });
 
+    it('keeps the admin login the World gave this connection, for an admin panel that starts listening later', () => {
+        const { net } = setup();
+        net.connect(hello);
+        const ws = FakeWS.last(); ws.open(); ws.msg(welcome());
+        expect(net.admin).toBeNull();
+        // an admin account: the World makes it admin right after the welcome, before anyone listens
+        const state = { motd: '', online: 1, bans: [], players: [], you: { hid: false, badge: true }, world: { grav: 1, speed: 1, jump: 1 }, clock: null };
+        ws.msg({ t: 'admin', ok: true, auto: true, state });
+        expect(net.admin).toEqual({ ok: true, auto: true, state });
+        // later answers keep it (and the newest state), a wrong password doesn't change it
+        const later = { ...state, motd: 'hey' };
+        ws.msg({ t: 'admin', ok: true, note: 'Saved', state: later });
+        expect(net.admin).toEqual({ ok: true, auto: true, state: later });
+        ws.msg({ t: 'admin', ok: false, e: 'Wrong password' });
+        expect(net.admin).toEqual({ ok: true, auto: true, state: later });
+        // logging out of admin forgets it, and so does a new connection
+        ws.msg({ t: 'admin', ok: false, out: true });
+        expect(net.admin).toBeNull();
+        ws.msg({ t: 'admin', ok: true, state });
+        expect(net.admin).toEqual({ ok: true, state });
+        ws.drop();
+        expect(net.admin).toBeNull();
+    });
+
     it('a listener that throws does not stop the others', () => {
         const { net } = setup();
         const err = vi.spyOn(console, 'error').mockImplementation(() => {});

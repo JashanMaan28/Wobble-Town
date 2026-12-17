@@ -6,7 +6,7 @@
 
 import { PROTO, type Avatar, type C2S, type DeviceTier, type IceServer, type Json, type PartyView, type PlayerId, type PublicPlayer, type RoomSummary, type RoomView, type S2C, type YouInfo } from '../../shared/protocol';
 import { decodeMoveDown, encodeMoveUp } from '../../shared/frames';
-import type { NetClient, NetEvents, NetStatus, Off, Party, Rooms } from './types';
+import type { AdminMsg, NetClient, NetEvents, NetStatus, Off, Party, Rooms } from './types';
 import type { FundView, GameLocks, SupMe } from '../../shared/support';
 import type { RainCoin, RainView, TownEvent } from '../../shared/townEvents';
 import { TypedEmitter } from './emitter';
@@ -92,6 +92,8 @@ export function createNet(options: NetOptions = {}): NetClientControl {
     let townEvents: TownEvent[] = [];
     /** a Wobux rain and its coins, kept for a UI that starts listening after the World said them */
     let rain: RainView | null = null;
+    /** this connection is admin (kept the same way: an admin account is made admin right after the welcome) */
+    let admin: AdminMsg | null = null;
     const coins = new Map<number, RainCoin>();
     const players = new Map<PlayerId, PublicPlayer>();
     const byN = new Map<number, PlayerId>();
@@ -166,7 +168,7 @@ export function createNet(options: NetOptions = {}): NetClientControl {
     function lost(quiet = false): void {
         if (pingTimer !== null) { timers.clearInterval(pingTimer); pingTimer = null; }
         const wasOn = id !== null;
-        id = null;
+        id = null; admin = null;
         if (status === 'on') setStatus(want ? 'retry' : 'off');
         setRoom(null);
         if (party) { party = null; ev.emit('party', null); }
@@ -238,7 +240,7 @@ export function createNet(options: NetOptions = {}): NetClientControl {
     function handle(m: S2C): void {
         switch (m.t) {
             case 'welcome': {
-                id = m.id; you = m.you; motd = m.motd ?? ''; ice = m.ice ?? []; supMe = null; rain = null; coins.clear();   // the World says mine next, if I have an account
+                id = m.id; you = m.you; motd = m.motd ?? ''; ice = m.ice ?? []; supMe = null; rain = null; coins.clear(); admin = null;   // the World says mine next, if I have an account
                 clockOffset = m.now - timers.now();
                 players.clear(); byN.clear();
                 for (const p of m.players) if (p.id !== m.id) addPlayer(p);
@@ -354,7 +356,14 @@ export function createNet(options: NetOptions = {}): NetClientControl {
                 ev.emit('player', p);
                 break;
             }
-            case 'admin': { const { t: _t, ...rest } = m; ev.emit('admin', rest); break; }
+            case 'admin': {
+                const { t: _t, ...rest } = m;
+                // only what says this connection is admin is kept: on, how it got there, and the latest state
+                if (rest.ok) admin = { ok: true, ...(rest.auto || admin?.auto ? { auto: true } : {}), ...(rest.state ?? admin?.state ? { state: rest.state ?? admin?.state } : {}) };
+                else if (rest.out) admin = null;
+                ev.emit('admin', rest);
+                break;
+            }
         }
     }
 
@@ -396,6 +405,7 @@ export function createNet(options: NetOptions = {}): NetClientControl {
         get townEvents() { return townEvents; },
         get rain() { return { r: rain, coins: [...coins.values()] }; },
         get supMe() { return supMe; },
+        get admin() { return admin; },
         get players() { return players; },
         get motd() { return motd; },
         get iceServers() { return ice; },

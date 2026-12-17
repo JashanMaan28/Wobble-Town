@@ -345,10 +345,14 @@ describe('admin accounts (ADMIN_USERS)', () => {
         expect(await b.next('admin')).toMatchObject({ ok: true, auto: true });
         b.send({ t: 'a', a: 'rng', k: 'luck', n: 10 });
         expect((await b.next('admin', (m) => !!m.note)).note).toBe('Luck ×10 on your rolls');
-        const [p] = await Client.join(w, { tok: plain.tok });
+        const [p, wp] = await Client.join(w, { tok: plain.tok });
         await p.none('admin', 300);
+        // everyone sees the admin badge on an admin account (so it shows in the player list), from the moment it joins
+        expect(wp.players.find((q) => q.id === b.id)).toMatchObject({ adm: true });
         const [f] = await Client.join(w, { tok: fresh.tok });
-        expect(await f.next('admin')).toMatchObject({ ok: true, auto: true });
+        expect((await p.next('join')).p).toMatchObject({ id: f.id, adm: true });
+        expect(await f.next('admin')).toMatchObject({ ok: true, auto: true, state: { you: { hid: false, badge: true } } });
+        await p.none('pflag', 200);   // already on as it joined: no second word about it
         b.close(); p.close(); f.close();
     });
 });

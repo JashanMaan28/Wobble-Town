@@ -100,6 +100,7 @@ export const CHANGELOG: readonly ChangeEntry[] = [
             'Wobux rain now falls all over town, not just around you: follow the beams of light to grab them',
             'Wobble Wilds and Wobble Defense are open to everyone, not just supporters',
             'The showdown leaderboards now run in 3-day seasons instead of a week, so prizes come round faster. Last week\'s leaders have been paid',
+            'Admins now wear a red ADMIN badge in the player list and chat, next to any supporter rank',
         ],
     },
     {

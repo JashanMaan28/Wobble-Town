@@ -12,7 +12,8 @@ import { useApp } from '../app';
 import { GUEST_CHAT, inParty, sendChat, setChan } from './send';
 import { MAX_CHAT } from '../../../shared/games';
 import { Icon, cx } from '../kit';
-import { SupPill, supNameColor } from '../support/SupPill';
+import { AdminPill, SupPill, supNameColor } from '../support/SupPill';
+import { adminStore } from '../admin/admin';
 import { useKeyCap } from '../common/keys';
 
 const time = (t: number) => { const d = new Date(t); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -26,7 +27,7 @@ function nameColor(name: string): string {
     return 'nc' + (Math.abs(h) % 8);
 }
 
-function Line({ l, mine, mention }: { l: ChatLine; mine: boolean; mention: boolean }) {
+function Line({ l, mine, mention, adm }: { l: ChatLine; mine: boolean; mention: boolean; adm: boolean }) {
     if (l.kind === 'system') return <p className="sys"><Icon name="info" tone="flat" className="sys__icon" /><span className="sys__text">{l.text}</span><time>{time(l.at)}</time></p>;
     // a supporter moment: a gold line
     if (l.kind === 'support') return <p className="sys sup-line"><Icon name="starFour" tone="flat" className="sys__icon" /><span className="sys__text">{l.text}</span><time>{time(l.at)}</time></p>;
@@ -34,6 +35,7 @@ function Line({ l, mine, mention }: { l: ChatLine; mine: boolean; mention: boole
     return (
         <p className={cx(l.kind === 'party' && 'pchat', mention && 'mention', mine && 'mine')}>
             {l.kind === 'party' && <span className="chat-party"><Icon name="party" tone="flat" />Party</span>}
+            {adm && <AdminPill size="xs" className="chat-sup" />}
             {l.sup && <SupPill tag={l.sup} size="xs" className="chat-sup" />}
             <b className={col ? 'chat-name--sup' : nameColor(l.name)} style={col ? { color: col } : undefined}>{l.name}:</b> <span className="chat-text">{l.text}</span>
             <time>{time(l.at)}</time>
@@ -48,6 +50,8 @@ export function Chat({ docked = false }: { docked?: boolean }) {
     const players = useStore(sessionStore, (s) => s.players);
     const party = useStore(sessionStore, (s) => s.party);
     const myId = useStore(sessionStore, (s) => s.id);
+    // my own lines: the ADMIN pill while my admin badge is on (others' lines say whether theirs was on when they spoke)
+    const myAdm = useStore(adminStore, (s) => s.on && !!s.state?.you.badge);
     const me = useStore(sessionStore, (s) => s.me);
     const guest = useStore(accountStore, (s) => s.guest);
     const blocked = useStore(socialStore, (s) => s.blocked);
@@ -128,7 +132,7 @@ export function Chat({ docked = false }: { docked?: boolean }) {
         <div id="chat" className={cx('wk', open && 'open', chan === 'party' && 'party', docked && 'docked')}>
             <div id="chatLog" ref={log} role="log" aria-live="polite" aria-label="Chat"
                 onScroll={(e) => { const el = e.currentTarget; const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 24; setStuck(atEnd); if (atEnd) setFresh(false); }}>
-                {lines.map((l) => <Line key={l.id} l={l} mine={l.from === myId} mention={mentions(l)} />)}
+                {lines.map((l) => { const mine = l.from === myId; return <Line key={l.id} l={l} mine={mine} mention={mentions(l)} adm={mine ? myAdm : !!l.adm} />; })}
             </div>
             {fresh && !stuck && <button type="button" id="chatNew" className="wk-btn wk-btn--sky wk-btn--sm" onClick={() => { const el = log.current; if (el) el.scrollTop = el.scrollHeight; setStuck(true); setFresh(false); }}><Icon name="down" tone="flat" />New messages</button>}
             {showInput && (

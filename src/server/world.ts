@@ -106,7 +106,7 @@ interface Party { id: string; leader: PlayerId; members: PlayerId[]; invited: Pl
 interface Ban { k: string; pid: string | null; ip: string | null; name: string; reason: string; at: number; until: number; kick: boolean; /** a device key (a rejected username's device) */ vk?: string }
 
 type Msg = Record<string, unknown>;
-type StoreKey = 'rooms' | 'parties' | 'bans' | 'mutes' | 'motd' | 'afails' | 'daily' | 'world';
+type StoreKey = 'rooms' | 'parties' | 'bans' | 'mutes' | 'motd' | 'afails' | 'daily' | 'world' | 'nobadge';
 
 const ATT_KEYS = ['id', 'n', 'ip', 'hello', 'gone', 'name', 'user', 'av', 'zone', 'afk', 'guest', 'tier', 'pid', 'acct', 'admin', 'forcedName', 'pend', 'lockn', 'mv', 'hid', 'badge', 'frozen', 'at', 'vk', 'mob', 'cc', 'wk', 'wt', 'aura', 'rg', 'sup', 'sj'] as const;
 const isTier = (v: unknown): v is DeviceTier => v === 0 || v === 1 || v === 2;
@@ -133,6 +133,8 @@ export class World extends DurableObject<Env> {
     private mutes: Record<string, number> = {};
     private motd = '';
     private afails: Record<string, { n: number; t: number }> = {};
+    /** the admins (by player key) who turned their admin badge off: it stays off the next time they're admin */
+    private noBadge: Record<string, 1> = {};
     /** what admins set for everyone: a world event (gravity, speed, jump) and the town clock */
     private worldEv = { grav: 1, speed: 1, jump: 1 };
     private clock: { min: number; at: number; stop: boolean } | null = null;
@@ -195,7 +197,7 @@ export class World extends DurableObject<Env> {
         // "ping" -> "pong" without waking the object (keeps connections alive, lets clients measure latency)
         ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
         void ctx.blockConcurrencyWhile(async () => {
-            const s = await ctx.storage.get<unknown>(['rooms', 'parties', 'bans', 'mutes', 'motd', 'afails', 'daily', 'world']);
+            const s = await ctx.storage.get<unknown>(['rooms', 'parties', 'bans', 'mutes', 'motd', 'afails', 'daily', 'world', 'nobadge']);
             this.daily = new Daily(s.get('daily'));
             // the old game (same Worker, same storage) kept rooms as { game: { id: room } }: those are left behind
             const saved = s.get('rooms');
@@ -205,6 +207,7 @@ export class World extends DurableObject<Env> {
             this.mutes = (s.get('mutes') as Record<string, number> | undefined) ?? {};
             this.motd = (s.get('motd') as string | undefined) ?? '';
             this.afails = (s.get('afails') as Record<string, { n: number; t: number }> | undefined) ?? {};
+            this.noBadge = (s.get('nobadge') as Record<string, 1> | undefined) ?? {};
             const wd = s.get('world') as { ev?: World['worldEv']; clock?: World['clock'] } | undefined;
             if (wd?.ev) this.worldEv = wd.ev;
             this.clock = wd?.clock ?? null;
@@ -290,7 +293,7 @@ export class World extends DurableObject<Env> {
     private writeDirty(): void {
         const keys = [...this.dirty]; this.dirty.clear();
         const out: Record<string, unknown> = {};
-        for (const k of keys) out[k] = k === 'rooms' ? [...this.rooms.values()] : k === 'parties' ? this.parties : k === 'bans' ? this.bans : k === 'mutes' ? this.mutes : k === 'motd' ? this.motd : k === 'daily' ? this.daily.save() : k === 'world' ? { ev: this.worldEv, clock: this.clock } : this.afails;
+        for (const k of keys) out[k] = k === 'rooms' ? [...this.rooms.values()] : k === 'parties' ? this.parties : k === 'bans' ? this.bans : k === 'mutes' ? this.mutes : k === 'motd' ? this.motd : k === 'daily' ? this.daily.save() : k === 'world' ? { ev: this.worldEv, clock: this.clock } : k === 'nobadge' ? this.noBadge : this.afails;
         void this.ctx.storage.put(out);
     }
     /** save the daily counts: right away, or at most once a minute */
@@ -445,6 +448,12 @@ export class World extends DurableObject<Env> {
             p.av = stripUnowned(p.av, owned);
         }
         p.tier = isTier(m.tier) ? m.tier : 0;
+        // an admin account (ADMIN_USERS) is admin as soon as it logs in: no password to type
+        // (even with its username still waiting for review: it was named by whoever runs the server, and can approve it)
+        // the server's owners (BUILT_IN_ADMINS) too, but only once their username is approved.
+        // Made admin before anyone hears it joined, so the admin badge is on its first appearance.
+        const autoAdmin = !!acct && (adminUsers(this.env).has(acct.lu) || (BUILT_IN_ADMINS.has(acct.lu) && !p.pend));
+        if (autoAdmin) this.makeAdmin(p);
         p.zone = 'town'; p.hello = true; p.helloing = false;
         p.at = Date.now(); p.vk = vk; p.wk = 'town'; p.wt = p.at;
         this.saveAtt(p);
@@ -477,12 +486,9 @@ export class World extends DurableObject<Env> {
         if (!p.guest) this.send(p, { t: 'sup', me: supMeOf(supRow) });
         this.broadcast({ t: 'join', p: this.pub(p) }, p);
         this.joinMessage(p);
-        // an admin account (ADMIN_USERS) is admin as soon as it logs in: no password to type
-        // (even with its username still waiting for review: it was named by whoever runs the server, and can approve it)
-        // the server's owners (BUILT_IN_ADMINS) too, but only once their username is approved
-        if (acct && (adminUsers(this.env).has(acct.lu) || (BUILT_IN_ADMINS.has(acct.lu) && !p.pend))) {
-            p.admin = true; this.saveAtt(p);
-            console.log(`ADMIN_USERS: ${acct.u} logged in as admin${p.pend ? ' (username still waiting for review)' : ''}`);
+        // the admin account made admin above hears it (the client keeps this until its admin panel is ready to listen)
+        if (autoAdmin) {
+            console.log(`ADMIN_USERS: ${acct!.u} logged in as admin${p.pend ? ' (username still waiting for review)' : ''}`);
             this.send(p, { t: 'admin', ok: true, auto: true, state: this.adminState(p) });
         }
         // what admins set for everyone
@@ -1289,6 +1295,16 @@ export class World extends DurableObject<Env> {
         this.roomChanged(alive ? R : null);
     }
 
+    /** a connection becomes admin (an admin account logging in, or the password): the admin badge goes on, unless this
+     *  player turned it off last time. Those already in town hear about the badge; one still joining shows it as it joins. */
+    private makeAdmin(p: Player): void {
+        const was = !!(p.admin && p.badge);
+        p.admin = true;
+        p.badge = !(p.pid && this.noBadge[p.pid]);
+        this.saveAtt(p);
+        if (p.hello && was !== p.badge) this.flagsChanged(p);
+    }
+
     /** an admin vanished, came back, or showed the badge: everyone else hears */
     private flagsChanged(p: Player): void {
         this.broadcast({ t: 'pflag', id: p.id, hid: !!p.hid, adm: !!(p.admin && p.badge) }, p);
@@ -1357,7 +1373,7 @@ export class World extends DurableObject<Env> {
         if (f && f.n >= ADMIN_TRIES) { this.send(p, { t: 'admin', ok: false, e: `Too many wrong passwords · try again in ${Math.ceil((ADMIN_LOCK - (now - f.t)) / 60000)} minutes` }); return; }
         if (await this.checkPassword(pw)) {
             if (this.afails[key]) { delete this.afails[key]; this.mark('afails'); }
-            p.admin = true; this.saveAtt(p);
+            this.makeAdmin(p);
             this.send(p, { t: 'admin', ok: true, state: this.adminState(p) });
             return;
         }
@@ -1689,6 +1705,11 @@ export class World extends DurableObject<Env> {
             }
             case 'vanish': case 'badge': {
                 if (m.a === 'vanish') me.hid = !!m.on; else me.badge = !!m.on;
+                // the badge is on by default (makeAdmin): turning it off is remembered for this player's next time
+                if (m.a === 'badge' && me.pid) {
+                    if (me.badge) delete this.noBadge[me.pid]; else this.noBadge[me.pid] = 1;
+                    this.mark('nobadge');
+                }
                 this.saveAtt(me);
                 this.flagsChanged(me);
                 // coming back: everyone gets where I am right away
