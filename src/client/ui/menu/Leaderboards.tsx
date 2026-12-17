@@ -1,5 +1,6 @@
-// Leaderboards: the boards down the side (the overall ones first, then one per game), the chosen board's top three on
-// a podium, then the rest of the top 50, with my rank pinned below. On a phone the boards are two scrolling rows.
+// Leaderboards: the boards down the side (this week's showdown first, then the overall ones, then one per game), the
+// chosen board's top three on a podium, then the rest of the top 50, with my rank pinned below. On a phone the boards
+// are two scrolling rows. Games that are off (shelved) have no boards (shared/api.ts LB_KEYS).
 
 import { useEffect, useState } from 'react';
 import { useStore } from 'zustand';
@@ -14,10 +15,13 @@ import { gameIcon } from '../games/meta';
 import { STAT_NAMES, fmtStat } from './Account';
 import { SubScreen } from './SubScreen';
 import { WobuxIcon } from '../common/Wobux';
+import { WeekBoards } from './WeekBoards';
 
 type Board = { list: [string, number][]; mine: { u: string; v: number; rank: number } | null } | { e: string };
 const cache = new Map<string, { at: number; d: Board }>();
-let lastKey = 'wins';
+/** the weekly showdown (WeekBoards.tsx) instead of a board */
+const WEEK = 'week';
+let lastKey = WEEK;
 
 const OVERALL_ICON: Record<string, IconName> = { wobux: 'coins', wins: 'trophy', kills: 'fist', beds: 'bed', mins: 'clock' };
 /** the game a board belongs to: its wins (w_kart), or Wobble Gum's own stats (gum_coins) */
@@ -64,6 +68,7 @@ function Body() {
     const [d, setD] = useState<Board | null>(() => cache.get(k)?.d ?? null);
     useEffect(() => {
         lastKey = k;
+        if (k === WEEK) return;
         const hit = cache.get(k);
         setD(hit?.d ?? null);
         if (hit && Date.now() - hit.at < 30000) return;
@@ -81,12 +86,17 @@ function Body() {
     return (
         <div className="lbx">
             <aside className="lbside" aria-label="Boards">
+                <div className="wk-row wt-chips" role="radiogroup" aria-label="This week">
+                    <button type="button" role="radio" aria-checked={k === WEEK} className={cx('wk-chip', 'lb-week', k === WEEK && 'is-on')} onClick={() => setK(WEEK)}>
+                        <Icon name="shootingStar" /><span>This week · win Wobux</span>
+                    </button>
+                </div>
                 <div className="lbside__h">Overall</div>
                 <Chips label="Overall boards" value={k} onChange={setK} options={OVERALL.map(boardOpt)} />
                 <div className="lbside__h">By game</div>
                 <Chips label="Boards for each game" value={k} onChange={setK} options={BY_GAME.map(boardOpt)} />
             </aside>
-            <div className="lbmain">
+            {k === WEEK ? <div className="lbmain"><WeekBoards /></div> : <div className="lbmain">
                 <div className="lbtitle">
                     <span className="lbtitle__icon" aria-hidden="true"><BoardIcon k={k} /></span>
                     <b>{STAT_NAMES[k] ?? k}</b>
@@ -111,7 +121,7 @@ function Body() {
                     {acct ? (d && !('e' in d) && d.mine ? <><Icon name="star" tone="sun" /> You: <b>{d.mine.rank ? '#' + d.mine.rank : 'not in the top 50 yet'}</b> · <Val k={k} v={d.mine.v} /></> : <><Icon name="star" tone="sun" /> You: no score here yet</>)
                         : <><Icon name="lock" tone="sun" /> Guests aren't on the leaderboards <Button size="sm" tone="sun" onClick={() => ui.go('account')}>Make an account</Button></>}
                 </div>
-            </div>
+            </div>}
         </div>
     );
 }

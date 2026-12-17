@@ -29,12 +29,12 @@ describe('daily challenges', () => {
     it('counts progress from stats reports', () => {
         let p = emptyProgress();
         p = addStats(p, { p_kart: 1, w_kart: 1, wins: 1, mins: 3, junk: 5, p_nope: 1 });
-        p = addStats(p, { p_brawl: 1, kills: 4 });
+        p = addStats(p, { p_soccer: 1, kills: 4 });
         p = addStats(p, { p_kart: 1, kills: -2 });
-        expect(p).toEqual({ p: { kart: 2, brawl: 1 }, w: { kart: 1 }, wins: 1, kills: 4, mins: 3 });
+        expect(p).toEqual({ p: { kart: 2, soccer: 1 }, w: { kart: 1 }, wins: 1, kills: 4, mins: 3 });
         expect(progressOf({ k: 'variety', n: 3 }, p)).toBe(2);
         expect(isDone({ k: 'play', g: 'kart', n: 2 }, p)).toBe(true);
-        expect(isDone({ k: 'win', g: 'brawl', n: 1 }, p)).toBe(false);
+        expect(isDone({ k: 'win', g: 'soccer', n: 1 }, p)).toBe(false);
         expect(parseProgress(JSON.stringify(p))).toEqual(p);
         expect(parseProgress('{"p":{"kart":"x","zz":3},"wins":-1}')).toEqual(emptyProgress());
         expect(parseProgress('not json')).toEqual(emptyProgress());

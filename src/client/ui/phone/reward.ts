@@ -1,6 +1,7 @@
 // The daily login reward on the client: what the server says about my streak (shared/reward.ts), collecting today's,
 // and whether to pop the reward card up (once a day, when there's one waiting).
 
+import { loadPass } from '../../state/pass';
 import { createStore } from 'zustand/vanilla';
 import type { App } from '../../app';
 import type { RewardView } from '../../../shared/reward';
@@ -51,6 +52,7 @@ export async function claimReward(app: App): Promise<string> {
         if (!r.ok) return r.e;
         rewardStore.setState({ v: r.v, got: r.got });
         if (r.got) await (app.net.accounts as { refresh?: () => Promise<void> }).refresh?.();
+        if (r.got) void loadPass();   // the daily login gives Wobble Pass XP too
         return r.got ? '' : 'Already collected today · come back tomorrow!';
     } catch { return 'Couldn\'t reach the server · try again'; }
     finally { rewardStore.setState({ busy: false }); }

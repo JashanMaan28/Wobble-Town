@@ -27,6 +27,9 @@ import { RngPanel } from './rng/RngPanel';
 const CasinoLayer = lazy(() => import('./casino/Casino'));
 import { WobuxInfo } from './common/Wobux';
 import { DailyPopup } from './phone/Phone';
+import { Moments, PresentReveal, Thanks } from './support/Moments';
+import { JobBoard, JobTracker } from './jobs/Jobs';
+import { PassScreen } from './pass/Pass';
 
 /** kicked or banned */
 function Boot() {
@@ -49,6 +52,7 @@ export function Root() {
     const boot = useStore(uiStore, (s) => s.boot);
     const inspect = useStore(uiStore, (s) => s.inspect);
     const wobux = useStore(uiStore, (s) => s.wobux);
+    const thanks = useStore(uiStore, (s) => s.supThanks);
     const phase = useStore(gameStore, (s) => s.phase);
     const g = useStore(gameStore, (s) => s.g);
     const lobby = useStore(gameStore, (s) => s.lobby);
@@ -81,6 +85,12 @@ export function Root() {
             {admin === 'panel' && <AdminPanel />}
             {tour !== null && !title && <Tour />}
             {boot && <Boot />}
+            {!title && <Moments />}
+            {thanks && !title && <Thanks />}
+            {!title && <PresentReveal />}
+            {!title && <JobBoard />}
+            {!title && <JobTracker />}
+            {!title && <PassScreen />}
             <Toasts />
         </>
     );

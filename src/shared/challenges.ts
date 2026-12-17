@@ -10,7 +10,7 @@
 // raises what every challenge pays, up to a cap; finishing all three in a day adds a bonus; and every 7th day
 // in a row adds a bigger one.
 
-import { GAMES, type GameId } from './games';
+import { CASINO_TABLES, GAMES, GAME_IDS, hasWins, isLive, type GameId } from './games';
 
 /** what one challenge pays with no streak */
 export const CHALLENGE_REWARD = 50;
@@ -27,12 +27,10 @@ export const STREAK_MILESTONE = 7, MILESTONE_BONUS = 150;
 export const PLAY_MIN_MS = 60_000;
 
 /**
- * The games challenges can feature. Not the casino's tables: they play for credits bought with Wobux, and a
- * challenge shouldn't push anyone to gamble.
+ * The games challenges can feature: every game that's on (not shelved). Not the casino's tables: a challenge
+ * shouldn't push anyone to gamble.
  */
-export const CHALLENGE_GAMES: readonly GameId[] = ['brawl', 'kart', 'strike', 'soccer', 'prop', 'camo', 'cards', 'smash', 'wings', 'beds', 'chess', 'gum', 'defense'];
-/** games with no winner (you can only play them) */
-const NO_WINS: ReadonlySet<GameId> = new Set<GameId>(['gum']);
+export const CHALLENGE_GAMES: readonly GameId[] = GAME_IDS.filter((g) => isLive(g) && !(CASINO_TABLES as readonly GameId[]).includes(g));
 
 export type Challenge =
     | { k: 'play'; g: GameId; n: number }       // play n matches of g
@@ -90,13 +88,22 @@ function mix(n: number): number {
  * The challenges of a day. Slot 1 plays the featured game, which walks through every game in turn; slot 2 is
  * another game, seven along (so the two are far apart and don't repeat together); slot 3 is about playing
  * different games every other day, and a general goal (wins, knockouts or time) on the days between.
+ *
+ * `skip`: games some players can't open (locked to a supporter rank), left out so nobody gets a challenge they
+ * can't do. The server reads it on every request, so a challenge that stops making sense is swapped on the spot;
+ * what's done stays done, since a day's done challenges are kept by slot.
  */
-export function challengesFor(day: string): Challenge[] {
-    const d = dayNumber(day), n = CHALLENGE_GAMES.length, h = mix(d);
-    const a = CHALLENGE_GAMES[((d % n) + n) % n]!;
-    const b = CHALLENGE_GAMES[(((d + 7) % n) + n) % n]!;
+export function challengesFor(day: string, skip?: ReadonlySet<GameId>): Challenge[] {
+    const left = skip?.size ? CHALLENGE_GAMES.filter((g) => !skip.has(g)) : CHALLENGE_GAMES;
+    const pool = left.length >= 2 ? left : CHALLENGE_GAMES;
+    const d = dayNumber(day), n = pool.length, h = mix(d);
+    // seven along when that's another game; with few games, half way round
+    const off = n > 7 ? 7 : Math.max(1, Math.floor(n / 2));
+    const a = pool[((d % n) + n) % n]!;
+    const b = pool[(((d + off) % n) + n) % n]!;
     const out: Challenge[] = [{ k: 'play', g: a, n: 1 }];
-    out.push(NO_WINS.has(b) || h % 3 === 0 ? { k: 'play', g: b, n: 2 } : { k: 'win', g: b, n: 1 });
+    // a win only in a game that reports wins (Wobble Gum and Wobble Wilds have no winner)
+    out.push(!hasWins(b) || h % 3 === 0 ? { k: 'play', g: b, n: 2 } : { k: 'win', g: b, n: 1 });
     if (d % 2 === 0) out.push({ k: 'variety', n: 3 + (h >>> 4) % 2 });
     else {
         const pick = (h >>> 8) % 3;

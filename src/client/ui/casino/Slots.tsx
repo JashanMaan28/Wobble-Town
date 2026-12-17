@@ -1,4 +1,4 @@
-// A slot machine's screen: three reels, one pay line, a bet you can type down to CR 0.01 (or build from chips), Spin
+// A slot machine's screen: three reels, one pay line, a bet you can type down to GC 0.01 (or build from chips), Spin
 // (or Space), auto-spin, and the pay table. The server rolls each spin and takes the bet (your credits); the win shows when
 // the reels stop (the server paid it already). The machine's screen in the town spins along with yours.
 
@@ -183,7 +183,7 @@ export function Slots({ i }: { i: number }) {
                         <Button tone="paper" size="sm" onClick={() => setTable((v) => !v)}>{table ? 'Hide pays' : 'Pay table'}</Button>
                     </div>
                 </div>
-                {broke && <p className="czm__broke">Not enough credits for that bet. Lower it, or swap some Wobux for credits at the cashier.</p>}
+                {broke && <p className="czm__broke">Not enough chips for that bet. Lower it, or work a job around town for more.</p>}
                 {table && (
                     <table className="czm-pays">
                         <tbody>

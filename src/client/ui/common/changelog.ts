@@ -10,9 +10,70 @@ export interface ChangeEntry {
     items: readonly string[];
     /** games this update added, for the New Games wall */
     games?: readonly GameId[];
+    /** a big update: more sections under their own headings, and a gold badge */
+    parts?: readonly { head: string; items: readonly string[] }[];
+    big?: boolean;
 }
 
 export const CHANGELOG: readonly ChangeEntry[] = [
+    {
+        date: '2026-12-17', title: 'The Big Update: the Wobble Pass, supporters and Gold Chips', big: true,
+        items: [
+            "Our biggest update yet: a battle pass, jobs around town, a new casino currency, supporter ranks, weekly prizes, custom keybinds, town events and Wobux rain",
+        ],
+        parts: [
+            {
+                head: 'The Wobble Pass', items: [
+                    '50 levels a season, packed with Wobux, Gold Chips and avatar items. Open it from the gold pass button on the left, or the Pass app on your phone',
+                    'Earn XP by playing (30 a match, 40 a win), daily challenges (100), logging in (100) and working jobs (60 to 90)',
+                    'Free items at levels 10, 20, 30, 40 and 50, ending with Butterfly Wings',
+                    'The supporter track pays much bigger Wobux rewards and 10 exclusive items, from the Fox Mask to the Gilded Cowl',
+                    'Season 1, Wobble Rush, runs four weeks. Claim rewards one by one, or all at once',
+                ],
+            },
+            {
+                head: 'Gold Chips and jobs', items: [
+                    "The casino now plays for Gold Chips. You can't buy them with anything: you earn them",
+                    'Grab a shift at the Job Board east of the spawn pad: Street Sweeper, Plaza Gardener or Wobble Post Courier. Follow the glowing beams to each stop',
+                    'You get the tools for the job: a broom to sweep with, a watering can that really pours, or a parcel to hand over. Everyone in town can see you working, and the tool goes back when the shift is done',
+                    'Every shift pays Gold Chips and pass XP, up to 12 paid shifts a day',
+                    'Penny cashes chips out at 10 GC for 1 Wobux, up to 50 Wobux a day',
+                    'Your old casino credits went back to you as Wobux',
+                ],
+            },
+            {
+                head: 'Supporters and the New Server Fund', items: [
+                    "We're saving up for a real server with room for more of us. The New Server Fund floats as a hologram over the Community Center",
+                    'Want to chip in? Make a support ticket, pick one of the posted times, and hand over the cash at school. It comes with supporter perks',
+                    'Ranks: VIP ($3), VIP+ ($5) or MVP ($10) for good, or MVP+ ($5 a month)',
+                    'Perks: a badge on your name tag, in chat and in the player list (with a glow), glow colours, fireworks with /fw, a join message and the Wall of Thanks',
+                    'Any rank unlocks the supporter pass track, double daily login rewards and +25% pass XP',
+                    'Wobble Premium: step through the gold portal left of the Community Center into a sky lounge, with a huge present to open every day for a new avatar item',
+                    'Some games are for supporters: Wobble Wilds for VIP and up, Wobble Defense for VIP+ and up',
+                    "Supporting never gives casino chips or luck, so the game stays fair. Open Supporters from the pause menu, or type /support",
+                ],
+            },
+            {
+                head: 'Weekly showdown', items: [
+                    'Every week three games are worth Wobux. The top 5 on each board win 500, 300, 200, 100 and 50, and everyone else who played wins 5',
+                    'The boards reset every Monday. Find them in Leaderboards under This week',
+                ],
+            },
+            {
+                head: 'Events and Wobux rain', items: [
+                    'The hologram over the Community Center now shows upcoming town events with a countdown, between fund updates',
+                    'Wobux rain: when the admins start one, Wobux fall from the sky all over town. Grab them before they fade!',
+                ],
+            },
+            {
+                head: 'Fixes and settings', items: [
+                    'Custom keybinds: rebind any key or mouse button in Settings → Keys (right click can become K). Every hint shows your keys',
+                    "Daily challenges no longer ask for wins in games without winners, or for games that aren't around",
+                    'Hidden games are gone from the leaderboards',
+                ],
+            },
+        ],
+    },
     {
         date: '2026-12-14', title: "The casino's Big Wins board",
         items: [

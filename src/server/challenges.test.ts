@@ -4,14 +4,20 @@ import { account, api, played } from './testkit';
 import { advance, dailyState } from './challenges';
 import { ensureSchema } from './accounts';
 import { wobuxOf } from './community';
-import { DAY_MS, MILESTONE_BONUS, SWEEP_BONUS, challengesFor, dayKey, rewardFor, type Challenge } from '../shared/challenges';
+import { CHALLENGE_GAMES, DAY_MS, MILESTONE_BONUS, SWEEP_BONUS, challengesFor as pick, dayKey, rewardFor, type Challenge } from '../shared/challenges';
+import { DEFAULT_LOCKS } from '../shared/support';
+import type { GameId } from '../shared/games';
+
+/** the server leaves out games locked to a supporter rank (the default locks, here) */
+const LOCKED = new Set(Object.keys(DEFAULT_LOCKS) as GameId[]);
+const challengesFor = (day: string): Challenge[] => pick(day, LOCKED);
 
 /** a stats report that finishes challenge `c` in one go */
 function finish(c: Challenge): Record<string, number> {
     switch (c.k) {
         case 'play': return { ['p_' + c.g]: c.n };
         case 'win': return { ['w_' + c.g]: c.n };
-        case 'variety': return Object.fromEntries(['brawl', 'kart', 'strike', 'soccer', 'prop'].slice(0, c.n).map((g) => ['p_' + g, 1]));
+        case 'variety': return Object.fromEntries(CHALLENGE_GAMES.slice(0, c.n).map((g) => ['p_' + g, 1]));
         case 'wins': return { wins: c.n };
         case 'kills': return { kills: c.n };
         case 'mins': return { mins: c.n };

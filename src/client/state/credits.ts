@@ -1,6 +1,7 @@
-// Casino credits (CR): what you play with at the Wobble Casino. You swap Wobux (the town's premium currency, whole
-// numbers, on your account) for credits at the cashier and swap them back when you're done; one Wobux is one credit.
-// Credits are counted in cents, so a bet can be CR 0.01. shared/casino/bank.ts has the rules.
+// Gold Chips (GC): the Wobble Casino's own money. You earn them working jobs around town (state/jobs.ts) and on the
+// Wobble Pass's free track; they can't be bought, with cash or Wobux. Whole chips cash out into Wobux at the cashier
+// (10 GC for 1 Wobux, a few a day). Chips are counted in cents, so a bet can be GC 0.01. shared/casino/bank.ts has the
+// rules. (The code still calls them credits: the server's `credits` column.)
 //
 // The server keeps the balance and rolls the slots and Plinko itself; this store shows what it last said. At a table
 // all your credits sit on the table (the server holds them). The server deals the table games too (server/tables.ts),
@@ -26,11 +27,13 @@ export interface CreditState {
     table: TableGame | null;
     /** what the tables may still pay above what I sat down with, today (cents) */
     capLeft: number;
+    /** how many more Wobux I can cash out today */
+    outLeft: number;
     /** the last change, for the HUD to flash: +/- cents and a counter that goes up each time */
     flash: { d: number; n: number };
 }
 
-export const creditStore = createStore<CreditState>(() => ({ cents: 0, ready: false, table: null, capLeft: 0, flash: { d: 0, n: 0 } }));
+export const creditStore = createStore<CreditState>(() => ({ cents: 0, ready: false, table: null, capLeft: 0, outLeft: 0, flash: { d: 0, n: 0 } }));
 
 interface Backing {
     call<K extends ApiName>(name: K, body: Omit<Api[K]['req'], 'tok'>): Promise<ApiResult<Api[K]['res']>>;
@@ -54,7 +57,7 @@ let unshown = 0;
 /** take a view from the server (flashing the change, unless asked not to) */
 function take(v: CasinoView, flash = true): void {
     const s = creditStore.getState(), cents = v.table ? s.cents : Math.max(0, v.credits - unshown), d = cents - s.cents;
-    creditStore.setState({ cents, ready: true, table: v.table, capLeft: v.capLeft, flash: flash && d ? { d, n: s.flash.n + 1 } : s.flash });
+    creditStore.setState({ cents, ready: true, table: v.table, capLeft: v.capLeft, outLeft: v.outLeft ?? 0, flash: flash && d ? { d, n: s.flash.n + 1 } : s.flash });
 }
 
 /** app.ts: talk to the server through the account, and read my credits again when someone logs in or out */
@@ -189,7 +192,7 @@ export async function loadCasinoBoard(): Promise<void> {
 
 // ---------- writing and reading amounts ----------
 
-/** CR 1,234.56 (no sign for 0 or more; -CR 3.00 below) */
+/** GC 1,234.56 (no sign for 0 or more; -GC 3.00 below) */
 export function fmtC(cents: number, o: { sign?: boolean; short?: boolean } = {}): string {
     const neg = cents < 0, a = Math.abs(Math.round(cents));
     let body: string;
@@ -200,15 +203,15 @@ export function fmtC(cents: number, o: { sign?: boolean; short?: boolean } = {})
         const whole = Math.floor(a / 100).toLocaleString('en-US'), cc = String(a % 100).padStart(2, '0');
         body = o.short && a % 100 === 0 ? whole : `${whole}.${cc}`;
     }
-    return (neg ? '-' : o.sign && cents > 0 ? '+' : '') + 'CR ' + body;
+    return (neg ? '-' : o.sign && cents > 0 ? '+' : '') + 'GC ' + body;
 }
 
 /**
- * What someone typed, in cents: "12", "12.5", "0.01", "CR 1,000.25", ".5". More than two decimals are cut off (never
+ * What someone typed, in cents: "12", "12.5", "0.01", "GC 1,000.25", ".5". More than two decimals are cut off (never
  * rounded up). null when it isn't an amount.
  */
 export function parseC(text: string): number | null {
-    const t = text.trim().replace(/^cr\s*/i, '').replace(/[\s,_]/g, '');
+    const t = text.trim().replace(/^(gc|cr)\s*/i, '').replace(/[\s,_]/g, '');
     if (!/^\d*(\.\d*)?$/.test(t) || t === '' || t === '.') return null;
     const [w = '', f = ''] = t.split('.');
     const cents = Number(w || '0') * 100 + Number((f + '00').slice(0, 2));

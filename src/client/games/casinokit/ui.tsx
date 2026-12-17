@@ -1,5 +1,5 @@
 // The casino's HUD pieces, shared by every table and machine: amounts, your credits, the bet box (type any amount down
-// to CR 0.01, or build it from chips), playing cards and chips as pictures. Built on the Wobble kit (styles/kit.css);
+// to GC 0.01, or build it from chips), playing cards and chips as pictures. Built on the Wobble kit (styles/kit.css);
 // the casino's own touches (gold, felt) are in casino.css.
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
@@ -11,7 +11,7 @@ import { CHIPS, cardUrl, chipUrl } from './cardart';
 import { cardName, type Card } from './cards';
 import './casino.css';
 
-/** an amount: CR 12.50 */
+/** an amount: GC 12.50 */
 export function Money({ c, sign, short, className }: { c: number; sign?: boolean; short?: boolean; className?: string }) {
     return <span className={'cz-money' + (c < 0 ? ' is-neg' : sign && c > 0 ? ' is-pos' : '') + (className ? ' ' + className : '')}>{fmtC(c, { sign, short })}</span>;
 }
@@ -39,7 +39,7 @@ export function Wallet({ label = 'Credits', className }: { label?: string; class
 export const QUICK = [1, 10, 100, 500, 2500, 10000, 100000] as const;
 
 /**
- * The bet box: type an amount (CR 0.01 and up, two decimals at most) or press chips to add to it; ½, ×2 and Max.
+ * The bet box: type an amount (GC 0.01 and up, two decimals at most) or press chips to add to it; ½, ×2 and Max.
  * `value` and `onChange` are in cents. `max` is what you can bet (your stack, or the table's limit).
  */
 export function BetBox({ value, onChange, min = 1, max, disabled, label = 'Bet', chips = QUICK, compact }: {
@@ -63,7 +63,7 @@ export function BetBox({ value, onChange, min = 1, max, disabled, label = 'Bet',
             <label className="cz-bet__row">
                 <span className="wk-label">{label}</span>
                 <span className="cz-bet__field">
-                    <span className="cz-bet__w" aria-hidden="true">CR</span>
+                    <span className="cz-bet__w" aria-hidden="true">GC</span>
                     <input className={'wk-input cz-bet__input' + (bad ? ' is-bad' : '')} inputMode="decimal" value={text} disabled={disabled} aria-label={`${label} in credits`}
                         onChange={(e) => type(e.target.value)} onBlur={() => { if (!bad) setText((value / 100).toFixed(2)); }}
                         onKeyDown={(e) => e.stopPropagation()} />

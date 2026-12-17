@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { hudStore, type HudVehicle } from '../../state/hud';
 import { Icon } from '../kit';
+import { rekey } from '../common/keys';
 
 const WARN = String.fromCharCode(0x26a0);
 /** the town's hints (keys) and what they say on a phone (the on-screen buttons) */
@@ -19,7 +20,7 @@ const TOUCH_HINTS: Record<string, ReactNode> = {
 
 /** a hint, with a warning sticker in place of the town's warning sign */
 function hintFor(v: HudVehicle, touch: boolean): ReactNode {
-    const h = touch ? TOUCH_HINTS[v.hint] ?? v.hint : v.hint;
+    const h = touch ? TOUCH_HINTS[v.hint] ?? v.hint : rekey(v.hint);
     if (typeof h === 'string' && h.startsWith(WARN)) return <><Icon name="warning" tone="tang" />{h.slice(1).trim()}</>;
     if (touch && v.hint.startsWith(WARN)) return <><Icon name="warning" tone="tang" />{h}</>;
     return h;

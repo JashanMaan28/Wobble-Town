@@ -14,7 +14,7 @@ export const def: MinigameDef = {
     art: '/art/blackjack.webp',
     blurb: 'Beat the dealer to 21 at the Wobble Casino. Blackjack pays 3 to 2',
     controls: [
-        ['Sit at the blackjack table in the Wobble Casino. Bet, then get closer to 21 than the dealer without going over. Picture cards count 10, aces 1 or 11. Blackjack pays 3 to 2; the dealer stands on all 17s. Your bets are your credits. New to it? Press Teach me at the table and Rosa the dealer shows you how to play.', '', ''],
+        ['Sit at the blackjack table in the Wobble Casino. Bet, then get closer to 21 than the dealer without going over. Picture cards count 10, aces 1 or 11. Blackjack pays 3 to 2; the dealer stands on all 17s. You bet Gold Chips, which you earn working jobs around town. New to it? Press Teach me at the table and Rosa the dealer shows you how to play.', '', ''],
         ['Bet and deal (again: repeats your last bet)', 'Enter', 'BET'],
         ['Hit: one more card', 'H', 'HIT'],
         ['Stand: no more cards', 'S', 'STAND'],
@@ -33,10 +33,10 @@ export const def: MinigameDef = {
         },
         {
             key: 'max', label: 'Table limit', type: 'select', default: 1_000_000,
-            hint: 'The biggest bet allowed (the smallest is CR 0.01)',
+            hint: 'The biggest bet allowed (the smallest is GC 0.01)',
             choices: [
-                { value: 10_000, label: 'CR 100' }, { value: 100_000, label: 'CR 1,000' },
-                { value: 1_000_000, label: 'CR 10,000' }, { value: 10_000_000, label: 'CR 100,000' },
+                { value: 10_000, label: 'GC 100' }, { value: 100_000, label: 'GC 1,000' },
+                { value: 1_000_000, label: 'GC 10,000' }, { value: 10_000_000, label: 'GC 100,000' },
             ],
         },
     ],

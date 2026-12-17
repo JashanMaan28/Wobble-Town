@@ -203,7 +203,7 @@ export function buildMachines(c: TownBuildContext, _town: TownScene, k: MachineK
         k.mesh(new THREE.PlaneGeometry(6.4, 1.2), k.basic(new THREE.Color('#ffffff').multiplyScalar(1.6), { map: ntex, transparent: true, depthWrite: false }), x, y1 + 2.2, z + 0.3);
         k.bulbs([new THREE.Vector3(x - bw / 2 - 0.25, y1 + 1.5, z + 0.5), ...Array.from({ length: 12 }, (_, j) => new THREE.Vector3(x - bw / 2 + j * bw / 11, y1 + 1.55, z + 0.5))], '#ff9ce6', 0.9, 2);
         boards.push({ x, z });
-        c.addInteractable({ x, y: F, z: z + 4, r: 3.2, h: 4, text: 'Play Plinko', obj: 'Wobble Plinko · CR 0.01+', act: () => openCasino({ k: 'plinko', i }) });
+        c.addInteractable({ x, y: F, z: z + 4, r: 3.2, h: 4, text: 'Play Plinko', obj: 'Wobble Plinko · GC 0.01+', act: () => openCasino({ k: 'plinko', i }) });
         // two balls per board, dropping over and over
         for (let b = 0; b < 2; b++) {
             const m = k.mesh(ballGeo, ballMat, x, y1, z + 0.35);
@@ -256,11 +256,11 @@ export function buildMachines(c: TownBuildContext, _town: TownScene, k: MachineK
         const sign = k.mesh(new THREE.PlaneGeometry(4.6, 0.86), k.basic(new THREE.Color('#ffffff').multiplyScalar(1.6), { map: ntex, transparent: true, depthWrite: false }), x, F + 9.6, zf + 0.6);
         sign.rotation.y = Math.PI;
         k.bulbs(Array.from({ length: 8 }, (_, j) => new THREE.Vector3(x - hw + 0.3 + j * (hw * 2 - 0.6) / 7, F + 8.95, zf - 0.15)), '#bafce2', 0.9, 2);
-        c.addInteractable({ x, y: F, z: zf - 2.6, r: 2.6, h: 4, text: 'Play Mines', obj: 'Wobble Mines · CR 0.01+', act: () => openCasino({ k: 'mines', i }) });
+        c.addInteractable({ x, y: F, z: zf - 2.6, r: 2.6, h: 4, text: 'Play Mines', obj: 'Wobble Mines · GC 0.01+', act: () => openCasino({ k: 'mines', i }) });
     });
 
     // ---------- the cashier ----------
-    c.addInteractable({ x: ZONES.cashier.x, y: F, z: ZONES.cashier.z1 + 2.5, r: 5.5, h: 4, text: 'Cashier', obj: 'Penny · Wobux ⇄ credits', act: () => openCasino({ k: 'cashier' }) });
+    c.addInteractable({ x: ZONES.cashier.x, y: F, z: ZONES.cashier.z1 + 2.5, r: 5.5, h: 4, text: 'Cashier', obj: 'Penny · cash out chips', act: () => openCasino({ k: 'cashier' }) });
 
     const plinkoPos = (bx: number, bz: number, path: number[], t: number, out: THREE.Vector3) => {
         // t in rows: row r is at y1 - 0.6 - r*dy, between pegs; x moves by half a gap per row

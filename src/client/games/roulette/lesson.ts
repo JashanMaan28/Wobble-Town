@@ -13,7 +13,7 @@ export const LESSON: Lesson = [
     {
         t: 'Your chip',
         say: 'First pick how much each chip is worth.',
-        p: 'Set your chip in the Chip box: type an amount or click the chips. Every click on the board puts down one chip of that amount. The smallest chip is CR 0.01.',
+        p: 'Set your chip in the Chip box: type an amount or click the chips. Every click on the board puts down one chip of that amount. The smallest chip is GC 0.01.',
     },
     {
         t: 'Bet on numbers',
@@ -49,12 +49,12 @@ export const LESSON: Lesson = [
     {
         t: 'Winning',
         say: 'A winning bet gets its chip back too.',
-        p: 'If you win, you get your chip back plus the payout: CR 1.00 on 17 pays CR 35.00 when 17 comes up. Losing chips stay with the house. There\'s a table maximum for each spin.',
+        p: 'If you win, you get your chip back plus the payout: GC 1.00 on 17 pays GC 35.00 when 17 comes up. Losing chips stay with the house. There\'s a table maximum for each spin.',
     },
     {
         t: 'Ready to play',
         say: 'That\'s all! Place your bets!',
-        p: 'Your chips are your credits. Board hides or shows the betting board. Stand up leaves the table (chips on the board are lost, so press it twice). Press Teach me between spins to see this again.',
+        p: 'Your chips are your Gold Chips. Board hides or shows the betting board. Stand up leaves the table (chips on the board are lost, so press it twice). Press Teach me between spins to see this again.',
         keys: [['B', 'Board'], ['Space', 'Stand up'], ['T', 'Teach me']],
         hi: 'seats',
     },

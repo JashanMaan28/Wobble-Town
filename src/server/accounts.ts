@@ -18,6 +18,15 @@ import { PREMIUM_SCHEMA, buyPremium, eventViews, hatchesGot, waitingHatches } fr
 import { REWARDS_SCHEMA, claimReward, rewardState } from './rewards';
 import { VISIT_SCHEMA } from './visits';
 import { RNG_SCHEMA } from './rng';
+import { PASS_SCHEMA, addXp, claimPass, passView, xpForStats } from './pass';
+import { XP } from '../shared/pass';
+import { SUPPORTER_DAILY_X } from '../shared/reward';
+import { levelOf } from '../shared/support';
+import { JOB_SCHEMA } from './jobs';
+import { supRowOf, supTagOf } from './support';
+import { SUPPORT_SCHEMA, changeTicket, makeTicket, openPresent, presentState, supportView } from './support';
+import { WEEKLY_SCHEMA, newPrizes, recordWeekly, weekView } from './weekly';
+import { TOWN_EVENTS_SCHEMA } from './townEvents';
 import { STATCAP_SCHEMA, budgetOf, takeBudget } from './statcaps';
 import { LOCK_SCHEMA, NAME_SCHEMA, NAME_SHOWN, nameAdd, nameReserved, reviewOn } from './names';
 import { NAME_MSG } from '../shared/rules';
@@ -81,6 +90,16 @@ const SCHEMA = [
     ...LOCK_SCHEMA,
     // Wobble RNG: each account's auras, potions and charms (rng.ts)
     ...RNG_SCHEMA,
+    // supporter ranks and the New Server Fund: support.ts
+    ...SUPPORT_SCHEMA,
+    // weekly featured boards and their prizes: weekly.ts
+    ...WEEKLY_SCHEMA,
+    // the admins' town events (the hologram shows them): townEvents.ts
+    ...TOWN_EVENTS_SCHEMA,
+    // the Wobble Pass: XP per season and claimed rewards (pass.ts)
+    ...PASS_SCHEMA,
+    // jobs around town: shifts paid today (jobs.ts)
+    ...JOB_SCHEMA,
 ];
 let schemaReady: Promise<void> | null = null;
 export function ensureSchema(db: D1Database): Promise<void> {
@@ -317,10 +336,23 @@ export async function handleApi(req: Request, env: Env, name: string, an: Analyt
                 ON CONFLICT (lu, k) DO UPDATE SET v = stats.v + excluded.v, t = excluded.t`).bind(a.lu, k, v, now));
             if (!q.length) return ok('stat', { stats: await statsOf(db, a.lu) });
             await db.batch(q);
+            await recordWeekly(db, a.lu, accepted, now);   // this week's featured boards (weekly.ts)
             // daily challenges move with what was accepted
             const r = await advance(db, a.lu, accepted, now);
             if (r.got) an.capture(a.pid, 'challenges_paid', { wobux: r.got.n, why: r.got.lines.map((l) => l.why).join(', '), streak: r.d.streak });
-            return ok('stat', { stats: await statsOf(db, a.lu), daily: r.d, ...(r.got ? { got: r.got, wobux: await wobuxOf(db, a.lu) } : {}) });
+            // Wobble Pass XP: matches and wins, and each daily challenge just done (pass.ts)
+            const xp = xpForStats(accepted, XP.match, XP.win) + (r.got ? r.got.lines.length * XP.challenge : 0);
+            const px = xp ? await addXp(db, a.lu, xp, now) : undefined;
+            return ok('stat', { stats: await statsOf(db, a.lu), daily: r.d, ...(px !== undefined ? { px } : {}), ...(r.got ? { got: r.got, wobux: await wobuxOf(db, a.lu) } : {}) });
+        }
+        case 'lbweek': {
+            const a = b.tok ? await auth() : null;
+            return ok('lbweek', { v: await weekView(db, a ? a.lu : null) });
+        }
+        case 'lbprizes': {
+            const a = await auth(); if (!a) return err('Logged out');
+            const got = await newPrizes(db, a.lu);
+            return ok('lbprizes', { got, wobux: got.length ? await wobuxOf(db, a.lu) : 0 });
         }
         case 'lb': {
             const k = typeof b.k === 'string' && LB_KEYS.includes(b.k) ? b.k : 'wins';
@@ -433,13 +465,49 @@ export async function handleApi(req: Request, env: Env, name: string, an: Analyt
         // daily login rewards (rewards.ts): without `claim` it only says where the streak stands
         case 'reward': {
             const a = await auth(); if (!a) return err('Make an account to collect daily rewards');
-            if (b.claim !== true) return ok('reward', { v: await rewardState(db, a.lu), got: 0 });
-            const r = await claimReward(db, a.lu);
-            if (r.got) an.capture(a.pid, 'daily_reward_claimed', { wobux: r.got, streak_day: r.v.day });
+            // supporters' daily login rewards are worth double (shared/reward.ts SUPPORTER_DAILY_X)
+            const x = levelOf(supTagOf(await supRowOf(db, a.lu), Date.now())) >= 1 ? SUPPORTER_DAILY_X : 1;
+            if (b.claim !== true) return ok('reward', { v: await rewardState(db, a.lu, Date.now(), x), got: 0 });
+            const r = await claimReward(db, a.lu, Date.now(), x);
+            if (r.got) { an.capture(a.pid, 'daily_reward_claimed', { wobux: r.got, streak_day: r.v.day, x }); await addXp(db, a.lu, XP.login); }
             return ok('reward', { v: r.v, got: r.got, acct: r.got ? await view(db, a) : undefined });
+        }
+        // the Wobble Pass (pass.ts): where it stands, or (claim) claim a level's reward or everything ready
+        case 'pass': {
+            const a = await auth(); if (!a) return err('Make an account to level up the Wobble Pass');
+            if (b.claim !== true) return ok('pass', { v: await passView(db, a.lu) });
+            const r = await claimPass(db, a.lu, { lv: b.lv, track: b.track });
+            if ('e' in r) return err(r.e);
+            if (r.got.length) an.capture(a.pid, 'pass_claimed', { n: r.got.length, prem: r.got.filter((g) => g.track === 'prem').length, season: r.v.season });
+            return ok('pass', { v: r.v, got: r.got, ...(r.got.length ? { acct: await view(db, a) } : {}) });
         }
         // ---------- the casino (casino.ts) ----------
         case 'casinoboard': return ok('casinoboard', { b: await casinoBoard(db) });
+        case 'support': {   // the Supporters screen: the fund, the Wall of Thanks and (with a token) my own support
+            const a = b.tok ? await auth() : null;
+            return ok('support', { v: await supportView(db, a ? a.lu : null, Date.now()) });
+        }
+        case 'supTicket': {   // a support ticket: paid in cash, in person, at a time an admin is free
+            const a = await auth(); if (!a) return err('Make a free account to become a supporter');
+            if (a.nst === 'wait') return err('Your username is still waiting for a yes from an admin. You can make a ticket once it\'s approved');
+            const r = await makeTicket(db, a.lu, { tier: b.tier, months: b.months, for: b.for, anon: b.anon, slot: b.slot, note: b.note }, Date.now());
+            if ('e' in r) return err(r.e);
+            an.capture(a.pid, 'support_ticket_made', { tier: r.tier, cents: r.cents, gift: !!r.for, slot: !!r.slot });
+            return ok('supTicket', { t: r });
+        }
+        case 'supGift': {   // Wobble Premium's daily present: where it stands, or (open) open it
+            const a = await auth(); if (!a) return err('Make a free account to become a supporter');
+            if (b.open !== true) return ok('supGift', { v: await presentState(db, a.lu) });
+            const r = await openPresent(db, a.lu);
+            if ('e' in r) return err(r.e);
+            an.capture(a.pid, 'premium_present_opened', { item: r.item ?? '', streak: r.v.streak });
+            return ok('supGift', { v: r.v, item: r.item, acct: r.item ? await view(db, a) : undefined });
+        }
+        case 'supTicketSet': {
+            const a = await auth(); if (!a) return err('Log in again');
+            const r = await changeTicket(db, a.lu, Math.trunc(Number(b.id)), b, Date.now());
+            return 'e' in r ? err(r.e) : ok('supTicketSet', { t: r });
+        }
         case 'cz': case 'czx': case 'czslot': case 'czplinko': case 'czmines': case 'czsit': case 'czstand': {
             const a = await auth(); if (!a) return err('Make an account to play at the casino');
             if (casinoBusy(a.lu)) return err('Slow down a little');

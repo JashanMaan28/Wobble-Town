@@ -15,7 +15,7 @@ async function player(wobux: number): Promise<{ u: string; tok: string }> {
     const s = await api('signup', { u, p: 'secret123' });
     if (!s.ok) throw new Error(s.e);
     await env.DB.prepare('INSERT INTO wallet (lu, wobux) VALUES (?, ?)').bind(u.toLowerCase(), wobux).run();
-    await api('czx', { tok: s.tok, dir: 'in', n: wobux });
+    await env.DB.prepare('INSERT INTO casino (lu, credits) VALUES (?1, ?2) ON CONFLICT (lu) DO UPDATE SET credits = credits + ?2').bind(u.toLowerCase(), wobux * 100).run();
     return { u, tok: s.tok };
 }
 

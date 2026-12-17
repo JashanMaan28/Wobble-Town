@@ -40,7 +40,7 @@ function steps(app: App, touch: boolean, guest: boolean, short: boolean): Step[]
     if (short) return list;
     list.push(
         { at: spot('soccer'), h: 'The Soccer Arcade', p: <><b>Wobbly Soccer</b> has its own arcade by the sports courts: charge your jump and head the ball in.</> },
-        { at: spot('blackjack'), h: 'The Wobble Casino', p: <>Blackjack, Hold'em, roulette, slots, Plinko and Mines under one roof. Swap Wobux for credits with the cashier (you need an account).</> },
+        { at: spot('blackjack'), h: 'The Wobble Casino', p: <>Blackjack, Hold'em, roulette, slots, Plinko and Mines under one roof. You play with Gold Chips, earned working jobs around town (you need an account).</> },
         { at: spot('kart'), h: 'The race track', p: <>Walk through the start arch for <b>Wobble Kart</b>: drift through the corners to charge up boosts.</> },
     );
     for (const def of gameList()) {

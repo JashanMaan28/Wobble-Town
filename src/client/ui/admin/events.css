@@ -1,0 +1,11 @@
+/* The admin panel's Events tab (AdminEvents.tsx): it borrows the Supporters tab's form rows (.admsup__*) */
+.admev { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 860px) { .admev { grid-template-columns: 1fr; } }
+.admev__form { margin-bottom: 12px; }
+.admev__desc { resize: vertical; min-height: 72px; font: inherit; line-height: 1.35; }
+.admev__btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.admev__about { display: block; margin-top: 4px; white-space: pre-line; opacity: 0.85; }
+.admev .admrow.is-on { outline: 2px solid var(--wk-grape, #9b5de5); }
+.admev__rule { border: 0; border-top: 1px dashed rgba(120, 100, 160, 0.35); margin: 14px 0; }
+.admev__rain { display: grid; gap: 8px; justify-items: start; padding: 12px 14px; border-radius: 14px; background: linear-gradient(180deg, #fff3c4, #ffe08a); color: #5a3200; }
+.admev__rain b { font-family: 'Lilita One', 'Fredoka Variable', sans-serif; font-weight: 400; font-size: 22px; }

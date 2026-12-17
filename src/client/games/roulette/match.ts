@@ -38,9 +38,9 @@ import { RouletteView } from './view';
 /** what to tell a player whose bet was refused */
 const WHY: Record<ActError, string> = {
     'bad-bet': 'That isn\'t a bet on this layout',
-    'bad-amount': 'Bets are whole cents, CR 0.01 and up',
-    'too-small': 'The smallest bet is CR 0.01',
-    'no-money': 'Not enough credits for that',
+    'bad-amount': 'Bets are whole cents, GC 0.01 and up',
+    'too-small': 'The smallest bet is GC 0.01',
+    'no-money': 'Not enough chips for that',
     'over-max': 'That would go over the table maximum',
     'closed': 'No more bets: wait for the next round',
     'no-seat': 'Sit down first',

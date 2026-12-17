@@ -181,3 +181,7 @@
 .ph-car.on small { color: var(--ag-mint-l); }
 .ph-car.locked { opacity: 0.5; cursor: default; }
 .ph-car:not(.locked):active { transform: scale(0.97); }
+
+/* the supporters' double daily reward */
+.ph-x2 { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0 0 8px; padding: 6px 10px; border-radius: 999px; font: 800 12.5px/1 var(--wk-font); color: #5a3a00; background: linear-gradient(180deg, #ffe58a, #ffc23d); }
+.ph-x2 .wk-ico { width: 15px; height: 15px; fill: #8a5a00; }

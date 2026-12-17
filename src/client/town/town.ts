@@ -17,12 +17,14 @@ import * as THREE from 'three';
 import { CameraRig } from '../engine/camera';
 import { InstanceCuller } from '../engine/instcull';
 import { Character } from '../engine/character';
+import type { TagBadge } from '../engine/sprites';
 import { JUMP, SPRINT, STAMINA_REFILL, STAMINA_RUN, STAMINA_WAIT, WALK } from '../engine/constants';
 import { activePowers, powersStore } from '../state/powers';
 import { Emitter } from '../engine/emitter';
 import type { Engine, Scene } from '../engine/engine';
 import { Effects } from '../engine/fx';
 import type { Input } from '../engine/input';
+import { keyLabel } from '../engine/keys';
 import { MaterialLib, type MatOpts } from '../engine/materials';
 import { seededRng } from '../engine/math';
 import { QUALITY, type QualitySpec, type QualityTier } from '../engine/quality';
@@ -656,7 +658,7 @@ export class TownScene implements Scene {
             const p = this.proj.set(this.prompt.x, this.prompt.y, this.prompt.z).project(this.camera);
             if (p.z < 1) {
                 shown = true;
-                const x = Math.round((p.x + 1) / 2 * eng.width), y = Math.round((1 - p.y) / 2 * eng.height), key = input.touch.visible ? '' : 'E';
+                const x = Math.round((p.x + 1) / 2 * eng.width), y = Math.round((1 - p.y) / 2 * eng.height), key = input.touch.visible ? '' : keyLabel(input.keysOf('use')[0] ?? '');
                 const h = hudStore.getState().prompt;
                 if (!h || h.x !== x || h.y !== y || h.text !== this.prompt.text || h.obj !== this.prompt.obj || h.key !== key) hudStore.setState({ prompt: { text: this.prompt.text, obj: this.prompt.obj, x, y, key } });
             }
@@ -719,6 +721,46 @@ export class TownScene implements Scene {
     celebrate(x: number, y: number, z: number): void {
         this.fx.confetti(x, y, z);
         this.engine?.sound.win();
+    }
+
+    // ---------- supporters ----------
+    /**
+     * fireworks going up from a spot: `bursts` shells in `cols`, spread round it and a moment apart. Each whistles up
+     * and pops, quieter the further away it is.
+     */
+    fireworks(x: number, y: number, z: number, cols: readonly string[], bursts = 1, scale = 1): void {
+        if (!this.built) return;
+        const snd = this.engine?.sound;
+        const near = Math.max(0, 1 - this.me.distanceTo(x, y, z) / 260);
+        for (let i = 0; i < bursts; i++) {
+            const a = Math.random() * Math.PI * 2, r = i ? 4 + Math.random() * 8 : 0, delay = i * 0.35;
+            const c = i % 2 ? [...cols].reverse() : cols;
+            this.fx.firework(x + Math.sin(a) * r, y + 1, z + Math.cos(a) * r, {
+                cols: c, height: 14 + Math.random() * 5 + (i ? 3 : 0), scale: scale * (i ? 0.85 + Math.random() * 0.3 : 1), delay,
+                onBurst: () => { if (snd && near > 0.02) { snd.noise(0.5, 0.22 * near, 300, 0.6); snd.tone(1400, 0.25, 'triangle', 0.035 * near, 700); } },
+            });
+            if (snd && near > 0.02) snd.tone(500, 0.8, 'sine', 0.03 * near, 1500, delay);
+        }
+    }
+
+    /** where I'm standing (for fireworks at my feet) */
+    myPos(): { x: number; y: number; z: number } | null {
+        return this.built && !this.me.dead ? { x: this.me.x, y: this.me.y, z: this.me.z } : null;
+    }
+
+    /** where my fireworks go up: a little way ahead of where the camera looks, so the burst is in my own view
+     *  (straight overhead it would be above the top of the screen) */
+    launchSpot(ahead = 20): { x: number; y: number; z: number } | null {
+        const p = this.myPos();
+        if (!p) return null;
+        const yaw = this.rig.yaw;   // the rig's forward is (-sin yaw, -cos yaw)
+        return { x: p.x - Math.sin(yaw) * ahead, y: p.y, z: p.z - Math.cos(yaw) * ahead };
+    }
+
+    /** my own name tag's supporter badge and name colour (undefined = none) */
+    setMyTag(badge: TagBadge | undefined, color = '#ffffff'): void {
+        if (!this.me) return;
+        this.me.setTag(this.me.name, color, badge);
     }
 
     /** set the clock (minutes since midnight) */

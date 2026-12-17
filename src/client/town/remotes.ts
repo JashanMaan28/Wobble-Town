@@ -12,6 +12,7 @@ import type { NetClient, Off } from '../net/types';
 import type { PlayerId, PublicPlayer } from '../../shared/protocol';
 import { decodeMove, encodeMove, type MoveState } from '../../shared/townMove';
 import { MoveBuffer, MoveSender, type Pose } from './move';
+import { badgeOf, tagKey, tagNameColor } from './suptag';
 
 /** what I send: where I am, what I'm doing, and the vehicle tail (see shared/townMove.ts; leave it out on foot) */
 export interface LocalState { x: number; y: number; z: number; yaw: number; st: MoveState; held?: number; veh?: number; seat?: number; spd?: number; pitch?: number; roll?: number }
@@ -41,12 +42,14 @@ export interface Remote {
     ch: Character;
     buf: MoveBuffer;
     avKey: string;
+    /** the supporter tag it's drawn with (suptag.ts tagKey) */
+    supKey: string;
     seat: SeatLike | null;
 }
 
-/** an admin showing the badge gets a gold name tag that says so */
+/** an admin showing the badge gets a gold name tag that says so; a supporter gets their rank's pill (suptag.ts) */
 const tagName = (p: PublicPlayer): string => (p.adm ? `[Admin] ${p.name}` : p.name);
-const tagColor = (p: PublicPlayer): string => (p.adm ? '#ffd23f' : '#ffffff');
+const tagColor = (p: PublicPlayer): string => (p.adm ? '#ffd23f' : tagNameColor(p.sup));
 
 export class Remotes {
     readonly list = new Map<PlayerId, Remote>();
@@ -99,10 +102,10 @@ export class Remotes {
         if (this.list.has(p.id) || (this.net && p.id === this.net.id)) return;
         const av = fixAvatar(p.av ?? { name: p.name });
         av.name = p.name || av.name;
-        const ch = new Character({ parent: this.host.root, world: this.host.world, avatar: av, name: tagName(p), tagColor: tagColor(p) });
+        const ch = new Character({ parent: this.host.root, world: this.host.world, avatar: av, name: tagName(p), tagColor: tagColor(p), badge: badgeOf(p.sup) });
         ch.hidden = true;
         ch.data.remoteId = p.id;
-        this.list.set(p.id, { id: p.id, p, ch, buf: new MoveBuffer(), avKey: avatarKey(av) + tagName(p), seat: null });
+        this.list.set(p.id, { id: p.id, p, ch, buf: new MoveBuffer(), avKey: avatarKey(av) + tagName(p), supKey: tagKey(p.sup), seat: null });
     }
 
     private changed(p: PublicPlayer): void {
@@ -111,8 +114,9 @@ export class Remotes {
         r.p = p;
         const av = fixAvatar(p.av ?? { name: p.name });
         av.name = p.name || av.name;
-        const key = avatarKey(av) + tagName(p);
-        if (key !== r.avKey) { r.avKey = key; r.ch.tagColor = tagColor(p); r.ch.setAvatar(av, tagName(p)); }
+        const key = avatarKey(av) + tagName(p), sk = tagKey(p.sup);
+        if (key !== r.avKey) { r.avKey = key; r.supKey = sk; r.ch.tagColor = tagColor(p); r.ch.badge = badgeOf(p.sup); r.ch.setAvatar(av, tagName(p)); }
+        else if (sk !== r.supKey) { r.supKey = sk; r.ch.setTag(tagName(p), tagColor(p), badgeOf(p.sup)); }
     }
 
     private remove(id: PlayerId): void {

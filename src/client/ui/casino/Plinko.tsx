@@ -1,4 +1,4 @@
-// A Plinko cabinet's screen: pick a risk (Chill, Spicy, Wild), set a bet (down to CR 0.01) and drop balls, as many
+// A Plinko cabinet's screen: pick a risk (Chill, Spicy, Wild), set a bet (down to GC 0.01) and drop balls, as many
 // as you like at once. Each ball bounces down twelve rows of pegs into a bin that pays a multiple of its bet. The bet
 // comes off when the ball drops (the server picks its path and pays it) and the win shows when it lands.
 

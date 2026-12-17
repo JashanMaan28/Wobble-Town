@@ -80,7 +80,7 @@ export async function nameReserved(db: D1Database, lu: string): Promise<boolean>
 }
 
 /** every table keyed by the lowercased username (accounts itself and name_review are done separately) */
-const LU_TABLES = ['sessions', 'stats', 'stat_caps', 'casino', 'challenge_days', 'streaks', 'votes', 'wallet', 'daily', 'owned', 'name_lock', 'rng'];
+const LU_TABLES = ['sessions', 'stats', 'stat_caps', 'casino', 'challenge_days', 'streaks', 'votes', 'wallet', 'daily', 'owned', 'name_lock', 'rng', 'supporters', 'support_log', 'support_ticket'];
 
 /**
  * An admin changes a username. Everything the account owns moves to the new name, the new name counts as
@@ -99,6 +99,8 @@ export async function renameAccount(db: D1Database, oldU: string, newU: string, 
         q.push(db.prepare('UPDATE accounts SET lu = ?, u = ? WHERE lu = ?').bind(nlu, to, olu));
         for (const t of LU_TABLES) q.push(db.prepare(`UPDATE ${t} SET lu = ? WHERE lu = ?`).bind(nlu, olu));
         q.push(db.prepare('UPDATE suggestions SET lu = ?, u = ? WHERE lu = ?').bind(nlu, to, olu));
+        q.push(db.prepare('UPDATE support_log SET from_lu = ? WHERE from_lu = ?').bind(nlu, olu));
+        q.push(db.prepare('UPDATE support_ticket SET for_lu = ? WHERE for_lu = ?').bind(nlu, olu));
         q.push(db.prepare('DELETE FROM name_review WHERE lu = ?').bind(olu));
         q.push(db.prepare('INSERT INTO name_review (lu, u, st, t, done_t) VALUES (?, ?, \'no\', ?, ?)').bind(olu, a.u, now, now));   // the old name stays taken
     } else {

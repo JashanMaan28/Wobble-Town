@@ -17,6 +17,8 @@ export interface GameInfo {
      * in the games menu, no spot in town, and the server won't open a room for it.
      */
     shelved?: boolean;
+    /** never reports a win (no winner, or a casino table): no win challenges, no wins board */
+    noWins?: boolean;
 }
 
 /** the casino's table games: the games menu shows them as one "Wobble Casino" card */
@@ -34,20 +36,22 @@ export const GAMES: Record<GameId, GameInfo> = {
     wings: { id: 'wings', name: 'Wobble Wings', maxPlayers: 8, shelved: true },
     beds: { id: 'beds', name: 'Wobble Beds', maxPlayers: 12 },
     chess: { id: 'chess', name: 'Wobble Chess', maxPlayers: 2 },
-    gum: { id: 'gum', name: 'Wobble Gum', maxPlayers: 12, dropIn: true },
+    gum: { id: 'gum', name: 'Wobble Gum', maxPlayers: 12, dropIn: true, noWins: true },
     defense: { id: 'defense', name: 'Wobble Defense', maxPlayers: 4, dropIn: true },
     // the casino's tables: one table each that people sit down at and get up from whenever they like
-    blackjack: { id: 'blackjack', name: 'Wobble Blackjack', maxPlayers: 5, single: true, dropIn: true },
-    poker: { id: 'poker', name: "Wobble Hold'em", maxPlayers: 6, single: true, dropIn: true },
-    roulette: { id: 'roulette', name: 'Wobble Roulette', maxPlayers: 6, single: true, dropIn: true },
+    blackjack: { id: 'blackjack', name: 'Wobble Blackjack', maxPlayers: 5, single: true, dropIn: true, noWins: true },
+    poker: { id: 'poker', name: "Wobble Hold'em", maxPlayers: 6, single: true, dropIn: true, noWins: true },
+    roulette: { id: 'roulette', name: 'Wobble Roulette', maxPlayers: 6, single: true, dropIn: true, noWins: true },
     // the obby tower: climb to the top before everyone else; people can drop into a climb that's going
     tower: { id: 'tower', name: 'Wobble Tower', maxPlayers: 12, dropIn: true },
     // the block island sandbox: dig, craft, build and get through the night; people can drop into a world that's going
-    wilds: { id: 'wilds', name: 'Wobble Wilds', maxPlayers: 8, dropIn: true },
+    wilds: { id: 'wilds', name: 'Wobble Wilds', maxPlayers: 8, dropIn: true, noWins: true },
 };
 
 /** a game people can play right now (not shelved) */
 export const isLive = (g: GameId): boolean => !GAMES[g].shelved;
+/** a game that's on and reports wins (`w_<game>`): win challenges and a wins board make sense for it */
+export const hasWins = (g: GameId): boolean => isLive(g) && !GAMES[g].noWins;
 
 export const isGameId = (v: unknown): v is GameId => typeof v === 'string' && (GAME_IDS as readonly string[]).includes(v);
 

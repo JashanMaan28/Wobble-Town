@@ -2,6 +2,7 @@
 // Same fields and defaults as the old game (same storage key, so old saves carry over), plus `qualityMode`.
 
 import { createStore } from 'zustand/vanilla';
+import { cleanKeys, type KeyMap } from '../engine/keys';
 
 export type QualityTier = 'low' | 'medium' | 'high';
 export type CameraMode = 'classic' | 'follow';
@@ -30,6 +31,8 @@ export interface Settings {
     qualityAuto: boolean;
     /** the resolution cap auto-resolution settled on (99 = none) */
     perfPR: number;
+    /** the keys the player changed (Settings → Keys; engine/keys.ts): only the actions they changed */
+    keys: KeyMap;
 }
 
 export const SETTINGS_KEY = 'wobbleTown.settings.v1';
@@ -38,14 +41,15 @@ export const DEFAULT_SETTINGS: Settings = {
     musicVolume: 0.3,
     ambienceVolume: 0.65,
     sens: 1, camMode: 'classic', shiftLock: true, quality: 'high', volume: 0.7, fps: false, dayCycle: true, leftDrag: true,
-    autoRes: true, qualityMode: 'auto', qualityUser: false, qualityAuto: false, perfPR: 99,
+    autoRes: true, qualityMode: 'auto', qualityUser: false, qualityAuto: false, perfPR: 99, keys: {},
 };
 
 /** keep only valid values from a saved object (anything odd falls back to the default) */
 export function cleanSettings(raw: unknown): Settings {
-    const s: Settings = { ...DEFAULT_SETTINGS };
+    const s: Settings = { ...DEFAULT_SETTINGS, keys: {} };
     if (!raw || typeof raw !== 'object') return s;
     const r = raw as Record<string, unknown>;
+    s.keys = cleanKeys(r.keys);
     const num = (k: 'sens' | 'volume' | 'musicVolume' | 'ambienceVolume' | 'perfPR', lo: number, hi: number) => { const v = r[k]; if (typeof v === 'number' && Number.isFinite(v)) s[k] = Math.max(lo, Math.min(hi, v)); };
     num('musicVolume', 0, 1);
     num('ambienceVolume', 0, 1);

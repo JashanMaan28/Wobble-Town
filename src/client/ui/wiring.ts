@@ -17,14 +17,30 @@ import { bindSocial } from './social/friends';
 import { bindAsk } from './social/ask';
 import { bindAdmin, closeAdmin } from './admin/admin';
 import { bindPowers } from './admin/powers';
+import { bindSupport } from './support/bind';
+import { bindWeekly } from './menu/weekly';
+import { closeThanks } from './support/Moments';
 import { powersStore } from '../state/powers';
-import { leaveLobby, myPick } from './flow';
+import { leaveLobby, myPick, hopTo } from './flow';
 import { skipTour } from './tour/Tour';
 import { isTouchDevice } from '../engine';
 import { isGameId } from '../../shared/games';
 import { addCommunityCenter } from '../town/community';
+import { addFundBanner } from '../town/fundBanner';
+import { addFundHolo } from '../town/fundHolo';
+import { addJobs, bindJobTools } from '../town/jobs';
+import { bindJobs, jobStore } from '../state/jobs';
+import { bindPass, passStore } from '../state/pass';
+import { addWobuxRain } from '../town/wobuxRain';
+import { bindTownLive } from '../state/townLive';
+import { LOUNGE, LOUNGE_ARRIVAL, PORTAL_ARRIVAL, addPremium } from '../town/premium';
+import { loadPresent, openPresent, supportStore } from '../state/support';
+import { adminStore } from './admin/admin';
+import { PREMIUM_LEVEL, levelOf } from '../../shared/support';
 import { openCommunity } from './community/board';
 import { newGames } from './common/changelog';
+import { isKeyFor } from './common/keys';
+import { settingsStore } from '../state/settings';
 import { gameArt, gameTone } from './games/meta';
 import type { Hue } from './kit';
 
@@ -37,6 +53,9 @@ const isField = (el: Element | null): boolean => {
     return !['range', 'checkbox', 'radio', 'button', 'submit'].includes(type);
 };
 
+/** towns that have the New Server Fund's banner up */
+const fundBanners = new WeakSet<object>();
+
 /** the colours of the New Games posters in the Community Center (the kit's hues) */
 const POSTER: Record<Hue, string> = { sun: '#f5a800', sky: '#1f8ff0', leaf: '#2fb52f', berry: '#ff4f8b', grape: '#8a45f0', tang: '#ff7a1a' };
 
@@ -46,6 +65,7 @@ export function escape(app: App): void {
     if (u.chatOpen) { ui.closeChat(); return; }
     if (u.boot) { uiStore.setState({ boot: null }); return; }
     if (u.wobux) { uiStore.setState({ wobux: false }); return; }
+    if (u.supThanks) { closeThanks(); return; }
     if (u.admin) { closeAdmin(); return; }
     if (u.inspect) { ui.inspect(null); return; }
     if (casinoStore.getState().panel && !u.menu && !u.title) { closeCasino(); return; }
@@ -66,10 +86,55 @@ export function escape(app: App): void {
 
 export function wire(app: App, opts: { autoplay: boolean }): Off {
     const { engine, net } = app;
-    const offs: Off[] = [bindSocial(net), bindAsk(app), bindAdmin(net), bindPowers(app)];
+    const offs: Off[] = [bindSocial(net), bindAsk(app), bindAdmin(net), bindPowers(app), bindSupport(app), bindWeekly(app)];
+    offs.push(bindTownLive(net));   // town events and Wobux rain (the admins')
     if (opts.autoplay) uiStore.setState({ title: false, chatShown: !isTouchDevice() });
 
     // the Community Center in town: its boards open the Community Center screen, its posters the newest games
+    if (!fundBanners.has(app.town)) {   // once per town, however often the UI is wired
+        fundBanners.add(app.town);
+        app.town.addBuilder((c) => { addFundBanner(c, () => { if (gameStore.getState().phase === 'town') ui.openMenu('support'); }); });
+        app.town.addBuilder((c) => { addFundHolo(c); });
+        // jobs around town: the job board, the beam over the next stop, and telling the World I've reached it
+        app.town.addBuilder((c) => addJobs(c));
+        bindPass(app.net);
+        bindJobs(app.net, () => (gameStore.getState().phase === 'town' ? app.town.me.body : null));
+        // the tools in workers' hands: mine and everyone else's
+        bindJobTools(app.net, (id) => (id === app.net.id ? app.town.me : app.town.remotes.list.get(id)?.ch ?? null));
+        // a Wobux rain an admin started: the coins falling in town, and picking them up
+        app.town.addBuilder((c) => {
+            addWobuxRain(c, {
+                myPos: () => (gameStore.getState().phase === 'town' ? app.town.myPos() : null),
+                serverNow: () => app.net.serverNow(),
+                pick: (id) => app.net.coinPick(id),
+                guest: () => !app.net.accounts.current,
+                say: (text) => toast(text, 2600),
+                got: () => { app.engine.sound.tone(988, 0.09, 'square', 0.05, 1480); app.engine.sound.tone(1480, 0.16, 'sine', 0.05, 1976, 0.07); },
+            });
+        });
+        // Wobble Premium: the supporters' sky lounge and its daily present
+        app.town.addBuilder((c) => {
+            addPremium(c, {
+                enter: () => {
+                    if (levelOf(supportStore.getState().mine) < PREMIUM_LEVEL && !adminStore.getState().on) {
+                        toast('Wobble Premium is for supporters (VIP and up). See Supporters in the menu', 3000);
+                        return;
+                    }
+                    hopTo(app, LOUNGE_ARRIVAL.x, LOUNGE_ARRIVAL.y, LOUNGE_ARRIVAL.z, 'Welcome to Wobble Premium!');
+                    void loadPresent(app.net);
+                },
+                leave: () => hopTo(app, PORTAL_ARRIVAL.x, PORTAL_ARRIVAL.y, PORTAL_ARRIVAL.z),
+                open: () => {
+                    const p = supportStore.getState().present;
+                    if (p && !p.ready) { toast('You opened today\'s present. Come back tomorrow!', 2400); return; }
+                    void openPresent(app.net).then((why) => {
+                        if (why) { toast(why, 2800); return; }
+                        app.town.fireworks(LOUNGE.x, LOUNGE.y + 22, LOUNGE.z - 4, ['#c99bff', '#ffd66b', '#ffffff'], 3, 1.3);
+                    });
+                },
+            });
+        });
+    }
     addCommunityCenter(app.town, {
         open: openCommunity,
         play: (id) => { const g = gameStore.getState(); if (isGameId(id) && g.phase === 'town' && !g.lobby) openLobby(id); },
@@ -78,11 +143,11 @@ export function wire(app: App, opts: { autoplay: boolean }): Off {
 
     // ---------- the game reads the keyboard and mouse only when nothing is open ----------
     // (the admin free camera reads the keys itself, so the game doesn't move under it)
-    const blocked = () => uiBlocks(uiStore.getState()) || !!gameStore.getState().lobby || !!casinoStore.getState().panel || !!rngStore.getState().panel || (powersStore.getState().on && powersStore.getState().freecam);
+    const blocked = () => uiBlocks(uiStore.getState()) || !!gameStore.getState().lobby || !!casinoStore.getState().panel || !!rngStore.getState().panel || passStore.getState().open || jobStore.getState().board || (powersStore.getState().on && powersStore.getState().freecam);
     let was = engine.input.enabled;
     const sync = () => {
         const layer = uiStore.getState(), game = gameStore.getState();
-        const overlay = layer.menu || layer.admin || layer.boot || layer.inspect || layer.wobux || casinoStore.getState().panel || rngStore.getState().panel || game.lobby;
+        const overlay = layer.menu || layer.admin || layer.boot || layer.inspect || layer.wobux || casinoStore.getState().panel || rngStore.getState().panel || passStore.getState().open || jobStore.getState().board || game.lobby;
         const scene = game.phase !== 'town' && game.g ? game.g : overlay ? 'menu' : layer.title ? 'title' : 'town';
         if (scene !== engine.sound.scene) engine.sound.setScene(scene);
         // on the title screen (and anything opened over it, like the settings) you hear the music and nothing else
@@ -95,6 +160,8 @@ export function wire(app: App, opts: { autoplay: boolean }): Off {
         if (!on) { engine.input.clear(); if (document.pointerLockElement) document.exitPointerLock(); }
     };
     offs.push(uiStore.subscribe(sync), gameStore.subscribe(sync), casinoStore.subscribe(sync), powersStore.subscribe(sync));
+    // the Wobble Pass and the job board are screens too (only opening and closing them matters)
+    offs.push(passStore.subscribe((n, p) => { if (n.open !== p.open) sync(); }), jobStore.subscribe((n, p) => { if (n.board !== p.board) sync(); }));
     // (the RNG store ticks ten times a second while rolling: only its panel matters here)
     offs.push(rngStore.subscribe((next, previous) => { if (next.panel !== previous.panel) sync(); }));
     offs.push(phoneStore.subscribe((next, previous) => {
@@ -121,18 +188,29 @@ export function wire(app: App, opts: { autoplay: boolean }): Off {
     const key = (e: KeyboardEvent) => {
         // a game can claim Esc for a moment (a results card: Esc = back); otherwise it closes the top layer
         if (e.key === 'Escape') { if (engine.input.isCaptured('Escape')) return; e.preventDefault(); escape(app); return; }
-        if (isField(e.target as Element) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+        // a shortcut with Ctrl, Alt or the Windows/Cmd key is the browser's (unless that key itself is the binding)
+        const mod = (on: boolean, name: string) => on && !e.code.startsWith(name);
+        if (isField(e.target as Element) || e.repeat || mod(e.ctrlKey, 'Control') || mod(e.metaKey, 'Meta') || mod(e.altKey, 'Alt')) return;
+        // a '/' on any keyboard layout opens chat too, while chat has its default keys
+        if (menuKey(e.code, e.key === '/' && !settingsStore.getState().keys.chat)) e.preventDefault();
+    };
+    /** the town's menu keys (Settings → Keys): true if the key did something */
+    const menuKey = (code: string, slash = false): boolean => {
         const u = uiStore.getState(), g = gameStore.getState();
         // in a match the game owns the keys (except Esc); with a menu open, the menu does
-        if (g.phase !== 'town' || uiBlocks(u) || g.lobby) return;
-        if (e.key === '/' || e.key === 'Enter') { e.preventDefault(); ui.openChat(); return; }
-        if (e.code === 'KeyG') { e.preventDefault(); ui.openMenu('games'); return; }
-        if (e.code === 'KeyP') { e.preventDefault(); phone.toggle(); return; }
-        if (e.code === 'KeyM') { e.preventDefault(); const p = phoneStore.getState(); if (p.out && p.app === 'map') phone.away(); else phone.open('map'); return; }
-        if (e.code === 'Tab') { e.preventDefault(); uiStore.setState({ people: !u.people }); return; }
+        if (g.phase !== 'town' || uiBlocks(u) || g.lobby) return false;
+        if (slash || isKeyFor('chat', code)) { ui.openChat(); return true; }
+        if (isKeyFor('games', code)) { ui.openMenu('games'); return true; }
+        if (isKeyFor('phone', code)) { phone.toggle(); return true; }
+        if (isKeyFor('map', code)) { const p = phoneStore.getState(); if (p.out && p.app === 'map') phone.away(); else phone.open('map'); return true; }
+        if (isKeyFor('players', code)) { uiStore.setState({ people: !u.people }); return true; }
+        return false;
     };
+    // a menu key can be a mouse button too (a side button for the phone)
+    const mouseKey = (e: MouseEvent) => { if (menuKey('Mouse' + e.button)) e.preventDefault(); };
     addEventListener('keydown', key);
-    offs.push(() => removeEventListener('keydown', key));
+    engine.input.canvas.addEventListener('mousedown', mouseKey);
+    offs.push(() => { removeEventListener('keydown', key); engine.input.canvas.removeEventListener('mousedown', mouseKey); });
 
     // Esc while the mouse is locked: the browser takes that Esc to unlock it, so open the menu here
     let lockedByGame = false;

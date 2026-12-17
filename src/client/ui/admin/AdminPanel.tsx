@@ -1,4 +1,4 @@
-// The admin login and panel. Five tabs: Powers (AdminPowers.tsx: fly, noclip, teleports, the free camera, world events,
+// The admin login and panel. Six tabs: Powers (AdminPowers.tsx: fly, noclip, teleports, the free camera, world events,
 // Wobux, rooms and the match's cheats), Analytics (AdminAnalytics.tsx), Community (AdminCommunity.tsx: the suggestion
 // box, the vote board and the Community Center's ads), Names (AdminNames.tsx: new usernames waiting for a yes or no) and Manage: announce, message of the day, players (go to, bring,
 // freeze, launch, respawn, Wobux, a private message, mute, rename, kick, ban), bans, clearing chat, account info and password resets.
@@ -12,13 +12,15 @@ import { useApp } from '../app';
 import { Button, Dialog, Head, Icon, Panel, Screen, Seg, Tag } from '../kit';
 import { hopTo } from '../flow';
 import { playerPos } from '../social/actions';
-import { adminAct, adminLogin, adminStore, closeAdmin, loadBoard, loadNames, loadStats } from './admin';
+import { adminAct, adminLogin, adminStore, closeAdmin, loadBoard, loadNames, loadEvents, loadStats, loadSupport } from './admin';
 import { AdminNames } from './AdminNames';
 import { AdminAnalytics } from './AdminAnalytics';
 import { AdminCommunity } from './AdminCommunity';
+import { AdminSupport } from './AdminSupport';
+import { AdminEvents } from './AdminEvents';
 import { AdminPowers } from './AdminPowers';
 
-type AdminTab = 'powers' | 'manage' | 'names' | 'stats' | 'community';
+type AdminTab = 'powers' | 'manage' | 'names' | 'stats' | 'community' | 'support' | 'events';
 /** the tab you were on last time (the panel opens there again) */
 let lastTab: AdminTab = 'powers';
 
@@ -116,6 +118,7 @@ export function AdminPanel() {
     const S = useStore(adminStore, (s) => s.state);
     const note = useStore(adminStore, (s) => s.note);
     const waiting = useStore(adminStore, (s) => s.names?.length ?? 0);
+    const tickets = useStore(adminStore, (s) => s.sup?.tickets.filter((t) => t.status === 'open').length ?? 0);
     const [ann, setAnn] = useState('');
     const [secs, setSecs] = useState(8);
     const [motd, setMotd] = useState<string | null>(null);
@@ -136,17 +139,17 @@ export function AdminPanel() {
                 <Button tone="berry" onClick={() => { adminAct('clear'); setClearSure(false); }}>Yes, clear everyone's chat</Button>
                 <Button tone="paper" onClick={() => setClearSure(false)}>No</Button>
             </> : <Button tone="paper" icon="broom" onClick={() => setClearSure(true)}>Clear everyone's chat</Button>}
-            <Button tone="sky" icon="refresh" onClick={() => (tab === 'stats' ? loadStats() : tab === 'community' ? loadBoard() : tab === 'names' ? loadNames() : adminAct('state'))}>Refresh</Button>
+            <Button tone="sky" icon="refresh" onClick={() => (tab === 'stats' ? loadStats() : tab === 'community' ? loadBoard() : tab === 'names' ? loadNames() : tab === 'support' ? loadSupport() : tab === 'events' ? loadEvents() : adminAct('state'))}>Refresh</Button>
             <Button id="admOut" tone="berry" icon="logout" onClick={() => adminAct('logout')}>Log out</Button>
         </>
     );
     return (
         <Screen className="admpanel" label="Admin panel" title="Admin" icon="shield" onBack={closeAdmin} backLabel="Close" foot={foot}>
             <div className="admtabs">
-                <Seg label="Admin section" value={tab} onChange={setTab} options={[{ value: 'powers', label: <><Icon name="bolt" /> Powers</> }, { value: 'manage', label: <><Icon name="shield" /> Manage</> }, { value: 'names', label: <><Icon name="idCard" /> Names{waiting ? ` (${waiting})` : ''}</> }, { value: 'community', label: <><Icon name="house" /> Community</> }, { value: 'stats', label: <><Icon name="ranking" /> Analytics</> }]} />
+                <Seg label="Admin section" value={tab} onChange={setTab} options={[{ value: 'powers', label: <><Icon name="bolt" /> Powers</> }, { value: 'manage', label: <><Icon name="shield" /> Manage</> }, { value: 'names', label: <><Icon name="idCard" /> Names{waiting ? ` (${waiting})` : ''}</> }, { value: 'community', label: <><Icon name="house" /> Community</> }, { value: 'support', label: <><Icon name="handHeart" /> Supporters{tickets ? ` (${tickets})` : ''}</> }, { value: 'events', label: <><Icon name="calendar" /> Events</> }, { value: 'stats', label: <><Icon name="ranking" /> Analytics</> }]} />
             </div>
             {note && tab === 'powers' && <p className="admnote wk-note wk-note--grape" role="status"><Icon name="shield" tone="grape" />{note}</p>}
-            {tab === 'powers' ? <AdminPowers /> : tab === 'names' ? <AdminNames /> : tab === 'stats' ? <AdminAnalytics /> : tab === 'community' ? <AdminCommunity /> : <>
+            {tab === 'powers' ? <AdminPowers /> : tab === 'names' ? <AdminNames /> : tab === 'stats' ? <AdminAnalytics /> : tab === 'community' ? <AdminCommunity /> : tab === 'support' ? <AdminSupport /> : tab === 'events' ? <AdminEvents /> : <>
             {note && <p className="admnote wk-note wk-note--grape" role="status"><Icon name="shield" tone="grape" />{note}</p>}
             <div className="admgrid">
                 <Panel ribbon="Announcement" icon="megaphone" tone="grape" className="admsec">

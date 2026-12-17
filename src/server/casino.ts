@@ -8,7 +8,7 @@
 // pays it back when I leave, never more than I sat down with plus what's left of the day's table cap. A browser never
 // reports a stack. If the World lost the table (a restart), the next `cz` with settle pays back the `last` it kept.
 
-import { BOARD_WINS, CENTS_PER_WOBUX, MAX_CREDITS, MAX_EXCHANGE, PLINKO_BATCH, TABLE_DAY_CAP, casinoDay, isTableGame, tablePayback, type BoardGame, type CasinoBoard, type CasinoView, type TableGame } from '../shared/casino/bank';
+import { BOARD_WINS, CASHOUT_DAY, CENTS_PER_WOBUX, MAX_CREDITS, MAX_EXCHANGE, PLINKO_BATCH, TABLE_DAY_CAP, casinoDay, isTableGame, tablePayback, type BoardGame, type CasinoBoard, type CasinoView, type TableGame } from '../shared/casino/bank';
 import { drop, isPlinkoBin, PLINKO_MAX, rigDrop, RISKS, type Risk } from '../shared/casino/plinko';
 import { isSlotRig, rigSpin, SLOT_MAX, spin } from '../shared/casino/slots';
 import { count, has, layout as mineLayout, MINES_MAX, payOf as minesPayOf, TILES, validMines, type MinesEnd, type MinesRound } from '../shared/casino/mines';
@@ -40,6 +40,20 @@ export const CASINO_SCHEMA = [
         lu TEXT PRIMARY KEY, id INTEGER NOT NULL, bet INTEGER NOT NULL, n INTEGER NOT NULL,
         layout INTEGER NOT NULL, picks INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL
     ) WITHOUT ROWID`,
+    // what each account cashed out today (UTC day, Wobux), for the daily cash-out limit
+    `CREATE TABLE IF NOT EXISTS casino_cash (lu TEXT PRIMARY KEY, day TEXT NOT NULL, n INTEGER NOT NULL, at INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID`,
+    // Once, when chips took over from credits (credits were bought with Wobux, one for one): everyone's credits, the
+    // stack on a table and a Mines bet in play go back to them as Wobux, and the casino starts again at 0 chips.
+    // One batch with the marker last, so it happens exactly once.
+    `CREATE TABLE IF NOT EXISTS once_done (k TEXT PRIMARY KEY) WITHOUT ROWID`,
+    `INSERT OR IGNORE INTO wallet (lu, wobux) SELECT lu, 0 FROM casino WHERE NOT EXISTS (SELECT 1 FROM once_done WHERE k = 'chips')`,
+    `UPDATE wallet SET wobux = MIN(1000000000, wobux
+        + COALESCE((SELECT (credits + CASE WHEN tbl IS NOT NULL THEN last ELSE 0 END) / 100 FROM casino c WHERE c.lu = wallet.lu), 0)
+        + COALESCE((SELECT bet / 100 FROM mines m WHERE m.lu = wallet.lu), 0))
+        WHERE NOT EXISTS (SELECT 1 FROM once_done WHERE k = 'chips')`,
+    `UPDATE casino SET credits = 0, tbl = NULL, esc = 0, last = 0, tat = 0 WHERE NOT EXISTS (SELECT 1 FROM once_done WHERE k = 'chips')`,
+    `DELETE FROM mines WHERE NOT EXISTS (SELECT 1 FROM once_done WHERE k = 'chips')`,
+    `INSERT OR IGNORE INTO once_done (k) VALUES ('chips')`,
 ];
 
 interface CRow { credits: number; tbl: string | null; esc: number; last: number; tat: number; day: string; won: number }
@@ -62,7 +76,21 @@ export async function casinoView(db: D1Database, lu: string, r?: CRow): Promise<
     return {
         wobux: await wobuxOf(db, lu), credits: row.credits,
         table: isTableGame(row.tbl) ? row.tbl : null, esc: row.tbl ? row.esc : 0, capLeft: capLeftOf(row),
+        outLeft: await outLeftOf(db, lu),
     };
+}
+
+/** how many more Wobux this account can cash out today */
+async function outLeftOf(db: D1Database, lu: string, now = Date.now()): Promise<number> {
+    const r = await db.prepare('SELECT day, n FROM casino_cash WHERE lu = ?').bind(lu).first<{ day: string; n: number }>();
+    return Math.max(0, CASHOUT_DAY - (r && r.day === casinoDay(now) ? r.n : 0));
+}
+
+/** pay chips (cents) into an account's casino balance: a job, the Wobble Pass. Never from anything bought. */
+export async function addChips(db: D1Database, lu: string, cents: number): Promise<void> {
+    const c = Math.max(0, Math.floor(cents));
+    if (!c) return;
+    await db.prepare(`INSERT INTO casino (lu, credits) VALUES (?1, MIN(?3, ?2)) ON CONFLICT (lu) DO UPDATE SET credits = MIN(?3, credits + ?2)`).bind(lu, c, MAX_CREDITS).run();
 }
 
 /** pay a table back: `stack` (capped) goes to my credits, and the table lets go. Returns what came back (0 if another request got there first). */
@@ -123,29 +151,36 @@ export async function casinoState(db: D1Database, lu: string, doSettle: boolean)
 }
 
 /** swap whole Wobux for credits ('in') or credits for whole Wobux ('out') */
-export async function exchange(db: D1Database, lu: string, dir: unknown, nIn: unknown): Promise<Out<{ v: CasinoView }>> {
+/**
+ * Cash chips out into Wobux (`dir` 'out'): `n` whole Wobux, 10 GC each, up to CASHOUT_DAY Wobux a day. Chips can't be
+ * bought ('in' says so): they come from jobs, so cash and Wobux never turn into bets.
+ */
+export async function exchange(db: D1Database, lu: string, dir: unknown, nIn: unknown, now = Date.now()): Promise<Out<{ v: CasinoView }>> {
+    if (dir === 'in') return { e: 'Chips can\'t be bought, with Wobux or anything else. Earn them working jobs around town' };
+    if (dir !== 'out') return { e: 'Bad request' };
     const n = wholeInt(nIn, 1, MAX_EXCHANGE);
-    if (n === null) return { e: `Swap a whole number of Wobux, 1 to ${MAX_EXCHANGE.toLocaleString('en-US')}` };
-    if (dir !== 'in' && dir !== 'out') return { e: 'Bad request' };
-    const c = n * CENTS_PER_WOBUX;
+    if (n === null) return { e: `Cash out a whole number of Wobux, 1 to ${CASHOUT_DAY}` };
+    const left = await outLeftOf(db, lu, now);
+    if (n > left) return { e: left ? `You can cash out ${left} more Wobux today` : 'That\'s all the cashing out for today. Come back tomorrow!' };
+    const c = n * CENTS_PER_WOBUX, day = casinoDay(now);
     await db.batch([
         db.prepare('INSERT OR IGNORE INTO wallet (lu, wobux) VALUES (?, 0)').bind(lu),
         db.prepare('INSERT OR IGNORE INTO casino (lu) VALUES (?)').bind(lu),
+        db.prepare(`INSERT INTO casino_cash (lu, day, n) VALUES (?1, ?2, 0)
+            ON CONFLICT (lu) DO UPDATE SET n = CASE WHEN day = ?2 THEN n ELSE 0 END, day = ?2`).bind(lu, day),
     ]);
-    // Both updates of a swap check the same balance (the one the first update doesn't touch), in one transaction,
-    // so they succeed together or not at all.
-    const rs = dir === 'in'
-        ? await db.batch([
-            db.prepare('UPDATE casino SET credits = MIN(?3, credits + ?2) WHERE lu = ?1 AND (SELECT wobux FROM wallet WHERE lu = ?1) >= ?4').bind(lu, c, MAX_CREDITS, n),
-            db.prepare('UPDATE wallet SET wobux = wobux - ?2 WHERE lu = ?1 AND wobux >= ?2').bind(lu, n),
-        ])
-        : await db.batch([
-            db.prepare('UPDATE wallet SET wobux = MIN(1000000000, wobux + ?3) WHERE lu = ?1 AND (SELECT credits FROM casino WHERE lu = ?1) >= ?2').bind(lu, c, n),
-            db.prepare('UPDATE casino SET credits = credits - ?2 WHERE lu = ?1 AND credits >= ?2').bind(lu, c),
-        ]);
-    if (!rs[0]!.meta.changes || !rs[1]!.meta.changes) {
-        if (rs[0]!.meta.changes || rs[1]!.meta.changes) console.warn('casino exchange: half-done', lu, dir, n);
-        return { e: dir === 'in' ? 'Not enough Wobux' : 'Not enough credits' };
+    // The first update decides (enough chips, still under today's limit) and marks the day's row with this cash-out's
+    // own id; the other two only happen where that id is, all in one transaction, so it's all or nothing.
+    const id = crypto.getRandomValues(new Uint32Array(1))[0]! + 1;
+    const mine = '(SELECT at FROM casino_cash WHERE lu = ?1) = ?4';
+    const rs = await db.batch([
+        db.prepare('UPDATE casino_cash SET n = n + ?3, at = ?5 WHERE lu = ?1 AND n + ?3 <= ?4 AND (SELECT credits FROM casino WHERE lu = ?1) >= ?2').bind(lu, c, n, CASHOUT_DAY, id),
+        db.prepare(`UPDATE wallet SET wobux = MIN(1000000000, wobux + ?3) WHERE lu = ?1 AND ${mine} AND ?2 = ?2`).bind(lu, c, n, id),
+        db.prepare(`UPDATE casino SET credits = credits - ?2 WHERE lu = ?1 AND credits >= ?2 AND ${mine} AND ?3 = ?3`).bind(lu, c, n, id),
+    ]);
+    if (!rs[0]!.meta.changes || !rs[1]!.meta.changes || !rs[2]!.meta.changes) {
+        if (rs.some((r) => r.meta.changes)) console.warn('casino cash-out: half-done', lu, n);
+        return { e: 'Not enough chips' };
     }
     return { v: await casinoView(db, lu) };
 }

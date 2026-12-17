@@ -12,6 +12,8 @@ import { useApp } from '../app';
 import { GUEST_CHAT, inParty, sendChat, setChan } from './send';
 import { MAX_CHAT } from '../../../shared/games';
 import { Icon, cx } from '../kit';
+import { SupPill, supNameColor } from '../support/SupPill';
+import { useKeyCap } from '../common/keys';
 
 const time = (t: number) => { const d = new Date(t); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const history: string[] = [];
@@ -26,10 +28,14 @@ function nameColor(name: string): string {
 
 function Line({ l, mine, mention }: { l: ChatLine; mine: boolean; mention: boolean }) {
     if (l.kind === 'system') return <p className="sys"><Icon name="info" tone="flat" className="sys__icon" /><span className="sys__text">{l.text}</span><time>{time(l.at)}</time></p>;
+    // a supporter moment: a gold line
+    if (l.kind === 'support') return <p className="sys sup-line"><Icon name="starFour" tone="flat" className="sys__icon" /><span className="sys__text">{l.text}</span><time>{time(l.at)}</time></p>;
+    const col = supNameColor(l.sup);
     return (
         <p className={cx(l.kind === 'party' && 'pchat', mention && 'mention', mine && 'mine')}>
             {l.kind === 'party' && <span className="chat-party"><Icon name="party" tone="flat" />Party</span>}
-            <b className={nameColor(l.name)}>{l.name}:</b> <span className="chat-text">{l.text}</span>
+            {l.sup && <SupPill tag={l.sup} size="xs" className="chat-sup" />}
+            <b className={col ? 'chat-name--sup' : nameColor(l.name)} style={col ? { color: col } : undefined}>{l.name}:</b> <span className="chat-text">{l.text}</span>
             <time>{time(l.at)}</time>
         </p>
     );
@@ -111,10 +117,11 @@ export function Chat({ docked = false }: { docked?: boolean }) {
         }
     };
 
+    const chatKey = useKeyCap('chat');
     const placeholder = chan === 'party' ? 'Message your party · Tab: everyone'
         : guest ? 'Log in to chat'
         : partyOn ? 'Chat · Tab: party chat'
-        : touch ? 'Say something' : 'Press / to chat';
+        : touch ? 'Say something' : chatKey === '—' ? 'Click to chat' : `Press ${chatKey} to chat`;
     const showInput = open || !touch || docked;
     if (!shown && !open && !docked) return null;
     return (

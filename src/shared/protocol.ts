@@ -7,11 +7,14 @@
 // (WebRTC); the server only passes the connection setup along (`sig`) and, for a pair of players
 // whose networks can't connect directly, relays their game messages (`rel`).
 
+import type { JobId, JobShift } from './jobs';
 import type { AdView, SuggestionView } from './api';
 import type { GameId } from './games';
 import type { BiomeId } from './rng/biomes';
 import type { RollResult } from './rng/roll';
 import type { RngView } from './rng/view';
+import type { AdminSupport, FundView, GameLocks, SupEvent, SupMe, SupTag, SupThanks } from './support';
+import type { RainCoin, RainView, TownEvent } from './townEvents';
 
 export const PROTO = 2;
 
@@ -42,6 +45,8 @@ export interface PublicPlayer {
     adm?: boolean;
     /** the Wobble RNG aura they wear (shared/rng/auras.ts), checked by the server (left out when none) */
     aura?: string;
+    /** their supporter rank (shared/support.ts), from what the server keeps (left out when none) */
+    sup?: SupTag;
 }
 
 /** what an admin's powers do to players (S2C 'afx'): to one player, or to everyone */
@@ -86,7 +91,7 @@ export interface RoomView {
 
 export interface IceServer { urls: string | string[]; username?: string; credential?: string }
 
-export interface YouInfo { name: string; user: string; acct: string; guest: boolean; pid: string | null }
+export interface YouInfo { name: string; user: string; acct: string; guest: boolean; pid: string | null; /** my supporter rank (left out when none) */ sup?: SupTag }
 
 // ---------- client -> server ----------
 export type C2S =
@@ -108,6 +113,13 @@ export type C2S =
      * takes it off), buy n potions with Wobux ('buy'), drink one ('drink'), make a charm ('craft')
      */
     | { t: 'rng'; k: 'hi' | 'roll' | 'eq' | 'buy' | 'drink' | 'craft'; id?: string; n?: number }
+    /**
+     * supporter perks (server checks the rank: shared/support.ts): my support ('hi'), fireworks where I stand ('fw'),
+     * or my glow and join message ('set')
+     */
+    | { t: 'sup'; k: 'hi' | 'fw' | 'set'; x?: number; y?: number; z?: number; glow?: string; join?: boolean }
+    /** pick up a Wobux rain coin I walked into (the server checks I'm near it: shared/townEvents.ts) */
+    | { t: 'coin'; id: number }
     // parties
     | { t: 'pinv'; to: PlayerId }
     | { t: 'pjoin'; party: string }
@@ -116,6 +128,8 @@ export type C2S =
     | { t: 'pkick'; id: PlayerId }
     | { t: 'plead'; id: PlayerId }
     // rooms (a player is in at most one room)
+    // jobs around town (shared/jobs.ts): start a shift, count the stop I'm standing at, or quit
+    | { t: 'job'; k: 'start'; j: JobId } | { t: 'job'; k: 'hit'; i: number } | { t: 'job'; k: 'quit' }
     | { t: 'rjoin'; g: GameId; room?: string; pick?: Json }   // room: an id, 'new', or nothing = follow my party leader, else any open lobby, else a new one
     | { t: 'rwatch'; g: GameId; room?: string }
     | { t: 'rleave' }
@@ -158,6 +172,38 @@ export type S2C =
     | { t: 'paura'; id: PlayerId; a: string }
     /** the weather over the Lucky Shrine changed */
     | { t: 'biome'; b: BiomeId; until: number; nx: BiomeId }
+    /** the New Server Fund (on joining, and whenever it moves). ms: a milestone it just reached (0.25, 0.5, 0.75, 1) */
+    | { t: 'fund'; f: FundView; ms?: number }
+    /** the games locked to a rank (on joining, and whenever an admin changes them) */
+    | { t: 'glock'; l: GameLocks }
+    // my job shift (null: none; e: why not), and shifts I can still be paid for today
+    | { t: 'job'; s: JobShift | null; left?: number; e?: string }
+    // a shift done and paid: chips (cents), Wobble Pass XP, shifts left today
+    | { t: 'jobpay'; j: JobId; chips: number; xp: number; left: number }
+    /** a player picked up their job's tool (j) for a shift, or put it away (null: the shift ended) */
+    | { t: 'jtool'; id: PlayerId; j: JobId | null }
+    /** a player counted a stop: sweep, water or hand over the parcel */
+    | { t: 'jact'; id: PlayerId; j: JobId }
+    /** the admins' town events still to come or on (on joining, and whenever an admin changes them): shared/townEvents.ts */
+    | { t: 'tevs'; l: TownEvent[] }
+    /** Wobux the admins gave me ('pay': pay everyone online; 'coin': a rain coin I picked up), and my balance after */
+    | { t: 'wbx'; n: number; w: number; why: 'pay' | 'coin' }
+    /** a Wobux rain started (on joining too, while one is on), or stopped (null) */
+    | { t: 'rain'; r: RainView | null }
+    /** rain coins dropping (on joining: the ones still lying about) */
+    | { t: 'coin'; c: RainCoin[] }
+    /** a rain coin is gone: picked up (by: who) or faded ('') */
+    | { t: 'coinx'; id: number; by: PlayerId | '' }
+    /** someone's supporter rank changed (null = none) */
+    | { t: 'psup'; id: PlayerId; sup: SupTag | null }
+    /** a VIP+ or better arrived in town (its join message) */
+    | { t: 'supjoin'; id: PlayerId; name: string; sup: SupTag }
+    /** a supporter launched fireworks (/fw) */
+    | { t: 'supfw'; id: PlayerId; x: number; y: number; z: number; sup: SupTag }
+    /** a public moment: someone joined the ranks, became MVP+, was gifted support, or the fund got a gift */
+    | { t: 'supev'; e: SupEvent }
+    /** my own support: what I have (me), a thank-you when it was recorded (thx), or what went wrong (e) */
+    | { t: 'sup'; me?: SupMe; thx?: SupThanks; e?: string; /** one of my tickets changed (paid or cancelled): this says how */ tk?: string }
     | { t: 'sys'; text: string }
     | { t: 'announce'; text: string; secs: number }
     | { t: 'clearchat' }
@@ -185,7 +231,7 @@ export type S2C =
     | ({ t: 'afx' } & AdminFx)                               // an admin power acting on you (see AdminFx)
     | { t: 'pflag'; id: PlayerId; hid: boolean; adm: boolean } // an admin vanished, came back, or showed the badge
     /** auto: an admin account (ADMIN_USERS) logged in, so the server made this connection admin without a password */
-    | { t: 'admin'; ok: boolean; auto?: true; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard; names?: NameWaiting[] };
+    | { t: 'admin'; ok: boolean; auto?: true; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard; names?: NameWaiting[]; sup?: AdminSupport; tev?: TownEvent[]; rain?: RainView | null };
 
 /** one UTC day of what the server counted (the World keeps the last 35) */
 export interface DayStats {

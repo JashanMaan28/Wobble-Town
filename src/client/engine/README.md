@@ -136,7 +136,7 @@ Game code reads actions, never keys:
 - `input.readMove()`: `{ x, y }`, x = right, y = forward, length 0..1 (keys, touch stick, gamepad).
 - `input.look`: `{ x, y }` camera turn this frame in radians (add x to yaw, y to pitch). `input.zoom`: steps, + = out.
 - `input.held(action)`, `input.pressed(action)` (since the last fixed step), `input.onPress(action, fn)` (at once).
-- Built-in actions: `forward back left right turnLeft turnRight jump use sprint shiftLock zoomIn zoomOut emote1..emote5 chat menu players horn mouse0 mouse2`.
+- Built-in actions: `forward back left right turnLeft turnRight jump use sprint shiftLock zoomIn zoomOut emote1..emote5 chat menu players horn mouse0..mouse4 camDrag games phone map` (defaults in `keys.ts`). Mouse buttons are codes like keys (`Mouse0` left, `Mouse2` right), so players can rebind them in Settings → Keys; `setBase` applies their keys and waits while a game has the action pushed.
 - Your own: `input.bind('fire', ['KeyF'])`, `input.unbind('fire')`.
 - Touch buttons: `const b = input.touch.addButton({ action: 'fire', label: '🔫', big?, toggle?, slot?: 'main' | 'top' })`;
   `b.show(false)`, `b.remove()`. Built-ins: `input.touch.showBuiltIn('use' | 'jump' | 'sprint' | 'zoomIn' | 'zoomOut', on)`.

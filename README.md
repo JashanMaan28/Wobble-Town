@@ -30,6 +30,57 @@ line (`src/client/ui/rng/quips.ts`). `/auras.html` (dev server only) shows every
 `?ids=zeropoint,halcyon`, `&day=1`, `&view=back`. Preview the collection and weather requirements in the shrine's
 Drops tab, or open `/lineup.html?cat=back&rng=1&view=back` on the dev server. Model briefs are in `ideas.md`.
 
+## Supporters
+
+Players can back the game for supporter ranks: VIP ($3), VIP+ ($5), MVP ($10), all kept for good, or MVP+
+($5 a month). Everything goes toward the New Server Fund, whose goal ($100) shows as a hologram over the Community
+Center, on a banner beside its steps and in the Supporters screen (pause menu, or `/support` in chat). The perks: a
+name-tag badge and a glow in the player list, glow colours, fireworks (`/fw`), a join message, the Wall of Thanks,
+supporter games (an admin can lock any game to a rank; Wobble Wilds starts at VIP and Wobble Defense at VIP+) and
+Wobble Premium, a floating lounge reached by the gold portal left of the Community Center's steps, with a huge present
+to open once a day for an avatar item. Any rank also unlocks the Wobble Pass supporter track, doubles the daily login
+reward and adds 25% to Wobble Pass XP. Nothing a supporter gets is ever casino Gold Chips or luck. Donations are cash, in
+person: a player makes a support ticket for a rank (for themselves or a friend) and picks one of the times you're free.
+In the admin panel's Supporters tab, add the times and places you're free, then mark each ticket paid once you have the
+cash: that gives the rank and moves the fund. The same tab sets which games are locked to which rank.
+
+## Gold Chips and jobs
+
+The casino plays for Gold Chips (`GC 12.50`; stored in cents as `casino.credits`), not Wobux. Chips are only earned:
+work a shift from the Job Board on the path east of the spawn pad (Street Sweeper, Plaza Gardener or Wobble Post
+Courier; you carry a broom, a watering can or a parcel, and walk to each glowing beam in turn, up to 12 paid shifts a day), or claim them on the Wobble Pass free track.
+Wobux can never be turned into chips, so nothing bought with real money can be bet. Penny cashes chips out at
+10 GC = 1 Wobux, up to 50 Wobux a day. Credits from before Gold Chips were refunded to Wobux once
+(`src/server/casino.ts`, the `chips` migration). The World runs each shift and checks every stop against where it last
+saw the player, and how soon they got there (`src/server/world.ts` `job()`, stops in `src/shared/jobs.ts`).
+
+## Wobble Pass
+
+A 50-level pass that runs four weeks a season (`src/shared/pass.ts`). XP comes from playing (30 a match, 40 a win),
+daily challenges (100), the daily login (100) and job shifts (60 to 90); 500 XP a level. The free track pays Wobux,
+Gold Chips and five avatar items; the supporter track pays more Wobux and ten exclusive items, and opens for any
+supporter rank, levels already reached included. Supporters also get +25% XP. Open it from the HUD's pass button or
+the phone's Pass app.
+
+## Weekly showdown
+
+Three games are worth Wobux each week (Monday 00:00 UTC to the next). The top five on each one's weekly board win
+500, 300, 200, 100 and 50 Wobux, and everyone else who played wins 5. Winners hear about it when they next log in.
+Leaderboards only show live games, and daily challenges only ask for wins in games that have wins.
+
+## Admin events and Wobux rain
+
+The two owner accounts (WobbleBloxOwner and the_goat_jashan, `BUILT_IN_ADMINS` in `src/server/admins.ts`) are admin as
+soon as they log in, once their usernames are approved, and get an Admin app on the phone. The admin panel's Events
+tab writes town events (title, description, start and end) that the hologram over the Community Center shows in turn
+with the fund, with a countdown; with no events it just shows the fund. The same tab pays everyone online some Wobux,
+or starts a Wobux rain: pick the total and how long, and coins fall around the players in town for them to grab.
+Coins nobody grabs fade, so a rain never pays more than its total.
+
+## Controls
+
+Rebind any key, mouse buttons included, in Settings → Keys. Every hint on screen shows your keys.
+
 ## Run it
 
 You need Node.js 20 or newer.

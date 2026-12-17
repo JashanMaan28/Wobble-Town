@@ -12,6 +12,7 @@ import { gameStore } from '../../state/game';
 import { uiStore, ui } from '../store';
 import { Button, Icon, cx } from '../kit';
 import { Chat } from '../chat/Chat';
+import { PassButton } from '../pass/PassButton';
 import { Banners, Clock, CreditsPill, Fps, NetChip, Prompt, Stamina } from './bits';
 import { casinoStore } from '../../state/casino';
 import { creditStore } from '../../state/credits';
@@ -21,6 +22,7 @@ import { TrialHud } from './Trial';
 import { RngHud } from '../rng/RngHud';
 import { WobuxChip } from '../common/Wobux';
 import { PhoneHotbar, PhoneScreen } from '../phone/Phone';
+import { RainHud } from './RainHud';
 
 function TopBar() {
     const unread = useStore(uiStore, (s) => s.unread);
@@ -68,6 +70,7 @@ export function TownHud({ under = false }: { under?: boolean }) {
             {/* a table keeps the top of the screen for itself (each shows your credits there): only Menu and Chat stay */}
             {!atTable && <WobuxChip id="wobuxChip" />}
             {!atTable && inCasino && <CreditsPill />}
+            {!atTable && !under && <PassButton low={inCasino} />}
             {!atTable && <Clock />}
             {!under && <Chat />}
             {!atTable && <PeopleBox />}
@@ -80,6 +83,8 @@ export function TownHud({ under = false }: { under?: boolean }) {
             {!atTable && !under && <TrialHud />}
             {/* Wobble RNG (town/rng): the roll bar once you've used the Lucky Shrine, a rare roll's moment, big rolls in town */}
             {!atTable && !under && <RngHud />}
+            {/* a Wobux rain an admin started: its banner, and "+N" for the coins I grab */}
+            {!under && <RainHud />}
             <Fps />
             <Banners />
         </div>

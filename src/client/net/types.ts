@@ -3,8 +3,11 @@
 //
 // Nothing here knows about React or three.js.
 
+import type { JobId } from '../../shared/jobs';
 import type { GameId } from '../../shared/games';
 import type { S2C, AdminBoard, AdminFx, AdminState, AdminStats, Avatar, NameWaiting, DeviceTier, IceServer, Json, PartyView, PlayerId, PublicPlayer, RoomSummary, RoomView, YouInfo, Zone } from '../../shared/protocol';
+import type { AdminSupport, FundView, GameLocks, SupMe } from '../../shared/support';
+import type { RainCoin, RainView, TownEvent } from '../../shared/townEvents';
 import type { AccountView, Api, ApiName, ApiResult } from '../../shared/api';
 import type { DailyView, Payout } from '../../shared/challenges';
 
@@ -54,10 +57,12 @@ export interface NetEvents {
     teleport: (x: number, y: number, z: number, by: string) => void;
     /** an admin power acting on me (frozen, launched, the clock, a world event, fireworks...) */
     adminFx: (fx: AdminFx) => void;
-    admin: (m: { ok: boolean; auto?: true; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard; names?: NameWaiting[] }) => void;
+    admin: (m: { ok: boolean; auto?: true; e?: string; out?: boolean; note?: string; state?: AdminState; stats?: AdminStats; board?: AdminBoard; names?: NameWaiting[]; sup?: AdminSupport; tev?: TownEvent[]; rain?: RainView | null }) => void;
     account: (acct: AccountView | null) => void;
     /** today's challenges moved (a stats report, or I asked); `got`: what finishing some just paid */
     daily: (d: DailyView, got: Payout | null) => void;
+    /** my Wobble Pass XP went up (a stat report earned some) */
+    px: (xp: number) => void;
     /** Wobble RNG: my rolling, the rolls I asked for, my Wobux after buying, or what went wrong (server/rng.ts) */
     rng: (m: Extract<S2C, { t: 'rng' }>) => void;
     /** someone rolled a rare aura or got a drop (not me: I hear my own rolls in 'rng') */
@@ -66,6 +71,25 @@ export interface NetEvents {
     aura: (id: PlayerId, a: string) => void;
     /** the weather over the Lucky Shrine */
     biome: (m: Extract<S2C, { t: 'biome' }>) => void;
+    /** the New Server Fund moved (ms: a milestone it just reached) */
+    fund: (m: Extract<S2C, { t: 'fund' }>) => void;
+    /** the games locked to a rank */
+    glock: (m: Extract<S2C, { t: 'glock' }>) => void;
+    job: (m: Extract<S2C, { t: 'job' | 'jobpay' }>) => void;
+    /** someone's job tool: picked up or put away (jtool), or used at a stop (jact) */
+    jtool: (m: Extract<S2C, { t: 'jtool' | 'jact' }>) => void;
+    /** the admins' town events still to come or on */
+    tevs: (l: TownEvent[]) => void;
+    /** Wobux the admins gave me, and a Wobux rain: it starting and stopping, its coins dropping and going */
+    live: (m: Extract<S2C, { t: 'wbx' | 'rain' | 'coin' | 'coinx' }>) => void;
+    /** my own support: what I have, a thank-you, or an error (shared/support.ts) */
+    sup: (m: Extract<S2C, { t: 'sup' }>) => void;
+    /** a VIP+ or better arrived in town */
+    supJoin: (m: Extract<S2C, { t: 'supjoin' }>) => void;
+    /** a supporter launched fireworks */
+    supFw: (m: Extract<S2C, { t: 'supfw' }>) => void;
+    /** a public supporter moment (a new rank, a gift, MVP+, a gift to the fund) */
+    supEv: (m: Extract<S2C, { t: 'supev' }>) => void;
 }
 
 export interface Emitter<E> {
@@ -158,6 +182,15 @@ export interface NetClient extends Emitter<NetEvents> {
     /** my connection id, or null when offline */
     readonly id: PlayerId | null;
     readonly you: YouInfo | null;
+    /** the New Server Fund and my own support, as the World last said (they can arrive before the UI listens) */
+    readonly fund: FundView | null;
+    /** the games locked to a rank, as the World last said */
+    readonly locks: GameLocks;
+    /** the admins' town events, as the World last said */
+    readonly townEvents: TownEvent[];
+    /** a Wobux rain still dropping coins, and the coins lying about, as the World last said */
+    readonly rain: { r: RainView | null; coins: RainCoin[] };
+    readonly supMe: SupMe | null;
     /** everyone else online, by id */
     readonly players: ReadonlyMap<PlayerId, PublicPlayer>;
     readonly motd: string;
@@ -187,6 +220,12 @@ export interface NetClient extends Emitter<NetEvents> {
     table(k: 'hi' | 'act', d: Json): void;
     /** to Wobble RNG (the server rolls): see the 'rng' message in shared/protocol.ts */
     rng(k: 'hi' | 'roll' | 'eq' | 'buy' | 'drink' | 'craft', id?: string, n?: number): void;
+    /** supporter perks (the server checks the rank): see the 'sup' message in shared/protocol.ts */
+    sup(k: 'hi' | 'fw' | 'set', args?: { x?: number; y?: number; z?: number; glow?: string; join?: boolean }): void;
+    /** pick up a Wobux rain coin I walked into (the server checks) */
+    coinPick(id: number): void;
+    /** jobs around town (shared/jobs.ts): start a shift, count the stop I'm at, or quit */
+    job(m: { k: 'start'; j: JobId } | { k: 'hit'; i: number } | { k: 'quit' }): void;
 
     readonly rooms: Rooms;
     readonly party: Party;

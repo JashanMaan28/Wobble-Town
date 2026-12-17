@@ -16,6 +16,9 @@ import { levelOf } from '../common/level';
 import { Bar, Button, Head, Icon, Screen, Tag } from '../kit';
 import { fmtStat } from './Account';
 import { SCREENS } from './screens';
+import { supportStore } from '../../state/support';
+import { SupPill } from '../support/SupPill';
+import { FUND_TITLE, fmtCents } from '../../../shared/support';
 
 const FEATURED: Tab[] = ['games', 'avatar', 'friends'];
 const LISTED: Tab[] = ['people', 'lb', 'settings', 'help', 'account'];
@@ -81,6 +84,25 @@ function DailyButton() {
     );
 }
 
+/** the way into the Supporters screen: the New Server Fund's progress, and my rank if I have one */
+function SupportCard() {
+    const fund = useStore(supportStore, (s) => s.fund);
+    const mine = useStore(supportStore, (s) => s.mine);
+    const pct = fund && fund.goal > 0 ? Math.min(100, Math.floor((fund.raised / fund.goal) * 100)) : null;
+    return (
+        <button type="button" id="btnSupport" data-screen="support" className="ps-sup" onClick={() => ui.openFromPause('support')}>
+            <span className="ps-sup__icon" aria-hidden="true"><Icon name="handHeart" /></span>
+            <span className="ps-sup__text">
+                <b>{mine ? 'Thank you for supporting!' : 'Support Wobble Town'}</b>
+                <small>{pct === null ? 'Help us save up for a new server' : `${FUND_TITLE}: ${fmtCents(fund!.raised)} of ${fmtCents(fund!.goal)}`}</small>
+                {pct !== null && <span className="ps-sup__bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>}
+            </span>
+            {mine ? <SupPill tag={mine} size="md" /> : <span className="ps-sup__go">Perks</span>}
+            <Icon name="caretRight" className="ps-chev" />
+        </button>
+    );
+}
+
 /** back to the main menu (out of any car or seat); the town keeps going behind it */
 function leaveTown(app: ReturnType<typeof useApp>): void {
     app.town.freeMe();
@@ -141,6 +163,7 @@ export function PauseScreen() {
                             ))}
                         </div>
                     </nav>
+                    <SupportCard />
                     {inTown && (
                         <div className="ps-row">
                             <Button id="btnReset" tone="paper" icon="reset" onClick={() => { close(); app.engine.commands.resetCharacter(); }}>Reset character</Button>

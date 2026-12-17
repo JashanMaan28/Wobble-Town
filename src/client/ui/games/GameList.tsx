@@ -7,6 +7,9 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
+import { supportStore } from '../../state/support';
+import { LEVEL_NAMES, levelOf, needFor, rankOfLevel } from '../../../shared/support';
+import { RankPill } from '../support/SupPill';
 import { sessionStore } from '../../state/session';
 import { gameStore } from '../../state/game';
 import { CASINO_TABLES, GAME_IDS, GAMES, type GameId } from '../../../shared/games';
@@ -222,7 +225,7 @@ function CasinoPanel({ now }: { now: number }) {
                     <Fact icon="run">Sit down any time</Fact>
                     <Fact icon="account" tone="tang">Account needed</Fact>
                 </ul>
-                <p className="gp-booth__blurb">Blackjack, Hold'em and roulette tables, slot machines, Plinko and Mines, all in one grand hall. Swap Wobux for credits with the cashier.</p>
+                <p className="gp-booth__blurb">Blackjack, Hold'em and roulette tables, slot machines, Plinko and Mines, all in one grand hall. You play with Gold Chips, earned working jobs around town.</p>
                 <div className="gp-go">
                     <Ticket className="gs-play gp-casino-go" label="Go there" icon="pin" stub={['Walk to', 'the doors']} disabled={busy}
                         onClick={() => hopTo(app, DOORS.x, CASINO.floor, doorZ, 'Wobble Casino')} aria-label="Go to the casino" />
@@ -302,6 +305,8 @@ export function GamesScreen() {
     const shown = ids.filter((p) => filter === 'all' || (has(p) && passes(facts.get(p)!, filter, partySize)));
     const live = rooms.filter((r) => r.state === 'playing' && r.members.length).length;
     const open = (g: GameId) => { ui.closeMenu(); openLobby(g); };
+    const locks = useStore(supportStore, (s) => s.locks);
+    const myLevel = useStore(supportStore, (s) => levelOf(s.mine));
     return (
         <SubScreen tab="games" title="Game Select" right={online && live > 0 ? <Tag tone="berry" className="gp-livetag"><i className="wt-livedot" aria-hidden="true" />{plural(live, 'match', 'matches')} on</Tag> : undefined}>
             {phase !== 'town' ? <Note icon="warning" tone="sun" className="gs-note">You're in a game right now: leave it first (Esc, then Leave) to start another.</Note>
@@ -339,6 +344,12 @@ export function GamesScreen() {
                                             onClick={() => { if (!isCasino && p === pick && def && phase === 'town') open(p); else setPick(p); }}>
                                             <span className="ag-tile__art" style={{ backgroundImage: `url(${isCasino ? gameArt('roulette') : gameArt(p)})` }}>
                                                 {locked && <span className="gmcard__lock" aria-hidden="true"><Icon name="lock" /></span>}
+                                                {!isCasino && needFor(locks, p) > 0 && (
+                                                    <span className="gp-rank" title={`For ${LEVEL_NAMES[needFor(locks, p)]}${needFor(locks, p) < 4 ? ' and up' : ''}`}>
+                                                        {myLevel < needFor(locks, p) && <Icon name="lock" />}
+                                                        <RankPill r={rankOfLevel(needFor(locks, p))} size="sm" />
+                                                    </span>
+                                                )}
                                                 {p !== 'casino' && def && <EventRibbon game={p} />}
                                                 {(liveNow || marks || duo) && (
                                                     <span className="gp-marks" aria-hidden="true">

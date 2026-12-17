@@ -11,6 +11,7 @@ import { hudStore } from '../../state/hud';
 import { fmtDelta, fmtTime } from '../../town/trial/course';
 import { trialControls, trialStore, type GateMarker } from '../../town/trial/store';
 import { Icon, cx } from '../kit';
+import { useKeyCap } from '../common/keys';
 import './trial.css';
 
 /** a HUD button that never takes the keyboard focus (Space on a focused button would press it again) */
@@ -41,6 +42,7 @@ function Marker({ m }: { m: GateMarker }) {
 export function TrialHud() {
     const s = useStore(trialStore);
     const touch = useStore(hudStore, (h) => h.touch);
+    const useKey = useKeyCap('use');
     if (s.phase === 'idle') return null;
 
     if (s.phase === 'near') {
@@ -50,7 +52,7 @@ export function TrialHud() {
                     <b className="wt-trial__name"><Icon name="flag" tone="flat" />{s.name}</b>
                     <span className="wt-trial__best">{s.best !== null ? <>Best <b>{fmtTime(s.best)}</b></> : 'No best yet'}</span>
                     <small className="wt-trial__tip">Tap jump just as you land to chain bigger hops</small>
-                    <small className="wt-trial__how">{touch ? 'Tap Race to start' : <>Press <kbd className="wk-key">E</kbd> at the arch to start</>}</small>
+                    <small className="wt-trial__how">{touch ? 'Tap Race to start' : <>Press <kbd className="wk-key">{useKey}</kbd> at the arch to start</>}</small>
                 </div>
             </div>
         );

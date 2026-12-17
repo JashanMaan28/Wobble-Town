@@ -7,6 +7,10 @@
 //                 barrel planters, lamp-post banners and the clipped hedge block
 //   storefronts.glb  the shop row's false fronts (storefronts.ts): shared trim (row_*), the upper-window kit (win_*) and
 //                 each shop's crown, awning and roof sign (<kind>_*), all in a shop's own frame
+//   premium.glb   Wobble Premium's lounge (premium.ts): the daily present (present_*), its stage (plinth_*), a sofa
+//                 (sofa_*) and the gold portal (portal_*)
+//   jobtools.glb  the jobs' tools held on a shift (town/jobs.ts, engine/avatar/tool.ts): broom_*, can_*, parcel_*, each
+//                 with its grip on the origin
 // Every node is already in town units (studs) and stands on its own origin. Each mesh's material is named for what it
 // is; the town makes its own material for each name (townMaterial), so the files' colours don't matter.
 //
@@ -17,7 +21,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-const FILES = ['nature', 'street', 'fountain', 'spawn', 'festival', 'storefronts', 'shrine'] as const;
+const FILES = ['nature', 'street', 'fountain', 'spawn', 'festival', 'storefronts', 'shrine', 'premium', 'jobtools'] as const;
 export type TownFile = typeof FILES[number];
 
 /** one modelled mesh: its geometry (node transform applied) and the name of its material */
@@ -133,6 +137,20 @@ export function townMaterial(name: string, own: <T extends { dispose(): void }>(
         case 'sunflower': return std({ color: '#ffd23f', roughness: 0.45 });
         case 'biscuit': return std({ color: '#e0a35c', roughness: 0.7, flatShading: true });
         case 'cherry': return std({ color: '#e8453c', roughness: 0.3 });
+        // Wobble Premium's: royal purple wrap, gold ribbon, plum velvet and a violet glow
+        case 'giftwrap': return std({ color: '#7b3fe4', roughness: 0.42, emissive: '#2a0d6b', emissiveIntensity: 0.25 });
+        case 'ribbon': return std({ color: '#ffc94d', roughness: 0.22, metalness: 0.85, emissive: '#6b4300', emissiveIntensity: 0.3 });
+        case 'velvet': return std({ color: '#8a2fb8', roughness: 0.85 });
+        case 'premglow': return std({ color: '#d3a6ff', emissive: '#9b5cff', emissiveIntensity: 1.3, roughness: 0.3 });
+        // the job tools (engine/avatar/tool.ts): a wooden broom with red ties, a teal can with brass, a taped parcel
+        case 'broomwood': return std({ color: '#b07a48', roughness: 0.7 });
+        case 'broomband': return std({ color: '#e8463c', roughness: 0.45 });
+        case 'bristle': return std({ color: '#f0cf72', roughness: 0.9, flatShading: true });
+        case 'canpaint': return std({ color: '#2fb59e', roughness: 0.35, metalness: 0.25 });
+        case 'canbrass': return std({ color: '#ffc451', roughness: 0.25, metalness: 0.85 });
+        case 'cardboard': return std({ color: '#c98d55', roughness: 0.85 });
+        case 'parceltape': return std({ color: '#f3e2a6', roughness: 0.5 });
+        case 'parcellabel': return std({ color: '#ffffff', roughness: 0.6 });
         case 'glow': return lamp;
         // the rest are tinted per instance over the vertex colours baked in Sculta (light on top, shade underneath)
         default: return std({ color: '#ffffff', vertexColors: true, roughness: name === 'rock' || name === 'mountain' ? 0.95 : 0.8 });

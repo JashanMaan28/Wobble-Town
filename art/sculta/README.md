@@ -14,6 +14,8 @@ that path.
 | `footrace.sculta` | `public/town/footrace.glb` | the Festival Dash start/finish arch (all nodes merge by material)       |
 | `shrine.sculta` | `public/town/shrine.glb` | Lucky Shrine: gate facing local -Y, lotus pedestal at the origin; the animated crystal and sign are drawn by `town/rng/shrine.ts` |
 | `storefronts.sculta` | `public/town/storefronts.glb` | the shop row's false fronts: shared trim (`row_*`), the upper-window kit (`win_*`), each shop's crown, awning, bulbs and roof sign (`<kind>_*`) |
+| `jobtools.sculta` | `public/town/jobtools.glb` | the jobs' tools held on a shift: `broom_*`, `can_*`, `parcel_*`, each with the hand's grip at its origin and its front at -y; `src/client/engine/avatar/tool.ts` poses them |
+| `premium.sculta` | `public/town/premium.glb` | Wobble Premium: the daily present (`present_*`, lid and bow apart so they pop), its plinth, the velvet sofa (faces -Y) and the portal arch, each at its own origin |
 
 `src/client/town/models.ts` loads them (except `footrace.glb`, which `src/client/town/trial/model.ts` loads on its own and
 gives its own looks) and gives each material name its look (`townMaterial`), so the colours in
